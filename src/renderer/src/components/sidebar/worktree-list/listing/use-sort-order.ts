@@ -24,8 +24,10 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 
 const EMPTY_REPO_MAP = new Map<string, Repo>()
+const SORT_ORDER_PERSIST_DEBOUNCE_MS = 500
 
 // Compute settled order synchronously; selection side effects must not reorder rows under the user.
 function useSettledSidebarWorktreeSortOrder(args: {
@@ -42,6 +44,8 @@ function useSettledSidebarWorktreeSortOrder(args: {
   // Why a latching ref: a live signal makes Smart authoritative for the session, even after that activity ends.
   const sessionHasHadLiveSmartSignal = useRef(false)
   const lastPersistedSortOrderByHost = useRef<PersistedSortOrderByHost | null>(null)
+  const pendingPersistIdsRef = useRef<readonly string[] | null>(null)
+  const persistTimerRef = useRef<number | null>(null)
   // Why: cold Smart and Manual fallback rows rank by sortOrder and never persist it, so they can follow another client's save without looping.
   const followsPersistedRanks = ranksFollowPersistedOrder(
     sortBy,
@@ -100,23 +104,66 @@ function useSettledSidebarWorktreeSortOrder(args: {
   }, [recomputedSort.detectedLiveSmartSignal])
 
   // Why: only persist during live sessions so cold start reads the persisted order instead of overwriting it.
+  // Secondary pop-out windows skip automatic smart-sort writes so they cannot fight or duplicate the primary window.
   useEffect(() => {
-    if (smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live') {
+    const clearPending = (): void => {
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current)
+        persistTimerRef.current = null
+      }
+      pendingPersistIdsRef.current = null
+    }
+    if (
+      isSecondaryAppWindow() ||
+      smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live'
+    ) {
+      clearPending()
       // Why: clear the dedupe cache outside live Smart so returning after Manual or external saves still writes.
       lastPersistedSortOrderByHost.current = null
       return
     }
     if (sortedIds.length === 0) {
+      clearPending()
       lastPersistedSortOrderByHost.current = null
       return
     }
-    // Why: sortOrder lives in each host's worktreeMeta, so persist each host's ids on that host.
-    persistWorktreeSortOrderByHost(
-      useAppStore.getState(),
-      sortedIds.map(getWorktreeIdFromHostIdentity),
-      (lastPersistedSortOrderByHost.current ??= new Map())
-    )
+    pendingPersistIdsRef.current = sortedIds
+    if (persistTimerRef.current !== null) {
+      window.clearTimeout(persistTimerRef.current)
+    }
+    // Coalesce bursty repo-load sort updates into one IPC + persistence write per settled burst.
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = null
+      const latestIds = pendingPersistIdsRef.current
+      pendingPersistIdsRef.current = null
+      if (!latestIds || latestIds.length === 0) {
+        return
+      }
+      persistWorktreeSortOrderByHost(
+        useAppStore.getState(),
+        latestIds.map(getWorktreeIdFromHostIdentity),
+        (lastPersistedSortOrderByHost.current ??= new Map())
+      )
+    }, SORT_ORDER_PERSIST_DEBOUNCE_MS)
   }, [sortedIds, sortBy])
+
+  useEffect(() => {
+    return () => {
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current)
+        persistTimerRef.current = null
+      }
+      const pending = pendingPersistIdsRef.current
+      pendingPersistIdsRef.current = null
+      if (pending && pending.length > 0 && !isSecondaryAppWindow()) {
+        persistWorktreeSortOrderByHost(
+          useAppStore.getState(),
+          pending.map(getWorktreeIdFromHostIdentity),
+          (lastPersistedSortOrderByHost.current ??= new Map())
+        )
+      }
+    }
+  }, [])
 
   return sortedIds
 }
