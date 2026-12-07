@@ -5,6 +5,12 @@ import { isSafeDisplayText, stripUnsafeDisplayCharacters } from '../../../text/d
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 export function locatedPickerSkill(
+  ...args: Parameters<typeof locatedSkillItem>
+): Extract<NativeChatPickerItem, { kind: 'skill' }> {
+  return withReportedSkillCopy(locatedSkillItem(...args), args[0])
+}
+
+function locatedSkillItem(
   skill: NativeChatSessionSkill,
   path: string,
   scanned: DiscoveredSkill | undefined,

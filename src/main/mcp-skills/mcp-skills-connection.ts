@@ -9,7 +9,7 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
-import { record } from './mcp-skill-entries'
+import { MAX_SKILL_BYTES, record } from './mcp-skill-entries'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
 
 export const MCP_MODERN_PROTOCOL_VERSION = '2026-07-28'
@@ -55,7 +55,8 @@ export class McpSkillsUnauthorizedError extends Error {
   }
 }
 
-const MAX_RESPONSE_BYTES = 24 * 1024 * 1024
+// JSON escaping at most doubles a skill's quotes and backslashes, so allow twice the decoded cap plus the envelope.
+const MAX_RESPONSE_BYTES = 2 * MAX_SKILL_BYTES + 1024 * 1024
 const STOP_GRACE_MS = 2_000
 
 function requestMeta(): Record<string, unknown> {
@@ -116,30 +117,35 @@ export async function openStdioSkillsConnection(
   child.once('error', (error) => end(error))
   child.once('close', () => end(new Error('The server’s process has ended.')))
   child.stdin.on('error', () => {})
-  let buffered = ''
+  // The unfinished line as pieces, joined only when its newline arrives, so each byte is scanned once.
+  let pieces: string[] = []
   let bufferedBytes = 0
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
-    buffered += chunk
     bufferedBytes += Buffer.byteLength(chunk)
     if (bufferedBytes > MAX_RESPONSE_BYTES) {
       end(new Error('The server’s answer is too large.'))
-      buffered = ''
+      pieces = []
       bufferedBytes = 0
       return
     }
-    let newline = buffered.indexOf('\n')
-    while (newline !== -1) {
+    const lines = chunk.split('\n')
+    const unfinished = lines.pop()!
+    if (lines.length === 0) {
+      pieces.push(unfinished)
+      return
+    }
+    lines[0] = pieces.join('') + lines[0]
+    pieces = unfinished ? [unfinished] : []
+    bufferedBytes = Buffer.byteLength(unfinished)
+    for (const line of lines) {
       // A line that isn't JSON-RPC (a server logging to stdout) is skipped, as agents skip it.
-      const message = parsedMessage(buffered.slice(0, newline))
-      bufferedBytes -= Buffer.byteLength(buffered.slice(0, newline + 1))
-      buffered = buffered.slice(newline + 1)
+      const message = parsedMessage(line)
       const id = message?.id
       if (message && typeof id === 'number' && ('result' in message || 'error' in message)) {
         waiting.get(id)?.resolve(message)
         waiting.delete(id)
       }
-      newline = buffered.indexOf('\n')
     }
   })
   let nextId = 1
@@ -247,7 +253,8 @@ export function httpSkillsConnection(
       const message = response.headers.get('content-type')?.includes('text/event-stream')
         ? await sseAnswer(response, id, MAX_RESPONSE_BYTES)
         : parsedMessage(await boundedText(response))
-      if (!message) {
+      // An HTTP error body that isn't a JSON-RPC response is a transport failure, not an answer.
+      if (!message || !('result' in message || 'error' in message)) {
         throw new McpSkillsRequestError(null, `HTTP ${response.status}`)
       }
       return settle(message)

@@ -130,6 +130,12 @@ export async function withClaudeMcpSkill(
   }
   // A refresh during the read may have withdrawn the skill; offers are compared by name.
   if (!session.mcpSkills?.offerFor(invocation.name, session.commands.commands)) {
+    // Claude listing the name itself wins: the token goes to Claude untouched.
+    if (
+      session.mcpSkills?.formerServerOf(invocation.name, session.commands.commands) === undefined
+    ) {
+      return [...content]
+    }
     throw skillNoLongerOffered(invocation.name, offer.server.name)
   }
   return [
