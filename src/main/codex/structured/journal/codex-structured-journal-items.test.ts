@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatNoticeLook } from '../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
+import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limits'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
 
@@ -94,12 +95,17 @@ it('journals Codex throttles as provider unavailability and quota errors as usag
 
 it('journals a Codex model switch in its turn, recognizes it as a notice, and keeps it unfolded', () => {
   const rows: { body: AgentJournalStatusItem; attribution?: AgentJournalRowAttribution }[] = []
+  const statusTexts: string[] = []
   const translator = createCodexJournalTranslator({
     sessionId: 'session',
     primaryThreadId: () => 'thread',
     sink: {
       appendItem: (_identity, body, options) => {
-        if (body.kind === 'status' && body.providerFrame?.kind === 'notification:model/rerouted') {
+        if (body.kind !== 'status') {
+          return
+        }
+        statusTexts.push(body.text)
+        if (body.providerFrame?.kind === 'notification:model/rerouted') {
           rows.push({ body, attribution: options })
         }
       },
@@ -114,6 +120,16 @@ it('journals a Codex model switch in its turn, recognizes it as a notice, and ke
     method: 'turn/started',
     params: { threadId: 'thread', turn: { id: 'turn-1' } }
   })
+  // Fill the per-turn generic row counter first so reroute notices prove they bypass the cap.
+  for (let index = 0; index < MAX_CODEX_GENERIC_ROWS_PER_TURN; index += 1) {
+    translator.handle({
+      type: 'notification',
+      sessionId: 'session',
+      threadId: 'thread',
+      method: 'warning',
+      params: { threadId: 'thread', turnId: 'turn-1', message: `Warning ${index + 1}` }
+    })
+  }
   for (const params of [
     {
       threadId: 'thread',
@@ -152,9 +168,18 @@ it('journals a Codex model switch in its turn, recognizes it as a notice, and ke
       params
     })
   }
+  translator.handle({
+    type: 'notification',
+    sessionId: 'session',
+    threadId: 'thread',
+    method: 'custom/fallback',
+    params: { threadId: 'thread', turnId: 'turn-1', message: 'Fallback notice' }
+  })
   translator.flush()
 
   expect(rows).toHaveLength(1)
+  expect(statusTexts).not.toContain('Fallback notice')
+  expect(statusTexts).toContain('1 more provider notification not shown for this turn')
   const [{ body, attribution }] = rows
   expect(body).toEqual(
     expect.objectContaining({
