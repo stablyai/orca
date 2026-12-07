@@ -55,11 +55,7 @@ const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
 
-/** What a chat's composer sends through, which the chat view hands down from its route. */
-export type MobileNativeChatSendProps = Pick<
-  MobileNativeChatComposerProps,
-  'onSend' | 'sendFollowUp'
->
+export type { MobileNativeChatSendProps } from './mobile-native-chat-composer-props'
 
 export function MobileNativeChatComposer({
   roomReplies,
