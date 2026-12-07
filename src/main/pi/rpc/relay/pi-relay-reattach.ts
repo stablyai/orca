@@ -52,17 +52,17 @@ export const piSessionKeptForQuit = (s: Pick<PiRpcSession, 'relayed' | 'openedLi
 export const piSessionRelayOpenWork = (
   s: PiRpcSession | undefined,
   rootWorking: boolean
-): Record<string, string[][]> | null => {
-  if (!s) {
-    return null
-  }
-  const active = !s.turns.settlingTurn && (rootWorking || s.turns.working)
-  return piRelayOpenWork({
-    turnRunning: active || s.turns.compaction.running || s.dialogs.hasPending,
-    subagents: s.dialogs.liveSubagents(),
-    commands: s.dialogs.liveCommands()
-  })
-}
+): Record<string, string[][]> | null =>
+  s
+    ? piRelayOpenWork({
+        turnRunning:
+          (!s.turns.settlingTurn && (rootWorking || s.turns.working)) ||
+          s.turns.compaction.running ||
+          s.dialogs.hasPending,
+        subagents: s.dialogs.liveSubagents(),
+        commands: s.dialogs.liveCommands()
+      })
+    : null
 
 export async function piSessionKeptOutgrown(
   s: PiRpcSession | undefined,
@@ -135,14 +135,8 @@ export async function reattachKeptPiSession(
     await adoptKeptTurn(session, work, signal, hooks, 'ended')
     assertLive(signal)
     release()
-    const link = {
-      ...prev,
-      linkId: randomUUID(),
-      origin: 'resumed' as const,
-      mintedAtFence: input.fence,
-      observedAt: Date.now()
-    }
-    return { link, reportedOptions: {} }
+    const base = { linkId: randomUUID(), origin: 'resumed' as const, mintedAtFence: input.fence }
+    return { link: { ...prev, ...base, observedAt: Date.now() }, reportedOptions: {} }
   }
   const req = connection.request('get_state', {}, { timeoutMs: REATTACH_GET_STATE_TIMEOUT_MS })
   const state = piRpcStateSchema.parse(await wait(req, signal))
@@ -151,9 +145,7 @@ export async function reattachKeptPiSession(
     throw hooks.notSignedIn()
   }
   const sameFork = launch.forkFile === state.sessionFile
-  if (sameFork) {
-    relayed.freshOwed = true
-  }
+  relayed.freshOwed ||= sameFork
   const base = piRpcProviderLink(
     sameFork ? { ...launch, forkFile: undefined } : launch,
     state.sessionFile,
@@ -165,9 +157,7 @@ export async function reattachKeptPiSession(
   const cursor = prev?.nativeId === state.sessionFile ? prev.resumeCursor : undefined
   const link = cursor ? { ...base, handle: { ...base.handle, resumeCursor: cursor } } : base
   const claim = decodePiHistoryClaim(cursor)
-  if (claim) {
-    hooks.setHistoryAnchor({ entry: claim.entry })
-  }
+  void (claim && hooks.setHistoryAnchor({ entry: claim.entry }))
   hooks.setState(state)
   const active = !piRpcIdle(state)
   const mode = active ? undefined : 'idle'
@@ -182,11 +172,7 @@ export async function reattachKeptPiSession(
         turns.interruptAdopted(adopted)
       }
     }
-    if (relayed.child.replayAcked()) {
-      turns.interruptAdopted(adopted)
-    } else {
-      void relayed.child.settle().then(settle, () => undefined)
-    }
+    void (relayed.child.replayAcked() ? settle() : relayed.child.settle().then(settle, () => {}))
   }
   const model = state.model ? piModelOptionId(state.model.provider, state.model.id) : ''
   const effort = state.thinkingLevel
@@ -210,10 +196,8 @@ async function adoptKeptTurn(
   if (isStructuredAgentSessionCommandTurnId(turnId)) {
     const clientMessageId = turnId.slice('compact:'.length)
     const turn = structuredAgentSessionCommandTurn(clientMessageId)
-    const read = session.input.events
-      ?.journalHistory?.()
-      ?.readInOrder((r) => r.itemDetail(turn.itemId))
-      .catch(() => null)
+    const journal = session.input.events?.journalHistory?.()
+    const read = journal?.readInOrder((r) => r.itemDetail(turn.itemId)).catch(() => null)
     const saved = await hooks.wait(read ?? Promise.resolve(null), signal)
     hooks.assertLive(signal)
     if (saved?.body?.kind === 'turn' && saved.body.state === 'running') {
@@ -223,12 +207,10 @@ async function adoptKeptTurn(
   } else {
     const part = providerTimelineTurnKeyPart(turnId)
     let providerTurn: string | null = null
-    if (part !== null && !part.includes('#')) {
-      try {
-        providerTurn = decodeURIComponent(part)
-      } catch {
-        providerTurn = null
-      }
+    try {
+      providerTurn = part && !part.includes('#') ? decodeURIComponent(part) : null
+    } catch {
+      providerTurn = null
     }
     const userItem = work?.userItemId ?? work?.turnItemId ?? turnId
     const at = work?.startedAt ?? Date.now()

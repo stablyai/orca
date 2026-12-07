@@ -43,6 +43,11 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line
   } catch {
     return
   }
+  const endTurn = () => {
+    isStreaming = false
+    write({ type: 'agent_end' })
+    write({ type: 'agent_settled' })
+  }
   const st = { sessionFile, model, thinkingLevel: 'medium', isStreaming, isCompacting: false }
   const simple = {
     get_state: { ...st, pendingMessageCount: 0 },
@@ -61,43 +66,26 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line
     write({ type: 'agent_start' })
     write({ type: 'message_start', message: msg('') })
     upd({ type: 'text_delta', contentIndex: 0, delta: first }, first)
-    write({
-      type: 'tool_execution_start',
-      toolCallId: 'tool-keepalive-1',
-      toolName: 'edit',
-      args: { path: 'keepalive.txt', oldText: 'old', newText: 'new' }
-    })
-    write({
-      type: 'extension_ui_request',
-      id: 'dlg-restart-1',
-      method: 'confirm',
-      title: 'Apply keepalive edit?',
-      message: 'Confirm edit across restart'
-    })
+    const args = { path: 'keepalive.txt', oldText: 'old', newText: 'new' }
+    write({ type: 'tool_execution_start', toolCallId: 'tool-keepalive-1', toolName: 'edit', args })
+    const dlg = { id: 'dlg-restart-1', method: 'confirm', title: 'Apply keepalive edit?' }
+    write({ type: 'extension_ui_request', ...dlg, message: 'Confirm edit across restart' })
   } else if (req.type === 'extension_ui_response') {
     append({ event: 'dialog_response', id: req.id, confirmed: req.confirmed })
     if (isStreaming && req.id === 'dlg-restart-1') {
       const full = 'Before restart text. After restart text.'
-      write({
-        type: 'tool_execution_end',
-        toolCallId: 'tool-keepalive-1',
-        toolName: 'edit',
-        result: { details: { patch: '@@ -1 +1 @@\n-old\n+new' } },
-        isError: false
-      })
+      const result = { details: { patch: '@@ -1 +1 @@\n-old\n+new' } }
+      const end = { toolCallId: 'tool-keepalive-1', toolName: 'edit', result, isError: false }
+      write({ type: 'tool_execution_end', ...end })
       upd({ type: 'text_delta', contentIndex: 0, delta: 'After restart text.' }, full)
       upd({ type: 'text_end', contentIndex: 0, content: full }, full)
       write({ type: 'message_end', message: msg(full) })
-      isStreaming = false
-      write({ type: 'agent_end' })
-      write({ type: 'agent_settled' })
+      endTurn()
     }
   } else {
     reply(req, {})
     if (req.type === 'abort' && isStreaming) {
-      isStreaming = false
-      write({ type: 'agent_end' })
-      write({ type: 'agent_settled' })
+      endTurn()
     }
   }
 })
