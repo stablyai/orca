@@ -62,6 +62,7 @@ import { setBackgroundWindowOpener } from './window/activation/background-window
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
+import { installNativeSha256Digest } from './startup/native-sha256'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -70,6 +71,7 @@ installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
+installNativeSha256Digest()
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)
