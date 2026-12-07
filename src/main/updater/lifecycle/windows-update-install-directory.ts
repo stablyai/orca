@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { win32 } from 'node:path'
 
 const UNINSTALLER_NAME = 'Uninstall Orca.exe'
@@ -43,12 +44,52 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
 // The uninstaller stages the install in $PLUGINSDIR\old-install ($PLUGINSDIR is %TEMP%\ns*.tmp);
 // a failed update leaves Orca running from that copy, which must not become InstallLocation (#54220).
 const UNINSTALLER_STAGING_DIRECTORY = /[\\/]ns[^\\/]*\.tmp[\\/]old-install$/i
+const WINDOWS_WELL_KNOWN_TEMP_ROOT = /(?:^|[\\/])(?:appdata[\\/]local|windows)[\\/]temp[\\/]/i
+
+function normalizeWindowsPath(path: string): string {
+  return path.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
+}
+
+function isPathWithinRoot(normalizedPath: string, root: string): boolean {
+  const normalizedRoot = normalizeWindowsPath(root)
+  // Never treat an empty path or drive root (e.g. "c:") as a Temp directory.
+  if (!normalizedRoot || /^[a-z]:$/i.test(normalizedRoot)) {
+    return false
+  }
+  return normalizedPath.startsWith(`${normalizedRoot}\\`)
+}
+
+function defaultWindowsTempRoots(env: NodeJS.ProcessEnv = process.env): string[] {
+  const roots = [env.TEMP, env.TMP, tmpdir()]
+  if (env.SystemRoot) {
+    roots.push(win32.join(env.SystemRoot, 'Temp'))
+  }
+  if (env.windir) {
+    roots.push(win32.join(env.windir, 'Temp'))
+  }
+  return roots.filter((root): root is string => Boolean(root))
+}
+
+function isUninstallerStagingDirectory(
+  installDirectory: string,
+  tempRoots: readonly string[]
+): boolean {
+  if (!UNINSTALLER_STAGING_DIRECTORY.test(installDirectory)) {
+    return false
+  }
+  const normalizedDir = normalizeWindowsPath(installDirectory)
+  if (WINDOWS_WELL_KNOWN_TEMP_ROOT.test(normalizedDir)) {
+    return true
+  }
+  return tempRoots.some((root) => isPathWithinRoot(normalizedDir, root))
+}
 
 // NSIS updates install to the registry's InstallLocation, which a moved install leaves pointing at the
 // default per-user folder; returns the running folder to pass as /D= so the update replaces the copy the user runs.
 export function resolveWindowsUpdateInstallDirectory(
   platform: NodeJS.Platform,
-  exePath: string
+  exePath: string,
+  tempRoots: readonly string[] = defaultWindowsTempRoots()
 ): string | undefined {
   if (platform !== 'win32') {
     return undefined
@@ -57,7 +98,7 @@ export function resolveWindowsUpdateInstallDirectory(
   // spawn quotes a spaced arg as "/D=...", and NSIS keeps the trailing quote in INSTDIR, breaking the update.
   if (
     /\s/.test(installDirectory) ||
-    UNINSTALLER_STAGING_DIRECTORY.test(installDirectory) ||
+    isUninstallerStagingDirectory(installDirectory, tempRoots) ||
     !isDedicatedOrcaInstallDirectory(installDirectory)
   ) {
     return undefined

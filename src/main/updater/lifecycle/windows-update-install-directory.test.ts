@@ -41,4 +41,31 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
       ).toBeUndefined()
     }
   })
+
+  it('pins a moved install matching ns*.tmp/old-install when outside Windows Temp roots', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-install-directory-'))
+    roots.push(root)
+    const movedInstall = installLayout(join(root, 'nsa98FB.tmp', 'old-install'))
+    // Simulate Windows Temp pointing elsewhere so this directory represents a non-Temp moved install.
+    expect(
+      resolveWindowsUpdateInstallDirectory('win32', join(movedInstall, 'Orca.exe'), [
+        'C:\\Users\\alice\\AppData\\Local\\Temp',
+        'C:\\'
+      ])
+    ).toBe(movedInstall)
+  })
+
+  it('rejects staging copies under well-known Windows Temp paths even without matching env roots', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-install-directory-'))
+    roots.push(root)
+    for (const segments of [
+      ['AppData', 'Local', 'Temp', 'nsa98FB.tmp', 'old-install'],
+      ['Windows', 'Temp', 'nsk1D.tmp', 'old-install']
+    ]) {
+      const staged = installLayout(join(root, ...segments))
+      expect(
+        resolveWindowsUpdateInstallDirectory('win32', join(staged, 'Orca.exe'), [])
+      ).toBeUndefined()
+    }
+  })
 })

@@ -9,17 +9,27 @@ on:
         description: Release tag to sync (e.g. v1.3.25)
         required: true
         type: string
+      allow_downgrade:
+        description: Allow overwriting the tap cask with an older version
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
         description: Release tag to sync (e.g. v1.3.25)
         required: true
         type: string
+      allow_downgrade:
+        description: Allow overwriting the tap cask with an older version
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   bump-cask:
     concurrency:
-      group: homebrew-cask-${{ inputs.tag }}
+      group: homebrew-cask-${{ contains(inputs.tag, '-rc.') && 'orca-rc' || 'orca' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     # Why: only desktop tags have the macOS DMGs this workflow downloads.
@@ -152,8 +162,43 @@ jobs:
           CASK_PATH: ${{ steps.cask.outputs.path }}
           BRANCH: ${{ steps.cask.outputs.branch }}
           TITLE: ${{ steps.cask.outputs.title }}
+          ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade }}
         run: |
           set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, re
+
+          def parse_version(v: str) -> tuple[int, int, int, int, int]:
+              m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?", v)
+              if not m:
+                  raise SystemExit(f"Unsupported desktop version format: {v}")
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              rc = m.group(4)
+              return (major, minor, patch, 0, int(rc)) if rc is not None else (major, minor, patch, 1, 0)
+
+          cask_path = pathlib.Path("tap") / os.environ["CASK_PATH"]
+          requested = os.environ["VERSION"]
+          allow_downgrade = os.environ.get("ALLOW_DOWNGRADE", "").lower() == "true"
+
+          if cask_path.exists():
+              matches = re.findall(r'(?m)^[ \t]*version "([^"]+)"$', cask_path.read_text())
+              if len(matches) != 1:
+                  if not allow_downgrade:
+                      raise SystemExit(
+                          f"Expected one version declaration in {cask_path}; pass allow_downgrade=true to override"
+                      )
+              else:
+                  current = matches[0]
+                  if parse_version(requested) < parse_version(current):
+                      if not allow_downgrade:
+                          print(
+                              f"::error::Refusing to downgrade {os.environ['CASK_PATH']} from {current} to {requested} (pass allow_downgrade=true to override)"
+                          )
+                          raise SystemExit(1)
+                      print(
+                          f"::warning::Downgrading {os.environ['CASK_PATH']} from {current} to {requested} because allow_downgrade=true"
+                      )
+          PY
           mkdir -p "tap/$(dirname "$CASK_PATH")"
           cp "$CASK_PATH" "tap/$CASK_PATH"
 

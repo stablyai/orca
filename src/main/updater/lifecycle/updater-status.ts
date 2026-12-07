@@ -42,9 +42,34 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       clearTimeout(this.autoUpdateCheckTimer)
       this.autoUpdateCheckTimer = null
     }
-    if (this.nudgeCheckTimer) {
-      clearTimeout(this.nudgeCheckTimer)
-      this.nudgeCheckTimer = null
+  }
+
+  protected cancelInFlightBackgroundUpdateCheck(options?: {
+    includeUserInitiated?: boolean
+  }): void {
+    const includeUserInitiated = options?.includeUserInitiated === true
+    const isUserInitiated = this.userInitiatedCheck || this.backgroundCheckPromotedToUserInitiated
+    if (isUserInitiated && !includeUserInitiated) {
+      return
+    }
+    if (
+      this.activeUpdateCheckAttemptId === null &&
+      !this.backgroundCheckLaunchPending &&
+      this.currentStatus.state !== 'checking'
+    ) {
+      return
+    }
+    this.finishActiveUpdateCheckAttempt()
+    this.backgroundCheckLaunchPending = false
+    this.backgroundCheckPromotedToUserInitiated = false
+    if (this.awaitingNudgeCheckOutcome) {
+      this.deferPendingUpdateNudgeUntilRetry()
+    }
+    if (includeUserInitiated) {
+      this.userInitiatedCheck = false
+    }
+    if (this.currentStatus.state === 'checking') {
+      this.sendStatus({ state: 'idle' })
     }
   }
   protected getAutoUpdater(): ElectronAutoUpdater {
