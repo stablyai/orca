@@ -53,6 +53,7 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
   const repos = useUserManagedRepos()
   const folders = useAppStore(selectFolderWorkspaces)
   const bots = useBots()
+  const botsPending = useBotHomesPending(hostId)
   return useMemo(
     () => [
       ...repos
@@ -63,7 +64,8 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
           name: repo.displayName,
           kind: isFolderRepo(repo) ? 'folder' : 'repo'
         })),
-      ...folders
+      // A folder can't be told from a bot's home until that host lists its bots, so hold the rows.
+      ...(botsPending ? [] : folders)
         // A bot's sessions read only "later" (session-mcp-launch.ts), so its home row would do nothing
         // there. A terminal opened in the home still applies an older saved entry, but this list can no
         // longer make one.
@@ -77,25 +79,29 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
           kind: 'folder'
         }))
     ],
-    [repos, folders, hostId, bots]
+    [repos, folders, hostId, bots, botsPending]
   )
 }
 
 /** True until this machine's repo and folder lists have both answered; empty lists count as answered. */
 export function useMcpHostWorkspacesLoading(target: RuntimeClientTarget): boolean {
   const hostId = getRuntimeTargetHostId(target)
-  const botsEnabled = useBotsEnabled()
-  // A home row is known only once that host's bot list answers; before it, the row would look plain.
-  const botsPending = useSyncExternalStore(
-    subscribeToBotCatalog,
-    () => botsEnabled && botsListPending(hostId),
-    () => false
-  )
+  const botsPending = useBotHomesPending(hostId)
   // Why not the current connection: rows outlive a reconnect, and a refetch that fails after one would lock the toggle for good.
   const catalogsPending = useAppStore(
     (state) => selectMcpHostCatalogFlags(state, hostId) !== CATALOGS_READY
   )
   return catalogsPending || botsPending
+}
+
+/** A home row is known only once that host's bot list answers; before it, the row would look plain. */
+function useBotHomesPending(hostId: ExecutionHostId): boolean {
+  const botsEnabled = useBotsEnabled()
+  return useSyncExternalStore(
+    subscribeToBotCatalog,
+    () => botsEnabled && botsListPending(hostId),
+    () => false
+  )
 }
 
 /** A live host whose bot list is still out; offline ones never answer, so they never hold the list back. */
@@ -125,7 +131,9 @@ export function useMcpHostWorkspacesCatalog(
   const hostId = getRuntimeTargetHostId(target)
   const flags = useAppStore((state) => selectMcpHostCatalogFlags(state, hostId))
   const removed = (flags & READY_REMOVED) !== 0
-  const loading = flags !== CATALOGS_READY
+  const botHomesPending = useBotHomesPending(hostId)
+  // The checklist this feeds must wait for the bot homes too, or a home row can be saved before it is known.
+  const loading = flags !== CATALOGS_READY || (!removed && botHomesPending)
 
   const [attempt, setAttempt] = useState<{
     hostId: ExecutionHostId

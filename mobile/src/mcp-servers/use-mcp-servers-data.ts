@@ -248,7 +248,8 @@ export function useMcpServersData(
     const homes = new Set(botHomes.data)
     return [
       ...local.map((repo) => ({ key: repo.id, name: repo.displayName, folder: false })),
-      ...(folders.data ?? [])
+      // A folder can't be told from a bot's home until its host lists the bots, so hold the rows.
+      ...(botHomes.isSuccess ? (folders.data ?? []) : [])
         .filter(
           (folder) =>
             !folder.connectionId &&
@@ -262,7 +263,7 @@ export function useMcpServersData(
           folder: true
         }))
     ]
-  }, [repos.data, folders.data, botHomes.data])
+  }, [repos.data, folders.data, botHomes.data, botHomes.isSuccess])
 
   // Both catalogs must succeed before "Workspaces added later" or subtitle filtering treats the list as complete.
   const workspacesLoaded = repos.isSuccess && folders.isSuccess && botHomes.isSuccess
