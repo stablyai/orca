@@ -243,11 +243,14 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
   ): Promise<LayoutApplyReply> {
-    const placed = this.splitWorkspaces.withOwnerPlacement(command, run)
     return (
-      this.splitWorkspaces.route(command, run) ?? this.applyRoutedLayoutCommand(command, placed)
+      this.splitWorkspaces.route(command, run) ??
+      this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )
   }
+
+  protected override ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
+    this.splitWorkspaces.withOwnerPlacement(command, undefined).visibility
 
   protected abstract applyRoutedLayoutCommand(
     command: WindowLayoutCommand,
@@ -260,9 +263,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   onLayoutSubscriptionReady(listener: (windowKey: string) => void): () => void {
     this.layoutReadyListeners.add(listener)
-    return () => {
-      this.layoutReadyListeners.delete(listener)
-    }
+    return () => void this.layoutReadyListeners.delete(listener)
   }
 
   noteWindowLayoutSubscriptionOpened(windowKey: string): void {
