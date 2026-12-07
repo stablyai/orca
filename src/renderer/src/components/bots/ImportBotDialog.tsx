@@ -143,7 +143,7 @@ export function ImportBotDialog({
     Boolean(hostChoice.dirty) ||
     intake.reading
 
-  const { handleManageHosts, confirmIfIdle } = useBotDialogLeaveGuards({
+  const { handleManageHosts, confirmIfIdle, leaveDialog } = useBotDialogLeaveGuards({
     createInFlight,
     hasUnsavedManageHostsDraft: hasUnsavedDraft,
     hasUnsavedInDialogDraft: hasTypedNameDraft,
@@ -249,6 +249,7 @@ export function ImportBotDialog({
           generate={face}
           disabled={creating}
           pencil="hover"
+          onLeaveForSettings={leaveDialog}
           readOnly={
             existing ? (
               <BotAvatar bot={existing} size="large" className="size-16 shrink-0 rounded-[18px]" />

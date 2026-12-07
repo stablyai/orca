@@ -98,7 +98,8 @@ export function BotPicturePicker({
   intake: sharedIntake,
   footer,
   generate: sharedFace,
-  onIntakeStart
+  onIntakeStart,
+  onOpenSignIn
 }: {
   value: BotPictureValue
   custom: BotPictureCustom | null
@@ -127,6 +128,8 @@ export function BotPicturePicker({
   generate?: GenerateFace
   /** A picture starts being taken in by this picker's own intake; see useBotAvatarIntakeState's onTake. */
   onIntakeStart?: () => () => void
+  /** Closes the host popover or dialog before navigating to Settings › Accounts for sign-in. */
+  onOpenSignIn?: (open: () => void) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -360,7 +363,7 @@ export function BotPicturePicker({
           <BotPictureRowFold open={generating}>
             {seenGenerate ? (
               <>
-                <GenerateField face={face} />
+                <GenerateField face={face} onOpenSignIn={onOpenSignIn} />
                 {/* While the slot holds a picture, Upload stays in reach under its description, as
                     do a new picture's Undo and errors. */}
                 <BotPictureRowFold open={face.folded || line.kind !== 'hint'}>

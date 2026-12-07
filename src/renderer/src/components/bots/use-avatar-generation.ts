@@ -38,6 +38,13 @@ function rememberAgent(agent: AvatarImageAgent): void {
   }
 }
 
+function forgetSignedOutAgent(agent: AvatarImageAgent): void {
+  const { settings, updateSettings } = useAppStore.getState()
+  if (settings && settings.avatarGenerationAgent === agent) {
+    void updateSettings({ avatarGenerationAgent: undefined })
+  }
+}
+
 let draftCount = 0
 
 export type AvatarGenerationOptions = { owner?: () => AvatarRequestOwner; onFailed?: () => void }
@@ -62,6 +69,8 @@ export function useAvatarGeneration(
   agents: readonly AvatarImageAgentStatus[]
   /** null while no capable agent was found. */
   agent: AvatarImageAgent | null
+  /** Remembered agent skipped on open because it is known signed out while another is ready. */
+  switchedFrom: AvatarImageAgent | null
   selectAgent: (agent: AvatarImageAgent) => void
   run: AvatarGenerationRun
   /** Kept while the hook is mounted, through later runs that fail or are canceled. */
@@ -81,7 +90,17 @@ export function useAvatarGeneration(
   const agents = useAvatarCapability() ?? NO_AGENTS
   const remembered = useAppStore((store) => store.settings?.avatarGenerationAgent)
   const [chosen, setChosen] = useState<AvatarImageAgent | null>(null)
-  const agent = pickAvatarAgent(agents, chosen ?? remembered)
+  const agent = pickAvatarAgent(agents, chosen, remembered)
+  const agentReady =
+    agent !== null && agents.some((entry) => entry.agent === agent && entry.status === 'ready')
+  const switchedFrom =
+    chosen === null &&
+    remembered !== undefined &&
+    agentReady &&
+    agent !== remembered &&
+    agents.some((entry) => entry.agent === remembered && entry.status === 'signed-out')
+      ? remembered
+      : null
   const [run, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
   const [result, setResult] = useState<GeneratedAvatar | null>(null)
   const current = useRef<string | null>(null)
@@ -106,6 +125,9 @@ export function useAvatarGeneration(
   }, [])
 
   const selectAgent = (next: AvatarImageAgent): void => {
+    if (agents.some((entry) => entry.agent === next && entry.status === 'signed-out')) {
+      return
+    }
     setChosen(next)
     rememberAgent(next)
     if (run.kind === 'error') {
@@ -115,9 +137,10 @@ export function useAvatarGeneration(
 
   const generate = (description: string): void => {
     const text = description.trim()
-    if (!text || !agent || avatarRequestPending(current.current)) {
+    if (!text || !agent || !agentReady || avatarRequestPending(current.current)) {
       return
     }
+    const runAgent = agent
     latest.current.onStart?.()
     let id: string | null = null
     const ours = (): boolean => id !== null && current.current === id
@@ -126,6 +149,7 @@ export function useAvatarGeneration(
         if (!ours()) {
           return
         }
+        rememberAgent(runAgent)
         const saving = avatarRequestPending(id)
         if (!saving) {
           current.current = null
@@ -137,6 +161,10 @@ export function useAvatarGeneration(
       failed: (failure, failedAgent) => {
         if (ours()) {
           current.current = null
+          if (failure === 'signed-out' && failedAgent) {
+            forgetSignedOutAgent(failedAgent)
+            setChosen((now) => (now === failedAgent ? null : now))
+          }
           setRun({ kind: 'error', failure, agent: failedAgent })
           latest.current.onFailed?.()
         }
@@ -172,8 +200,7 @@ export function useAvatarGeneration(
       return
     }
     current.current = id
-    rememberAgent(agent)
-    setRun({ kind: 'running', agent })
+    setRun({ kind: 'running', agent: runAgent })
   }
 
   const cancel = (): void => {
@@ -188,6 +215,7 @@ export function useAvatarGeneration(
   return {
     agents,
     agent,
+    switchedFrom,
     selectAgent,
     run,
     result,
