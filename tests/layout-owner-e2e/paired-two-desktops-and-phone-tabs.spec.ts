@@ -80,8 +80,7 @@ async function createTabFromDesktop(
 }
 
 async function closeTabFromDesktop(page: Page, webTabId: string): Promise<void> {
-  // Only the active tab shows its close button, so select the tab first.
-  await desktopTab(page, webTabId).click()
+  await desktopTab(page, webTabId).hover()
   await desktopTab(page, webTabId).locator('[data-tab-close-button="true"]').click({ force: true })
 }
 

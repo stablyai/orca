@@ -110,7 +110,8 @@ import {
   SelectAccountParams,
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
-  SelectDataAccountParams
+  SelectDataAccountParams,
+  UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
@@ -1058,7 +1059,6 @@ import {
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
-  SwitchProviderParams,
   ThreadGoalParams,
   ToolCallerParams,
   UnsubscribeParams
@@ -1276,6 +1276,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.tiersReserve': AccountTiersReserveParams,
   'accounts.tiersSet': AccountTiersSetParams,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
@@ -1355,7 +1356,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
-  'agentSession.switchProvider': SwitchProviderParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,

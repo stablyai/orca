@@ -124,11 +124,11 @@ export function useAutomaticAccountSwitching({
 
 export function AutomaticAccountSwitchingSetting({
   label,
-  children,
+  tiers,
   switching: { enabled, save: saveSetting }
 }: {
   label: string
-  children?: React.ReactNode
+  tiers?: React.ReactNode
   switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -146,7 +146,7 @@ export function AutomaticAccountSwitchingSetting({
             onChange={() => startTransition(() => saveSetting(!enabled))}
           />
         </SearchableSetting>
-        {enabled && children}
+        {enabled && tiers}
       </SettingsGroup>
     </div>
   )

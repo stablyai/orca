@@ -13,3 +13,10 @@ const HOST_CACHE_KEY_PATTERN = /^[a-f0-9]{64}$/
 export function isHostCacheKey(value: string): boolean {
   return HOST_CACHE_KEY_PATTERN.test(value)
 }
+
+export function requireHostKey(hostKey: string): string {
+  if (!isHostCacheKey(hostKey)) {
+    throw new Error('generation store was handed something that is not a host cache key')
+  }
+  return hostKey
+}

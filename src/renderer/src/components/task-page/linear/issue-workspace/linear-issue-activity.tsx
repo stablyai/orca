@@ -68,28 +68,10 @@ export function LinearIssueActivity({
         </div>
       </div>
 
-      <div className="mb-7 flex items-center gap-3 text-sm text-muted-foreground">
-        <LinearIssueAvatar
-          avatarUrl={issue.assignee?.avatarUrl}
-          name={issue.assignee?.displayName}
-          className="size-5"
-        />
-        <span>
-          {issue.assignee?.displayName
-            ? t(
-                'auto.components.LinearIssueWorkspace.namedUserUpdatedIssue',
-                '{{name}} updated the issue · {{time}}',
-                {
-                  name: issue.assignee.displayName,
-                  time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)
-                }
-              )
-            : t(
-                'auto.components.LinearIssueWorkspace.someoneUpdatedIssue',
-                'Someone updated the issue · {{time}}',
-                { time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale) }
-              )}
-        </span>
+      <div className="mb-7 text-sm text-muted-foreground">
+        {t('auto.components.LinearIssueWorkspace.issueUpdated', 'Updated {{time}}', {
+          time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)
+        })}
       </div>
 
       {commentsError ? (

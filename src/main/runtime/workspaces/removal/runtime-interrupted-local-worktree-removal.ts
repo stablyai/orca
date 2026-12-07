@@ -14,7 +14,7 @@ import {
   resolveWorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
-import { listWorktreesSharedStrict as listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   deleteBranchOfUnregisteredWorktree,
@@ -187,7 +187,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   }
 
   const optionsWithSignal = { ...localOptions, signal: args.stopSignal }
-  const worktrees = await listWorktreesStrict(repo.path, optionsWithSignal)
+  const worktrees = await listVisibleWorktreeGraphSharedStrict(repo.path, optionsWithSignal)
   throwIfSignalAborted(args.stopSignal)
   const registered = worktrees.some((w) => areWorktreePathsEqual(w.path, record.worktreePath))
   let deletable = registered

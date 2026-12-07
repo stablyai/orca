@@ -23,7 +23,11 @@ export function AccountPauseButton({
   return (
     <AccountRowActionButton
       icon={paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-      label={paused ? t('accounts.pause.resume', 'Resume') : t('accounts.pause.pause', 'Pause')}
+      label={
+        paused
+          ? t('accounts.pause.resume', 'Resume account for auto switching')
+          : t('accounts.pause.pause', 'Pause account from auto switching')
+      }
       pressed={paused}
       disabled={disabled}
       onClick={(event) => {

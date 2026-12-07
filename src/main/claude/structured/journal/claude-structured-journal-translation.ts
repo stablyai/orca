@@ -54,7 +54,7 @@ export function createClaudeJournalTranslator(
     turnScope,
     producerOf: (prompt) => childQueries.promptProducer(prompt)
   })
-  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
+  const streamedBlocks = createClaudeStreamedBlockRegistry()
   const turn = new ClaudeOpenTurn({
     sink: deps.sink,
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
@@ -64,16 +64,13 @@ export function createClaudeJournalTranslator(
     takePendingContextUsage: (identity) => context.takePendingForTurn(identity),
     onContextUsagePersisted: () => context.clearLiveIfIdle()
   })
-  const streamedBlocks = createClaudeStreamedBlockRegistry(
-    'text',
-    journaled.blockIdentityDeps(turn, 'text')
-  )
   const context = new ClaudeContextFacts(turn, deps.sink)
   const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const toolOrigins = new ClaudeToolOriginRegistry()
+  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
   const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
   const subagents = new ClaudeSubagentIdentities({
@@ -109,13 +106,12 @@ export function createClaudeJournalTranslator(
     liveBody: (text) => claudeStreamingMessageBody(text),
     persist: (identity, text, options, ended, onCommitted) => {
       const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
-      deps.sink.appendItem(identity, claudeStreamingMessageBody(text, ended), scoped, onCommitted)
+      deps.sink.appendItem(identity, claudeStreamingMessageBody(text), scoped, onCommitted)
       deps.sink.publish()
     }
   })
   const streamedThinking = createClaudeStreamedThinking({
     ...deps,
-    blockIdentityDeps: journaled.blockIdentityDeps(turn, 'thinking'),
     producer: subagents.linkage,
     turnScope
   })
@@ -284,7 +280,6 @@ export function createClaudeJournalTranslator(
     modelMayHaveChanged: () => context.modelMayHaveChanged(),
     modelWritten: (model) => context.modelWritten(model),
     adoptKept: (kept) => {
-      journaled.adoptKeptTurn(kept.turn?.turnId ?? null, kept.sourceBlocks)
       promptCache.replayingKeptAgent()
       adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents)
     },

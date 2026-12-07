@@ -5,7 +5,7 @@ import { agentSessionRecordShownNameIn } from '../../agent-session/records/agent
 
 export type SavedTabs = () => readonly Tab[] | undefined
 
-/** Names a workspace's chat tabs: the desktop tab's rename, else the chat's saved name; null leaves the agent's default label. */
+/** Names a workspace's chat tabs: host user rename, else legacy desktop tab alias, else chat's saved name; null leaves the agent's default label. */
 export function structuredConversationTabNamer(
   workspaceId: string,
   savedTabs: SavedTabs
@@ -16,7 +16,12 @@ export function structuredConversationTabNamer(
     const record = store?.getConversation(sessionId)
     const conversationName = agentSessionRecordShownNameIn(store, record, workspaceId)
     return (
-      structuredChatDisplayName(savedChatTab(sessionId)?.customLabel, conversationName, '') || null
+      structuredChatDisplayName(
+        savedChatTab(sessionId)?.customLabel,
+        conversationName,
+        '',
+        record?.conversationNameSource
+      ) || null
     )
   }
 }

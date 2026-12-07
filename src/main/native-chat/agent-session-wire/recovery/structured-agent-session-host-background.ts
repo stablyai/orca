@@ -21,11 +21,11 @@ import {
   sameAccountHome,
   usageLimitCutLaunch
 } from './structured-agent-session-usage-limit-relaunch'
-import {
-  automaticSwitchCutIdentity,
-  type AutomaticAccountSwitchCut
-} from '../../../providers/accounts/automatic-account-switch'
-import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
+import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticSwitchProvider
+} from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -45,33 +45,31 @@ function beginAccountSwitch(
   // Skip re-probing unchanged cuts across 10s sweeps until state changes or backoff elapses.
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
-  const skipped = new Map<AutomaticAccountSwitchProvider, { stamp: string; until: number }>()
+  const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
   return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
     const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
-    if (!auto?.automaticSwitchAfter || !auto.switchAccountAfterLimit || !active()) {
+    if (!auto?.automaticSwitchAdapters?.size || !active()) {
       return
     }
-    const after = {
-      claude: auto.automaticSwitchAfter('claude'),
-      codex: auto.automaticSwitchAfter('codex'),
-      antigravity: auto.automaticSwitchAfter('antigravity')
+    const adapters = auto.automaticSwitchAdapters
+    const after = new Map<AutomaticSwitchProvider, number>()
+    for (const [provider, adapter] of adapters) {
+      const floor = adapter.after()
+      if (Number.isFinite(floor)) {
+        after.set(provider, floor)
+      }
     }
-    if (!Object.values(after).some(Number.isFinite)) {
+    if (!after.size) {
       return
     }
-    const { switchAccountAfterLimit } = auto
-    const cuts: Record<AutomaticAccountSwitchProvider, AutomaticAccountSwitchCut[]> = {
-      claude: [],
-      codex: [],
-      antigravity: []
-    }
-    let agyCommit: AbortSignal | undefined
+    const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
+    let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = store.getRecord(id)
       return (
         active() &&
         !cancelling(id, cut) &&
-        (record.provider !== 'antigravity' || !agyCommit?.aborted) &&
+        (acquireCommit?.provider !== record.provider || !acquireCommit.signal.aborted) &&
         live !== null &&
         live.provider === record.provider &&
         live.location.executionHostId === record.location.executionHostId &&
@@ -100,17 +98,16 @@ function beginAccountSwitch(
       collect: (id: string, cut: HostUsageLimitCut) => {
         const { turnEndedAt } = cut
         const record = store.getRecord(id)
+        const floor = record ? after.get(record.provider) : undefined
         if (
           cut.chain !== 0 ||
           turnEndedAt === undefined ||
           cut.fence === undefined ||
           !record ||
-          (record.provider !== 'claude' &&
-            record.provider !== 'codex' &&
-            record.provider !== 'antigravity') ||
+          floor === undefined ||
           record.location.executionHostId !== store.hostId ||
           record.location.wslDistro !== null ||
-          turnEndedAt <= after[record.provider]
+          turnEndedAt <= floor
         ) {
           return
         }
@@ -124,14 +121,19 @@ function beginAccountSwitch(
             ...(accountId !== undefined ? { launchedAccountId: accountId } : {})
           }
           if (isCurrent(entry)) {
-            cuts[record.provider].push(entry)
+            const list = cuts.get(record.provider)
+            if (list) {
+              list.push(entry)
+            } else {
+              cuts.set(record.provider, [entry])
+            }
           }
         }
       },
       apply: async () => {
-        for (const provider of ['claude', 'codex', 'antigravity'] as const) {
-          const currentAfter = auto.automaticSwitchAfter?.(provider) ?? Infinity
-          const candidates = cuts[provider].filter(
+        for (const [provider, adapter] of adapters) {
+          const currentAfter = adapter.after()
+          const candidates = (cuts.get(provider) ?? []).filter(
             (candidate) => candidate.cut.turnEndedAt > currentAfter && isCurrent(candidate)
           )
           if (!candidates.length || !active()) {
@@ -139,9 +141,7 @@ function beginAccountSwitch(
             continue
           }
           const now = context.now()
-          const stateKey =
-            auto.automaticSwitchStateKey?.(provider, now) ?? auto.accountWitness?.(provider) ?? ''
-          const stamp = `${currentAfter}|${stateKey}|${candidates
+          const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
             .map((c) => automaticSwitchCutIdentity(c.id, c.cut))
             .join(',')}`
           const prior = skipped.get(provider)
@@ -150,9 +150,10 @@ function beginAccountSwitch(
           }
           const commitAtCut = <T>(trigger: AutomaticAccountSwitchCut, run: () => Promise<T>) =>
             context.serialize(trigger.id, async () => {
-              const guard =
-                provider === 'antigravity' ? context.acquireAborts.begin(trigger.id) : undefined
-              agyCommit = guard?.signal
+              const guard = adapter.holdsAcquire
+                ? context.acquireAborts.begin(trigger.id)
+                : undefined
+              acquireCommit = guard ? { provider, signal: guard.signal } : undefined
               try {
                 const read = await (context.sessions.has(trigger.id)
                   ? readLoadedCut(trigger.id)
@@ -167,30 +168,29 @@ function beginAccountSwitch(
                 return currentCut ? await run() : undefined
               } finally {
                 guard?.end()
-                agyCommit = undefined
+                acquireCommit = undefined
               }
             })
-          if (auto.isAccountMutationIdle?.(provider) === false) {
+          if (!adapter.idle()) {
             continue
           }
           let failed = false
-          const moved = await switchAccountAfterLimit({
-            provider,
-            hostId: store.hostId,
-            cuts: candidates,
-            isCurrent,
-            commitAtCut
-          }).catch((error) => {
-            failed = true
-            warn(error)
-            return undefined
-          })
+          const moved = await adapter
+            .switch({
+              provider,
+              hostId: store.hostId,
+              cuts: candidates,
+              isCurrent,
+              commitAtCut
+            })
+            .catch((error) => {
+              failed = true
+              warn(error)
+              return undefined
+            })
           if (moved) {
             skipped.delete(provider)
-          } else if (
-            auto.isAccountMutationIdle?.(provider) !== false &&
-            (failed || (auto.automaticSwitchAfter?.(provider) ?? Infinity) === currentAfter)
-          ) {
+          } else if (adapter.idle() && (failed || adapter.after() === currentAfter)) {
             skipped.set(provider, {
               stamp,
               until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
@@ -198,8 +198,6 @@ function beginAccountSwitch(
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
             const { id, cut } = moved
-            const agent =
-              provider === 'claude' ? 'Claude' : provider === 'codex' ? 'Codex' : 'Antigravity'
             await writeStructuredAgentSessionOrcaNote(
               host,
               id,
@@ -210,7 +208,7 @@ function beginAccountSwitch(
                   ? `Moved to ${moved.movedTo} from the reserve because the regular accounts are out of quota or cooling down.`
                   : moved.movedTo
                     ? `Moved to ${moved.movedTo}.`
-                    : `Switched this host to the next ${agent} account automatically.`,
+                    : `Switched this host to the next ${adapter.label} account automatically.`,
                 tone: 'notice',
                 presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
               }

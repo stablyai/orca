@@ -13,6 +13,7 @@ import {
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { resolveBotMcpWorkspaceKey } from '../../../bots/bot-project-session-context'
 import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
@@ -121,11 +122,8 @@ export async function scrubBotToolSecrets(runtime: OrcaRuntimeService, bot: Bot)
   if (bot.agent !== 'claude' || !existsSync(botToolSignInFolder(bot.id))) {
     return
   }
-  let state = scrubs.get(runtime)
-  if (!state) {
-    state = new ClaudeMirrorScrubs()
-    scrubs.set(runtime, state)
-  }
+  const state = scrubs.get(runtime) ?? new ClaudeMirrorScrubs()
+  scrubs.set(runtime, state)
   const home = await botToolsHome(runtime, bot)
   if (hasBotToolsCli(home)) {
     await state.ensure(home)
@@ -134,19 +132,16 @@ export async function scrubBotToolSecrets(runtime: OrcaRuntimeService, bot: Bot)
 
 /** Signs a bot's tools out before the bot is deleted; a CLI that can't run doesn't stop the delete. */
 export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+  const warn = (message: string) => (error: unknown) => console.warn(message, error)
   forgetBotToolSignIns(bot.id)
   forgetBotToolsEpoch(botHomeFolder(bot))
   await botToolsHome(runtime, bot)
     .then(forgetBotTools)
-    .catch((error: unknown) =>
-      console.warn("[bots] signing out a deleted bot's tools failed:", error)
-    )
+    .catch(warn("[bots] signing out a deleted bot's tools failed:"))
   // Whether or not its CLI could run, the bot's token and saved values go with it.
   await botToolRelay
     .revoke(bot.id)
-    .catch((error: unknown) =>
-      console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
-    )
+    .catch(warn("[bots] a deleted bot's kept tool grant could not be removed:"))
   revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
 
@@ -164,8 +159,13 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       const bot = targetBot(params, context)
       const listed = await listBotTools(await botToolsHome(context.runtime, bot))
-      const tools = botShareScopedView(context)?.['bots.tools.list'](listed) ?? listed
-      return { ...tools, hostMcpServers: bot.hostMcpServers === true }
+      const shareScope = botShareScopedView(context)
+      const key = shareScope ? null : resolveBotMcpWorkspaceKey(bot, context.runtime)
+      return {
+        ...(shareScope?.['bots.tools.list'](listed) ?? listed),
+        hostMcpServers: bot.hostMcpServers === true,
+        ...(key ? { hostMcpWorkspaceKey: key } : {})
+      }
     }
   }),
   defineMethod({
@@ -213,14 +213,17 @@ export const BOT_TOOLS_METHODS = [
       // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
       const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       if (caller) {
-        const added = { name: tool.name, detail: tool.detail, remote: tool.remote }
-        const card = {
-          kind: 'tool-added' as const,
-          botId: bot.id,
-          tool: added,
-          addedAt: Date.now()
-        }
-        appendOrcaChatCard(caller, card, 'showing an added tool in its chat')
+        const { name, detail, remote } = tool
+        appendOrcaChatCard(
+          caller,
+          {
+            kind: 'tool-added',
+            botId: bot.id,
+            tool: { name, detail, remote },
+            addedAt: Date.now()
+          },
+          'showing an added tool in its chat'
+        )
       }
       return { tool }
     }

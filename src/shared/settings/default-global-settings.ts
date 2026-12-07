@@ -9,6 +9,7 @@ import {
   getDefaultCommitMessageAiSettings,
   getDefaultSourceControlAiSettings
 } from '../source-control/ai/settings/source-control-ai-settings'
+import { PROVIDER_ACCOUNT_ORDERING_DEFAULTS } from '../agent-accounts/provider-account-order'
 import { DEFAULT_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { DEFAULT_OPEN_IN_APPLICATIONS } from '../editor/launch/open-in-applications'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
@@ -227,9 +228,7 @@ export function buildDefaultSettings(args: {
     activeCodexManagedAccountId: null,
     activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} },
     claudeManagedAccounts: [],
-    providerAccountOrder: {},
-    providerAccountTiers: {},
-    reserveAllowed: {},
+    ...PROVIDER_ACCOUNT_ORDERING_DEFAULTS,
     activeClaudeManagedAccountId: null,
     terminalScopeHistoryByWorktree: true,
     terminalHiddenViewParking: true,
@@ -261,6 +260,7 @@ export function buildDefaultSettings(args: {
     skipDeleteArtifactConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
+    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],

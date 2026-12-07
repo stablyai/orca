@@ -3,6 +3,8 @@ import type { OrderedAccountProvider } from '../agent-accounts/provider-account-
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { ProviderAccountTiersSchema, ReserveAllowedSchema } from './provider-account-tiers'
 
+export { PROVIDER_ACCOUNT_ORDERING_DEFAULTS } from '../agent-accounts/provider-account-order'
+
 export const ProviderAccountOrderSchema = lazyZodSchema(() =>
   z.object({
     claude: z.array(z.string()).optional(),
@@ -18,10 +20,4 @@ export const PROVIDER_ACCOUNT_ORDERING_SHAPE = {
   providerAccountOrder: ProviderAccountOrderSchema,
   providerAccountTiers: ProviderAccountTiersSchema,
   reserveAllowed: ReserveAllowedSchema
-}
-
-export const PROVIDER_ACCOUNT_ORDERING_DEFAULTS = {
-  providerAccountOrder: {},
-  providerAccountTiers: {},
-  reserveAllowed: {}
 }

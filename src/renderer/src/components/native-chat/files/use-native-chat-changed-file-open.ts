@@ -7,18 +7,22 @@ import { createNativeChatFileHref } from '../../../../../shared/native-chat/file
 import { useNativeChatFileOpen } from '../links/actions/native-chat-link-click-context'
 import type { NativeChatFileCardAction } from './NativeChatFileCard'
 
-/** Opens a changed file's current version; null where this chat cannot open files. */
-export function useNativeChatChangedFileOpen(path: string): NativeChatFileCardAction | null {
+/** Opens a changed file's current version; null where this chat cannot open files, or `exists` is false. */
+export function useNativeChatChangedFileOpen(
+  path: string,
+  exists = true
+): NativeChatFileCardAction | null {
   const t = useTranslate()
   const opener = useNativeChatFileOpen()
   const href = createNativeChatFileHref(path, 'literal')
   const absolutePath = useMemo(() => opener?.resolvePath(href) ?? null, [href, opener])
-  const page = absolutePath !== null && isHtmlFilePath(absolutePath)
+  // A deleted file has nothing to open, so it never asks whether it opens as a page.
+  const page = exists && absolutePath !== null && isHtmlFilePath(absolutePath)
   // Subscribes only for pages, so the label follows the same capability the click re-checks.
   const canShowPage = useWorkspaceFileBrowserActionPredicate(
     page && opener ? opener.worktreeId : null
   )
-  if (!opener) {
+  if (!opener || !exists) {
     return null
   }
   const shown =
