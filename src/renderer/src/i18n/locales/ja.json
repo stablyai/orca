@@ -14401,6 +14401,9 @@
           "shownPluginCount_one": "これを含む {{count}} 件の一致するプラグインを表示",
           "shownPluginCount_other": "これを含む {{count}} 件の一致するプラグインを表示",
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca は {{host}} の環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。"
         }
       },
       "right": {

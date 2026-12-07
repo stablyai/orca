@@ -14720,6 +14720,9 @@
           "shownPluginCount_other": "{{count}} complementos coincidentes mostrados, incluido este",
           "shownPluginCount_many": "{{count}} complementos coincidentes mostrados, incluido este",
           "samePublisher": "Más elementos incluidos como {{value0}}"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca lee DEEPSEEK_API_KEY del entorno del host «{{host}}». Guarda una clave a continuación para usarla en su lugar."
         }
       },
       "right": {
