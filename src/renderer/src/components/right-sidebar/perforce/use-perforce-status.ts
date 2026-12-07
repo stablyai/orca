@@ -6,6 +6,7 @@ import type {
   PerforceStatusResult
 } from '../../../../../shared/perforce/perforce-types'
 import { translate } from '@/i18n/i18n'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   perforceWorkspaceKey,
   runPerforceOperation,
@@ -53,39 +54,49 @@ export function usePerforceStatus(target: PerforceWorkspaceTarget, refreshInterv
   }, [refresh])
 
   useEffect(() => {
-    void refresh()
     if (refreshIntervalSeconds <= 0) {
+      void refresh()
       return
     }
-    const timer = window.setInterval(() => void refresh(), refreshIntervalSeconds * 1000)
-    return () => window.clearInterval(timer)
+    // Why: a hidden window shows no status; the poll resumes, with a refresh, when it shows.
+    return installWindowVisibilityInterval({
+      run: () => void refresh(),
+      intervalMs: refreshIntervalSeconds * 1000
+    })
   }, [refresh, refreshIntervalSeconds])
 
   /** Runs a p4 mutation, surfaces failures as a toast, and refreshes afterwards. */
   const run = useCallback(
     async (operation: () => Promise<PerforceOperationResult>, successMessage?: string) => {
       setBusy(true)
-      try {
-        const result = await operation()
-        if (!result.success) {
-          toast.error(
-            result.error ??
-              translate('perforce.ui.perforceCommandFailed', 'Perforce command failed')
-          )
-        } else if (successMessage) {
-          toast.success(successMessage, result.output ? { description: result.output } : undefined)
-        }
-        return result.success
-      } catch (caught) {
-        toast.error(caught instanceof Error ? caught.message : String(caught))
-        return false
-      } finally {
-        setBusy(false)
-        void refresh()
-      }
+      const succeeded = await runPerforceMutation(operation, successMessage)
+      setBusy(false)
+      void refresh()
+      return succeeded
     },
     [refresh]
   )
 
   return { status, error, busy, refresh, run }
+}
+
+/** Runs a p4 mutation and toasts its failure, or its success when `successMessage` is set; never throws. */
+async function runPerforceMutation(
+  operation: () => Promise<PerforceOperationResult>,
+  successMessage?: string
+): Promise<boolean> {
+  try {
+    const result = await operation()
+    if (!result.success) {
+      toast.error(
+        result.error ?? translate('perforce.ui.perforceCommandFailed', 'Perforce command failed')
+      )
+    } else if (successMessage) {
+      toast.success(successMessage, result.output ? { description: result.output } : undefined)
+    }
+    return result.success
+  } catch (caught) {
+    toast.error(caught instanceof Error ? caught.message : String(caught))
+    return false
+  }
 }

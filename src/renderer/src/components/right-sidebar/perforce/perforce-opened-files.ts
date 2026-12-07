@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   perforceWorkspaceKey,
   runPerforceOperation,
@@ -9,7 +10,7 @@ const EMPTY: ReadonlySet<string> = new Set()
 
 const openedByKey = new Map<string, ReadonlySet<string>>()
 const listeners = new Set<() => void>()
-const pollers = new Map<string, { subscribers: number; timer: number }>()
+const pollers = new Map<string, { subscribers: number; stop: () => void }>()
 
 /** Records which workspace-relative paths are opened for edit; unchanged sets keep their identity. */
 export function publishPerforceOpenedFiles(
@@ -85,26 +86,25 @@ export function usePerforceOpenedForEdit(
     }
     let poller = pollers.get(key)
     if (!poller) {
-      void refreshPerforceOpenedFiles(target)
-      poller = {
-        subscribers: 0,
-        timer:
-          refreshIntervalSeconds > 0
-            ? window.setInterval(
-                () => void refreshPerforceOpenedFiles(target),
-                refreshIntervalSeconds * 1000
-              )
-            : 0
+      const refresh = (): void => void refreshPerforceOpenedFiles(target)
+      let stop = (): void => undefined
+      if (refreshIntervalSeconds > 0) {
+        // Why: a hidden window has no tab to mark; the poll resumes, with a refresh, when it shows.
+        stop = installWindowVisibilityInterval({
+          run: refresh,
+          intervalMs: refreshIntervalSeconds * 1000
+        })
+      } else {
+        refresh()
       }
+      poller = { subscribers: 0, stop }
       pollers.set(key, poller)
     }
     poller.subscribers += 1
     return () => {
       poller.subscribers -= 1
       if (poller.subscribers === 0) {
-        if (poller.timer) {
-          window.clearInterval(poller.timer)
-        }
+        poller.stop()
         pollers.delete(key)
       }
     }

@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { Button } from '../ui/button'
 import { useAppStore } from '../../store'
 import { useTranslate } from '@/i18n/use-translate'
-import { runPerforceOperation } from '../../runtime/runtime-perforce-client'
+import {
+  runPerforceOperation,
+  type PerforceWorkspaceTarget
+} from '../../runtime/runtime-perforce-client'
 import {
   usePerforceRepoConnectionId,
   usePerforceWorkspaceTarget
@@ -29,25 +32,10 @@ export function PerforceConnectionTest(): React.JSX.Element {
       return
     }
     setPending(true)
-    try {
-      const outcome = await runPerforceOperation(target, 'info', {})
-      setFailed(!outcome.success)
-      setResult(
-        outcome.success
-          ? [
-              `Server ${outcome.info.port || '—'}`,
-              `User ${outcome.info.user || '—'}`,
-              `Client ${outcome.info.client || '—'}`,
-              `Root ${outcome.info.root || '—'}`
-            ].join(' · ')
-          : outcome.error
-      )
-    } catch (error) {
-      setFailed(true)
-      setResult(error instanceof Error ? error.message : String(error))
-    } finally {
-      setPending(false)
-    }
+    const outcome = await testPerforceConnection(target)
+    setFailed(outcome.failed)
+    setResult(outcome.text)
+    setPending(false)
   }
 
   return (
@@ -65,4 +53,26 @@ export function PerforceConnectionTest(): React.JSX.Element {
       </p>
     </div>
   )
+}
+
+/** The server, user, client and root `p4 info` reports, or why it failed; never throws. */
+async function testPerforceConnection(
+  target: PerforceWorkspaceTarget
+): Promise<{ failed: boolean; text: string }> {
+  try {
+    const outcome = await runPerforceOperation(target, 'info', {})
+    return outcome.success
+      ? {
+          failed: false,
+          text: [
+            `Server ${outcome.info.port || '—'}`,
+            `User ${outcome.info.user || '—'}`,
+            `Client ${outcome.info.client || '—'}`,
+            `Root ${outcome.info.root || '—'}`
+          ].join(' · ')
+        }
+      : { failed: true, text: outcome.error }
+  } catch (error) {
+    return { failed: true, text: error instanceof Error ? error.message : String(error) }
+  }
 }
