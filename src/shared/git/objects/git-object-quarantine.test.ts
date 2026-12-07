@@ -62,4 +62,16 @@ describe('git object quarantine cleanup', () => {
 
     expect(await scratchDirs(dir)).toHaveLength(1)
   })
+
+  it('treats a signalled child as killed even when it carries a numeric code', async () => {
+    const dir = (objects = await mkdtemp(join(tmpdir(), 'orca-quarantine-')))
+
+    await expect(
+      quarantineIn(dir).run(async () => {
+        throw Object.assign(new Error('terminated'), { code: 1, signal: 'SIGTERM', killed: true })
+      })
+    ).rejects.toThrow('terminated')
+
+    expect(await scratchDirs(dir)).toHaveLength(1)
+  })
 })

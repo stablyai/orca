@@ -20,7 +20,7 @@ export type GitObjectsDirectory = {
   inheritedAlternates?: string
 }
 
-/** Receives a promise that settles once the command's process tree has ended. */
+/** Receives a promise that settles only once the command's whole process tree is proven gone. */
 export type ObserveQuarantinedTermination = (terminated: Promise<void>) => void
 
 export type GitObjectQuarantine = {
@@ -33,9 +33,15 @@ export type GitObjectQuarantine = {
 }
 
 /** A Git that exited with a status ended on its own; a deadline, abort or overflow kill has no status. */
-function exitedWithStatus(error: unknown): boolean {
+export function exitedWithStatus(error: unknown): boolean {
   return (
-    typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'number'
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'number' &&
+    // A signalled or killed child can still carry a numeric code from some runners.
+    !('signal' in error && error.signal) &&
+    !('killed' in error && error.killed === true)
   )
 }
 

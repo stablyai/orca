@@ -10,6 +10,7 @@ import {
   type GitRuntimeOptions
 } from '../../../git/command-runner/git-runtime-options'
 import { createLocalGitObjectQuarantine } from '../../../git/objects/local-git-object-quarantine'
+import { exitedWithStatus } from '../../../../shared/git/objects/git-object-quarantine'
 import { RuntimeRemoteFetchController } from '../../../runtime/repositories/runtime-remote-fetch-controller'
 import { withLocalGitCapabilityCacheForExecution } from '../../../git/command-runner/host-routing/git-capability-state'
 import {
@@ -305,13 +306,10 @@ async function loadConflictingFilesWithLegacyMergeTree(
 /** Only a merge-tree that exited 1 printed a complete conflict list; a killed, failed or
  * overflowed run can leave partial stdout that must not read as a clean or partial list. */
 function conflictListOutput(error: unknown): string {
-  if (
-    typeof error !== 'object' ||
-    error === null ||
-    !('code' in error) ||
-    error.code !== 1 ||
-    !('stdout' in error)
-  ) {
+  if (!exitedWithStatus(error) || typeof error !== 'object' || error === null) {
+    return ''
+  }
+  if (!('code' in error) || error.code !== 1 || !('stdout' in error)) {
     return ''
   }
   return typeof error.stdout === 'string' ? error.stdout : ''

@@ -41,7 +41,16 @@ describe('PR conflict summary with partial merge-tree output', () => {
         stdout: PARTIAL_LIST
       })
     ],
-    ['a fatal exit', Object.assign(new Error('fatal'), { code: 128, stdout: PARTIAL_LIST })]
+    ['a fatal exit', Object.assign(new Error('fatal'), { code: 128, stdout: PARTIAL_LIST })],
+    [
+      'a signal with exit code 1',
+      Object.assign(new Error('terminated'), {
+        code: 1,
+        signal: 'SIGTERM',
+        killed: true,
+        stdout: PARTIAL_LIST
+      })
+    ]
   ])('reports no summary after %s', async (_label, error) => {
     failMergeTreeWith(error)
 

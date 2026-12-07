@@ -71,8 +71,12 @@ export function createLocalGitObjectQuarantine(
     signal?: AbortSignal
     admissionTier?: GitAdmissionTier
     spawnOnWorkerThread?: boolean
-  } = {}
+  } = {},
+  platform: NodeJS.Platform = process.platform
 ): LocalGitObjectQuarantine {
+  // Why: only native POSIX owned groups prove the whole tree exited; Windows and WSL termination can
+  // settle on the root alone, so there a killed command's scratch store stays for Git's gc.
+  const treeTerminationProven = platform !== 'win32'
   const wslDistro = parseWslPath(repoPath)?.distro ?? options.wslDistro
   const quarantine = createGitObjectQuarantine(async () => {
     const inherited = inheritedLocalObjectStore(wslDistro)
@@ -99,7 +103,10 @@ export function createLocalGitObjectQuarantine(
       // Why offline: a lazy fetch inherits the alternate store and scans its refs, and a ref to a
       // missing object makes each fetch start another. The WSL runner injects these in the command.
       quarantine.run((env, observeTermination) =>
-        command(offlineGitEnv(env ? { ...process.env, ...env } : process.env), observeTermination)
+        command(
+          offlineGitEnv(env ? { ...process.env, ...env } : process.env),
+          treeTerminationProven ? observeTermination : () => {}
+        )
       )
   }
 }
