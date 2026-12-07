@@ -102,7 +102,8 @@ export function getRuntimeServerProblemLine(
   if (row.problem) {
     return { text: row.problem, destructive: row.compatibilityBlocked }
   }
-  if (remoteUpdate?.phase === 'manual') {
+  // Orca updates an SSH-managed host from its row menu; that row shows the host's available update instead.
+  if (remoteUpdate?.phase === 'manual' && !remoteUpdate.managedOverSsh) {
     return {
       text: t('auto.components.settings.serverList.manualUpdate', 'Update Orca on the server host'),
       destructive: false

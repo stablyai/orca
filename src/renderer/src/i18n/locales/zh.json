@@ -13514,6 +13514,7 @@
             "update": "更新",
             "rollback": "回滚",
             "recover": "恢复",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止并移除服务器",
             "keep": "保持运行",

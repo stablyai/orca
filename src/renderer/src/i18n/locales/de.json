@@ -14286,6 +14286,7 @@
             "update": "Aktualisieren",
             "rollback": "Zurücksetzen",
             "recover": "Wiederherstellen",
+            "updating": "Wird aktualisiert…",
             "cancelStop": "Stoppen abbrechen",
             "confirmStop": "Server stoppen und entfernen",
             "keep": "Weiterlaufen lassen",

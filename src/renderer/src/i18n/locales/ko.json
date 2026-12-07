@@ -13603,6 +13603,7 @@
             "update": "업데이트",
             "rollback": "롤백",
             "recover": "복구",
+            "updating": "업데이트 중…",
             "cancelStop": "중지 취소",
             "confirmStop": "서버 중지 및 제거",
             "keep": "계속 실행",

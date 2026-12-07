@@ -157,7 +157,8 @@ export function RuntimeServerRow({
       connecting,
       disconnecting,
       remoteUpdate,
-      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion)
+      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion),
+      managedUpdating: managed?.busy === 'update' || managed?.busy === 'forceUpdate'
     },
     t
   )

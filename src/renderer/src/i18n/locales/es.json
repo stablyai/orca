@@ -13788,6 +13788,7 @@
             "update": "Actualizar",
             "rollback": "Revertir",
             "recover": "Recuperar",
+            "updating": "Actualizando…",
             "cancelStop": "Cancelar detención",
             "confirmStop": "Detener y eliminar el servidor",
             "keep": "Mantener en ejecución",

@@ -13485,6 +13485,7 @@
             "update": "更新",
             "rollback": "ロールバック",
             "recover": "回復",
+            "updating": "更新中…",
             "cancelStop": "停止をキャンセル",
             "confirmStop": "サーバーを停止して削除",
             "keep": "実行を継続",
