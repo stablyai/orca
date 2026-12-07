@@ -76,6 +76,7 @@ export function createMobileWebShellSession(
     verdicted: false,
     pageFaultBuildId: null,
     verifiedDownloadBuildId: null,
+    repairedGenerationBuildId: null,
     ...CLEAR_RETRY_FLAGS,
     flow: 0
   }
@@ -196,10 +197,13 @@ function onManifestRead(
 }
 
 // Reenter gates after failure: ready may hold unreadable reconnect status, which must not become a bundle-unavailable wall.
-const refetchAfterDelete: RefetchAfterDelete = (session, gates) =>
-  startFlow(session, gates, { retriedOnce: true, cached: null, ...CLEAR_RETRY_FLAGS }, [
-    { kind: 'delete-cache' }
-  ])
+const refetchAfterDelete: RefetchAfterDelete = (session, gates, buildId) =>
+  startFlow(
+    session,
+    gates,
+    { retriedOnce: true, repairedGenerationBuildId: buildId, cached: null, ...CLEAR_RETRY_FLAGS },
+    [{ kind: 'delete-cache' }]
+  )
 
 function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileWebShellStep {
   if (session.state.kind === 'failed' && session.state.reason === 'host-profile-unreadable') {
@@ -213,6 +217,7 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
     verifiedDownloadBuildId: session.verifiedDownloadBuildId,
+    repairedGenerationBuildId: session.repairedGenerationBuildId,
     flow: session.flow
   }
   return startFlow(fresh, session.gates)

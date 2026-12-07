@@ -50,7 +50,7 @@ export function resolveManifestOpen(
     {
       ...view,
       ...CLEAR_RETRY_FLAGS,
-      ...(deleteCache ? { cached: null } : {}),
+      ...(deleteCache ? { cached: null, repairedGenerationBuildId: manifest.buildId } : {}),
       verdicted: true,
       requestedBuildId: manifest.buildId,
       requestedCompat: manifest,
@@ -69,7 +69,8 @@ export function resolveManifestOpen(
 // The session reducer owns flow restarts; recovery only decides when deleting the host cache is warranted.
 export type RefetchAfterDelete = (
   session: MobileWebShellSession,
-  gates: MobileWebShellGates
+  gates: MobileWebShellGates,
+  buildId: string
 ) => MobileWebShellStep
 
 export type ShellFailureContext = {
@@ -139,8 +140,8 @@ export function reduceShellFailed(
       })
     }
     case 'generation-unreadable': {
-      const alreadyVerified = buildId === session.verifiedDownloadBuildId
-      return session.retriedOnce || alreadyVerified || session.gates === null
+      const alreadyRepaired = buildId === session.repairedGenerationBuildId
+      return session.retriedOnce || alreadyRepaired || session.gates === null
         ? step(session, {
             sameBuildReopened: false,
             state: failedState(session, reason, {
@@ -149,7 +150,7 @@ export function reduceShellFailed(
               sameBuildFailed: session.sameBuildReopened
             })
           })
-        : refetch(session, session.gates)
+        : refetch(session, session.gates, buildId)
     }
   }
 }
@@ -168,13 +169,16 @@ export function reduceRetryPressed(
   const failed = session.state.kind === 'failed' ? session.state : null
   const openFailure = failed !== null && isOpenFailureReason(failed.reason)
   const failedBuildId = openFailure ? (failed.buildId ?? null) : null
+  const unreadable = failed?.reason === 'generation-unreadable'
   const alreadyVerified =
     failedBuildId !== null && failedBuildId === session.verifiedDownloadBuildId
-  // Allow at most one fresh redownload for a previously-cached build, only after checking the host manifest first.
+  const alreadyRepaired =
+    failedBuildId !== null && failedBuildId === session.repairedGenerationBuildId
+  // Allow at most one fresh redownload for a previously-cached build (or one cache repair for an unreadable build), only after checking the host manifest first.
   const redownloadIfSameBuild =
     openFailure &&
     failedBuildId !== null &&
-    !alreadyVerified &&
+    (unreadable ? !alreadyRepaired : !alreadyVerified) &&
     failed.preserveCacheOnRetry !== true
   // Only explicit retry resets recovery latches; reconnect must not grant another remount.
   const reset = {

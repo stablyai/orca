@@ -88,14 +88,27 @@ describe('erasure index writes from the director assign', () => {
     expect(await e.listed('user-2')).toEqual([HOST])
   })
 
-  it('a take-back through /v1/assign indexes the account now holding the host', async () => {
+  it('a take-back through /v1/assign indexes the account now holding the host and removes the stale prior owner', async () => {
     const e = edge({ ...DIRECTOR_VARS, DIRECTOR_TAKE_BACK: '1' })
     await e.assign('user-1')
     await e.fire()
+    expect(await e.listed('user-1')).toEqual([HOST])
     // The legacy director moved the host away, and it changed hands there.
     await e.host()['store'].applyAssignment({ userId: 'user-2', relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 2 }, Date.now() - TAKE_BACK_AFTER_MS)
     await e.assign('user-2')
     await e.fire()
+    expect(await e.listed('user-1')).toEqual([])
+    expect(await e.listed('user-2')).toEqual([HOST])
+  })
+
+  it('a legacy same-cell ownership overwrite is reconciled on the next /v1/assign', async () => {
+    const e = edge(DIRECTOR_VARS)
+    await e.assign('user-1')
+    await e.fire()
+    await e.host().adminAssign({ userId: 'user-2', relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
+    await e.assign('user-2')
+    await e.fire()
+    expect(await e.listed('user-1')).toEqual([])
     expect(await e.listed('user-2')).toEqual([HOST])
   })
 

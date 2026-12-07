@@ -6,6 +6,7 @@
 // (an add or a remove), so a host that switches accounts back and forth converges.
 
 export const USER_INDEX_PENDING_KEY = 'userIndexPending'
+export const USER_INDEX_OWNER_KEY = 'userIndexOwner'
 export const USER_INDEX_RETRY_MIN_MS = 30_000
 export const USER_INDEX_RETRY_MAX_MS = 60 * 60 * 1000
 

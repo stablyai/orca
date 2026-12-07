@@ -6,7 +6,15 @@ import { HostRelayPhones } from './host-relay-phones'
 import { verifiesHere, verifyCredential } from './verify'
 import { directorConfig } from './director-config'
 import { metric } from './metrics'
-import { USER_INDEX_PENDING_KEY, afterFailure, mergePending, userIndexOps, type UserIndexOp, type UserIndexPending } from './user-index'
+import {
+  USER_INDEX_OWNER_KEY,
+  USER_INDEX_PENDING_KEY,
+  afterFailure,
+  mergePending,
+  userIndexOps,
+  type UserIndexOp,
+  type UserIndexPending
+} from './user-index'
 
 // The cell URL the director endpoints last handed out for this host (object KV, so no schema
 // change; an erasure or sweep deletes it with everything else).
@@ -37,8 +45,11 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     // is written, so an interrupted assign can leave an extra entry but never a missing one; the
     // alarm sends it, never this request.
     // A take-back too: the row may have changed hands while the host was away, and an add is idempotent.
-    if (handedUrl === undefined || takingBack || current?.userId !== ask.userId) {
-      await this.queueUserIndex(ask.relayHostId, userIndexOps(ask.userId, current?.userId ?? null))
+    if (directorConfig(this.env)) {
+      const indexedOwner = await this.ctx.storage.get<string>(USER_INDEX_OWNER_KEY)
+      if (handedUrl === undefined || takingBack || current?.userId !== ask.userId || indexedOwner !== ask.userId) {
+        await this.queueUserIndex(ask.relayHostId, ask.userId, userIndexOps(ask.userId, indexedOwner ?? current?.userId ?? null))
+      }
     }
     if (plan.write) {
       const { userId, relayHostId } = ask
@@ -73,10 +84,10 @@ export abstract class HostRelayDirector extends HostRelayPhones {
   }
 
   // Off unless the director endpoints are configured: production writes nothing.
-  private async queueUserIndex(relayHostId: string, ops: Record<string, UserIndexOp>): Promise<void> {
-    if (!directorConfig(this.env)) { return }
+  private async queueUserIndex(relayHostId: string, userId: string, ops: Record<string, UserIndexOp>): Promise<void> {
     const pending = await this.ctx.storage.get<UserIndexPending>(USER_INDEX_PENDING_KEY)
     await this.ctx.storage.put(USER_INDEX_PENDING_KEY, mergePending(pending, relayHostId, ops, Date.now()))
+    await this.ctx.storage.put(USER_INDEX_OWNER_KEY, userId)
   }
 
   // From the alarm: sends what is pending and due; keeps what the index did not acknowledge.
