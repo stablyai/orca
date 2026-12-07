@@ -170,6 +170,16 @@ describe('terminal path helpers', () => {
     expect(readingsAt('{"src/a.ts":87.5,"src/b.ts":12e3}', 19)).toEqual([
       { pathText: 'src/b.ts', line: null, column: null }
     ])
+    // Spaced JSON values are not line numbers either.
+    expect(readingsAt('{"src/a.ts":95, "dist/b.js":4}', 3)).toEqual([
+      { pathText: 'src/a.ts', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":95, "dist/b.js":4}', 19)).toEqual([
+      { pathText: 'dist/b.js', line: null, column: null }
+    ])
+    expect(readingsAt('["src/a.ts":12:4]', 3)).toEqual([
+      { pathText: 'src/a.ts', line: 12, column: 4 }
+    ])
     expect(readingsAt('"src/a.ts":12:4, then', 3)).toEqual([
       { pathText: 'src/a.ts', line: 12, column: 4 }
     ])
@@ -178,6 +188,7 @@ describe('terminal path helpers', () => {
   it('reads a quoted path whose first word has a space', () => {
     expect(pathTexts("print(b'my dir/a.txt')")).toContain('my dir/a.txt')
     expect(pathTexts("open 'my dir/a.txt'")).toContain('my dir/a.txt')
+    expect(pathTexts("other/'my dir/a.txt'")).not.toContain('my dir/a.txt')
     expect(pathTexts("'my file.txt'  'other file.md'")).toEqual(
       expect.arrayContaining(['my file.txt', 'other file.md'])
     )

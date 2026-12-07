@@ -174,7 +174,9 @@ export function extractTerminalFileLinks(
 
 // Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
-const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)]|$)))/y
+const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
+const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
@@ -185,8 +187,24 @@ function withQuotedLineSuffix(
   }
   QUOTED_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
   const match = QUOTED_LINE_SUFFIX_REGEX.exec(lineText)
-  const line = Number(match?.[1] ?? match?.[2]) || null
-  return line === null ? link : { ...link, line, column: Number(match?.[3]) || null }
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  const column = Number(match[3]) || null
+  // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
+  if (
+    match[2] !== undefined &&
+    column === null &&
+    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
+    JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
+  ) {
+    return link
+  }
+  return { ...link, line, column }
 }
 
 function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {
