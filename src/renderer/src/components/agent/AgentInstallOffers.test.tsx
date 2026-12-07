@@ -161,7 +161,7 @@ it('falls back to chat setup rows when managed runtime is inactive and omits dea
   expect(screen.queryByText('Codex')).toBeNull()
 })
 
-it('hides uninstalled rail tabs, falls back initial pane to first ready agent, and keeps Agent settings visible', async () => {
+it('hides uninstalled rail tabs, falls back initial pane to first ready agent, and omits extra Agent settings', async () => {
   const makeEntry = (
     agent: 'claude' | 'codex' | 'cline',
     label: string,
@@ -186,7 +186,6 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
     makeEntry('codex', 'Codex', { kind: 'chat', agent: 'codex' }),
     makeEntry('cline', 'Cline', { kind: 'chat', agent: 'cline', setup: true })
   ]
-  const onOpenAgentSettings = vi.fn()
   const { rerender } = render(
     <TooltipProvider>
       <DropdownMenu open modal={false}>
@@ -199,7 +198,6 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
             onPaneChange={vi.fn()}
             onPick={vi.fn()}
             onClose={vi.fn()}
-            onOpenAgentSettings={onOpenAgentSettings}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -209,7 +207,7 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
   const tabs = screen.getAllByRole('tab')
   expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Codex'])
   expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
-  expect(screen.getByText('Agent settings…')).toBeTruthy()
+  expect(screen.queryByText('Agent settings…')).toBeNull()
 
   // Background refresh making the default agent ready keeps the resolved Codex pane stable.
   rerender(
@@ -227,7 +225,6 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
             onPaneChange={vi.fn()}
             onPick={vi.fn()}
             onClose={vi.fn()}
-            onOpenAgentSettings={onOpenAgentSettings}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -367,6 +364,7 @@ it('omits misleading chat setup Install rows in AgentLaunchPicker when managed r
   expect(screen.getByText('No agents detected')).toBeTruthy()
   expect(screen.queryByText('Claude')).toBeNull()
   expect(screen.queryByText('Install')).toBeNull()
+  expect(screen.queryByText('Agent settings…')).toBeNull()
 })
 
 it('omits install offers for teammate shared bots even when model has a chat setup row', () => {
@@ -419,60 +417,4 @@ it('omits install offers for teammate shared bots even when model has a chat set
   expect(screen.getByText('New Home Chat')).toBeTruthy()
   expect(screen.getByText('No agents detected')).toBeTruthy()
   expect(screen.queryByText('Claude')).toBeNull()
-})
-
-it('budgets footer height for AgentSettingsMenuItem in AgentLaunchPickerDropdown', () => {
-  const readyEntry: AgentPickerEntry = {
-    agent: 'codex',
-    label: 'Codex',
-    rows: [{ kind: 'chat', agent: 'codex' }],
-    surfaces: ['chat'],
-    defaultSurface: 'chat',
-    terminal: {},
-    structured: {},
-    catalog: { origin: 'probe', fetchedAt: 1, models: [] },
-    catalogRead: 'settled'
-  }
-  const { rerender } = render(
-    <TooltipProvider>
-      <DropdownMenu open modal={false}>
-        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <AgentLaunchPickerDropdown
-            entries={[readyEntry]}
-            agent="codex"
-            draftScope={{}}
-            onPaneChange={vi.fn()}
-            onPick={vi.fn()}
-            onClose={vi.fn()}
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </TooltipProvider>
-  )
-  const heightWithout = document.querySelector<HTMLElement>('[data-agent-launch-picker]')?.style
-    .height
-
-  rerender(
-    <TooltipProvider>
-      <DropdownMenu open modal={false}>
-        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <AgentLaunchPickerDropdown
-            entries={[readyEntry]}
-            agent="codex"
-            draftScope={{}}
-            onPaneChange={vi.fn()}
-            onPick={vi.fn()}
-            onClose={vi.fn()}
-            onOpenAgentSettings={vi.fn()}
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </TooltipProvider>
-  )
-  const heightWith = document.querySelector<HTMLElement>('[data-agent-launch-picker]')?.style.height
-
-  expect(heightWithout).toBe('calc(17rem + 92.25px)')
-  expect(heightWith).toBe('calc(17rem + 133.25px)')
 })

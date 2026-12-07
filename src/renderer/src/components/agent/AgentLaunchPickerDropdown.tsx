@@ -3,7 +3,6 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import { AgentLaunchOpenAs } from './AgentLaunchSetupFooter'
-import { AgentSettingsMenuItem } from './AgentSettingsMenuItem'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -71,7 +70,6 @@ type AgentLaunchPickerDropdownProps = {
   variant?: AgentPickerRailVariant
   /** A row under the setup. */
   footer?: ReactNode
-  onOpenAgentSettings?: () => void
 }
 
 /** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
@@ -172,10 +170,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           : {
               height: agentPickerBodyHeight(
                 AGENT_PICKER_FOOTER_ROW_HEIGHT *
-                  ((hasPermissions ? 2 : 1) +
-                    (hasOpenAs ? 1.25 : 0) +
-                    (props.choices?.length ?? 0) +
-                    (props.onOpenAgentSettings ? 1 : 0))
+                  ((hasPermissions ? 2 : 1) + (hasOpenAs ? 1.25 : 0) + (props.choices?.length ?? 0))
               )
             }
       }
@@ -228,11 +223,6 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         />
       )}
       {props.footer}
-      {props.onOpenAgentSettings ? (
-        <div className="shrink-0 border-t border-border p-1">
-          <AgentSettingsMenuItem onSelect={props.onOpenAgentSettings} />
-        </div>
-      ) : null}
     </div>
   )
 }

@@ -46,7 +46,6 @@ export function NewWorkspaceComposerAgentSection({
   handleSetDefaultAgent
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const settingsButtonRef = React.useRef<HTMLButtonElement>(null)
   return (
     <>
       <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-agent">
@@ -57,7 +56,6 @@ export function NewWorkspaceComposerAgentSection({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                ref={settingsButtonRef}
                 type="button"
                 variant="ghost"
                 size="icon-xs"
@@ -88,11 +86,6 @@ export function NewWorkspaceComposerAgentSection({
           defaultAgent={defaultTuiAgent}
           onSetDefault={handleSetDefaultAgent}
           onSelectBlankTerminal={() => onQuickAgentChange(null)}
-          onOpenAgentSettings={() => {
-            if (settingsButtonRef.current) {
-              onOpenAgentSettings(settingsButtonRef.current)
-            }
-          }}
           onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
         />
       </div>
