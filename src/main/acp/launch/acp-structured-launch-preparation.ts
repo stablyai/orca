@@ -191,7 +191,7 @@ export async function currentAcpLaunchAccount<
       canPrepare && (options?.force === true || accountChanged || directLoginChanged)
     const needsStoreRefresh = Boolean(
       launch.spec.prepareSessionStore &&
-        (needsPrepare || directLoginChanged || options?.force === true)
+      (needsPrepare || directLoginChanged || options?.force === true)
     )
     if (!needsPrepare && !needsStoreRefresh) {
       return launch
