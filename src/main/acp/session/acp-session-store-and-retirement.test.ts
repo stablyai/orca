@@ -123,6 +123,67 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
     expect(releaseOnRefresh).toHaveBeenCalledOnce()
   })
 
+  it('skips staging resumeNativeId on pre-resume replacements and forwards discardSessionMigration', async () => {
+    const seenResumeIds: (string | undefined)[] = []
+    const discard = vi.fn(async () => undefined)
+    const prepareSessionStore = vi.fn(async (input: { resumeNativeId?: string }) => {
+      seenResumeIds.push(input.resumeNativeId)
+      return { args: ['--app-data-dir', 'slot'], discardMigration: discard }
+    })
+    const makeLaunch = (
+      cursor: string | undefined,
+      poisoned?: boolean
+    ): AcpSessionStoreLaunchFields & {
+      command: string
+      args: string[]
+      env: Record<string, string>
+      sessionId: string
+      dataDirectory: string
+      resume: { sessionId: string; cursor?: string; poisoned?: boolean }
+      spec: {
+        command: string
+        account: Record<string, never>
+        prepareSessionStore: typeof prepareSessionStore
+        conversationBackend: {
+          record: () => undefined
+          replacementReasonBeforeResume: (c?: string) => 'mcp-servers-changed' | undefined
+        }
+      }
+    } => ({
+      command: 'agy',
+      args: ['acp'],
+      env: {},
+      sessionId: 'chat-1',
+      dataDirectory: '/tmp/orca',
+      resume: { sessionId: 'old-conv', cursor, ...(poisoned ? { poisoned } : {}) },
+      spec: {
+        command: 'agy',
+        account: {},
+        prepareSessionStore,
+        conversationBackend: {
+          record: () => undefined,
+          replacementReasonBeforeResume: (c?: string) =>
+            c === 'pre-mcp' ? ('mcp-servers-changed' as const) : undefined
+        }
+      }
+    })
+
+    await prepareAcpLaunch(
+      async () => makeLaunch('pre-mcp'),
+      () => undefined
+    )
+    await prepareAcpLaunch(
+      async () => makeLaunch('v2', true),
+      () => undefined
+    )
+    const normal = await prepareAcpLaunch(
+      async () => makeLaunch('v2'),
+      () => undefined
+    )
+    expect(seenResumeIds).toEqual([undefined, undefined, 'old-conv'])
+    expect(normal.discardSessionMigration).toBe(discard)
+  })
+
   it('retires matching unpooled chats across scopes, mid-spawn races, and cleans up on exit/dispose', () => {
     const listeners = new Set<(scope: AcpSharedServerRetireScope) => void>()
     const retire = (scope: AcpSharedServerRetireScope) => listeners.forEach((fn) => fn(scope))

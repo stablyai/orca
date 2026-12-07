@@ -7,25 +7,25 @@ import {
   launchPreparationFailure
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { acpPrivateTempConnect } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
-import type {
-  AcpKeptLaunch,
-  AcpLaunchSpec,
-  AcpPreparedAccount,
-  AcpSessionStoreLaunchFields
-} from './acp-launch-contract'
+import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
 
-type StoreLaunchBase = AcpSessionStoreLaunchFields & {
+import {
+  shouldSkipAcpSessionMigration,
+  type AcpSessionMigrationLaunch
+} from './acp-session-store-migration'
+
+type StoreLaunchBase = AcpSessionMigrationLaunch & {
   args?: string[]
   env: Record<string, string>
-  spec: { prepareSessionStore?: AcpLaunchSpec['prepareSessionStore'] }
+  spec: {
+    prepareSessionStore?: AcpLaunchSpec['prepareSessionStore']
+    conversationBackend?: AcpLaunchSpec['conversationBackend']
+  }
   accountHome?: AcpStructuredLaunch['accountHome']
-  antigravityChatAuth?: AntigravityChatAuthConfig
-  resume?: Pick<NonNullable<AcpStructuredLaunch['resume']>, 'sessionId'> | null
   kept?: AcpKeptLaunch
 }
 
@@ -124,7 +124,7 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
     accountHome: launch.accountHome,
     env: launch.env,
     antigravityChatAuth: launch.antigravityChatAuth,
-    resumeNativeId: launch.resume?.sessionId,
+    resumeNativeId: shouldSkipAcpSessionMigration(launch) ? undefined : launch.resume?.sessionId,
     assertCurrent: closedBeforeSpawn
   }).catch((error: unknown) => (launch.kept ? ('keptOnly' as const) : onFailure(error)))
   closedBeforeSpawn()
@@ -140,7 +140,8 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
       ? { args: nextArgs ? [...baseArgs, ...nextArgs] : baseArgs }
       : {}),
     sessionStoreArgs: nextArgs,
-    commitSessionMigration: store?.commitMigration
+    commitSessionMigration: store?.commitMigration,
+    discardSessionMigration: store?.discardMigration
   }
 }
 

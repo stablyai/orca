@@ -23,6 +23,7 @@ import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
+import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
@@ -190,14 +191,11 @@ export async function initializeAcpStructuredSession(
     })
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
-      if (!connection.kept && started.kind !== 'new' && started.sessionId === resume.sessionId) {
-        await launch.commitSessionMigration?.().catch(() => undefined)
-        assertStarting()
-      }
     } else {
       takeover = outcome.takeover
     }
   }
+  await settleAcpSessionMigration(launch, connection.kept, started, resume, assertStarting)
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()

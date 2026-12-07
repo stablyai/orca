@@ -34,6 +34,7 @@ export type AcpSessionStoreLaunchFields = {
   preparedDirectLoginRevision?: number
   sessionStoreArgs?: readonly string[]
   commitSessionMigration?: () => Promise<void>
+  discardSessionMigration?: () => Promise<void>
 }
 
 export type AcpConversationBackendLaunch = Pick<
@@ -317,7 +318,14 @@ export type AcpLaunchSpec = {
     antigravityChatAuth?: AntigravityChatAuthConfig
     resumeNativeId?: string
     assertCurrent: () => void
-  }): Promise<{ args?: readonly string[]; commitMigration?: () => Promise<void> } | undefined>
+  }): Promise<
+    | {
+        args?: readonly string[]
+        commitMigration?: () => Promise<void>
+        discardMigration?: () => Promise<void>
+      }
+    | undefined
+  >
 }
 
 export type AcpChildSessionObserver = {
