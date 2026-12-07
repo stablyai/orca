@@ -75,7 +75,8 @@ export function TabGroupPaneActionsMenu({
     }
   }, [isFocused, requestedOpen, setOpen])
 
-  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane).
+  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane),
+  // and offer quick commands once they arrive in the slot a narrow strip hides.
   useEffect(() => {
     if (!open || typeof ResizeObserver === 'undefined') {
       return
@@ -84,16 +85,22 @@ export function TabGroupPaneActionsMenu({
     if (!trigger) {
       return
     }
-    const closeIfHidden = (): void => {
+    const slot = quickCommandsSlotRef.current
+    const sync = (): void => {
       if (trigger.checkVisibility?.() === false) {
         setOpen(false)
+        return
       }
+      setOfferQuickCommandsSubmenu(isSlotHidden(slot))
     }
-    closeIfHidden()
-    const observer = new ResizeObserver(closeIfHidden)
+    sync()
+    const observer = new ResizeObserver(sync)
     observer.observe(trigger)
+    if (slot) {
+      observer.observe(slot)
+    }
     return () => observer.disconnect()
-  }, [open, setOpen])
+  }, [open, setOpen, quickCommandsSlotRef])
 
   return (
     <>
