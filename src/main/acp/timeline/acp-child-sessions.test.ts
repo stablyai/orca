@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -108,5 +109,69 @@ describe('OpenCode child sessions', () => {
     expect(late.map((edge) => (edge.type === 'live' ? edge.child.handle.runId : 'other'))).toEqual([
       undefined
     ])
+  })
+
+  it('keeps an ended child out of live/started tracking on late non-starting status', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: 'root', dialect: OPENCODE_ACP_DIALECT })
+    lane.openPrompt('prompt-1', 1)
+    const report = (params: Record<string, unknown>, at: number): void => {
+      lane.notification('opencode/session/child_update', { ...child, ...params }, at)
+    }
+
+    report({ type: 'status', status: 'created' }, 2)
+    report({ type: 'status', status: 'running' }, 3)
+    expect(lane.children.live()).toEqual(['child'])
+    expect(lane.children.started('child')).toBe(true)
+
+    report({ type: 'status', status: 'completed' }, 4)
+    expect(lane.children.live()).toEqual([])
+    expect(lane.children.started('child')).toBe(false)
+
+    // Out-of-order non-starting status and follow-up frame must not re-mark the ended child as live.
+    report({ type: 'status', status: 'created' }, 5)
+    report(
+      {
+        type: 'update',
+        update: { sessionUpdate: 'tool_call', toolCallId: 'late-call', title: 'echo' }
+      },
+      6
+    )
+    expect(lane.children.live()).toEqual([])
+    expect(lane.children.started('child')).toBe(false)
+    expect(lane.subagents.openIds).toEqual([])
+
+    // An explicit restart (`running`) reopens the child and resumes live/started tracking.
+    report({ type: 'status', status: 'running' }, 7)
+    expect(lane.children.live()).toEqual(['child'])
+    expect(lane.children.started('child')).toBe(true)
+  })
+
+  it('ignores late working/idle Antigravity status updates after a child completes', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: 'root', dialect: ANTIGRAVITY_ACP_DIALECT })
+    lane.openPrompt('prompt-1', 1)
+    const report = (params: Record<string, unknown>, at: number): void => {
+      lane.notification(
+        'antigravity/session/child_update',
+        { rootSessionId: 'root', childSessionId: 'worker-1', ...params },
+        at
+      )
+    }
+
+    report({ type: 'status', state: 'working', started: true }, 2)
+    expect(lane.children.live()).toEqual(['worker-1'])
+    expect(lane.children.started('worker-1')).toBe(true)
+
+    report({ type: 'status', state: 'completed' }, 3)
+    expect(lane.children.live()).toEqual([])
+    expect(lane.children.started('worker-1')).toBe(false)
+
+    report({ type: 'status', state: 'working' }, 4)
+    report({ type: 'status', state: 'idle' }, 5)
+    expect(lane.children.live()).toEqual([])
+    expect(lane.children.started('worker-1')).toBe(false)
+
+    report({ type: 'status', state: 'working', started: true }, 6)
+    expect(lane.children.live()).toEqual(['worker-1'])
+    expect(lane.children.started('worker-1')).toBe(true)
   })
 })

@@ -51,6 +51,12 @@ export class AcpSubagents {
     return this.known.has(id)
   }
 
+  /** Whether this subagent currently has an active (non-ended) run. */
+  isOpen(id: string): boolean {
+    const subagent = this.known.get(id)
+    return subagent !== undefined && subagent.ended === undefined
+  }
+
   /** Whether this session ever started a subagent, ended or not. */
   get anyStarted(): boolean {
     return this.known.size > 0

@@ -81,7 +81,13 @@ export class AcpChildSessions {
         return []
       }
       const state = this.dialect.subagentSessionEnd?.(method, params)
-      return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
+      if (!state) {
+        return []
+      }
+      return [
+        ...this.subagents.reconcile(id, state, this.rootSessionId, at),
+        ...this.finish(id)
+      ]
     }
     if (extension?.disposition !== 'map' || !extension.child) {
       return undefined
@@ -138,7 +144,8 @@ export class AcpChildSessions {
       )
     }
     if (child.state === undefined || acpSubagentOutcome(child.state) === undefined) {
-      if (child.state !== undefined || !known) {
+      // Late non-starting live reports must not resurrect an ended run in stop tracking.
+      if ((child.state !== undefined || !known) && subagents.isOpen(child.agentId)) {
         this.running.add(child.agentId)
       }
       // A child seen mid-run (its start came before this process) is executing too.
@@ -146,13 +153,7 @@ export class AcpChildSessions {
         this.executing.add(child.agentId)
       }
     } else {
-      this.running.delete(child.agentId)
-      this.executing.delete(child.agentId)
-      this.replies.delete(child.agentId)
-      events.push(
-        ...this.closeText(`${child.agentId}:assistant`),
-        ...this.closeText(`${child.agentId}:reasoning`)
-      )
+      events.push(...this.finish(child.agentId))
     }
     return events
   }
@@ -224,6 +225,16 @@ export class AcpChildSessions {
       text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
       final: true
     })
+  }
+
+  private finish(agentId: string): ProviderTimelineEvent[] {
+    this.running.delete(agentId)
+    this.executing.delete(agentId)
+    this.replies.delete(agentId)
+    return [
+      ...this.closeText(`${agentId}:assistant`),
+      ...this.closeText(`${agentId}:reasoning`)
+    ]
   }
 
   private closeText(slot: string): ProviderTimelineEvent[] {
