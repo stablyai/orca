@@ -1,4 +1,5 @@
 import { readStructuredAgentLaunchRecords } from '../../agent-session/launch/structured-agent-session-launch-persistence'
+import { isMainWindow, isWorkspaceOwnedByThisWindow } from '../ownership/window-ownership-client'
 
 import {
   type ExecutionHostId,
@@ -166,8 +167,14 @@ export function collectWorktreeHydrationRepoIdsFromSession(
   }
   // activeRepoId alone still needs enumeration so hydration can restore its main worktree.
   addWorktreeRepoId(session.activeRepoId)
+  const mainWindow = isMainWindow()
   for (const record of readStructuredAgentLaunchRecords()) {
-    if (record.executionHostId === 'local' && record.surfaceAddress) {
+    if (
+      record.executionHostId === 'local' &&
+      record.surfaceAddress &&
+      (mainWindow ||
+        isWorkspaceOwnedByThisWindow(record.surfaceAddress.worktreeId, record.executionHostId))
+    ) {
       addWorktreeRepoId(record.surfaceAddress.worktreeId)
     }
   }

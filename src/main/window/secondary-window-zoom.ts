@@ -1,12 +1,8 @@
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, Event as ElectronEvent, Input } from 'electron'
 import { clampUIZoomLevel } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { normalizeTerminalShortcutPolicy } from '../../shared/keybindings/effective'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../shared/keybindings/types'
-import {
-  getWindowShortcutActionId,
-  nativeZoomCommandMatchesKeybindings,
-  windowShortcutActionCapturesTerminal
-} from '../../shared/keybindings/window-shortcut-policy'
+import { nativeZoomCommandMatchesKeybindings } from '../../shared/keybindings/window-shortcut-policy'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { mainWindow } from './app-window-registry'
 import { resolveZoomShortcutDirection } from './companion-window-zoom'
@@ -33,7 +29,7 @@ export function resolveMainWindowZoomLevel(
   return clampUIZoomLevel(nativeSettings?.getUI().uiZoomLevel ?? 0)
 }
 
-/** Route keyboard and native zoom gestures in secondary full windows to that window's renderer. */
+/** Route native wheel/pinch zoom commands in secondary full windows without intercepting keydowns in main. */
 export function installSecondaryFullWindowZoomRouting(
   window: BrowserWindow,
   options: {
@@ -43,14 +39,7 @@ export function installSecondaryFullWindowZoomRouting(
 ): () => void {
   const { nativeSettings, getKeybindings } = options
   const contents = window.webContents
-  const focusMirror = installRendererFocusMirror(contents)
-
-  contents.on('render-process-gone', focusMirror.reset)
-  contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) {
-      focusMirror.reset()
-    }
-  })
+  let sandboxedFrameBeforeInputAttached = false
 
   const getShortcutContext = (): KeybindingMatchOptions => ({
     context:
@@ -62,30 +51,52 @@ export function installSecondaryFullWindowZoomRouting(
     )
   })
 
-  contents.on('before-input-event', (event, input) => {
-    if (event.defaultPrevented || input.type !== 'keyDown') {
+  // Sandboxed iframes (chat visuals, HTML previews, notebook outputs) isolate keydowns from the outer window;
+  // attach before-input-event only while one holds focus so normal typing runs with zero main listeners.
+  const onSandboxedFrameBeforeInput = (event: ElectronEvent, input: Input): void => {
+    if (input.type !== 'keyDown' || focusMirror.isShortcutRecorderFocused()) {
       return
     }
-    const shortcutContext = getShortcutContext()
-    const direction = resolveZoomShortcutDirection(input, getKeybindings?.(), shortcutContext)
+    const direction = resolveZoomShortcutDirection(input, getKeybindings?.(), {
+      context: 'app',
+      terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
+        nativeSettings?.getSettings().terminalShortcutPolicy
+      )
+    })
     if (!direction) {
       return
     }
     event.preventDefault()
-    const action = { type: 'zoom', direction } as const
-    if (
-      shortcutContext.context === 'terminal' &&
-      shortcutContext.terminalShortcutPolicy === 'orca-first' &&
-      windowShortcutActionCapturesTerminal(action)
-    ) {
-      const actionId = getWindowShortcutActionId(action)
-      if (actionId) {
-        contents.send('ui:terminalShortcutCaptured', { actionId })
-      }
-    }
     contents.send('terminal:zoom', direction)
+  }
+
+  const syncSandboxedFrameBeforeInput = (focused: boolean): void => {
+    if (focused === sandboxedFrameBeforeInputAttached) {
+      return
+    }
+    sandboxedFrameBeforeInputAttached = focused
+    if (typeof contents.isDestroyed === 'function' && contents.isDestroyed()) {
+      return
+    }
+    if (focused) {
+      contents.on('before-input-event', onSandboxedFrameBeforeInput)
+    } else if (typeof contents.removeListener === 'function') {
+      contents.removeListener('before-input-event', onSandboxedFrameBeforeInput)
+    }
+  }
+
+  const focusMirror = installRendererFocusMirror(contents, {
+    onSandboxedFrameFocusChange: syncSandboxedFrameBeforeInput
   })
 
+  contents.on('render-process-gone', focusMirror.reset)
+  contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) {
+      focusMirror.reset()
+    }
+  })
+
+  // Keyboard zoom shortcuts run in the secondary window's renderer; main handles wheel/pinch and sandboxed iframes.
   contents.on('zoom-changed', (event, zoomDirection) => {
     if (zoomDirection !== 'in' && zoomDirection !== 'out') {
       return
