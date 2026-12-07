@@ -23,12 +23,12 @@ import {
 } from './palette-placement'
 import {
   measurePaletteSizes,
-  paletteBottomClearance,
+  paletteDragLimits,
   paletteKeyMove,
   samePaletteSizes
 } from './palette-drag-geometry'
 import { startPalettePointerDrag, type ActivePaletteDrag } from './palette-pointer-drag'
-import type { PaletteEdgeClearance } from './use-palette-top-offset'
+import type { MeasurePaletteEdgeClearance } from './use-palette-top-offset'
 
 const SNAP_ANIMATION_MS = 180
 
@@ -41,7 +41,7 @@ type PaletteDragOptions = {
   onPositionChange: (position: AnnotatePalettePosition) => void
   hintHeight?: number
   /** Measures the vertical limits now; a drag released before the next frame reads them here. */
-  measureEdgeClearanceRef?: RefObject<(() => PaletteEdgeClearance) | null>
+  measureEdgeClearanceRef?: RefObject<MeasurePaletteEdgeClearance | null>
 }
 
 type PaletteDragResult = {
@@ -70,8 +70,7 @@ export function usePaletteDrag({
   measureEdgeClearanceRef
 }: PaletteDragOptions): PaletteDragResult {
   const { x, y } = position
-  const topMin = Math.max(PALETTE_EDGE_INSET_PX, minTop)
-  const bottomClearance = paletteBottomClearance(bottomInset)
+  const { topMin, bottomClearance } = paletteDragLimits(minTop, bottomInset)
   const [layout, setLayout] = useState<PaletteLayout | null>(null)
   const [dragging, setDragging] = useState(false)
   const [snapping, setSnapping] = useState(false)
@@ -208,11 +207,12 @@ export function usePaletteDrag({
           position,
           topMinRef,
           bottomClearanceRef,
-          refreshLimits: () => {
-            const clearance = measureEdgeClearanceRef?.current?.()
+          refreshLimits: (restLeft) => {
+            const clearance = measureEdgeClearanceRef?.current?.(restLeft)
             if (clearance) {
-              topMinRef.current = Math.max(PALETTE_EDGE_INSET_PX, clearance.minTop)
-              bottomClearanceRef.current = paletteBottomClearance(clearance.bottomInset)
+              const limits = paletteDragLimits(clearance.minTop, clearance.bottomInset)
+              topMinRef.current = limits.topMin
+              bottomClearanceRef.current = limits.bottomClearance
             }
           },
           dragRef,

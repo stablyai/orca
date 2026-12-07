@@ -3,12 +3,14 @@ import { PALETTE_BOTTOM_INSET_PX, PALETTE_EDGE_INSET_PX } from './palette-placem
 import { useLayoutEffect, type RefObject } from 'react'
 
 export const BROWSER_FIND_BAR_ATTRIBUTE = 'data-browser-find-bar'
-
-/** The palette's vertical limits as last measured: below the find bar, above link bubbles. */
-export type PaletteEdgeClearance = { minTop: number; bottomInset: number }
 const BROWSER_LINK_STATUS_ATTRIBUTE = 'data-browser-link-status'
 const BROWSER_LINK_STATUS_VISIBLE_ATTRIBUTE = 'data-browser-link-status-visible'
 const PALETTE_TOP_PX = PALETTE_EDGE_INSET_PX
+
+/** The palette's vertical limits as measured: below the find bar, above link bubbles. */
+export type PaletteEdgeClearance = { minTop: number; bottomInset: number }
+/** Measures now; `left` (px from the bounds' edge) stands in for the palette's shown place. */
+export type MeasurePaletteEdgeClearance = (left?: number) => PaletteEdgeClearance | null
 
 function observePaletteEdgeClearance(
   bounds: HTMLElement,
@@ -16,8 +18,8 @@ function observePaletteEdgeClearance(
   labelProbe: HTMLElement,
   updateTop: (top: number) => void,
   updateBottomInset?: (inset: number) => void
-): { dispose: () => void; measureNow: () => PaletteEdgeClearance } {
-  const measure = (): PaletteEdgeClearance => {
+): { dispose: () => void; measureNow: MeasurePaletteEdgeClearance } {
+  const measure = (left?: number): PaletteEdgeClearance => {
     const findBar = bounds.querySelector<HTMLElement>(`[${BROWSER_FIND_BAR_ATTRIBUTE}]`)
     const visibleBubbles = updateBottomInset
       ? Array.from(
@@ -32,12 +34,15 @@ function observePaletteEdgeClearance(
     }
     const boundsRect = bounds.getBoundingClientRect()
     const paletteRect = palette.getBoundingClientRect()
+    const paletteLeft =
+      left === undefined ? paletteRect.left : boundsRect.left + bounds.clientLeft + left
+    const paletteRight = paletteLeft + paletteRect.width
     let minTop = PALETTE_TOP_PX
     if (findBar) {
       const findRect = findBar.getBoundingClientRect()
       const overlaps =
-        paletteRect.left < findRect.right &&
-        paletteRect.left + widestPaletteWidth(bounds, labelProbe) > findRect.left
+        paletteLeft < findRect.right &&
+        paletteLeft + widestPaletteWidth(bounds, labelProbe) > findRect.left
       minTop = overlaps ? findRect.bottom - boundsRect.top + PALETTE_TOP_PX : PALETTE_TOP_PX
     }
     updateTop(minTop)
@@ -48,7 +53,7 @@ function observePaletteEdgeClearance(
         if (bubbleRect.width <= 0 || bubbleRect.height <= 0) {
           continue
         }
-        if (paletteRect.left < bubbleRect.right && paletteRect.right > bubbleRect.left) {
+        if (paletteLeft < bubbleRect.right && paletteRight > bubbleRect.left) {
           bottomInset = Math.max(
             bottomInset,
             Math.ceil(boundsRect.bottom - bubbleRect.top + PALETTE_EDGE_INSET_PX)
@@ -172,11 +177,14 @@ function observePaletteEdgeClearance(
       styles.disconnect()
       paletteStyles.disconnect()
     },
-    // Why: a drag released before the next frame must save its rest against fresh limits, not the
-    // ones from before its last move.
-    measureNow: () => {
+    // Why: a drag released before the next frame must save its rest against fresh limits, measured
+    // where it comes to rest, not the ones from before its last move.
+    measureNow: (left) => {
+      if (disposed) {
+        return null
+      }
       cancelScheduledMeasure()
-      return measure()
+      return measure(left)
     }
   }
 }
@@ -193,7 +201,7 @@ export function usePaletteTopOffset(
   onMinTopChange: (top: number) => void,
   onBottomInsetChange?: (inset: number) => void,
   /** Set while observing: measures the limits now, for a drag ending before the next frame. */
-  measureNowRef?: RefObject<(() => PaletteEdgeClearance) | null>
+  measureNowRef?: RefObject<MeasurePaletteEdgeClearance | null>
 ): void {
   useLayoutEffect(() => {
     const palette = paletteRef.current
