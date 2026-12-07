@@ -96,6 +96,14 @@ export function journalClaudeResult(
   }
   // Orca interrupted the retries of a rejected credential, so the cut-short result is that failure.
   const authRetry = settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId) : null
+  const reclassifiedAuth =
+    settlesTurn && !command ? assistantFailures.reclassifyFromResult(message, turnId) : null
+  if (reclassifiedAuth) {
+    sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {
+      turnScope: endedTurnScope,
+      lifecycle: true
+    })
+  }
   if (
     settlesTurn &&
     !command &&

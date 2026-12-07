@@ -164,3 +164,111 @@ it('fails an interrupted turn whose sign-in notice Claude wrote before the resul
   expect(failureKinds(items)).toEqual(['notSignedIn'])
   expect(turnOutcome(items)).toBe('failure')
 })
+
+const UPSTREAM_403 =
+  'Failed to authenticate. API Error: 403 ChatGPT: a web page, not an API reply: “Unable to load site Please try again later…” (HTTP 403)'
+
+const failureTexts = (items: AgentJournalRenderItem[]) =>
+  items.flatMap((item) =>
+    item.body.kind === 'status' && item.body.tone === 'error' ? [item.body.text] : []
+  )
+
+it('classifies an HTTP 403 authentication_failed assistant frame without api_retry as providerResponseFailed, not notSignedIn', () => {
+  const { items, send } = claudeChat()
+  send({
+    type: 'assistant',
+    error: 'authentication_failed',
+    is_api_error_message: true,
+    uuid: 'assistant-403',
+    user_message_uuid: 'prompt-1',
+    message: {
+      id: 'msg_403',
+      role: 'assistant',
+      model: '<synthetic>',
+      content: [{ type: 'text', text: UPSTREAM_403 }]
+    }
+  })
+  send({
+    type: 'result',
+    subtype: 'success',
+    is_error: true,
+    api_error_status: 403,
+    result: UPSTREAM_403,
+    user_message_uuid: 'prompt-1',
+    num_turns: 1
+  })
+  expect(failureKinds(items)).toEqual(['providerResponseFailed'])
+  expect(failureTexts(items)[0]).toContain('API Error: 403 ChatGPT')
+  expect(failureTexts(items)[0]).not.toContain('claude auth login')
+  expect(turnOutcome(items)).toBe('failure')
+})
+
+it('preserves the upstream HTTP 403 diagnostic when api_retry(403) precedes the assistant notice', () => {
+  const { items, send } = claudeChat()
+  send(retry(403, 1))
+  send({
+    type: 'assistant',
+    error: 'authentication_failed',
+    is_api_error_message: true,
+    uuid: 'assistant-403-after-retry',
+    user_message_uuid: 'prompt-1',
+    message: {
+      id: 'msg_403_retry',
+      role: 'assistant',
+      model: '<synthetic>',
+      content: [{ type: 'text', text: UPSTREAM_403 }]
+    }
+  })
+  send(interrupted)
+  expect(failureKinds(items)).toEqual(['providerResponseFailed'])
+  expect(failureTexts(items)[0]).toContain('API Error: 403 ChatGPT')
+  expect(turnOutcome(items)).toBe('failure')
+})
+
+it('never classifies a subagent HTTP 403 authentication_failed frame as notSignedIn', () => {
+  const { items, send } = claudeChat()
+  send({
+    type: 'assistant',
+    parent_tool_use_id: 'toolu_subagent_1',
+    error: 'authentication_failed',
+    is_api_error_message: true,
+    uuid: 'assistant-sub-403',
+    message: {
+      id: 'msg_sub_403',
+      role: 'assistant',
+      model: '<synthetic>',
+      content: [{ type: 'text', text: UPSTREAM_403 }]
+    }
+  })
+  expect(failureKinds(items)).toEqual(['providerResponseFailed'])
+  expect(failureTexts(items)[0]).not.toContain('claude auth login')
+})
+
+it('reclassifies an unstatused authentication_failed row to providerResponseFailed when the result carries api_error_status 403', () => {
+  const { items, send } = claudeChat()
+  send({
+    type: 'assistant',
+    error: 'authentication_failed',
+    is_api_error_message: true,
+    uuid: 'assistant-unstatused',
+    user_message_uuid: 'prompt-1',
+    message: {
+      id: 'msg_unstatused',
+      role: 'assistant',
+      model: '<synthetic>',
+      content: [{ type: 'text', text: 'Failed to authenticate.' }]
+    }
+  })
+  send({
+    type: 'result',
+    subtype: 'success',
+    is_error: true,
+    api_error_status: 403,
+    result: UPSTREAM_403,
+    user_message_uuid: 'prompt-1',
+    num_turns: 1
+  })
+  expect(failureKinds(items)).toEqual(['providerResponseFailed'])
+  expect(failureTexts(items)[0]).toContain('API Error: 403 ChatGPT')
+  expect(failureTexts(items)[0]).not.toContain('claude auth login')
+})
