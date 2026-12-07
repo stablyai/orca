@@ -8,6 +8,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type {
+  NestedWorkspaceProcessesRefusal,
+  WorkspaceProcess
+} from '../../../../../../shared/worktree/removal/workspace-processes-refusal'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   isLockedWorktreeRemovalError,
@@ -37,6 +41,13 @@ type DeleteWorktreeFailureToastOptions = {
   onForceDelete: () => void
   onAlwaysForceDelete?: () => Promise<void>
   onDeleteAnyway: () => void
+  /** Processes outside Orca's terminals the host refused over. */
+  workspaceProcesses?: readonly WorkspaceProcess[]
+  workspaceProcessesNested?: NestedWorkspaceProcessesRefusal
+  /** Retries after the user agreed to stop exactly those processes. */
+  onStopProcessesAndDelete?: () => void
+  /** Retries without the check, as deletes behaved before it existed. */
+  onIgnoreProcessesAndDelete?: () => void
   worktreeId: string
   executionHostId?: ExecutionHostId | null
   worktreeName: string
@@ -58,11 +69,14 @@ function DeleteWorktreeFailureToastBody({
   description,
   canForceDelete,
   canWaiveArchiveHook,
+  canStopProcesses,
   showViewChanges,
   onViewChanges,
   onForceDelete,
   onAlwaysForceDelete,
   onDeleteAnyway,
+  onStopProcessesAndDelete,
+  onIgnoreProcessesAndDelete,
   toastId,
   nestedRemovalTarget,
   worktreeName,
@@ -71,11 +85,14 @@ function DeleteWorktreeFailureToastBody({
   description?: string
   canForceDelete: boolean
   canWaiveArchiveHook: boolean
+  canStopProcesses: boolean
   showViewChanges: boolean
   onViewChanges: () => void
   onForceDelete: () => void
   onAlwaysForceDelete?: () => Promise<void>
   onDeleteAnyway: () => void
+  onStopProcessesAndDelete?: () => void
+  onIgnoreProcessesAndDelete?: () => void
   toastId: string
   nestedRemovalTarget?: WorktreeRemovalTarget
   worktreeName: string
@@ -89,6 +106,14 @@ function DeleteWorktreeFailureToastBody({
   const deleteAnyway = (): void => {
     toast.dismiss(toastId)
     onDeleteAnyway()
+  }
+  const stopProcessesAndDelete = (): void => {
+    toast.dismiss(toastId)
+    onStopProcessesAndDelete?.()
+  }
+  const ignoreProcessesAndDelete = (): void => {
+    toast.dismiss(toastId)
+    onIgnoreProcessesAndDelete?.()
   }
 
   return (
@@ -124,6 +149,22 @@ function DeleteWorktreeFailureToastBody({
             {t('auto.components.sidebar.delete.worktree.failure.archive.waiver', 'Delete Anyway')}
           </Button>
         ) : null}
+        {canStopProcesses ? (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={ignoreProcessesAndDelete}>
+              {t(
+                'auto.components.sidebar.delete.worktree.failure.workspaceProcesses.ignore',
+                'Delete Anyway'
+              )}
+            </Button>
+            <Button type="button" variant="destructive" size="sm" onClick={stopProcessesAndDelete}>
+              {t(
+                'auto.components.sidebar.delete.worktree.failure.workspaceProcesses.stop',
+                'Stop Processes and Delete'
+              )}
+            </Button>
+          </>
+        ) : null}
       </div>
     </div>
   )
@@ -140,6 +181,10 @@ export function showDeleteWorktreeFailureToast({
   onForceDelete,
   onAlwaysForceDelete,
   onDeleteAnyway,
+  workspaceProcesses,
+  workspaceProcessesNested,
+  onStopProcessesAndDelete,
+  onIgnoreProcessesAndDelete,
   worktreeId,
   executionHostId,
   worktreeName,
@@ -150,7 +195,9 @@ export function showDeleteWorktreeFailureToast({
     worktreeName,
     forceDeleteReason,
     error,
-    lockReason ?? null
+    lockReason ?? null,
+    workspaceProcesses,
+    workspaceProcessesNested ?? null
   )
   const showToast = toastCopy.isDestructive ? toast.error : toast.info
   const id = deleteWorktreeFailureToastId({
@@ -161,6 +208,12 @@ export function showDeleteWorktreeFailureToast({
   const sessionRefusal = isStructuredSessionForceDeleteReason(forceDeleteReason)
   const nestedTarget =
     !sessionRefusal && isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
+  // Force Delete never stops processes outside Orca's terminals; this refusal gets its own consent.
+  const canStopProcesses =
+    forceDeleteReason === 'running-workspace-processes' &&
+    (workspaceProcesses?.length ?? 0) > 0 &&
+    onStopProcessesAndDelete !== undefined &&
+    onIgnoreProcessesAndDelete !== undefined
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
   showToast(toastCopy.title, {
@@ -168,10 +221,12 @@ export function showDeleteWorktreeFailureToast({
     description: (
       <DeleteWorktreeFailureToastBody
         description={toastCopy.description}
-        canForceDelete={canForceDelete}
+        canForceDelete={canForceDelete && !canStopProcesses}
         canWaiveArchiveHook={canWaiveArchiveHook === true}
+        canStopProcesses={canStopProcesses}
         showViewChanges={
           !(
+            canStopProcesses ||
             (!sessionRefusal && isLockedWorktreeRemovalError(error)) ||
             (forceDeleteReason === 'submodules' && !error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL))
           ) || hasKnownChanges === true
@@ -180,6 +235,8 @@ export function showDeleteWorktreeFailureToast({
         onForceDelete={onForceDelete}
         onAlwaysForceDelete={onAlwaysForceDelete}
         onDeleteAnyway={onDeleteAnyway}
+        onStopProcessesAndDelete={onStopProcessesAndDelete}
+        onIgnoreProcessesAndDelete={onIgnoreProcessesAndDelete}
         toastId={id}
         nestedRemovalTarget={nestedTarget}
         worktreeName={worktreeName}

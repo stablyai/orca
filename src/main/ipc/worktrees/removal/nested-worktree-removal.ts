@@ -20,6 +20,7 @@ import {
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
+import { assertNoWorktreeResidentProcesses } from '../../../workspaces/removal/worktree-resident-processes'
 
 export async function previewNestedWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -64,6 +65,8 @@ export async function removeApprovedNestedWorktrees(args: {
     plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
     hostId
   )
+  // The parent's folder holds every child, so one check refuses before any child is deleted.
+  await assertNoWorktreeResidentProcesses(worktreePath, removalArgs, 'local')
   return removeNestedWorktreePlanChildren(repo.id, plan, (worktreeId, child) =>
     remove({
       ...removalArgs,

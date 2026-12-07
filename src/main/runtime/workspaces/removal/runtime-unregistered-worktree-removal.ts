@@ -13,6 +13,11 @@ import {
   type WorktreeRemovalRoute
 } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { removeLocalWorktreePath } from '../../../workspaces/removal/local-worktree-filesystem'
+import {
+  assertNoWorktreeResidentProcesses,
+  type WorkspaceProcessesPolicy
+} from '../../../workspaces/removal/worktree-resident-processes'
+import { removedCheckoutPaths } from '../task-folder/removed-checkout-paths'
 import { provesLocalOrphanedWorktree } from '../../../workspaces/removal/local-orphaned-worktree-proof'
 import {
   captureAcceptedCheckoutGuard,
@@ -49,6 +54,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   force: boolean
   allowUnverifiedPtyStop: boolean
   requireMissingCheckout?: boolean
+  workspaceProcesses?: WorkspaceProcessesPolicy
   /** One resolved host for the whole removal. */
   route: WorktreeRemovalRoute
   localOptions: LocalProjectWorktreeGitOptions
@@ -106,6 +112,12 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     if (!args.force && !removedMeta) {
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
+    // The checkout is gone, but its Git companions are still deleted below.
+    await assertNoWorktreeResidentProcesses(
+      removedCheckoutPaths(target.path, removedMeta?.taskFolderMembers),
+      args.workspaceProcesses ?? {},
+      'remote'
+    )
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false
     try {
@@ -166,6 +178,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     const gate = await args.acquireWatcherRemoval(target.path)
     let completed = false
     try {
+      await assertNoWorktreeResidentProcesses(target.path, args.workspaceProcesses ?? {}, 'remote')
       await args.stopPtys(target.id, args.allowUnverifiedPtyStop, () =>
         archiveSkippedFields(repo, 'checkout-missing')
       )
@@ -204,6 +217,11 @@ async function deleteUnregisteredDirectory(
   const gate = await args.acquireWatcherRemoval(args.target.path)
   let completed = false
   try {
+    await assertNoWorktreeResidentProcesses(
+      args.target.path,
+      args.workspaceProcesses ?? {},
+      'remote'
+    )
     await args.stopPtys(args.target.id, args.allowUnverifiedPtyStop, () =>
       archiveSkippedFields(args.repo, 'not-attempted')
     )

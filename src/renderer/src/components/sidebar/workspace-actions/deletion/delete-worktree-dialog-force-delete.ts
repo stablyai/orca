@@ -10,6 +10,16 @@ import type { RendererRemoveWorktreeResult } from '@/store/slices/worktrees/tear
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
+import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
+
+/** Stopping workspace processes needs the toast's named consent, so the dialog does not offer Force Delete for it. */
+export function canOfferForceDelete(
+  state: Pick<WorktreeDeleteState, 'canForceDelete' | 'forceDeleteReason'> | undefined
+): boolean {
+  return (
+    (state?.canForceDelete ?? false) && state?.forceDeleteReason !== 'running-workspace-processes'
+  )
+}
 
 export function runDialogForceDelete(args: {
   worktreeId: string

@@ -19,6 +19,59 @@ import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
 } from '../../../workspaces/removal/worktree-removal-process-cleanup'
+import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
+import { assertNoWorktreeResidentProcesses } from '../../../workspaces/removal/worktree-resident-processes'
+import { storedRemovedCheckoutPaths } from '../../../runtime/workspaces/task-folder/removed-checkout-paths'
+import { assertStoredWorktreeCompanionsClean } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
+
+type WorkspaceProcessesArgs = Pick<
+  RemoveWorktreeArgs,
+  'worktreeId' | 'checkWorkspaceProcesses' | 'stopWorkspaceProcesses'
+>
+
+/** Refuses over processes outside Orca in the checkout or in a Git companion its removal also deletes. */
+export function assertNoProcessesInRemovedCheckouts(
+  store: Store,
+  args: WorkspaceProcessesArgs,
+  worktreePath: string,
+  hostId: ExecutionHostId
+): Promise<void> {
+  const paths = storedRemovedCheckoutPaths(store, args.worktreeId, worktreePath, hostId)
+  return assertNoWorktreeResidentProcesses(paths, args, 'local')
+}
+
+/** Dirty Git companions refuse unless forced; processes outside Orca in any removed checkout refuse either way. */
+export async function assertLocalCheckoutsRemovable(
+  store: Store,
+  args: WorkspaceProcessesArgs & Pick<RemoveWorktreeArgs, 'force'>,
+  worktreePath: string,
+  hostId: ExecutionHostId
+): Promise<void> {
+  await assertStoredWorktreeCompanionsClean(
+    store,
+    args.worktreeId,
+    worktreePath,
+    args.force,
+    hostId
+  )
+  await assertNoProcessesInRemovedCheckouts(store, args, worktreePath, hostId)
+}
+
+/** Refuses over processes outside Orca first, so a refused delete keeps its terminals; then PTYs release handles. */
+export async function stopProcessesForLocalRemoval(
+  context: { runtime: OrcaRuntimeService; store: Store },
+  args: WorkspaceProcessesArgs & Pick<RemoveWorktreeArgs, 'allowUnverifiedPtyStop'>,
+  worktreePath: string,
+  hostId: ExecutionHostId
+): Promise<void> {
+  await assertNoProcessesInRemovedCheckouts(context.store, args, worktreePath, hostId)
+  await withWorktreeRemoveStageSpan('pty_sweep', 'local', () =>
+    stopPtysForDestructiveWorktreeRemoval(context.runtime, args.worktreeId, {
+      allowUnverifiedStop: args.allowUnverifiedPtyStop
+    })
+  )
+}
 
 export async function stopPtysForDestructiveWorktreeRemoval(
   runtime: OrcaRuntimeService,

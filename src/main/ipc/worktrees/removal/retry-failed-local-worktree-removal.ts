@@ -1,3 +1,4 @@
+import { refusingResidentProcesses } from '../../../workspaces/removal/resident-processes-removal-gate'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -30,7 +31,11 @@ export function retryFailedLocalWorktreeRemoval(
   const jobFor = (record: WorktreeRemovalRecord) =>
     interruptedLocalWorktreeRemovalJob(record, {
       store,
-      acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
+      acquireWatcherRemoval: refusingResidentProcesses(
+        (path) => runtime.acquireFileWatcherRemoval(path),
+        args,
+        'local'
+      ),
       closeWatchers: (path) => runtime.closeFileWatchersForRemoval(path),
       stopPtys: () =>
         stopPtysForDestructiveWorktreeRemoval(runtime, record.worktreeId, {

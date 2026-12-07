@@ -1,4 +1,5 @@
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { StopWorkspaceProcesses } from '../../../shared/worktree/removal/workspace-processes-refusal'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
 import type {
   AutomationWorkspaceProvenance,
@@ -28,6 +29,10 @@ export type RemoveWorktreeArgs = {
   skipArchive?: boolean
   /** Explicit failed-archive waiver; skipArchive bypasses execution, and force grants neither permission. */
   allowFailedArchiveHook?: boolean
+  /** Refuse while processes outside Orca's terminals use the folder; only callers that can show the refusal set it. */
+  checkWorkspaceProcesses?: boolean
+  /** Explicit consent to stop those processes; a list stops only the ones the user saw. */
+  stopWorkspaceProcesses?: StopWorkspaceProcesses
   snapshotPruneBatchId?: string
   /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
   requireMissingCheckout?: boolean

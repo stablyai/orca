@@ -28,6 +28,7 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
+import { assertNoWorktreeResidentProcesses } from '../../../workspaces/removal/worktree-resident-processes'
 import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
@@ -35,6 +36,7 @@ import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import {
+  assertNoProcessesInRemovedCheckouts,
   removeDeletedCheckoutMetadataAndTransientState,
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
@@ -90,6 +92,7 @@ export async function removeUnregisteredWorktree(
     const removalGate = await runtime.acquireFileWatcherRemoval(worktreePath)
     let removalCompleted = false
     try {
+      await assertNoWorktreeResidentProcesses(worktreePath, args, 'local')
       await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
       })
@@ -144,6 +147,8 @@ export async function removeUnregisteredWorktree(
       // Without persisted ownership, require renderer recovery approval before deleting unregistered state.
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
+    // The checkout is gone, but its Git companions are still deleted below.
+    await assertNoProcessesInRemovedCheckouts(store, args, worktreePath, removalHostId)
     if (args.requireMissingCheckout) {
       await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
@@ -196,6 +201,7 @@ export async function removeUnregisteredWorktree(
     const removalGate = await runtime.acquireFileWatcherRemoval(worktreePath)
     let removalCompleted = false
     try {
+      await assertNoWorktreeResidentProcesses(worktreePath, args, 'local')
       await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
       })

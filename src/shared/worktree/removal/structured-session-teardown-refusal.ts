@@ -1,3 +1,5 @@
+import type { WorkspaceProcessesRefusal } from './workspace-processes-refusal'
+
 // Proof that the teardown gate refused, carried as data so no message text can claim it.
 export const STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND =
   'worktree_structured_session_teardown_refused'
@@ -41,6 +43,6 @@ export function readStructuredSessionTeardownRefusal(
 
 /** Electron keeps only an Error's message, so the local handler answers a refusal as a value. */
 export type WorktreeRemovalRefusedReply = {
-  refused: StructuredSessionTeardownRefusal
+  refused: StructuredSessionTeardownRefusal | WorkspaceProcessesRefusal
   message: string
 }

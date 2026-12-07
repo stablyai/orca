@@ -33,7 +33,8 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
     async (method, params, options?: { requestSelection?: RuntimeRequestSelection }) => {
       let result: unknown
       if (method === 'worktree.show') {
-        result = { worktree: { id: WORKTREE_ID, path: '/work/probe', hostId: 'local' } }
+        // An agent removing its own workspace runs inside it.
+        result = { worktree: { id: WORKTREE_ID, path: process.cwd(), hostId: 'local' } }
       } else if (method === 'terminal.show') {
         const folder = selector.startsWith('folder:')
         result = {
@@ -87,4 +88,16 @@ it('asks a capable host to answer before stopping the calling terminal, for work
     expect(request?.params).toMatchObject({ replyBeforeCallerStop: true })
     expect(process.exitCode).toBeUndefined()
   }
+})
+
+it('keeps the outside-process check when the caller runs in the workspace it removes', async () => {
+  const [request] = await runRmFromOwnTerminal(`id:${WORKTREE_ID}`, [
+    WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
+  ])
+  // The calling terminal is Orca's, so the host never lists it and its directory is no reason to refuse.
+  expect(request?.params).toMatchObject({
+    replyBeforeCallerStop: true,
+    checkWorkspaceProcesses: true
+  })
+  expect(process.exitCode).toBeUndefined()
 })
