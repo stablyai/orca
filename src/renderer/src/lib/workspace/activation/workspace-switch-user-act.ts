@@ -6,6 +6,16 @@
 const MAX_TRACKED_WORKSPACES = 256
 const MAX_CONSUMERS_PER_WORKSPACE = 256
 
+let focusOnlyWorkspaceSelection: string | null = null
+
+export function recordFocusOnlyWorkspaceSelection(workspaceId: string, focusOnly: boolean): void {
+  focusOnlyWorkspaceSelection = focusOnly ? workspaceId : null
+}
+
+export function isFocusOnlyWorkspaceSelection(workspaceId: string | null): boolean {
+  return workspaceId !== null && focusOnlyWorkspaceSelection === workspaceId
+}
+
 type WorkspaceSwitchRecord = {
   at: number
   taken: Set<string>

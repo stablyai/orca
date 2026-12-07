@@ -54,6 +54,14 @@ function failureDetail(error: unknown): string {
 }
 
 export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
+  'agent.focusOpenSession': bind(
+    api['agent.focusOpenSession'],
+    async ({ workspaceId, orcaSessionId }, { services, scope }) => {
+      scope.assertActive()
+      await renderer(services).focusOpenAgentSession(workspaceId, orcaSessionId)
+      return { focused: true as const }
+    }
+  ),
   'workspace.list': bind(api['workspace.list'], async (params, { services }) =>
     listPluginWorkspaces(
       rpc(services),

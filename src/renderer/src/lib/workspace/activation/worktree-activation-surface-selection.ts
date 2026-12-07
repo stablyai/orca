@@ -15,6 +15,8 @@ export type WorktreeActivationSurfaceSelection = {
   providesInitialSurface?: boolean
   /** Set only where the user deliberately opened this existing workspace; absent keeps the shell seed. */
   navigationIntent?: 'user-open'
+  /** Select an already open tab without resuming sessions or creating a surface. */
+  focusExistingTabOnly?: boolean
 }
 
 export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
