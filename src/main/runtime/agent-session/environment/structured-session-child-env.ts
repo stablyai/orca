@@ -181,7 +181,6 @@ export function mergeSessionEnvironment(
   const shadowed = new Set(Object.keys(agentEnv).map(normalize))
   const blocked = new Set(inheritedEnvToDelete.map(normalize))
   const filtered: Record<string, string> = {}
-  const seen = caseInsensitive ? new Map<string, string>() : null
   const deletedKeys = new Set<string>(inheritedEnvToDelete)
   for (const [key, value] of Object.entries(sessionEnv)) {
     if (!isValidEnvironmentVariableName(key)) {
@@ -195,11 +194,6 @@ export function mergeSessionEnvironment(
       deletedKeys.add(key)
       continue
     }
-    const previous = seen?.get(normalized)
-    if (previous !== undefined && previous !== key) {
-      delete filtered[previous]
-    }
-    seen?.set(normalized, key)
     filtered[key] = value
   }
   return {

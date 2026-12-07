@@ -1,15 +1,6 @@
-/** Reject empty names, whitespace, control chars, and `=`, which POSIX/Windows split as `NAME=VALUE`. */
+/** Reject empty names, `=`, and NUL, which cannot form valid POSIX/Windows `NAME=VALUE` entries. */
 export function isValidEnvironmentVariableName(name: string): boolean {
-  if (name.length === 0 || /\s/.test(name)) {
-    return false
-  }
-  for (let i = 0; i < name.length; i += 1) {
-    const code = name.charCodeAt(i)
-    if (code < 0x20 || code === 0x7f || code === 0x3d) {
-      return false
-    }
-  }
-  return true
+  return name.length > 0 && !name.includes('=') && !name.includes('\0')
 }
 
 /** Windows children select the first sorted alias, so configured names must replace every alias. */

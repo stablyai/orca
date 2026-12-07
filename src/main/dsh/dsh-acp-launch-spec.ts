@@ -76,8 +76,7 @@ async function dshListingSessionFolderArgs(folder: string, args: string[]): Prom
 
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
 
-// TUI full-access sets DSH_PERMISSION_MODE=danger-full-access, which disables the ACP sandbox
-// and sets approval policy to 'never'; strip it so Chat permissions stay governed by Orca.
+// DSH reads this for its sandbox and approval policy; Chat permissions come from Orca.
 export function scrubDshAcpEnvironment(
   env: Record<string, string>,
   inherited: NodeJS.ProcessEnv,
@@ -98,7 +97,7 @@ export function scrubDshAcpEnvironment(
     }
   }
   for (const key of Object.keys(inherited)) {
-    if (!isValidEnvironmentVariableName(key) || isPermissionKey(key)) {
+    if (isPermissionKey(key)) {
       removed.add(key)
     }
   }
