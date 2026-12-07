@@ -76,6 +76,10 @@ export const UI_STATE_DISPOSITIONS = {
     'Filters belong to the Jira host, not a moved workspace.'
   ),
   taskResumeState: notApplicableDisposition(38),
+  aiVaultBookmarks: notApplicableDisposition(
+    38,
+    'Keyed by agent and session id, which a move keeps; the folder only narrows a scan.'
+  ),
   hiddenWslMovedProjectKeys: notApplicableDisposition(
     38,
     'Names already-moved projects by the ids a move keeps; pruned once a project is no longer moved.'

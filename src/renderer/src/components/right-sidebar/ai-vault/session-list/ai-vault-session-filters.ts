@@ -10,6 +10,7 @@ import {
   isAiVaultSessionEmpty,
   type AiVaultSessionFilterState
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { aiVaultBookmarkKey } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
 // Keep renderer imports stable while mobile reuses the shared core; Metro cannot import renderer code.
 
 /** What the list renders: a null label is a group of rows with no header of its own. */
@@ -46,12 +47,15 @@ export function useAiVaultPanelSessions(
     projectLabelByKey,
     hideEmptySessions,
     alwaysHideEmptySessions = false,
+    bookmarkKeys,
     searchHits,
     roomRows = KEEP_ROWS
   }: AiVaultSessionFilterState & {
     /** Hide empty rows whatever the sidebar's setting. A hit with a text match stays: the index may
      * not have counted its turns yet, while an operator-only query lists sessions with no evidence. */
     alwaysHideEmptySessions?: boolean
+    /** Set, only these bookmarked sessions list. */
+    bookmarkKeys?: ReadonlySet<string>
     searchHits?: ReadonlyMap<string, Pick<AiVaultSearchHit, 'evidence'>>
     roomRows?: AiVaultRoomRows
   }
@@ -59,7 +63,10 @@ export function useAiVaultPanelSessions(
   // Only the picker's hit filter reads hits; other lists don't recompute on a new hit map.
   const hitEvidence = alwaysHideEmptySessions && mode === 'search-hits' ? searchHits : undefined
   const filteredSessions = useMemo(() => {
-    const placed = roomRows.place(sessions)
+    const arranged = roomRows.place(sessions)
+    const placed = bookmarkKeys
+      ? arranged.filter((session) => bookmarkKeys.has(aiVaultBookmarkKey(session)))
+      : arranged
     if (mode === 'search-hits') {
       const listedHits = hitEvidence
         ? placed.filter(
@@ -95,6 +102,7 @@ export function useAiVaultPanelSessions(
     projectLabelByKey,
     hideEmptySessions,
     alwaysHideEmptySessions,
+    bookmarkKeys,
     hitEvidence,
     roomRows
   ])

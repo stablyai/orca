@@ -4,6 +4,7 @@ import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
+import type { AiVaultBookmarkState } from '../ai-vault/bookmarks/ai-vault-bookmarks'
 import type { ReleaseChannel } from '../updater/release-channel'
 import type { WorkspaceCleanupUIState } from '../workspace-cleanup/workspace-cleanup'
 import type { FeatureTipSeenId } from '../feature-education/feature-tips'
@@ -43,6 +44,8 @@ export type PersistedUIState = {
   /** Paired-server project removals still owed to their server; optional so older builds ignore it. */
   pendingRuntimeRepoRemovals?: PendingRuntimeRepoRemoval[]
   jiraSavedFilterState?: JiraSavedFilterState
+  /** Session History bookmarks; written only through ui.mutateAiVaultBookmarks. */
+  aiVaultBookmarks?: AiVaultBookmarkState
   jiraQuickFilterState?: JiraQuickFilterState
   lastActiveRepoId: string | null
   lastActiveWorktreeId: string | null
