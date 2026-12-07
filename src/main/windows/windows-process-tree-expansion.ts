@@ -137,8 +137,9 @@ export function expandWindowsProcessTreeMembers(
       return true
     })
   }
+  const rootReleased = rootHandleReleasedAtMs !== undefined
   for (const member of [snapshot.root, ...snapshot.members]) {
-    if (listed.get(member.pid) === member.born) {
+    if (!(member === snapshot.root && rootReleased) && listed.get(member.pid) === member.born) {
       walkConfirmed(member)
     }
   }
@@ -156,7 +157,11 @@ export function expandWindowsProcessTreeMembers(
   }
   for (const parent of [snapshot.root, ...snapshot.members, ...observedList]) {
     const key = `${parent.pid}:${parent.born}`
-    if (!memberKeys.has(key) || listed.get(parent.pid) !== parent.born) {
+    if (
+      !memberKeys.has(key) ||
+      (parent === snapshot.root && rootReleased) ||
+      listed.get(parent.pid) !== parent.born
+    ) {
       walkExited(parent)
     }
   }

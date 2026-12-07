@@ -1,6 +1,10 @@
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { waitForProcessExitUntil } from '../provider-process/provider-process-exit-deadline'
 import type { WindowsProcessIdentityRow } from './windows-process-table'
+import {
+  expandWindowsProcessTreeMembers,
+  windowsProcessDescendants
+} from './windows-process-tree-expansion'
 import type {
   WindowsProcessIdentity,
   WindowsProcessTreeSnapshot
@@ -33,13 +37,8 @@ const LATE_VERDICT_REASON: Record<DescendantTreeVerdict, WindowsTreeLateSnapshot
 export function evaluateBoundedTreeRows(
   rows: readonly WindowsProcessIdentityRow[] | null,
   root: WindowsProcessIdentity,
-  findDescendants: (
-    rows: readonly WindowsProcessIdentityRow[],
-    root: WindowsProcessIdentity,
-    strict: boolean,
-    rootHandleReleasedAtMs?: number
-  ) => WindowsProcessIdentity[] | null,
-  resolveBound?: (rows: readonly WindowsProcessIdentityRow[]) => number | null | undefined
+  resolveBound?: (rows: readonly WindowsProcessIdentityRow[]) => number | null | undefined,
+  isProcessInJob?: (pid: number, born: number) => boolean
 ): WindowsTreeSnapshotResult {
   if (!rows) {
     return { snapshot: null, reason: 'table-unreadable' }
@@ -58,7 +57,19 @@ export function evaluateBoundedTreeRows(
   if (rootReused) {
     return { snapshot: null, reason: 'root-pid-reused' }
   }
-  const members = findDescendants(rows, root, true, bound)
+  if (bound !== undefined) {
+    // Wall-clock bounds cannot authorize kills across backward clock jumps; require job ownership for members.
+    const expanded = expandWindowsProcessTreeMembers(
+      { root, members: [] },
+      rows,
+      isProcessInJob,
+      bound
+    )
+    return expanded.incomplete
+      ? { snapshot: null, reason: 'ambiguous-descendant' }
+      : { snapshot: expanded.snapshot }
+  }
+  const members = windowsProcessDescendants(rows, root, true)
   return members
     ? { snapshot: { root, members } }
     : { snapshot: null, reason: 'ambiguous-descendant' }
@@ -113,7 +124,7 @@ export function createWindowsLateSnapshotController(deps: {
       pid,
       outcome,
       reason,
-      ...(memberCount !== undefined ? { memberCount } : {})
+      ...(memberCount !== undefined && { memberCount })
     })
   const markLate = (): void => {
     snapshotIsLate = true

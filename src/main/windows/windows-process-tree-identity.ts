@@ -39,15 +39,18 @@ const readRootIdentity = (rootPid: number): WindowsProcessIdentity | null => {
 
 const snapshotTreeWithBound = async (
   root: WindowsProcessIdentity,
-  resolveBound?: (rows: readonly WindowsProcessIdentityRow[]) => number | null | undefined
+  resolveBound?: (rows: readonly WindowsProcessIdentityRow[]) => number | null | undefined,
+  isProcessInJob?: (pid: number, born: number) => boolean
 ): Promise<WindowsTreeSnapshotResult> =>
-  evaluateBoundedTreeRows(await readIdentityTable(), root, windowsProcessDescendants, resolveBound)
+  evaluateBoundedTreeRows(await readIdentityTable(), root, resolveBound, isProcessInJob)
 
 /** Snapshots descendants of a known `(pid, born)` identity; fails closed on unreadable table, PID reuse, or unknown age. */
 export const snapshotWindowsProcessTreeByIdentity = (
   root: WindowsProcessIdentity,
-  rootHandleReleasedAtMs?: number
-): Promise<WindowsTreeSnapshotResult> => snapshotTreeWithBound(root, () => rootHandleReleasedAtMs)
+  rootHandleReleasedAtMs?: number,
+  isProcessInJob?: (pid: number, born: number) => boolean
+): Promise<WindowsTreeSnapshotResult> =>
+  snapshotTreeWithBound(root, () => rootHandleReleasedAtMs, isProcessInJob)
 
 /** Call while the root's handle is held, so its pid is still its own. Null when unreadable. */
 export async function snapshotWindowsProcessTree(
@@ -119,7 +122,8 @@ export function createWindowsProcessTreeJudge(input: {
     rootHandleReleasedAtMs: input.rootHandleReleasedAtMs,
     wasJobTerminated: () => input.job?.wasTerminated() === true,
     readRootIdentity,
-    snapshotWithBound: snapshotTreeWithBound,
+    snapshotWithBound: (root, resolveBound) =>
+      snapshotTreeWithBound(root, resolveBound, isProcessInJob),
     log: input.log
   })
 
@@ -145,7 +149,7 @@ export function createWindowsProcessTreeJudge(input: {
     if (input.job?.wasTerminated() === true) {
       expansionLost = true
     }
-    const releaseBound = late.readReleaseBound() ?? undefined
+    let releaseBound: number | undefined
     const preKillDeadline = performance.now() + input.forcedExitMs
     let preKillExpanded = false
     for (let attempt = 0; attempt < WINDOWS_PRE_KILL_EXPAND_ATTEMPTS; attempt += 1) {
@@ -162,6 +166,7 @@ export function createWindowsProcessTreeJudge(input: {
       if (!preKillRows) {
         continue
       }
+      releaseBound = late.readReleaseBound() ?? undefined
       const expanded = expandWindowsProcessTreeMembers(
         tree,
         preKillRows,
@@ -201,6 +206,7 @@ export function createWindowsProcessTreeJudge(input: {
     if (!rows) {
       return 'unverifiable'
     }
+    releaseBound = late.readReleaseBound() ?? undefined
     let rawVerdict = verdictForWindowsProcessTreeRows(tree, rows, false, releaseBound)
     // TerminateProcess is asynchronous; wait briefly for killed processes to leave and reap later children.
     const verifyDeadline = performance.now() + input.forcedExitMs
@@ -220,6 +226,7 @@ export function createWindowsProcessTreeJudge(input: {
       if (!rows) {
         return 'unverifiable'
       }
+      releaseBound = late.readReleaseBound() ?? undefined
       rawVerdict = verdictForWindowsProcessTreeRows(tree, rows, false, releaseBound)
     }
     if (input.job?.wasTerminated() === true) {

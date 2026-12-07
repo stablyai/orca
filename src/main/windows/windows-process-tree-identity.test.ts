@@ -62,22 +62,23 @@ describe('windowsProcessDescendants', () => {
     ])
   })
 
-  it('bounds direct root children strictly before rootHandleReleasedAtMs while admitting their later grandchildren', async () => {
+  it('bounds direct root children strictly before rootHandleReleasedAtMs and requires job ownership for members', async () => {
     const releaseMs = 2_000
     const legit = [row(11, ROOT.pid, 1_999), row(12, 11, 2_500)]
-    expect(windowsProcessDescendants(legit, ROOT, true, releaseMs)).toEqual([
+    const expected = [
       { pid: 11, born: 1_999 },
       { pid: 12, born: 2_500 }
-    ])
+    ]
+    expect(windowsProcessDescendants(legit, ROOT, true, releaseMs)).toEqual(expected)
     table.rows = legit
+    // Without job confirmation, bounded late descendants stay observed-only (never signallable).
     expect(await snapshotWindowsProcessTreeByIdentity(ROOT, releaseMs)).toEqual({
-      snapshot: {
-        root: ROOT,
-        members: [
-          { pid: 11, born: 1_999 },
-          { pid: 12, born: 2_500 }
-        ]
-      }
+      snapshot: { root: ROOT, members: [], observed: expected }
+    })
+    expect(
+      await snapshotWindowsProcessTreeByIdentity(ROOT, releaseMs, (pid) => pid === 11)
+    ).toEqual({
+      snapshot: { root: ROOT, members: expected }
     })
 
     for (const stranger of [
