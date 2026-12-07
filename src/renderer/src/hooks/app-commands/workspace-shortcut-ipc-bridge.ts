@@ -11,6 +11,7 @@ import { showWorkspaceListThen } from '../../components/app-rail/app-rail-naviga
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
@@ -114,8 +115,8 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.ui.onWorktreeHistoryNavigate((direction) => {
       const store = useAppStore.getState()
-      // Why: mirror button visibility — worktree history nav is only meaningful in the terminal view, so no-op elsewhere.
-      if (store.activeView !== 'terminal' || !canNavigateWorktreeHistory(store)) {
+      // Why: mirror the title-bar arrows and the in-renderer Cmd+Alt+Left/Right gate.
+      if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
         return
       }
       if (direction === 'back') {
