@@ -2,6 +2,11 @@ import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type {
+  AgentSessionMcpOperation,
+  AgentSessionMcpResult
+} from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
+import { manageClaudeMcp } from '../lifecycle/claude-structured-mcp'
 import { record } from '../../../mcp-skills/mcp-skill-entries'
 import { mcpSkillsListings, readMcpSkillMarkdown } from '../../../mcp-skills/mcp-skills-listing'
 import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
@@ -49,15 +54,20 @@ export async function refreshClaudeMcpSkills(
   }
 }
 
-/** A server turned off must stop offering its skills before the next send can read one. */
-export function refreshSkillsAfterMcp(
-  session: ClaudeSession | undefined
-): <T extends { status: string }>(result: T) => Promise<T> {
-  return async (result) => {
-    if (result.status === 'ok') {
-      await refreshClaudeMcpSkills(session)
+/** Runs an `/mcp` operation; a server turned off stops offering its skills before it returns. */
+export async function manageClaudeMcpWithSkills(
+  sessions: ReadonlyMap<string, ClaudeSession>,
+  sessionId: string,
+  operation: AgentSessionMcpOperation
+): Promise<AgentSessionMcpResult> {
+  try {
+    return await manageClaudeMcp(sessions, sessionId, operation)
+  } finally {
+    const session = sessions.get(sessionId)
+    if (operation.action === 'toggle') {
+      session?.mcpSkills?.dropServer(operation.server)
     }
-    return result
+    void refreshClaudeMcpSkills(session)
   }
 }
 

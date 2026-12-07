@@ -193,11 +193,7 @@ export async function openStdioSkillsConnection(
   }
 }
 
-/** The body up to its end, or for a stream up to the first text `answered` accepts. */
-async function boundedText(
-  response: Response,
-  answered?: (text: string) => boolean
-): Promise<string> {
+async function boundedText(response: Response): Promise<string> {
   const reader = response.body?.getReader()
   if (!reader) {
     return ''
@@ -215,12 +211,47 @@ async function boundedText(
       throw new Error('The server’s answer is too large.')
     }
     chunks.push(value)
-    if (answered && answered(Buffer.concat(chunks).toString('utf8'))) {
-      await reader.cancel()
-      break
-    }
   }
   return Buffer.concat(chunks).toString('utf8')
+}
+
+/** The answer to request `id` in an SSE stream; stops reading at the first event that carries it. */
+async function sseAnswer(response: Response, id: number): Promise<Record<string, unknown> | null> {
+  const reader = response.body?.getReader()
+  if (!reader) {
+    return null
+  }
+  const decoder = new TextDecoder()
+  let size = 0
+  let pending = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    pending += done ? decoder.decode() : decoder.decode(value, { stream: true })
+    if (!done) {
+      size += value.byteLength
+      if (size > MAX_RESPONSE_BYTES) {
+        await reader.cancel()
+        throw new Error('The server’s answer is too large.')
+      }
+    }
+    // A trailing CR may be the first half of a CRLF split across chunks.
+    const held = !done && pending.endsWith('\r') ? '\r' : ''
+    const events = pending
+      .slice(0, pending.length - held.length)
+      .replace(/\r\n?/g, '\n')
+      .split('\n\n')
+    pending = (done ? '' : events.pop()!) + held
+    for (const event of events) {
+      const message = sseResponseFor(id, event)
+      if (message) {
+        await reader.cancel()
+        return message
+      }
+    }
+    if (done) {
+      return null
+    }
+  }
 }
 
 /** The response to request `id` in an SSE body: the first event carrying it with a result or error. */
@@ -275,12 +306,9 @@ export function httpSkillsConnection(
         await response.body?.cancel()
         throw new McpSkillsUnauthorizedError()
       }
-      const streamed = response.headers.get('content-type')?.includes('text/event-stream')
-      const text = await boundedText(
-        response,
-        streamed ? (body) => sseResponseFor(id, body) !== null : undefined
-      )
-      const message = streamed ? sseResponseFor(id, text) : parsedMessage(text)
+      const message = response.headers.get('content-type')?.includes('text/event-stream')
+        ? await sseAnswer(response, id)
+        : parsedMessage(await boundedText(response))
       if (!message) {
         throw new McpSkillsRequestError(null, `HTTP ${response.status}`)
       }

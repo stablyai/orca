@@ -64,6 +64,8 @@ export class ClaudeMcpSkills {
     result: AgentSessionSlashCommand[] | undefined
   } | null = null
   private refreshing: Promise<boolean> | null = null
+  private queued: Promise<boolean> | null = null
+  private queuedSources: ClaudeMcpSkillsSources | undefined
   /** The last settings read that answered; until one does, nothing is offered. */
   private allowed: boolean | undefined
   /** Skills this chat offered, so one that later disappears is refused instead of sent as text. */
@@ -101,9 +103,32 @@ export class ClaudeMcpSkills {
       : server
   }
 
-  /** Reads Claude's servers and their skills again; true when the rows changed. One at a time. */
+  /** Stops offering a server's skills until the next read says they are back. */
+  dropServer(server: string): void {
+    for (const [name, offer] of this.offers) {
+      if (offer.server.name === server) {
+        this.offers.delete(name)
+      }
+    }
+  }
+
+  /**
+   * Reads Claude's servers and their skills again; true when the rows changed. One at a time: a
+   * call during a read waits for it, then reads again with its own sources (the earlier read may
+   * predate a status change).
+   */
   refresh(sources: ClaudeMcpSkillsSources): Promise<boolean> {
-    this.refreshing ??= this.read(sources).finally(() => {
+    if (this.refreshing) {
+      this.queuedSources = sources
+      this.queued ??= this.refreshing
+        .catch(() => false)
+        .then(() => {
+          this.queued = null
+          return this.refresh(this.queuedSources!)
+        })
+      return this.queued
+    }
+    this.refreshing = this.read(sources).finally(() => {
       this.refreshing = null
     })
     return this.refreshing
