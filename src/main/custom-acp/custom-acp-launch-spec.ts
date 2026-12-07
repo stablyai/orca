@@ -22,6 +22,8 @@ export const CUSTOM_ACP_LAUNCH_SPEC: AcpLaunchSpec = {
   env: {},
   dialect: CUSTOM_ACP_DIALECT,
   loginCommand: [],
+  // A server that asks to authenticate gets its first advertised method; the user started it.
+  authMethod: ({ advertised }) => advertised[0],
   // Chats pin a home like every ACP agent; the agent may ignore it.
   account: directoryAccountBinding('ORCA_ACP_AGENT_HOME', (homePath) => homePath),
   installDirectories: () => [],

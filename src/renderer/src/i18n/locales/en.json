@@ -1498,6 +1498,7 @@
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "chatCommandTerminalOnly": "The Command setting only applies when {{agent}} opens in the CLI. Chats launch {{agent}} with {{command}}.",
       "customAcpName": "Name",
+      "customAcpNameFailed": "Couldn't save the name",
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",
