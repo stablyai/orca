@@ -8,6 +8,7 @@ import type { AiVaultSearchRequest } from '../../shared/ai-vault/search/ai-vault
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -141,7 +142,7 @@ export function parseSearchCommand(flags: Map<string, string | boolean>): Search
   const query = readQuery(flags)
   const scope = readEnum(flags, 'scope', ['conversation', 'all'] as const)
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-  const cursor = getOptionalStringFlag(flags, 'cursor')
+  const cursor = getPresentStringFlag(flags, 'cursor')
   const filters = readFilters(flags)
   return {
     kind: 'search',
@@ -150,7 +151,7 @@ export function parseSearchCommand(flags: Map<string, string | boolean>): Search
       ...(scope ? { scope } : {}),
       ...(flags.has('fresh') ? { freshness: 'wait-until-current' as const } : {}),
       ...(limit === undefined ? {} : { limit }),
-      ...(cursor ? { cursor } : {}),
+      ...(cursor === undefined ? {} : { cursor }),
       ...(filters ? { filters } : {}),
       ...(flags.has('debug') ? { debug: true } : {})
     }
