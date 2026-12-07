@@ -95,7 +95,8 @@ describe('item_context_bindings repository & state machine', () => {
     )
     expect(n2.id).toBe(n1.id)
     expect(n2.tabKind).toBe('worker')
-    expect(store.listContextBindings({ itemUid: uid })).toHaveLength(2)
+    expect(store.listContextBindings({ itemUid: uid, sessionId: 'worker-1' })).toHaveLength(1)
+    expect(store.listContextBindings({ itemUid: uid, tabId: 't1' })).toHaveLength(1)
     store.dispose()
   })
 
@@ -167,7 +168,7 @@ describe('item_context_bindings repository & state machine', () => {
     expect(store.detachContextBindings({}, 150)).toBe(0)
     expect(store.detachContextBindings({ tabId: 't1' }, 200)).toBe(1)
     expect(store.get(uid)?.status).toBe('planned')
-    expect(store.listContextBindings({ itemUid: uid })[0]).toMatchObject({
+    expect(store.listContextBindings({ itemUid: uid, tabId: 't1' })[0]).toMatchObject({
       state: 'detached',
       detachedAt: 200
     })
@@ -175,7 +176,7 @@ describe('item_context_bindings repository & state machine', () => {
     // Re-activate and detach by groupId
     store.rebindContextBindings({ tabId: 't1' }, 250)
     expect(store.detachContextBindings({ groupId: 'g1' }, 300)).toBe(1)
-    expect(store.listContextBindings({ itemUid: uid })[0]?.state).toBe('detached')
+    expect(store.listContextBindings({ itemUid: uid, groupId: 'g1' })[0]?.state).toBe('detached')
     store.dispose()
   })
 
@@ -214,8 +215,8 @@ describe('item_context_bindings repository & state machine', () => {
     const rebound = store.rebindContextBindings({ tabId: 't1' }, 300)
     expect(rebound).toBe(1)
 
-    const openBinding = store.listContextBindings({ itemUid: openUid })[0]
-    const closedBinding = store.listContextBindings({ itemUid: closedUid })[0]
+    const openBinding = store.listContextBindings({ itemUid: openUid, tabId: 't1' })[0]
+    const closedBinding = store.listContextBindings({ itemUid: closedUid, tabId: 't1' })[0]
     expect(openBinding?.state).toBe('active')
     expect(openBinding?.detachedAt).toBeNull()
     expect(closedBinding?.state).toBe('closed')
@@ -251,7 +252,7 @@ describe('item_context_bindings repository & state machine', () => {
     )
     store.detachContextBindings({ tabId: 't1' }, 150)
 
-    expect(store.closeContextBindings(uid, 200)).toBe(2)
+    expect(store.closeContextBindings(uid, 200)).toBe(4)
     expect(store.closeContextBindings(uid, 300)).toBe(0)
     const rows = store.listContextBindings({ itemUid: uid })
     expect(rows.every((r) => r.state === 'closed' && r.closedAt === 200)).toBe(true)

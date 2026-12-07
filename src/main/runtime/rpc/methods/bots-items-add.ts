@@ -10,8 +10,11 @@ import { botItemRequestMail } from '../../../bots/bot-items-mail-text'
 import {
   assertBotItemAddable,
   uniqueBotItemLinks,
+  type BotItemInitialBinding,
   type BotItemLinkInput
 } from '../../../bots/bot-items-input'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { buildGroupSessionMap } from '../../../bots/bot-item-context-backfill'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'
@@ -59,7 +62,8 @@ export async function addItem(
         ownerBotId: writer.bot.id,
         chatId: writer.actor.chatId,
         source: writer.source,
-        actsForAccounts: writer.actsForAccounts
+        actsForAccounts: writer.actsForAccounts,
+        initialBinding: resolveInitialBinding(runtime, writer.actor.chatId)
       },
       writer.actor
     )
@@ -93,13 +97,42 @@ export async function addItem(
           title
         ),
         madeBy: { botId: writer.bot.id, chatId: writer.actor.chatId },
-        actsForAccounts
+        actsForAccounts,
+        initialBinding: resolveInitialBinding(runtime, chatId)
       },
       writer.actor
     )
     return await writeResult(context, outcome, writer)
   } finally {
     sent.nudge()
+  }
+}
+
+/** Resolves optional four-level context metadata (groupId/tabId/tabKind) for a new item. */
+function resolveInitialBinding(
+  runtime: RpcContext['runtime'],
+  sessionId: string
+): BotItemInitialBinding {
+  let groupId: string | null = null
+  if (isBotGroupMemberSession(sessionId)) {
+    try {
+      const groups = runtime.getOrchestrationDb()?.listBotGroups() ?? []
+      groupId = buildGroupSessionMap(groups)[sessionId] ?? null
+    } catch {
+      groupId = null
+    }
+  }
+  let tabId: string | null = null
+  try {
+    tabId = runtime.currentLocalStructuredSessionPresentation?.(sessionId)?.tabId ?? null
+  } catch {
+    tabId = null
+  }
+  return {
+    groupId,
+    sessionId,
+    tabId,
+    tabKind: groupId ? 'group_room' : 'chat'
   }
 }
 

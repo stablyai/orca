@@ -9,6 +9,7 @@ import {
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
+import type { BotItemContextTabKind } from '../../shared/bots/bot-item-context-bindings'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
@@ -90,6 +91,13 @@ export function assertCheckedLinksUnchanged(
   }
 }
 
+export type BotItemInitialBinding = {
+  groupId?: string | null
+  sessionId?: string
+  tabId?: string | null
+  tabKind?: BotItemContextTabKind
+}
+
 export type BotItemAddInput = {
   ownerBotId: string
   chatId: string
@@ -109,6 +117,8 @@ export type BotItemAddInput = {
   startedIn?: string
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** Four-level context binding captured at item creation (Group -> Bot -> Session -> Tab -> Item). */
+  initialBinding?: BotItemInitialBinding
 }
 
 export type BotItemSetInput = {
