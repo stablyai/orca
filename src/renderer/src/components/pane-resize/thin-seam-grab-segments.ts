@@ -27,8 +27,10 @@ export function getThinSeamGrabSegments(
   const segments: GrabSegment[] = []
   let from = 0
   for (const gap of gaps) {
-    if (gap.top > from) {
-      segments.push({ top: from, height: gap.top - from })
+    // A row starting below the seam still overlaps the band sideways; never grow a segment past the seam.
+    const end = Math.min(gap.top, length)
+    if (end > from) {
+      segments.push({ top: from, height: end - from })
     }
     from = Math.max(from, gap.bottom)
   }

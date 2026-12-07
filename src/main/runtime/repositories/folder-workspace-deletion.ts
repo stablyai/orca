@@ -1,12 +1,15 @@
-import {
-  folderWorkspaceKey,
-  normalizeWorkspaceSessionKeyToWorkspaceId
-} from '../../../shared/workspace/identity/workspace-scope'
+import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
 import { botHomeFolder } from '../../bots/bot-home'
+import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   assertWslMoveProjectWritable,
   isLocalWslMoveRow
@@ -20,11 +23,11 @@ import type { RuntimeProjectGroupDependencies } from './runtime-project-group-co
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
   allowFailedArchiveHook?: boolean
-  reportDetachedChildren?: boolean
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
+  assertNoLiveChildWorker?: (targetId: string) => void
 }
 
 function hasUnsavedDraft(
@@ -56,7 +59,7 @@ export async function deleteFolderWorkspaceRow(
 ): Promise<{
   deleted: boolean
   archiveHookOverride?: ArchiveHookOverride
-  detachedChildWorktreeIds?: string[]
+  archiveHookSkipped?: ArchiveHookSkipped
 }> {
   const store = deps.getStore()
   if (!store?.removeFolderWorkspace) {
@@ -105,9 +108,13 @@ export async function deleteFolderWorkspaceRow(
     | undefined
   let cleanupState: void | Promise<void> = undefined
   let archiveHookOverride: ArchiveHookOverride | undefined
+  let archiveHookSkipped: ArchiveHookSkipped | undefined
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
+      if (!options.allowBotHome) {
+        options.assertNoLiveChildWorker?.(worktreeId)
+      }
       const group = store
         .getProjectGroups?.()
         .find((entry) => entry.id === workspace.projectGroupId)
@@ -122,6 +129,15 @@ export async function deleteFolderWorkspaceRow(
           allowFailure: options.allowFailedArchiveHook === true,
           runtimeTarget: () => undefined
         })
+        if (
+          options.runHooks !== true &&
+          isRepoOnCatalogHost(owner) &&
+          (await hasEffectiveArchiveScriptAsync(owner, undefined, {
+            canReadFilesystem: async () => !(await blockedWslDistroForPath(owner.path))
+          }))
+        ) {
+          archiveHookSkipped = { reason: 'skipped' }
+        }
       }
       // Mixed-host groups have no single PTY target; skip the sweep so forgetting still succeeds.
       let connectionId: string | null | undefined
@@ -148,12 +164,7 @@ export async function deleteFolderWorkspaceRow(
       // safe: the folder itself stays and sibling workspaces may share its path.
       cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
     }
-    let detached: string[] | undefined
-    const deleted = options.reportDetachedChildren
-      ? store.removeFolderWorkspace(folderWorkspaceId, (keys) => {
-          detached = keys.map(normalizeWorkspaceSessionKeyToWorkspaceId)
-        })
-      : store.removeFolderWorkspace(folderWorkspaceId)
+    const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {
       deps.notifyReposChanged()
       // The same removal a worktree announces, so its consumers end work held there too.
@@ -170,7 +181,7 @@ export async function deleteFolderWorkspaceRow(
     return {
       deleted,
       ...(archiveHookOverride ? { archiveHookOverride } : {}),
-      ...(detached ? { detachedChildWorktreeIds: detached } : {})
+      ...(archiveHookSkipped ? { archiveHookSkipped } : {})
     }
   } finally {
     await gate?.finish(false)

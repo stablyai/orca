@@ -105,8 +105,8 @@ export function botsWithItemMarkedUnread(
 
 /**
  * Drops marks for items that left Needs you, manual unread overrides superseded by newer events or on an item
- * not listed (snoozed or stale: it has no row to show, so it must not light the dot), and `seen`-only marks the
- * bot's cursor already covers. A snoozed or stale item keeps its other marks until it leaves Needs you.
+ * snoozed, and `seen`-only marks the bot's cursor already covers. A snoozed item keeps its other marks until
+ * it leaves Needs you.
  */
 export function pruneBotItemMarksPatch(
   marks: BotItemActivityMarks,

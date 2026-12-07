@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { resolveRustPtyHostBinary } from './rust-pty-binary-path'
+import { isRustPtyHostEnabled, resolveRustPtyHostBinary } from './rust-pty-binary-path'
 import { getSharedRustPtyHostClient, shutdownSharedRustPtyHostClient } from './pty-backend'
 import {
   KIND_EVT_DATA,
@@ -55,23 +55,36 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     }
   })
 
-  it('stays disabled by default until ORCA_USE_RUST_PTY_HOST=1 is set', async () => {
+  it('enforces default-off, experimental opt-in, and ORCA_USE_RUST_PTY_HOST env overrides', async () => {
     delete process.env.ORCA_USE_RUST_PTY_HOST
+    expect(isRustPtyHostEnabled()).toBe(false)
+    expect(isRustPtyHostEnabled(false)).toBe(false)
+    expect(isRustPtyHostEnabled(true)).toBe(true)
     expect(await resolveRustPtyHostBinary()).toBeNull()
+
+    process.env.ORCA_USE_RUST_PTY_HOST = '0'
+    expect(isRustPtyHostEnabled(true)).toBe(false)
+    expect(await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })).toBeNull()
+
+    process.env.ORCA_USE_RUST_PTY_HOST = '1'
+    expect(isRustPtyHostEnabled(false)).toBe(true)
+    delete process.env.ORCA_USE_RUST_PTY_HOST
   })
 
   it('spawns fast-exit and interactive PTYs with exact output, UTF-8, resize, and exit codes', async () => {
-    process.env.ORCA_USE_RUST_PTY_HOST = '1'
-    const bin = await resolveRustPtyHostBinary()
+    delete process.env.ORCA_USE_RUST_PTY_HOST
+    const bin = await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })
     if (!bin) {
       // Native Rust binary is built and tested by rust-native.yml; JS-only CI shards skip the live bridge check.
       return
     }
-    const client = await getSharedRustPtyHostClient()
+    const client = await getSharedRustPtyHostClient({ useRustPtyHost: true })
     expect(client).toBeTruthy()
     if (!client) {
       return
     }
+    // Disabling the flag stops routing new terminals to the live shared client without tearing it down.
+    expect(await getSharedRustPtyHostClient({ useRustPtyHost: false })).toBeNull()
 
     // Fast-exit command verifies early-event buffering never drops immediate exit frames.
     const fast = await client.spawnPty('/bin/sh', ['-c', 'printf "FAST_UTF8_🐳"; exit 3'], {

@@ -109,7 +109,7 @@ export type MobileNativeChatController = {
     itemId: string
     expectedRevision: number
   }) => Promise<boolean>
-  handleNativeChatRespondPermission: (text: string) => Promise<boolean>
+  handleNativeChatRespondPermission: (text: string, words?: string) => Promise<boolean>
   handleNativeChatStop: () => void
   nativeChatQueued: MobileStructuredQueuedMessageControls
   nativeChatBackgroundTasks: MobileStructuredBackgroundTasks | null

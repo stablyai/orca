@@ -18,6 +18,7 @@ import type { NativeChatToolMetadata } from '../../native-chat/tools/native-chat
 import type { NativeChatBlock, NativeChatRole } from '../../native-chat/native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
 import type { AgentJournalOrcaCardItem } from '../../agent-journal-orca-card-items'
 export type {
   AgentJournalAgentHandoffItem,
@@ -75,8 +76,8 @@ export type AgentJournalMessageItem = {
   sentAs?: AgentJournalMessageSendMode
   /** Present on a conversation command the user sent, such as `/compact`. The text is what the
    *  user typed; this names the command and its instructions so no reader parses it. Open like
-   *  `sentAs`. */
-  command?: { name: string; instructions?: string }
+   *  `sentAs`. `idle`: Orca sent it itself to compact an idle chat. */
+  command?: { name: string; instructions?: string; idle?: true }
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */
   skills?: AgentJournalSkillRef[]
@@ -132,6 +133,8 @@ export type AgentJournalResolution = {
   selectedOptionId: string | null
   /** Question answers. Absent on approvals and on rows written before hosts recorded it. */
   answers?: AgentSessionQuestionAnswer[]
+  /** The person's words sent with a decline, which reached the agent as its reason. */
+  feedback?: string
   /** Opaque client identity of the resolver, for "answered on <device>". */
   resolvedBy: string | null
   /** Read-time device description; never written back into the journal. */
@@ -206,6 +209,8 @@ export type AgentJournalApprovalItem = {
   matchedAskRule?: AgentJournalApprovalMatchedAskRule
   subject?: AgentJournalApprovalSubject
   personOnly?: true
+  /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
+  declineFeedback?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution
@@ -418,6 +423,8 @@ export type AgentJournalSubmission = {
   /** Immutable choices captured on acceptance and applied when the agent is handed the message;
    *  absent on older submissions. The host's alone: clients ignore it. */
   options?: AgentSessionExecutionOptions
+  /** Target agent pick captured on acceptance and applied at handover; absent on older builds. */
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 /** Durable answer to "did my send land?", keyed by client message id. Only an
  *  `accepted` dispatch mints one, and it outlives the journal tail. */

@@ -80,11 +80,10 @@ export function focusHttpLinkPage(pageId: string | null | undefined): void {
 
 export function prepareRemoteHttpLinkTab(
   state: Omit<HttpLinkBrowserTabState, 'createBrowserTab'>,
-  worktreeId: string,
-  background = isHttpLinkBackgroundOpen(state)
+  worktreeId: string
 ): HttpLinkBrowserRequestFields {
   const placement = resolveHttpLinkBrowserPlacement(state, worktreeId)
-  if (background) {
+  if (isHttpLinkBackgroundOpen(state)) {
     return { ...placement, focusOnCreate: false, selectWorktree: false }
   }
   showWorkspaceTabs(state, worktreeId)

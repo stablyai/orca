@@ -274,10 +274,10 @@ async function settleBackgroundWorktreeRemoval(
     settlementsByWorktreeId.delete(record.worktreeId)
     if (failure) {
       failedWorktreeRemovals.set(record.worktreeId, { ...record, failure })
-      // Git's catalog changed under a failed delete; cached scans still list the checkout.
-      runWorktreeChangeInvalidators(record.repoId)
     }
   }
+  // Completion or failure may have changed Git state; publishWorktreeRemovalChange is notify-only.
+  runWorktreeChangeInvalidators(record.repoId)
   // IPC and RPC coalesce separately; a replacement record must not strand this run's waiting request.
   if (settlement) {
     settle(settlement)

@@ -349,11 +349,6 @@ export const BOT_ITEM_PLANNED_STALE_FACTOR = 3
 
 const DAY_MS = 24 * 60 * 60_000
 
-/** When a Needs you item untouched since `activityAt` goes stale. */
-export function botItemNeedsYouStaleAt(activityAt: number, staleDays: number): number {
-  return activityAt + staleDays * DAY_MS
-}
-
 /** Snoozed is derived, never a status: an open item whose wake time hasn't come. */
 export function isBotItemSnoozed(
   item: Pick<BotItem, 'status' | 'snoozedUntil'>,
@@ -374,7 +369,7 @@ export function botItemActivityAt(
 }
 
 /**
- * Stale is derived, never a status: Needs you, or In progress or Waiting with no live linked worker,
+ * Stale is derived, never a status: In progress or Waiting with no live linked worker,
  * untouched for the bot's stale days; Planned for three times that. `null` days: never. A snoozed item is not stale.
  */
 export function isBotItemStale(
@@ -387,8 +382,6 @@ export function isBotItemStale(
   }
   const idle = now - botItemActivityAt(item, now)
   switch (item.status) {
-    case 'needs_you':
-      return idle >= staleDays * DAY_MS
     case 'working':
     case 'waiting':
       return (
@@ -397,6 +390,7 @@ export function isBotItemStale(
       )
     case 'planned':
       return idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * DAY_MS
+    case 'needs_you':
     case 'done':
     case 'canceled':
       return false

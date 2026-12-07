@@ -499,6 +499,10 @@
       "defaultTitle": "視覺化",
       "openFullscreen": "以全螢幕開啟 {{title}}",
       "retryHint": "嘗試重新載入",
+      "imageNotFound": "找不到圖片",
+      "imageNotAnImage": "不是圖片檔案",
+      "imageTooLarge": "圖片太大",
+      "imageUnavailable": "圖片無法使用",
       "unavailable": "視覺化不可用"
     },
     "notice": {
@@ -513,6 +517,7 @@
       "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
       "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
       "accountSwitch": "正在使用 {{from}} 完成此回合。你的下一則訊息將使用 {{to}}。",
+      "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。請先在「帳戶」重新選擇帳戶，再啟動 agy。",
       "accountNotMoved": "無法將此聊天移到 {{to}}：{{reason}}",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
       "signIn": "登入",
@@ -520,7 +525,11 @@
       "forkedFrom": "分支來源",
       "notSignedIn": "{{agent}} 尚未登入。",
       "signInAccountHint": "在執行此聊天的電腦上重新登入此帳號",
-      "signedInSendAgain": "已登入。請重新傳送。"
+      "signedInSendAgain": "已登入。請重新傳送。",
+      "compactionTokens": "{{before}} → {{after}} 個 token",
+      "compactionTokensBefore": "原 {{before}} 個 token",
+      "compactionTokensAfter": "現 {{after}} 個 token",
+      "idleCompaction": "閒置時已壓縮上下文"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -577,7 +586,8 @@
       "pausedState": "已暫停",
       "queuedState": "已排隊",
       "resume": "繼續",
-      "resumeSending": "繼續傳送排隊的訊息"
+      "resumeSending": "繼續傳送排隊的訊息",
+      "sendAll": "全部傳送"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",
@@ -643,6 +653,7 @@
       "speed": "速度",
       "standard": "標準",
       "thinking": "思考",
+      "noEffortLevels": "沒有可用的推理強度選項",
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
       "xhigh": "極高",
@@ -786,6 +797,7 @@
       "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒",
       "interruptedAfter": "{{value0}} 後中斷",
       "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+      "waitingFor": "正在等待 {{agent}}…",
       "queueAfterStop": "將訊息加入佇列，在停止後執行",
       "responding": "代理程式正在回覆",
       "seconds_one": "{{count}} 秒",
@@ -796,7 +808,16 @@
       "toggleDetails": "切換回合詳細資訊",
       "workedFor": "工作時間 {{value0}}",
       "working": "處理中…",
-      "workingFor": "已執行 {{value0}}"
+      "workingFor": "已執行 {{value0}}",
+      "compacting": "正在壓縮上下文…",
+      "rateLimitedRetryingInAttempts": "已達速率限制 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "已達速率限制 · {{duration}}後重試",
+      "rateLimitedRetryingAttempts": "已達速率限制 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "已達速率限制 · 正在重試",
+      "serverBusyRetryingInAttempts": "伺服器忙碌 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "伺服器忙碌 · {{duration}}後重試",
+      "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "伺服器忙碌 · 正在重試"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -819,6 +840,7 @@
     },
     "useImageUpload": {
       "attachFailed": "附加失敗",
+      "imageCountLimit": "每則訊息最多可附加 {{max}} 張圖片。請移除其他圖片或分割螢幕截圖。",
       "disconnected": "附加失敗（連線已中斷）",
       "imageTooLarge": "圖片太大，無法附加",
       "permissionDenied": "照片存取權限遭拒"
@@ -2400,7 +2422,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "返回檔案",
-      "chooseWorkspaceFile": "請選擇此工作區內的檔案。",
       "discard": "放棄",
       "discardMessage": "未儲存的編輯內容將會遺失。",
       "discardMessageSaving": "正在進行的儲存可能無法完成。未儲存的編輯將會遺失。",
@@ -4064,7 +4085,6 @@
       "deleteWord": "刪除單字",
       "deleteLine": "刪除至行首",
       "shortcuts": "快速鍵",
-      "functionKeys": "功能鍵",
       "add": "新增"
     },
     "terminalPaneView": {
@@ -5508,7 +5528,8 @@
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
-      "createFailed": "建立工作區失敗"
+      "createFailed": "建立工作區失敗",
+      "hostBusy": "此主機忙碌中，請稍後再試一次。"
     },
     "jiraConnect": {
       "title": "連接 Jira",
@@ -6678,7 +6699,6 @@
         "replyTo": "回覆 {{name}}…",
         "replyingTo": "回覆：",
         "showLess": "收合",
-        "fileOnComputer": "請在你的電腦上開啟 {{name}}。",
         "hideReplyingTo": "隱藏"
       },
       "link": {
@@ -7031,6 +7051,7 @@
       "resultsToThread": "結果傳送到事件所在的討論串",
       "resultsNowhere": "結果不傳送",
       "resultsToPlace": "結果傳送到 {{place}}",
+      "startsAutomation": "「{{automation}}」· {{results}}",
       "checks": {
         "key": "URL 或標頭中的金鑰",
         "generated": "{{sender}} 簽名，使用其簽名金鑰",
@@ -8488,5 +8509,34 @@
     "hostUnavailable": "無法連線到那台電腦",
     "cloneAccessFailed": "找不到此儲存庫，或它是私人的。請在 {{host}} 上登入 {{service}} 後重試。",
     "cloneFailedLine": "無法複製 {{name}}。"
+  },
+  "queueBatch": {
+    "changed": "佇列已變更。請查看最新訊息後再試一次。",
+    "command": "佇列中的斜線指令必須單獨傳送。",
+    "editing": "請先完成佇列中訊息的編輯，再傳送訊息。",
+    "held": "佇列中有一則暫停傳送的訊息，必須單獨傳送。",
+    "incomplete": "必須載入整個佇列，才能傳送所有訊息。",
+    "limits": "佇列中的訊息超出單則訊息的限制。",
+    "prompt": "請先回覆待處理的請求，再傳送佇列中的訊息。",
+    "separate": "佇列中有一則訊息必須分開傳送。",
+    "settings": "佇列中的訊息使用不同的設定。",
+    "stopping": "請等代理程式停止後，再傳送佇列中的訊息。",
+    "unavailable": "請等對話準備就緒後，再傳送佇列中的訊息。",
+    "working": "請等代理程式完成後，再傳送佇列中的訊息。"
+  },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode 標籤",
+        "zeroWidth": "零寬度字元",
+        "direction": "文字方向控制字元",
+        "variationSelector": "多餘的變體選擇器",
+        "control": "控制字元",
+        "other": "其他不可見字元"
+      },
+      "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "listSeparator": "、"
+    }
   }
 }

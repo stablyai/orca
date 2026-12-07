@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ExpandableMarkdownImage } from '@/components/comment-markdown/MarkdownImageLightbox'
 import {
@@ -36,8 +36,11 @@ import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
+import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
+import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 
-export const NativeChatMarkdownImageLinkContext = createContext<string | undefined>(undefined)
+export { NativeChatMarkdownImageLinkContext }
 const IMAGE_ACCESS = chatImageAccess()
 
 type MarkdownImageProps = {
@@ -59,6 +62,7 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
     // URL and fall back to a link, so a captured source could be stale by the time it is shown.
     return <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
   }
+  const remote = classifyRemoteChatImageUrl(src)
   const identity = owner?.runtimeContext
     ? getLocalImageCacheKey(
         props.src,
@@ -67,13 +71,24 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
         IMAGE_ACCESS
       )
     : 'unresolved'
-  return (
+  const preview = (
     <NativeChatMarkdownImagePreview
       key={[owner?.sessionId, identity, src].join('\0')}
       {...props}
-      src={src}
+      src={remote ? remote.url : src}
     />
   )
+  if (remote) {
+    return (
+      <NativeChatRemoteImageGate
+        key={remote.url}
+        remote={remote}
+        alt={props.alt}
+        renderLoaded={() => preview}
+      />
+    )
+  }
+  return preview
 }
 
 function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React.JSX.Element {
@@ -90,7 +105,6 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
   const [menuOpen, setMenuOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState<string>()
   const handingOff = useRef(false)
-  const refocusTrigger = useRef(false)
   const runtimeContext = owner?.runtimeContext ?? null
   const fileLinkContext = nativeChatImageFileLinkContext(owner)
   const route = routeNativeChatHref(src)
@@ -195,13 +209,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       : null
   )
   const runAction = (action: LinkAction): void => {
-    // A web link opened in the background takes no focus, so the closing preview returns it to the image;
-    // the system browser keeps its handoff.
-    refocusTrigger.current =
-      target === null &&
-      fileLinkContext?.openWebLinksInBackground === true &&
-      action.external !== true
-    handingOff.current = !refocusTrigger.current
+    handingOff.current = true
     flushSync(() => {
       setMenuOpen(false)
       setOpen(false)
@@ -225,7 +233,6 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       onOpenChange={(nextOpen) => {
         if (nextOpen) {
           handingOff.current = false
-          refocusTrigger.current = false
           setRetryKey((key) => key + 1)
         }
         setOpen(nextOpen)
@@ -286,10 +293,6 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
         onCloseAutoFocus: (event) => {
           if (handingOff.current) {
             event.preventDefault()
-          } else if (refocusTrigger.current) {
-            refocusTrigger.current = false
-            event.preventDefault()
-            triggerRef.current?.focus({ preventScroll: true })
           }
         },
         onInteractOutside: keepPreviewOpenForChatMenu,
