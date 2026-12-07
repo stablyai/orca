@@ -1,13 +1,16 @@
 import { ipcMain } from 'electron'
+import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
   overlayWindowChromeUIState,
   partitionSecondaryUIUpdates,
-  pickWindowChromeUIState
+  pickWindowChromeUIState,
+  type WindowChromeUIState
 } from '../../shared/ui-chrome/window-chrome-ui-state'
 import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
+import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
@@ -32,6 +35,15 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
 
 export type SecondaryWindowUIStore = Pick<WindowListUIStore, 'get' | 'seed' | 'update'>
 
+function resolveSecondaryBaseChrome(store: Store, sharedUI: PersistedUIState): WindowChromeUIState {
+  return {
+    ...pickWindowChromeUIState(sharedUI),
+    nativeChatFontSize: resolveNativeChatAppearanceSettings(
+      store.getSettings().nativeChatAppearance
+    ).fontSize
+  }
+}
+
 export function registerUIHandlers(
   store: Store,
   options?: { windowUIStore?: SecondaryWindowUIStore }
@@ -47,7 +59,7 @@ export function registerUIHandlers(
     if (!hasSharedPersistedUIChange(previousUI, ui)) {
       return
     }
-    const fallbackChrome = pickWindowChromeUIState(previousUI)
+    const fallbackChrome = resolveSecondaryBaseChrome(store, previousUI)
     for (const entry of fullAppWindows()) {
       if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
         continue
@@ -70,7 +82,10 @@ export function registerUIHandlers(
     const sharedUI = store.getUI()
     const senderWindow = windowOfSender(event.sender)
     if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
-      const windowUI = windowUIStore.seed(senderWindow.windowKey, pickWindowChromeUIState(sharedUI))
+      const windowUI = windowUIStore.seed(
+        senderWindow.windowKey,
+        resolveSecondaryBaseChrome(store, sharedUI)
+      )
       return overlayWindowChromeUIState(sharedUI, windowUI)
     }
     return sharedUI
@@ -87,6 +102,10 @@ export function registerUIHandlers(
           windowUIStore.update(senderWindow.windowKey, perWindow)
           if ('statusBarVisible' in perWindow) {
             scheduleRebuildAppMenu()
+          }
+          if ('uiZoomLevel' in perWindow) {
+            // Undo Electron copying the secondary window's UI zoom onto its embedded browser webviews.
+            browserSiteDisplayController.reapplyZoom(senderWindow.webContentsId)
           }
         }
         if (Object.keys(shared).length > 0) {

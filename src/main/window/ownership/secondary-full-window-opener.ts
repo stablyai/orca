@@ -1,14 +1,68 @@
 import type { BrowserWindow } from 'electron'
+import { clampEditorFontZoomLevel } from '../../../shared/editor/editor-font-zoom'
+import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { pickWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { openAppWindow } from '../app-window-factory'
+import { appWindowByKey, focusedFullWindow } from '../app-window-registry'
+import { resolveMainWindowZoomLevel } from '../secondary-window-zoom'
+import { appWindowList } from '../window-list/app-window-list-coordinator'
 import {
   minimumSizeForAppWindowKind,
   type SecondaryAppWindowKind
 } from '../window-list/window-list-types'
-import { DEFAULT_SECONDARY_WINDOW_SIZE } from './secondary-window-initial-bounds'
+import {
+  DEFAULT_SECONDARY_WINDOW_SIZE,
+  resolveDisplayWorkAreaForBounds,
+  resolveInitialSecondaryWindowBounds,
+  resolveInitialSecondaryWindowChromeUI
+} from './secondary-window-initial-bounds'
+
+export function seedAndResolveNewSecondaryWindowBounds(params: {
+  readonly kind: SecondaryAppWindowKind
+  readonly windowKey: string
+  readonly requestedBounds?: WindowBoundsRect | null
+  readonly nativeSettings: NativeSettingsProjection | null
+}): WindowBoundsRect | null {
+  const { kind, windowKey, requestedBounds, nativeSettings } = params
+  const baseUI = nativeSettings ? pickWindowChromeUIState(nativeSettings.getUI()) : {}
+  const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
+  const sourceUI =
+    sourceWindow && sourceWindow.windowKey !== MAIN_WINDOW_KEY
+      ? appWindowList.ui.get(sourceWindow.windowKey)
+      : undefined
+  const sourceBounds = sourceWindow ? safeWindowBoundsOf(sourceWindow.window) : null
+  const resolvedBounds = resolveInitialSecondaryWindowBounds({
+    requestedBounds,
+    sourceBounds,
+    minimum: minimumSizeForAppWindowKind(kind),
+    workArea: resolveDisplayWorkAreaForBounds(sourceBounds)
+  })
+  const initialWidth = resolvedBounds?.width ?? DEFAULT_SECONDARY_WINDOW_SIZE[kind].width
+  const mainEditorZoom = clampEditorFontZoomLevel(nativeSettings?.getUI().editorFontZoomLevel ?? 0)
+  const mainChatFontSize = resolveNativeChatAppearanceSettings(
+    nativeSettings?.getSettings().nativeChatAppearance
+  ).fontSize
+  appWindowList.ui.seed(
+    windowKey,
+    resolveInitialSecondaryWindowChromeUI(
+      {
+        ...baseUI,
+        ...sourceUI,
+        uiZoomLevel: resolveMainWindowZoomLevel(nativeSettings),
+        editorFontZoomLevel: mainEditorZoom,
+        nativeChatFontSize: mainChatFontSize
+      },
+      initialWidth
+    )
+  )
+  return resolvedBounds
+}
 
 export function safeWindowBoundsOf(window: BrowserWindow): WindowBoundsRect | null {
   if (window.isDestroyed()) {
@@ -28,8 +82,9 @@ export function createSecondaryFullWindowOpener(deps: {
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
   readonly bypassCloseKeys: Set<string>
+  readonly getKeybindings?: () => KeybindingOverrides | undefined
 }) {
-  const { runtime, nativeSettings, isQuitting, bypassCloseKeys } = deps
+  const { runtime, nativeSettings, isQuitting, bypassCloseKeys, getKeybindings } = deps
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
 
   const installCloseInterceptor = (windowKey: string, window: BrowserWindow): void => {
@@ -89,8 +144,12 @@ export function createSecondaryFullWindowOpener(deps: {
       initialBounds: params.bounds ?? null,
       initialMaximized: params.maximized,
       initialFullScreen: params.fullScreen,
+      getInitialZoomLevel: () =>
+        appWindowList.ui.get(params.windowKey)?.uiZoomLevel ??
+        resolveMainWindowZoomLevel(nativeSettings),
       showOnReady: params.showOnReady,
-      nativeSettings
+      nativeSettings,
+      getKeybindings
     })
     installCloseInterceptor(params.windowKey, win)
     return win

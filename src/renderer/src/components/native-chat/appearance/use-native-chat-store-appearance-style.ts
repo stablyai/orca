@@ -12,7 +12,9 @@ export function useNativeChatStoreAppearanceStyle(
   enabled = true
 ) {
   const live = useAppStore(
-    useShallow((state) => (enabled ? selectNativeChatAppearanceSettings(state.settings) : null))
+    useShallow((state) =>
+      enabled ? selectNativeChatAppearanceSettings(state.settings, state.nativeChatFontSize) : null
+    )
   )
   // Keep the last visible snapshot while hidden so hide/resume does not flip typography to defaults.
   const [retained, setRetained] = useState(live)
