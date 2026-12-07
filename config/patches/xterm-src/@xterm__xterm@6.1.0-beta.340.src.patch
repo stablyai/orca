@@ -194,7 +194,7 @@ index 18c275ccbe583f48ccb5c5f66cd26d0bd8621e39..2dc0ef346d3ce07b3d0b5f03fd72c4f5
      if (diff !== 0) {
        this._latestYDisp = newRow;
 diff --git a/src/browser/input/CompositionHelper.ts b/src/browser/input/CompositionHelper.ts
-index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df48dbf293c 100644
+index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..6cf7d48528d3e22d3bcef0a9bab811780fb33eff 100644
 --- a/src/browser/input/CompositionHelper.ts
 +++ b/src/browser/input/CompositionHelper.ts
 @@ -1,17 +1,65 @@
@@ -1242,9 +1242,9 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +    const buffer = this._bufferService.buffer;
 +    const line = buffer.lines.get(buffer.ybase + buffer.y);
 +    const start = Math.min(buffer.x, this._bufferService.cols - 1);
-+    // Reading cells, not translateToString, keeps this off the line string cache, whose
-+    // self-renewing idle-clear timer the composition path must not arm.
-+    const end = line && buffer.isCursorInViewport ? line.getTrimmedLength() : 0;
++    // Read cells without arming the string cache's idle timer. Alternate-screen rows can contain other UI.
++    const end = line && buffer.isCursorInViewport && buffer !== this._bufferService.buffers.alt
++      ? line.getTrimmedLength() : 0;
 +    const cellWidth = this._renderService.dimensions.css.cell.width;
 +    if (!this._compositionCellsChanged(line, start, end, cellWidth)) {
 +      return;
