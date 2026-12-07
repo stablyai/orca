@@ -5344,22 +5344,39 @@ private func printPermissionStatus() {
 
 private let selfResponsibleMarker = "ORCA_COMPUTER_USE_SELF_RESPONSIBLE"
 
-private func canStillDisclaimResponsibility() -> Bool {
-    guard getenv(selfResponsibleMarker) == nil else {
-        return false
-    }
+private struct ResponsibilityDisclaimAPI {
     typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
-    let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
-    guard let responsibleSymbol = dlsym(defaultHandle, "responsibility_get_pid_responsible_for_pid"),
-          dlsym(defaultHandle, "responsibility_spawnattrs_setdisclaim") != nil
+    typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Bool) -> Int32
+
+    let isSelfResponsible: Bool
+    let setDisclaim: SetDisclaim
+
+    static func resolve() -> ResponsibilityDisclaimAPI? {
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let responsibleSymbol = dlsym(defaultHandle, "responsibility_get_pid_responsible_for_pid"),
+              let disclaimSymbol = dlsym(defaultHandle, "responsibility_spawnattrs_setdisclaim")
+        else {
+            return nil
+        }
+        let pid = getpid()
+        let responsiblePid = unsafeBitCast(responsibleSymbol, to: ResponsiblePid.self)(pid)
+        return ResponsibilityDisclaimAPI(
+            isSelfResponsible: responsiblePid == pid,
+            setDisclaim: unsafeBitCast(disclaimSymbol, to: SetDisclaim.self)
+        )
+    }
+}
+
+private func canStillDisclaimResponsibility() -> Bool {
+    guard getenv(selfResponsibleMarker) == nil,
+          let api = ResponsibilityDisclaimAPI.resolve()
     else {
         return false
     }
-    return unsafeBitCast(responsibleSymbol, to: ResponsiblePid.self)(getpid()) != getpid()
+    return !api.isSelfResponsible
 }
 
-// Why: dev builds always disclaim (#51379); packaged/server agents disclaim only when the spawning
-// app lacks settled Accessibility trust while unlocked, preserving existing Orca.app grants.
+// Why: dev builds always disclaim (#51379); packaged agents disclaim only when unlocked and the parent lacks trust.
 private func shouldAgentBecomeSelfResponsible(arguments: [String]) -> Bool {
     if arguments.contains("--self-responsible") || getenv(selfResponsibleMarker) != nil {
         return true
@@ -5376,21 +5393,16 @@ private func shouldAgentBecomeSelfResponsible(arguments: [String]) -> Bool {
 
 // Why: TCC judges the spawner's responsible app, so the probe and eligible agents disclaim it to be judged as this helper.
 private func becomeSelfResponsible(required: Bool) {
-    typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
-    typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Bool) -> Int32
     func fail(_ message: String) {
         fputs("\(message)\n", stderr)
         if required {
             exit(70)
         }
     }
-    let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
-    guard let responsibleSymbol = dlsym(defaultHandle, "responsibility_get_pid_responsible_for_pid"),
-          let disclaimSymbol = dlsym(defaultHandle, "responsibility_spawnattrs_setdisclaim")
-    else {
+    guard let api = ResponsibilityDisclaimAPI.resolve() else {
         return fail("computer-use helper needs macOS responsibility disclaim")
     }
-    if unsafeBitCast(responsibleSymbol, to: ResponsiblePid.self)(getpid()) == getpid() {
+    if api.isSelfResponsible {
         return
     }
     guard getenv(selfResponsibleMarker) == nil else {
@@ -5401,7 +5413,7 @@ private func becomeSelfResponsible(required: Bool) {
     posix_spawnattr_init(&attributes)
     // SETEXEC replaces this image in place, so the PID Orca owns stays the helper's PID.
     posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETEXEC))
-    _ = unsafeBitCast(disclaimSymbol, to: SetDisclaim.self)(&attributes, true)
+    _ = api.setDisclaim(&attributes, true)
     let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
     let status = posix_spawn(nil, executable, nil, &attributes, CommandLine.unsafeArgv, environ)
     posix_spawnattr_destroy(&attributes)
@@ -5460,9 +5472,10 @@ private func handleRequest(
             closeSession: false
         )
     } catch let error as ProviderError {
-        // Why: a helper that stayed on its parent (started while locked, or parent grant later revoked)
-        // exits after an untrusted denial so the next request spawns a helper that can disclaim.
-        let closeSession = error.isAccessibilityUntrusted && canStillDisclaimResponsibility()
+        // Why: exit on untrusted denial so the next spawn re-evaluates parent vs self attribution.
+        let closeSession = error.isAccessibilityUntrusted
+            && (canStillDisclaimResponsibility()
+                || (getenv(selfResponsibleMarker) != nil && !CommandLine.arguments.contains("--self-responsible")))
         return RequestHandlingResult(
             response: ["id": request.id, "ok": false, "error": ["code": error.code, "message": error.message]],
             closeSession: closeSession
