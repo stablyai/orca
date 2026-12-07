@@ -11,6 +11,7 @@ import type { BotBoardCard } from '../../../../../shared/bots/bot-board-snapshot
 import { BotDashboardBoard } from './BotDashboardBoard'
 import { BotDashboardPopoutPublisher } from './BotDashboardPopoutPublisher'
 import { BotDashboardSettingsMenu } from './BotDashboardSettingsMenu'
+import { canOpenAgentDashboardPopout } from '@/components/dashboard/settings/agent-dashboard-open-mode'
 import { useBotBoardSnapshot } from './bot-board-card-sources'
 import { useBotDashboardFacts } from './use-bot-dashboard-facts'
 
@@ -55,10 +56,13 @@ function BotDashboardDrawerBody({
         onClose={onClose}
         onMenuOpenChange={onMenuOpenChange}
         headerActions={
-          <BotDashboardSettingsMenu
-            onSwitchToPopout={switchToPopout}
-            onOpenChange={onMenuOpenChange}
-          />
+          // Its one choice is the pop-out, which a paired web client cannot open.
+          canOpenAgentDashboardPopout() ? (
+            <BotDashboardSettingsMenu
+              onModeChanged={(mode) => mode === 'popout' && switchToPopout()}
+              onOpenChange={onMenuOpenChange}
+            />
+          ) : null
         }
       />
     </>
@@ -66,6 +70,8 @@ function BotDashboardDrawerBody({
 }
 
 type BotDashboardSidebarHostProps = {
+  /** The Bots section shows (not Activity): only then can the sheet open. */
+  boardShown: boolean
   sidebarOpen: boolean
   workspaceBoardOpen: boolean
   closeWorkspaceBoard: () => void
@@ -75,6 +81,7 @@ type BotDashboardSidebarHostProps = {
 
 /** The Bots board as a companion to the sidebar; it yields to the Workspace board as the Agents one does. */
 export default function BotDashboardSidebarHost({
+  boardShown,
   sidebarOpen,
   workspaceBoardOpen,
   closeWorkspaceBoard,
@@ -84,13 +91,19 @@ export default function BotDashboardSidebarHost({
   const t = useTranslate()
   const open = useAppStore((s) => s.botDashboardDrawerOpen)
   const setOpen = useAppStore((s) => s.setBotDashboardDrawerOpen)
-  // Turning bots off or showing Activity unmounts this host: the board goes with it.
-  useEffect(() => () => setOpen(false), [setOpen])
+  // Turning bots off unmounts this host: the sheet and the pop-out go with it.
+  useEffect(
+    () => () => {
+      setOpen(false)
+      void window.api.dashboard.closeBotPopout?.()
+    },
+    [setOpen]
+  )
   useEffect(() => {
-    if (!sidebarOpen && open) {
+    if ((!sidebarOpen || !boardShown) && open) {
       setOpen(false)
     }
-  }, [open, setOpen, sidebarOpen])
+  }, [boardShown, open, setOpen, sidebarOpen])
   useEffect(() => {
     if (open) {
       boardSession += 1
@@ -102,12 +115,13 @@ export default function BotDashboardSidebarHost({
       setOpen(false)
     }
   }, [setOpen, workspaceBoardOpen])
+  // The pop-out keeps its board while Activity shows in the sidebar.
   const popoutOpen = useBotDashboardPopoutOpen()
   useOpenBotsFromPopout()
   return (
     <>
       {popoutOpen ? <BotDashboardPopoutPublisher /> : null}
-      {sidebarOpen ? (
+      {sidebarOpen && boardShown ? (
         <DashboardCompanionSheet
           open={open}
           setOpen={setOpen}

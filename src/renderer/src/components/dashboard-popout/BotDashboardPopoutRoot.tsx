@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAppMenuPaste } from '@/hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '@/hooks/app-commands/useAppMenuSelectionActions'
 import { BotDashboardBoard } from '../bots/dashboard/BotDashboardBoard'
+import { BotDashboardSettingsMenu } from '../bots/dashboard/BotDashboardSettingsMenu'
 import {
   EMPTY_BOT_BOARD_SNAPSHOT,
   type BotBoardCard,
@@ -29,6 +30,12 @@ export function BotDashboardPopoutRoot(): React.JSX.Element {
       snapshot={snapshot}
       onOpenBot={openBot}
       containerClassName="h-screen w-screen"
+      headerActions={
+        // Back to In-window: the setting is saved through main, then this window closes.
+        <BotDashboardSettingsMenu
+          onModeChanged={(mode) => mode === 'in-window' && window.close()}
+        />
+      }
     />
   )
 }

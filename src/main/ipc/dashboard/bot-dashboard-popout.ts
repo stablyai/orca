@@ -9,6 +9,7 @@ import {
   type BotBoardSnapshot
 } from '../../../shared/bots/bot-board-snapshot'
 import {
+  closeDashboardPopout,
   createOrFocusDashboardPopout,
   onDashboardPopoutOpenChanged
 } from '../../window/dashboard-popout-window'
@@ -55,6 +56,13 @@ export function registerBotDashboardPopoutHandlers(
       { getKeybindings: () => keybindings?.getOverrides() },
       'bots'
     )
+  })
+
+  // Bots turned off in the main window take the pop-out with them.
+  ipc.handle('botDashboardPopout:close', (event): void => {
+    if (isFullTrustUIRenderer(event.sender)) {
+      closeDashboardPopout('bots')
+    }
   })
 
   // Only the main renderer publishes, as for the Agent Dashboard.

@@ -419,9 +419,10 @@ function Sidebar({
           statusBarVisible={statusBarVisible}
         />
       ) : null}
-      {botsShown ? (
+      {botsEnabled ? (
         <React.Suspense fallback={null}>
           <BotDashboardSidebarHost
+            boardShown={botsShown}
             sidebarOpen={sidebarOpen}
             workspaceBoardOpen={workspaceBoardOpen}
             closeWorkspaceBoard={closeWorkspaceBoard}
