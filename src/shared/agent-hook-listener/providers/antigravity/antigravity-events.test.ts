@@ -6,6 +6,78 @@ import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../agent-status/tra
 import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeAntigravityEvent } from './antigravity-events'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './antigravity-event-rules'
+
+it('tracks idle TUI conversation switches, drops replays and non-idle ticks, strips bogus transcript paths, and keeps completed transcripts guarded', () => {
+  const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
+  const convA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const convB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const transcriptA = '/tmp/agy-completed-a/transcript.jsonl'
+  const state = createHookListenerState()
+  const incoming = (
+    conversationId: string,
+    options: { agentState?: string; isReplay?: boolean; transcriptPath?: string } = {}
+  ) =>
+    normalizeHookPayload(
+      state,
+      'antigravity',
+      {
+        paneKey,
+        env: 'production',
+        launchToken: 'test-launch',
+        agentProcess: { pid: 123, platform: 'darwin', startTime: 'Mon Dec 7 02:34:39 2026' },
+        hook_event_name: ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+        payload: {
+          conversation_id: conversationId,
+          agent_state: options.agentState ?? 'idle',
+          ...(options.transcriptPath ? { transcript_path: options.transcriptPath } : {})
+        }
+      },
+      'production',
+      { isReplay: options.isReplay }
+    )
+
+  expect(incoming(convA, { agentState: 'working' })).toBeNull()
+  expect(incoming('not-a-uuid')).toBeNull()
+
+  const first = incoming(convA, {
+    transcriptPath: `/Users/dev/.gemini/antigravity/brain/${convA}/.system_generated/logs/transcript.jsonl`
+  })
+  expect(first?.providerSession).toEqual({ key: 'conversation_id', id: convA })
+  if (!first) {
+    throw new Error('Expected first idle conversation event')
+  }
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    first,
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+  state.lastPromptByPaneKey.set(paneKey, 'Earlier prompt')
+  state.antigravityCompletedTranscriptByPaneKey.set(paneKey, transcriptA)
+
+  expect(incoming(convA)).toBeNull()
+  expect(incoming(convB, { isReplay: true })).toBeNull()
+
+  const switched = incoming(convB, {
+    transcriptPath: `/Users/dev/.gemini/antigravity/brain/${convB}/.system_generated/logs/transcript.jsonl`
+  })
+  expect(switched).toMatchObject({
+    providerSession: { key: 'conversation_id', id: convB },
+    payload: { state: 'done', prompt: '', sessionBoundary: true }
+  })
+  expect(switched?.providerSession?.transcriptPath).toBeUndefined()
+  expect(state.lastPromptByPaneKey.has(paneKey)).toBe(false)
+  // A late bookkeeping hook for the previously completed conversation A must still be ignored.
+  expect(state.antigravityCompletedTranscriptByPaneKey.get(paneKey)).toBe(transcriptA)
+  expect(
+    normalizeAntigravityEvent(state, 'PostToolUse', '', paneKey, {
+      conversationId: convA,
+      transcriptPath: transcriptA,
+      toolCall: { name: 'read_file', args: {} }
+    })
+  ).toBeNull()
+})
 
 it('distinguishes a quota stop from a successful turn that mentions the same error', () => {
   const state = createHookListenerState()

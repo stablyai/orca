@@ -1,4 +1,3 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { closeCliChatResumeTerminal } from './cli-chat-resume-close-terminal'
 import {
@@ -19,7 +18,12 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { resolveCliChatResumeSource, type CliChatResumeSource } from './cli-chat-resume-source'
+import {
+  isCliChatResumePaneSettling,
+  isCliChatResumeSourceCurrent,
+  settleCliChatResumeSource,
+  type CliChatResumeSource
+} from './cli-chat-resume-source'
 import {
   recoverMissingConversation,
   reportCliChatResumeFailure,
@@ -45,7 +49,7 @@ const subscribe = (listener: () => void) => {
 export function useCliChatResumePending(source: CliChatResumeSource | null): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => !!source && pending.has(keyFor(source)),
+    () => !!source && (pending.has(keyFor(source)) || isCliChatResumePaneSettling(source)),
     () => false
   )
 }
@@ -54,12 +58,24 @@ export async function runCliChatResume(
   source: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
-  const key = keyFor(source)
-  if (pending.has(key) || source.hostUpdateRequired) {
+  if (
+    pending.has(keyFor(source)) ||
+    isCliChatResumePaneSettling(source) ||
+    source.hostUpdateRequired
+  ) {
     return
   }
+  const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
+  const settled = await settleCliChatResumeSource(source, changed)
+  if (!settled) {
+    changed()
+    return
+  }
+  source = settled
+  const key = keyFor(source)
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
-  if (!target) {
+  if (pending.has(key) || source.hostUpdateRequired || !target) {
+    changed()
     return
   }
   const controller = new AbortController()
@@ -88,25 +104,12 @@ export async function runCliChatResume(
     if (closing) {
       return true
     }
-    if (chatClosed()) {
-      return false
-    }
-    const current = resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
-      tab: { id: source.tabId, worktreeId: source.workspaceId },
-      paneKey: source.paneKey
-    })
-    return (
-      !!current &&
-      current.executionHostId === source.executionHostId &&
-      current.providerSessionId === source.providerSessionId &&
-      CLI_CONVERSATION_ADOPTING_AGENTS[current.agent] ===
-        CLI_CONVERSATION_ADOPTING_AGENTS[source.agent]
-    )
+    return !chatClosed() && isCliChatResumeSourceCurrent(source)
   }
   if (!isCurrent()) {
+    changed()
     return
   }
-  const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
   const release = () => {
     if (pending.get(key)?.controller === controller) {
       pending.delete(key)

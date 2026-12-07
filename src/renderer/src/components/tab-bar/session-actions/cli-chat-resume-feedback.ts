@@ -67,8 +67,7 @@ function canRestartMissingConversation(error: unknown): boolean {
   )
 }
 
-/** After the terminal closed with no history to open: an unsaved fork of a chat is still that chat's
- *  conversation, so that chat comes back; otherwise the chat that took its place starts a new one. */
+/** Reopen an unsaved fork's original chat, or fall back for agents that start fresh on missing history. */
 export async function recoverMissingConversation(
   error: unknown,
   source: CliChatResumeSource,
@@ -87,6 +86,7 @@ export async function recoverMissingConversation(
     return true
   }
   return (
+    source.agent !== 'antigravity' &&
     !!chatSessionId &&
     retryStructuredAgentSessionLaunch(source.workspaceId, chatSessionId, { fresh: true })
   )
