@@ -9,7 +9,13 @@ import { formatAgentToolPreview } from '../../../../../shared/agent-status/prese
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
-import type { BotBoardCard, BotBoardSnapshot } from '../../../../../shared/bots/bot-board-snapshot'
+import {
+  BOT_BOARD_MAX_AVATAR_SRC,
+  clipBotBoardText,
+  type BotBoardCard,
+  type BotBoardSnapshot
+} from '../../../../../shared/bots/bot-board-snapshot'
+import type { BotRowLine, BotRowPlace } from '../../../../../shared/bots/bot-row-line'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { useBotAvatarLook } from '../bot-avatar-image'
@@ -87,33 +93,55 @@ function useBotBoardCard(fact: BotDashboardFact): BotBoardCard {
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
   )
   const ask = useBotFirstAsk(fact, lane === 'needsYou' && !down && !bot.paused)
+  const action = current
+    ? formatAgentToolPreview(current.entry, current.state) || getAgentRowPrimaryText(current.entry)
+    : ''
+  const reply = exchange ? lastReply(exchange) : undefined
+  const purpose = description ?? getBotPurpose(fact.key)
+  // Sized for the pop-out relay, which rejects a whole board over its limits.
   return {
     key: fact.key,
     hostId: bot.hostId,
     botId: bot.id,
-    name: bot.name,
-    avatarSrc: look.src,
+    name: clipBotBoardText(bot.name),
+    avatarSrc: look.src && look.src.length <= BOT_BOARD_MAX_AVATAR_SRC ? look.src : null,
     avatarFallback: botFallback(bot),
     lane,
     unread,
     paused: bot.paused,
     down,
     status,
-    hostLabel,
+    hostLabel: hostLabel && clipBotBoardText(hostLabel),
     groupKeys: [...fact.groupKeys],
-    purpose: description ?? getBotPurpose(fact.key),
-    prompt: exchange?.prompt || null,
-    reply: (exchange && lastReply(exchange)) || null,
+    purpose: purpose ? clipBotBoardText(purpose) : null,
+    prompt: exchange?.prompt ? clipBotBoardText(exchange.prompt) : null,
+    reply: reply ? clipBotBoardText(reply) : null,
     exchangeAt: exchange ? exchangeAt(exchange) : null,
-    ask,
-    action: current
-      ? formatAgentToolPreview(current.entry, current.state) ||
-        getAgentRowPrimaryText(current.entry) ||
-        null
-      : null,
-    line,
-    limit,
+    ask: ask && clipBotBoardText(ask),
+    action: action ? clipBotBoardText(action) : null,
+    line: line && clipLine(line),
+    limit: limit && {
+      place: limit.place && clipBotBoardText(limit.place),
+      stop: { at: limit.stop.at, auto: limit.stop.auto }
+    },
     lineAt: line?.kind === 'activity' ? line.at : null
+  }
+}
+
+function clipPlace(place: BotRowPlace | null): BotRowPlace | null {
+  return place && { source: place.source, label: clipBotBoardText(place.label) }
+}
+
+function clipLine(line: BotRowLine): BotRowLine {
+  switch (line.kind) {
+    case 'activity':
+      return { ...line, place: clipPlace(line.place), text: clipBotBoardText(line.text) }
+    case 'replying':
+      return { ...line, place: clipPlace(line.place) }
+    case 'wait':
+      return { ...line, wait: { ...line.wait, label: clipBotBoardText(line.wait.label) } }
+    default:
+      return line
   }
 }
 

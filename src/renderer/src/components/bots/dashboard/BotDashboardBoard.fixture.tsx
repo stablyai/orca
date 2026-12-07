@@ -112,7 +112,7 @@ function Board(): React.JSX.Element {
         onOpenBot={() => {}}
         onClose={() => {}}
         containerClassName="h-full w-full bg-transparent"
-        headerActions={<BotDashboardSettingsMenu onSwitchToPopout={() => {}} />}
+        headerActions={<BotDashboardSettingsMenu onModeChanged={() => {}} />}
       />
     </div>
   )

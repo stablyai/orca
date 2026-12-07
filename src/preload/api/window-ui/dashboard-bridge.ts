@@ -56,6 +56,7 @@ export const dashboardApi = {
     ipcRenderer.invoke('dashboardPopout:ackAgent', { paneKey, intent }),
 
   openBotPopout: (): Promise<void> => ipcRenderer.invoke('botDashboardPopout:open'),
+  closeBotPopout: (): Promise<void> => ipcRenderer.invoke('botDashboardPopout:close'),
   publishBotSnapshot: (snapshot: BotBoardSnapshot): Promise<void> =>
     ipcRenderer.invoke('botDashboard:publishSnapshot', snapshot),
   getBotPopoutOpen: (): Promise<boolean> => ipcRenderer.invoke('botDashboard:getPopoutOpen'),

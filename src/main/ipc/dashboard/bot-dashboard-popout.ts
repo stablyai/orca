@@ -9,6 +9,7 @@ import {
   type BotBoardSnapshot
 } from '../../../shared/bots/bot-board-snapshot'
 import {
+  closeDashboardPopout,
   createOrFocusDashboardPopout,
   getDashboardPopoutWindow,
   isDashboardPopoutRenderer,
@@ -50,6 +51,13 @@ export function registerBotDashboardPopoutHandlers(
       { getKeybindings: () => keybindings?.getOverrides() },
       'bots'
     )
+  })
+
+  // Bots turned off in the main window take the pop-out with them.
+  ipc.handle('botDashboardPopout:close', (event): void => {
+    if (isTrustedUIRenderer(event.sender)) {
+      closeDashboardPopout('bots')
+    }
   })
 
   ipc.handle('botDashboard:publishSnapshot', (event, snapshot: unknown): void => {
