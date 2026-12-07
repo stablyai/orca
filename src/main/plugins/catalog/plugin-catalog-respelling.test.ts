@@ -8,6 +8,7 @@ import { pluginCatalogTakeoverError } from '../installation/plugin-catalog-insta
 import { checkoutPluginGitSource } from '../installation/plugin-git-repository'
 import type * as PluginGitRepository from '../installation/plugin-git-repository'
 import { installPluginFromMarketplace, readPluginLockfile } from '../installation/plugin-install'
+import { serializePluginMutation } from '../installation/plugin-mutation-queue'
 import { marketplaceInstallMoved } from './plugin-marketplace-install-origin'
 import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import { PluginMarketplaceService } from './plugin-marketplace-service'
@@ -216,7 +217,10 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       store,
       hostVersion: '2.0.0'
     })
-    const revokeConsent = vi.fn(async () => undefined)
+    // Why the queue: applying the revoke waits on the plugin service queue, which an uninstall
+    // holds while it waits for the install queue, so it would hang if run inside that queue.
+    const applyRevokedConsent = vi.fn(() => serializePluginMutation(pluginsDir, async () => {}))
+    const revokeConsent = vi.fn((_pluginKey: string) => applyRevokedConsent)
     const installer = new PluginMarketplaceInstaller({
       marketplace,
       userDataPath: root,
@@ -338,6 +342,7 @@ describe('plugin catalog re-registered under another URL spelling', () => {
     expect(succeeded).toMatchObject({ ok: true, repositoryMoved: true })
     expect(revokeConsent).toHaveBeenCalledTimes(1)
     expect(revokeConsent).toHaveBeenCalledWith(pluginKey)
+    expect(applyRevokedConsent).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -358,7 +363,7 @@ async function setUp(installed: typeof installedSource = installedSource): Promi
     marketplace,
     userDataPath: root,
     hostVersion: '2.0.0',
-    revokeConsent: async () => undefined
+    revokeConsent: () => async () => undefined
   })
   const lock = pluginLockfileSchema.parse({
     version: 1,

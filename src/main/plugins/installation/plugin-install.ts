@@ -174,7 +174,10 @@ export async function installPluginFromMarketplace(input: {
   requireInstalled?: boolean
   requireMissing?: boolean
   expectedInstalledContentHash?: string
-  /** Runs inside the serialized install queue only after guards/checkout/validation pass, before publish. */
+  /**
+   * Runs inside the serialized install queue only after guards/checkout/validation pass, before
+   * publish. Must not wait on the plugin service queue: an uninstall holds it while waiting here.
+   */
   beforePublish?: (priorEntry: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   const source = pluginInstallSourceSchema.parse({
@@ -188,6 +191,7 @@ export async function installPluginFromMarketplace(input: {
   if (!PLUGIN_COMMIT_PATTERN.test(input.expectedResolvedCommit)) {
     return { ok: false, error: 'invalid previewed plugin commit' }
   }
+  const { beforePublish } = input
   return serializePluginMutation(input.pluginsDir, async () => {
     const entry = (await readPluginLockfile(input.pluginsDir)).plugins[input.expectedPluginKey]
     if (input.requireMissing && entry) {
@@ -235,7 +239,7 @@ export async function installPluginFromMarketplace(input: {
         ...(input.release ? { release: input.release } : {}),
         blockedPluginReason: input.blockedPluginReason,
         manifestError: input.manifestError,
-        beforePublish: input.beforePublish ? () => input.beforePublish!(entry ?? null) : undefined
+        ...(beforePublish ? { beforePublish: () => beforePublish(entry ?? null) } : {})
       })
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
