@@ -2,7 +2,10 @@ import type { BrowserWindow } from 'electron'
 import { clampEditorFontZoomLevel } from '../../../shared/editor/editor-font-zoom'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { pickWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import {
+  pickWindowChromeLayoutUIState,
+  snapshotWindowChromeUIState
+} from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
@@ -30,11 +33,14 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly nativeSettings: NativeSettingsProjection | null
 }): WindowBoundsRect | null {
   const { kind, windowKey, requestedBounds, nativeSettings } = params
-  const baseUI = nativeSettings ? pickWindowChromeUIState(nativeSettings.getUI()) : {}
+  const baseUI = nativeSettings
+    ? snapshotWindowChromeUIState(nativeSettings.getUI())
+    : { collapsedGroups: [] }
   const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
+  // Filter state starts from main's values; only frame chrome inherits from a secondary source window.
   const sourceUI =
     sourceWindow && sourceWindow.windowKey !== MAIN_WINDOW_KEY
-      ? appWindowList.ui.get(sourceWindow.windowKey)
+      ? pickWindowChromeLayoutUIState(appWindowList.ui.get(sourceWindow.windowKey))
       : undefined
   const sourceBounds = sourceWindow ? safeWindowBoundsOf(sourceWindow.window) : null
   const resolvedBounds = resolveInitialSecondaryWindowBounds({

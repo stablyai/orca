@@ -64,8 +64,6 @@ const SidebarBotsSection = lazyWithRetry(() =>
   }))
 )
 
-const BotWindowSidebar = lazyWithRetry(() => import('@/components/bots/BotWindowSidebar'))
-
 const AgentDashboardSidebarHost = lazyWithRetry(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
 )
@@ -335,7 +333,7 @@ function Sidebar({
                 <SidebarContentViewport>
                   {botScoped ? (
                     <React.Suspense fallback={null}>
-                      <BotWindowSidebar onOpenBot={closeWorkspaceBoard} />
+                      <SidebarBotsSection onOpenBot={closeWorkspaceBoard} windowScoped />
                     </React.Suspense>
                   ) : workspaceScoped || projectScoped ? (
                     <ScopedWindowSidebarList
@@ -344,10 +342,12 @@ function Sidebar({
                       worktreeScrollAnchorRef={worktreeScrollAnchorRef}
                       workspaceBoardOpen={workspaceBoardOpen}
                       onWorktreeCardClick={closeWorkspaceBoard}
+                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
                       onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
                       onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
                       onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
                       projectsCollapseTarget={projectsCollapseTarget}
+                      onProjectsCollapseTargetChange={setProjectsCollapseTarget}
                     />
                   ) : (
                     <>

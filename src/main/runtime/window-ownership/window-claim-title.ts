@@ -18,6 +18,7 @@ import {
 } from '../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 
@@ -30,10 +31,19 @@ export function describeWindowClaimTitles(params: {
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
   readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
   readonly collectRows: () => readonly Worktree[]
   readonly options?: DescribeWindowClaimTitleOptions
 }): readonly (string | null)[] {
-  const { claims, store, pairedServerRows, pairedBotRosters, collectRows, options } = params
+  const {
+    claims,
+    store,
+    pairedServerRows,
+    pairedBotRosters,
+    getLocalBotGroups,
+    collectRows,
+    options
+  } = params
   if (claims.length === 0) {
     return []
   }
@@ -94,6 +104,14 @@ export function describeWindowClaimTitles(params: {
     return rowsByIdentity.get(identity)
   }
 
+  let cachedLocalBotGroups: readonly CatalogBotGroupRef[] | null = null
+  const readLocalBotGroups = (): readonly CatalogBotGroupRef[] => {
+    if (cachedLocalBotGroups === null) {
+      cachedLocalBotGroups = getLocalBotGroups?.() ?? []
+    }
+    return cachedLocalBotGroups
+  }
+
   return claims.map((claim) => {
     if (claim.kind === 'project') {
       const repoName = resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId
@@ -111,6 +129,15 @@ export function describeWindowClaimTitles(params: {
             (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
           )
         botName = matched?.name?.trim() || null
+        if (!botName && getLocalBotGroups) {
+          const localBotGroups = readLocalBotGroups()
+          const matchedGroup =
+            localBotGroups.find((entry) => entry.id === claim.botId) ??
+            localBotGroups.find(
+              (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
+            )
+          botName = matchedGroup?.name?.trim() || null
+        }
       } else {
         const parsedHost = parseExecutionHostId(claim.hostId)
         if (parsedHost?.kind === 'runtime') {
@@ -171,6 +198,7 @@ export function describeWindowClaimTitle(params: {
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
   readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
   readonly collectRows: () => readonly Worktree[]
   readonly options?: DescribeWindowClaimTitleOptions
 }): string | null {
@@ -180,6 +208,7 @@ export function describeWindowClaimTitle(params: {
       store: params.store,
       pairedServerRows: params.pairedServerRows,
       pairedBotRosters: params.pairedBotRosters,
+      getLocalBotGroups: params.getLocalBotGroups,
       collectRows: params.collectRows,
       options: params.options
     })[0] ?? null

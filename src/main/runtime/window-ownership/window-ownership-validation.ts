@@ -4,9 +4,9 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
+import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
-  claimItemIdentity,
   isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   parseWindowClaim,
@@ -172,7 +172,6 @@ export function validateWindowClaimRequest(
       return { ok: false, code: 'invalid_target' }
     }
     const existingClaims = claimsByWindow.get(target.windowKey)
-    const requestedItemId = claimItemIdentity(normalized)
     // S3: a tab window holds only group claims.
     if (existingClaims && isTabWindowClaims(existingClaims)) {
       return { ok: false, code: 'invalid_target' }
@@ -185,7 +184,7 @@ export function validateWindowClaimRequest(
     } else if (
       existingClaims &&
       existingClaims.length > 0 &&
-      !existingClaims.some((entry) => claimItemIdentity(entry) === requestedItemId)
+      !admitsClaim(existingClaims, normalized)
     ) {
       return { ok: false, code: 'invalid_target' }
     }

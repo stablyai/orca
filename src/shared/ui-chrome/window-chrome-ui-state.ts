@@ -1,23 +1,21 @@
-import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/bot-sidebar-view'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
-import { clampEditorFontZoomLevel } from '../editor/editor-font-zoom'
-import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-panel-width'
-import { clampNativeChatFontSize } from '../native-chat/settings/native-chat-appearance-settings'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
-import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
-import { clampCombinedDiffFileTreeWidth } from '../source-control/diff/combined-diff-file-tree-width'
-import {
-  STATIC_RIGHT_SIDEBAR_TABS,
-  type RightSidebarExplorerView,
-  type RightSidebarTab
-} from './ui-chrome-types'
+import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../workspace-view/sleeping-workspace-visibility'
+import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
 
-export const MIN_SIDEBAR_WIDTH = 220
-export const MAX_LEFT_SIDEBAR_WIDTH = 500
-export const MAX_RIGHT_SIDEBAR_WIDTH = 4000
+export {
+  MAX_LEFT_SIDEBAR_WIDTH,
+  MAX_RIGHT_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  clampSidebarWidth,
+  parseRightSidebarExplorerView,
+  parseRightSidebarTab,
+  parseWindowChromeUIState
+} from './window-chrome-ui-state-parse'
 
-/** PersistedUIState keys owned per window rather than shared across open windows. */
-export const PER_WINDOW_UI_KEYS = [
+/** Window-frame chrome keys inherited from the source window when popping out. */
+export const WINDOW_CHROME_LAYOUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarWidth',
   'rightSidebarTab',
@@ -33,9 +31,34 @@ export const PER_WINDOW_UI_KEYS = [
   'combinedDiffFileTreeWidth'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
+/** Per-window sidebar sort, group, hide filter, and fold keys (seeded from main when a window opens). */
+export const WINDOW_SIDEBAR_VIEW_KEYS = [
+  'groupBy',
+  'sortBy',
+  'projectOrderBy',
+  'hideSleepingWorkspaces',
+  'alwaysShowDefaultBranchWorkspace',
+  'hideDefaultBranchWorkspace',
+  'hideAutomationGeneratedWorkspaces',
+  'hideCliCreatedWorkspaces',
+  'hideDetachedHeadWorkspaces',
+  'hideWorkspacesFromOtherDevices',
+  'hideBotCreatedWorkspaces',
+  'botSidebarView',
+  'botsVisibleHostIds',
+  'collapsedGroups'
+] as const satisfies readonly (keyof PersistedUIState)[]
+
+/** PersistedUIState keys owned per window rather than shared across open windows. */
+export const PER_WINDOW_UI_KEYS = [
+  ...WINDOW_CHROME_LAYOUT_KEYS,
+  ...WINDOW_SIDEBAR_VIEW_KEYS
+] as const satisfies readonly (keyof PersistedUIState)[]
+
+export type WindowChromeLayoutKey = (typeof WINDOW_CHROME_LAYOUT_KEYS)[number]
 export type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
 
-/** Per-window chrome overrides persisted with a secondary window's restore record. */
+/** Per-window chrome and sidebar-view overrides persisted with a secondary window's restore record. */
 export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>>
 
 const PER_WINDOW_UI_KEY_SET: ReadonlySet<string> = new Set(PER_WINDOW_UI_KEYS)
@@ -44,101 +67,89 @@ export function isPerWindowUIKey(key: string): key is PerWindowUIKey {
   return PER_WINDOW_UI_KEY_SET.has(key)
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function clampSidebarWidth(value: unknown, maxWidth: number): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return undefined
-  }
-  return Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, value))
-}
-
-export function parseRightSidebarTab(value: unknown): RightSidebarTab | undefined {
-  if (typeof value !== 'string') {
-    return undefined
-  }
-  const staticTab = STATIC_RIGHT_SIDEBAR_TABS.find((tab) => tab === value)
-  if (staticTab !== undefined) {
-    return staticTab
-  }
-  // Accept valid plugin panel keys so restored tabs do not fall back to Explorer.
-  return isPluginPanelTabKey(value) ? value : undefined
-}
-
-export function parseRightSidebarExplorerView(
-  view: unknown,
-  tab?: unknown
-): RightSidebarExplorerView | undefined {
-  if (view === 'files' || view === 'search') {
-    return view
-  }
-  // Legacy Search tabs lack explorer view; explicit views still take precedence.
-  if (tab === 'search') {
-    return 'search'
-  }
-  return undefined
-}
-
-/** Parse and sanitize a persisted or IPC-supplied per-window UI chrome record; returns undefined when empty or invalid. */
-export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | undefined {
-  if (!isPlainRecord(raw)) {
-    return undefined
-  }
-  const out: WindowChromeUIState = {}
-  if (typeof raw.rightSidebarOpen === 'boolean') {
-    out.rightSidebarOpen = raw.rightSidebarOpen
-  }
-  const rightSidebarWidth = clampSidebarWidth(raw.rightSidebarWidth, MAX_RIGHT_SIDEBAR_WIDTH)
-  if (rightSidebarWidth !== undefined) {
-    out.rightSidebarWidth = rightSidebarWidth
-  }
-  const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
-  if (rightSidebarTab !== undefined) {
-    out.rightSidebarTab = rightSidebarTab
-  }
-  const explorerView = parseRightSidebarExplorerView(raw.rightSidebarExplorerView, rightSidebarTab)
-  if (explorerView !== undefined) {
-    out.rightSidebarExplorerView = explorerView
-  }
-  if (raw.activityBarPosition === 'top' || raw.activityBarPosition === 'side') {
-    out.activityBarPosition = raw.activityBarPosition
-  }
-  if (typeof raw.sidebarOpen === 'boolean') {
-    out.sidebarOpen = raw.sidebarOpen
-  }
-  const sidebarWidth = clampSidebarWidth(raw.sidebarWidth, MAX_LEFT_SIDEBAR_WIDTH)
-  if (sidebarWidth !== undefined) {
-    out.sidebarWidth = sidebarWidth
-  }
-  if (typeof raw.statusBarVisible === 'boolean') {
-    out.statusBarVisible = raw.statusBarVisible
-  }
-  if (typeof raw.uiZoomLevel === 'number' && Number.isFinite(raw.uiZoomLevel)) {
-    out.uiZoomLevel = clampUIZoomLevel(raw.uiZoomLevel)
-  }
-  if (typeof raw.editorFontZoomLevel === 'number' && Number.isFinite(raw.editorFontZoomLevel)) {
-    out.editorFontZoomLevel = clampEditorFontZoomLevel(raw.editorFontZoomLevel)
-  }
-  if (typeof raw.nativeChatFontSize === 'number' && Number.isFinite(raw.nativeChatFontSize)) {
-    out.nativeChatFontSize = clampNativeChatFontSize(raw.nativeChatFontSize)
-  }
-  if (typeof raw.markdownTocPanelWidth === 'number' && Number.isFinite(raw.markdownTocPanelWidth)) {
-    out.markdownTocPanelWidth = clampMarkdownTocPanelWidth(raw.markdownTocPanelWidth)
-  }
-  if (
-    typeof raw.combinedDiffFileTreeWidth === 'number' &&
-    Number.isFinite(raw.combinedDiffFileTreeWidth)
-  ) {
-    out.combinedDiffFileTreeWidth = clampCombinedDiffFileTreeWidth(raw.combinedDiffFileTreeWidth)
-  }
-  return Object.keys(out).length > 0 ? out : undefined
-}
-
-/** Extract sanitized per-window chrome fields from a full or partial PersistedUIState. */
+/** Extract sanitized per-window chrome fields from a full or partial PersistedUIState (sparse). */
 export function pickWindowChromeUIState(ui: Partial<PersistedUIState>): WindowChromeUIState {
   return parseWindowChromeUIState(ui) ?? {}
+}
+
+/** Materialize a complete per-window snapshot from main's full PersistedUIState so absent optional filter flags
+ * in main cannot later leak into a secondary window when main toggles them. */
+export function snapshotWindowChromeUIState(ui: PersistedUIState): WindowChromeUIState {
+  const picked = parseWindowChromeUIState(ui) ?? {}
+  return {
+    ...picked,
+    groupBy: picked.groupBy ?? 'repo',
+    sortBy: picked.sortBy ?? 'smart',
+    projectOrderBy: picked.projectOrderBy ?? 'manual',
+    hideSleepingWorkspaces: picked.hideSleepingWorkspaces ?? DEFAULT_HIDE_SLEEPING_WORKSPACES,
+    alwaysShowDefaultBranchWorkspace: picked.alwaysShowDefaultBranchWorkspace ?? true,
+    hideDefaultBranchWorkspace: picked.hideDefaultBranchWorkspace ?? false,
+    hideAutomationGeneratedWorkspaces: picked.hideAutomationGeneratedWorkspaces ?? false,
+    hideCliCreatedWorkspaces: picked.hideCliCreatedWorkspaces ?? false,
+    hideDetachedHeadWorkspaces: picked.hideDetachedHeadWorkspaces ?? false,
+    hideWorkspacesFromOtherDevices: picked.hideWorkspacesFromOtherDevices ?? false,
+    hideBotCreatedWorkspaces: picked.hideBotCreatedWorkspaces ?? true,
+    botSidebarView: picked.botSidebarView
+      ? { ...picked.botSidebarView }
+      : { ...DEFAULT_BOT_SIDEBAR_VIEW },
+    botsVisibleHostIds: picked.botsVisibleHostIds ?? null,
+    // Newly seeded secondary windows start unfolded so a collapsed section in main never hides their sidebar.
+    collapsedGroups: []
+  }
+}
+
+/** Extract only window-frame layout chrome keys (excluding sidebar sort/group/filter state). */
+export function pickWindowChromeLayoutUIState(
+  ui: Partial<PersistedUIState> | undefined
+): Partial<Pick<PersistedUIState, WindowChromeLayoutKey>> {
+  if (!ui) {
+    return {}
+  }
+  const parsed = parseWindowChromeUIState(ui)
+  if (!parsed) {
+    return {}
+  }
+  const out: Partial<Pick<PersistedUIState, WindowChromeLayoutKey>> = {}
+  if (parsed.rightSidebarOpen !== undefined) {
+    out.rightSidebarOpen = parsed.rightSidebarOpen
+  }
+  if (parsed.rightSidebarWidth !== undefined) {
+    out.rightSidebarWidth = parsed.rightSidebarWidth
+  }
+  if (parsed.rightSidebarTab !== undefined) {
+    out.rightSidebarTab = parsed.rightSidebarTab
+  }
+  if (parsed.rightSidebarExplorerView !== undefined) {
+    out.rightSidebarExplorerView = parsed.rightSidebarExplorerView
+  }
+  if (parsed.activityBarPosition !== undefined) {
+    out.activityBarPosition = parsed.activityBarPosition
+  }
+  if (parsed.sidebarOpen !== undefined) {
+    out.sidebarOpen = parsed.sidebarOpen
+  }
+  if (parsed.sidebarWidth !== undefined) {
+    out.sidebarWidth = parsed.sidebarWidth
+  }
+  if (parsed.statusBarVisible !== undefined) {
+    out.statusBarVisible = parsed.statusBarVisible
+  }
+  if (parsed.uiZoomLevel !== undefined) {
+    out.uiZoomLevel = parsed.uiZoomLevel
+  }
+  if (parsed.editorFontZoomLevel !== undefined) {
+    out.editorFontZoomLevel = parsed.editorFontZoomLevel
+  }
+  if (parsed.nativeChatFontSize !== undefined) {
+    out.nativeChatFontSize = parsed.nativeChatFontSize
+  }
+  if (parsed.markdownTocPanelWidth !== undefined) {
+    out.markdownTocPanelWidth = parsed.markdownTocPanelWidth
+  }
+  if (parsed.combinedDiffFileTreeWidth !== undefined) {
+    out.combinedDiffFileTreeWidth = parsed.combinedDiffFileTreeWidth
+  }
+  return out
 }
 
 /** Merge a sanitized per-window patch onto an existing per-window chrome record without mutating either input. */
@@ -157,7 +168,17 @@ export function mergeWindowChromeUIState(
 }
 
 export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChromeUIState {
-  return { ...state }
+  const out: WindowChromeUIState = { ...state }
+  if (state.botSidebarView) {
+    out.botSidebarView = { ...state.botSidebarView }
+  }
+  if (Array.isArray(state.botsVisibleHostIds)) {
+    out.botsVisibleHostIds = [...state.botsVisibleHostIds]
+  }
+  if (Array.isArray(state.collapsedGroups)) {
+    out.collapsedGroups = [...state.collapsedGroups]
+  }
+  return out
 }
 
 /** Split a secondary window's `ui:set` patch into per-window chrome updates vs shared app-wide updates. */

@@ -309,4 +309,148 @@ describe('REVIEW-55791 F8: worktrees:create and worktrees:adoptProvisionedRoot o
       }
     ])
   })
+
+  it('routes a worktree created from a workspace window into that workspace window so it becomes a group', async () => {
+    const main = makeWindow('main')
+    const initialWs = makeWorktree('repo-a::/ws-initial', '/ws-initial')
+    const rows: Worktree[] = [initialWs]
+    const live = new Set<string>([MAIN_WINDOW_KEY])
+    const ownership = new WindowOwnershipService({
+      windows: {
+        isLive: (key) => live.has(key),
+        isReady: (key) => live.has(key),
+        openWindow: (req) => {
+          live.add(req.windowKey)
+          return true
+        },
+        waitUntilReady: async () => true,
+        destroyWindow: () => {},
+        closeWindow: () => {},
+        focusWindow: () => true,
+        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
+        notifyReleaseAborted: () => {},
+        broadcastChanged: () => {},
+        sendMoved: () => {},
+        sendMoveFailed: () => {},
+        getBounds: () => null,
+        listRegisteredWindowKeys: () => [...live]
+      },
+      catalog: {
+        getMembershipInput: () => ({ rows }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set(),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: (_hostId, repoId) => repoId === 'repo-a',
+        findWorkspaceRow: (_hostId, wsKey) => {
+          const found = rows.find((r) => r.id === wsKey)
+          return found
+            ? { exists: true, isArchived: false, instanceId: found.instanceId }
+            : { exists: false, isArchived: false }
+        },
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null
+      }
+    })
+    setWindowOwnershipReader(ownership)
+
+    const claimed = await ownership.claim(
+      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: initialWs.id },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(claimed.ok).toBe(true)
+    const wsWindowKey = claimed.ok ? claimed.windowKey : ''
+    const wsWin = makeWindow('workspace', wsWindowKey)
+
+    const repo = {
+      id: 'repo-a',
+      displayName: 'Repo A',
+      path: '/repos/a',
+      kind: 'git' as const,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    }
+    const handlers = new Map<
+      string,
+      (event: IpcMainInvokeEvent, args: unknown) => Promise<unknown>
+    >()
+    registerWorktreeCreateHandlers(
+      {
+        mainWindow: asDouble<BrowserWindow>(main),
+        store: asDouble<Store>({
+          getRepo: (id: string) => (id === 'repo-a' ? repo : undefined),
+          getRepos: () => [repo]
+        }),
+        runtime: asDouble<OrcaRuntimeService>({
+          windowOwnership: ownership,
+          noteWorkspaceCreated: async (wt: Worktree) => {
+            if (!rows.some((r) => r.id === wt.id)) {
+              rows.push(wt)
+            }
+            await ownership.reconcileCreatedWorktree(LOCAL_EXECUTION_HOST_ID, wt.id, wt.instanceId)
+          },
+          resolveWorkspaceIdentity: (worktreeId: string, hostId?: ExecutionHostId | null) =>
+            workspaceIdentityFor(worktreeId, hostId)
+        }),
+        detectedWorktreeCancellations: asDouble({}),
+        worktreeRemovalsInFlight: new Map()
+      },
+      {
+        handle: (channel, listener) => {
+          handlers.set(
+            channel,
+            asDouble<(e: IpcMainInvokeEvent, a: unknown) => Promise<unknown>>(listener)
+          )
+        }
+      }
+    )
+
+    const createdInWsWindow = makeWorktree('repo-a::/ws-joined', '/ws-joined')
+    mocks.createLocalWorktree.mockImplementationOnce(async () => ({ worktree: createdInWsWindow }))
+
+    const createHandler = handlers.get('worktrees:create')!
+    const result = await createHandler(
+      asDouble<IpcMainInvokeEvent>({ sender: asDouble<WebContents>(wsWin.webContents) }),
+      { repoId: 'repo-a', name: 'ws-joined' }
+    )
+
+    expect(result).toMatchObject({ ownerWindowKey: wsWindowKey })
+    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, initialWs.id))).toBe(
+      wsWindowKey
+    )
+    expect(
+      ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, createdInWsWindow.id))
+    ).toBe(wsWindowKey)
+    expect(
+      wsWin.webContents.sent.filter(([ch]) => ch === OWNERSHIP_CREATED_ELSEWHERE_CHANNEL)
+    ).toEqual([])
+
+    // If claiming into the sender workspace window throws, create still succeeds and reports main as owner.
+    const createdWhenClaimThrows = makeWorktree('repo-a::/ws-claim-throws', '/ws-claim-throws')
+    mocks.createLocalWorktree.mockImplementationOnce(async () => ({
+      worktree: createdWhenClaimThrows
+    }))
+    const claimSpy = vi.spyOn(ownership, 'claim').mockRejectedValueOnce(new Error('quiesce boom'))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const fallbackResult = await createHandler(
+        asDouble<IpcMainInvokeEvent>({ sender: asDouble<WebContents>(wsWin.webContents) }),
+        { repoId: 'repo-a', name: 'ws-claim-throws' }
+      )
+      expect(fallbackResult).toMatchObject({
+        worktree: createdWhenClaimThrows,
+        ownerWindowKey: MAIN_WINDOW_KEY
+      })
+      expect(wsWin.webContents.sent).toContainEqual([
+        OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+        {
+          workspace: workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, createdWhenClaimThrows.id),
+          windowKey: MAIN_WINDOW_KEY
+        }
+      ])
+    } finally {
+      claimSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
+  })
 })

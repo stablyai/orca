@@ -5,7 +5,7 @@ import {
   hasSharedPersistedUIChange,
   overlayWindowChromeUIState,
   partitionSecondaryUIUpdates,
-  pickWindowChromeUIState,
+  snapshotWindowChromeUIState,
   type WindowChromeUIState
 } from '../../shared/ui-chrome/window-chrome-ui-state'
 import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
@@ -37,7 +37,7 @@ export type SecondaryWindowUIStore = Pick<WindowListUIStore, 'get' | 'seed' | 'u
 
 function resolveSecondaryBaseChrome(store: Store, sharedUI: PersistedUIState): WindowChromeUIState {
   return {
-    ...pickWindowChromeUIState(sharedUI),
+    ...snapshotWindowChromeUIState(sharedUI),
     nativeChatFontSize: resolveNativeChatAppearanceSettings(
       store.getSettings().nativeChatAppearance
     ).fontSize
@@ -99,6 +99,12 @@ export function registerUIHandlers(
         const { perWindow, shared } = partitionSecondaryUIUpdates(args)
         // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
         if (Object.keys(perWindow).length > 0) {
+          if (!windowUIStore.get(senderWindow.windowKey)) {
+            windowUIStore.seed(
+              senderWindow.windowKey,
+              resolveSecondaryBaseChrome(store, store.getUI())
+            )
+          }
           windowUIStore.update(senderWindow.windowKey, perWindow)
           if ('statusBarVisible' in perWindow) {
             scheduleRebuildAppMenu()

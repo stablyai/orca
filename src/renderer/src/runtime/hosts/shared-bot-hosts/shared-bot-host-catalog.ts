@@ -252,9 +252,16 @@ export function useTeamSharingOffered(): boolean {
   return useSyncExternalStore(subscribeSharedBotHosts, readTeamSharingOffered)
 }
 
+const NO_SHARED_REQUESTS: readonly SharedBotRequestView[] = []
+const subscribeToNothing = (): (() => void) => () => {}
+const readNoSharedRequests = (): readonly SharedBotRequestView[] => NO_SHARED_REQUESTS
+
 /** The shares offered to this account that wait for its Accept or Decline. */
-export function useSharedBotRequests(): readonly SharedBotRequestView[] {
-  return useSyncExternalStore(subscribeSharedBotHosts, () => requests)
+export function useSharedBotRequests(enabled = true): readonly SharedBotRequestView[] {
+  return useSyncExternalStore(
+    enabled ? subscribeSharedBotHosts : subscribeToNothing,
+    enabled ? () => requests : readNoSharedRequests
+  )
 }
 
 export function useSharedBotHosts(): readonly SharedBotHostView[] {

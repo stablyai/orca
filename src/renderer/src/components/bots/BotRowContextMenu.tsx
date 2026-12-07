@@ -49,12 +49,14 @@ export function BotRowWindowMenuItems({
   bot,
   home,
   windowKey,
-  offline
+  offline,
+  allowPopOut = true
 }: {
-  bot: Bot
+  bot: Pick<Bot, 'id' | 'hostId'>
   home: FolderWorkspace
   windowKey: string | null
   offline: boolean
+  allowPopOut?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const supportsWindows =
@@ -96,7 +98,7 @@ export function BotRowWindowMenuItems({
     )
   }
 
-  if (!isMainWindow()) {
+  if (!allowPopOut || !isMainWindow()) {
     return null
   }
 

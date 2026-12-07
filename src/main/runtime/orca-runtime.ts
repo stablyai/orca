@@ -89,7 +89,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     botGroupRemote.remoteRoomMailArrived(botGroups.runtimeBotGroups(this), groupId)
   }
 
-  // Runs only when a bot is deleted, before its workspace goes.
   protected override async leaveBotGroups(botId: string): Promise<void> {
     const { forgetPairedServerAsksOf } =
       await import('./orchestration/federation/paired-server-asks/paired-server-ask-removal')
@@ -219,7 +218,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
-    this.wireWindowOwnership()
+    this.wireWindowOwnership(() => botGroups.listLocalBotGroupsForOwnership(this))
     this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
   }
 

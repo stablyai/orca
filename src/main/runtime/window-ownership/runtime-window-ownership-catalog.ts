@@ -36,9 +36,10 @@ import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 import {
+  collectLocalBotGroupHomes,
   collectLocalBotIdsByHome,
-  hasCatalogBot,
-  isCatalogBotHome
+  createCatalogBotLookup,
+  type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
@@ -51,6 +52,7 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getOwnInstallationId: () => string | undefined
   readonly areBotsEnabled?: () => boolean
   readonly getPairedBotRosters?: () => readonly CachedPairedBotRoster[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
 }
 
 const rowHostOf = (hostId?: string | null): ExecutionHostId =>
@@ -141,6 +143,7 @@ export function createRuntimeWindowOwnershipCatalog(
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
     pairedBotRosters: deps.getPairedBotRosters?.(),
+    getLocalBotGroups: deps.areBotsEnabled?.() === false ? undefined : deps.getLocalBotGroups,
     collectRows: () => collectUnfilteredRows().rows
   })
 
@@ -227,13 +230,17 @@ export function createRuntimeWindowOwnershipCatalog(
         }
       }
 
+      const botsDisabled = deps.areBotsEnabled?.() === false
       return {
         registeredProjects,
         existingFolderWorkspaces,
         knownInstanceIdByWorkspace,
         archivedWorkspaces,
-        existingBotIdsByHome: collectLocalBotIdsByHome(store),
-        botsDisabled: deps.areBotsEnabled?.() === false
+        existingBotIdsByHome: botsDisabled
+          ? new Map()
+          : collectLocalBotIdsByHome(store, deps.getLocalBotGroups?.()),
+        existingBotGroupHomes: botsDisabled ? undefined : collectLocalBotGroupHomes(store),
+        botsDisabled
       }
     },
 
@@ -249,11 +256,7 @@ export function createRuntimeWindowOwnershipCatalog(
       )
     },
 
-    hasBot: (hostId, homeKey, botId) =>
-      hasCatalogBot(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, homeKey, botId),
-
-    isBotHome: (hostId, workspaceKey) =>
-      isCatalogBotHome(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, workspaceKey),
+    ...createCatalogBotLookup(deps),
 
     findWorkspaceRow(hostId, workspaceKey) {
       if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {

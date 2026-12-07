@@ -34,6 +34,8 @@ export type RestoreCatalogSnapshot = {
   readonly archivedWorkspaces?: ReadonlySet<WorkspaceIdentity>
   /** Known local bots keyed by home identity -> botId; if omitted, home folder existence alone decides. */
   readonly existingBotIdsByHome?: ReadonlyMap<WorkspaceIdentity, string>
+  /** Local bot-group home folder identities known from store when the group DB is not open yet at restore. */
+  readonly existingBotGroupHomes?: ReadonlySet<WorkspaceIdentity>
   /** True when Bots is turned off; drops every bot claim on restore. */
   readonly botsDisabled?: boolean
 }
@@ -93,7 +95,11 @@ export function isWindowClaimRestorable(
       return false
     }
     if (catalog.existingBotIdsByHome !== undefined) {
-      return catalog.existingBotIdsByHome.get(homeIdentity) === claim.botId
+      const knownBotId = catalog.existingBotIdsByHome.get(homeIdentity)
+      if (knownBotId !== undefined) {
+        return knownBotId === claim.botId
+      }
+      return catalog.existingBotGroupHomes?.has(homeIdentity) === true
     }
     return true
   }
