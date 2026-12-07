@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import type { LocalPtyLaunchPlan } from '../providers/local-pty/local-pty-launch-plan'
 import {
   createFakeWindowsSecurity,
   FAKE_USER_SID
@@ -184,19 +185,31 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
         })
         expect(spawnOptions.antigravityAccountPrepared).toBe(true)
         expect(notice).toMatchObject({ selectedAccount: 'a@example.invalid' })
+        const plan: LocalPtyLaunchPlan = {
+          startupAgentRecognition: null,
+          defaultCwd: dir!,
+          cwd: dir!,
+          wslInfo: null,
+          worktreeWslContext: undefined,
+          preferredWslContext: undefined,
+          launchWslContext: undefined,
+          shellPath: 'powershell.exe',
+          shellArgs: [],
+          effectiveCwd: dir!,
+          validationCwd: dir!,
+          startupCommandDeliveredInShellArgs: false,
+          windowsFallbackAttempts: [],
+          shellReadyLaunch: null,
+          getFallbackShellReadyConfig: undefined,
+          primaryPreLaunchEnv: {},
+          isWslShell: false,
+          launchWslDistro: null
+        }
         await buildLocalPtySpawnEnvironment({
           id: `pty-${i}`,
           spawn: spawnOptions,
           getOptions: () => capturedOptions!,
-          plan: {
-            cwd: dir!,
-            shellPath: 'powershell.exe',
-            shellArgs: [],
-            isWslShell: false,
-            launchWslDistro: null,
-            resolvedShell: 'powershell.exe',
-            isConpty: false
-          } as never
+          plan
         })
       }
       expect(authoritySpy).toHaveBeenCalledTimes(count)
