@@ -270,6 +270,20 @@ exit "$status"
       expect(await readdir(stageDir)).toEqual(['lock'])
     })
 
+    // Failed pre-publish restoration while live remains absent must retain both stage files and error.
+    await withGuestHome(null, { ln: '#!/bin/sh\nexit 1\n' }, async ({ stageDir, backend }) => {
+      await mkdir(stageDir, { mode: 0o700 })
+      await writeFile(join(stageDir, 'lock'), '', { mode: 0o600 })
+      await writeFile(join(stageDir, 'active.tmp'), selected, { mode: 0o600 })
+      await writeFile(join(stageDir, 'active.displaced'), initial, { mode: 0o600 })
+
+      await expect(backend.read()).rejects.toThrow(/could not be read safely/)
+      const writeErr = await backend.write(selected, null).catch((caught: unknown) => caught)
+      expect(writeErr).toBeInstanceOf(Error)
+      expect(writeErr).not.toHaveProperty('published')
+      expect((await readdir(stageDir)).sort()).toEqual(['active.displaced', 'active.tmp', 'lock'])
+    })
+
     // Post-publish SIGKILL (active.tmp already removed, active.displaced left) + logout before any read:
     // neither read nor write may resurrect the old displaced credential.
     await withGuestHome(null, {}, async ({ stageDir, backend }) => {

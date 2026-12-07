@@ -26,15 +26,19 @@ if [ ! -L "$stage" ] && [ -d "$stage" ] && [ ! -L "$stage/lock" ] && [ -f "$stag
               if [ ! -e "$f" ] && [ ! -L "$f" ] && [ ! -L "$active_tmp" ] && [ -f "$active_tmp" ] && { [ -L "$active" ] || [ -s "$active" ]; }; then
                 if ln -nT -- "$active" "$f" 2>/dev/null; then
                   rm -f -- "$active" "$active_tmp" 2>/dev/null || true
+                elif [ -e "$f" ] || [ -L "$f" ]; then
+                  if bak=$(mktemp "$stage/recovered.XXXXXX" 2>/dev/null) && mv -f -- "$active" "$bak" 2>/dev/null; then
+                    rm -f -- "$active_tmp" 2>/dev/null || true
+                  fi
                 else
-                  bak=$(mktemp "$stage/recovered.XXXXXX" 2>/dev/null) && mv -f -- "$active" "$bak" 2>/dev/null || true
-                  rm -f -- "$active_tmp" 2>/dev/null || true
+                  echo unsafe; exit 0
                 fi
               elif [ ! -L "$active" ] && [ ! -s "$active" ]; then
                 rm -f -- "$active" "$active_tmp" 2>/dev/null || true
               else
-                bak=$(mktemp "$stage/recovered.XXXXXX" 2>/dev/null) && mv -f -- "$active" "$bak" 2>/dev/null || true
-                rm -f -- "$active_tmp" 2>/dev/null || true
+                if bak=$(mktemp "$stage/recovered.XXXXXX" 2>/dev/null) && mv -f -- "$active" "$bak" 2>/dev/null; then
+                  rm -f -- "$active_tmp" 2>/dev/null || true
+                fi
               fi
             else
               rm -f -- "$active_tmp" 2>/dev/null || true
@@ -106,10 +110,12 @@ if [ "$has_flock" -eq 1 ]; then
     if [ ! -e "$f" ] && [ ! -L "$f" ] && [ ! -L "$active_tmp" ] && [ -f "$active_tmp" ] && { [ -L "$active" ] || [ -s "$active" ]; }; then
       if ln -nT -- "$active" "$f" 2>/dev/null; then
         rm -f -- "$active" "$active_tmp"
-      else
+      elif [ -e "$f" ] || [ -L "$f" ]; then
         bak=$(mktemp "$stage/recovered.XXXXXX")
         mv -f -- "$active" "$bak"
         rm -f -- "$active_tmp"
+      else
+        exit 1
       fi
     elif [ ! -L "$active" ] && [ ! -s "$active" ]; then
       rm -f -- "$active" "$active_tmp"
@@ -149,7 +155,7 @@ restore_displaced() {
   if ln -nT -- "$displaced" "$f" 2>/dev/null; then
     rm -f -- "$displaced"
     displaced=
-  else
+  elif [ -e "$f" ] || [ -L "$f" ]; then
     retire_displaced
   fi
 }
