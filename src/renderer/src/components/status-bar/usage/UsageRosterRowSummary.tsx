@@ -1,4 +1,5 @@
 import React from 'react'
+import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -33,7 +34,7 @@ function ScopedUsageFlag({
     <span
       data-usage-scoped-urgent
       title={formatScopedUsageTitle(p, section, display, t)}
-      className="shrink-0 text-[11px] text-muted-foreground"
+      className="max-w-24 min-w-10 shrink truncate text-right text-[11px] text-muted-foreground"
     >
       {`${section.label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
     </span>
@@ -43,11 +44,13 @@ function ScopedUsageFlag({
 export function UsageRosterRowSummary({
   p,
   display,
-  now
+  now,
+  className
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
   now: number
+  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -56,7 +59,11 @@ export function UsageRosterRowSummary({
     return (
       <span
         data-usage-balance
-        className="ml-auto shrink-0 text-right text-[12px] font-medium tabular-nums text-foreground"
+        title={formatPrepaidBalanceSummary(p.prepaidBalance)}
+        className={cn(
+          'ml-auto min-w-0 truncate text-right text-[12px] font-medium tabular-nums text-foreground',
+          className
+        )}
       >
         {formatPrepaidBalanceSummary(p.prepaidBalance)}
       </span>
@@ -66,12 +73,12 @@ export function UsageRosterRowSummary({
     // Why: a Fable/MCP-only reading is still a reading; show it where the value goes, at any level.
     const only = getTopScopedSection(p, t)
     return (
-      <span className="ml-auto flex shrink-0 items-center gap-2">
+      <span className={cn('ml-auto flex min-w-0 items-center gap-2', className)}>
         {only ? (
           <span
             data-usage-scoped-only
             title={formatScopedUsageTitle(p, only, display, t)}
-            className="text-right text-[12px] font-medium tabular-nums"
+            className="min-w-0 truncate text-right text-[12px] font-medium tabular-nums"
           >
             <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
             {formatBareUsagePercentage(only.window.usedPercent, display, t)}
@@ -95,9 +102,23 @@ export function UsageRosterRowSummary({
       : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
+    <span
+      data-usage-summary=""
+      className={cn(
+        'ml-auto flex items-center gap-2',
+        showScoped ? 'min-w-[122px]' : 'min-w-[74px]',
+        resetLabel && !showScoped && '@min-[340px]:min-w-[122px]',
+        poolLabel &&
+          (showScoped || resetLabel ? '@min-[400px]:min-w-[162px]' : '@min-[400px]:min-w-[114px]'),
+        className
+      )}
+    >
       {poolLabel ? (
-        <span className="max-w-24 truncate text-[11px] text-muted-foreground" title={poolLabel}>
+        <span
+          data-usage-pool=""
+          className="max-w-24 min-w-8 shrink-[4] truncate text-right text-[11px] text-muted-foreground @max-[400px]:hidden"
+          title={poolLabel}
+        >
           {poolLabel}
         </span>
       ) : null}
@@ -107,7 +128,8 @@ export function UsageRosterRowSummary({
         <span
           data-usage-reset
           aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
-          className="text-[11px] text-muted-foreground @max-[340px]:hidden"
+          title={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
+          className="max-w-20 min-w-10 shrink truncate text-right text-[11px] text-muted-foreground @max-[340px]:hidden"
         >
           {resetLabel}
         </span>
@@ -115,12 +137,12 @@ export function UsageRosterRowSummary({
       <UsageBar
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="h-[5px] w-[30px]"
+        className="h-[5px] w-[30px] shrink-0"
       />
       <UsageValue
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="w-9 text-right text-[12px] font-medium"
+        className="w-9 shrink-0 text-right text-[12px] font-medium"
       />
     </span>
   )
