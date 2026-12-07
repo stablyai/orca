@@ -13,7 +13,8 @@ export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
     (read = 0 AND delivery_contract = 'current_delivery'
       AND type IN ('worker_done', 'escalation', 'status'))
     OR EXISTS (
-      SELECT 1 FROM question_threads q WHERE q.message_id = messages.id AND q.status = 'pending'))`
+      SELECT 1 FROM question_threads q
+      WHERE q.message_id = messages.id AND q.run_id = messages.run_id AND q.status = 'pending'))`
 
 /** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run. */
 export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {

@@ -241,6 +241,7 @@ function relayRemoteAttempt(
     !attachment ||
     !isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state) ||
     db.isWorkerStopRequested(dispatchId) ||
+    db.hasOpenHelperDispatch(dispatchId) ||
     db.hasPendingFederatedWorkerReport(dispatchId)
   ) {
     return false

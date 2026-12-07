@@ -107,7 +107,6 @@ export function settleWorkerReportInTransaction(
     settledDispatchStatus === expectedDispatchStatus &&
     task.status === expectedTaskStatus
   ) {
-    recordAcceptedReportFact(this, params)
     return { action: 'settled', outcome: params.outcome, duplicate: true }
   }
   const unprovenWorker = isWorkerStateIn(UNPROVEN_WORKER_STATES, reportingWorker?.state)
