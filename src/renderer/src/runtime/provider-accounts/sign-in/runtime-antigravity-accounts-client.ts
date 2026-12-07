@@ -41,6 +41,9 @@ import {
   type RuntimeRpcSubscriptionHandlers
 } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
+export const LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT =
+  'orca:local-host-antigravity-accounts-changed'
+
 export async function callAntigravityAccounts(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
@@ -64,10 +67,13 @@ export async function callAntigravityAccounts(
   )
   if (
     owner.kind === 'local' &&
-    target.runtime === 'wsl' &&
     (action === 'Select' || action === 'AddCurrent' || action === 'Remove')
   ) {
-    invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
+    if (target.runtime === 'wsl') {
+      invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
+    } else if (action !== 'Select' && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT))
+    }
   }
   return result
 }

@@ -2,6 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
+import type * as WebRuntimeSession from '../../runtime/client/web-runtime-session'
 
 const { callRuntimeResult, requireActiveEnvironmentOrNull } = vi.hoisted(() => ({
   callRuntimeResult: vi.fn(),
@@ -12,7 +13,7 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
   callRuntimeResult
 }))
 vi.mock('../../runtime/client/web-runtime-session', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../runtime/client/web-runtime-session')>()),
+  ...(await importOriginal<typeof WebRuntimeSession>()),
   requireActiveEnvironmentOrNull
 }))
 

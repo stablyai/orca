@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAutomaticAccountSwitching } from '@/components/provider-accounts/use-automatic-account-switching'
+import { useAutomaticAccountSwitching } from '@/components/settings/accounts/providers/AutomaticAccountSwitchingSetting'
 import { useAppStore } from '@/store/index'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'

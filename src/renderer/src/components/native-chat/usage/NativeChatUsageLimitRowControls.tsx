@@ -14,7 +14,7 @@ import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality
 import {
   openAutomaticAccountSwitchSetting,
   useAutomaticAccountSwitching
-} from '@/components/provider-accounts/use-automatic-account-switching'
+} from '@/components/settings/accounts/providers/AutomaticAccountSwitchingSetting'
 import { useSwitchableAccountEvidence } from '@/components/provider-accounts/use-switchable-account-evidence'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'

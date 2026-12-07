@@ -4,7 +4,11 @@ import {
   subscribeOwnerAccounts
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { callAntigravityAccounts } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { agyLoginRevisions } from '@/runtime/provider-accounts/sign-in/agy-login-revision-store'
+import {
+  callAntigravityAccounts,
+  LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT
+} from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAppStore } from '@/store/index'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -201,7 +205,9 @@ export function useSwitchableAccountEvidence({
     (provider === undefined || provider === 'codex') &&
     hasMultipleSwitchableCodexAccounts(localCodexAccounts)
   const cachedLocalClaude =
-    enabled && isLocal && localClaudeAccounts ? localClaudeCache.get(localClaudeAccounts) : undefined
+    enabled && isLocal && localClaudeAccounts
+      ? localClaudeCache.get(localClaudeAccounts)
+      : undefined
   const shouldFetchLocalClaude =
     enabled &&
     isLocal &&
@@ -222,7 +228,14 @@ export function useSwitchableAccountEvidence({
           }
         })
         .catch(() => undefined)
-    } else if (localAntigravityTargetsWsl) {
+      return () => {
+        cancelled = true
+      }
+    }
+    if (!localAntigravityTargetsWsl) {
+      return
+    }
+    const refresh = (): void => {
       void readLocalHostAntigravityEvidence()
         .then((proven) => {
           if (!cancelled) {
@@ -231,8 +244,26 @@ export function useSwitchableAccountEvidence({
         })
         .catch(() => undefined)
     }
+    let lastLogin = agyLoginRevisions.read(LOCAL_TARGET)
+    const onLogin = (): void => {
+      const next = agyLoginRevisions.read(LOCAL_TARGET)
+      if (
+        next.kind === 'known' &&
+        (lastLogin.kind !== 'known' || next.state.login !== lastLogin.state.login)
+      ) {
+        lastLogin = next
+        refresh()
+      }
+    }
+    refresh()
+    const unsubscribeLogin = agyLoginRevisions.subscribe(onLogin)
+    const releaseLogin = agyLoginRevisions.observe(LOCAL_TARGET)
+    window.addEventListener(LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT, refresh)
     return () => {
       cancelled = true
+      releaseLogin()
+      unsubscribeLogin()
+      window.removeEventListener(LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT, refresh)
     }
   }, [shouldFetchLocalClaude, localClaudeAccounts, localAntigravityTargetsWsl])
 
