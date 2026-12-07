@@ -64,8 +64,8 @@ export async function manageClaudeMcpWithSkills(
     return await manageClaudeMcp(sessions, sessionId, operation)
   } finally {
     const session = sessions.get(sessionId)
-    if (operation.action === 'toggle') {
-      session?.mcpSkills?.dropServer(operation.server)
+    if (operation.action === 'toggle' && session?.mcpSkills?.dropServer(operation.server)) {
+      session.events?.publish()
     }
     void refreshClaudeMcpSkills(session)
   }

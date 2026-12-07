@@ -105,14 +105,18 @@ export class ClaudeMcpSkills {
       : server
   }
 
-  /** Stops offering a server's skills until the next read says they are back. */
-  dropServer(server: string): void {
+  /** Stops offering a server's skills until a later read says they are back; true when rows went. */
+  dropServer(server: string): boolean {
     this.withdrawals += 1
     for (const [name, offer] of this.offers) {
       if (offer.server.name === server) {
         this.offers.delete(name)
       }
     }
+    const rows = this.rows.filter((row) => !row.name.startsWith(`${server}:`))
+    const changed = rows.length !== this.rows.length
+    this.rows = rows
+    return changed
   }
 
   /**

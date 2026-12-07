@@ -51,6 +51,25 @@ async function refreshed(
 }
 
 describe('ClaudeMcpSkills', () => {
+  it('keeps a withdrawn server withdrawn when the status read after the toggle fails', async () => {
+    const skills = await refreshed([stdio('team-skills')])
+
+    expect(skills.dropServer('team-skills')).toBe(true)
+    await skills
+      .refresh({
+        status: async () => {
+          throw new Error('status failed')
+        },
+        settings: async () => ALLOWED,
+        list: async () => ({ status: 'none' }),
+        cwd: '/work'
+      })
+      .catch(() => false)
+
+    expect(skills.offerFor('team-skills:code-review', [])).toBeUndefined()
+    expect(skills.withRows([])).toEqual([])
+  })
+
   it('keeps a withdrawn server withdrawn against a read that began before the withdrawal', async () => {
     const skills = await refreshed([stdio('team-skills')])
     let release!: () => void
