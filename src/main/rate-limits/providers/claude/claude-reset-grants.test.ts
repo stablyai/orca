@@ -442,7 +442,11 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
 
   it('guards account/offer validity, aborts spend across account switch during proxy prep, and blocks post-stop refresh', async () => {
     let pct = 100
-    const postGates = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()]
+    const postGates = [
+      Promise.withResolvers<Response>(),
+      Promise.withResolvers<Response>(),
+      Promise.withResolvers<Response>()
+    ]
     let postIdx = 0
     const { service, setSelected, counts } = setupService({
       sessionPercent: () => pct,
@@ -511,22 +515,51 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
       })
     ).toEqual({ outcome: 'staleOffer' })
 
-    // Mid-spend switch after POST dispatch preserves 'reset' without refreshing B.
+    // Mid-spend A -> B switch drops A's stale inactive cache and avoids polling B.
+    service.setInactiveClaudeAccountsResolver(() => [
+      { id: 'acct-1', home: tempDir },
+      { id: 'acct-2', home: `${tempDir}/b` }
+    ])
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     const switchInFlight = service.useClaudeResetGrant({
       accountId: 'acct-1',
       grantId: 'g_live',
-      requestId: 'req-mid'
+      requestId: 'req-mid-ab'
     })
     await vi.waitFor(() => expect(counts().postCount).toBe(1))
-    const getsAtSwitch = counts().getCount
     setSelected('acct-2')
+    await service.refreshForClaudeAccountChange('acct-1')
+    const getsAfterSwitchToB = counts().getCount
     postGates[0].resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
     expect(await switchInFlight).toEqual({ outcome: 'reset' })
-    expect(counts().getCount).toBe(getsAtSwitch)
+    expect(counts().getCount).toBe(getsAfterSwitchToB)
+    expect(
+      (await service.getState()).inactiveClaudeAccounts.find((a) => a.accountId === 'acct-1')
+    ).toBeUndefined()
+
+    // Mid-spend A -> B -> A switch bumps generation twice yet still refreshes active A on resolve.
     setSelected('acct-1')
+    await service.refreshForClaudeAccountChange('acct-2')
+    const switchBackInFlight = service.useClaudeResetGrant({
+      accountId: 'acct-1',
+      grantId: 'g_live',
+      requestId: 'req-mid-aba'
+    })
+    await vi.waitFor(() => expect(counts().postCount).toBe(2))
+    setSelected('acct-2')
+    await service.refreshForClaudeAccountChange('acct-1')
+    setSelected('acct-1')
+    await service.refreshForClaudeAccountChange('acct-2')
+    const getsBeforeResolve = counts().getCount
+    pct = 0
+    postGates[1].resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
+    const backResult = await switchBackInFlight
+    expect(backResult.outcome).toBe('reset')
+    expect(backResult.state?.claude?.session?.usedPercent).toBe(0)
+    expect(counts().getCount).toBeGreaterThan(getsBeforeResolve)
 
     // Stop during in-flight POST blocks post-stop refresh.
+    pct = 100
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     const getsBeforeStop = counts().getCount
     const stopInFlight = service.useClaudeResetGrant({
@@ -534,9 +567,9 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
       grantId: 'g_live',
       requestId: 'req-stop'
     })
-    await vi.waitFor(() => expect(counts().postCount).toBe(2))
+    await vi.waitFor(() => expect(counts().postCount).toBe(3))
     service.stop()
-    postGates[1].resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
+    postGates[2].resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
     await stopInFlight
     expect(counts().getCount).toBe(getsBeforeStop)
   })

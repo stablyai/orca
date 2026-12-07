@@ -30,20 +30,9 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
   )
-  ipc.handle('rateLimits:useClaudeResetGrant', (_event, rawRequest: UseClaudeResetGrantRequest) => {
-    const request = UseClaudeResetGrantParams.parse(rawRequest)
-    return rateLimits.useClaudeResetGrant({
-      ...request,
-      readSelectedAccountId: () => {
-        const settings = getSettings()
-        return (
-          settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-          settings.activeClaudeManagedAccountId ??
-          null
-        )
-      }
-    })
-  })
+  ipc.handle('rateLimits:useClaudeResetGrant', (_event, rawRequest: UseClaudeResetGrantRequest) =>
+    rateLimits.useClaudeResetGrant(UseClaudeResetGrantParams.parse(rawRequest))
+  )
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)
   )

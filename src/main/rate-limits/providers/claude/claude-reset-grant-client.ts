@@ -1,5 +1,3 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   CLAUDE_ORG_UUID_REGEX,
   CLAUDE_RESET_GRANT_ID_REGEX,
@@ -10,7 +8,6 @@ import {
 import type {
   ClaudeRateLimitResetResult,
   ProviderRateLimits,
-  RateLimitRuntimeTarget,
   RateLimitState
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameUsageSlot } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -30,29 +27,13 @@ import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oa
 
 const CLAUDE_RESET_PROGRAM = 'cedar_ember'
 const CLAUDE_RESET_CLAIM_TIMEOUT_MS = 25_000
-
-const rawClaimResponseSchema = lazyZodSchema(() =>
-  z.object({
-    result: z.enum([
-      'reset',
-      'already_used',
-      'not_limited',
-      'cooldown',
-      'ineligible',
-      'unavailable'
-    ]),
-    reason: z.string().nullable().optional().catch(null)
-  })
-)
-
-const DIRECT_OUTCOMES = {
+const DIRECT_OUTCOMES: Record<string, ClaudeRateLimitResetOutcome> = {
   reset: 'reset',
   already_used: 'alreadyUsed',
   not_limited: 'notLimited',
   cooldown: 'cooldown',
   ineligible: 'ineligible'
-} as const satisfies Record<string, ClaudeRateLimitResetOutcome>
-
+}
 const UNAVAILABLE_REASONS: Record<string, ClaudeRateLimitResetOutcome> = {
   not_next_grant: 'notNext',
   expired: 'expired',
@@ -60,7 +41,7 @@ const UNAVAILABLE_REASONS: Record<string, ClaudeRateLimitResetOutcome> = {
   unknown_grant: 'unavailable'
 }
 
-/** Reads the org UUID strictly from the token's own login folder; never falls back to System default for a managed account. */
+/** Reads the org UUID strictly from the token's own login folder; never falls back to System default. */
 export async function resolveClaudeOrganizationUuid(
   auth: ClaudeRuntimeAuthPreparation | undefined
 ): Promise<string | null> {
@@ -82,14 +63,20 @@ export async function resolveClaudeOrganizationUuid(
 }
 
 function mapClaimResponseOutcome(raw: unknown): ClaudeRateLimitResetOutcome {
-  const parsed = rawClaimResponseSchema.safeParse(raw)
-  if (!parsed.success) {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    !('result' in raw) ||
+    typeof raw.result !== 'string'
+  ) {
     return 'unconfirmed'
   }
-  const { result, reason } = parsed.data
-  return result !== 'unavailable'
-    ? DIRECT_OUTCOMES[result]
-    : (reason && UNAVAILABLE_REASONS[reason]) || 'unconfirmed'
+  if (raw.result === 'unavailable') {
+    const reason = 'reason' in raw && typeof raw.reason === 'string' ? raw.reason : null
+    return (reason && UNAVAILABLE_REASONS[reason]) || 'unconfirmed'
+  }
+  return Object.hasOwn(DIRECT_OUTCOMES, raw.result) ? DIRECT_OUTCOMES[raw.result] : 'unconfirmed'
 }
 
 export async function claimClaudeResetGrant(args: {
@@ -134,47 +121,31 @@ export async function claimClaudeResetGrant(args: {
       args.signal,
       args.account
     )
-    if (response.status === 401 || response.status === 403) {
-      return 'authError'
-    }
-    if (response.status === 429) {
-      return 'rateLimited'
-    }
-    return response.ok ? mapClaimResponseOutcome(await response.json().catch(() => null)) : 'failed'
+    return response.status === 401 || response.status === 403
+      ? 'authError'
+      : response.status === 429
+        ? 'rateLimited'
+        : response.ok
+          ? mapClaimResponseOutcome(await response.json().catch(() => null))
+          : 'failed'
   } catch (error) {
-    if (dispatched) {
-      return 'unconfirmed'
-    }
-    return error instanceof DOMException &&
-      error.name === 'AbortError' &&
-      (args.signal?.aborted || args.shouldAbortBeforeSend?.())
-      ? 'staleOffer'
-      : 'failed'
+    return dispatched
+      ? 'unconfirmed'
+      : error instanceof DOMException &&
+          error.name === 'AbortError' &&
+          (args.signal?.aborted || args.shouldAbortBeforeSend?.())
+        ? 'staleOffer'
+        : 'failed'
   }
 }
 
-function isOfferValid(
-  reading: ProviderRateLimits | null,
-  grantId: string,
-  auth: ClaudeRuntimeAuthPreparation
-): boolean {
-  const slot = reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
-  return Boolean(
-    reading &&
-    reading.status !== 'unavailable' &&
-    (!slot || !auth.readingAccount || isSameUsageSlot(slot, auth.readingAccount)) &&
-    getClaudeResetOffers(reading).some((offer) => offer.grantId === grantId)
-  )
-}
-
 export async function executeClaudeResetGrant(args: {
-  accountId: string | null
   grantId: string
   requestId: string
   signal: AbortSignal
   isStale: () => boolean
   isStopped: () => boolean
-  getClaudeFetchTarget: () => RateLimitRuntimeTarget
+  isChargedAccountActive: () => boolean
   resolveAuthPreparation: () => Promise<ClaudeRuntimeAuthPreparation | undefined> | undefined
   getCurrentReading: () => ProviderRateLimits | null
   getNetworkProxySettings: () => NetworkProxySettings | undefined
@@ -182,34 +153,35 @@ export async function executeClaudeResetGrant(args: {
   invalidateChargedAccountCache: () => void
   getState: () => Promise<RateLimitState>
 }): Promise<ClaudeRateLimitResetResult> {
-  if (args.getClaudeFetchTarget().runtime !== 'host') {
-    return { outcome: 'staleOffer' }
-  }
   if (
     !CLAUDE_RESET_GRANT_ID_REGEX.test(args.grantId) ||
     !CLAUDE_RESET_REQUEST_ID_REGEX.test(args.requestId)
   ) {
     throw new Error('Invalid Claude reset request.')
   }
-  if (args.isStale()) {
-    return { outcome: 'staleOffer' }
-  }
-  const auth = await args.resolveAuthPreparation()
+  const auth = args.isStale() ? undefined : await args.resolveAuthPreparation()
   if (args.isStale()) {
     return { outcome: 'staleOffer' }
   }
   if (!auth || auth.runtime === 'wsl' || auth.usageError) {
     return { outcome: 'authError' }
   }
-  const staleOffer = () =>
-    args.isStale() || !isOfferValid(args.getCurrentReading(), args.grantId, auth)
-  if (staleOffer()) {
-    return { outcome: 'staleOffer' }
+  const staleOffer = (): boolean => {
+    const r = args.isStale() ? null : args.getCurrentReading()
+    const slot = r?.usageMetadata?.readingAccount ?? r?.usageMetadata?.attemptedAccount
+    return !(
+      r &&
+      r.status !== 'unavailable' &&
+      (!slot || !auth.readingAccount || isSameUsageSlot(slot, auth.readingAccount)) &&
+      getClaudeResetOffers(r).some((o) => o.grantId === args.grantId)
+    )
   }
-  const [credentials, organizationUuid] = await Promise.all([
-    readClaudeOAuthCredentials(resolveClaudeOAuthCredentialReadOptions(auth)),
-    resolveClaudeOrganizationUuid(auth)
-  ])
+  const [credentials, organizationUuid] = staleOffer()
+    ? [{ token: null }, null]
+    : await Promise.all([
+        readClaudeOAuthCredentials(resolveClaudeOAuthCredentialReadOptions(auth)),
+        resolveClaudeOrganizationUuid(auth)
+      ])
   if (staleOffer()) {
     return { outcome: 'staleOffer' }
   }
@@ -228,8 +200,7 @@ export async function executeClaudeResetGrant(args: {
   if (outcome === 'staleOffer' || args.isStopped()) {
     return { outcome }
   }
-  if (args.isStale()) {
-    // Active account changed after dispatch: drop its stale cached reading and avoid polling the new one.
+  if (!args.isChargedAccountActive()) {
     if (outcome !== 'rateLimited') {
       args.invalidateChargedAccountCache()
     }

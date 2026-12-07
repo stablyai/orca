@@ -73,9 +73,7 @@ type ClaudeOAuthRequestOptions = {
   method?: 'GET' | 'POST'
   body?: string
   timeoutMs?: number
-  /** Checked immediately before transport dispatch after async proxy resolution. */
   shouldAbortBeforeSend?: () => boolean
-  /** Invoked immediately before transport dispatch, after pre-send abort checks pass. */
   onBeforeDispatch?: () => void
 }
 
@@ -178,14 +176,6 @@ export async function requestClaudeOAuthEndpoint(
   )
 }
 
-async function requestUsage(
-  token: string,
-  signal: AbortSignal | undefined,
-  account: ClaudeUsageAccount | undefined
-): Promise<Response> {
-  return requestClaudeOAuthEndpoint(OAUTH_USAGE_URL, token, { method: 'GET' }, signal, account)
-}
-
 export async function fetchClaudeOAuthUsage(
   token: string,
   signal?: AbortSignal,
@@ -197,7 +187,7 @@ export async function fetchClaudeOAuthUsage(
 
   let data: OAuthUsageResponse
   try {
-    const response = await requestUsage(token, signal, account)
+    const response = await requestClaudeOAuthEndpoint(OAUTH_USAGE_URL, token, {}, signal, account)
     if (!response.ok) {
       throw await createOAuthUsageError(response)
     }

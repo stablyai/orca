@@ -181,23 +181,19 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     ) {
       return
     }
+    const fableWeekly = sameLogin ? (inherited.fableWeekly ?? null) : null
+    const liveByLimit = new Map([
+      ['five_hour', [session, previous?.session]],
+      ['seven_day', [weekly, previous?.weekly]],
+      ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
+    ])
     const claudeResetGrants =
       sameLogin && inherited.claudeResetGrants
         ? {
             ...inherited.claudeResetGrants,
             exhausted: inherited.claudeResetGrants.exhausted.filter((limit) => {
-              if (limit === 'five_hour') {
-                return session ? session.usedPercent >= 100 : !previous?.session
-              }
-              if (limit === 'seven_day') {
-                return weekly ? weekly.usedPercent >= 100 : !previous?.weekly
-              }
-              if (limit === 'seven_day_overage_included') {
-                return inherited.fableWeekly
-                  ? inherited.fableWeekly.usedPercent >= 100
-                  : !previous?.fableWeekly
-              }
-              return true
+              const pair = liveByLimit.get(limit)
+              return !pair || (pair[0] ? pair[0].usedPercent >= 100 : !pair[1])
             })
           }
         : undefined
@@ -207,7 +203,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         session,
         weekly,
         // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
-        fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+        fableWeekly,
         extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
         ...(claudeResetGrants ? { claudeResetGrants } : {}),

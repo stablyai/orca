@@ -13,7 +13,8 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
-  RuntimeTargetUsageRead
+  RuntimeTargetUsageRead,
+  UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   antigravityTargetUsageReadError,
@@ -40,18 +41,14 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     this.selectedHostClaudeAccountIdResolver = resolver
   }
 
-  async useClaudeResetGrant(options: {
-    accountId: string | null
-    grantId: string
-    requestId: string
-    readSelectedAccountId?: () => string | null
-  }): Promise<ClaudeRateLimitResetResult> {
+  async useClaudeResetGrant(
+    options: UseClaudeResetGrantRequest
+  ): Promise<ClaudeRateLimitResetResult> {
     if (this.publicationStopped || this.claudeResetInFlight) {
       return { outcome: this.publicationStopped ? 'staleOffer' : 'failed' }
     }
-    const readSelectedAccountId =
-      options.readSelectedAccountId ?? this.selectedHostClaudeAccountIdResolver
-    if (!readSelectedAccountId) {
+    const readSelected = this.selectedHostClaudeAccountIdResolver
+    if (!readSelected) {
       return { outcome: 'staleOffer' }
     }
     const generation = this.claudeFetchGeneration
@@ -61,21 +58,19 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       const { executeClaudeResetGrant } =
         await import('../providers/claude/claude-reset-grant-client')
       const isStopped = (): boolean => this.publicationStopped || controller.signal.aborted
-      const isStale = (): boolean =>
-        isStopped() ||
-        this.claudeFetchGeneration !== generation ||
-        this.claudeFetchTarget.runtime !== 'host' ||
-        options.accountId !== readSelectedAccountId()
+      const isChargedAccountActive = (): boolean =>
+        !isStopped() &&
+        this.claudeFetchTarget.runtime === 'host' &&
+        options.accountId === readSelected()
+      const host = { runtime: 'host' as const, wslDistro: null }
       return await executeClaudeResetGrant({
-        accountId: options.accountId,
         grantId: options.grantId,
         requestId: options.requestId,
         signal: controller.signal,
-        isStale,
+        isStale: () => !isChargedAccountActive() || this.claudeFetchGeneration !== generation,
         isStopped,
-        getClaudeFetchTarget: () => this.claudeFetchTarget,
-        resolveAuthPreparation: () =>
-          this.claudeAuthPreparationResolver?.({ runtime: 'host', wslDistro: null }),
+        isChargedAccountActive,
+        resolveAuthPreparation: () => this.claudeAuthPreparationResolver?.(host),
         getCurrentReading: () => this.usageReading('claude'),
         getNetworkProxySettings: () => this.networkProxySettingsResolver?.(),
         refreshClaude: () =>
@@ -83,10 +78,9 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
             ? Promise.resolve()
             : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
         invalidateChargedAccountCache: () => {
-          const cacheKey =
-            options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
-          if (cacheKey) {
-            this.inactiveClaudeCache.delete(cacheKey)
+          const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
+          if (key) {
+            this.inactiveClaudeCache.delete(key)
           }
         },
         getState: () => this.getState()

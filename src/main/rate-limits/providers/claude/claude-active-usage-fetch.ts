@@ -110,24 +110,24 @@ async function readActiveClaudeRateLimits(
     if (usage.status !== 'ok') {
       return usage
     }
-    const shouldReadResetGrants =
+    const claudeResetGrants =
       options?.includeResetGrants !== false &&
       authPreparation?.runtime !== 'wsl' &&
       hasExhaustedClaudeWindow(usage)
-    const claudeResetGrants = shouldReadResetGrants
-      ? await fetchClaudeResetGrants(credentials.token, options?.signal, proxyAccount)
-      : null
+        ? await fetchClaudeResetGrants(credentials.token, options?.signal, proxyAccount)
+        : null
     if (options?.signal?.aborted) {
       return abortedClaudeRateLimitResult()
     }
-    const rateLimitResetCredits = claudeResetGrants
-      ? summarizeClaudeResetCredits(claudeResetGrants)
-      : null
     return {
       ...usage,
       ...(credentials.planType ? { planType: credentials.planType } : {}),
-      ...(claudeResetGrants ? { claudeResetGrants } : {}),
-      ...(rateLimitResetCredits ? { rateLimitResetCredits } : {}),
+      ...(claudeResetGrants
+        ? {
+            claudeResetGrants,
+            rateLimitResetCredits: summarizeClaudeResetCredits(claudeResetGrants)
+          }
+        : {}),
       usageMetadata: { ...usage.usageMetadata, ...metadata }
     }
   } catch (error) {
