@@ -84,15 +84,20 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   const colonToken = `${'AbCdEf0123456789'.repeat(7)}:`
   expect(agyLoginLogSummary(colonToken)).toBe('[redacted]:')
   expect(agyLoginFailure(colonToken, { beforeLink: true })).toBe(SIGN_IN_FAILED)
+  const shortOpaqueToken = 'AbCdEf0123456789'.repeat(3)
+  expect(agyLoginLogSummary(shortOpaqueToken)).toBe('[redacted]')
+  expect(agyLoginFailure(shortOpaqueToken, { beforeLink: true })).toBe(SIGN_IN_FAILED)
+  const slashBase64 = 'AQL/'.repeat(32)
+  expect(agyLoginLogSummary(slashBase64)).toBe('[redacted]')
+  expect(agyLoginFailure(slashBase64, { beforeLink: true })).toBe(SIGN_IN_FAILED)
   const adjacentToken = `/tmp/agy.log,"${'AbCdEf0123456789'.repeat(7)}"`
   expect(agyLoginLogSummary(adjacentToken)).toBe('/tmp/agy.log,"[redacted]"')
   expect(agyLoginFailure(adjacentToken, { beforeLink: true })).toBe(
     'Could not start Antigravity sign-in: /tmp/agy.log,"[redacted]"'
   )
 
-  // File paths (absolute and relative) and semver specs with long prereleases stay intact.
-  const longPathError =
-    'exec: /home/user/.local/share/mise/installs/antigravity-cli/1.5.24/bin/agy: permission denied'
+  // File paths (including long components & relative paths) and full semver specs stay intact.
+  const longPathError = `exec: /tmp/${'a'.repeat(64)}/agy.log: permission denied`
   expect(agyLoginFailure(longPathError, { beforeLink: true })).toBe(
     `Could not start Antigravity sign-in: ${longPathError}`
   )
@@ -100,8 +105,7 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   expect(agyLoginFailure(relativePathError, { beforeLink: true })).toBe(
     `Could not start Antigravity sign-in: ${relativePathError}`
   )
-  const longSemverError =
-    'install antigravity-cli@1.5.24-prerelease.20261207.very.long.identifier.with.metadata.12345'
+  const longSemverError = `install pkg@1.2.3-${'x'.repeat(64)}+build.42`
   expect(agyLoginFailure(longSemverError, { beforeLink: true })).toBe(
     `Could not start Antigravity sign-in: ${longSemverError}`
   )
