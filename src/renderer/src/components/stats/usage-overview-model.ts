@@ -20,7 +20,8 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createCodexProvider(input.codex, t),
     createOpenCodeProvider(input.opencode, t),
     createMuseProvider(input.muse, t),
-    createQwenProvider(input.qwen, t)
+    // An older remote host has no Qwen provider: omit it rather than list it as disabled.
+    ...(input.qwen.scanState?.hostUnsupported ? [] : [createQwenProvider(input.qwen, t)])
   ]
   const daily = buildDailyOverview(input)
   const bestDay =

@@ -1,7 +1,11 @@
 import type { AppState } from '../../store/types'
 import type { MuseUsageSnapshot } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 import type { OpenCodeUsageSnapshot } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
-import type { QwenUsageSnapshot } from '../../../../shared/agent-usage/analytics/qwen-usage-types'
+import type {
+  QwenUsageScanState,
+  QwenUsageSnapshot
+} from '../../../../shared/agent-usage/analytics/qwen-usage-types'
+import { qwenUsageHostUnsupportedState } from '../../store/slices/usage/qwen-usage-host-support'
 import { fixtureUsageDailyTokens, fixtureUsageScanState } from './usage-overview-pane-fixture-api'
 
 const openCodeDaily = fixtureUsageDailyTokens(1, 14, 180_000)
@@ -62,11 +66,14 @@ function museSnapshot(): MuseUsageSnapshot {
   }
 }
 
+function qwenBaselineScanState(): QwenUsageScanState {
+  return qwenUsageHostUnsupportedState()
+}
+
 function qwenSnapshot(enabled: boolean): QwenUsageSnapshot {
-  const scanState = fixtureUsageScanState({ enabled, hasData: enabled }, 'hasAnyQwenData')
   if (!enabled) {
     return {
-      scanState,
+      scanState: qwenBaselineScanState(),
       summary: {
         scope: 'orca',
         range: '30d',
@@ -89,6 +96,7 @@ function qwenSnapshot(enabled: boolean): QwenUsageSnapshot {
       recentSessions: []
     }
   }
+  const scanState = fixtureUsageScanState({ enabled: true, hasData: true }, 'hasAnyQwenData')
   const totalTokens = qwenDaily.reduce((sum, row) => sum + row.totalTokens, 0)
   return {
     scanState,
@@ -167,6 +175,7 @@ export function usageOverviewQwenFixturePack(qwenEnabled: boolean): {
     ...snapshotProviderStore('qwen', qwen)
   }
   if (!qwenEnabled) {
+    store.qwenUsageScanState = qwenBaselineScanState()
     store.qwenUsageSummary = null
     store.qwenUsageDaily = []
   }

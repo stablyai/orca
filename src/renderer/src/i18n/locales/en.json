@@ -7672,6 +7672,7 @@
               "statusEnabled": "Enabled",
               "statusOff": "Off",
               "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, Muse, and Qwen Code token activity.",
+              "recentCombinedActivityWithoutQwen": "Recent combined Claude, Codex, OpenCode, and Muse token activity.",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
               "turnCount_one": "{{formatted}} turn",

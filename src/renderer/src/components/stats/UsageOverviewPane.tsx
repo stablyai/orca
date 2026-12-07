@@ -139,7 +139,10 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
     { name: 'Muse', message: usageFailureMessage(museFailure, t) },
-    { name: 'Qwen', message: usageFailureMessage(qwenFailure, t) }
+    {
+      name: 'Qwen',
+      message: qwenScanState?.hostUnsupported ? null : usageFailureMessage(qwenFailure, t)
+    }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -282,17 +285,19 @@ export function UsageOverviewPane(): React.JSX.Element {
                 >
                   {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableQwenUsage()
-                  }}
-                  disabled={!qwenScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.enableQwen', 'Enable Qwen Code')}
-                </Button>
+                {qwenScanState?.hostUnsupported ? null : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      recordFeatureInteraction('usage-tracking')
+                      void enableQwenUsage()
+                    }}
+                    disabled={!qwenScanState}
+                  >
+                    {t('auto.components.stats.UsageOverviewPane.enableQwen', 'Enable Qwen Code')}
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -330,7 +335,13 @@ export function UsageOverviewPane(): React.JSX.Element {
               </div>
             ) : overview.hasAnyData ? (
               <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-                <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
+                <DailyIntensityGrid
+                  days={recentDays}
+                  bestDay={overview.bestDay}
+                  includeQwenInActivityLabel={overview.providers.some(
+                    (provider) => provider.id === 'qwen'
+                  )}
+                />
                 <TokenMixBar overview={overview} />
               </div>
             ) : null}

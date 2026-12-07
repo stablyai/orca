@@ -9,6 +9,8 @@ export type QwenUsageScanState = {
   lastScanCompletedAt: number | null
   lastScanError: string | null
   hasAnyQwenData: boolean
+  /** Set only by the renderer when an older remote host has no Qwen provider; hosts never send it. */
+  hostUnsupported?: boolean
 }
 
 type QwenUsageTokenTotals = {
