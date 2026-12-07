@@ -2196,6 +2196,10 @@
         "terminalDaemon": "Terminal background process"
       },
       "retry": "Retry",
+      "backgroundService": {
+        "unitsNotFound": "Planned service units could not be found again; not reporting them removed",
+        "directoryChanged": "Service unit directory changed since planning ({{expectedDirectory}} -> {{actualDirectory}}); nothing was removed"
+      },
       "hookTargets": {
         "agents_one": "1 agent",
         "agents_other": "{{count}} agents",
