@@ -11,6 +11,8 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation
 
 // Matches ANTIGRAVITY_HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
 const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
+// High-frequency tool telemetry events already answered stdout and are skipped by spool_hook_event.
+const ASYNC_POSIX_TOOL_EVENT_PATTERN = 'PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch'
 
 export function getManagedScript(
   target: 'local' | 'posix' = 'local',
@@ -50,28 +52,14 @@ export function getManagedScript(
     ].join('\r\n')
   }
 
-  return [
-    '#!/bin/sh',
-    'case "$ORCA_ANTIGRAVITY_EVENT" in',
-    '  Stop)',
-    '    printf \'{"decision":""}\\n\'',
-    '    ;;',
-    '  PreToolUse)',
-    '    ;;',
-    '  *)',
-    '    printf "{}\\n"',
-    '    ;;',
-    'esac',
-    // Events without stdin still need a status post.
-    ...buildPosixHookPayloadCapture('empty-object', POSIX_HOOK_JSON_STDIN),
+  const deliveryBody = [
     ...buildHookProcessCapture(),
-    ...buildPosixHookSpoolLines('antigravity', 'ORCA_ANTIGRAVITY_EVENT'),
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
     '  spool_hook_event',
-    '  exit 0',
+    '  return 0',
     'fi',
     // Keep large payloads and tokens off command lines.
     ...buildPosixFormHookPostCommand({
@@ -88,7 +76,36 @@ export function getManagedScript(
         'tmuxPane=${orca_tmux_pane}'
       ],
       suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
+    })
+  ]
+
+  return [
+    '#!/bin/sh',
+    'case "$ORCA_ANTIGRAVITY_EVENT" in',
+    '  Stop)',
+    '    printf \'{"decision":""}\\n\'',
+    '    ;;',
+    '  PreToolUse)',
+    '    ;;',
+    '  *)',
+    '    printf "{}\\n"',
+    '    ;;',
+    'esac',
+    // Events without stdin still need a status post.
+    ...buildPosixHookPayloadCapture('empty-object', POSIX_HOOK_JSON_STDIN),
+    ...buildPosixHookSpoolLines('antigravity', 'ORCA_ANTIGRAVITY_EVENT'),
+    'orca_deliver_antigravity_event() {',
+    ...deliveryBody.map((line) => `  ${line}`),
+    '}',
+    'case "${ORCA_ANTIGRAVITY_EVENT:-}" in',
+    `  ${ASYNC_POSIX_TOOL_EVENT_PATTERN})`,
+    // Detach after stdout and stdin drain; close inherited FDs before forking so agy never waits on pipe EOF.
+    '    exec </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-',
+    '    orca_deliver_antigravity_event &',
+    '    exit 0',
+    '    ;;',
+    'esac',
+    'orca_deliver_antigravity_event',
     'exit 0',
     ''
   ].join('\n')
