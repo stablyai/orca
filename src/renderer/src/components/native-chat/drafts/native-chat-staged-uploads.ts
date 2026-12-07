@@ -123,7 +123,7 @@ async function startUploadsForOwner(
   const key = JSON.stringify(target)
   const uploads = ownerFiles.uploads.get(key) ?? new Map<string, Promise<string>>()
   ownerFiles.uploads.set(key, uploads)
-  for (const source of paths.filter((p) => !uploads.has(p))) {
+  for (const source of paths.filter((p) => ownerFiles.paths.has(p) && !uploads.has(p))) {
     const requestId = createUuidV4()
     const requests = ownerFiles.activeRequests.get(source) ?? new Set<string>()
     requests.add(requestId)
@@ -187,18 +187,14 @@ export async function runStagedUploadsForOwner(
   owner: Owner,
   paths: readonly string[]
 ): Promise<void> {
-  const active = paths.filter((p) => current().paths.has(p))
-  if (!active.length) {
-    return
-  }
   const fail = (reason: string) =>
-    active.forEach((p) => {
+    paths.forEach((p) => {
       if (current().paths.has(p)) {
         setNativeChatStagedUploadState(p, { status: 'failed', reason, scope, owner })
       }
     })
   try {
-    const started = await startUploadsForOwner(current, scope, owner, active)
+    const started = await startUploadsForOwner(current, scope, owner, paths)
     if (!started.ok) {
       fail(started.notice)
     }

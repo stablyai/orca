@@ -213,6 +213,7 @@ describe('native-chat staged remote uploads', () => {
       '@/host/agent-session-attachments/u/old.mov @/host/agent-session-attachments/u/new.mov @/etc/hosts'
     )
     captured.release()
+    expect(isNativeChatStagedUploadPath('/tmp/old.mov')).toBe(false)
     releaseNativeChatStagedFiles(scope)
     expect(isNativeChatStagedUploadPath('/tmp/new.mov')).toBe(false)
   })

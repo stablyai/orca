@@ -62,7 +62,7 @@ export function hasNativeChatStagedFiles(scope: string): boolean {
   return (staged.get(scope)?.paths.size ?? 0) > 0
 }
 
-export function stageNativeChatDraftFile(scope: string, path: string): void {
+export function stageNativeChatDraftFile(scope: string, path: string, inDraft = true): void {
   let files = staged.get(scope)
   if (!files) {
     files = {
@@ -77,7 +77,9 @@ export function stageNativeChatDraftFile(scope: string, path: string): void {
     staged.set(scope, files)
   }
   adjustTrackedPath(files.paths, path, true)
-  files.draftPaths.add(path)
+  if (inDraft) {
+    files.draftPaths.add(path)
+  }
 }
 
 export function moveNativeChatStagedFiles(from: string, to: string): void {
@@ -294,7 +296,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       )
       if (existing.length) {
         existing.forEach((p) => {
-          stageNativeChatDraftFile(scope, p)
+          stageNativeChatDraftFile(scope, p, false)
           lease.add(p)
           combined.add(p)
         })
