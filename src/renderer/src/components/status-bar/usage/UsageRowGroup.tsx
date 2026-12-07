@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import {
   beginRowDialogOperation,
@@ -114,6 +114,8 @@ export function useUsageRowDialogFocusReturn(open: boolean): {
 } | null {
   const context = useContext(UsageRowFocusContext)
   const operationRef = useRef<RowDialogOperation | null>(null)
+  // A delayed FocusScope callback must keep its own operation across callback replacement.
+  const [operation, setOperation] = useState<RowDialogOperation | null>(null)
   const contentRef = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     if (!context || !open) {
@@ -127,7 +129,9 @@ export function useUsageRowDialogFocusReturn(open: boolean): {
     }
     // Why pass the content: a reopen during the exit animation keeps the same mounted dialog, so
     // its open auto-focus does not fire again to bind it.
-    operationRef.current = beginRowDialogOperation(context.groupRef.current, contentRef.current)
+    const next = beginRowDialogOperation(context.groupRef.current, contentRef.current)
+    operationRef.current = next
+    setOperation(next)
   }, [context, open])
   if (!context) {
     return null
@@ -137,14 +141,17 @@ export function useUsageRowDialogFocusReturn(open: boolean): {
       contentRef.current = node
     },
     onOpenAutoFocus: (event) => {
-      const operation = operationRef.current
-      if (operation && operation.content === null && event.target instanceof HTMLElement) {
+      if (
+        operation &&
+        operationRef.current === operation &&
+        operation.content === null &&
+        event.target instanceof HTMLElement
+      ) {
         operation.content = event.target
       }
     },
     onCloseAutoFocus: (event) => {
-      const operation = operationRef.current
-      if (operation) {
+      if (operation && operationRef.current === operation) {
         returnFocusAfterRowDialog(operation, event.target)
       }
     }

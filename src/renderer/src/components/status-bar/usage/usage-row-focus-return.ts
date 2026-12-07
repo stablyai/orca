@@ -97,6 +97,8 @@ export function returnFocusFromRemovedGroup(group: HTMLElement): void {
 export type RowDialogOperation = {
   readonly group: HTMLElement
   readonly menu: HTMLElement
+  readonly rosterOpening: symbol
+  readonly ownsRosterOpening: () => boolean
   content: HTMLElement | null
   revoked: boolean
   settled: boolean
@@ -116,6 +118,22 @@ export function beginRowDialogOperation(
     return null
   }
   const doc = group.ownerDocument
+  const rosterOpening = Symbol('usage-roster-opening')
+  let currentRosterOpening: symbol | null = rosterOpening
+  const invalidateClosedOpening = (records: MutationRecord[]): void => {
+    if (!isMenuLogicallyOpen(menu) || records.some((record) => record.oldValue !== 'open')) {
+      currentRosterOpening = null
+      op.revoked = true
+      op.dispose()
+    }
+  }
+  // Keep the close transition even when the same menu reopens before the observer runs.
+  const observer = new MutationObserver(invalidateClosedOpening)
+  observer.observe(menu, {
+    attributes: true,
+    attributeFilter: ['data-state'],
+    attributeOldValue: true
+  })
   const onFocusIn = (event: FocusEvent): void => {
     const target = event.target
     if (!(target instanceof Node)) {
@@ -134,10 +152,18 @@ export function beginRowDialogOperation(
   const op: RowDialogOperation = {
     group,
     menu,
+    rosterOpening,
+    ownsRosterOpening: () => {
+      invalidateClosedOpening(observer.takeRecords())
+      return currentRosterOpening === rosterOpening
+    },
     content: content?.isConnected ? content : null,
     revoked: false,
     settled: false,
-    dispose: () => doc.removeEventListener('focusin', onFocusIn, true)
+    dispose: () => {
+      observer.disconnect()
+      doc.removeEventListener('focusin', onFocusIn, true)
+    }
   }
   doc.addEventListener('focusin', onFocusIn, true)
   return op
@@ -156,8 +182,9 @@ export function returnFocusAfterRowDialog(
   if (op.content === null || closingContent !== op.content) {
     return
   }
+  const ownsRosterOpening = op.ownsRosterOpening()
   op.dispose()
-  if (op.settled || op.revoked) {
+  if (op.settled || op.revoked || !ownsRosterOpening) {
     op.settled = true
     return
   }

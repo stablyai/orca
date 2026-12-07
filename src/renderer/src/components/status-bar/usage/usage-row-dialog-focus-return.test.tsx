@@ -239,6 +239,21 @@ it('lets only the newest dialog opening return focus after a close and reopen', 
   expect(log).toEqual(['reset'])
 })
 
+it('invalidates the old dialog return when the same roster closes and reopens', async () => {
+  render(<Harness />)
+  await openDialogFromReset()
+  const menu = document.querySelector('[role="menu"]')!
+  const log = recordFocus()
+  act(() => {
+    menu.setAttribute('data-state', 'closed')
+    menu.setAttribute('data-state', 'open')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  })
+  await flushFocusScope()
+  expect(log).toEqual([])
+  expect(document.activeElement).toBe(document.body)
+})
+
 it('names the roster reset without visible text, and keeps the labelled footer button', () => {
   render(
     <TooltipProvider>
