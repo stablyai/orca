@@ -120,14 +120,42 @@ export function buildMobileTerminalSubscribeParams(args: {
   }
 }
 
+export function createExplicitOpenIntentTracker(
+  explicitOpenHandles: Set<string>,
+  handle: string,
+  covered: boolean
+): {
+  userOpenIntent: boolean
+  markSent: () => void
+  restoreIfUnsent: () => void
+} {
+  const userOpenIntent = !covered && explicitOpenHandles.has(handle)
+  let sent = false
+  return {
+    userOpenIntent,
+    markSent() {
+      if (userOpenIntent && !sent) {
+        sent = true
+        explicitOpenHandles.delete(handle)
+      }
+    },
+    restoreIfUnsent() {
+      if (userOpenIntent && !sent) {
+        explicitOpenHandles.add(handle)
+      }
+    }
+  }
+}
+
 export function subscribeMobileTerminalSafely(
   client: Pick<RpcClient, 'subscribe'>,
   params: unknown,
   onData: Parameters<RpcClient['subscribe']>[2],
-  onSynchronousError: () => void
+  onSynchronousError: () => void,
+  options?: Parameters<RpcClient['subscribe']>[3]
 ): () => void {
   try {
-    return client.subscribe('terminal.subscribe', params, onData)
+    return client.subscribe('terminal.subscribe', params, onData, options)
   } catch {
     // Synchronous subscribe failures still need to release the subscribing marker.
     onSynchronousError()
