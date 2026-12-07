@@ -22,6 +22,30 @@ function withoutOptionalEscapes(markdown: string): string {
   )
 }
 
+// The table renderer passes its own node as the parent of a cell's paragraphs.
+const TABLE_PARENT_TYPES = new Set(['table', 'tableCell', 'tableHeader'])
+const MAY_START_BLOCK = /^ {0,3}[-+#\d]/m
+
+// A line of a paragraph that opens a block on reparse needs its marker escaped; the escaped
+// marker is all that tells `\- x` apart from a list. Only the first line can start any
+// ordered list: later lines interrupt a paragraph only as `1.` (CommonMark 5.2).
+function escapeBlockStartLine(line: string, first: boolean): string {
+  return line
+    .replace(/^( {0,3})([-+])(?=[ \t])/, '$1\\$2')
+    .replace(/^( {0,3})(#{1,6})(?=[ \t]|$)/, '$1\\$2')
+    .replace(first ? /^( {0,3}\d{1,9})([.)])(?=[ \t])/ : /^( {0,3}0*1)([.)])(?=[ \t])/, '$1\\$2')
+}
+
+function escapeParagraphBlockStarts(markdown: string): string {
+  if (!MAY_START_BLOCK.test(markdown)) {
+    return markdown
+  }
+  return markdown
+    .split('\n')
+    .map((line, index) => escapeBlockStartLine(line, index === 0))
+    .join('\n')
+}
+
 export function preserveLiteralMarkdownSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
@@ -33,7 +57,12 @@ export function preserveLiteralMarkdownSource(
   let blocks: Map<JSONContent, ProseMirrorNode> | undefined
 
   manager.renderNodeToMarkdown = (node, ...args) => {
-    const markdown = render(node, ...args)
+    const rendered = render(node, ...args)
+    // A table cell sits between pipes, so a leading marker there opens no block.
+    const markdown =
+      node.type === 'paragraph' && !TABLE_PARENT_TYPES.has(args[0]?.type ?? '')
+        ? escapeParagraphBlockStarts(rendered)
+        : rendered
     const block = blocks?.get(node)
     if (!block || !/\\[_[\]~`*]/.test(markdown)) {
       return markdown
