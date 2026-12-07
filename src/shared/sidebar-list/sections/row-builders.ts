@@ -82,6 +82,8 @@ export function appendWorktreeRows(
     hostContextLabelByWorktreeIdentity?: ReadonlyMap<string, string>
     /** Occurrences that are folder workspaces render as folder rows. */
     folderPairByIdentity?: ReadonlyMap<string, RenderableFolderWorkspace>
+    /** Leaves out occurrences no row should be built for, such as a collapsed host's. */
+    includeOccurrence?: (occurrence: WorktreeOccurrence<Worktree>) => boolean
   }
 ): void {
   const sectionOccurrences = plan.bySection.get(options.sectionKey)
@@ -117,8 +119,12 @@ export function appendWorktreeRows(
   const needsHostIdentity = hasFolderPairs || hasWorktreeHostLabels
   const groupDepth = options.groupDepth
   const collapsedGroups = options.collapsedGroups
+  const includeOccurrence = options.includeOccurrence
   for (let i = 0; i < occurrences.length; i += 1) {
     const occurrence = occurrences[i]
+    if (includeOccurrence && !includeOccurrence(occurrence)) {
+      continue
+    }
     const worktree = occurrence.row
     const hostIdentity = needsHostIdentity ? getWorktreeHostIdentity(worktree) : undefined
     const folderPair = hasFolderPairs ? folderPairByIdentity!.get(hostIdentity!) : undefined

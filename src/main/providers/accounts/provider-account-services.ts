@@ -177,6 +177,14 @@ export function createProviderAccountServices(
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
   )
+  rateLimits.setSelectedHostClaudeAccountIdResolver(() => {
+    const settings = store.getSettings()
+    return (
+      settings.activeClaudeManagedAccountIdsByRuntime?.host ??
+      settings.activeClaudeManagedAccountId ??
+      null
+    )
+  })
   // Live statusLine usage avoids OAuth endpoint polling and its 429s.
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)

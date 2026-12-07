@@ -93,11 +93,20 @@ export type FileWithMtime = {
   modifiedAt: string
   // Discovery’s transcript byte length avoids restats; synthetic database rows omit it.
   sizeBytes?: number
+  // Synthetic change stamp for database-backed rows whose mutations can preserve mtimeMs.
+  revision?: number
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
   dev?: number
   ino?: number
   nlink?: number
+}
+
+/** Numeric change stamp persisted in cache and search index `size_bytes` columns. */
+export function fileVersionStamp(
+  file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>
+): number | undefined {
+  return file.sizeBytes ?? file.revision
 }
 
 export type SessionFileCandidate = {
