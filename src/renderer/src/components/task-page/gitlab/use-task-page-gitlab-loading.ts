@@ -27,9 +27,9 @@ export function gitLabListQueryKey(
   filter: string,
   involvement: string | null,
   reposKey: string,
-  search: string
+  filters: { query?: string; labels: readonly string[] }
 ): string {
-  return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey, search])
+  return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey, filters])
 }
 
 type GitLabLoadingInput = Pick<
@@ -49,6 +49,7 @@ type GitLabLoadingInput = Pick<
   | 'activeGitlabFilter'
   | 'gitlabMRInvolvement'
   | 'appliedGitlabSearch'
+  | 'gitlabLabels'
   | 'gitlabItems'
   | 'gitlabError'
   | 'gitlabLoading'
@@ -73,19 +74,20 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     activeGitlabFilter,
     gitlabMRInvolvement,
     appliedGitlabSearch,
+    gitlabLabels,
     gitlabListQueryKey,
     setGitlabListQueryKey,
     unreachableTaskSourceHostIds,
     unreachableTaskSourceHostKey,
     recheckUnreachableTaskSourceHosts
   } = model
-  const gitlabQuery = appliedGitlabSearch.trim()
+  const listFilters = { query: appliedGitlabSearch.trim() || undefined, labels: gitlabLabels }
   const currentListQueryKey = gitLabListQueryKey(
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
     selectedReposKey,
-    gitlabQuery
+    listFilters
   )
   // Filter chips also bump the nonce; only a bump with the same query is Refresh.
   const lastRefreshRef = useRef({ nonce: gitlabRefreshNonce, query: '' })
@@ -98,7 +100,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
-    const query = `${gitlabView}:${activeGitlabFilter ?? ''}:${gitlabMRInvolvement ?? ''}:${gitlabQuery}`
+    const query = `${gitlabView}:${activeGitlabFilter ?? ''}:${gitlabMRInvolvement ?? ''}:${JSON.stringify(listFilters)}`
     const userRefresh =
       gitlabRefreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
     lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
@@ -148,7 +150,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     let stale = false
-    // A Refresh, or opening, searching or picking one repo's list, may start a stopped WSL distro (E9).
+    // A Refresh, or opening, searching, filtering or picking one repo's list, may start a stopped WSL distro (E9).
     // Keyed on the user's picks: a repo added, removed or rewritten elsewhere is no act here.
     const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
     // A list restored at launch or flipped in by a stale preflight shows as it stands.
@@ -173,7 +175,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 state: 'opened',
                 assignee: isAssignedToMe ? '@me' : undefined,
                 limit: 50,
-                ...(gitlabQuery ? { query: gitlabQuery } : {}),
+                ...listFilters,
                 ...wake
               })
               .then((result) => {
@@ -202,7 +204,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 ...(gitlabMRInvolvement ? { involvement: gitlabMRInvolvement } : {}),
                 page: 1,
                 perPage: 50,
-                ...(gitlabQuery ? { query: gitlabQuery } : {}),
+                ...listFilters,
                 ...wake
               })
               .then((result) => {
@@ -294,7 +296,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
-    gitlabQuery,
+    listFilters.query,
+    gitlabLabels,
     gitlabRefreshNonce,
     selectedReposKey,
     unreachableTaskSourceHostKey,

@@ -56,7 +56,8 @@ export const WorkItemsList = lazyZodSchema(() =>
 
 export const MergeRequestsList = lazyZodSchema(() =>
   WorkItemsList.extend({
-    involvement: z.enum(['authored', 'reviewing']).optional()
+    involvement: z.enum(['authored', 'reviewing']).optional(),
+    labels: z.array(z.string()).optional()
   })
 )
 
@@ -68,7 +69,8 @@ export const IssuesList = lazyZodSchema(() =>
     page: OptionalFiniteNumber,
     query: OptionalString,
     /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
-    wakeWslDistro: OptionalBoolean
+    wakeWslDistro: OptionalBoolean,
+    labels: z.array(z.string()).optional()
   })
 )
 

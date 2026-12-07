@@ -68,6 +68,7 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(null)
   const [gitlabSearchInput, setGitlabSearchInput] = useState('')
   const [appliedGitlabSearch, setAppliedGitlabSearch] = useState('')
+  const [gitlabLabels, setGitlabLabels] = useState<string[]>([])
   // GitLab search is not restored on a later visit, so there is no resume state to wait for.
   useTaskSearchDebouncedApply(gitlabSearchInput, true, setAppliedGitlabSearch)
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
@@ -193,7 +194,9 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     gitlabSearchInput,
     setGitlabSearchInput,
     appliedGitlabSearch,
-    setAppliedGitlabSearch
+    setAppliedGitlabSearch,
+    gitlabLabels,
+    setGitlabLabels
   })
 }
 export type TaskPageProviderStateModel = ReturnType<typeof useTaskPageProviderState>

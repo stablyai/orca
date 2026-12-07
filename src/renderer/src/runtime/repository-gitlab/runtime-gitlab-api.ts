@@ -2,6 +2,8 @@ import type { PreloadApi } from '../../../../preload/api-types'
 import {
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_LABEL_FILTER_RUNTIME_CAPABILITY,
+  GITLAB_LABEL_FILTER_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
@@ -47,14 +49,18 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
     mrForBranch: () => Promise.resolve(null),
     mr: () => Promise.resolve(null),
     listMRs: async (args) => {
-      if (!args.involvement) {
+      // A server with the label capability also has the older involvement one.
+      const [capability, updateMessage] = args.labels?.length
+        ? [GITLAB_LABEL_FILTER_RUNTIME_CAPABILITY, GITLAB_LABEL_FILTER_UPDATE_REQUIRED_MESSAGE]
+        : [GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY, GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE]
+      if (!args.involvement && !args.labels?.length) {
         return route<GitLabApiResult<'listMRs'>>(GITLAB_WEB_RPC_METHODS.listMRs, args)
       }
       try {
         return await transport.call<GitLabApiResult<'listMRs'>>(
           GITLAB_WEB_RPC_METHODS.listMRs,
           mapRepoPathArg(args),
-          { requiredCapability: GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY }
+          { requiredCapability: capability }
         )
       } catch (error) {
         if (!(error instanceof RuntimeCapabilityMissingError)) {
@@ -66,7 +72,7 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
           perPage: args.perPage ?? 20,
           totalCount: 0,
           totalPages: 0,
-          error: { type: 'unknown', message: GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE }
+          error: { type: 'unknown', message: updateMessage }
         }
       }
     },
@@ -75,14 +81,18 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
       route<GitLabApiResult<'listWorkItems'>>(GITLAB_WEB_RPC_METHODS.listWorkItems, args),
     issue: () => Promise.resolve(null),
     listIssues: async (args) => {
-      if (!args.query?.trim()) {
+      // A server with the label capability also has the older issue search one.
+      const [capability, updateMessage] = args.labels?.length
+        ? [GITLAB_LABEL_FILTER_RUNTIME_CAPABILITY, GITLAB_LABEL_FILTER_UPDATE_REQUIRED_MESSAGE]
+        : [GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY, GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE]
+      if (!args.query?.trim() && !args.labels?.length) {
         return route<GitLabApiResult<'listIssues'>>(GITLAB_WEB_RPC_METHODS.listIssues, args)
       }
       try {
         return await transport.call<GitLabApiResult<'listIssues'>>(
           GITLAB_WEB_RPC_METHODS.listIssues,
           mapRepoPathArg(args),
-          { requiredCapability: GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY }
+          { requiredCapability: capability }
         )
       } catch (error) {
         if (!(error instanceof RuntimeCapabilityMissingError)) {
@@ -91,7 +101,7 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         return {
           items: [],
           totalPages: 0,
-          error: { type: 'unknown', message: GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE }
+          error: { type: 'unknown', message: updateMessage }
         }
       }
     },

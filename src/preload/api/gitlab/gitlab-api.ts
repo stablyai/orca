@@ -54,6 +54,7 @@ export type GitLabApi = {
       involvement?: GitLabMRInvolvement
       /** A user act (Refresh, a picker click) may start the repo's stopped WSL distro (E9). */
       wakeWslDistro?: boolean
+      labels?: string[]
     }
   ) => Promise<ListMergeRequestsResult>
   /** The merged filter excludes issues. */
@@ -75,6 +76,7 @@ export type GitLabApi = {
       page?: number
       query?: string
       wakeWslDistro?: boolean
+      labels?: string[]
     }
   ) => Promise<{
     items: GitLabWorkItem[]

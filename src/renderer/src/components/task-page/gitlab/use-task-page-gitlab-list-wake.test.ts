@@ -39,11 +39,13 @@ const repoRow = (): Repo => ({
 })
 
 const setGitlabLoading = vi.fn()
+const noLabels: string[] = []
 type Source = TaskPageProviderMetadataModel['taskSource']
 const model = (
   selectedReposKey: string,
   gitlabView: 'issues' | 'todos' = 'issues',
-  taskSource: Source = 'gitlab'
+  taskSource: Source = 'gitlab',
+  gitlabLabels = noLabels
 ) => ({
   selectedRepos: [repoRow()],
   selectedReposKey,
@@ -61,6 +63,7 @@ const model = (
   activeGitlabFilter: 'opened' as const,
   gitlabMRInvolvement: null,
   appliedGitlabSearch: '',
+  gitlabLabels,
   gitlabItems: [],
   gitlabError: null,
   gitlabLoading: false,
@@ -85,6 +88,18 @@ it('wakes on entering a one-repo list and not when its selection key is rewritte
   await waitFor(() => expect(listIssues.mock.calls.length).toBeGreaterThan(opened))
   await waitFor(() => expect(setGitlabLoading).toHaveBeenLastCalledWith(false))
   expect(listIssues.mock.calls.slice(opened).every(([args]) => !args.wakeWslDistro)).toBe(true)
+})
+
+it('wakes a list restored at launch once the user picks a label', async () => {
+  const picked = ['bug']
+  const view = renderHook(
+    ({ labels }) => useTaskPageGitLabLoading(model('repo-a', 'issues', 'gitlab', labels)),
+    { initialProps: { labels: noLabels } }
+  )
+  await waitFor(() => expect(setGitlabLoading).toHaveBeenLastCalledWith(false))
+  view.rerender({ labels: picked })
+  await waitFor(() => expect(listIssues).toHaveBeenCalledTimes(2))
+  expect(listIssues.mock.calls.map(([args]) => args.wakeWslDistro)).toEqual([undefined, true])
 })
 
 it.each([
