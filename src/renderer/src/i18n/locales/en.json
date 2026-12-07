@@ -576,7 +576,8 @@
       "search": "Search history",
       "title": "History",
       "today": "Today",
-      "yesterday": "Yesterday"
+      "yesterday": "Yesterday",
+      "showMore": "Show more ({{count}} remaining)"
     },
     "viewport": {
       "mobile-s": "Mobile S — 320 × 568",
