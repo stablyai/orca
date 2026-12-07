@@ -22,7 +22,8 @@ export function BotFeishuQrSetup({
   autoStart = false,
   disabled,
   onOpen,
-  onOpenApp
+  onOpenApp,
+  onSuccess
 }: {
   bot: Bot
   dmAllowlist: FeishuDmAllowlist | null
@@ -32,6 +33,7 @@ export function BotFeishuQrSetup({
   disabled: boolean
   onOpen: (url: string) => void
   onOpenApp: (appId: string) => void
+  onSuccess?: () => void
 }): React.JSX.Element {
   const [view, setView] = useState<FeishuQrView>({ kind: 'idle' })
   const [session, setSession] = useState<{ id: string; authUrl: string } | null>(null)
@@ -113,6 +115,7 @@ export function BotFeishuQrSetup({
           return
         }
         if (next.status === 'connected') {
+          onSuccess?.()
           return
         }
         if (next.status === 'error') {
@@ -139,7 +142,7 @@ export function BotFeishuQrSetup({
       clearTimeout(timer)
       void feishuCall(bot, 'qrCancel', { botId: bot.id, sessionId: session.id }).catch(() => {})
     }
-  }, [bot, session])
+  }, [bot, session, onSuccess])
 
   const cancel = (): void => {
     attempt.current += 1

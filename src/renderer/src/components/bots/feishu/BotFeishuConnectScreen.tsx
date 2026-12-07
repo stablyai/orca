@@ -32,11 +32,13 @@ const APP_SECRET = /^[\x21-\x7e]{1,256}$/
 export function BotFeishuConnectScreen({
   bot,
   state,
-  onError
+  onError,
+  onSuccess
 }: {
   bot: Bot
   state: FeishuLocalState
   onError: (message?: string) => void
+  onSuccess?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const sdkAvailable = botHostHas(bot.hostId, BOTS_FEISHU_SDK_CAPABILITY)
@@ -101,6 +103,7 @@ export function BotFeishuConnectScreen({
           ? { botId: bot.id, appId: appId.trim(), appSecret: secret }
           : { botId: bot.id, profile: selected }
       )
+      onSuccess?.()
     } catch (cause) {
       onError(
         cause instanceof Error && cause.message.includes(FEISHU_APP_ALREADY_CONNECTED)
@@ -178,6 +181,7 @@ export function BotFeishuConnectScreen({
               forceSystemBrowser: true
             })
           }
+          onSuccess={onSuccess}
         />
       ) : null}
       {manual ? (

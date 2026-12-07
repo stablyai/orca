@@ -21,11 +21,13 @@ import { feishuIdText, feishuIds } from './feishu-rules-text'
 export function BotFeishuDetailsScreen({
   bot,
   state,
-  onError
+  onError,
+  onSuccess
 }: {
   bot: Bot
   state: FeishuLocalState
   onError: () => void
+  onSuccess?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [dmText, setDmText] = useState('')
@@ -70,6 +72,7 @@ export function BotFeishuDetailsScreen({
     setSaved(false)
     try {
       await feishuCall(bot, 'remove', { botId: bot.id })
+      onSuccess?.()
     } catch {
       onError()
     }
@@ -90,6 +93,7 @@ export function BotFeishuDetailsScreen({
       })
       fillRules(next)
       setSaved(true)
+      onSuccess?.()
     } catch {
       onError()
     }
@@ -126,6 +130,7 @@ export function BotFeishuDetailsScreen({
       })
       fillRules(next)
       setSaved(true)
+      onSuccess?.()
     } catch {
       onError()
     }

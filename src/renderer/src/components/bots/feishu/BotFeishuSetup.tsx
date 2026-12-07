@@ -1,5 +1,5 @@
 // @protected-copy scope=file
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,6 +37,7 @@ export function BotFeishuSetup({
   const t = useTranslate()
   const state = useFeishuState(bot)
   const [error, setError] = useState<string | null>(null)
+  const clearError = useCallback(() => setError(null), [])
   const off = state?.status === 'off'
 
   return (
@@ -64,9 +65,15 @@ export function BotFeishuSetup({
             bot={bot}
             state={state}
             onError={(message) => setError(message ?? '')}
+            onSuccess={clearError}
           />
         ) : (
-          <BotFeishuDetailsScreen bot={bot} state={state} onError={() => setError('')} />
+          <BotFeishuDetailsScreen
+            bot={bot}
+            state={state}
+            onError={() => setError('')}
+            onSuccess={clearError}
+          />
         )}
         {error !== null ? (
           <p role="alert" className="text-xs text-destructive">
