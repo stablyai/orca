@@ -1,6 +1,7 @@
 // Pure admission policy for persistent bot PR watches (caps, Draft fail-closed, ordering, takeover).
 import { createBotAuthorOverrideSet } from '../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { isBotPRComment } from '../../shared/source-control/review-comments/pr-comment-audience'
+import type { AutomationEventAsker } from '../automations/automation-event-prompt'
 import {
   isWatchTerminal,
   PR_WATCH_INACTIVITY_CUTOFF_MS,
@@ -16,6 +17,7 @@ export type BotPrWatchSettings = { readonly prBotAuthorOverrides?: readonly stri
 export type BotPrWatchEventInput = {
   event: BotPrWatchEventKind
   actor?: string
+  asker?: AutomationEventAsker | null
   prHeadSha?: string | null
   occurredAt: number
 }
@@ -47,6 +49,7 @@ const pause = (
 })
 const isComment = (e: BotPrWatchEventKind) =>
   e === 'review' || e === 'review_comment' || e === 'comment'
+export const isPrWatchComment = isComment
 
 /** Cheap pre-Draft rejection gate so ignored events (including review-bot comments) never spawn `gh api`. */
 export function preDraftRejection(i: {
@@ -120,6 +123,9 @@ export function preDraftRejection(i: {
     )
   ) {
     return { kind: 'drop', reason: 'review_bot' }
+  }
+  if (isComment(e.event) && e.asker === 'other') {
+    return { kind: 'drop', reason: 'untrusted_commenter' }
   }
   if (e.event === 'pr_conflicted' && stale) {
     return { kind: 'drop', reason: 'inactive_cutoff' }
