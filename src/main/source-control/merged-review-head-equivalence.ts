@@ -31,8 +31,8 @@ function proofGitOptions(repoPath: string, localGitOptions: HostedReviewLocalGit
 }
 
 /**
- * True when HEAD is a remote base commit plus exactly the merged review's changes (an equivalent
- * rebase), so the workspace holds no work beyond the merged review. Unprovable cases return false.
+ * True when HEAD's tree is a remote base commit's tree plus exactly the merged review's changes (an
+ * equivalent rebase). Only final trees are compared, not intermediate commits. Unprovable cases return false.
  */
 export async function mergedReviewHeadIsEquivalent(args: {
   repoPath: string
@@ -101,6 +101,31 @@ export async function mergedReviewHeadIsEquivalent(args: {
   }
 }
 
+const TRUE_CONFIG_VALUE = /^(?:true|yes|on|1)$/i
+
+/**
+ * merge-tree runs configured merge drivers (arbitrary commands that can read the working tree) and,
+ * with merge.renormalize, clean filters; either could fake HEAD's tree. Unreadable config fails closed.
+ */
+async function mergeTreeRunsOnlyBuiltInMerges(
+  gitOptions: ReturnType<typeof proofGitOptions>
+): Promise<boolean> {
+  try {
+    const { stdout } = await gitExecFileAsync(['config', '--null', '--list'], gitOptions)
+    return stdout.split('\0').every((entry) => {
+      const newline = entry.indexOf('\n')
+      const key = (newline === -1 ? entry : entry.slice(0, newline)).toLowerCase()
+      const value = newline === -1 ? 'true' : entry.slice(newline + 1)
+      if (key === 'merge.renormalize') {
+        return !TRUE_CONFIG_VALUE.test(value.trim())
+      }
+      return !(key.startsWith('merge.') && key.endsWith('.driver'))
+    })
+  } catch {
+    return false
+  }
+}
+
 async function proveEquivalence(
   repoPath: string,
   localGitOptions: HostedReviewLocalGitOptions,
@@ -111,6 +136,7 @@ async function proveEquivalence(
   const gitOptions = proofGitOptions(repoPath, localGitOptions)
   const read = async (argv: string[]) => (await gitExecFileAsync(argv, gitOptions)).stdout.trim()
   const headTree = await read(['rev-parse', '--verify', `${head}^{tree}`])
+  let mergeTreeIsPure: Promise<boolean> | undefined
   for (const baseTip of baseTips) {
     let base: string
     try {
@@ -153,6 +179,19 @@ async function proveEquivalence(
         delta(base, head)
       ])
       return reviewDelta.length > 0 && reviewDelta.equals(headDelta)
+    }
+    const deltaProof = async (): Promise<boolean> => {
+      if (await reviewDeltaMatches(await read(['merge-base', reviewHead, base]))) {
+        return true
+      }
+      const forkPoint = await reviewForkPoint()
+      return forkPoint ? reviewDeltaMatches(forkPoint) : false
+    }
+    if (!(await (mergeTreeIsPure ??= mergeTreeRunsOnlyBuiltInMerges(gitOptions)))) {
+      if (await deltaProof()) {
+        return 'equivalent'
+      }
+      continue
     }
     const proven = await withLocalGitCapabilityCacheForExecution(
       { cwd: repoPath, wslDistro: localGitOptions.wslDistro },
@@ -200,13 +239,7 @@ async function proveEquivalence(
               : false
           },
           // Git < 2.38.
-          async () => {
-            if (await reviewDeltaMatches(await read(['merge-base', reviewHead, base]))) {
-              return true
-            }
-            const forkPoint = await reviewForkPoint()
-            return forkPoint ? reviewDeltaMatches(forkPoint) : false
-          },
+          deltaProof,
           isUnsupportedMergeTreeWriteTreeError
         )
       }
