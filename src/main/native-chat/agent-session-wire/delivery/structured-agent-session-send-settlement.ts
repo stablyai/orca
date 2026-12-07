@@ -117,8 +117,10 @@ export class StructuredAgentSessionSendSettlement {
       return Promise.reject(abortError(signal))
     }
     const journal = this.journalFor(sessionId)
+    const budgetMs = options.budgetMs ?? SEND_SETTLEMENT_WAIT_TIMEOUT_MS
     const existingSession = this.waiters.get(sessionId)
     if (
+      budgetMs <= 0 ||
       this.waiterCount >= MAX_SEND_SETTLEMENT_WAITERS ||
       (existingSession?.size ?? 0) >= MAX_SEND_SETTLEMENT_WAITERS_PER_SESSION
     ) {
@@ -138,7 +140,7 @@ export class StructuredAgentSessionSendSettlement {
         timer: setTimeout(() => {
           this.remove(sessionId, waiter)
           resolve(undefined)
-        }, options.budgetMs ?? SEND_SETTLEMENT_WAIT_TIMEOUT_MS)
+        }, budgetMs)
       }
       waiter.timer.unref?.()
       const session = existingSession ?? new Set<SendSettlementWaiter>()

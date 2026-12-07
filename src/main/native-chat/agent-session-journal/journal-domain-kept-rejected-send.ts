@@ -41,6 +41,18 @@ function cardOptions(
   return Object.keys(rest).length ? { options: rest } : {}
 }
 
+/** A paused card's pick keeps its agent and permission mode, not the refused model and effort. */
+function pausedSelection(
+  selection: QueuedMessageRow['targetSelection']
+): QueuedMessageRow['targetSelection'] {
+  if (!selection?.options) {
+    return selection
+  }
+  const { model: _model, effort: _effort, ...options } = selection.options
+  const { options: _asked, ...rest } = selection
+  return Object.keys(options).length ? { ...rest, options } : rest
+}
+
 /** A queued card a paused send consumed, kept the same way as a paused direct send's. */
 export function pausedConsumedCard(
   sessionId: string,
@@ -50,11 +62,13 @@ export function pausedConsumedCard(
   if (send.rejection?.kind !== 'selectionUnavailableAfterSignInChange') {
     return card
   }
-  const { options: _asked, ...rest } = card
+  const { options: _asked, targetSelection, ...rest } = card
   const body = pausedCardBody(card.body)
+  const selection = pausedSelection(targetSelection)
   return {
     ...rest,
     ...cardOptions(card.options ?? undefined, 'paused'),
+    ...(selection ? { targetSelection: selection } : {}),
     body,
     fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
   }
@@ -89,6 +103,8 @@ export function keepRejectedSendAsReturnedCard(
     return null
   }
   const kept = shape === 'paused' ? pausedCardBody(body) : body
+  const pick = attempt.submission.targetSelection
+  const selection = shape === 'paused' ? pausedSelection(pick) : pick
   const card = {
     messageId: dispatch.clientMessageId,
     body: kept,
@@ -102,7 +118,11 @@ export function keepRejectedSendAsReturnedCard(
     queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
     deliveryMode: 'queue' as const,
     unattended: !attempt.admittedPersonal,
-    ...cardOptions(attempt.admission.options ?? undefined, shape)
+    // A pick with options of its own carries the turn's options; the send's own are then not kept.
+    ...(!(pick?.options && Object.keys(pick.options).length > 0)
+      ? cardOptions(attempt.admission.options ?? undefined, shape)
+      : {}),
+    ...(selection ? { targetSelection: selection } : {})
   }
   insertJournalDomainQueueRow(db, target, card)
   const sequence = input.cursorSequence + 1
