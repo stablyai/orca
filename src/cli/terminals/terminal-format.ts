@@ -251,10 +251,11 @@ export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): st
 }
 
 export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
+  const target = result.focus.client ? ` on ${result.focus.client}` : ''
   if (result.focus.navigated === false) {
-    return `Focus request for terminal ${result.focus.handle} was not confirmed.`
+    return `Focus request for terminal ${result.focus.handle}${target} was not confirmed.`
   }
-  return `Requested focus for terminal ${result.focus.handle}.`
+  return `Requested focus for terminal ${result.focus.handle}${target}.`
 }
 
 /** "PTY killed." is a claim of observed death, so only a confirmed kill earns it. */

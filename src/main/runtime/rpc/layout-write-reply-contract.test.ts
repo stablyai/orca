@@ -414,6 +414,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.ackOutput',
   'terminal.openInputSession',
   'terminal.clearBuffer',
+  'terminal.clientFocus.result',
   'terminal.resetInputModes',
   'terminal.resizeForClient',
   'terminal.updateViewport',

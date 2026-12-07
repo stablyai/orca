@@ -81,8 +81,8 @@ export type MobileWebShellScreenProps = {
   // The served document lives at / and cannot derive the native screen’s route.
   route: BridgeInitRoute
   appNamesRoute?: boolean
-  // The caller compares the consumed one-shot value before clearing it; a newer tap may already have replaced it (ruling 34).
-  onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
+  // The caller compares the consumed one-shot value and intent before clearing it; a newer tap may already have replaced it (ruling 34).
+  onRouteParamClear?: (param: BridgeClearableRouteParam, value: string, intent?: string) => void
   // Where the page has navigated inside its own document; without it the location is only held for a fold.
   onPageLocation?: (href: string) => void
   runtime?: MobileWebShellRuntime
@@ -236,9 +236,9 @@ export function MobileWebShellScreen({
       : router.push(href))
   }
   const openTarget = usePageOpenTarget({
+    hostId,
     route,
-    sessionId: readySessionId,
-    pageVersion: state.kind === 'ready' ? (state.compat.pageVersion ?? 0) : null,
+    session: state,
     isFocused: () => navigation.isFocused(),
     openNatively: openPageRoute,
     onRouteParamClear
@@ -296,12 +296,13 @@ export function MobileWebShellScreen({
     onPageSwapSafe: reportSwapSafe,
     onTerminalKeyRailClaim: keyRail.reportClaim,
     onConnectorReturnClaim: connectorReturn.reportClaim,
-    onRouteParamClear: openTarget.onRouteParamClear,
+    onRouteParamClear: openTarget.onBridgeRouteParamClear,
+    onPaneTargetApplied: openTarget.onBridgePaneTargetApplied,
     onRouteRefused: (issue) => {
       console.warn('[web-shell] refused to open this screen', issue)
       reportPageRouteRefusal(issue, {
         route: pageRoute,
-        clear: openTarget.onRouteParamClear,
+        clear: openTarget.onRouteRefusedClear,
         updateNeeded: () => {
           const hostName = botLinkDisplayName(snapshot?.host.name)
           Alert.alert(

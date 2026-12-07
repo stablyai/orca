@@ -2,6 +2,7 @@ import { TERMINAL_LIMIT_RUNTIME_CAPABILITY } from './terminal-limit-policy'
 import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../input/terminal-ordered-input'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../program-status/protocol'
 import { TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES } from '../quick-commands/terminal-quick-command-capabilities'
+import { TERMINAL_CLIENT_FOCUS_RUNTIME_CAPABILITY } from '../client-focus/terminal-client-focus-protocol'
 
 // Why: hosts without this strip terminal.send's inputKind (zod object drops
 // unknown keys), so a mobile xterm query reply would land as ordinary
@@ -49,5 +50,8 @@ export const TERMINAL_RUNTIME_CAPABILITIES = [
   TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY,
-  TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY
+  TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY,
+  TERMINAL_CLIENT_FOCUS_RUNTIME_CAPABILITY
 ] as const
+
+export { TERMINAL_CLIENT_FOCUS_RUNTIME_CAPABILITY }

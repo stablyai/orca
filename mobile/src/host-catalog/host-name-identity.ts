@@ -20,6 +20,8 @@ export type ReportedHostDescriptor = {
   machineName: string | null
   platform: NodeJS.Platform | null
   machine?: HostMachine | null
+  runtimeId?: string | null
+  installationId?: string | null
 }
 
 // Classify only legacy names with no identity fields; current records already preserve explicit overrides or generated names.
@@ -46,17 +48,27 @@ export function mergeHostNameIdentity(
     lastKnownMachineName: _machineName,
     lastKnownHostPlatform: _platform,
     lastKnownHostMachine: _machine,
+    lastKnownRuntimeId: _runtimeId,
+    lastKnownInstallationId: _installationId,
     ...rest
   } = incoming
-  const { personalName, lastKnownMachineName, lastKnownHostPlatform, lastKnownHostMachine } =
-    existing
+  const {
+    personalName,
+    lastKnownMachineName,
+    lastKnownHostPlatform,
+    lastKnownHostMachine,
+    lastKnownRuntimeId,
+    lastKnownInstallationId
+  } = existing
   return {
     ...rest,
     name: existing.name,
     ...(personalName !== undefined ? { personalName } : {}),
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
-    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {})
+    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {}),
+    ...(lastKnownRuntimeId !== undefined ? { lastKnownRuntimeId } : {}),
+    ...(lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {})
   }
 }
 
@@ -87,17 +99,29 @@ export function withReportedDescriptor(
     lastKnownMachineName: _machineName,
     lastKnownHostPlatform: _platform,
     lastKnownHostMachine: _machine,
+    lastKnownRuntimeId: _runtimeId,
+    lastKnownInstallationId: _installationId,
     ...rest
   } = current
   const lastKnownMachineName = descriptor.machineName ?? undefined
   const lastKnownHostPlatform = descriptor.platform ?? undefined
   const lastKnownHostMachine = descriptor.machine ?? undefined
+  const lastKnownRuntimeId =
+    descriptor.runtimeId !== undefined
+      ? (descriptor.runtimeId ?? undefined)
+      : current.lastKnownRuntimeId
+  const lastKnownInstallationId =
+    descriptor.installationId !== undefined
+      ? (descriptor.installationId ?? undefined)
+      : current.lastKnownInstallationId
   const name = current.personalName ?? lastKnownMachineName ?? current.name
   if (
     name === current.name &&
     lastKnownMachineName === current.lastKnownMachineName &&
     lastKnownHostPlatform === current.lastKnownHostPlatform &&
-    sameHostMachine(descriptor.machine ?? null, current.lastKnownHostMachine ?? null)
+    sameHostMachine(descriptor.machine ?? null, current.lastKnownHostMachine ?? null) &&
+    lastKnownRuntimeId === current.lastKnownRuntimeId &&
+    lastKnownInstallationId === current.lastKnownInstallationId
   ) {
     return current
   }
@@ -106,6 +130,8 @@ export function withReportedDescriptor(
     name,
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
-    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {})
+    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {}),
+    ...(lastKnownRuntimeId !== undefined ? { lastKnownRuntimeId } : {}),
+    ...(lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {})
   }
 }

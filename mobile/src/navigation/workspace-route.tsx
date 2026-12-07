@@ -1,6 +1,7 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext, useMemo, type ReactNode } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { MarkdownTerminalLinkOriginContext } from '../components/markdown/links/markdown-terminal-link-handler'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
 import { WorkspaceExecutionHostContext } from './workspace-execution-host'
 import {
@@ -52,14 +53,20 @@ export function WorkspaceExecutionScope({
     desktopGates,
     executionHost
   })
+  const terminalOrigin = useMemo(
+    () => (hostId ? { hostId, executionHost } : null),
+    [hostId, executionHost]
+  )
   // Settled desktop status cannot become reachable by keeping this spinner open.
   if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {
     return <PageRouteUnavailableScreen hostId={hostId} reason="unreachable-server" />
   }
   const screens = (
-    <WorkspaceExecutionHostContext.Provider value={executionHost}>
-      {children}
-    </WorkspaceExecutionHostContext.Provider>
+    <MarkdownTerminalLinkOriginContext.Provider value={terminalOrigin}>
+      <WorkspaceExecutionHostContext.Provider value={executionHost}>
+        {children}
+      </WorkspaceExecutionHostContext.Provider>
+    </MarkdownTerminalLinkOriginContext.Provider>
   )
   if (server) {
     return (

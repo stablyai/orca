@@ -13,6 +13,7 @@ import {
 } from '../native-capabilities/bridge-terminal-key'
 import {
   BRIDGE_CLEARABLE_ROUTE_PARAMS,
+  BRIDGE_PANE_TARGET_APPLIED_NOTIFY,
   BRIDGE_ROUTE_PARAM_CLEAR
 } from '../page-lifecycle/bridge-route-update'
 import {
@@ -90,13 +91,24 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
   }),
   z.object({ v: versionSchema, ...BRIDGE_HAPTICS_NOTIFY_FIELDS }),
   z.object({ v: versionSchema, ...BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS }),
-  // Allow only the shell-provided one-shot param; its holder ignores a clear naming an older value (ruling 34).
+  // Allow only the shell-provided one-shot param; its holder ignores a clear naming an older value or intent (ruling 34).
   z.object({
     v: versionSchema,
     type: z.literal('notify'),
     name: z.literal(BRIDGE_ROUTE_PARAM_CLEAR),
     param: z.enum(BRIDGE_CLEARABLE_ROUTE_PARAMS),
-    value: z.string().min(1).max(BRIDGE_MAX_ROUTE_PARAM_CHARS)
+    value: z.string().min(1).max(BRIDGE_MAX_ROUTE_PARAM_CHARS),
+    intent: z.string().min(1).max(BRIDGE_MAX_ROUTE_PARAM_CHARS).optional()
+  }),
+  // Explicit confirmation from the pane consumer after selecting the requested pane, behind the `paneTargetAck` grant.
+  z.object({
+    v: versionSchema,
+    type: z.literal('notify'),
+    name: z.literal(BRIDGE_PANE_TARGET_APPLIED_NOTIFY),
+    worktreeId: z.string().min(1).max(BRIDGE_MAX_ROUTE_PARAM_CHARS),
+    paneKey: z.string().min(1).max(BRIDGE_MAX_ROUTE_PARAM_CHARS),
+    paneIntent: z.string().min(1).max(BRIDGE_MAX_ROUTE_PARAM_CHARS).optional(),
+    executionHost: z.string().min(1).max(BRIDGE_MAX_ROUTE_PARAM_CHARS).optional()
   }),
   // Paint describes the page itself, so needs no grant; the shell waits only when ready declared reporting support.
   z.object({

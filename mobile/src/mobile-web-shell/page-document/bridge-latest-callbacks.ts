@@ -12,7 +12,9 @@ export function latestBridgeCallbacks(args: { readonly current: MobileWebShellBr
     readStorage: () => args.current.readStorage(),
     onStorageWrite: (key, value) => args.current.onStorageWrite(key, value),
     onPageFault: (error) => args.current.onPageFault(error),
-    onRouteParamClear: (param, value) => args.current.onRouteParamClear(param, value),
+    onRouteParamClear: (param, value, intent) =>
+      args.current.onRouteParamClear(param, value, intent),
+    onPaneTargetApplied: (target) => args.current.onPaneTargetApplied?.(target),
     onRouteRefused: (issue) => args.current.onRouteRefused(issue),
     onBinaryFramesDropped: (total) => args.current.onBinaryFramesDropped(total),
     onPageReady: () => args.current.onPageReady(),

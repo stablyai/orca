@@ -187,6 +187,43 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     return { ...target, navigated: await notifier.revealTerminalPane(target) }
   }
 
+  /** Resolves a live terminal handle to its workspace, tab, and leaf without moving any local window. */
+  resolveTerminalFocusTarget(handle: string): {
+    handle: string
+    worktreeId: string
+    tabId: string
+    leafId: string | null
+  } {
+    const pty = this.getLivePtyForHandle(handle)
+    if (pty) {
+      if (!pty.pty.connected) {
+        throw new Error('terminal_exited')
+      }
+      const recorded = this.paneOfPty(pty.pty)
+      const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
+      const tabId = recorded.tabId ?? pty.record.tabId
+      const leafId =
+        parsedPaneKey?.leafId ??
+        (recorded.tabId === null || recorded.tabId === pty.record.tabId
+          ? (pty.record.leafId ?? null)
+          : null)
+      return {
+        handle,
+        worktreeId: pty.pty.worktreeId,
+        tabId,
+        leafId
+      }
+    }
+    this.assertGraphReady()
+    const { leaf } = this.getLiveLeafForHandle(handle)
+    return {
+      handle,
+      worktreeId: leaf.worktreeId,
+      tabId: leaf.tabId,
+      leafId: leaf.leafId
+    }
+  }
+
   protected getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[] {
     return [...(this.getPtyIdsByTabForExplicitClose(worktreeId, tabId).get(tabId) ?? [])]
   }

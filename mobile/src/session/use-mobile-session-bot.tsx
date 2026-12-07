@@ -34,6 +34,8 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError } from '../platform/haptics/haptics'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import type { BridgePaneTargetApplied } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { usePageBridgeClientIfPresent } from '../transport/connection/client-context.web'
 import { useRouteCapability } from '../worktree/execution-hosts/use-workspace-client'
 import { agentDotState, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
 import {
@@ -45,7 +47,7 @@ import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-p
 import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
-import { useSessionRouteRequest } from './use-session-route-request'
+import { useSessionRouteRequest, type SessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
@@ -101,7 +103,15 @@ export function useMobileSessionBot(
   // is still loading.
   const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
   const published = useBotItemsPagePublished(pageKey)
-  const waiting = useRef<{ key: string; open: BotPanelOpen; restored?: boolean } | null>(null)
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  const bridgeClient = usePageBridgeClientIfPresent()
+  const waiting = useRef<{
+    key: string
+    open: BotPanelOpen
+    restored?: boolean
+    ack?: BridgePaneTargetApplied
+    request?: SessionRouteRequest
+  } | null>(null)
   const opener = useRef({
     pageKey,
     botItemsPageSlot,
@@ -109,7 +119,8 @@ export function useMobileSessionBot(
     canDockPanel,
     setActivePanel,
     handlePanelTap,
-    published
+    published,
+    bridgeClient
   })
   useEffect(() => {
     opener.current = {
@@ -119,7 +130,8 @@ export function useMobileSessionBot(
       canDockPanel,
       setActivePanel,
       handlePanelTap,
-      published
+      published,
+      bridgeClient
     }
   })
   // Drop any queued open from a previous workspace so it never fires after switching workspaces.
@@ -129,22 +141,38 @@ export function useMobileSessionBot(
     }
   }, [pageKey])
   const openBotPanelWithOptions = useCallback(
-    (open: BotPanelOpen, options?: { restored?: boolean }) => {
+    (
+      open: BotPanelOpen,
+      options?: { restored?: boolean; ack?: BridgePaneTargetApplied; request?: SessionRouteRequest }
+    ) => {
       const now = opener.current
       now.refreshRouteBot?.()
       if (now.canDockPanel) {
+        waiting.current = null
         setBotPanel(open)
         now.setActivePanel('items')
-      } else if (now.published) {
-        if ('tab' in open && isBotItemsPageInFront(now.pageKey)) {
-          return
+        if (options?.ack) {
+          now.bridgeClient?.notifyPaneTargetApplied(options.ack)
         }
-        now.handlePanelTap('items', {
-          at: botItemsPageOpenParam(open, now.botItemsPageSlot),
-          ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {})
-        })
+      } else if (now.published) {
+        waiting.current = null
+        if (!('tab' in open && isBotItemsPageInFront(now.pageKey))) {
+          now.handlePanelTap('items', {
+            at: botItemsPageOpenParam(open, now.botItemsPageSlot),
+            ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {})
+          })
+        }
+        if (options?.ack) {
+          now.bridgeClient?.notifyPaneTargetApplied(options.ack)
+        }
       } else {
-        waiting.current = { key: now.pageKey, open, restored: options?.restored }
+        waiting.current = {
+          key: now.pageKey,
+          open,
+          restored: options?.restored,
+          ack: options?.ack,
+          request: options?.request
+        }
       }
     },
     []
@@ -217,9 +245,11 @@ export function useMobileSessionBot(
     const pending = waiting.current
     if (pending && pending.key === pageKey && (published || canDockPanel)) {
       waiting.current = null
-      openBotPanelWithOptions(pending.open, { restored: pending.restored })
+      if (!pending.request || pending.request === paneRequest) {
+        openBotPanelWithOptions(pending.open, { restored: pending.restored, ack: pending.ack })
+      }
     }
-  }, [pageKey, published, canDockPanel, openBotPanelWithOptions])
+  }, [pageKey, published, canDockPanel, paneRequest, openBotPanelWithOptions])
   // The page reads the bot's requests as it opens, so the push's request needs no route read.
   const accessId = access && itemsOnPhone ? access.requestId : null
   useEffect(() => {
@@ -229,21 +259,29 @@ export function useMobileSessionBot(
     }
   }, [accessId, access, openBotPanel])
   // An item question's push or cold/handed-off Items route opens once the bot is read.
-  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const openedPaneRequest = useRef<typeof paneRequest>(null)
   useEffect(() => {
-    if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
+    if (waiting.current?.request && waiting.current.request !== paneRequest) {
+      waiting.current = null
+    }
+    if (!itemsOnPhone || !paneRequest || openedPaneRequest.current === paneRequest) {
       return
     }
-    const itemUid = botItemUidOfPaneKey(paneRequest?.value)
+    const ack: BridgePaneTargetApplied = {
+      worktreeId,
+      paneKey: paneRequest.value,
+      ...(paneRequest.intent ? { paneIntent: paneRequest.intent } : {}),
+      ...(executionHost ? { executionHost } : {})
+    }
+    const itemUid = botItemUidOfPaneKey(paneRequest.value)
     if (itemUid) {
       openedPaneRequest.current = paneRequest
-      openBotPanel({ item: itemUid })
-    } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
+      openBotPanelWithOptions({ item: itemUid }, { ack, request: paneRequest })
+    } else if (paneRequest.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
-      openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+      openBotPanelWithOptions(ITEMS_LIST, { restored: true, ack, request: paneRequest })
     }
-  }, [paneRequest, itemsOnPhone, openBotPanel, openBotPanelWithOptions])
+  }, [executionHost, paneRequest, itemsOnPhone, openBotPanelWithOptions, worktreeId])
   const now = useNow(60_000, routeBot !== null)
 
   const botStatus = useMemo(() => {

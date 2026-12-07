@@ -5,6 +5,7 @@ import {
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
   BRIDGE_NAVIGATE_BACK_NOTIFY,
+  BRIDGE_PANE_TARGET_ACK_GRANT,
   BRIDGE_PROTOCOL_VERSION,
   bridgeExternalLinkMaxChars
 } from '../protocol/bridge-frame-fields'
@@ -23,6 +24,10 @@ import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../page-lifecycle/bridge-connector-return'
 import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
+import {
+  BRIDGE_PANE_TARGET_APPLIED_NOTIFY,
+  type BridgePaneTargetApplied
+} from '../page-lifecycle/bridge-route-update'
 import {
   BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY,
   BRIDGE_TERMINAL_KEY_RAIL_GRANT
@@ -60,6 +65,7 @@ export type BridgeClientNotifications = {
     toolbar?: BridgeTerminalToolbar
   ) => void
   notifyConnectorReturnClaim: (sources: readonly ConnectorLinkSource[], reassert?: boolean) => void
+  notifyPaneTargetApplied: (target: BridgePaneTargetApplied) => boolean
 }
 
 export function createBridgeClientNotifications(
@@ -183,6 +189,17 @@ export function createBridgeClientNotifications(
           ...(reassert ? { reassert: true } : {})
         })
       }
-    }
+    },
+    notifyPaneTargetApplied: (target) =>
+      deps.hasGrant(BRIDGE_PANE_TARGET_ACK_GRANT) &&
+      post({
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'notify',
+        name: BRIDGE_PANE_TARGET_APPLIED_NOTIFY,
+        worktreeId: target.worktreeId,
+        paneKey: target.paneKey,
+        ...(target.paneIntent ? { paneIntent: target.paneIntent } : {}),
+        ...(target.executionHost ? { executionHost: target.executionHost } : {})
+      })
   }
 }

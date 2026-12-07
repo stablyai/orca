@@ -2,7 +2,8 @@ import {
   BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
-  BRIDGE_NAVIGATE_BACK_NOTIFY
+  BRIDGE_NAVIGATE_BACK_NOTIFY,
+  BRIDGE_PANE_TARGET_ACK_GRANT
 } from './bridge-frame-fields'
 import type { BridgeClientMessage } from './bridge-envelope'
 import {
@@ -15,7 +16,10 @@ import { BRIDGE_PAGE_LOCATION } from '../page-lifecycle/bridge-page-location'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../page-lifecycle/bridge-connector-return'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
-import { BRIDGE_ROUTE_PARAM_CLEAR } from '../page-lifecycle/bridge-route-update'
+import {
+  BRIDGE_PANE_TARGET_APPLIED_NOTIFY,
+  BRIDGE_ROUTE_PARAM_CLEAR
+} from '../page-lifecycle/bridge-route-update'
 import {
   BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY,
   BRIDGE_TERMINAL_KEY_RAIL_GRANT
@@ -29,6 +33,7 @@ const BRIDGE_NOTIFY_GRANTS: Readonly<Record<BridgeNotifyName, string | null>> = 
   foreground: null,
   terminalViewport: null,
   [BRIDGE_ROUTE_PARAM_CLEAR]: null,
+  [BRIDGE_PANE_TARGET_APPLIED_NOTIFY]: BRIDGE_PANE_TARGET_ACK_GRANT,
   [BRIDGE_PAGE_PAINTED]: null,
   [BRIDGE_BACK_CLAIM_NOTIFY]: null,
   [BRIDGE_PAGE_LOCATION]: null,

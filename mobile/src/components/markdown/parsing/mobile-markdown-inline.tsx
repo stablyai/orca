@@ -2,6 +2,7 @@ import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import type { BotTerminalReference } from '../../../../../src/shared/bots/bot-terminal-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,
@@ -17,6 +18,8 @@ import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
   onOpenFile?: (pathText: string) => void
+  // Terminal links (`terminal:<handle>` / `terminal:<env>:<handle>`) jump to that terminal tab.
+  onOpenTerminal?: (reference: BotTerminalReference) => void
   // `item:<n>` links call this in a bot's chat; omit to keep them words.
   onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
@@ -35,9 +38,13 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink'>
+  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenTerminal'>
 ): void {
   const route = routeMarkdownHref(href)
+  if (route.kind === 'terminal') {
+    ctx.onOpenTerminal?.(route.reference)
+    return
+  }
   if (route.kind === 'web') {
     // Mail links skip the screen's choices: the Orca browser can't open them.
     if (/^mailto:/i.test(route.url)) {

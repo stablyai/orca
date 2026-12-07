@@ -1,5 +1,10 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useLocalSearchParams, useNavigation } from 'expo-router'
+import {
+  getHostStackTargetCancellationVersion,
+  isHostStackOpenCancelled,
+  subscribeHostStackTargetCancellations
+} from '../../navigation/host-stack-target-acknowledgement'
 import { firstParam } from '../../navigation/route-param-reader'
 import {
   sessionOfPageLocation,
@@ -16,24 +21,36 @@ export function useHostDocumentOpenTarget(hostId: string): {
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
   onPageLocation: (href: string) => void
 } {
+  useSyncExternalStore(
+    subscribeHostStackTargetCancellations,
+    getHostStackTargetCancellationVersion,
+    getHostStackTargetCancellationVersion
+  )
   const requested = firstParam(useLocalSearchParams<{ open?: string | string[] }>().open)
   // Only this host's sessions: a deep link can set the param too.
   const open = requested.startsWith(`/h/${encodeURIComponent(hostId)}/session/`) ? requested : ''
+  const cancelledOpen = open !== '' && isHostStackOpenCancelled(hostId, open)
+  const effectiveOpen = cancelledOpen ? '' : open
   const navigation = useNavigation<{ setParams: (params: Record<string, string>) => void }>()
 
   useEffect(() => () => setHostDocumentSession(hostId, null), [hostId])
+  useEffect(() => {
+    if (cancelledOpen) {
+      navigation.setParams({ [BRIDGE_OPEN_ROUTE_PARAM]: '' })
+    }
+  }, [cancelledOpen, navigation, open])
 
   return {
     // The shell hands it to the page it activates, or pushes it natively when that page is older than `open`.
-    routeParams: open === '' ? undefined : { [BRIDGE_OPEN_ROUTE_PARAM]: open },
+    routeParams: effectiveOpen === '' ? undefined : { [BRIDGE_OPEN_ROUTE_PARAM]: effectiveOpen },
     // Erase only the target the page took, so a later tap survives and a document reload cannot reopen it.
     onRouteParamClear: useCallback(
       (param, value) => {
-        if (param === BRIDGE_OPEN_ROUTE_PARAM && open !== '' && value === open) {
+        if (param === BRIDGE_OPEN_ROUTE_PARAM && effectiveOpen !== '' && value === effectiveOpen) {
           navigation.setParams({ [BRIDGE_OPEN_ROUTE_PARAM]: '' })
         }
       },
-      [navigation, open]
+      [effectiveOpen, navigation]
     ),
     onPageLocation: useCallback(
       (href: string) => setHostDocumentSession(hostId, sessionOfPageLocation(href)),

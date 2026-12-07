@@ -66,6 +66,12 @@ import {
   webKitRunsThePage
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-ios-too-old'
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
+import { publishMobileTerminalLinkBridge } from '../src/components/markdown/links/markdown-terminal-link-handler'
+import { BRIDGE_TERMINAL_OPEN_VERB } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-terminal-open-verb'
+import {
+  createPageTerminalLinkBridge,
+  createPageTerminalLinkUnsupportedNotifier
+} from '../src/mobile-web-shell/bridge/page-lifecycle/page-terminal-link-bridge'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
@@ -233,6 +239,15 @@ bootstrapShellPage({
           }
         : (url) => client.notifyExternalLink(url),
       bridgeExternalLinkMaxChars((grant) => session.grants.native.includes(grant))
+    )
+    const showTerminalLinkUpdateNotice = createPageTerminalLinkUnsupportedNotifier()
+    publishMobileTerminalLinkBridge(
+      createPageTerminalLinkBridge({
+        hasTerminalOpenGrant: session.grants.native.includes(BRIDGE_TERMINAL_OPEN_VERB),
+        callTerminalOpen: (params) => client.callNativeVerb(BRIDGE_TERMINAL_OPEN_VERB, params),
+        defaultHostId: session.host?.id ?? null,
+        onUnsupported: showTerminalLinkUpdateNotice
+      })
     )
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
     const canReturnConnectorLinks = session.grants.native.includes(BRIDGE_CONNECTOR_RETURN_GRANT)

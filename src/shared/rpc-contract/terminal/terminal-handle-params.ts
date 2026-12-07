@@ -60,7 +60,8 @@ export const TerminalReadKittyFile = lazyZodSchema(() =>
 
 export const TerminalFocus = lazyZodSchema(() =>
   TerminalHandle.extend({
-    navigation: z.enum(['caller', 'host']).optional()
+    navigation: z.enum(['caller', 'host']).optional(),
+    onClient: z.string().trim().min(1, 'Missing --on-client client').max(256).optional()
   })
 )
 
@@ -78,7 +79,12 @@ export const TerminalReveal = lazyZodSchema(() =>
     worktreeId: requiredString('Missing worktree id').pipe(z.string().max(1024)),
     tabId: requiredString('Missing tab id').pipe(z.string().max(128)),
     leafId: requiredString('Missing leaf id').pipe(z.string().max(128)).optional(),
-    executionHostId: OptionalExecutionHostId
+    executionHostId: OptionalExecutionHostId,
+    onClient: z.string().trim().min(1, 'Missing --on-client client').max(256).optional(),
+    terminal: z.string().min(1).max(256).optional(),
+    targetRuntimeId: z.string().min(1).max(256).optional(),
+    environmentName: z.string().min(1).max(256).optional(),
+    environmentId: z.string().min(1).max(256).optional()
   })
 )
 

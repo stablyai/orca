@@ -15,6 +15,7 @@ export const HostMachineSchema = z.object({
 export const hostStatusSchema = z.looseObject({
   protocolVersion: salvagedOptional('protocolVersion', z.number()),
   minCompatibleMobileVersion: salvagedOptional('minCompatibleMobileVersion', z.number()),
+  runtimeId: salvagedOptional('runtimeId', z.string()),
   appVersion: salvagedOptional('appVersion', z.string()),
   floatingWorkspaceEnabled: salvagedOptional('floatingWorkspaceEnabled', z.boolean()),
   capabilities: salvagedOptional('capabilities', z.array(z.string())),

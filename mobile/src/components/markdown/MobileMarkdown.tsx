@@ -1,5 +1,5 @@
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
-import { memo, useContext, useMemo, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { Text as NativeText, View } from 'react-native'
 import {
   markdownTonesSheet,
@@ -15,6 +15,11 @@ import { MobileMarkdownRemoteImageGate } from './blocks/MobileMarkdownRemoteImag
 import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
+import {
+  MarkdownTerminalLinkOriginContext,
+  requestMobileTerminalLink
+} from './links/markdown-terminal-link-handler'
+import type { BotTerminalReference } from '../../../../src/shared/bots/bot-terminal-references'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 import { MobileMarkdownSlackPeopleContext } from './parsing/mobile-markdown-mentions'
 import {
@@ -109,6 +114,24 @@ function MobileMarkdownContent({
   // Interactive children own their touches and must forward the row action.
   const setup = useContext(MarkdownTextContext)
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
+  const terminalOrigin = useContext(MarkdownTerminalLinkOriginContext)
+  const terminalOriginHostId = terminalOrigin?.hostId
+  const terminalOriginExecutionHost = terminalOrigin?.executionHost
+  const onOpenTerminal = useCallback(
+    (reference: BotTerminalReference) =>
+      requestMobileTerminalLink(
+        reference,
+        terminalOriginHostId
+          ? {
+              hostId: terminalOriginHostId,
+              ...(terminalOriginExecutionHost
+                ? { executionHost: terminalOriginExecutionHost }
+                : {})
+            }
+          : null
+      ),
+    [terminalOriginHostId, terminalOriginExecutionHost]
+  )
   const links = useContext(MobileMarkdownLinksContext)
   const slackPeople = useContext(MobileMarkdownSlackPeopleContext)
   const fileLinkExists = useNativeChatFileLinkExistsFrom(
@@ -142,6 +165,7 @@ function MobileMarkdownContent({
     growing,
     chatMath,
     onOpenFile,
+    onOpenTerminal,
     onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
     filePathsLinkedInTree: fileLinkExists !== undefined,

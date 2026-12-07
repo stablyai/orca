@@ -10,7 +10,8 @@ import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
 type GroupFileContext = {
@@ -93,12 +94,14 @@ export function useBotGroupFileContexts(
 
 export function BotGroupTranscriptOwner({
   context,
+  hostId,
   sessionId,
   tabId,
   isVisible,
   children
 }: {
   context: GroupFileContext | null
+  hostId?: ExecutionHostId
   sessionId: string | null
   tabId: string
   isVisible: boolean
@@ -127,7 +130,7 @@ export function BotGroupTranscriptOwner({
   )
   return (
     <NativeChatTranscriptScope
-      value={{ visualOwner, image, existence: context?.existence ?? null }}
+      value={{ visualOwner, image, existence: context?.existence ?? null, hostId }}
     >
       {children}
     </NativeChatTranscriptScope>

@@ -8,6 +8,16 @@ import { BRIDGE_PROTOCOL_VERSION } from '../protocol/bridge-frame-fields'
 // Track no delivery: after a refused post, the next document’s ready receives the latest held route.
 export const BRIDGE_ROUTE_PARAM_CLEAR = 'route-param-clear'
 
+// Sent by the session pane consumer only after the requested pane is actually selected (separate from route clearing).
+export const BRIDGE_PANE_TARGET_APPLIED_NOTIFY = 'pane-target-applied'
+
+export type BridgePaneTargetApplied = Readonly<{
+  worktreeId: string
+  paneKey: string
+  paneIntent?: string
+  executionHost?: string
+}>
+
 // A target the page opens inside its own document instead of the shell pushing a second one (page version 2).
 export const BRIDGE_OPEN_ROUTE_PARAM = 'open'
 
@@ -21,14 +31,19 @@ export const BRIDGE_CLEARABLE_ROUTE_PARAMS = [
 
 export type BridgeClearableRouteParam = (typeof BRIDGE_CLEARABLE_ROUTE_PARAMS)[number]
 
-// The page's ask to erase a one-shot param it applied, naming the value it consumed.
-export function routeParamClearFrame(param: BridgeClearableRouteParam, value: string) {
+// The page's ask to erase a one-shot param it received, naming the consumed value and original pane intent when present.
+export function routeParamClearFrame(
+  param: BridgeClearableRouteParam,
+  value: string,
+  intent?: string
+) {
   return {
     v: BRIDGE_PROTOCOL_VERSION,
     type: 'notify',
     name: BRIDGE_ROUTE_PARAM_CLEAR,
     param,
-    value
+    value,
+    ...(intent !== undefined && intent !== '' ? { intent } : {})
   } as const
 }
 

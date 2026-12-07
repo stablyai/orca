@@ -12,16 +12,16 @@ export function activateTerminalTabOnOwner(
   leafId: string | null,
   ownerEnvironmentId?: string | null,
   expectedPairingRevision?: number
-): void {
+): Promise<boolean> | null {
   const state = useAppStore.getState()
   const environmentId =
     ownerEnvironmentId === undefined
       ? runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
       : ownerEnvironmentId
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
-    return
+    return null
   }
-  void activateWebRuntimeSessionTab({
+  return activateWebRuntimeSessionTab({
     worktreeId,
     tabId,
     environmentId,
