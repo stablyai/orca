@@ -1,13 +1,19 @@
 import { expect, it } from 'vitest'
 import { routeNativeChatHref } from './native-chat-href-routing'
 
-it('routes a known extensionless file location as a file, not a URL scheme', () => {
-  expect(routeNativeChatHref('Dockerfile:2')).toEqual({
-    kind: 'file',
-    pathText: 'Dockerfile:2',
-    line: null,
-    column: null
-  })
+it.each(['Dockerfile:2', 'makefile:2', 'GNUmakefile:2', 'Containerfile:7'])(
+  'routes the known extensionless file location %s as a file, not a URL scheme',
+  (href) => {
+    expect(routeNativeChatHref(href)).toEqual({
+      kind: 'file',
+      pathText: href,
+      line: null,
+      column: null
+    })
+  }
+)
+
+it('does not route a host and port as a file', () => {
   expect(routeNativeChatHref('localhost:3000')).toEqual({ kind: 'none' })
 })
 

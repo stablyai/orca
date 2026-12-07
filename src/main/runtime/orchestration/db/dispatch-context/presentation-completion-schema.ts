@@ -18,7 +18,7 @@ export const presentationCompletionSchema = `
   CREATE INDEX IF NOT EXISTS temp.orchestration_presentation_completion_epoch ON ${completionTable}(epoch, id);
   CREATE TEMP TABLE IF NOT EXISTS ${completionState}(
     id INTEGER PRIMARY KEY CHECK(id = 1), ready INTEGER NOT NULL DEFAULT 0,
-    version INTEGER, zone TEXT, stamp REAL NOT NULL DEFAULT 0,
+    version TEXT, zone TEXT, stamp REAL NOT NULL DEFAULT 0,
     recovery INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0,
     operation_now REAL NOT NULL DEFAULT 0);
   INSERT OR IGNORE INTO ${completionState}(id) VALUES(1);

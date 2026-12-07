@@ -48,11 +48,35 @@ describe('managed-policy-paths', () => {
     expect(
       hasWindowsSubkey(
         'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\r\n',
-        'StablyAI'
+        'StablyAI',
+        'HKLM\\SOFTWARE\\Policies'
       )
     ).toBe(true)
     expect(
-      hasWindowsSubkey('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\n', 'StablyAI')
+      hasWindowsSubkey(
+        'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\n',
+        'StablyAI',
+        'HKLM\\SOFTWARE\\Policies'
+      )
+    ).toBe(false)
+    // Indented value lines and non-HKLM lines must never mimic a subkey even if their value ends with \StablyAI.
+    expect(
+      hasWindowsSubkey(
+        [
+          'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies',
+          '    VendorPath    REG_SZ    C:\\ProgramData\\StablyAI',
+          'HKEY_CURRENT_USER\\SOFTWARE\\Policies\\StablyAI',
+          'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Other\\StablyAI'
+        ].join('\r\n'),
+        'StablyAI',
+        'HKLM\\SOFTWARE\\Policies'
+      )
+    ).toBe(false)
+    expect(
+      hasWindowsSubkey('    VendorPath    REG_SZ    C:\\ProgramData\\StablyAI\r\n', 'StablyAI')
+    ).toBe(false)
+    expect(
+      hasWindowsSubkey('HKLM\\SOFTWARE\\Policies\\StablyAI    REG_SZ    value\r\n', 'StablyAI')
     ).toBe(false)
   })
 
@@ -207,6 +231,64 @@ describe('readWindowsManagedPolicy native fallback when reg.exe is blocked or sl
       RequireSignIn: { name: 'RequireSignIn', type: 3, value: [1] }
     }))
     expect(result.status).toBe('invalid')
+  })
+
+  it('falls back to native registry when reg.exe truncates Policies root or vendor subkey output', async () => {
+    const nativePolicy = {
+      RequireSignIn: { name: 'RequireSignIn', type: 4, value: 1 },
+      AllowedOrgIds: { name: 'AllowedOrgIds', type: 7, value: ['org_acme'] }
+    }
+    const truncatedPoliciesRoot = await readWindowsManagedPolicy(
+      undefined,
+      async (key) =>
+        key === 'HKLM\\SOFTWARE\\Policies'
+          ? {
+              code: 0,
+              stdout: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\n',
+              timedOut: false,
+              outputTruncated: true
+            }
+          : { code: 1, stdout: '', timedOut: false },
+      () => nativePolicy
+    )
+    expect(truncatedPoliciesRoot.status).toBe('active')
+
+    const truncatedVendorKey = await readWindowsManagedPolicy(
+      undefined,
+      async (key) => {
+        if (key === 'HKLM\\SOFTWARE\\Policies') {
+          return {
+            code: 0,
+            stdout: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\r\n',
+            timedOut: false
+          }
+        }
+        if (key === 'HKLM\\SOFTWARE\\Policies\\StablyAI') {
+          return {
+            code: 0,
+            stdout: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\\Other\r\n',
+            timedOut: false,
+            outputTruncated: true
+          }
+        }
+        return { code: 1, stdout: '', timedOut: false }
+      },
+      () => nativePolicy
+    )
+    expect(truncatedVendorKey.status).toBe('active')
+
+    const truncatedPolicyKey = await readWindowsManagedPolicy(
+      undefined,
+      async () => ({
+        code: 0,
+        stdout:
+          'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\\Orca\r\n    RequireSignIn    REG_DWORD    0x1\r\n',
+        timedOut: false,
+        outputTruncated: true
+      }),
+      () => nativePolicy
+    )
+    expect(truncatedPolicyKey.status).toBe('active')
   })
 
   it('fails closed when both reg.exe and the native registry are unavailable', async () => {
