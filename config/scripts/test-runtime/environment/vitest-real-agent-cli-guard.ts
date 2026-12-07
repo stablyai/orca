@@ -64,8 +64,8 @@ function install(): GuardState | null {
   return { dir, log }
 }
 
-// Why: Vitest stops workers with SIGTERM, which skips 'exit' listeners, so an exit-time cleanup
-// leaked one directory per worker. Tear down per file; the next file in a reused worker reinstalls.
+// Why: Vitest stops workers with SIGTERM, so 'exit' listeners never run. Tear down per file; the next
+// file in a reused worker reinstalls.
 function uninstall(guard: GuardState): void {
   const entries = (process.env.PATH ?? '').split(delimiter).filter((entry) => entry !== guard.dir)
   if (entries.length > 0) {
