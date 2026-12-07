@@ -132,13 +132,28 @@ function headerFix(frame: HTMLElement): HTMLButtonElement {
   return fix
 }
 
-function connectors(language: 'de' | 'en', step: 'list' | 'page' | 'checking') {
+/** Fails when a narrow row's actions squeeze the text beside them to a few letters. */
+function readable(element: Element | null, minWidth: number, what: string): void {
+  if (!element) {
+    throw new Error(`No ${what}`)
+  }
+  const width = element.getBoundingClientRect().width
+  if (width < minWidth) {
+    throw new Error(`The ${what} is squeezed to ${Math.round(width)}px`)
+  }
+}
+
+function connectors(
+  language: 'de' | 'en',
+  step: 'list' | 'page' | 'checking',
+  width: number = RIGHT_SIDEBAR_MIN_WIDTH
+) {
   return defineFixture({
-    width: RIGHT_SIDEBAR_MIN_WIDTH,
+    width,
     setup: host(lost),
     render: () => (
       <Spoken>
-        <Panel bot={base} width={RIGHT_SIDEBAR_MIN_WIDTH} />
+        <Panel bot={base} width={width} />
       </Spoken>
     ),
     interact: async (frame) => {
@@ -156,6 +171,7 @@ function connectors(language: 'de' | 'en', step: 'list' | 'page' | 'checking') {
       if (frame.querySelector('p.font-mono')) {
         throw new Error('A reason line must not repeat as a mono body')
       }
+      readable(frame.querySelector('h2'), 120, 'page title')
       if (step === 'checking') {
         holdProblems = true
         headerFix(frame).click()
@@ -169,6 +185,7 @@ export const connectorsListDe = connectors('de', 'list')
 export const connectorsPageDe = connectors('de', 'page')
 export const connectorsCheckingDe = connectors('de', 'checking')
 export const connectorsPageEn = connectors('en', 'page')
+export const connectorsPageEnWide = connectors('en', 'page', 400)
 
 /** Host text keeps its mono body, so the reason path didn't swallow it. */
 export const connectorsPageHostText = defineFixture({
@@ -186,9 +203,9 @@ export const connectorsPageHostText = defineFixture({
   }
 })
 
-function toolsRow(language: 'de' | 'en', problem: BotToolProblem) {
+function toolsRow(language: 'de' | 'en', problem: BotToolProblem, width = 360) {
   return defineFixture({
-    width: 360,
+    width,
     setup: host(problem),
     render: () => (
       <Spoken>
@@ -203,9 +220,11 @@ function toolsRow(language: 'de' | 'en', problem: BotToolProblem) {
       await speak(language)
       await openRow(frame)
       await settle(300)
+      readable(frame.querySelector('p.font-mono.truncate'), 160, 'tool address')
     }
   })
 }
 
 export const settingsToolsRowDe = toolsRow('de', lost)
 export const settingsToolsRowHostText = toolsRow('en', hostText)
+export const settingsToolsRowHostTextWide = toolsRow('en', hostText, 720)
