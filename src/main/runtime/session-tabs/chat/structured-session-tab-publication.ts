@@ -149,6 +149,7 @@ export function projectStructuredSessionTab(
         OrcaRuntimeService,
         | 'resolveLocalStructuredSessionSnapshotWorktreeId'
         | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+        | 'initialSetupTabIdByWorktree'
       >
     >,
   input: StructuredSessionRawPublicationInput,
@@ -236,6 +237,17 @@ export function projectStructuredSessionTab(
       )
   const appendToGroup =
     !input.savedOrder && !listingGroupId && !input.placedByWindow && !placement.afterTabId
+  const canReplaceSetup =
+    input.activate &&
+    !input.placedByWindow &&
+    !input.rowId &&
+    !existing?.tabs.some((candidate) => candidate.type === 'agent-session')
+  const replacesSetupTabId = canReplaceSetup
+    ? runtime.initialSetupTabIdByWorktree?.get(snapshotWorktreeId)
+    : undefined
+  if (replacesSetupTabId !== undefined) {
+    runtime.initialSetupTabIdByWorktree?.delete(snapshotWorktreeId)
+  }
   const tab: RuntimeMobileSessionAgentTab = {
     type: 'agent-session',
     id,
@@ -243,6 +255,7 @@ export function projectStructuredSessionTab(
     sessionId: input.sessionId,
     agent: input.agent,
     ...(appendToGroup ? { appendToGroup: true as const } : {}),
+    ...(replacesSetupTabId ? { replacesSetupTabId } : {}),
     isActive: input.activate
   }
   const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({

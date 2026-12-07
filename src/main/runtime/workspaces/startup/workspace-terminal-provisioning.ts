@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import type { TerminalSplitOptions } from '../../terminal/launch/terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -71,7 +72,8 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       getSetupTerminalTitle: () => this.getSetupTerminalTitle(),
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
-        this.setupCompletionTokenByPtyId.set(ptyId, token)
+        this.setupCompletionTokenByPtyId.set(ptyId, token),
+      reserveInitialSetupTab: (worktreeId) => this.reserveInitialSetupTab(worktreeId)
     }
   }
 
@@ -132,7 +134,41 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       },
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
-        this.setupCompletionTokenByPtyId.set(ptyId, token)
+        this.setupCompletionTokenByPtyId.set(ptyId, token),
+      reserveInitialSetupTab: (worktreeId) => this.reserveInitialSetupTab(worktreeId)
+    }
+  }
+
+  readonly initialSetupTabIdByWorktree = new Map<string, string>()
+
+  private reserveInitialSetupTab(
+    worktreeId: string
+  ): { pane: { tabId: string; leafId: string }; release: () => void } | undefined {
+    if (
+      this.mobileSessionTabsByWorktree
+        .get(worktreeId)
+        ?.tabs.some((tab) => tab.type === 'agent-session')
+    ) {
+      return undefined
+    }
+    const tabId = randomUUID()
+    const leafId = randomUUID()
+    this.initialSetupTabIdByWorktree.delete(worktreeId)
+    this.initialSetupTabIdByWorktree.set(worktreeId, tabId)
+    while (this.initialSetupTabIdByWorktree.size > 256) {
+      const oldest = this.initialSetupTabIdByWorktree.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      this.initialSetupTabIdByWorktree.delete(oldest)
+    }
+    return {
+      pane: { tabId, leafId },
+      release: () => {
+        if (this.initialSetupTabIdByWorktree.get(worktreeId) === tabId) {
+          this.initialSetupTabIdByWorktree.delete(worktreeId)
+        }
+      }
     }
   }
 

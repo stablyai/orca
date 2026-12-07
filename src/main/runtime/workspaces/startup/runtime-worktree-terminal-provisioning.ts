@@ -25,6 +25,8 @@ export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
   keepPaneOnStartFailure?: true
 }
 
+type ReservedSetupPane = { pane: { tabId: string; leafId: string }; release: () => void }
+
 export type WorktreeTerminalProvisioningHost = {
   canSpawn: () => boolean
   createTerminal: (
@@ -43,6 +45,7 @@ export type WorktreeTerminalProvisioningHost = {
   ) => Promise<readonly { tabId: string }[] | null>
   getPtyId: (handle: string) => string | undefined
   recordSetupCompletionToken: (ptyId: string, token: string) => void
+  reserveInitialSetupTab?: (worktreeId: string) => ReservedSetupPane | undefined
 }
 
 export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
@@ -208,6 +211,7 @@ export async function provisionWorktreeTerminals(
   }
   let setupSpawned = false
   let setupTerminalHandle: string | null = null
+  let reservedSetupPane: ReservedSetupPane | undefined
   let shellSkippedForSetup = false
   let failed = false
   try {
@@ -261,13 +265,19 @@ export async function provisionWorktreeTerminals(
           args.setup.shell
         )
       const env = { ...args.setup.envVars, ...observed?.env }
+      reservedSetupPane =
+        args.callerProvidesSurface &&
+        !args.hasStartupTerminal &&
+        defaultTabTerminals.handles.length === 0
+          ? host.reserveInitialSetupTab?.(args.worktreeId)
+          : undefined
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
-        ...(args.setup.cwd ? { cwd: args.setup.cwd } : {}),
+        ...(args.setup.cwd && { cwd: args.setup.cwd }),
         title: host.getSetupTerminalTitle?.() ?? 'Setup',
         command,
         env,
-        // Keep failed setup in its pane to show the failure.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        ...reservedSetupPane?.pane,
+        ...(ORCA_LAYOUT_OWNER_IS_MAIN && { keepPaneOnStartFailure: true as const }),
         ...surfacing
       })
       setupTerminalHandle = setupTerminal.handle
@@ -279,6 +289,9 @@ export async function provisionWorktreeTerminals(
     }
   } catch (error) {
     failed = true
+    if (!setupSpawned) {
+      reservedSetupPane?.release()
+    }
     const message = error instanceof Error ? error.message : String(error)
     console.warn(
       `[worktree-create] Failed to create setup/default terminals for ${args.worktreePath}: ${message}`

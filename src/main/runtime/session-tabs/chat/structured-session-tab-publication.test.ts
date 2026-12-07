@@ -185,4 +185,59 @@ describe('host-appended chat tab mark', () => {
     // D shares B's new group but nothing placed it, so it keeps its mark.
     expect(stored(runtime).appended).toEqual([A, D])
   })
+
+  it('attaches replacesSetupTabId once to the first activated chat and drops it after window placement', async () => {
+    const runtime = createRuntime()
+    await publishWindowOrder(runtime, ['setup-tab-1'], 1)
+    runtime.initialSetupTabIdByWorktree.set(WORKTREE, 'setup-tab-1')
+
+    openChat(runtime, 'chat-a')
+    expect(runtime.initialSetupTabIdByWorktree.get(WORKTREE)).toBe('setup-tab-1')
+
+    // Reset snapshot to only setup-tab-1 before testing the first activated chat.
+    await publishWindowOrder(runtime, ['term-1'], 2)
+    runtime.mobileSessionTabsByWorktree.set(WORKTREE, {
+      ...runtime.mobileSessionTabsByWorktree.get(WORKTREE)!,
+      tabs: runtime.mobileSessionTabsByWorktree
+        .get(WORKTREE)!
+        .tabs.filter((tab) => tab.type !== 'agent-session')
+    })
+
+    runtime.projectStructuredAgentSessionTab({
+      workspaceId: WORKTREE,
+      sessionId: 'chat-a',
+      agent: 'claude',
+      activate: true
+    })
+    const chatATab = runtime.mobileSessionTabsByWorktree
+      .get(WORKTREE)
+      ?.tabs.find((tab) => tab.id === A)
+    expect(chatATab?.type === 'agent-session' ? chatATab.replacesSetupTabId : undefined).toBe(
+      'setup-tab-1'
+    )
+    expect(runtime.initialSetupTabIdByWorktree.has(WORKTREE)).toBe(false)
+
+    // Second activated chat does not inherit the mark.
+    runtime.projectStructuredAgentSessionTab({
+      workspaceId: WORKTREE,
+      sessionId: 'chat-b',
+      agent: 'claude',
+      activate: true
+    })
+    const chatBTab = runtime.mobileSessionTabsByWorktree
+      .get(WORKTREE)
+      ?.tabs.find((tab) => tab.id === B)
+    expect(
+      chatBTab?.type === 'agent-session' ? chatBTab.replacesSetupTabId : undefined
+    ).toBeUndefined()
+
+    // Once the window publishes the placed chat, the host drops replacesSetupTabId.
+    await publishWindowOrder(runtime, ['term-1', A], 3)
+    const afterPlace = runtime.mobileSessionTabsByWorktree
+      .get(WORKTREE)
+      ?.tabs.find((tab) => tab.id === A)
+    expect(
+      afterPlace?.type === 'agent-session' ? afterPlace.replacesSetupTabId : undefined
+    ).toBeUndefined()
+  })
 })
