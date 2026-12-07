@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   batchTerminalSessionNameWrites,
   getSavedTerminalSessionName,
+  getTerminalSessionNameEntry,
   saveTerminalSessionName,
   subscribeTerminalSessionNames,
   TERMINAL_SESSION_NAMES_STORAGE_KEY,
@@ -93,6 +94,31 @@ describe('batched terminal session name writes', () => {
     })
 
     expect(getSavedTerminalSessionName('local', 'claude', 's')).toBe('New')
+  })
+
+  it('keeps the naming time storage holds when a held handoff commits over the same name', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100)
+    save('s', 'Old')
+
+    vi.setSystemTime(300)
+    batchTerminalSessionNameWrites(() => {
+      saveTerminalSessionName({
+        executionHostId: 'local',
+        sessionId: 's',
+        agent: 'claude',
+        tabId: 'tab-moved',
+        title: 'Old'
+      })
+      // Another window saves the same name with a later naming time before this batch commits.
+      writeFromOtherWindow('s', 'Old', 200)
+    })
+
+    expect(getTerminalSessionNameEntry('local', 's')).toMatchObject({
+      title: 'Old',
+      tabId: 'tab-moved',
+      savedAt: 200
+    })
   })
 
   it('does not bring back a declined held save after a refused write', () => {

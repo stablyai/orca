@@ -157,7 +157,8 @@ function applyMutations(
             : mutation.entry.savedAt
         const entry = { ...mutation.entry, savedAt }
         current.set(mutation.key, entry)
-        resolved?.splice(-1, 1, { key: mutation.key, entry })
+        // Keeps a handoff's intent, so a commit against newer storage keeps the time stored then.
+        resolved?.splice(-1, 1, { ...mutation, entry })
         changed = true
       }
     } else if (current.get(mutation.key)?.tabId === mutation.forgetOwnedBy) {
