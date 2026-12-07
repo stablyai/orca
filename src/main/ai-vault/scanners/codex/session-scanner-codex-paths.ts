@@ -1,4 +1,10 @@
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+
+export function codexArchivedSessionsDirFor(sessionsDir: string): string | null {
+  return basename(sessionsDir) === 'sessions'
+    ? join(dirname(sessionsDir), 'archived_sessions')
+    : null
+}
 
 export function codexHomeForSessionsDir(
   sessionsDir: string,

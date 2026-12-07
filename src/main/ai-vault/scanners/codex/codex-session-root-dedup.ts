@@ -20,8 +20,26 @@ function codexRolloutAliasName(fileName: string): string {
   return fileName.endsWith('.zst') ? fileName.slice(0, -'.zst'.length) : fileName
 }
 
+export function isArchivedCodexRolloutPath(filePath: string): boolean {
+  const segments = filePath.split(/[\\/]/).filter(Boolean)
+  for (let index = segments.length - 2; index >= 0; index--) {
+    const segment = segments[index]
+    if (segment === 'sessions') {
+      return false
+    }
+    if (segment === 'archived_sessions') {
+      return true
+    }
+  }
+  return false
+}
+
 /** Returns null when both or neither alias is archived; otherwise whether `filePath` is the live one. */
 function codexLiveAliasBeats(filePath: string, bestPath: string): boolean | null {
+  const inArchiveDir = isArchivedCodexRolloutPath(filePath)
+  if (inArchiveDir !== isArchivedCodexRolloutPath(bestPath)) {
+    return !inArchiveDir
+  }
   const archived = filePath.endsWith('.zst')
   return archived === bestPath.endsWith('.zst') ? null : !archived
 }
@@ -145,7 +163,12 @@ export function dedupeCodexRolloutFileAliases<T>(
     bestByAlias ??= new Map()
     const best = bestByAlias.get(aliasKey)
     aliased ||= best !== undefined
-    if (!best || rank < best.rank || (rank === best.rank && filePath < best.filePath)) {
+    if (
+      !best ||
+      rank < best.rank ||
+      (rank === best.rank &&
+        (codexLiveAliasBeats(filePath, best.filePath) ?? filePath < best.filePath))
+    ) {
       bestByAlias.set(aliasKey, { candidate, rank, filePath })
     }
   }

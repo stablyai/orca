@@ -6,6 +6,7 @@ import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-t
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { GROK_AGENT_SOURCE } from '../scanners/grok/session-scanner-grok-sources'
 import {
+  codexArchivedSessionsDirFor,
   codexHomeForSessionsDir,
   uniqueCodexSessionsDirs
 } from '../scanners/codex/session-scanner-codex-paths'
@@ -122,11 +123,18 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       const defaultHome = options.defaultCodexHomeDir ?? DEFAULT_CODEX_HOME_DIR
       const rank = (dir: string) => codexSessionRootRank(codexHomeForSessionsDir(dir, defaultHome))
       // Linked roots keep their first spelling, so it must be the home listing prefers.
-      return uniqueCodexSessionsDirs([
+      const sessionDirs = uniqueCodexSessionsDirs([
         options.codexSessionsDir ?? codexHomeSessionsDir(),
         ...wslHomeSessionDirs('codex', wslHomeDirs),
         ...(options.additionalCodexSessionsDirs ?? [])
       ]).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+      if (options.includeArchivedCodexSessions !== true) {
+        return sessionDirs
+      }
+      return uniqueCodexSessionsDirs([
+        ...sessionDirs,
+        ...sessionDirs.map(codexArchivedSessionsDirFor).filter((dir): dir is string => dir !== null)
+      ])
     },
     // Codex archives rollouts idle 7+ days as .jsonl.zst (#40312); only rollout-named archives.
     extensions: ['.jsonl', '.zst'],
