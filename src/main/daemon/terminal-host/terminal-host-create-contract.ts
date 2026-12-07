@@ -36,7 +36,6 @@ export type CreateOrAttachOptions = {
   historySeedChunks?: readonly string[]
   historySeedAfterContent?: true
   startupIngress?: PtyStartupIngressIntent
-  useRustPtyHost?: boolean
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding

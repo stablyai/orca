@@ -55,7 +55,7 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
         cols: 80,
         rows: 24,
         streamClient: { onData() {}, onExit() {} },
-        workerLifecycle: { attach() {}, close() {} }
+        workerLifecycle: { assertCurrent() {}, attach() {}, close() {} }
       },
       {
         sessions,

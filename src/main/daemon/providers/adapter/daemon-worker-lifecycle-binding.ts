@@ -41,6 +41,7 @@ export function bindDaemonWorkerLifecycle(
     process.platform !== 'darwin' ||
     !client.isConnected() ||
     client.getDaemonIdentity()?.workerLifecycle !== true ||
+    client.getDaemonIdentity()?.workerLifecycleNodePty !== true ||
     signal?.aborted
   ) {
     launch.onClosed()

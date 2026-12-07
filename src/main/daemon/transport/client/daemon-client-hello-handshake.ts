@@ -168,6 +168,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     spawnerExecPath?: unknown
     providerSpawn?: unknown
     workerLifecycle?: unknown
+    workerLifecycleNodePty?: unknown
     providerRelay?: unknown
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
@@ -191,6 +192,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
   return {
     ...(identity.providerSpawn === true ? { providerSpawn: true as const } : {}),
     ...(identity.workerLifecycle === true ? { workerLifecycle: true as const } : {}),
+    ...(identity.workerLifecycleNodePty === true ? { workerLifecycleNodePty: true as const } : {}),
     ...(identity.providerRelay === true ? { providerRelay: true as const } : {}),
     ...(identity.providerRelay === true && identity.providerRelayKeep === true
       ? { providerRelayKeep: true as const }

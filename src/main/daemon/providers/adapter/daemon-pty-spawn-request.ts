@@ -198,8 +198,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           : {}),
         ...(!context.attachOnly && opts.agentSessionEnsure
           ? { agentSessionEnsure: opts.agentSessionEnsure }
-          : {}),
-        ...(!context.attachOnly && opts.useRustPtyHost === true ? { useRustPtyHost: true } : {})
+          : {})
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.client)

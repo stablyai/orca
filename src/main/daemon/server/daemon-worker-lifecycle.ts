@@ -1,7 +1,9 @@
 import type { Socket } from 'node:net'
+import { supportsWorkerLifecycleNodePtyOwner } from './daemon-worker-lifecycle-owner'
 import { startWorkerLifecycleBroker } from '../../pty/worker-lifecycle/native-worker-lifecycle-broker'
 import {
   cleanupWorkerLifecycleStartup,
+  workerLifecycleEntryIdentity,
   authenticateWorkerLifecycleStartup,
   finishWorkerLifecycleCleanup,
   drainWorkerLifecycleCleanup,
@@ -21,6 +23,7 @@ import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 
 export type WorkerLifecycleSessionLaunch = {
+  assertCurrent(): void
   attach(session: Session, subprocess: SubprocessHandle): void
   close(): void
 }
@@ -49,7 +52,7 @@ export class DaemonWorkerLifecycle {
     const plan = parseWorkerLifecyclePlan(input)
     const client = this.connections.get(clientId)
     if (
-      process.platform !== 'darwin' ||
+      !supportsWorkerLifecycleNodePtyOwner() ||
       this.disposal ||
       !client?.authenticatedPairEstablished ||
       client.controlSocket !== socket ||
@@ -75,6 +78,12 @@ export class DaemonWorkerLifecycle {
     }
     this.entries.set(plan.launchId, entry)
     return {
+      assertCurrent: () => {
+        if (!this.current(entry)) {
+          this.close(entry)
+          throw unavailable()
+        }
+      },
       attach: (session, subprocess) => {
         if (entry.session || session.sessionId !== sessionId || !this.current(entry)) {
           throw unavailable()
@@ -102,6 +111,11 @@ export class DaemonWorkerLifecycle {
   }
 
   private current(entry: Entry): boolean {
+    // An observed owner-policy loss retires this grant permanently, even if env later returns.
+    if (!supportsWorkerLifecycleNodePtyOwner()) {
+      this.close(entry)
+      return false
+    }
     return (
       this.pairCurrent(entry) &&
       entry.subprocess?.isInputClosed?.() !== true &&
@@ -120,17 +134,6 @@ export class DaemonWorkerLifecycle {
       payload: event
     })
     this.streams.flush(entry.client.clientId)
-  }
-
-  private identity(entry: Entry) {
-    if (!entry.session) {
-      throw unavailable()
-    }
-    return {
-      launchId: entry.plan.launchId,
-      sessionId: entry.sessionId,
-      incarnationId: entry.session.incarnationId
-    }
   }
 
   private async start(entry: Entry, session: Session, subprocess: SubprocessHandle): Promise<void> {
@@ -157,7 +160,12 @@ export class DaemonWorkerLifecycle {
           entry,
           () => this.current(entry) && entry.session === session && session.getMasterFd() === fd,
           this.log,
-          () => this.emit(entry, { ...this.identity(entry), kind: 'authenticated', codex })
+          () =>
+            this.emit(entry, {
+              ...workerLifecycleEntryIdentity(entry),
+              kind: 'authenticated',
+              codex
+            })
         ),
       onRequest: (request, signal) =>
         new Promise((resolve, reject) => {
@@ -171,7 +179,7 @@ export class DaemonWorkerLifecycle {
             return
           }
           entry.pending = { id: request.id, resolve, reject }
-          this.emit(entry, { ...this.identity(entry), kind: 'request', request })
+          this.emit(entry, { ...workerLifecycleEntryIdentity(entry), kind: 'request', request })
         })
     })
     const broker = await entry.brokerPending
@@ -191,7 +199,7 @@ export class DaemonWorkerLifecycle {
     }
     entry.phase = 'ready'
     this.emit(entry, {
-      ...this.identity(entry),
+      ...workerLifecycleEntryIdentity(entry),
       kind: 'ready',
       socketPath: broker.socketPath,
       broker: broker.broker
@@ -293,7 +301,7 @@ export class DaemonWorkerLifecycle {
     // Physical exit invalidates authority, but its original socket pair must still hear revocation.
     if (entry.session && this.pairCurrent(entry)) {
       try {
-        this.emit(entry, { ...this.identity(entry), kind: 'closed' })
+        this.emit(entry, { ...workerLifecycleEntryIdentity(entry), kind: 'closed' })
       } catch {}
     }
     entry.phase = 'closed'

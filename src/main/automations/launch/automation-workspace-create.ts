@@ -6,6 +6,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import { buildAutomationWorkspaceProvenance } from '../../../shared/automations/ownership/automation-workspace-provenance'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { foldLatinAccents } from '../../../shared/text/latin-accent-folding'
 
 type HeadlessAutomationRunForWorkspace = Pick<AutomationRun, 'id' | 'title' | 'scheduledFor'>
 type RuntimeCreateManagedWorktreeArgs = Parameters<OrcaRuntimeService['createManagedWorktree']>[0]
@@ -15,7 +16,7 @@ export function buildHeadlessAutomationWorkspaceName(
   scheduledFor: number
 ): string {
   // Bound names for branch/path displays while retaining a deterministic run timestamp.
-  const slug = runTitle
+  const slug = foldLatinAccents(runTitle)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')

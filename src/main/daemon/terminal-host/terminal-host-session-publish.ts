@@ -43,12 +43,16 @@ export async function spawnAndPublishSession(
   onPublished: (sessionId: string, isAlive: boolean) => void
 ): Promise<CreateOrAttachResult> {
   const { size, wslDistro } = ctx
+  const assertCreateAllowed = (): void => {
+    deps.assertCreateAllowed()
+    opts.workerLifecycle?.assertCurrent()
+  }
   // Only macOS needs the TCC probe; other hosts must not pin extra filesystem workers.
   const cwdReadableByDaemon =
     process.platform === 'darwin' && opts.cwd && !wslDistro
       ? await isCwdReadableByThisProcess(opts.cwd, opts)
       : null
-  deps.assertCreateAllowed()
+  assertCreateAllowed()
   const lower = Promise.withResolvers<PtyCreationDisposition>()
   opts.creationWork?.join(lower.promise)
   let lowerReported = false
@@ -73,9 +77,8 @@ export async function spawnAndPublishSession(
       terminalShellArgs: opts.terminalShellArgs,
       terminalWindowsWslDistro: opts.terminalWindowsWslDistro,
       terminalWindowsPowerShellImplementation: opts.terminalWindowsPowerShellImplementation,
-      ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
       isCanceled: opts.isCanceled,
-      assertCreateAllowed: deps.assertCreateAllowed,
+      assertCreateAllowed,
       ...(opts.cancelSignal ? { cancelSignal: opts.cancelSignal } : {})
     })
     // External implementations returning a handle have transferred an actual resource.
@@ -91,6 +94,12 @@ export async function spawnAndPublishSession(
     physical.observeExit()
     opts.onPhysicalOwner?.(physical.completion, physical.exitCode)
     onPublished(opts.sessionId, physical.exitCode() === null)
+    try {
+      assertCreateAllowed()
+    } catch (error) {
+      await physical.recover()
+      throw error
+    }
   } catch (error) {
     if (!lowerReported) {
       lower.resolve({ kind: 'unknown' })

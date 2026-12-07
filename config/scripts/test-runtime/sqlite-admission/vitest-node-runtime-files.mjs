@@ -2,6 +2,9 @@ import { findSqliteRuntimeTests } from './vitest-sqlite-runtime-scan.mjs'
 
 // SQLite publication, native bindings, worker IPC, socket liveness, and V8 retention use Node.
 const NODE_RUNTIME_INCLUDE = [
+  // Lifecycle admission deliberately rejects Bun; exercise the real Node owner and socket pair.
+  'src/main/daemon/server/testing/daemon-worker-lifecycle.test.ts',
+  'src/main/daemon/server/testing/daemon-worker-lifecycle-capacity.test.ts',
   // Counts Node filesystem calls through live ESM builtins, matching Electron main.
   'src/shared/agent-hook-listener/claude-session-continuation.performance.test.ts',
   // The parse cache persists through node:sqlite.

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { bindDaemonWorkerLifecycle } from './daemon-worker-lifecycle-binding'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import type { WorkerLifecyclePtyLaunch } from '../../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
 
@@ -20,7 +21,13 @@ it.skipIf(process.platform !== 'darwin')(
         vi.spyOn(this.client, 'isConnected').mockImplementation(() => this.connected)
         vi.spyOn(this.client, 'getDaemonIdentity').mockImplementation(() =>
           this.connected
-            ? { pid: 1, startedAtMs: 1, launchNonce: 'connected', workerLifecycle: true }
+            ? {
+                pid: 1,
+                startedAtMs: 1,
+                launchNonce: 'connected',
+                workerLifecycle: true,
+                workerLifecycleNodePty: true
+              }
             : null
         )
       }
@@ -97,3 +104,61 @@ it('closes a selected launch before connection admission and preserves the origi
     adapter.dispose()
   }
 })
+
+it.skipIf(process.platform !== 'darwin')(
+  'requires new owner proof even when the frontend opts into Node',
+  async () => {
+    vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '0')
+    class CapabilityAdapter extends DaemonPtyAdapter {
+      protected override async ensureConnected(): Promise<void> {}
+      setOwner(proof: 'new' | 'legacy' | 'none'): void {
+        vi.spyOn(this.client, 'isConnected').mockReturnValue(true)
+        vi.spyOn(this.client, 'getDaemonIdentity').mockReturnValue({
+          pid: 1,
+          startedAtMs: 1,
+          launchNonce: 'same-owner',
+          ...(proof !== 'none' ? { workerLifecycle: true as const } : {}),
+          ...(proof === 'new' ? { workerLifecycleNodePty: true as const } : {})
+        })
+      }
+      bind(launch: WorkerLifecyclePtyLaunch): void {
+        bindDaemonWorkerLifecycle(this.client, 'worker', launch)
+      }
+    }
+    const adapter = new CapabilityAdapter({ socketPath: '/unused', tokenPath: '/unused-token' })
+    let closed = 0
+    const launch: WorkerLifecyclePtyLaunch = {
+      plan: {
+        launchId: 'launch',
+        helperPath: '/app/helper',
+        socketRoot: '/app/private',
+        codexNativePath: '/bin/codex',
+        launcherPaths: []
+      },
+      attach() {
+        throw new Error('Unsupported owner must not attach')
+      },
+      onEvent() {},
+      onClosed() {
+        closed++
+      }
+    }
+    try {
+      for (const proof of ['legacy', 'none'] as const) {
+        adapter.setOwner(proof)
+        expect(await adapter.supportsWorkerLifecycle()).toBe(false)
+        expect(() => adapter.bind(launch)).toThrow('worker_lifecycle_unavailable')
+      }
+      expect(closed).toBe(2)
+      adapter.setOwner('new')
+      expect(await adapter.supportsWorkerLifecycle()).toBe(true)
+      vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
+      // Frontend selection is not authority over the independently authenticated daemon owner.
+      expect(await adapter.supportsWorkerLifecycle()).toBe(true)
+    } finally {
+      adapter.dispose()
+      vi.restoreAllMocks()
+      vi.unstubAllEnvs()
+    }
+  }
+)

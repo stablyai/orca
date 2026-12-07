@@ -55,7 +55,6 @@ export async function spawnNativeDaemonPty(args: {
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
   primaryArgsRespawnSafe?: boolean
-  useRustPtyHost?: boolean
   signal?: AbortSignal
   assertCreateAllowed?: () => void
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
@@ -87,7 +86,6 @@ export async function spawnNativeDaemonPty(args: {
         rows: args.rows,
         cwd,
         env: wrapped.env,
-        ...(args.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
         ...(args.signal ? { signal: args.signal } : {})
       })
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).
@@ -108,6 +106,8 @@ export async function spawnNativeDaemonPty(args: {
       recover: physical.recover
     })
     physical.observeExit()
+    // Async backend discovery must not outlive admission; the returned PTY is already owned.
+    args.assertCreateAllowed?.()
     if (args.signal?.aborted) {
       await physical.recover()
       args.signal.throwIfAborted()

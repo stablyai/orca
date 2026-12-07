@@ -36,7 +36,12 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
       return false
     }
     await this.ensureConnected()
-    return this.client.isConnected() && this.client.getDaemonIdentity()?.workerLifecycle === true
+    const owner = this.client.getDaemonIdentity()
+    return (
+      this.client.isConnected() &&
+      owner?.workerLifecycle === true &&
+      owner.workerLifecycleNodePty === true
+    )
   }
 
   protected async ensureConnected(deadlineMs?: number): Promise<void> {

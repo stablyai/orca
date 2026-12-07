@@ -185,9 +185,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    if (input.getSettings?.()?.experimentalRustTerminalHost === true) {
-      spawnOptions.useRustPtyHost = true
-    }
     await injectTerminalProjectEnv({
       store: input.store,
       worktreeId: args.worktreeId,
@@ -225,8 +222,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         executesOnThisHost: !connectionId && input.codexRuntime !== 'wsl',
         freshTerminal: input.isNewSession && !input.preAdoptedStablePane,
         customWrapper: env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] !== undefined,
-        supportedOwner:
-          input.workerLifecycleSupported === true && spawnOptions.useRustPtyHost !== true,
+        supportedOwner: input.workerLifecycleSupported === true,
         sessionId: input.sessionId,
         paneKey: input.paneKey,
         decorateCommand

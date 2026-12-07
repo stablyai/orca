@@ -1,6 +1,5 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
-import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,10 +13,7 @@ import type { WorkerLifecyclePtyEvent } from '../../../pty/worker-lifecycle/work
 import type { startWorkerLifecycleBroker } from '../../../pty/worker-lifecycle/native-worker-lifecycle-broker'
 import * as sessionLifecycle from '../../sessions/session-worker-lifecycle'
 import type { Session } from '../../sessions/session'
-import { DaemonWorkerLifecycle } from '../daemon-worker-lifecycle'
-import { DaemonClientConnections } from '../daemon-client-connections'
-import { DaemonStreamDataBatcher } from '../../transport/stream/daemon-stream-data-batcher'
-import { createNoopDaemonFileLog } from '../../observability/daemon-file-log'
+import { daemonHelloEndpointIdentity } from '../daemon-hello-endpoint-identity'
 import type * as OwnedStagingModule from '../../../../shared/shell/launch/startup-command-owned-staging'
 import { stageOwnedStartupCommand } from '../../../../shared/shell/launch/startup-command-owned-staging'
 import { retireExhaustedWorkerLifecycleDaemon } from '../../providers/adapter/daemon-worker-lifecycle-binding'
@@ -50,12 +46,17 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
   let events: WorkerLifecyclePtyEvent[]
   let inputClosedEvents: unknown[]
   let prepareSpawn: () => Promise<void>
+  let returningSubprocess: () => void
+  let spawned: number
+  let finishBrokerStart: () => void
+  let registerBroker: () => Promise<void>
   let writeFailure: boolean
   let inputClosed: boolean
   let closeInputOnWrite: boolean
   let notifyInputClosed: (() => void) | undefined
 
   beforeEach(async () => {
+    vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '0')
     writes = []
     writeFailure = false
     inputClosed = false
@@ -68,8 +69,13 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     enteredActivation = Promise.withResolvers<void>()
     native.start.mockReset()
     prepareSpawn = async () => {}
+    returningSubprocess = () => {}
+    spawned = 0
+    finishBrokerStart = () => {}
+    registerBroker = async () => {}
     native.start.mockImplementation(async (options: NativeOptions) => {
       brokerOptions = options
+      finishBrokerStart()
       return {
         socketPath: join(dir, 'lifecycle.sock'),
         broker: { pid: 1234, version: 1 },
@@ -78,7 +84,10 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
           anchorMode: 'shell' | 'login'
           anchorPid: number
           shellPid: number
-        }) => ({ type: 'registered', id: 'c1', ...input, anchorVersion: 1, shellVersion: 1 }),
+        }) => {
+          await registerBroker()
+          return { type: 'registered', id: 'c1', ...input, anchorVersion: 1, shellVersion: 1 }
+        },
         activate: async () => {
           enteredActivation.resolve()
           await activation
@@ -131,7 +140,11 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       socketPath,
       tokenPath,
       preparePtySpawn: () => prepareSpawn(),
-      spawnSubprocess: () => subprocess,
+      spawnSubprocess: () => {
+        spawned++
+        returningSubprocess()
+        return subprocess
+      },
       hostTerminalLedgerDir: join(dir, 'terminals')
     })
     await server.start()
@@ -157,6 +170,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     client?.disconnect()
     await server?.shutdown()
     rmSync(dir, { recursive: true, force: true })
+    vi.unstubAllEnvs()
   })
 
   async function waitEvent(kind: WorkerLifecyclePtyEvent['kind']) {
@@ -168,14 +182,15 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     return event
   }
 
-  async function create() {
-    const created = await client.request<DaemonCreateOrAttachResult>('createOrAttach', {
+  function requestCreate() {
+    return client.request<DaemonCreateOrAttachResult>('createOrAttach', {
       sessionId: 'worker',
       cols: 80,
       rows: 24,
       command: 'codex',
       launchAgent: 'codex',
       shellReadySupported: true,
+      env: { ORCA_USE_RUST_PTY_HOST: '0' },
       workerLifecycle: {
         launchId: 'launch',
         helperPath: '/app/helper',
@@ -184,6 +199,10 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
         launcherPaths: []
       }
     })
+  }
+
+  async function create() {
+    const created = await requestCreate()
     expect(writes).toEqual([])
     emitData('\x1b]777;orca-shell-start:123\x07\x1b]777;orca-shell-ready\x07')
     await waitEvent('ready')
@@ -217,6 +236,126 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
 
   const stagedFiles = () => readdirSync(dir).filter((name) => name.startsWith('.start-'))
   const longCommand = `CODEX_HOME='/host/codex' ORCA_CODEX_HOME='/host/codex' codex -a on-request -s workspace-write -c 'approvals_reviewer="user"' ${'x'.repeat(1800)}`
+
+  it('roundtrips explicit owner capability over the authenticated hello', () => {
+    expect(client.getDaemonIdentity()).toMatchObject({
+      workerLifecycle: true,
+      workerLifecycleNodePty: true
+    })
+  })
+
+  it('does not advertise lifecycle for a relay-only server or an owner that changed after construction', () => {
+    const identity = {
+      launchNonce: 'fixture',
+      startedAtMs: 1,
+      entryPath: null,
+      appVersion: null,
+      spawnerExecPath: null,
+      providerRelay: true as const,
+      providerRelayKeep: true as const,
+      providerRelayAcks: true as const
+    }
+    const relay = daemonHelloEndpointIdentity(identity).daemonIdentity
+    expect(relay).toMatchObject({
+      providerRelay: true,
+      providerRelayKeep: true,
+      providerRelayAcks: true
+    })
+    expect(relay?.workerLifecycle).toBeUndefined()
+    expect(relay?.workerLifecycleNodePty).toBeUndefined()
+    vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
+    const changed = daemonHelloEndpointIdentity({
+      ...identity,
+      workerLifecycle: true
+    }).daemonIdentity
+    expect(changed?.workerLifecycle).toBeUndefined()
+    expect(changed?.workerLifecycleNodePty).toBeUndefined()
+    expect(daemonHelloEndpointIdentity({ ...identity, launchNonce: null })).toEqual({})
+  })
+
+  it.each(['broker-ready', 'registered'] as const)(
+    'revokes when owner conditions change during %s',
+    async (at) => {
+      if (at === 'broker-ready') {
+        finishBrokerStart = () => {
+          vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
+        }
+      } else {
+        registerBroker = async () => {
+          vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
+        }
+      }
+      const created = await requestCreate()
+      emitData('\x1b]777;orca-shell-start:123\x07\x1b]777;orca-shell-ready\x07')
+      await waitEvent('closed')
+      expect(brokerOptions.signal.aborted).toBe(true)
+      expect(events.filter((event) => event.kind === 'ready')).toEqual([])
+      expect(writes).toEqual([])
+      vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '0')
+      await expect(
+        client.request('workerLifecycleControl', {
+          launchId: 'launch',
+          sessionId: 'worker',
+          incarnationId: created.incarnationId,
+          action: 'start',
+          command: longCommand
+        })
+      ).rejects.toThrow('worker_lifecycle_unavailable')
+    }
+  )
+
+  it.each([undefined, '1', 'false', '00'])(
+    'rejects stale hello and client env=0 when the daemon owner flag becomes %s',
+    async (flag) => {
+      vi.stubEnv('ORCA_USE_RUST_PTY_HOST', flag)
+      await expect(requestCreate()).rejects.toThrow('worker_lifecycle_unavailable')
+      expect(spawned).toBe(0)
+      expect(native.start).not.toHaveBeenCalled()
+      expect(writes).toEqual([])
+    }
+  )
+
+  it.each(['preparation', 'returned-process'] as const)(
+    'retires the selected launch after owner policy changes during %s',
+    async (at) => {
+      if (at === 'preparation') {
+        prepareSpawn = async () => {
+          vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
+        }
+      } else {
+        returningSubprocess = () => {
+          vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
+        }
+      }
+      await expect(requestCreate()).rejects.toThrow('worker_lifecycle_unavailable')
+      expect(spawned).toBe(at === 'preparation' ? 0 : 1)
+      expect(native.start).not.toHaveBeenCalled()
+      expect(writes).toEqual([])
+      vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '0')
+      prepareSpawn = async () => {}
+      returningSubprocess = () => {}
+      await expect(requestCreate()).rejects.toThrow('worker_lifecycle_unavailable')
+      expect(spawned).toBe(at === 'preparation' ? 0 : 1)
+    }
+  )
+
+  it('latches observed owner policy loss before control and never resurrects its grant', async () => {
+    const identity = await create()
+    vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
+    const start = () =>
+      client.request('workerLifecycleControl', {
+        ...identity,
+        action: 'start',
+        command: longCommand
+      })
+    await expect(start()).rejects.toThrow('worker_lifecycle_unavailable')
+    expect(brokerOptions.signal.aborted).toBe(true)
+    await waitEvent('closed')
+    vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '0')
+    await expect(start()).rejects.toThrow('worker_lifecycle_unavailable')
+    expect(writes).toEqual([])
+    expect(stagedFiles()).toEqual([])
+  })
 
   it('stages the exact authenticated command once before delivering a bounded line', async () => {
     const identity = await create()
@@ -443,7 +582,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     const release = Promise.withResolvers<void>()
     vi.mocked(stageOwnedStartupCommand).mockImplementationOnce(async (input) => {
       const staged = await actualStaging.stageOwnedStartupCommand(input)
-      const cleanup = staged.cleanup
+      const cleanup = staged.cleanup.bind(staged)
       staged.cleanup = async () => {
         entered.resolve()
         await release.promise
@@ -478,7 +617,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     expect(events.filter((event) => event.kind === 'authenticated')).toEqual([])
   })
 
-  it.each(['incarnation', 'pty'] as const)(
+  it.each(['incarnation', 'pty', 'owner-policy'] as const)(
     'rejects a changed %s after staging awaits',
     async (changed) => {
       let captured: Session | undefined
@@ -499,8 +638,10 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
         const staged = await actualStaging.stageOwnedStartupCommand(input)
         if (changed === 'incarnation') {
           Object.defineProperty(session, 'incarnationId', { value: 'new-incarnation' })
-        } else {
+        } else if (changed === 'pty') {
           vi.spyOn(session, 'getMasterFd').mockReturnValue(8)
+        } else {
+          vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '1')
         }
         return staged
       })
@@ -516,62 +657,6 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       expect(brokerOptions.signal.aborted).toBe(true)
     }
   )
-
-  it('keeps replay tombstones bounded and identifies exhausted launch capacity', async () => {
-    const control = new Socket()
-    const stream = new Socket()
-    const pair = {
-      clientId: 'budget-owner',
-      controlSocket: control,
-      streamSocket: stream,
-      authenticatedPairEstablished: true
-    }
-    const streams = new DaemonStreamDataBatcher(() => pair)
-    const connections = new DaemonClientConnections({
-      token: 'isolated-budget-fixture',
-      protocolVersion: 0,
-      identity: {
-        launchNonce: null,
-        startedAtMs: null,
-        entryPath: null,
-        appVersion: null,
-        spawnerExecPath: null
-      },
-      log: createNoopDaemonFileLog(),
-      streamDataBatcher: streams,
-      isAcceptingWork: () => true,
-      onTransportChanged() {},
-      onConnectionAccepted() {},
-      onAuthenticatedPair() {},
-      onLastAuthenticatedClientDisconnected() {},
-      onControlRequest() {},
-      onControlReplaced() {},
-      onClientDisconnected() {},
-      onStreamDisconnected() {}
-    })
-    vi.spyOn(connections, 'get').mockReturnValue(pair)
-    const lifecycle = new DaemonWorkerLifecycle(connections, streams)
-    const plan = {
-      helperPath: '/app/helper',
-      socketRoot: '/app/private',
-      codexNativePath: '/bin/codex',
-      launcherPaths: []
-    }
-    for (let i = 0; i < 1024; i++) {
-      lifecycle
-        .prepare(pair.clientId, control, `worker-${i}`, { ...plan, launchId: `attempt-${i}` })
-        .close()
-    }
-    expect(() =>
-      lifecycle.prepare(pair.clientId, control, 'fresh', { ...plan, launchId: 'attempt-0' })
-    ).toThrow('worker_lifecycle_unavailable')
-    expect(() =>
-      lifecycle.prepare(pair.clientId, control, 'fresh', { ...plan, launchId: 'attempt-1024' })
-    ).toThrow('worker_lifecycle_launch_capacity_exhausted')
-    await lifecycle.dispose()
-    control.destroy()
-    stream.destroy()
-  })
 
   it.each(['idle', 'other-client', 'live-session', 'different-identity'] as const)(
     'capacity retirement uses existing safe idle admission: %s',

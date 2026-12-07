@@ -94,6 +94,17 @@ export function cleanupWorkerLifecycleStartup(
   return entry.cleanupPending
 }
 
+export function workerLifecycleEntryIdentity(entry: WorkerLifecycleEntry) {
+  if (!entry.session) {
+    throw new Error('worker_lifecycle_unavailable')
+  }
+  return {
+    launchId: entry.plan.launchId,
+    sessionId: entry.sessionId,
+    incarnationId: entry.session.incarnationId
+  }
+}
+
 export async function authenticateWorkerLifecycleStartup(
   entry: WorkerLifecycleEntry,
   current: () => boolean,
