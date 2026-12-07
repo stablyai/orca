@@ -21252,6 +21252,7 @@
         "responding": "El agente está respondiendo",
         "stopping": "Deteniendo…",
         "waitingFor": "Esperando a {{agent}}…",
+        "sendingTo": "Enviando a {{agent}}…",
         "queueAfterStop": "Pon en cola un mensaje para que se ejecute después de detenerse",
         "sendAfterStop": "Envía un mensaje para que se ejecute después de detenerse",
         "interruptedAfter": "Interrumpido tras {{value0}}",

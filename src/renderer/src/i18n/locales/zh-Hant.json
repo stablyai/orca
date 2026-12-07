@@ -21619,6 +21619,7 @@
         "working": "處理中…",
         "stopping": "正在停止…",
         "waitingFor": "正在等待 {{agent}}…",
+        "sendingTo": "正在傳送給 {{agent}}…",
         "queueAfterStop": "將訊息加入佇列，在停止後執行",
         "sendAfterStop": "傳送訊息，在停止後執行",
         "thinking": "思考",
