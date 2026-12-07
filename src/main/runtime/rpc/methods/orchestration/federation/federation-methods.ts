@@ -1,3 +1,4 @@
+import { ORCHESTRATION_KNOWLEDGE_TRANSFER_METHODS } from './knowledge-transfer-methods'
 import { ORCHESTRATION_FEDERATION_ATTACH_METHODS } from '../../../../orchestration/legacy-remote/federation'
 import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from '../../../../orchestration/legacy-remote/federation-control'
 import { ORCHESTRATION_FEDERATION_RELAY_METHODS } from '../../../../orchestration/legacy-remote/federation-relay'
@@ -6,6 +7,7 @@ import { ORCHESTRATION_PEER_MAIL_RETURN_METHOD } from './peer-mail-return-method
 import { ORCHESTRATION_PEER_RUN_METHODS } from './peer-run-methods'
 
 export const ORCHESTRATION_FEDERATION_METHODS = [
+  ...ORCHESTRATION_KNOWLEDGE_TRANSFER_METHODS,
   ...ORCHESTRATION_FEDERATION_ATTACH_METHODS,
   ...ORCHESTRATION_FEDERATION_RELAY_METHODS,
   ...ORCHESTRATION_FEDERATION_CONTROL_METHODS,

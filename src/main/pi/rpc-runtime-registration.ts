@@ -24,6 +24,7 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
         piRpcLaunchPart({
           logger: deps.logger,
           dataDirectory: deps.stateDirectory,
+          memoryFlushEnabled: deps.turnContext?.automaticMemoryFlush !== undefined,
           managedExtensionsEnabled: deps.piManagedExtensionsEnabled
         })
       ),
@@ -37,6 +38,7 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
         ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
         : {})
     }),
+    automaticMemoryFlush: deps.turnContext?.automaticMemoryFlush,
     onLifecycle: context.deliverLifecycle,
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),

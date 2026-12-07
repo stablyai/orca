@@ -1,3 +1,4 @@
+import { knowledgeDelegationSchema } from '../../knowledge/knowledge-delegation'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
@@ -11,6 +12,9 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     dispatchId: requiredString('Missing Dispatch ID'),
     taskId: requiredString('Missing Task ID'),
     taskSpec: requiredString('Missing Task spec'),
+    knowledgeContext: z.string().max(16000).optional(),
+    knowledgeWritesEnabled: z.boolean().optional(),
+    knowledgeDelegation: knowledgeDelegationSchema.optional(),
     /** Depth stamped by the Run home; omitted by older clients and defaults to 1. */
     depth: z.number().int().min(1).optional(),
     protocolVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),

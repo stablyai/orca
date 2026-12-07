@@ -8,7 +8,11 @@ import type { AgentSessionStartEndings } from '../../native-chat/agent-session-w
 import type { StructuredAgentSessionProviderOpenInput } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
-import type { PiRpcSession } from './rpc-session'
+import { PiRpcSession } from './rpc-session'
+import { openPiMemoryFlushBridge, withPiMemoryFlushBridge } from './rpc-memory-flush'
+import { randomUUID } from 'node:crypto'
+import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { piStartFailure } from './rpc-startup-outcome'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
@@ -102,4 +106,38 @@ export async function capturePiProcessIdentity(
     await spawned.onSpawned(pid)
   }
   return spawned.read(pid)
+}
+
+export async function createPiRpcSession(
+  input: StructuredAgentSessionAcquireInput,
+  deps: PiRpcSessionAdapterDeps,
+  launch: PiRpcResolvedLaunch,
+  spec: ProviderProcessLaunch,
+  fresh: boolean,
+  assertCurrent: (session: PiRpcSession) => void,
+  signal: AbortSignal
+): Promise<PiRpcSession> {
+  let session: PiRpcSession | undefined
+  const bridge = await openPiMemoryFlushBridge(deps, input, launch, () => {
+    if (!session || session.requestedClose || session.failure || session.connection.closed) {
+      throw new Error('Pi memory preservation provider changed')
+    }
+    assertCurrent(session)
+  })
+  try {
+    signal.throwIfAborted()
+    session = new PiRpcSession(
+      input,
+      randomUUID(),
+      withPiMemoryFlushBridge(spec, bridge),
+      deps,
+      launch,
+      fresh,
+      bridge
+    )
+    return session
+  } catch (error) {
+    await bridge?.close()
+    throw error
+  }
 }

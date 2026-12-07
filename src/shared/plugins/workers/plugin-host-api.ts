@@ -67,7 +67,6 @@ export {
   type PluginJsonValue
 } from './plugin-host-api-storage-schemas'
 
-/** Frame methods that only run on a click or key press in the frame (`userActivation`). */
 export const PLUGIN_FRAME_USER_METHODS = {
   openExternal: 'shell.openExternal',
   saveAs: 'files.saveAs'

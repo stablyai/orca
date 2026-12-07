@@ -44,6 +44,17 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 
+const KNOWLEDGE_SESSION_METHODS: ReadonlySet<string> = new Set([
+  'bots.knowledge.preCompact',
+  'bots.knowledge.sessionQuery',
+  'bots.knowledge.sessionAttach',
+  'bots.knowledge.sessionAttachFile',
+  'bots.knowledge.sessionSave',
+  'bots.knowledge.sessionRemember',
+  'bots.knowledge.sessionMutation',
+  'bots.knowledge.sessionRecovery'
+])
+
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
 
 function namesChatCaller(method: string): boolean {
@@ -78,6 +89,9 @@ export class OrchestrationRequestEvidence {
         ...base,
         compatibilityInvocationId: request.requestId ?? base.compatibilityInvocationId
       }
+    }
+    if (KNOWLEDGE_SESSION_METHODS.has(method) && !request.remote) {
+      return this.orchestration
     }
     // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
     if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {

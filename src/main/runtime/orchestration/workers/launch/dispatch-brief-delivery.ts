@@ -93,6 +93,7 @@ export function buildStoredDispatchBriefPreamble(args: {
   task: TaskRow
   devMode?: boolean
   fallbackAgent?: string | null
+  knowledgePermissions?: { writesEnabled: boolean } | null
 }): string {
   const { runtime, db, dispatch, task } = args
   const briefContext = parseDispatchBriefContext(dispatch.brief_context)
@@ -124,6 +125,8 @@ export function buildStoredDispatchBriefPreamble(args: {
     taskId: task.id,
     dispatchId: dispatch.id,
     taskSpec,
+    knowledgeEnabled: Boolean(args.knowledgePermissions),
+    knowledgeWritesEnabled: args.knowledgePermissions?.writesEnabled === true,
     coordinatorHandle,
     coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,

@@ -98,6 +98,7 @@ function read(
     case 'automation-result-notes':
     case 'operation-window':
     case 'turn-attribution':
+    case 'prompt-context':
     case 'prompt-item':
     case 'latest-task-list':
     case 'run-mentions':

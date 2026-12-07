@@ -10,7 +10,9 @@ export const RemoteOwnedPeerRun = lazyZodSchema(() =>
   z.object({
     runId: z.string().min(1).max(256),
     conversationId: z.string().min(1).max(256),
-    label: z.string().min(1).max(256)
+    label: z.string().min(1).max(256),
+    knowledgeContext: z.string().max(16000).optional(),
+    knowledgeWritesEnabled: z.boolean().optional()
   })
 )
 export type RemoteOwnedPeerRun = z.infer<typeof RemoteOwnedPeerRun>

@@ -1,3 +1,4 @@
+import { ClaudeAutomaticMemoryFlushes } from './claude-automatic-memory-flush'
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
 import { manageClaudeMcp } from './lifecycle/claude-structured-mcp'
@@ -31,7 +32,7 @@ import { ClaudeChildWorkPublisher } from './lifecycle/claude-child-work-publishe
 import * as eventDelivery from './lifecycle/claude-structured-event-delivery'
 import {
   answerClaudeStructuredPrompt,
-  cancelClaudeStructuredTurn,
+  cancelClaudeAdapterTurn,
   dismissClaudeStructuredPrompt,
   settleClaudePromptFreeingChild
 } from './journal/claude-structured-prompt-ownership'
@@ -44,6 +45,7 @@ import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-paus
 import * as keptPermission from '../relay/claude-kept-permission'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
+  private readonly automaticFlushes = new ClaudeAutomaticMemoryFlushes()
   private readonly sessions = new Map<string, ClaudeSession>()
   private readonly acquisitions = new ClaudeAcquisitionRegistry()
   private readonly exits = new Map<string, ClaudeSessionExit>()
@@ -82,7 +84,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     const start = claudeStartPublication(this.sessions, this.endings, input.identity.sessionId)
     return acquireClaudeSession({
       input,
-      deps: this.deps,
+      deps: { ...this.deps, memoryFlushRuns: this.automaticFlushes },
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       exits: this.exits,
@@ -172,16 +174,13 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = (input) =>
     dispatchClaudeCommand(this.session(input.sessionId), input.command)
 
-  cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = (request) =>
-    cancelClaudeStructuredTurn({
-      request,
-      sessions: this.sessions,
-      onDispatchSettledLate: (settlement) =>
-        this.deps.onDispatchSettledLate?.({ sessionId: request.sessionId, ...settlement }),
-      ...(this.deps.requestTimeoutMs === undefined ? {} : { timeoutMs: this.deps.requestTimeoutMs })
-    })
-  interruptTurn: NonNullable<StructuredAgentSessionAdapter['interruptTurn']> = (request) =>
-    controlActions.interruptClaudeTurnOnly(request, this.sessions, this.deps.requestTimeoutMs)
+  cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = this.automaticFlushes.beforeStop(
+    (request) => cancelClaudeAdapterTurn(request, this.sessions, this.deps)
+  )
+  interruptTurn: NonNullable<StructuredAgentSessionAdapter['interruptTurn']> =
+    this.automaticFlushes.beforeStop((request) =>
+      controlActions.interruptClaudeTurnOnly(request, this.sessions, this.deps.requestTimeoutMs)
+    )
   awaitStoppedRequestEnd = claudeStoppedRequestEndWait(this.sessions)
   routePromptCancel = claudePromptCancelRoute
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (request) =>
@@ -290,23 +289,26 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     _,
     options
   ) =>
-    this.releaseAcquisition({ sessionId, closeOptions: options }).finally(() => {
-      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(sessionId))) {
-        this.settledExitErrors.delete(sessionId)
-      }
-    })
+    this.automaticFlushes
+      .cancelSession(sessionId, () => this.releaseAcquisition({ sessionId, closeOptions: options }))
+      .finally(() => {
+        if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(sessionId))) {
+          this.settledExitErrors.delete(sessionId)
+        }
+      })
 
-  closeAll = (): Promise<void> => {
-    this.endings.clear()
-    this.childWork.closeAll()
-    return closeAllClaudeSessions({
-      sessions: this.sessions,
-      acquisitions: this.acquisitions,
-      exits: this.exits,
-      closeSession: this.closeSession,
-      closeExit: (sessionId) => this.releaseAcquisition({ sessionId })
+  closeAll = (): Promise<void> =>
+    this.automaticFlushes.closeAll().finally(async () => {
+      this.endings.clear()
+      this.childWork.closeAll()
+      return closeAllClaudeSessions({
+        sessions: this.sessions,
+        acquisitions: this.acquisitions,
+        exits: this.exits,
+        closeSession: this.closeSession,
+        closeExit: (sessionId) => this.releaseAcquisition({ sessionId })
+      })
     })
-  }
 
   private session = (id: string) => claudeExit.liveClaudeSession(this.exitLifecycle, id)
 }

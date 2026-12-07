@@ -1,3 +1,4 @@
+import { createKnowledgeSessionContext } from '../knowledge/knowledge-session-context'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
@@ -46,6 +47,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botStructuredSessionWiring({
         store,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this base has OrcaRuntimeService as its sole concrete subclass.
+        knowledge: createKnowledgeSessionContext(this as unknown as OrcaRuntimeService),
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         chats: botChatJournal(),

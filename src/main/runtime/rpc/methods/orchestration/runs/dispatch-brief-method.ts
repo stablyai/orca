@@ -1,3 +1,4 @@
+import { readKnowledgeWorkerPermissions } from '../../../../../knowledge/knowledge-worker-permissions'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -12,7 +13,7 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   share: 'not-shared',
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
-  handler: (params, ctx) => {
+  handler: async (params, ctx) => {
     const { runtime } = ctx
     const db = runtime.getOrchestrationDb()
     const dispatch = db.getDispatchContextById(params.dispatch)
@@ -32,7 +33,8 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
       db,
       dispatch,
       task,
-      devMode: params.devMode
+      devMode: params.devMode,
+      knowledgePermissions: await readKnowledgeWorkerPermissions(runtime, dispatch.id)
     })
     const fetchedAt = stampFetched
       ? db.recordDispatchBriefFetched(dispatch.id)

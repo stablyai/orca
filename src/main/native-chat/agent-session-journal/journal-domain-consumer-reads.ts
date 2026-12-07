@@ -1,3 +1,7 @@
+import {
+  readJournalDomainPromptContext,
+  type JournalPromptContext
+} from './journal-domain-prompt-context'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { readJournalDomainLatestTaskList } from './journal-domain-latest-task-list'
 import type {
@@ -48,6 +52,7 @@ export type JournalConsumerRead =
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
   | { kind: 'turn-attribution'; turnId: string; through: number }
   | { kind: 'prompt-item'; end: 'first' | 'last' }
+  | { kind: 'prompt-context' }
   | { kind: 'latest-task-list' }
   | { kind: 'run-mentions'; runId: string }
   | { kind: 'turn-ran-since'; openedAt: number | null }
@@ -66,6 +71,7 @@ export type JournalConsumerReadResult =
   | { kind: 'operation-window'; window: JournalOperationWindow }
   | { kind: 'turn-attribution'; attribution: JournalTurnAttribution }
   | { kind: 'prompt-item'; item: AgentJournalRenderItem | null }
+  | { kind: 'prompt-context'; context: JournalPromptContext }
   | { kind: 'latest-task-list'; list: NativeChatTaskList | null }
   | {
       kind: 'run-mentions'
@@ -120,6 +126,8 @@ export function readJournalDomainConsumer(
         kind: operation.kind,
         window: readJournalDomainOperationWindow(scope, operation.anchors)
       }
+    case 'prompt-context':
+      return { kind: operation.kind, context: readJournalDomainPromptContext(scope) }
     case 'prompt-item':
       return { kind: operation.kind, item: readJournalDomainPromptItem(scope, operation.end) }
     case 'latest-task-list':

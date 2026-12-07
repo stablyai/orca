@@ -1,3 +1,4 @@
+import { codexAcquisitionMemoryLaunch } from './codex-structured-acquisition-launch'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
 import {
@@ -127,14 +128,12 @@ export async function acquireCodexStructuredSession(input: {
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)
       })
-    const { model: _savedNextModel, ...launchSettings } = resolvedLaunch
-    const launch =
-      acquireInput.options === undefined
-        ? resolvedLaunch
-        : {
-            ...launchSettings,
-            ...(acquireInput.options.model ? { model: acquireInput.options.model } : {})
-          }
+    const launch = codexAcquisitionMemoryLaunch(
+      input,
+      attempt,
+      acquisitionGeneration,
+      resolvedLaunch
+    )
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
     const startup = { attempt, signal: acquireInput.signal }
@@ -174,7 +173,10 @@ export async function acquireCodexStructuredSession(input: {
             Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
           ),
         onSpawned: spawnIdentity.onSpawned,
-        onClose: (error) => attempt.historyCatchUp?.abort(error),
+        onClose: (error) => {
+          deps.memoryFlushes?.end(sessionId)
+          attempt.historyCatchUp?.abort(error)
+        },
         onExit: (error, exit) => {
           attempt.historyCatchUp?.abort()
           acquisition.appliedSettings.end()

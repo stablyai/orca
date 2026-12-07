@@ -146,7 +146,17 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     })
     return {
       ...launch,
-      options: sdkOptions,
+      options:
+        deps.memoryFlushRuns?.options({
+          sessionId,
+          fence: input.fence,
+          launch: { ...launch, options: sdkOptions },
+          providerSessionId: () =>
+            sessions.get(sessionId)?.providerSessionId ?? launch.providerSessionId,
+          isCurrent: () =>
+            !attempt.cancelled && sessions.get(sessionId)?.delivery === attempt.delivery,
+          prepare: deps.automaticMemoryFlush
+        }) ?? sdkOptions,
       savedOptions: { ...savedOptions, cliFlag: launch.cliFlag, flagSettingsControl }
     }
   })

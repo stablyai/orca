@@ -8,4 +8,6 @@ export type FederationRuntime = Pick<
   | 'callOrchestrationWorkerServer'
   | 'notifyMessageArrived'
   | 'reconcileLegacyWorkerTerminals'
+  | 'bots'
+  | 'ensureStructuredAgentSessionHost'
 >

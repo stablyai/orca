@@ -1,3 +1,4 @@
+import type { KnowledgeContextText } from '../../../../shared/knowledge/knowledge-memory-context'
 import type { RunRow } from '../db/orchestration-records'
 import type { PeerRunRow } from '../db/peer-runs/peer-run-store'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
@@ -34,6 +35,8 @@ export type OrchestrationPeerCaller = OrchestrationCallerIdentity &
     paneKey: string
     orcaSessionId: null
     peerRun: PeerRunRow
+    /** Per-start prompt context from the paired home; never a tool grant. */
+    knowledgeContext?: KnowledgeContextText
   }>
 
 /** The caller the dispatch entry resolved, which wins over any declared handle: a session from

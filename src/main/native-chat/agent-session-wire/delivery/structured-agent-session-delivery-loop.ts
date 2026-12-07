@@ -1,3 +1,5 @@
+import { selectStructuredCommandInput } from '../structured-agent-session-turn-context'
+import { failStructuredAgentSessionDelivery } from './structured-agent-session-delivery-failure'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 // Accept sends separately, then derive each delivery step from journal/child state. Wait outside
 // serialization for startup/readiness/provider calls so acceptance and Stop stay responsive.
@@ -9,7 +11,6 @@ import type { StructuredAgentSessionStartClaim } from '../startup/structured-age
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   oldestQueuedSubmission,
-  recordStructuredAgentSessionDeliveryFailure,
   startThatFailedWhileQueued
 } from '../startup/structured-agent-session-start-failure-row'
 import type { StructuredAgentSessionPendingHandover } from './structured-agent-session-handover'
@@ -188,7 +189,13 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     // Commands block while their child lives; ended command commits wake delivery again.
     const work = await this.deps.currentWork(sessionId)
-    const oldest = await selectableStructuredSubmission(session.journal, work)
+    const selected = await selectableStructuredSubmission(session.journal, work)
+    const oldest = await selectStructuredCommandInput(this.deps.turnContext, {
+      sessionId,
+      journal: session.journal,
+      submission: selected,
+      work
+    })
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
@@ -265,12 +272,18 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     // Opening turns must exist before follow-ups join them.
     const work = await this.deps.currentWork(sessionId)
-    const next = await structuredAgentSessionNextHandover(
+    const selected = await structuredAgentSessionNextHandover(
       session,
       awaitedChild.fence,
       this.deps.readWork(sessionId),
       work
     )
+    const next = await selectStructuredCommandInput(this.deps.turnContext, {
+      sessionId,
+      journal: session.journal,
+      submission: selected,
+      work
+    })
     if (!next) {
       return this.stop(sessionId)
     }
@@ -306,22 +319,8 @@ export class StructuredAgentSessionDeliveryLoop {
     return pending ?? 'continue'
   }
 
-  private async fail(
-    sessionId: string,
-    failure: StartFailure,
-    clientMessageId: string | null
-  ): Promise<'continue'> {
-    const session = this.deps.sessions.get(sessionId)
-    if (session) {
-      await recordStructuredAgentSessionDeliveryFailure(
-        { journal: session.journal, fence: this.deps.conversationFence(sessionId) },
-        failure,
-        await this.deps.failureTextContext(sessionId),
-        clientMessageId
-      )
-    }
-    return 'continue'
-  }
+  private fail = (sessionId: string, failure: StartFailure, clientMessageId: string | null) =>
+    failStructuredAgentSessionDelivery(this.deps, sessionId, failure, clientMessageId)
 
   /** Clear under serialization so the next accept can wake a new loop. */
   private stop(sessionId: string): 'stop' {

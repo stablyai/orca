@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 2,
+  "execution": "sandboxed-ui",
+  "id": "knowledge",
+  "name": "Knowledge",
+  "version": "0.1.0",
+  "description": "Connect an Orca bot to a Git-backed knowledge folder on its computer and browse its evidence-backed records.",
+  "engines": {
+    "orca": ">=1.4.292"
+  },
+  "pluginApi": 1,
+  "contributes": {
+    "panels": [
+      {
+        "id": "knowledge",
+        "title": "Knowledge",
+        "icon": "book",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "knowledge:read"
+    },
+    {
+      "kind": "knowledge:configure"
+    },
+    {
+      "kind": "workspace:read"
+    }
+  ]
+}

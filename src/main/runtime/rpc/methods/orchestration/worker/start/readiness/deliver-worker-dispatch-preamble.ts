@@ -1,3 +1,5 @@
+import { readKnowledgeWorkerPermissions } from '../../../../../../../knowledge/knowledge-worker-permissions'
+import type { KnowledgeContextText } from '../../../../../../../../shared/knowledge/knowledge-memory-context'
 import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -43,6 +45,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   runId: string
   taskId: string
   taskSpec: string
+  knowledgeContext?: KnowledgeContextText
   coordinatorHandle: string
   devMode: boolean | undefined
   requestId: string
@@ -63,12 +66,17 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
+  const knowledge =
+    args.knowledgeContext ?? (await readKnowledgeWorkerPermissions(runtime, args.dispatchId))
   const preamble = buildDispatchPreamble({
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
+    knowledgeEnabled: Boolean(knowledge),
+    knowledgeContext: args.knowledgeContext?.text,
+    knowledgeWritesEnabled: knowledge?.writesEnabled === true,
     coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
     coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
     // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.

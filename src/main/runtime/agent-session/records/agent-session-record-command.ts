@@ -1,3 +1,5 @@
+import { setAgentSessionKnowledgeFlush } from './agent-session-record-knowledge-flush'
+import type { KnowledgeFlushState } from '../../../../shared/knowledge/knowledge-flush-state'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
@@ -56,6 +58,13 @@ import type { AgentSessionPendingProviderSwitch } from '../../../../shared/agent
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
 export type AgentSessionRecordCommand =
+  | {
+      kind: 'knowledge-flush'
+      value: KnowledgeFlushState
+      expectedFence: number
+      expectedFlushId: string | null
+      now: number
+    }
   | { kind: 'name'; name: string | null; now: number }
   | {
       kind: 'user-name'
@@ -131,6 +140,9 @@ export function applyAgentSessionRecordCommand(
 } {
   let next: AgentSessionRecord
   switch (command.kind) {
+    case 'knowledge-flush':
+      next = setAgentSessionKnowledgeFlush(record, command)
+      break
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break

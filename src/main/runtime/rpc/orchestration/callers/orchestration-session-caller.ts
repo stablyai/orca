@@ -57,6 +57,14 @@ const NO_EFFECTS = { effectsApplied: false } as const
 
 /** A released (sleeping) session is still itself, so its background commands may act, except here. */
 const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
+  'bots.knowledge.sessionQuery',
+  'bots.knowledge.sessionAttach',
+  'bots.knowledge.sessionAttachFile',
+  'bots.knowledge.preCompact',
+  'bots.knowledge.sessionSave',
+  'bots.knowledge.sessionRemember',
+  'bots.knowledge.sessionMutation',
+  'bots.knowledge.sessionRecovery',
   // Each reads, or waits on and so holds back, the mail that wakes the session.
   'orchestration.check',
   'orchestration.ask',
@@ -66,6 +74,14 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
 
 /** Non-orchestration methods whose authority depends on the calling session, so it is verified for them too. */
 const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
+  'bots.knowledge.sessionQuery',
+  'bots.knowledge.sessionAttach',
+  'bots.knowledge.sessionAttachFile',
+  'bots.knowledge.preCompact',
+  'bots.knowledge.sessionSave',
+  'bots.knowledge.sessionRemember',
+  'bots.knowledge.sessionMutation',
+  'bots.knowledge.sessionRecovery',
   'automation.create',
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,

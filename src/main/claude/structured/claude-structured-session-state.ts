@@ -1,3 +1,5 @@
+import type { ClaudeAutomaticMemoryFlushes } from './claude-automatic-memory-flush'
+import type { PrepareAutomaticMemoryFlush } from '../../native-chat/agent-session-wire/structured-agent-session-memory-flush'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
@@ -49,6 +51,8 @@ export type ClaudeAutoUnsettled =
   | { kind: 'model'; model: string | undefined }
   | { kind: 'fast-mode'; fastMode: string | undefined }
 export type ClaudeStructuredSessionAdapterDeps = {
+  automaticMemoryFlush?: PrepareAutomaticMemoryFlush
+  memoryFlushRuns?: ClaudeAutomaticMemoryFlushes
   namingInputs?: (record: AgentSessionRecord) => Promise<ClaudeNamingInputs>
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog

@@ -13,7 +13,10 @@ import {
   workerStartTargetLabel
 } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
 import type { FederationEffect } from './federation-effects'
-import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
+import {
+  launchFederatedWorkerAgent,
+  reuseFederatedWorkerAgent
+} from './federated-worker-agent-launch'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import {
   monitorFederatedSetup,
@@ -24,7 +27,6 @@ import {
 import { FederationAttachStartParams } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import { failFederatedAttachmentWithReceipt } from './federation-start-receipt'
 import { prepareFederationWorkerLaunchOnHost } from '../../rpc/methods/orchestration/worker/start/launch/worker-opencode-model-preflight'
-import { reusedWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartReadinessTimeoutMs
@@ -111,6 +113,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           protocolVersion: params.protocolVersion,
           runtimeEpoch: runtime.getRuntimeId(),
           depth: params.depth,
+          knowledgeAudience: params.knowledgeDelegation,
           mutationReceipt: orchestrationMutation
         })
       } catch (error) {
@@ -163,29 +166,12 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
           )
           if (terminalHandle) {
-            const terminal = await runtime.showTerminal(terminalHandle)
-            if (terminal.worktreeId !== worktree.id) {
-              throw new OrchestrationError(
-                'terminal_worktree_mismatch',
-                `Terminal ${terminalHandle} does not belong to worktree ${worktree.id}.`
-              )
-            }
-            if (!(await runtime.isTerminalRunningAgent(terminalHandle))) {
-              throw new OrchestrationError(
-                'agent_unconfigured',
-                `Terminal ${terminalHandle} is not running a recognized agent.`
-              )
-            }
-            launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
-              address: terminalHandle,
+            launch.receipt = await reuseFederatedWorkerAgent({
+              runtime,
               terminalHandle,
-              orcaSessionId: null
-            })
-            effects.push({
-              kind: 'terminal',
-              role: 'agent',
-              action: 'reused',
-              id: terminalHandle
+              worktreeId: worktree.id,
+              receipt: launch.receipt,
+              effects
             })
           } else {
             failedStage = 'terminal_create'
@@ -251,6 +237,9 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               taskId: params.taskId,
               dispatchId: params.dispatchId,
               taskSpec: params.taskSpec,
+              knowledgeEnabled: Boolean(params.knowledgeContext),
+              knowledgeContext: params.knowledgeContext,
+              knowledgeWritesEnabled: params.knowledgeWritesEnabled === true,
               coordinatorHandle: 'Run home (relayed by Orca)',
               workerHandle: terminalHandle,
               devMode: params.devMode,

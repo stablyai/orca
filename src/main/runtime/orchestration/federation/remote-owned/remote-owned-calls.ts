@@ -37,6 +37,12 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     whileLink: readonly RemoteRunLinkRow['state'][]
+    knowledgeContext?: {
+      text: string
+      writesEnabled: boolean
+      assertCurrent: () => void
+      revalidate: () => Promise<void>
+    } | null
   }
 ): Promise<unknown> {
   const db = runtime.getOrchestrationDb()
@@ -48,6 +54,7 @@ export async function callRemoteOwnedServer(
       { effectsApplied: false, server: now.name }
     )
   const requireLink = (now: OrchestrationWorkerServer): void => {
+    call.knowledgeContext?.assertCurrent()
     if (runtime.getOrchestrationDb() !== db) {
       throw new OrchestrationError(
         'remote_link_closed',
@@ -81,6 +88,7 @@ export async function callRemoteOwnedServer(
     }
   }
   const prepareGuard: RuntimeRequestGuard = async (connection) => {
+    await call.knowledgeContext?.revalidate()
     const now = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
     const generation = environmentStoreWriteCount()
     const peers = pairedOrchestrationPeers(
@@ -113,7 +121,13 @@ export async function callRemoteOwnedServer(
       orchestrationPeerRun: {
         runId: link.run_id,
         conversationId: link.conversation_id,
-        label: runtime.readMachineName()
+        label: runtime.readMachineName(),
+        ...(call.knowledgeContext
+          ? {
+              knowledgeContext: call.knowledgeContext.text,
+              knowledgeWritesEnabled: call.knowledgeContext.writesEnabled
+            }
+          : {})
       }
     },
     {

@@ -1,3 +1,4 @@
+import { remotePlacementKnowledge } from './remote-placement-knowledge'
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -26,6 +27,7 @@ export type RemotePlacementRow = {
 
 /** Who started a server's attempt, as a local Dispatch records its creator. */
 export type RemoteCreatorColumns = {
+  knowledge_audience?: string | null
   creator_orca_session_id: string | null
   creator_pane_key: string | null
   creator_handle: string | null
@@ -59,15 +61,17 @@ export function getProvenRemoteDispatchCreator(
   db: OrchestrationDb,
   dispatchId: string,
   runId: string
-): CreatorTurnSourcePredecessor | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT names exactly these three creator columns.
+): (CreatorTurnSourcePredecessor & { knowledge_audience: string | null }) | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT projects the typed creator columns and captured Knowledge audience.
   return db.db
     .prepare(
-      `SELECT creator_handle, creator_orca_session_id, creator_turn_source
+      `SELECT creator_handle, creator_orca_session_id, creator_turn_source, knowledge_audience
        FROM remote_dispatches
        WHERE dispatch_id = ? AND run_id = ? AND asker_proven = 1`
     )
-    .get(dispatchId, runId) as CreatorTurnSourcePredecessor | undefined
+    .get(dispatchId, runId) as
+    | (CreatorTurnSourcePredecessor & { knowledge_audience: string | null })
+    | undefined
 }
 
 function getLocalDispatchCreator(
@@ -113,7 +117,13 @@ export function resendRemoteReservation(
   existing: RemotePlacementRow,
   creator: DispatchCreator,
   retry?: { retryOf?: string; retriesAttemptHere?: boolean }
-): void {
+): RemotePlacementRow {
+  const knowledge = remotePlacementKnowledge(db, {
+    runId: existing.run_id,
+    creator,
+    ...retry,
+    replay: existing
+  })
   const asker = resolveRemotePlacementCreator(db, existing.run_id, {
     creator,
     retryOf: retry?.retryOf,
@@ -129,8 +139,16 @@ export function resendRemoteReservation(
       .run(existing.task_id)
   }
   db.db
-    .prepare('UPDATE remote_placements SET never_sent_at = NULL WHERE task_id = ?')
-    .run(existing.task_id)
+    .prepare(
+      'UPDATE remote_placements SET never_sent_at = NULL, send_attempt = ?, knowledge_audience = ? WHERE task_id = ?'
+    )
+    .run(existing.send_attempt + 1, knowledge, existing.task_id)
+  return {
+    ...existing,
+    never_sent_at: null,
+    send_attempt: existing.send_attempt + 1,
+    knowledge_audience: knowledge
+  }
 }
 
 /**

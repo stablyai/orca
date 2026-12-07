@@ -86,6 +86,9 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'brief_fetched_at',
   'brief_context',
   'acts_for',
+  'knowledge_audience',
+  'knowledge_federated_origin',
+  'knowledge_memory_flush',
   'starter_person'
 ] as const satisfies readonly (keyof DispatchContextRow)[]
 
@@ -154,6 +157,7 @@ export const REMOTE_DISPATCH_ATTACHMENT_COLUMNS = [
   'dispatch_id',
   'task_id',
   'home_peer_fingerprint',
+  'knowledge_audience',
   'protocol_version',
   'runtime_epoch',
   'capability_hash',

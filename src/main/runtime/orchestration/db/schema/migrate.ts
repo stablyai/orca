@@ -1,3 +1,4 @@
+import { migrateV59 } from './migrate-v59'
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
 import { SCHEMA_VERSION } from '../contract-constants'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -25,6 +26,9 @@ import { migrateV51 } from './migrate-v51'
 import { migrateV52 } from './migrate-v52'
 import { migrateV53 } from './migrate-v53'
 import { migrateV54 } from './migrate-v54'
+import { migrateV56 } from './migrate-v56'
+import { migrateV57 } from './migrate-v57'
+import { migrateV58 } from './migrate-v58'
 import { migrateV55 } from './migrate-v55'
 import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-work-store'
 
@@ -69,6 +73,10 @@ export function migrate(this: OrchestrationDb): void {
     migrateV53.call(this, current)
     migrateV54.call(this, current)
     migrateV55.call(this, current)
+    migrateV56.call(this, current)
+    migrateV57.call(this, current)
+    migrateV58.call(this, current)
+    migrateV59.call(this, current)
     this.createMailboxDeliveryIndexesIfPossible()
     // Recreate derived objects after table rebuilds; existing views would prevent RENAME.
     this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)

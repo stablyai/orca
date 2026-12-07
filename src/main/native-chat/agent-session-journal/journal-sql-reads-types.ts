@@ -1,3 +1,4 @@
+import type { JournalPromptContext } from './journal-domain-prompt-context'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { JournalTurnAttribution } from './journal-domain-turn-attribution'
 import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
@@ -63,6 +64,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
+  promptContext(options?: { signal?: AbortSignal }): Promise<JournalPromptContext>
   /** The plan last written in the turn of the chat's newest tool call, or null. */
   latestTaskList(): Promise<NativeChatTaskList | null>
   runMentions(

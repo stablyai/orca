@@ -1,3 +1,4 @@
+import { piRpcLaunchExtensions } from './rpc-launch-extensions'
 import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
@@ -44,12 +45,7 @@ import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-root
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
 import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
-import {
-  PI_BOT_TOOLS_EXTENSION_FILE,
-  PI_BOT_TOOLS_EXTENSION_SOURCE,
-  piBotToolsConfig
-} from '../../../bots/bot-tools-pi'
-import { writePiExtensionFile } from './pi-extension-file'
+import { piBotToolsConfig } from '../../../bots/bot-tools-pi'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -65,6 +61,7 @@ export type PiRpcLaunchPartDeps = {
   resolveFullAccess?: () => boolean
   ensureBackgroundWorkBridge?: () => Promise<PiBackgroundWorkLaunch | null>
   managedExtensionsEnabled?: () => boolean
+  memoryFlushEnabled?: boolean
   logger?: StructuredAgentSessionLogger
   /** Where a chat's standing instructions are written for Pi to read. */
   dataDirectory: string
@@ -250,18 +247,7 @@ export function piRpcLaunchPart(
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
-        ...(botServers
-          ? {
-              botTools: {
-                extension: await writePiExtensionFile(
-                  deps.dataDirectory,
-                  PI_BOT_TOOLS_EXTENSION_FILE,
-                  PI_BOT_TOOLS_EXTENSION_SOURCE
-                ),
-                servers: botServers
-              }
-            }
-          : {}),
+        ...(await piRpcLaunchExtensions(deps.dataDirectory, botServers, deps.memoryFlushEnabled)),
         ...(launchVersion.status === 'ready' &&
         hasReachedAppVersion(launchVersion.version, PI_SHRINKS_EVERY_IMAGE_VERSION)
           ? { shrinksImages: true as const }

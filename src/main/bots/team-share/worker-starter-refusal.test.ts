@@ -170,6 +170,11 @@ it('stamps the owner’s retry of a removed teammate’s Dispatch his own; a tea
       depth: 1,
       retryOfDispatchId: prior.id,
       creatorStarter,
+      knowledge: {
+        knowledgeAudience: null,
+        knowledgeMemoryFlush: null,
+        knowledgeFederatedOrigin: null
+      },
       priorFailures: 1
     })
     db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(id)

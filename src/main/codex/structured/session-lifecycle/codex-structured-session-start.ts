@@ -24,8 +24,7 @@ import type { CodexJournalTranslator } from '../journal/codex-structured-journal
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
-import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
-import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
+import { prepareCodexThreadLaunch } from '../acquisition/codex-structured-acquisition-launch'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
@@ -73,7 +72,7 @@ export async function openCodexStructuredSession(
   start: CodexOpenContext,
   openInput: StructuredAgentSessionProviderOpenInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
-  const { input, deps, launch, sessions, acquisitions, attempt, connection, translator } = start
+  const { input, deps, sessions, acquisitions, attempt, connection, translator } = start
   const sessionId = input.identity.sessionId
   const generation = attempt.acquisitionGeneration
   if (
@@ -98,20 +97,9 @@ export async function openCodexStructuredSession(
     openInput.signal
   )
   current()
-  // A read-only thread opens only with every MCP server its config has turned off.
-  const mcpOff = launch.readOnly
-    ? await waitForPromiseWithSignal(codexReadOnlyMcpOff(connection, launch.cwd), openInput.signal)
-    : null
-  current()
+  const launch = start.launch
   const threadLaunch = await waitForPromiseWithSignal(
-    withCodexSkillRootsThreadConfig(
-      connection,
-      mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      {
-        sessionId,
-        ...(deps.logger ? { logger: deps.logger } : {})
-      }
-    ),
+    prepareCodexThreadLaunch(sessionId, connection, launch, deps),
     openInput.signal
   )
   current()

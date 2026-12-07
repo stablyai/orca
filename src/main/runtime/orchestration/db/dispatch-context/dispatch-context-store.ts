@@ -5,7 +5,11 @@ import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../.
 import { generateId } from '../generated-id'
 import { paneKeyMatchSuffix } from '../pane-key-match'
 import { claimDispatchContextRow } from '../dispatch-row-writer'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import {
+  prepareDispatchCreation,
+  recordedCreatorIdentity,
+  type DispatchCreator
+} from '../dispatch-depth'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import {
@@ -44,7 +48,6 @@ export function createDispatchContext(
   }
 ): DispatchContextRow {
   const { taskId, assigneeHandle, assigneePaneKey, launchTokenHash, processIncarnation } = params
-  const depth = this.resolveChildDispatchDepth(params.creator, params.maxDepth)
   const task = this.getTask(taskId)
   if (!task) {
     throw taskNotFoundError(`Task not found: ${taskId}`, { taskId })
@@ -68,9 +71,9 @@ export function createDispatchContext(
   const paneSuffix =
     assigneePaneKey && parsePaneKey(assigneePaneKey) ? paneKeyMatchSuffix(assigneePaneKey) : null
   const id = generateId('ctx')
-  const creatorDispatchId = this.resolveCreatorDispatchId(params.creator)
   this.db.exec('SAVEPOINT create_dispatch_context')
   try {
+    const source = prepareDispatchCreation(this, params)
     const inserted = claimDispatchContextRow(this.db, {
       id,
       contractVersion: CURRENT_CONTRACT_VERSION,
@@ -82,10 +85,11 @@ export function createDispatchContext(
         processIncarnation
       }),
       processIncarnation: processIncarnation ?? null,
-      creatorDispatchId,
+      creatorDispatchId: source.creatorDispatchId,
       ...recordedCreatorIdentity(params.creator),
+      knowledge: source.knowledge(),
       priorFailures,
-      depth,
+      depth: source.depth,
       taskId,
       paneSuffix
     })

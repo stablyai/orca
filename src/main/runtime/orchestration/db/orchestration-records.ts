@@ -200,6 +200,7 @@ export type RemoteDispatchAttachmentRow = {
   dispatch_id: string
   task_id: string
   home_peer_fingerprint: string
+  knowledge_audience?: string | null
   protocol_version: number
   runtime_epoch: string
   /** Written only by hosts that minted a per-Dispatch capability; never read for authority. */
@@ -337,6 +338,10 @@ export type DispatchContextRow = DispatchBriefRowFields & {
    *  creator: the creating Dispatch's stamp, else the creating chat's record. Null: the owner, as
    *  every Dispatch from before teammates. */
   acts_for: string | null
+  /** Host-captured Knowledge delegation; absent/null when the worker predates audience stamping. */
+  knowledge_audience?: string | null
+  knowledge_federated_origin?: string | null
+  knowledge_memory_flush?: string | null
   /** Whose work it is (`DispatchStarter`), stamped when it was made: the creating Dispatch's, else
    *  the starting caller's. Null on a Dispatch from before it was stamped. */
   starter_person: string | null

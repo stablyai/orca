@@ -38,5 +38,7 @@
   "src/main/bots/bot-items-view-rows.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/native-chat/agent-session-journal/journal-sql-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
-  "src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-entry.ts": "WSL guest program (build-wsl-guest.mjs) run on Orca's pinned Node inside the distro; its SQLite reads run in a worker thread it spawns, never in Electron main."
+  "src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-entry.ts": "WSL guest program (build-wsl-guest.mjs) run on Orca's pinned Node inside the distro; its SQLite reads run in a worker thread it spawns, never in Electron main.",
+  "src/main/knowledge/knowledge-worker-entry.ts": "Dedicated worker-thread entry; Knowledge scans, SQLite, journal and Git storage stay off Electron main and orcad.",
+  "src/main/knowledge/knowledge-source-file-entry.ts": "Dedicated worker-thread entry; Knowledge source-file hashing and streaming stay off Electron main and orcad."
 }

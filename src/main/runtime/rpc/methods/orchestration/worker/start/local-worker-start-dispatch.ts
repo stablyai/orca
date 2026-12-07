@@ -7,14 +7,14 @@ import {
 import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
-import { startingDispatchCreator } from '../../runs/dispatch-creator'
+import { knowledgeDispatchCreator } from '../../runs/dispatch-knowledge-audience'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
-export function createLocalWorkerStartDispatch(
+export async function createLocalWorkerStartDispatch(
   {
     runtime,
     db,
@@ -49,6 +49,10 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  const creator = await knowledgeDispatchCreator(runtime, params.from, {
+    callerSession,
+    callerScope
+  })
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -111,7 +115,7 @@ export function createLocalWorkerStartDispatch(
       : 'existing_worktree'
   }
   const started = db.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
+    creator,
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,

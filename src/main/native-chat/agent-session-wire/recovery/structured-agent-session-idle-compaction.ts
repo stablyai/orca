@@ -1,3 +1,4 @@
+import { idleCompactionFlushStillPending } from './structured-agent-session-idle-flush'
 // Compact a long idle chat before its prompt cache expires, as Claude Code does in a terminal:
 // one-hour caches only, from 200k tokens, at 90% of the cache's life.
 
@@ -193,12 +194,21 @@ export function startStructuredAgentSessionIdleCompaction(
       if (state === 'sent' && running) {
         releaseAfter.set(sessionId, 'running')
       } else if (state === 'running' && !running) {
-        releaseAfter.delete(sessionId)
-        void host
-          .releaseIdleSession(sessionId)
-          .catch((error: unknown) =>
-            warn('idle compaction could not release the agent', sessionId, error)
-          )
+        void (async () => {
+          const { journal } = await ctx().conversation(sessionId)
+          if (
+            await idleCompactionFlushStillPending(ctx().deps.store.getRecord(sessionId), journal)
+          ) {
+            return
+          }
+          if (releaseAfter.get(sessionId) !== 'running') {
+            return
+          }
+          releaseAfter.delete(sessionId)
+          await host.releaseIdleSession(sessionId)
+        })().catch((error: unknown) =>
+          warn('idle compaction could not release the agent', sessionId, error)
+        )
       }
     },
     // Idle stop closes chats too, so a close keeps the timer; there is nothing left to release.

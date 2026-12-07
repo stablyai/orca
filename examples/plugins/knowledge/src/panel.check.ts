@@ -1,0 +1,40 @@
+import { defineCheck } from 'orca/testing'
+
+const bot = { id: 'seeded-garden-bot', name: 'Garden bot' }
+const binding = {
+  botId: bot.id,
+  vaultId: '123e4567-e89b-42d3-a456-426614174000',
+  folder: '/seeded/knowledge',
+  state: 'ready',
+  revision: 1,
+  writesEnabled: true
+}
+const records = {
+  records: [
+    {
+      id: 'garden-project',
+      title: 'Community garden',
+      path: 'projects/community-garden.md',
+      revision: 1,
+      hash: '0123456789abcdef',
+      kind: 'page',
+      type: 'project'
+    }
+  ],
+  total: 1,
+  nextOffset: null,
+  snapshot: '0'.repeat(64),
+  coverage: { complete: true }
+}
+
+export default defineCheck({
+  'no bot selected': { results: { 'knowledge.context': { bot: null, binding: null } } },
+  'folder not configured': { results: { 'knowledge.context': { bot, binding: null } } },
+  'configured folder': {
+    results: { 'knowledge.context': { bot, binding }, 'knowledge.query': records }
+  },
+  'configure folder': {
+    persisted: { plugin: {}, workspace: { section: 'configure' } },
+    results: { 'knowledge.context': { bot, binding: { ...binding, state: 'unavailable' } } }
+  }
+})

@@ -2,6 +2,20 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
 export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   {
+    name: 'bot-knowledge',
+    keys: [
+      'bot knowledge query',
+      'bot knowledge attach',
+      'bot knowledge attach-file',
+      'bot knowledge pre-compact',
+      'bot knowledge save-page',
+      'bot knowledge remember',
+      'bot knowledge mutate',
+      'bot knowledge recover'
+    ],
+    load: async () => (await import('./bot-knowledge.js')).BOT_KNOWLEDGE_HANDLERS
+  },
+  {
     name: 'bot',
     keys: ['bot list', 'bot chats', 'bot chats open', 'bot new-chat', 'bot memory forget'],
     load: async () => (await import('./bot.js')).BOT_HANDLERS

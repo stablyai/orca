@@ -1,3 +1,4 @@
+import type { StructuredMemoryFlushBridge } from '../../native-chat/agent-session-wire/structured-memory-flush-bridge'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { withStructuredHistoryInvocation } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
@@ -66,7 +67,8 @@ export class PiRpcSession {
     private readonly deps: PiRpcSessionDeps,
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
     /** A new Pi session starts on its config's model; a resumed or forked one keeps its own. */
-    readonly resolvesConfig = false
+    readonly resolvesConfig = false,
+    readonly memoryFlush?: StructuredMemoryFlushBridge
   ) {
     void this.startupFailure.promise.catch(() => {})
     const sink = input.events && providerTimelineSink(input.events)
@@ -170,6 +172,7 @@ export class PiRpcSession {
     const result = await withStructuredHistoryInvocation(this, signal, (current) =>
       this.startup.run(this.resolvedLaunch, current)
     )
+    await this.memoryFlush?.waitUntilReady(signal)
     this.startup.assertLive(signal)
     // Startup replies stay readable; journal pressure paces only later output.
     if (!this.publishedExit) {
@@ -192,6 +195,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
     this.dialogs.cancelAll()
+    await this.memoryFlush?.close()
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {
       await this.exit(new Error('Pi writer killed'))
@@ -243,6 +247,7 @@ export class PiRpcSession {
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     const cause = (this.failure ??= error)
     this.dialogs.close()
+    await this.memoryFlush?.close()
     this.turns.end()
     // The lane is sealed once finalized, so the end event travels with the final transfer.
     this.lane.finalize({

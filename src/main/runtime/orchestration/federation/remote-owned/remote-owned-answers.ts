@@ -10,6 +10,16 @@ import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
 import type { RemoteForwardKey } from './remote-forward-caller'
 
+export const startedOnServerSchema = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string().min(1),
+    run: z.object({ id: z.string().min(1) }).optional(),
+    agent: z.string().nullable().optional(),
+    launch: z.unknown().optional(),
+    state: z.string().optional()
+  })
+)
+
 const WorktreeEffects = lazyZodSchema(() =>
   z.object({
     effects: z.array(z.unknown())

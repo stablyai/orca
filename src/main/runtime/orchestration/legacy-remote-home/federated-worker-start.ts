@@ -1,11 +1,9 @@
+import * as wire from './federated-worker-protocol'
+import { prepareFederatedKnowledgeLaunchContext } from '../../../knowledge/knowledge-federated-launch-context'
 import type { FederatedWorkerStartRequest } from './federated-worker-start-request'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION,
-  ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY,
-  ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION,
-  ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -20,7 +18,7 @@ import {
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
-import { startingDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
+import { knowledgeDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-knowledge-audience'
 import {
   isReadyRemoteFederatedWorkerStartReceipt,
   parseRemoteFederatedWorkerStartReceipt
@@ -110,22 +108,13 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         serverName: server.name
       })
     : undefined
-  const supportsControlMail = status.capabilities?.includes(
-    ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY
-  )
-  const federationProtocolVersion =
-    supportsControlMail &&
-    status.capabilities?.includes(ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY)
-      ? ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
-      : supportsControlMail
-        ? ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION
-        : 1
+  const federationProtocolVersion = wire.workerVersion(status.capabilities)
 
   const setupDecision = createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable'
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const runId = args.bindRunId()
   const started = db.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, args.callerSession, args.callerScope),
+    creator: await knowledgeDispatchCreator(runtime, params.from, args),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     taskId: task?.id,
     taskSpec: params.spec,
@@ -173,6 +162,11 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const notifyArrival = (h: string, t: string) => runtime.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
+  const knowledgeContext = await prepareFederatedKnowledgeLaunchContext(
+    runtime,
+    started.dispatch.id,
+    server
+  )
   let readyResult: unknown
   let launch = requestedLaunch
   try {
@@ -193,6 +187,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             dispatchId: started.dispatch.id,
             taskId: taskForRemote.id,
             taskSpec: taskForRemote.spec,
+            ...wire.knowledgeParams(started.dispatch.knowledge_audience, knowledgeContext),
             // Carry home dispatch depth so remote workers cannot re-enter as roots when nesting.
             depth: started.dispatch.depth,
             protocolVersion: federationProtocolVersion,
@@ -216,7 +211,11 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
           },
           budgets.attachDeadlineMs,
           { orchestrationRequestId: orchestrationMutation.requestId },
-          { contractVerified: true, ...pairingFence }
+          {
+            contractVerified: true,
+            ...pairingFence,
+            prepareGuard: wire.knowledgeGuard(knowledgeContext)
+          }
         )
     })
     const remote = parseRemoteFederatedWorkerStartReceipt(called.result)

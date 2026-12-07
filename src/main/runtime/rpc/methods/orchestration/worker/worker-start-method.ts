@@ -128,6 +128,8 @@ export async function startWorker(
     coordinator,
     callerSession: orchestrationCaller,
     callerScope: ctx.callerScope,
+    knowledgeContext:
+      orchestrationCaller?.kind === 'peer' ? orchestrationCaller.knowledgeContext : undefined,
     existingTask,
     orchestrationMutation,
     mode,

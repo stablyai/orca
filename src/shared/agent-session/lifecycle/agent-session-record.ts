@@ -145,6 +145,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   asyncQuestionsSkippedThrough?: string
   rewind?: AgentSessionRewindRecord
   conversationCommand?: AgentSessionConversationCommandRecord
+  knowledgeFlush?: unknown
   /** The conversation's one name: Orca's automatic name or the user's rename. Session History,
    *  tabs, sidebars and phones all read this field. */
   conversationName?: string

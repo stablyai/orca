@@ -1,3 +1,4 @@
+import type { KnowledgeContextText } from '../../../../../../../shared/knowledge/knowledge-memory-context'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
@@ -26,7 +27,7 @@ import {
   persistGatedSetupSpawnFailure,
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
-import { failWorkerStartWithReceipt } from './worker-start-receipt'
+import { failWorkerStartWithReceipt, recordLocalWorkerStartOutcome } from './worker-start-receipt'
 import {
   assertExplicitWorkerUsable,
   explicitWorkerWorkspace
@@ -34,20 +35,14 @@ import {
 import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
 import { chatAssigneeOf } from '../../chat-assignee-admission'
 import { recordCreatedWorkerTerminalCustody } from './placement/created-worker-terminal-custody'
-import {
-  closeFailedSetupOnceRetryReady,
-  releaseRetriedWorkerTerminal
-} from '../release/retried-worker-terminal-release'
+import { releaseRetriedWorkerTerminal } from '../release/retried-worker-terminal-release'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
-import {
-  prepareWorkerStartCard,
-  recordWorkerStartOutcome
-} from '../../../../../orchestration/workers/launch/worker-start-card'
+import { prepareWorkerStartCard } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 
@@ -62,6 +57,7 @@ export async function startLocalWorker(args: {
   callerSession?: OrchestrationEntryCaller
   /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
   callerScope?: RpcCallerScope
+  knowledgeContext?: KnowledgeContextText
   existingTask?: TaskRow
   orchestrationMutation?: WorkerStartMutation
   /** Settings-driven; the executing host still gets to refuse below. */
@@ -140,7 +136,7 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
+  const { run, started, retained, effects } = await createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
     createsWorktree,
@@ -173,8 +169,7 @@ export async function startLocalWorker(args: {
       warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
     })
   const recordOutcome = (outcome: unknown): void => {
-    closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
-    recordWorkerStartOutcome(recordStart, outcome, {
+    recordLocalWorkerStartOutcome(runtime, db, params.retryOf, recordStart, outcome, {
       reusedTerminal: Boolean(params.terminal),
       dispatchId: started.dispatch.id,
       taskId: task.id,
@@ -264,6 +259,7 @@ export async function startLocalWorker(args: {
         runtime,
         db,
         run,
+        knowledgeContext: args.knowledgeContext,
         task: placement.extraSpec
           ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
           : task,

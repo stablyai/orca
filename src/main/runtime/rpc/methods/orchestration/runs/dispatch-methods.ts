@@ -1,3 +1,4 @@
+import { readKnowledgeWorkerPermissions } from '../../../../../knowledge/knowledge-worker-permissions'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -9,7 +10,8 @@ import {
 import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
 import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
+import { knowledgeDispatchCreator } from './dispatch-knowledge-audience'
+import { resolveDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
   taskNotStartableError
@@ -153,6 +155,10 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
+      const creator = await knowledgeDispatchCreator(runtime, params.from, {
+        callerSession: orchestrationCaller,
+        callerScope
+      })
       revalidateLegacyCoordinator?.()
       const ctx = db.createDispatchContext({
         taskId: params.task,
@@ -163,7 +169,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
+        creator,
         maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 
@@ -172,9 +178,12 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         runtime.getTerminalOrchestrationCliTarget(to),
         observedAgent
       )
+      const knowledge = await readKnowledgeWorkerPermissions(runtime, ctx.id)
       const preamble = buildDispatchPreamble({
         taskId: task.id,
         dispatchId: ctx.id,
+        knowledgeEnabled: Boolean(knowledge),
+        knowledgeWritesEnabled: knowledge?.writesEnabled === true,
         canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
         taskSpec: task.spec,
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),

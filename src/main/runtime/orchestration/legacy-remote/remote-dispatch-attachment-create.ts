@@ -1,3 +1,7 @@
+import {
+  knowledgeDelegationJson,
+  type KnowledgeDelegation
+} from '../../../../shared/knowledge/knowledge-delegation'
 import type { WorkerDispatchState, RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { ensureMutationReceiptCapacity } from '../db/mutation-receipts/mutation-receipt-capacity'
@@ -18,6 +22,7 @@ export function createRemoteDispatchAttachment(
     runtimeEpoch: string
     /** Child depth computed by the Run home; absent from an old client = 1 (fails closed). */
     depth?: number
+    knowledgeAudience?: KnowledgeDelegation
     mutationReceipt: {
       callerFingerprint: string
       requestId: string
@@ -81,6 +86,11 @@ export function createRemoteDispatchAttachment(
       runtimeEpoch: params.runtimeEpoch,
       depth: params.depth ?? 1
     })
+    this.db
+      .prepare(
+        'UPDATE remote_dispatch_attachments SET knowledge_audience = ? WHERE dispatch_id = ?'
+      )
+      .run(knowledgeDelegationJson(params.knowledgeAudience), params.dispatchId)
     this.db.exec('COMMIT')
     return this.getRemoteDispatchAttachment(params.dispatchId) as RemoteDispatchAttachmentRow
   } catch (error) {

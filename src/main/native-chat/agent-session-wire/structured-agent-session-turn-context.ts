@@ -1,8 +1,12 @@
+import type { PrepareAutomaticMemoryFlush } from './structured-agent-session-memory-flush'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { StructuredAgentSessionObservedWork } from './observations/structured-agent-session-observed-work'
 // What the host adds ahead of a person's words in a turn, beside the conversation's own ride-along.
 
 import type { AgentJournalTurnOpenerRows } from '../../../shared/agent-session/journal/agent-session-journal-turn-opener'
 import type {
   AgentJournalMessageItem,
+  AgentJournalSubmission,
   AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
@@ -27,6 +31,14 @@ export type StructuredAgentSessionTurnContextPlan = {
 type HeldInstructions = string | null | undefined
 
 export type StructuredAgentSessionTurnContext = {
+  automaticMemoryFlushEnabled?: (sessionId: string) => boolean
+  automaticMemoryFlush?: PrepareAutomaticMemoryFlush
+  commandInput?: (input: {
+    sessionId: string
+    journal: AgentSessionJournal
+    submission: AgentJournalSubmission
+    work: StructuredAgentSessionObservedWork | null
+  }) => Promise<AgentJournalSubmission | null>
   /** Read at handover of a person's message; null adds nothing. */
   plan: (
     sessionId: string,
@@ -89,4 +101,19 @@ export async function readTurnEndedItems(
     ...(await readJournalTurnOpenerRows(reads, snapshot.items)),
     head: snapshot.cursor.sequence
   }
+}
+
+export async function selectStructuredCommandInput(
+  context: StructuredAgentSessionTurnContext | undefined,
+  input: Omit<
+    Parameters<NonNullable<StructuredAgentSessionTurnContext['commandInput']>>[0],
+    'submission'
+  > & {
+    submission: AgentJournalSubmission | undefined
+  }
+): Promise<AgentJournalSubmission | null | undefined> {
+  if (!input.submission || !context?.commandInput) {
+    return input.submission
+  }
+  return context.commandInput({ ...input, submission: input.submission })
 }

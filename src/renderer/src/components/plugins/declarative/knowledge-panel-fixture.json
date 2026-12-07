@@ -1,0 +1,705 @@
+{
+  "no bot selected": {
+    "type": "Stack",
+    "key": "#0",
+    "props": {
+      "gap": "md"
+    },
+    "children": [
+      {
+        "type": "Row",
+        "key": "#0",
+        "props": {
+          "justify": "between"
+        },
+        "children": [
+          {
+            "type": "Heading",
+            "key": "#0",
+            "props": {},
+            "children": ["Knowledge"]
+          },
+          {
+            "type": "IconButton",
+            "key": "#1",
+            "props": {
+              "icon": "refresh",
+              "label": "Refresh knowledge",
+              "onPress": {
+                "$callback": "c1t5arca1wyi9tw"
+              },
+              "disabled": false
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "EmptyState",
+        "key": "#3",
+        "props": {
+          "icon": "bot",
+          "title": "Open a bot",
+          "description": "Knowledge belongs to the bot you are viewing. Select a bot to connect or browse its folder."
+        },
+        "children": []
+      }
+    ]
+  },
+  "folder not configured": {
+    "type": "Stack",
+    "key": "#0",
+    "props": {
+      "gap": "md"
+    },
+    "children": [
+      {
+        "type": "Row",
+        "key": "#0",
+        "props": {
+          "justify": "between"
+        },
+        "children": [
+          {
+            "type": "Heading",
+            "key": "#0",
+            "props": {},
+            "children": ["Knowledge"]
+          },
+          {
+            "type": "IconButton",
+            "key": "#1",
+            "props": {
+              "icon": "refresh",
+              "label": "Refresh knowledge",
+              "onPress": {
+                "$callback": "c1t5arca1wyi9tw"
+              },
+              "disabled": false
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Text",
+        "key": "#1",
+        "props": {
+          "muted": true,
+          "size": "xs"
+        },
+        "children": ["Garden bot"]
+      },
+      {
+        "type": "Tabs",
+        "key": "#3",
+        "props": {
+          "label": "Knowledge sections",
+          "value": "browse",
+          "onChange": {
+            "$callback": "crgd4pl1c7xvdv"
+          },
+          "$edit": 0
+        },
+        "children": [
+          {
+            "type": "Tab",
+            "key": "#0",
+            "props": {
+              "value": "browse",
+              "label": "Browse",
+              "icon": "folder"
+            },
+            "children": [
+              {
+                "type": "Stack",
+                "key": "#0",
+                "props": {
+                  "gap": "md"
+                },
+                "children": [
+                  {
+                    "type": "EmptyState",
+                    "key": "#0",
+                    "props": {
+                      "icon": "book",
+                      "title": "No knowledge folder connected",
+                      "description": "Connect a folder to give this bot durable, evidence-backed knowledge."
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Button",
+                    "key": "#1",
+                    "props": {
+                      "onPress": {
+                        "$callback": "c1thm04dt5o0gn"
+                      }
+                    },
+                    "children": ["Connect knowledge folder"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "Tab",
+            "key": "#1",
+            "props": {
+              "value": "configure",
+              "label": "Configure",
+              "icon": "settings"
+            },
+            "children": [
+              {
+                "type": "Stack",
+                "key": "#0",
+                "props": {
+                  "gap": "md"
+                },
+                "children": [
+                  {
+                    "type": "Heading",
+                    "key": "#0",
+                    "props": {
+                      "level": 3
+                    },
+                    "children": ["Knowledge folder"]
+                  },
+                  {
+                    "type": "Text",
+                    "key": "#1",
+                    "props": {},
+                    "children": [
+                      "Choose an absolute folder on the computer where this bot runs. Knowledge files stay there; the plugin installation is separate."
+                    ]
+                  },
+                  {
+                    "type": "Input",
+                    "key": "#2",
+                    "props": {
+                      "label": "Folder path",
+                      "value": "",
+                      "onChange": {
+                        "$callback": "c6rmkn0w8btu8"
+                      },
+                      "placeholder": "Absolute path to your knowledge folder",
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Switch",
+                    "key": "#3",
+                    "props": {
+                      "label": "Create the folder if it does not exist",
+                      "checked": false,
+                      "onChange": {
+                        "$callback": "c1gk6f7lfdbekx"
+                      },
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Switch",
+                    "key": "#4",
+                    "props": {
+                      "label": "Allow bot sessions to save knowledge",
+                      "checked": true,
+                      "onChange": {
+                        "$callback": "c1prhkra1arxh32"
+                      },
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Button",
+                    "key": "#5",
+                    "props": {
+                      "onPress": {
+                        "$callback": "c7d0ligizd0m"
+                      },
+                      "disabled": true
+                    },
+                    "children": ["Connect folder"]
+                  },
+                  {
+                    "type": "Callout",
+                    "key": "#6",
+                    "props": {
+                      "title": "Your files stay yours",
+                      "icon": "branch"
+                    },
+                    "children": [
+                      {
+                        "type": "Text",
+                        "key": "#0",
+                        "props": {},
+                        "children": [
+                          "Knowledge saves retain local Git history. No automatic pull, push, reset, or deletion. Changing this connection leaves the previous folder intact."
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "configured folder": {
+    "type": "Stack",
+    "key": "#0",
+    "props": {
+      "gap": "md"
+    },
+    "children": [
+      {
+        "type": "Row",
+        "key": "#0",
+        "props": {
+          "justify": "between"
+        },
+        "children": [
+          {
+            "type": "Heading",
+            "key": "#0",
+            "props": {},
+            "children": ["Knowledge"]
+          },
+          {
+            "type": "IconButton",
+            "key": "#1",
+            "props": {
+              "icon": "refresh",
+              "label": "Refresh knowledge",
+              "onPress": {
+                "$callback": "c1t5arca1wyi9tw"
+              },
+              "disabled": false
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Text",
+        "key": "#1",
+        "props": {
+          "muted": true,
+          "size": "xs"
+        },
+        "children": ["Garden bot"]
+      },
+      {
+        "type": "Tabs",
+        "key": "#3",
+        "props": {
+          "label": "Knowledge sections",
+          "value": "browse",
+          "onChange": {
+            "$callback": "crgd4pl1c7xvdv"
+          },
+          "$edit": 0
+        },
+        "children": [
+          {
+            "type": "Tab",
+            "key": "#0",
+            "props": {
+              "value": "browse",
+              "label": "Browse",
+              "icon": "folder"
+            },
+            "children": [
+              {
+                "type": "Stack",
+                "key": "#0",
+                "props": {
+                  "gap": "md"
+                },
+                "children": [
+                  {
+                    "type": "Row",
+                    "key": "#0",
+                    "props": {
+                      "gap": "xs"
+                    },
+                    "children": [
+                      {
+                        "type": "Input",
+                        "key": "#0",
+                        "props": {
+                          "label": "Search knowledge",
+                          "labelHidden": true,
+                          "placeholder": "Search knowledge",
+                          "value": "",
+                          "onChange": {
+                            "$callback": "c19o6vcpeftv"
+                          },
+                          "onSubmit": {
+                            "$callback": "cbapi35dtpqgd"
+                          },
+                          "$edit": 0
+                        },
+                        "children": []
+                      },
+                      {
+                        "type": "IconButton",
+                        "key": "#1",
+                        "props": {
+                          "icon": "search",
+                          "label": "Search knowledge",
+                          "onPress": {
+                            "$callback": "cfsb54r1qkdw9z"
+                          },
+                          "disabled": false
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Text",
+                    "key": "#1",
+                    "props": {
+                      "muted": true,
+                      "size": "xs"
+                    },
+                    "children": ["1", " current ", "record"]
+                  },
+                  {
+                    "type": "List",
+                    "key": "#2",
+                    "props": {
+                      "label": "Knowledge files"
+                    },
+                    "children": [
+                      {
+                        "type": "ListItem",
+                        "key": "garden-project",
+                        "props": {
+                          "icon": "file-text",
+                          "title": "Community garden",
+                          "description": "projects/community-garden.md · project",
+                          "onPress": {
+                            "$callback": "c61gj281yyjdys"
+                          }
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "Tab",
+            "key": "#1",
+            "props": {
+              "value": "configure",
+              "label": "Configure",
+              "icon": "settings"
+            },
+            "children": [
+              {
+                "type": "Stack",
+                "key": "#0",
+                "props": {
+                  "gap": "md"
+                },
+                "children": [
+                  {
+                    "type": "Heading",
+                    "key": "#0",
+                    "props": {
+                      "level": 3
+                    },
+                    "children": ["Knowledge folder"]
+                  },
+                  {
+                    "type": "Text",
+                    "key": "#1",
+                    "props": {},
+                    "children": [
+                      "Choose an absolute folder on the computer where this bot runs. Knowledge files stay there; the plugin installation is separate."
+                    ]
+                  },
+                  {
+                    "type": "Input",
+                    "key": "#2",
+                    "props": {
+                      "label": "Folder path",
+                      "value": "/seeded/knowledge",
+                      "onChange": {
+                        "$callback": "c6rmkn0w8btu8"
+                      },
+                      "placeholder": "Absolute path to your knowledge folder",
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Switch",
+                    "key": "#3",
+                    "props": {
+                      "label": "Create the folder if it does not exist",
+                      "checked": false,
+                      "onChange": {
+                        "$callback": "c1gk6f7lfdbekx"
+                      },
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Switch",
+                    "key": "#4",
+                    "props": {
+                      "label": "Allow bot sessions to save knowledge",
+                      "checked": true,
+                      "onChange": {
+                        "$callback": "c1prhkra1arxh32"
+                      },
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Button",
+                    "key": "#5",
+                    "props": {
+                      "onPress": {
+                        "$callback": "c7d0ligizd0m"
+                      },
+                      "disabled": false
+                    },
+                    "children": ["Save configuration"]
+                  },
+                  {
+                    "type": "Callout",
+                    "key": "#6",
+                    "props": {
+                      "title": "Your files stay yours",
+                      "icon": "branch"
+                    },
+                    "children": [
+                      {
+                        "type": "Text",
+                        "key": "#0",
+                        "props": {},
+                        "children": [
+                          "Knowledge saves retain local Git history. No automatic pull, push, reset, or deletion. Changing this connection leaves the previous folder intact."
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "configure folder": {
+    "type": "Stack",
+    "key": "#0",
+    "props": {
+      "gap": "md"
+    },
+    "children": [
+      {
+        "type": "Row",
+        "key": "#0",
+        "props": {
+          "justify": "between"
+        },
+        "children": [
+          {
+            "type": "Heading",
+            "key": "#0",
+            "props": {},
+            "children": ["Knowledge"]
+          },
+          {
+            "type": "IconButton",
+            "key": "#1",
+            "props": {
+              "icon": "refresh",
+              "label": "Refresh knowledge",
+              "onPress": {
+                "$callback": "c1t5arca1wyi9tw"
+              },
+              "disabled": false
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Text",
+        "key": "#1",
+        "props": {
+          "muted": true,
+          "size": "xs"
+        },
+        "children": ["Garden bot"]
+      },
+      {
+        "type": "Tabs",
+        "key": "#3",
+        "props": {
+          "label": "Knowledge sections",
+          "value": "configure",
+          "onChange": {
+            "$callback": "crgd4pl1c7xvdv"
+          },
+          "$edit": 0
+        },
+        "children": [
+          {
+            "type": "Tab",
+            "key": "#0",
+            "props": {
+              "value": "browse",
+              "label": "Browse",
+              "icon": "folder"
+            },
+            "children": [
+              {
+                "type": "EmptyState",
+                "key": "#0",
+                "props": {
+                  "icon": "warning",
+                  "title": "Knowledge needs attention",
+                  "description": "The configured storage is not ready. Check its folder and configuration; missing data will not be recreated empty."
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Tab",
+            "key": "#1",
+            "props": {
+              "value": "configure",
+              "label": "Configure",
+              "icon": "settings"
+            },
+            "children": [
+              {
+                "type": "Stack",
+                "key": "#0",
+                "props": {
+                  "gap": "md"
+                },
+                "children": [
+                  {
+                    "type": "Heading",
+                    "key": "#0",
+                    "props": {
+                      "level": 3
+                    },
+                    "children": ["Knowledge folder"]
+                  },
+                  {
+                    "type": "Text",
+                    "key": "#1",
+                    "props": {},
+                    "children": [
+                      "Choose an absolute folder on the computer where this bot runs. Knowledge files stay there; the plugin installation is separate."
+                    ]
+                  },
+                  {
+                    "type": "Input",
+                    "key": "#2",
+                    "props": {
+                      "label": "Folder path",
+                      "value": "/seeded/knowledge",
+                      "onChange": {
+                        "$callback": "c6rmkn0w8btu8"
+                      },
+                      "placeholder": "Absolute path to your knowledge folder",
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Switch",
+                    "key": "#3",
+                    "props": {
+                      "label": "Create the folder if it does not exist",
+                      "checked": false,
+                      "onChange": {
+                        "$callback": "c1gk6f7lfdbekx"
+                      },
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Switch",
+                    "key": "#4",
+                    "props": {
+                      "label": "Allow bot sessions to save knowledge",
+                      "checked": true,
+                      "onChange": {
+                        "$callback": "c1prhkra1arxh32"
+                      },
+                      "disabled": false,
+                      "$edit": 0
+                    },
+                    "children": []
+                  },
+                  {
+                    "type": "Button",
+                    "key": "#5",
+                    "props": {
+                      "onPress": {
+                        "$callback": "c7d0ligizd0m"
+                      },
+                      "disabled": false
+                    },
+                    "children": ["Save configuration"]
+                  },
+                  {
+                    "type": "Callout",
+                    "key": "#6",
+                    "props": {
+                      "title": "Your files stay yours",
+                      "icon": "branch"
+                    },
+                    "children": [
+                      {
+                        "type": "Text",
+                        "key": "#0",
+                        "props": {},
+                        "children": [
+                          "Knowledge saves retain local Git history. No automatic pull, push, reset, or deletion. Changing this connection leaves the previous folder intact."
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

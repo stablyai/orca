@@ -1,3 +1,5 @@
+import type { KnowledgeSessionContext } from '../knowledge/knowledge-session-context'
+import { withKnowledgeTurnContext } from './bot-knowledge-turn-context'
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
@@ -51,6 +53,7 @@ const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
 export type WiredBot = Bot
 
 export function botStructuredSessionWiring(deps: {
+  knowledge?: KnowledgeSessionContext
   /** The host's bots, and its projects, which bots link for skills. */
   store: () => {
     getBots?: () => readonly Bot[]
@@ -113,40 +116,43 @@ export function botStructuredSessionWiring(deps: {
   const launchedTools = new BoundedMap<string, SessionLaunchedTools>({ maxEntries: 2_000 })
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
-  const turnContext = createBotTurnContext(
-    localBotHomeFilesystem,
-    {
-      rules: (botId, sessionId) => (inFirstRun(botId, sessionId) ? BOT_FIRST_RUN_RULES : null),
-      ownerTurnEnded: (botId, sessionId) => {
-        if (inFirstRun(botId, sessionId)) {
-          void deps.bots.endFirstRun(botId).catch(() => {})
+  const turnContext = withKnowledgeTurnContext(
+    createBotTurnContext(
+      localBotHomeFilesystem,
+      {
+        rules: (botId, sessionId) => (inFirstRun(botId, sessionId) ? BOT_FIRST_RUN_RULES : null),
+        ownerTurnEnded: (botId, sessionId) => {
+          if (inFirstRun(botId, sessionId)) {
+            void deps.bots.endFirstRun(botId).catch(() => {})
+          }
         }
-      }
-    },
-    deps.chats,
-    (sessionId, message) => deps.work.turnNote(sessionId, message),
-    deps.bots.memory,
-    {
-      projects: (botId) => botById(botId)?.skillProjects ?? null,
-      launchScanned: (sessionId) => launchScans.get(sessionId) ?? null,
-      listed: async (botId, projects, sessionId) => {
-        const repos = deps.store().getRepos()
-        if (!liveSkills.has(sessionId)) {
-          const linked = await linkedSkillListing(projects, repos)
-          return linkedSkillsSection(linked, linked)
+      },
+      deps.chats,
+      (sessionId, message) => deps.work.turnNote(sessionId, message),
+      deps.bots.memory,
+      {
+        projects: (botId) => botById(botId)?.skillProjects ?? null,
+        launchScanned: (sessionId) => launchScans.get(sessionId) ?? null,
+        listed: async (botId, projects, sessionId) => {
+          const repos = deps.store().getRepos()
+          if (!liveSkills.has(sessionId)) {
+            const linked = await linkedSkillListing(projects, repos)
+            return linkedSkillsSection(linked, linked)
+          }
+          // The running agent rereads the folder, so it is brought up to date before the names go.
+          const linked = await linkedSkillProjects(
+            { skillProjects: [...projects] },
+            repos,
+            botLinkedSkillsFolder(botId)
+          )
+          return linkedSkillsSection(linked.projects, [], true)
         }
-        // The running agent rereads the folder, so it is brought up to date before the names go.
-        const linked = await linkedSkillProjects(
-          { skillProjects: [...projects] },
-          repos,
-          botLinkedSkillsFolder(botId)
-        )
-        return linkedSkillsSection(linked.projects, [], true)
-      }
-    },
-    deps.recentChats,
-    deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+      },
+      deps.recentChats,
+      deps.unansweredQuestionNote,
+      (botId) => botById(botId)?.name ?? null
+    ),
+    deps.knowledge
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
@@ -181,15 +187,17 @@ export function botStructuredSessionWiring(deps: {
     clientName: deps.clientName
   })
   return {
-    resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) => {
+    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
-      return botSessionInstructions(
+      const preamble = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
         linkedSkills
       )
+      const knowledge = await deps.knowledge?.instructions(record)
+      return [preamble, knowledge].filter(Boolean).join('\n\n') || null
     },
     resolveSessionEnv: async (record) => {
       const bot = botOfRecord(record)
