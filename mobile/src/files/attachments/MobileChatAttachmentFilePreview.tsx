@@ -17,6 +17,7 @@ import { formatPreviewByteLength } from '../preview/mobile-file-preview-response
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { MobileMediaPlayback } from '../media/MobileMediaPlayback'
 import { MobileDocumentPreview } from '../media/MobileDocumentPreview'
+import { MobileChatAttachmentMarkdownPreview } from './MobileChatAttachmentMarkdownPreview'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { isOfficeDocumentMime, mobileFileMediaMime } from '../media/mobile-file-media'
 import { createMobileMediaSink } from '../media/mobile-media-preview-cache'
@@ -55,7 +56,10 @@ export function MobileChatAttachmentRoute({ params }: { params: MobileFilePrevie
   const kind = nativeChatAttachmentPreviewKind(path)
   // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be
   // checked before decoding (AVIF) gets the no-preview state.
-  return kind === 'text' ||
+  // A Markdown attachment renders as prose with tappable file links, not as raw source text.
+  return kind === 'text' && /\.markdown?$/i.test(path) ? (
+    <MobileChatAttachmentMarkdownPreview params={params} />
+  ) : kind === 'text' ||
     kind === 'csv' ||
     filePreviewForPath(path)?.mimeType === 'image/svg+xml' ? (
     <MobileChatAttachmentPreview params={params} />

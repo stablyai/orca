@@ -142,13 +142,17 @@ export function normalizeMobileFilePreviewRouteParams(
 }
 
 // Bridge params are strings; omit absent values so URLSearchParams preserves the native screen’s missing-versus-empty semantics.
+// The worktree id travels as worktreeIdFull: its composite form (uuid::path) does not survive the shell’s path segment, and a distinct key keeps the query copy from colliding with the truncated segment.
 export function mobileFilePreviewShellParams(
   params: MobileFilePreviewRouteParams
 ): Record<string, string> {
-  const { hostId: _hostId, worktreeId: _worktreeId, ...rest } = params
-  return Object.fromEntries(
-    Object.entries(rest).flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]))
-  )
+  const { hostId: _hostId, worktreeId, ...rest } = params
+  return {
+    ...Object.fromEntries(
+      Object.entries(rest).flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]))
+    ),
+    ...(worktreeId ? { worktreeIdFull: worktreeId } : {})
+  }
 }
 
 export function createMobileFilePreviewHref(

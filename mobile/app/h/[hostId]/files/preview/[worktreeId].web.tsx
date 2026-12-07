@@ -10,6 +10,7 @@ export default withWorkspaceRoute(function MobileFilePreviewRoute() {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     worktreeId?: string | string[]
+    worktreeIdFull?: string | string[]
     relativePath?: string | string[]
     source?: string | string[]
     absolutePath?: string | string[]
@@ -24,5 +25,14 @@ export default withWorkspaceRoute(function MobileFilePreviewRoute() {
     name?: string | string[]
     worktreeName?: string | string[]
   }>()
-  return <MobileFilePreviewScreen route={normalizeMobileFilePreviewRouteParams(params, t)} />
+  // The composite worktree id (uuid::path) loses its ::path half as a path segment; the full id travels in query and wins.
+  const worktreeIdParam =
+    (typeof params.worktreeIdFull === 'string' && params.worktreeIdFull) ||
+    (typeof params.worktreeId === 'string' && params.worktreeId) ||
+    undefined
+  return (
+    <MobileFilePreviewScreen
+      route={normalizeMobileFilePreviewRouteParams({ ...params, worktreeId: worktreeIdParam }, t)}
+    />
+  )
 })

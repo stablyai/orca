@@ -165,17 +165,26 @@ export async function resolveMobileMarkdownHostFileLink(
   }
 
   let response: Awaited<ReturnType<typeof terminalArtifactPathResolve.request>>
-  try {
-    response = await terminalArtifactPathResolve.request(
+  // The host accepts a bare folder-workspace id (`folder:<uuid>`) as well as the composite
+  // `uuid::path` form here; only a bare uuid (a truncated composite id) resolves to nothing.
+  const resolve = async (crossWorkspace: boolean) =>
+    terminalArtifactPathResolve.request(
       client,
       {
         worktree: `id:${params.worktreeId}`,
         pathText: request.requestPath,
-        crossWorkspace: true,
+        ...(crossWorkspace ? { crossWorkspace: true } : {}),
         ...(request.cwd ? { cwd: request.cwd } : {})
       },
       { timeoutMs: 10_000 }
     )
+  try {
+    response = await resolve(true)
+    if (!response.ok) {
+      // A path outside the host's registered workspaces is missed by the cross-workspace
+      // lookup, so ask again the way the desktop's quick open does: the path text alone.
+      response = await resolve(false)
+    }
   } catch (error) {
     return { ok: false, kind: 'error', message: transportErrorMessage(error, request.requestPath) }
   }
