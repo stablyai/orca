@@ -10,17 +10,23 @@ const GitBaselineSchema = lazyZodSchema(() =>
   z.object({
     kind: z.literal('git'),
     head: z.string().nullable(),
+    headRef: z.string().nullable().optional(),
     porcelain: z.string(),
     diffHash: z.string().nullable(),
     sharedWorktree: z.boolean(),
-    dirtyFileHashes: z.record(z.string(), z.string()).optional()
+    dirtyFileHashes: z.record(z.string(), z.string()).optional(),
+    stagedFileHashes: z.record(z.string(), z.string()).optional()
   })
 )
 
 const NonGitBaselineSchema = lazyZodSchema(() => z.object({ kind: z.literal('non-git') }))
 
+const RemoteHostBaselineSchema = lazyZodSchema(() =>
+  z.object({ kind: z.literal('remote-host'), hostId: z.string() })
+)
+
 const ReadOnlyBaselineSchema = lazyZodSchema(() =>
-  z.union([GitBaselineSchema, NonGitBaselineSchema])
+  z.union([GitBaselineSchema, NonGitBaselineSchema, RemoteHostBaselineSchema])
 )
 
 const ReadOnlySessionPolicySchema = lazyZodSchema(() =>
@@ -53,6 +59,7 @@ const ReadOnlyVerificationSchema = lazyZodSchema(() =>
       'violation',
       'shared_worktree_unverified',
       'non_git',
+      'remote_host_unverified',
       'unavailable'
     ]),
     status: z.enum([

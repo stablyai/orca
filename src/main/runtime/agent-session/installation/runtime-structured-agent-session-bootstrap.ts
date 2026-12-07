@@ -172,7 +172,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...botDeps,
       readOnlySession: (sessionId) =>
         botDeps.readOnlySession(sessionId) ??
-        resolveWorkerReadOnlySessionMode(sessionId, context.getOrchestrationDbIfAvailable()),
+        resolveWorkerReadOnlySessionMode(sessionId, context.getExistingOrchestrationDb()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },

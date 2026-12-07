@@ -236,6 +236,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     setup: args.setupReceipt,
     launch: args.launchReceipt,
     mode: args.mode,
+    ...(args.readonlyReceipt ? { readonly: args.readonlyReceipt } : {}),
     timeoutMs: args.timeoutMs,
     effects,
     ...(deliveredPrompt ? { prompt: deliveredPrompt } : {}),

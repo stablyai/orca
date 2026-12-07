@@ -147,8 +147,10 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
   // Another agent's own settings say nothing about this one's: it takes the new-chat default.
-  const inheritedMode =
-    parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
+  // A --readonly worker never inherits full-access or auto from its coordinator; it always asks.
+  const inheritedMode = args.readonly
+    ? 'ask'
+    : parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
       ? undefined
       : parentPermission?.mode
   // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).

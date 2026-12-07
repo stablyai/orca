@@ -1,22 +1,18 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { assertServerSupportsWorkerReadOnly } from '../../workers/readonly/worker-readonly-orchestration'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
-import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
-import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
   callRemoteStartWithRetryLaunchFallback,
   prepareRemoteOwnedRetryLaunch,
@@ -27,56 +23,44 @@ import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
-import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
-import { refuseTaskOfClosedPairing } from '../../db/remote-owned/remote-placement-hold'
+import {
+  recordRemoteStart,
+  releaseRemotePlacement,
+  reserveRemotePlacement
+} from '../../db/remote-owned/remote-placements'
+import {
+  markRemotePlacementNeverSent,
+  refuseTaskOfClosedPairing
+} from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
-import { answeredWorktreeId, inServerTerms } from './remote-owned-answers'
-import { settleUnansweredStart } from './remote-owned-unanswered-start'
+import {
+  answeredWorktreeId,
+  errorData,
+  failedBeforeSending,
+  inServerTerms,
+  serverNeverAnswered
+} from './remote-owned-answers'
+import {
+  adoptedTaskId,
+  serverOwnsPlacedWorkers,
+  serverStartOptions,
+  serverSupports
+} from './remote-owned-start-options'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+
+export { serverOwnsPlacedWorkers, serverStartOptions }
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
   RpcContext,
   'runtime' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
-
-/** Whether the server runs the workers placed on it as its own; an older one keeps today's remote attachments. */
-export async function serverOwnsPlacedWorkers(
-  runtime: OrcaRuntimeService,
-  server: OrchestrationWorkerServer
-): Promise<boolean> {
-  return serverSupports(runtime, server, ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY)
-}
-
-async function serverSupports(
-  runtime: OrcaRuntimeService,
-  server: OrchestrationWorkerServer,
-  capability: string
-): Promise<boolean> {
-  const decision = await getOrchestrationPeerCapabilityCache(runtime).resolve({
-    peerFingerprint: server.peerFingerprint,
-    expectedRuntimeEpoch: null,
-    capability,
-    probe: async () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; the cache reads only its capabilities and runtime ID.
-      (await runtime.callOrchestrationWorkerServer(
-        server.environmentId,
-        'status.get',
-        undefined,
-        ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS,
-        undefined,
-        { expectedEnvironmentPairingRevision: server.pairingRevision }
-      )) as RuntimeStatus
-  })
-  return decision.supported
-}
 
 /** The lineage a start carries to the server: only when its caller is in one and the server takes it.
  *  An older server would ignore it and keep its own settings, as before. */
@@ -93,27 +77,30 @@ export async function forwardedChatLineage(
     : {}
 }
 
-/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
- *  caller made itself, stay here. */
-export function serverStartOptions(params: WorkerStartInput) {
-  const {
-    from: _from,
-    run: _run,
-    on: _on,
-    task: _task,
-    deps: _deps,
-    parent: _parent,
-    chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
-    inheritedWorktree: _inheritedWorktree,
-    ...options
-  } = params
-  return options
-}
-
-/** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
-function adoptedTaskId(key: string): string {
-  return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
+/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
+function settleUnansweredStart(
+  runtime: OrcaRuntimeService,
+  conversationId: string,
+  taskId: string,
+  key: string,
+  error: unknown,
+  createdByStart: boolean,
+  nothingSent: boolean,
+  sendAttempt: number
+): void {
+  const db = runtime.getOrchestrationDb()
+  const data = errorData(error)
+  const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
+  const outcomeUnknown =
+    (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
+    (serverNeverAnswered(error) && data?.effectsApplied !== false)
+  if (named) {
+    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
+  } else if (!outcomeUnknown) {
+    releaseRemotePlacement(db, taskId, key, { createdByStart })
+  } else if (nothingSent && failedBeforeSending(error)) {
+    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+  }
 }
 
 const StartedOnServer = lazyZodSchema(() =>

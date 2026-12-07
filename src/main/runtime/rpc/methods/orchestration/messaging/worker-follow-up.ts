@@ -15,6 +15,7 @@ import {
   resolveWorkerLineage
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { parseWorkerReadOnlyStartOptions } from '../../../../orchestration/workers/readonly/worker-readonly-options'
 import type {
   DispatchContextRow,
   MessageType
@@ -175,6 +176,9 @@ export async function startWorkerFollowUp(args: {
     await assertSameItem(ctx, db, args.plan, args.forItem)
   }
   const { subject, body } = args.message
+  const priorReadOnly = parseWorkerReadOnlyStartOptions(
+    db.getWorkerDispatch(latest.id)?.start_options
+  ).readonly
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
   let freshInstead = false
@@ -187,6 +191,7 @@ export async function startWorkerFollowUp(args: {
         run: latest.run_id,
         spec: body || subject,
         taskTitle: subject,
+        ...(priorReadOnly ? { readonly: true } : {}),
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
           : {}),

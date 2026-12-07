@@ -14,6 +14,13 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { captureReadOnlyGitSnapshot } from '../../../../../orchestration/workers/readonly/worker-readonly-git-snapshot'
+import { buildStoredDispatchBriefPreamble } from '../../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import {
+  registerReadOnlyWorkerSession,
+  resolveWorkerReadOnlySessionMode
+} from '../../structured-workers/worker-readonly-session-registry'
+import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
+import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
 import { startFederatedWorker } from '../../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import { sendRemoteMessage } from '../../../../../orchestration/legacy-remote/send-remote'
@@ -419,6 +426,157 @@ describe('worker-start --readonly -> worker_done flow', () => {
           json: true
         })
       ).rejects.toBeInstanceOf(RuntimeClientError)
+    } finally {
+      h.close()
+    }
+  })
+
+  it('avoids blaming a late sibling edit, clears session readonly on completion, preserves readonly on Windows brief & terminal retries, and includes readonly on ready receipts', async () => {
+    const repo = initTempGitRepo()
+    const { h, dispatcher, run, dispatch, task, handle } = await setupWorker(repo, true)
+    try {
+      // F13: Windows brief pointer reads readonly from start_options.
+      const brief = buildStoredDispatchBriefPreamble({
+        runtime: {
+          getNestedWorkerMaxDepth: () => 2,
+          getTerminalOrchestrationCliTarget: () => ({
+            cliCommand: 'orca',
+            runsOnNativeWindows: true
+          })
+        },
+        db: h.db,
+        dispatch: h.db.getDispatchContextById(dispatch.id)!,
+        task
+      })
+      expect(brief).toContain('=== READ-ONLY MODE ===')
+      expect(brief).not.toContain('=== SUB-DISPATCH ===')
+
+      // F8: --retry-of combined with --terminal inherits readonly: true.
+      const retryInput: { retryOf: string; terminal: string; readonly?: boolean } = {
+        retryOf: dispatch.id,
+        terminal: 'term_reused_1'
+      }
+      const retryParams = await withRetryWorkerLaunchDefaults({}, h.db, task.id, retryInput)
+      expect(retryParams.readonly).toBe(true)
+
+      // F9: A sibling worker entering the same worktree after start turns verification into shared_worktree_unverified.
+      const sibling = h.db.createStartingWorkerDispatch({
+        taskSpec: 'Sibling writer',
+        taskRunId: run.id,
+        creator: { kind: 'session', orcaSessionId: SESSION_X },
+        maxDepth: 2,
+        startOptions: {}
+      })
+      h.db.prepareStartingWorkerAuthority({
+        dispatchId: sibling.dispatch.id,
+        handle: 'term_sibling',
+        paneKey: 'pane:sibling',
+        processIncarnation: 'inc-sibling',
+        worktreeId: WORKSPACE_X,
+        setupState: 'not_applicable',
+        effects: []
+      })
+      h.db.markWorkerDispatchReady(sibling.dispatch.id, [])
+      writeFileSync(path.join(repo, 'sibling-edit.txt'), 'written by sibling\n', 'utf8')
+
+      registerReadOnlyWorkerSession(SESSION_Y, true)
+      expect(resolveWorkerReadOnlySessionMode(SESSION_Y, h.db)).toBe('worker-readonly')
+
+      const response = await dispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: handle,
+            type: 'worker_done',
+            subject: 'Done',
+            body: 'Finished.',
+            payload: JSON.stringify({
+              taskId: task.id,
+              dispatchId: dispatch.id,
+              outcome: 'succeeded'
+            })
+          },
+          { sessionId: SESSION_Y }
+        )
+      )
+      expect(resultOf(response).readonlyVerification).toMatchObject({
+        readonly: true,
+        gitCheck: 'shared_worktree_unverified',
+        status: 'shared_worktree_unverified'
+      })
+
+      // F7: After worker_done, session is no longer stuck in worker-readonly.
+      expect(h.db.isReadOnlyWorkerSession(SESSION_Y)).toBe(false)
+      expect(resolveWorkerReadOnlySessionMode(SESSION_Y, h.db)).toBeNull()
+
+      // F5: Ready receipt includes the readonly object.
+      const readonlyReceipt = {
+        enabled: true as const,
+        enforcement: 'session_policy_and_git_snapshot' as const,
+        sessionPolicy: 'enforced' as const,
+        gitSnapshot: 'enabled' as const
+      }
+      const minimalDb = {
+        recordWorkerStage: () => undefined,
+        getDispatchContextById: () => undefined,
+        getWorkerDispatch: () => ({
+          state: 'starting',
+          stage: 'dispatch_input',
+          effects: '[]',
+          residual_resources: '[]'
+        }),
+        getWorkerTerminalResourceByOwner: () => undefined,
+        markWorkerDispatchReady: () => ({
+          state: 'ready',
+          stage: 'ready',
+          effects: '[]',
+          residual_resources: '[]'
+        })
+      }
+      const settled = await deliverAndSettleWorkerStartReadiness({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carried prompt settlement skips runtime delivery calls.
+        runtime: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal db mock for carried prompt ready receipt.
+        db: minimalDb as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readiness reads only run.id.
+        run: { id: run.id } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readiness reads only task.id/spec.
+        task: { id: task.id, spec: task.spec } as never,
+        dispatchId: dispatch.id,
+        dispatchDepth: 1,
+        structuredSession: null,
+        terminalHandle: handle,
+        coordinatorHandle: ADDRESS_X,
+        devMode: false,
+        requestId: 'req-ready-receipt',
+        agent: 'claude',
+        launchedAgent: 'claude',
+        startupPromptCarried: true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carried delivery only inspects stages.
+        carriedPromptDelivery: { stages: ['turn_started'] } as never,
+        setupReceipt: {
+          requested: 'not_applicable',
+          effective: 'not_applicable',
+          source: 'existing_worktree',
+          hookFound: false,
+          startupPolicy: 'start-immediately',
+          state: 'not_applicable'
+        },
+        launchReceipt: {
+          requested: { agent: 'claude', model: null, effort: null },
+          effective: { agent: 'claude', model: null, effort: null }
+        },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: receipt echoes mode object verbatim.
+        mode: { mode: 'structured', preferred: 'structured', detail: 'Chat mode' } as never,
+        readonly: true,
+        readonlyReceipt,
+        timeoutMs: 60_000,
+        readinessDeadline: 1_700_000_060_000,
+        effects: [],
+        terminalRevealWarning: undefined,
+        onStage: () => undefined
+      })
+      expect(settled).toMatchObject({ state: 'ready', readonly: readonlyReceipt })
     } finally {
       h.close()
     }

@@ -293,6 +293,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** A read-only run (`readOnlySession`) also launches and submits turns in Ask, never Full Access. */
+  readOnlySession?: (sessionId: string) => boolean
   /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
   autoFallsBackToAsk?: (sessionId: string) => boolean
   /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */

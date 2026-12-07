@@ -18,6 +18,7 @@ import {
   buildWindowsDispatchBriefPointerWithHint,
   resolveWindowsBriefPointerSandboxHint
 } from './windows-brief-pointer-sandbox-hint'
+import { parseWorkerReadOnlyStartOptions } from '../readonly/worker-readonly-options'
 import { buildDispatchPreamble } from './worker-dispatch-preamble'
 
 export { buildWindowsDispatchBriefPointer }
@@ -119,6 +120,9 @@ export function buildStoredDispatchBriefPreamble(args: {
     briefContext?.runsInAntigravity !== undefined
       ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
       : resolvedCliTarget
+  const readonly = parseWorkerReadOnlyStartOptions(
+    db.getWorkerDispatch(dispatch.id)?.start_options
+  ).readonly
   const preamble = buildDispatchPreamble({
     canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
     taskId: task.id,
@@ -128,6 +132,7 @@ export function buildStoredDispatchBriefPreamble(args: {
     coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,
     devMode: args.devMode,
+    ...(readonly ? { readonly: true } : {}),
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
     unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined

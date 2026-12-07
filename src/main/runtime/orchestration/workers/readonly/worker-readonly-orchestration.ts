@@ -153,6 +153,20 @@ export async function captureFederatedAttachmentReadOnly(args: {
   })
 }
 
+export function inheritTerminalRetryReadOnly<
+  T extends { retryOf?: string; terminal?: string; readonly?: boolean }
+>(db: OrchestrationDb, taskId: string | undefined, params: T): T {
+  if (!params.retryOf || !params.terminal || params.readonly !== undefined) {
+    return params
+  }
+  const priorContext = db.getDispatchContextById(params.retryOf)
+  if (!priorContext || (taskId !== undefined && priorContext.task_id !== taskId)) {
+    return params
+  }
+  const prior = parseWorkerReadOnlyStartOptions(db.getWorkerDispatch(params.retryOf)?.start_options)
+  return prior.readonly ? { ...params, readonly: true } : params
+}
+
 export async function applyWorkerDoneReadOnlyVerification<
   T extends { type?: string; payload?: string }
 >(
@@ -166,12 +180,18 @@ export async function applyWorkerDoneReadOnlyVerification<
   }
   const workerDispatch = dispatchId ? db.getWorkerDispatch(dispatchId) : undefined
   const readOnlyOptions = parseWorkerReadOnlyStartOptions(workerDispatch?.start_options)
+  const sharedAtDone = Boolean(
+    workerDispatch?.worktree_id &&
+    dispatchId &&
+    db.hasConcurrentWorkerInWorktree(workerDispatch.worktree_id, dispatchId)
+  )
   const verification = readOnlyOptions.readonly
     ? await verifyWorktreeReadOnlyOnDone({
         runtime,
         worktreeId: workerDispatch?.worktree_id,
         baseline: readOnlyOptions.baseline,
-        sessionPolicy: readOnlyOptions.sessionPolicy
+        sessionPolicy: readOnlyOptions.sessionPolicy,
+        sharedAtDone
       })
     : undefined
   const nextPayload = withWorkerDoneReadOnlyVerification(params.payload, verification)

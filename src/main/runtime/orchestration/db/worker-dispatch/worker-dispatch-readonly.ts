@@ -7,7 +7,9 @@ import type {
 import type { OrchestrationDb } from '../orchestration-db'
 
 const StartOptionsObjectSchema = lazyZodSchema(() => z.record(z.string(), z.unknown()))
-const StartOptionsRowSchema = lazyZodSchema(() => z.object({ start_options: z.string() }))
+const SessionDispatchReadOnlyRowSchema = lazyZodSchema(() =>
+  z.object({ start_options: z.string(), status: z.string() })
+)
 
 export function recordWorkerReadOnlyState(
   this: OrchestrationDb,
@@ -77,11 +79,48 @@ export function hasOtherActiveWorkerInWorktree(
   return Boolean(remote)
 }
 
-export function isReadOnlyWorkerSession(this: OrchestrationDb, sessionId: string): boolean {
-  const row = StartOptionsRowSchema.safeParse(
+/** True when another worker is currently active on `worktreeId` OR started after `excludeDispatchId`. */
+export function hasConcurrentWorkerInWorktree(
+  this: OrchestrationDb,
+  worktreeId: string,
+  excludeDispatchId: string
+): boolean {
+  if (this.hasOtherActiveWorkerInWorktree(worktreeId, excludeDispatchId)) {
+    return true
+  }
+  const laterLocal = this.db
+    .prepare(
+      `SELECT 1 FROM worker_dispatches w
+       JOIN dispatch_contexts d ON d.id = w.dispatch_id
+       WHERE w.worktree_id = ?
+         AND w.dispatch_id <> ?
+         AND d.rowid > (SELECT rowid FROM dispatch_contexts WHERE id = ?)
+       LIMIT 1`
+    )
+    .get(worktreeId, excludeDispatchId, excludeDispatchId)
+  if (laterLocal) {
+    return true
+  }
+  const laterRemote = this.db
+    .prepare(
+      `SELECT 1 FROM remote_dispatch_attachments
+       WHERE worktree_id = ?
+         AND dispatch_id <> ?
+         AND rowid > (SELECT rowid FROM remote_dispatch_attachments WHERE dispatch_id = ?)
+       LIMIT 1`
+    )
+    .get(worktreeId, excludeDispatchId, excludeDispatchId)
+  return Boolean(laterRemote)
+}
+
+export function getWorkerSessionReadOnlyDbState(
+  this: OrchestrationDb,
+  sessionId: string
+): 'active-enforced' | 'none' | 'unknown' {
+  const row = SessionDispatchReadOnlyRowSchema.safeParse(
     this.db
       .prepare(
-        `SELECT w.start_options FROM dispatch_contexts d
+        `SELECT w.start_options, d.status FROM dispatch_contexts d
          JOIN worker_dispatches w ON w.dispatch_id = d.id
          WHERE d.assignee_orca_session_id = ?
          ORDER BY d.rowid DESC
@@ -90,19 +129,32 @@ export function isReadOnlyWorkerSession(this: OrchestrationDb, sessionId: string
       .get(sessionId)
   )
   if (!row.success) {
-    return false
+    return 'unknown'
+  }
+  if (row.data.status !== 'pending' && row.data.status !== 'dispatched') {
+    return 'none'
   }
   try {
     const parsed = StartOptionsObjectSchema.safeParse(JSON.parse(row.data.start_options))
-    return parsed.success && parsed.data.readonly === true
+    return parsed.success &&
+      parsed.data.readonly === true &&
+      parsed.data.readonlySessionPolicy !== 'unavailable'
+      ? 'active-enforced'
+      : 'none'
   } catch {
-    return false
+    return 'none'
   }
+}
+
+export function isReadOnlyWorkerSession(this: OrchestrationDb, sessionId: string): boolean {
+  return this.getWorkerSessionReadOnlyDbState(sessionId) === 'active-enforced'
 }
 
 export type WorkerDispatchReadOnlyMethods = {
   recordWorkerReadOnlyState: typeof recordWorkerReadOnlyState
   hasOtherActiveWorkerInWorktree: typeof hasOtherActiveWorkerInWorktree
+  hasConcurrentWorkerInWorktree: typeof hasConcurrentWorkerInWorktree
+  getWorkerSessionReadOnlyDbState: typeof getWorkerSessionReadOnlyDbState
   isReadOnlyWorkerSession: typeof isReadOnlyWorkerSession
 }
 
@@ -110,6 +162,8 @@ export function attachWorkerDispatchReadOnly(ctor: { prototype: object }): void 
   Object.assign(ctor.prototype, {
     recordWorkerReadOnlyState,
     hasOtherActiveWorkerInWorktree,
+    hasConcurrentWorkerInWorktree,
+    getWorkerSessionReadOnlyDbState,
     isReadOnlyWorkerSession
   })
 }

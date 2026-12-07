@@ -16,6 +16,11 @@ export type CodexStructuredPermissionPolicy =
       sandbox: 'read-only'
       approvalsReviewer: CodexApprovalsReviewer
     }
+  | {
+      approvalPolicy: 'untrusted'
+      sandbox: 'read-only'
+      approvalsReviewer: CodexApprovalsReviewer
+    }
 
 // No reviewer: `never` asks no one, and an explicit one fails a managed reviewer requirement.
 const FULL_ACCESS_POLICY = {
@@ -36,6 +41,13 @@ const AUTO_POLICY = {
   approvalPolicy: 'on-request',
   sandbox: 'workspace-write',
   approvalsReviewer: 'auto_review'
+} as const
+
+/** A `--readonly` worker thread asks on every untrusted shell command so Orca's D5 allowlist decides. */
+export const CODEX_WORKER_READONLY_POLICY = {
+  approvalPolicy: 'untrusted',
+  sandbox: 'read-only',
+  approvalsReviewer: 'user'
 } as const
 
 /** Codex has no edits-only mode; unsupported modes fall back to Ask. */

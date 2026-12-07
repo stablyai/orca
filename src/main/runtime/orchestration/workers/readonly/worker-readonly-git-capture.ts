@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { lstat, readFile, readlink } from 'node:fs/promises'
-import path from 'node:path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { gitExecFileAsync } from '../../../../git/command-runner/git-exec-file'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type {
@@ -8,15 +7,14 @@ import type {
   WorkerReadOnlySessionPolicyStatus,
   WorkerReadOnlyVerification
 } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
+import { fingerprintDirtyEntries } from './worker-readonly-entry-fingerprint'
+import { compareReadOnlyGitSnapshots } from './worker-readonly-git-snapshot'
 import {
-  compareReadOnlyGitSnapshots,
-  isDeletedPorcelainStatus,
   isTrackedDirtyPorcelainStatus,
-  parseGitPorcelainV1
-} from './worker-readonly-git-snapshot'
+  parseGitDiffRawStagedHashes,
+  parseGitPorcelainEntries
+} from './worker-readonly-porcelain'
 
-const MAX_DIRTY_FILE_HASHES = 200
-const MAX_DIRTY_FILE_BYTES = 1_048_576
 const GIT_SNAPSHOT_TIMEOUT_MS = 15_000
 
 function sha256Text(text: string): string {
@@ -27,34 +25,6 @@ type GitSnapshotExec = (
   args: string[],
   options: { cwd: string; timeout?: number }
 ) => Promise<{ stdout: string; stderr: string }>
-
-async function hashDirtyEntries(
-  cwd: string,
-  entries: Map<string, string>
-): Promise<Record<string, string> | undefined> {
-  if (entries.size === 0 || entries.size > MAX_DIRTY_FILE_HASHES) {
-    return undefined
-  }
-  const hashes: Record<string, string> = {}
-  for (const [relPath, status] of entries) {
-    if (isDeletedPorcelainStatus(status)) {
-      continue
-    }
-    const fullPath = path.join(cwd, relPath)
-    try {
-      const info = await lstat(fullPath)
-      if (info.isSymbolicLink()) {
-        hashes[relPath] = `symlink:${sha256Text(await readlink(fullPath))}`
-      } else if (info.isFile() && info.size <= MAX_DIRTY_FILE_BYTES) {
-        const content = await readFile(fullPath)
-        hashes[relPath] = createHash('sha256').update(content).digest('hex')
-      }
-    } catch {
-      // File may have vanished or be unreadable; git status and diffHash still cover tracked changes.
-    }
-  }
-  return Object.keys(hashes).length > 0 ? hashes : undefined
-}
 
 /** Capture an async Git (or non-Git) snapshot of `cwd`. Never takes Git optional locks. */
 export async function captureReadOnlyGitSnapshot(
@@ -82,6 +52,19 @@ export async function captureReadOnlyGitSnapshot(
     return { kind: 'non-git' }
   }
 
+  let repoRoot = cwd
+  try {
+    const top = await exec(['--no-optional-locks', 'rev-parse', '--show-toplevel'], {
+      cwd,
+      timeout: GIT_SNAPSHOT_TIMEOUT_MS
+    })
+    if (top.stdout.trim()) {
+      repoRoot = top.stdout.trim()
+    }
+  } catch {
+    repoRoot = cwd
+  }
+
   let head: string | null = null
   try {
     const rev = await exec(['--no-optional-locks', 'rev-parse', 'HEAD'], {
@@ -93,10 +76,22 @@ export async function captureReadOnlyGitSnapshot(
     head = null
   }
 
+  let headRef: string | null = null
+  try {
+    const ref = await exec(['--no-optional-locks', 'symbolic-ref', '-q', 'HEAD'], {
+      cwd,
+      timeout: GIT_SNAPSHOT_TIMEOUT_MS
+    })
+    headRef = ref.stdout.trim() || null
+  } catch {
+    headRef = null
+  }
+
   if (options.sharedWorktree) {
     return {
       kind: 'git',
       head,
+      headRef,
       porcelain: '',
       diffHash: null,
       sharedWorktree: true
@@ -104,18 +99,21 @@ export async function captureReadOnlyGitSnapshot(
   }
 
   const statusResult = await exec(
-    ['-c', 'core.quotepath=false', '--no-optional-locks', 'status', '--porcelain=v1', '-uall'],
+    ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '-uall'],
     { cwd, timeout: GIT_SNAPSHOT_TIMEOUT_MS }
   )
   const porcelain = statusResult.stdout
-  const entries = parseGitPorcelainV1(porcelain)
+  const entries = parseGitPorcelainEntries(porcelain)
 
   let diffHash: string | null = null
+  let stagedFileHashes: Record<string, string> | undefined
   let dirtyFileHashes: Record<string, string> | undefined
   if (entries.size > 0) {
-    const hasTrackedDirty = [...entries.values()].some(isTrackedDirtyPorcelainStatus)
+    const hasTrackedDirty = [...entries.values()].some((entry) =>
+      isTrackedDirtyPorcelainStatus(entry.status)
+    )
     if (hasTrackedDirty) {
-      const [worktreeDiff, stagedDiff] = await Promise.all([
+      const [worktreeDiff, stagedDiff, stagedRaw] = await Promise.all([
         exec(['-c', 'core.quotepath=false', '--no-optional-locks', 'diff'], {
           cwd,
           timeout: GIT_SNAPSHOT_TIMEOUT_MS
@@ -123,20 +121,27 @@ export async function captureReadOnlyGitSnapshot(
         exec(['-c', 'core.quotepath=false', '--no-optional-locks', 'diff', '--cached'], {
           cwd,
           timeout: GIT_SNAPSHOT_TIMEOUT_MS
+        }),
+        exec(['--no-optional-locks', 'diff', '--cached', '--raw', '-z'], {
+          cwd,
+          timeout: GIT_SNAPSHOT_TIMEOUT_MS
         })
       ])
       diffHash = sha256Text(`${stagedDiff.stdout}\0${worktreeDiff.stdout}`)
+      stagedFileHashes = parseGitDiffRawStagedHashes(stagedRaw.stdout)
     }
-    dirtyFileHashes = await hashDirtyEntries(cwd, entries)
+    dirtyFileHashes = await fingerprintDirtyEntries(repoRoot, entries)
   }
 
   return {
     kind: 'git',
     head,
+    headRef,
     porcelain,
     diffHash,
     sharedWorktree: false,
-    ...(dirtyFileHashes ? { dirtyFileHashes } : {})
+    ...(dirtyFileHashes ? { dirtyFileHashes } : {}),
+    ...(stagedFileHashes ? { stagedFileHashes } : {})
   }
 }
 
@@ -144,39 +149,50 @@ export type WorktreePathRuntime = Partial<
   Pick<OrcaRuntimeService, 'showManagedTerminalWorkspace' | 'resolveRuntimeFileTarget'>
 >
 
-async function resolveLocalWorktreePath(
+type WorktreeSnapshotTarget =
+  | { kind: 'local'; path: string }
+  | { kind: 'remote-host'; hostId: string }
+  | { kind: 'missing' }
+
+async function resolveWorktreeSnapshotTarget(
   runtime: WorktreePathRuntime,
   worktreeId: string
-): Promise<string | null> {
+): Promise<WorktreeSnapshotTarget> {
   const managed = await runtime.showManagedTerminalWorkspace?.(`id:${worktreeId}`).catch(() => null)
   if (managed && typeof managed.path === 'string' && managed.path.length > 0) {
-    if (typeof managed.hostId === 'string' && managed.hostId.startsWith('ssh:')) {
-      return null
+    if (typeof managed.hostId === 'string' && managed.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return { kind: 'remote-host', hostId: managed.hostId }
     }
-    return managed.path
+    return { kind: 'local', path: managed.path }
   }
   const target = await runtime.resolveRuntimeFileTarget?.(`id:${worktreeId}`).catch(() => null)
   if (target && typeof target.worktree?.path === 'string' && target.worktree.path.length > 0) {
-    if (typeof target.executionHostId === 'string' && target.executionHostId.startsWith('ssh:')) {
-      return null
+    if (
+      typeof target.executionHostId === 'string' &&
+      target.executionHostId !== LOCAL_EXECUTION_HOST_ID
+    ) {
+      return { kind: 'remote-host', hostId: target.executionHostId }
     }
-    return target.worktree.path
+    return { kind: 'local', path: target.worktree.path }
   }
-  return null
+  return { kind: 'missing' }
 }
 
-/** Capture baseline for a workspace id; degrades cleanly to `{ kind: 'non-git' }` when not a local git repo. */
+/** Capture baseline for a workspace id; distinguishes remote SSH hosts from non-Git local folders. */
 export async function captureWorktreeReadOnlyBaseline(
   runtime: WorktreePathRuntime,
   worktreeId: string,
   sharedWorktree: boolean
 ): Promise<WorkerReadOnlyBaseline> {
-  const cwd = await resolveLocalWorktreePath(runtime, worktreeId)
-  if (!cwd) {
+  const target = await resolveWorktreeSnapshotTarget(runtime, worktreeId)
+  if (target.kind === 'remote-host') {
+    return { kind: 'remote-host', hostId: target.hostId }
+  }
+  if (target.kind === 'missing') {
     return { kind: 'non-git' }
   }
   try {
-    return await captureReadOnlyGitSnapshot(cwd, { sharedWorktree })
+    return await captureReadOnlyGitSnapshot(target.path, { sharedWorktree })
   } catch {
     return { kind: 'non-git' }
   }
@@ -188,17 +204,29 @@ export async function verifyWorktreeReadOnlyOnDone(args: {
   worktreeId: string | null | undefined
   baseline: WorkerReadOnlyBaseline | null
   sessionPolicy: WorkerReadOnlySessionPolicyStatus
+  sharedAtDone?: boolean
 }): Promise<WorkerReadOnlyVerification> {
-  const { runtime, worktreeId, baseline, sessionPolicy } = args
-  if (!baseline || baseline.kind === 'non-git' || baseline.sharedWorktree) {
+  const { runtime, worktreeId, sessionPolicy, sharedAtDone } = args
+  const baseline =
+    sharedAtDone && args.baseline?.kind === 'git'
+      ? { ...args.baseline, sharedWorktree: true }
+      : args.baseline
+  if (
+    !baseline ||
+    baseline.kind === 'non-git' ||
+    baseline.kind === 'remote-host' ||
+    baseline.sharedWorktree
+  ) {
     return compareReadOnlyGitSnapshots({ baseline, current: null, sessionPolicy })
   }
-  const cwd = worktreeId ? await resolveLocalWorktreePath(runtime, worktreeId) : null
-  if (!cwd) {
+  const target = worktreeId
+    ? await resolveWorktreeSnapshotTarget(runtime, worktreeId)
+    : ({ kind: 'missing' } as const)
+  if (target.kind !== 'local') {
     return compareReadOnlyGitSnapshots({ baseline, current: null, sessionPolicy })
   }
   try {
-    const current = await captureReadOnlyGitSnapshot(cwd, { sharedWorktree: false })
+    const current = await captureReadOnlyGitSnapshot(target.path, { sharedWorktree: false })
     return compareReadOnlyGitSnapshots({ baseline, current, sessionPolicy })
   } catch {
     return compareReadOnlyGitSnapshots({ baseline, current: null, sessionPolicy })

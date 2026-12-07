@@ -20,10 +20,16 @@ const WORKER_READONLY_ORCA_PROGRAMS: ReadonlySet<string> = new Set(['orca', 'orc
 
 const WORKER_READONLY_GIT_BRANCH_LISTING: ReadonlySet<string> = new Set([
   '-a',
+  '-l',
   '-r',
+  '-v',
+  '-vv',
   '--all',
+  '--list',
   '--remotes',
-  '--show-current'
+  '--show-current',
+  '--verbose',
+  '--no-color'
 ])
 
 /** Commands a `--readonly` worker may run: read-only file/search commands, read-only git, and
@@ -55,9 +61,9 @@ const WORKER_READONLY_REFUSED_ARGUMENTS: Record<string, (word: string) => boolea
   git: (word) =>
     word.startsWith('-c') ||
     /^-[^-]*o/.test(word) ||
-    /^--(output|exec|ext-diff|textconv|upload-pack|receive-pack)/.test(word) ||
+    /^--(output|exec|exec-path|ext-diff|textconv|upload-pack|receive-pack|config-env)/.test(word) ||
     word.startsWith(':'),
-  rg: (word) => /^--pre(?:-glob)?(?:=|$)/.test(word)
+  rg: (word) => /^--(pre(?:-glob)?|hostname-bin)(?:=|$)/.test(word)
 }
 
 const READ_TOOLS: ReadonlySet<string> = new Set([

@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   captureReadOnlyGitSnapshot,
+  captureWorktreeReadOnlyBaseline,
   compareReadOnlyGitSnapshots,
   parseGitPorcelainV1,
   resolveWorkerReadOnlyGuarantee
@@ -263,5 +264,155 @@ describe('worker-readonly git snapshot comparator', () => {
     })
     expect(nonGitTerminal.enforcement).toBe('unavailable')
     expect(nonGitTerminal.warning).toContain('unavailable')
+  })
+
+  it('handles staged renames, index-only dirty edits, subdirectories, tab filenames, mode changes, branch switches, nested repos, and large/many untracked files', async () => {
+    const repo = initGitRepo()
+    mkdirSync(path.join(repo, 'packages', 'app'), { recursive: true })
+    writeFileSync(path.join(repo, 'packages', 'app', 'base.txt'), 'v1\n', 'utf8')
+    execFileSync('git', ['add', '.'], { cwd: repo, stdio: 'ignore' })
+    execFileSync('git', ['commit', '-m', 'add subdir'], { cwd: repo, stdio: 'ignore' })
+
+    // Staged rename: destination added, source deleted.
+    const cleanBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    execFileSync('git', ['mv', 'tracked.txt', 'renamed.txt'], { cwd: repo, stdio: 'ignore' })
+    const renamedCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: cleanBase,
+        current: renamedCurr,
+        sessionPolicy: 'enforced'
+      }).readonlyViolation
+    ).toMatchObject({ added: ['renamed.txt'], modified: [], deleted: ['tracked.txt'] })
+    execFileSync('git', ['reset', '--hard', 'HEAD'], { cwd: repo, stdio: 'ignore' })
+
+    // Index-only edit implicates only the file whose index blob changed, never an unrelated dirty file.
+    writeFileSync(path.join(repo, 'keep.txt'), 'preexisting dirty\n', 'utf8')
+    writeFileSync(path.join(repo, 'tracked.txt'), 'index 1\n', 'utf8')
+    execFileSync('git', ['add', 'tracked.txt'], { cwd: repo, stdio: 'ignore' })
+    writeFileSync(path.join(repo, 'tracked.txt'), 'working\n', 'utf8')
+    const indexBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    writeFileSync(path.join(repo, 'tracked.txt'), 'index 2\n', 'utf8')
+    execFileSync('git', ['add', 'tracked.txt'], { cwd: repo, stdio: 'ignore' })
+    writeFileSync(path.join(repo, 'tracked.txt'), 'working\n', 'utf8')
+    const indexCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: indexBase,
+        current: indexCurr,
+        sessionPolicy: 'enforced'
+      }).readonlyViolation
+    ).toMatchObject({ added: [], modified: ['tracked.txt'], deleted: [] })
+    execFileSync('git', ['reset', '--hard', 'HEAD'], { cwd: repo, stdio: 'ignore' })
+
+    // Subdirectory folder workspace resolves paths relative to --show-toplevel.
+    const subDir = path.join(repo, 'packages', 'app')
+    writeFileSync(path.join(subDir, 'scratch.txt'), 'before\n', 'utf8')
+    const subBase = await captureReadOnlyGitSnapshot(subDir, { sharedWorktree: false })
+    writeFileSync(path.join(subDir, 'scratch.txt'), 'after\n', 'utf8')
+    const subCurr = await captureReadOnlyGitSnapshot(subDir, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: subBase,
+        current: subCurr,
+        sessionPolicy: 'unavailable'
+      }).status
+    ).toBe('violation')
+
+    // Tab filename, chmod +x, >1 MiB rewrite, branch switch at same commit, nested repo, and >200 untracked files.
+    const tabFile = path.join(repo, 'a\tb.txt')
+    writeFileSync(tabFile, 'before\n', 'utf8')
+    const tabBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    writeFileSync(tabFile, 'X'.repeat(1_048_577), 'utf8')
+    const tabGrown = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: tabBase,
+        current: tabGrown,
+        sessionPolicy: 'unavailable'
+      }).status
+    ).toBe('violation')
+
+    chmodSync(tabFile, 0o755)
+    const tabChmod = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: tabGrown,
+        current: tabChmod,
+        sessionPolicy: 'unavailable'
+      }).status
+    ).toBe('violation')
+
+    execFileSync('git', ['checkout', '-b', 'same-commit-branch'], { cwd: repo, stdio: 'ignore' })
+    const branchCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: tabChmod,
+        current: branchCurr,
+        sessionPolicy: 'unavailable'
+      }).readonlyViolation?.headChanged
+    ).toBe(true)
+
+    const nested = path.join(repo, 'nested-repo')
+    mkdirSync(nested, { recursive: true })
+    execFileSync('git', ['init', '-b', 'main'], { cwd: nested, stdio: 'ignore' })
+    writeFileSync(path.join(nested, 'inner.txt'), 'v1\n', 'utf8')
+    const nestedBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    writeFileSync(path.join(nested, 'inner.txt'), 'v2\n', 'utf8')
+    const nestedCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: nestedBase,
+        current: nestedCurr,
+        sessionPolicy: 'unavailable'
+      }).status
+    ).toBe('violation')
+
+    for (let i = 0; i < 205; i += 1) {
+      writeFileSync(path.join(repo, `many_${i}.txt`), 'orig\n', 'utf8')
+    }
+    const manyBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    writeFileSync(path.join(repo, 'many_0.txt'), 'mutated\n', 'utf8')
+    const manyCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: manyBase,
+        current: manyCurr,
+        sessionPolicy: 'unavailable'
+      }).status
+    ).toBe('violation')
+
+    expect([...parseGitPorcelainV1('R  foo -> bar.txt -> renamed.txt\n').entries()]).toEqual([
+      ['renamed.txt', 'R ']
+    ])
+  })
+
+  it('classifies remote SSH worktrees as remote-host instead of non-git folders', async () => {
+    const baseline = await captureWorktreeReadOnlyBaseline(
+      {
+        showManagedTerminalWorkspace: async () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshot target lookup reads only path and hostId.
+          ({ path: '/srv/repo', hostId: 'ssh:box' }) as never
+      },
+      'repo::/srv/repo',
+      false
+    )
+    expect(baseline).toEqual({ kind: 'remote-host', hostId: 'ssh:box' })
+    const receipt = resolveWorkerReadOnlyGuarantee({
+      mode: 'terminal',
+      agent: 'claude',
+      reusesTerminal: false,
+      baseline
+    })
+    expect(receipt.gitSnapshot).toBe('remote_host_unverified')
+    expect(receipt.warning).toContain('remote host')
+    expect(receipt.warning).not.toContain('no Git repository')
+    expect(
+      compareReadOnlyGitSnapshots({ baseline, current: null, sessionPolicy: 'unavailable' })
+    ).toMatchObject({
+      readonly: true,
+      gitCheck: 'remote_host_unverified',
+      status: 'unavailable'
+    })
   })
 })

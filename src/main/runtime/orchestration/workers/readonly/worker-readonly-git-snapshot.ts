@@ -8,52 +8,17 @@ import type {
   WorkerReadOnlyVerification,
   WorkerReadOnlyViolation
 } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
+import {
+  isDeletedPorcelainStatus,
+  isTrackedDirtyPorcelainStatus,
+  parseGitPorcelainEntries,
+  parseGitPorcelainV1
+} from './worker-readonly-porcelain'
 
 const FULL_SESSION_POLICY_AGENTS = new Set(['claude', 'codex'])
 
-/** Parse `git status --porcelain=v1 -uall` into a map of relative path -> 2-char status code. */
-export function parseGitPorcelainV1(porcelain: string): Map<string, string> {
-  const entries = new Map<string, string>()
-  if (!porcelain) {
-    return entries
-  }
-  for (const line of porcelain.split(/\r?\n/)) {
-    if (line.length < 4) {
-      continue
-    }
-    const status = line.slice(0, 2)
-    let rawPath = line.slice(3)
-    if (
-      (status[0] === 'R' || status[0] === 'C' || status[1] === 'R' || status[1] === 'C') &&
-      rawPath.includes(' -> ')
-    ) {
-      rawPath = rawPath.slice(rawPath.indexOf(' -> ') + 4)
-    }
-    const normalized = unquotePorcelainPath(rawPath)
-    if (normalized) {
-      entries.set(normalized, status)
-    }
-  }
-  return entries
-}
-
-function unquotePorcelainPath(raw: string): string {
-  if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
-    return raw.slice(1, -1).replace(/\\(["\\])/g, '$1')
-  }
-  return raw
-}
-
-export function isDeletedPorcelainStatus(status: string): boolean {
-  return status[0] === 'D' || status[1] === 'D'
-}
-
 function isAddedStatus(status: string): boolean {
   return status === '??' || status[0] === 'A'
-}
-
-export function isTrackedDirtyPorcelainStatus(status: string): boolean {
-  return status !== '??' && status !== '!!'
 }
 
 export function resolveWorkerReadOnlySessionPolicy(args: {
@@ -93,14 +58,26 @@ export function resolveWorkerReadOnlyGuarantee(args: {
   const gitSnapshot: WorkerReadOnlyGitSnapshotStatus =
     args.baseline.kind === 'non-git'
       ? 'non_git'
-      : args.baseline.sharedWorktree
-        ? 'shared_worktree_unverified'
-        : 'enabled'
+      : args.baseline.kind === 'remote-host'
+        ? 'remote_host_unverified'
+        : args.baseline.sharedWorktree
+          ? 'shared_worktree_unverified'
+          : 'enabled'
 
   if (sessionPolicy === 'enforced') {
     const enforcement: WorkerReadOnlyEnforcementLevel =
       gitSnapshot === 'enabled' ? 'session_policy_and_git_snapshot' : 'session_policy_only'
-    return { enabled: true, enforcement, sessionPolicy, gitSnapshot }
+    const warning =
+      gitSnapshot === 'remote_host_unverified'
+        ? 'Git snapshot verification is unavailable for remote host worktrees; relying on runtime read-only session policy.'
+        : undefined
+    return {
+      enabled: true,
+      enforcement,
+      sessionPolicy,
+      gitSnapshot,
+      ...(warning ? { warning } : {})
+    }
   }
 
   const limitation = describeSessionPolicyLimitation(args)
@@ -120,6 +97,15 @@ export function resolveWorkerReadOnlyGuarantee(args: {
       sessionPolicy,
       gitSnapshot,
       warning: `Read-only guarantee degraded (shared_worktree_unverified): ${limitation}, and Git snapshot verification is skipped on a shared worktree.`
+    }
+  }
+  if (gitSnapshot === 'remote_host_unverified') {
+    return {
+      enabled: true,
+      enforcement: 'unavailable',
+      sessionPolicy,
+      gitSnapshot,
+      warning: `Read-only verification is unavailable: ${limitation}, and Git snapshot verification cannot inspect remote host worktrees locally.`
     }
   }
   return {
@@ -160,6 +146,17 @@ export function compareReadOnlyGitSnapshots(args: {
         : 'Folder workspace has no Git repository and no runtime read-only session policy was enforced.'
     }
   }
+  if (baseline.kind === 'remote-host') {
+    return {
+      readonly: true,
+      method: enforced ? 'session_policy_only' : 'unavailable',
+      gitCheck: 'remote_host_unverified',
+      status: enforced ? 'session_policy_only' : 'unavailable',
+      reason: enforced
+        ? 'Remote host worktree cannot be snapshotted locally; relied on runtime read-only session policy.'
+        : 'Remote host worktree cannot be snapshotted locally and no runtime read-only session policy was enforced.'
+    }
+  }
   if (baseline.sharedWorktree) {
     return {
       readonly: true,
@@ -198,43 +195,66 @@ function diffGitBaselines(
   baseline: WorkerReadOnlyGitBaseline,
   current: WorkerReadOnlyGitBaseline
 ): WorkerReadOnlyViolation | null {
-  const headChanged = baseline.head !== current.head
-  const baselineEntries = parseGitPorcelainV1(baseline.porcelain)
-  const currentEntries = parseGitPorcelainV1(current.porcelain)
+  const headRefChanged =
+    baseline.headRef !== undefined &&
+    current.headRef !== undefined &&
+    baseline.headRef !== current.headRef
+  const headChanged = baseline.head !== current.head || headRefChanged
+  const baselineEntries = parseGitPorcelainEntries(baseline.porcelain)
+  const currentEntries = parseGitPorcelainEntries(current.porcelain)
   const added = new Set<string>()
   const modified = new Set<string>()
   const deleted = new Set<string>()
+  const renamedFromPaths = new Set<string>()
 
-  for (const [filePath, currentStatus] of currentEntries) {
-    const baselineStatus = baselineEntries.get(filePath)
-    if (baselineStatus === undefined) {
-      if (isDeletedPorcelainStatus(currentStatus)) {
+  for (const [filePath, currentEntry] of currentEntries) {
+    const baselineEntry = baselineEntries.get(filePath)
+    if (baselineEntry === undefined) {
+      if (isDeletedPorcelainStatus(currentEntry.status)) {
         deleted.add(filePath)
-      } else if (isAddedStatus(currentStatus)) {
+      } else if (currentEntry.status[0] === 'R' || currentEntry.status[1] === 'R') {
+        added.add(filePath)
+        if (currentEntry.origPath) {
+          deleted.add(currentEntry.origPath)
+          renamedFromPaths.add(currentEntry.origPath)
+        }
+      } else if (
+        currentEntry.status[0] === 'C' ||
+        currentEntry.status[1] === 'C' ||
+        isAddedStatus(currentEntry.status)
+      ) {
         added.add(filePath)
       } else {
         modified.add(filePath)
       }
       continue
     }
-    if (currentStatus !== baselineStatus) {
-      if (isDeletedPorcelainStatus(currentStatus) && !isDeletedPorcelainStatus(baselineStatus)) {
+    if (
+      currentEntry.status !== baselineEntry.status ||
+      currentEntry.origPath !== baselineEntry.origPath
+    ) {
+      if (
+        isDeletedPorcelainStatus(currentEntry.status) &&
+        !isDeletedPorcelainStatus(baselineEntry.status)
+      ) {
         deleted.add(filePath)
       } else {
         modified.add(filePath)
       }
       continue
     }
-    const baseHash = baseline.dirtyFileHashes?.[filePath]
-    const currHash = current.dirtyFileHashes?.[filePath]
-    if (baseHash !== undefined && currHash !== undefined && baseHash !== currHash) {
+    const baseDirty = baseline.dirtyFileHashes?.[filePath]
+    const currDirty = current.dirtyFileHashes?.[filePath]
+    const baseStaged = baseline.stagedFileHashes?.[filePath]
+    const currStaged = current.stagedFileHashes?.[filePath]
+    if (baseDirty !== currDirty || baseStaged !== currStaged) {
       modified.add(filePath)
     }
   }
 
-  for (const [filePath, baselineStatus] of baselineEntries) {
-    if (!currentEntries.has(filePath)) {
-      if (baselineStatus === '??' && !headChanged) {
+  for (const [filePath, baselineEntry] of baselineEntries) {
+    if (!currentEntries.has(filePath) && !renamedFromPaths.has(filePath)) {
+      if (baselineEntry.status === '??' && !headChanged) {
         deleted.add(filePath)
       } else {
         modified.add(filePath)
@@ -250,8 +270,8 @@ function diffGitBaselines(
     baseline.diffHash !== current.diffHash
   ) {
     const fallbackSource = currentEntries.size > 0 ? currentEntries : baselineEntries
-    for (const [filePath, status] of fallbackSource) {
-      if (isTrackedDirtyPorcelainStatus(status)) {
+    for (const [filePath, entry] of fallbackSource) {
+      if (isTrackedDirtyPorcelainStatus(entry.status)) {
         modified.add(filePath)
       }
     }
@@ -274,6 +294,12 @@ function diffGitBaselines(
   }
 }
 
+export {
+  isDeletedPorcelainStatus,
+  isTrackedDirtyPorcelainStatus,
+  parseGitPorcelainEntries,
+  parseGitPorcelainV1
+}
 export {
   captureReadOnlyGitSnapshot,
   captureWorktreeReadOnlyBaseline,

@@ -1,21 +1,35 @@
 export type WorkerReadOnlyGitBaseline = {
   kind: 'git'
   head: string | null
+  headRef?: string | null
   porcelain: string
   diffHash: string | null
   sharedWorktree: boolean
   dirtyFileHashes?: Record<string, string>
+  stagedFileHashes?: Record<string, string>
 }
 
 export type WorkerReadOnlyNonGitBaseline = {
   kind: 'non-git'
 }
 
-export type WorkerReadOnlyBaseline = WorkerReadOnlyGitBaseline | WorkerReadOnlyNonGitBaseline
+export type WorkerReadOnlyRemoteHostBaseline = {
+  kind: 'remote-host'
+  hostId: string
+}
+
+export type WorkerReadOnlyBaseline =
+  | WorkerReadOnlyGitBaseline
+  | WorkerReadOnlyNonGitBaseline
+  | WorkerReadOnlyRemoteHostBaseline
 
 export type WorkerReadOnlySessionPolicyStatus = 'enforced' | 'best_effort' | 'unavailable'
 
-export type WorkerReadOnlyGitSnapshotStatus = 'enabled' | 'shared_worktree_unverified' | 'non_git'
+export type WorkerReadOnlyGitSnapshotStatus =
+  | 'enabled'
+  | 'shared_worktree_unverified'
+  | 'non_git'
+  | 'remote_host_unverified'
 
 export type WorkerReadOnlyEnforcementLevel =
   | 'session_policy_and_git_snapshot'
@@ -53,6 +67,7 @@ export type WorkerReadOnlyGitCheckResult =
   | 'violation'
   | 'shared_worktree_unverified'
   | 'non_git'
+  | 'remote_host_unverified'
   | 'unavailable'
 
 export type WorkerReadOnlyVerificationStatus =

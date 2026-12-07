@@ -83,7 +83,14 @@ export async function sendRemoteMessage(args: {
           runtime,
           worktreeId: remoteAttachment.worktree_id,
           baseline: parseRemoteAttachmentReadOnlyBaseline(remoteAttachment.readonly_baseline),
-          sessionPolicy: 'unavailable'
+          sessionPolicy: 'unavailable',
+          sharedAtDone: Boolean(
+            remoteAttachment.worktree_id &&
+            db.hasConcurrentWorkerInWorktree(
+              remoteAttachment.worktree_id,
+              remoteAttachment.dispatch_id
+            )
+          )
         })
       : undefined
   const verifiedPayload =

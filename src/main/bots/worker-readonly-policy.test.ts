@@ -7,8 +7,10 @@ import {
   CODEX_FILE_CHANGE_APPROVAL_METHOD,
   CodexPromptRegistry
 } from '../codex/structured/prompts/codex-prompt-registry'
-import { acpRunRequests } from '../acp/session/acp-tool-free-run'
+import { acpRunRequests, acpToolFreeRun } from '../acp/session/acp-tool-free-run'
 import { piToolLimit } from '../pi/rpc/launch/rpc-launch'
+import { admitCodexTurnPermission } from '../codex/structured/turns/codex-structured-turn-permission'
+import { structuredAgentSessionImmediatePermission } from '../native-chat/agent-session-wire/options/structured-agent-session-launch-permission'
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const onPlatform = (value: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value })
@@ -33,6 +35,8 @@ describe('worker-readonly session policy', () => {
     'git ls-files src/',
     'git branch',
     'git branch -a',
+    'git branch -l',
+    'git branch --list',
     'git branch --show-current',
     'rg "worker-readonly" src/',
     'cat package.json',
@@ -53,6 +57,7 @@ describe('worker-readonly session policy', () => {
     'git reset --hard HEAD~1',
     'git push origin main',
     'git branch -D main',
+    'git branch -l new-branch',
     'git branch new-branch',
     'git log --output=/tmp/out',
     'git -c core.editor=sh status',
@@ -72,7 +77,8 @@ describe('worker-readonly session policy', () => {
     'orca worktree create --name evil',
     'orca orchestration send --from x --type worker_done --pairing-code orca://pair?token=secret',
     'orca orchestration send --from x --type worker_done --environment other',
-    'rg --pre=sh pattern src/'
+    'rg --pre=sh pattern src/',
+    'rg --hostname-bin=/tmp/mutate.sh --hyperlink-format=default pattern src/'
   ])('denies mutating, test/linter, or escaping command: %s', (command) => {
     expect(workerReadOnlyToolDecision('Bash', { command }).decision).toBe('deny')
   })
@@ -218,5 +224,45 @@ describe('worker-readonly session policy', () => {
         'powershell'
       )
     ).toBeNull()
+  })
+
+  it('forces ask/untrusted turn permissions for Codex and ACP worker-readonly sessions even under full-access', async () => {
+    const immediateMode = structuredAgentSessionImmediatePermission(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only checks definition presence.
+        agents: { definition: () => ({}) } as never,
+        toolFreeSession: () => false,
+        readOnlySession: (id) => id === 'sess-ro'
+      },
+      { sessionId: 'sess-ro', provider: 'codex', permissionMode: 'full-access' }
+    )
+    expect(immediateMode).toBe('ask')
+
+    let turnPermission: unknown
+    await admitCodexTurnPermission(
+      {
+        connection: { request: async () => ({}) },
+        permissions: { acquiredMode: 'full-access', launchSandboxIntact: true, cwd: '/tmp' },
+        readOnly: 'worker-readonly'
+      },
+      async (enqueue) => enqueue('full-access', false),
+      (permission) => {
+        turnPermission = permission
+        return { kind: 'sent', response: Promise.resolve({}) }
+      }
+    )
+    expect(turnPermission).toEqual({
+      approvalPolicy: 'untrusted',
+      approvalsReviewer: 'user',
+      sandboxPolicy: { type: 'readOnly' }
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpToolFreeRun reads only readOnly and cwd.
+    const acpSpec = {} as never
+    const acp = acpToolFreeRun(
+      { spec: acpSpec, cwd: '/tmp/repo', readOnly: 'worker-readonly' },
+      { permissionMode: 'full-access' }
+    )
+    expect(acp.acquire.permissionMode).toBe('ask')
   })
 })

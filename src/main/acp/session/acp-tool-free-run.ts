@@ -102,12 +102,16 @@ export function acpToolFreeRun<
   L extends ToolFreeLaunch & { cwd: string },
   A extends { permissionMode?: AgentChatPermissionChoice }
 >(launch: L, acquire: A): { launch: L; acquire: A } {
-  return launch.toolFree
-    ? {
-        launch: { ...launch, cwd: launch.toolFree.cwd },
-        acquire: { ...acquire, permissionMode: 'ask' }
-      }
-    : { launch, acquire }
+  if (launch.toolFree) {
+    return {
+      launch: { ...launch, cwd: launch.toolFree.cwd },
+      acquire: { ...acquire, permissionMode: 'ask' }
+    }
+  }
+  if (launch.readOnly) {
+    return { launch, acquire: { ...acquire, permissionMode: 'ask' } }
+  }
+  return { launch, acquire }
 }
 
 /** A tool-free run turns every permission request down and refuses every other request, since

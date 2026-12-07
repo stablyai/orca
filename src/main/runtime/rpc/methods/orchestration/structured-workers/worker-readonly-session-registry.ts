@@ -19,8 +19,15 @@ export function resolveWorkerReadOnlySessionMode(
   sessionId: string,
   db?: OrchestrationDb | null
 ): ReadOnlySessionMode | null {
-  if (readOnlyWorkerSessions.has(sessionId) || db?.isReadOnlyWorkerSession(sessionId)) {
-    return 'worker-readonly'
+  if (db) {
+    const dbState = db.getWorkerSessionReadOnlyDbState(sessionId)
+    if (dbState === 'active-enforced') {
+      return 'worker-readonly'
+    }
+    if (dbState === 'none') {
+      readOnlyWorkerSessions.delete(sessionId)
+      return null
+    }
   }
-  return null
+  return readOnlyWorkerSessions.has(sessionId) ? 'worker-readonly' : null
 }

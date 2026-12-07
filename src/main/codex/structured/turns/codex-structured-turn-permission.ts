@@ -16,6 +16,7 @@ import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-poli
 type PermissionHost = {
   connection: Pick<CodexSession['connection'], 'request'>
   permissions?: CodexSession['permissions']
+  readOnly?: CodexSession['readOnly']
 }
 
 /** Prepared outside the host serialize so a configuration request never holds up accepting sends. */
@@ -56,6 +57,20 @@ export function codexTurnPermission(
   session: PermissionHost,
   mode: AgentChatPermissionChoice
 ): { approvalPolicy?: string; approvalsReviewer?: string; sandboxPolicy?: CodexSandboxPolicy } {
+  if (session.readOnly === 'worker-readonly') {
+    return {
+      approvalPolicy: 'untrusted',
+      approvalsReviewer: 'user',
+      sandboxPolicy: { type: 'readOnly' }
+    }
+  }
+  if (session.readOnly) {
+    return {
+      approvalPolicy: 'on-request',
+      approvalsReviewer: 'user',
+      sandboxPolicy: { type: 'readOnly' }
+    }
+  }
   if (mode === 'own') {
     return {}
   }
@@ -89,10 +104,11 @@ export async function admitCodexTurnPermission(
 ): Promise<unknown> {
   let prepared = false
   const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
-    mode,
+    rawMode,
     _inheritRunning,
     body
   ) => {
+    const mode: AgentChatPermissionChoice = session.readOnly ? 'ask' : rawMode
     if (mode === 'auto' && !prepared) {
       return { kind: 'prepare' }
     }
