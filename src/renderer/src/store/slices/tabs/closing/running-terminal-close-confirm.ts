@@ -16,8 +16,13 @@ export type RunningTerminalCloseConfirmRequest = {
   onCancel?: () => void
 }
 
+type PendingCloseRequest = RunningTerminalCloseConfirmRequest & {
+  requestId: number
+  sleepOfferCheck?: symbol
+}
+
 export type RunningTerminalCloseConfirmState = {
-  runningTerminalCloseConfirm: RunningTerminalCloseConfirmRequest | null
+  runningTerminalCloseConfirm: PendingCloseRequest | null
   requestRunningTerminalCloseConfirm: (request: RunningTerminalCloseConfirmRequest) => void
   confirmRunningTerminalClose: () => void
   /** Opting out accepts visible and queued requests; no disabled confirmation may remain waiting. */
@@ -28,9 +33,9 @@ export type RunningTerminalCloseConfirmState = {
 
 /** Merge duplicate tab requests so both initiating surfaces receive callbacks. */
 function mergeRequests(
-  pending: RunningTerminalCloseConfirmRequest,
+  pending: PendingCloseRequest,
   duplicate: RunningTerminalCloseConfirmRequest
-): RunningTerminalCloseConfirmRequest {
+): PendingCloseRequest {
   return {
     ...pending,
     onConfirm: () => {
@@ -49,21 +54,31 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
   set,
   get
 ) => {
-  const queuedRequests: RunningTerminalCloseConfirmRequest[] = []
+  const queuedRequests: PendingCloseRequest[] = []
+  let nextRequestId = 0
   // Guard dialog replacement against held Enter/double-click closing an unseen second tab, like pin confirmation.
   const INTER_REQUEST_ACTION_GUARD_MS = 350
   let nextRequestActionAllowedAt = 0
 
-  const showRequest = (next: RunningTerminalCloseConfirmRequest | null): boolean => {
-    const visible = next?.checkSleepOffer ? { ...next, canSleepInstead: false } : next
+  const showRequest = (next: PendingCloseRequest | null): boolean => {
+    const recheck = next?.checkSleepOffer && (next.canSleepInstead || next.sleepOfferCheck)
+    const visible =
+      recheck && next ? { ...next, canSleepInstead: false, sleepOfferCheck: Symbol() } : next
     set({ runningTerminalCloseConfirm: visible })
-    if (visible?.checkSleepOffer) {
+    if (visible?.sleepOfferCheck && visible.checkSleepOffer) {
       void Promise.resolve()
         .then(() => visible.checkSleepOffer!())
         .catch(() => false)
         .then((canSleepInstead) => {
-          if (get().runningTerminalCloseConfirm === visible) {
-            set({ runningTerminalCloseConfirm: { ...visible, canSleepInstead } })
+          const current = get().runningTerminalCloseConfirm
+          if (current && current.sleepOfferCheck === visible.sleepOfferCheck) {
+            set({
+              runningTerminalCloseConfirm: {
+                ...current,
+                canSleepInstead,
+                sleepOfferCheck: undefined
+              }
+            })
           }
         })
     }
@@ -98,12 +113,13 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
         queuedRequests[queuedIndex] = mergeRequests(queuedRequests[queuedIndex]!, request)
         return
       }
+      const pending = { ...request, requestId: ++nextRequestId }
       if (visible) {
         // Queue rapid busy-tab closes or replacing the request strands its callback.
-        queuedRequests.push(request)
+        queuedRequests.push(pending)
         return
       }
-      set({ runningTerminalCloseConfirm: request })
+      set({ runningTerminalCloseConfirm: pending })
     },
 
     confirmRunningTerminalClose: () => {

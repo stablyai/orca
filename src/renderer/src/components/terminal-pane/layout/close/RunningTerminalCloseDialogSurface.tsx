@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import CloseTerminalDialog from './CloseTerminalDialog'
@@ -9,8 +9,9 @@ import { revalidateTerminalCloseSleep } from '@/components/terminal/tab-lifecycl
 
 export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
   const request = useRunningTerminalCloseConfirmStore((state) => state.runningTerminalCloseConfirm)
-  const pendingSleep = useRef<typeof request>(null)
-  const [pendingSleepRequest, setPendingSleepRequest] = useState<typeof request>(null)
+  const pendingSleep = useRef<number | null>(null)
+  const operationEpoch = useRef(0)
+  const [pendingSleepRequest, setPendingSleepRequest] = useState<number | null>(null)
   const confirmClose = useRunningTerminalCloseConfirmStore(
     (state) => state.confirmRunningTerminalClose
   )
@@ -24,15 +25,20 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
   // Process probes can overlap the synchronous pinned queue; wait instead of stacking modal focus traps.
   const pinnedRequest = useAppStore((state) => state.pinnedTabCloseConfirm)
   const blockedByPinned = pinnedRequest !== null
-  const wasBlockedByPinned = useRef(false)
   const recheckOffer = useRunningTerminalCloseConfirmStore(
     (state) => state.recheckRunningTerminalCloseSleepOffer
   )
-  useEffect(() => {
-    if (wasBlockedByPinned.current && !blockedByPinned) {
+  useLayoutEffect(() => {
+    operationEpoch.current += 1
+    pendingSleep.current = null
+    setPendingSleepRequest(null)
+    if (!blockedByPinned) {
       recheckOffer()
     }
-    wasBlockedByPinned.current = blockedByPinned
+    return () => {
+      operationEpoch.current += 1
+      pendingSleep.current = null
+    }
   }, [blockedByPinned, recheckOffer])
   const worktreeId = request?.worktreeId
   const workspaceName = useAppStore((state) => {
@@ -47,28 +53,35 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
       // Pass the queued subject so checkbox reset runs even while the dialog stays open.
       {...(request ? { subjectKey: request.terminalTabId } : {})}
       workspaceName={workspaceName}
-      sleepPending={request !== null && pendingSleepRequest === request}
+      sleepPending={request !== null && pendingSleepRequest === request.requestId}
+      reserveSleepSpace={Boolean(request?.sleepOfferCheck)}
       // Validate before canceling; the tab stays listed so sleep can capture its resume record.
       {...(request?.canSleepInstead && worktreeId
         ? {
             onSleepInstead: async () => {
-              if (pendingSleep.current === request) {
+              if (pendingSleep.current === request.requestId) {
                 return
               }
-              pendingSleep.current = request
-              setPendingSleepRequest(request)
+              pendingSleep.current = request.requestId
+              setPendingSleepRequest(request.requestId)
+              const epoch = operationEpoch.current
               try {
                 const eligible = await revalidateTerminalCloseSleep(
                   worktreeId,
                   request.terminalTabId
                 ).catch(() => false)
                 const store = useRunningTerminalCloseConfirmStore
-                if (store.getState().runningTerminalCloseConfirm !== request) {
+                const current = store.getState().runningTerminalCloseConfirm
+                if (operationEpoch.current !== epoch || current?.requestId !== request.requestId) {
                   return
                 }
                 if (!eligible) {
                   store.setState({
-                    runningTerminalCloseConfirm: { ...request, canSleepInstead: false }
+                    runningTerminalCloseConfirm: {
+                      ...current,
+                      canSleepInstead: false,
+                      sleepOfferCheck: undefined
+                    }
                   })
                   return
                 }
@@ -76,9 +89,14 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
                   await runSleepWorktree(worktreeId)
                 }
               } finally {
-                if (pendingSleep.current === request) {
+                if (
+                  operationEpoch.current === epoch &&
+                  pendingSleep.current === request.requestId
+                ) {
                   pendingSleep.current = null
-                  setPendingSleepRequest((current) => (current === request ? null : current))
+                  setPendingSleepRequest((current) =>
+                    current === request.requestId ? null : current
+                  )
                 }
               }
             }

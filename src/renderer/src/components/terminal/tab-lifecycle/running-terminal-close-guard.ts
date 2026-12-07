@@ -118,7 +118,7 @@ export function guardRunningTerminalClose(params: {
       copyKind,
       ...(worktreeId ? { worktreeId } : {}),
       ...(canSleepInstead ? { canSleepInstead } : {}),
-      ...(copyKind === 'agent' && worktreeId !== undefined
+      ...(canSleepInstead && worktreeId !== undefined
         ? { checkSleepOffer: () => checkSleepOffer(worktreeId, terminalTabId) }
         : {}),
       onConfirm: onClose,
