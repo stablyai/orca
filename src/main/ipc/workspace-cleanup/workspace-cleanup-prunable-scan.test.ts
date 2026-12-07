@@ -324,6 +324,8 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
       'local'
     )
     expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName: 'feat/target', head: targetHead }
     })
     const remaining = await listWorktreesStrict(repoPath)
