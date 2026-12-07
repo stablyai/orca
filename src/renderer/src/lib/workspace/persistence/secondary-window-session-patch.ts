@@ -53,7 +53,7 @@ export function isNoopMainOwnedWholePatch(
 }
 
 /** Fields main's secondary-window fence unconditionally discards on debounced patches. */
-const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set([
+const SEAM_SECONDARY_DISCARDED_PATCH_FIELDS = [
   'activeTabId',
   'activeConnectionIdsAtShutdown',
   'remoteSessionIdsByTabId',
@@ -65,7 +65,11 @@ const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set([
   'terminalSurfaceTombstonesByPaneKey',
   'closedTerminalTabTombstonesByTabId',
   'closedTerminalPanesByPaneKey'
-])
+] as const
+
+const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set(
+  SEAM_SECONDARY_DISCARDED_PATCH_FIELDS
+)
 
 /** Window-scoped selection fields forwarded by main's fence to `windowOwnership.updateWindowView`. */
 const SECONDARY_SELECTION_FIELDS: ReadonlySet<string> = new Set([
