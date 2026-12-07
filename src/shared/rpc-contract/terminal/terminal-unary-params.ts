@@ -98,6 +98,8 @@ export const TerminalStop = lazyZodSchema(() =>
 
 export const TerminalCloseAll = TerminalStop
 
+export const TerminalDismissFinished = TerminalStop
+
 export const TerminalSleep = TerminalStop
 
 export const TerminalStopExact = lazyZodSchema(() =>
