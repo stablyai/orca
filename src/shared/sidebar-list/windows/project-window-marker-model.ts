@@ -171,7 +171,10 @@ function isProjectGroupContainerHeader(row: HostSectionRow): row is GroupHeaderR
 }
 
 /** Drop project-group headers left with no visible descendants after W23 filtering hides popped-out projects. */
-export function pruneEmptyProjectGroupHeaders(rows: HostSectionRow[]): HostSectionRow[] {
+export function pruneEmptyProjectGroupHeaders(
+  rows: HostSectionRow[],
+  collapsedGroups?: ReadonlySet<string>
+): HostSectionRow[] {
   const keep = Array.from({ length: rows.length }, () => true)
   const stack: { index: number; depth: number; hasContent: boolean }[] = []
 
@@ -201,7 +204,8 @@ export function pruneEmptyProjectGroupHeaders(rows: HostSectionRow[]): HostSecti
     if (isProjectGroupContainerHeader(row)) {
       const depth = row.projectGroupDepth ?? 0
       closeDeeperThan(depth)
-      stack.push({ index: i, depth, hasContent: false })
+      const isCollapsed = collapsedGroups?.has(row.collapseKey ?? row.key) === true
+      stack.push({ index: i, depth, hasContent: isCollapsed && row.count > 0 })
       continue
     }
     const parent = stack.at(-1)

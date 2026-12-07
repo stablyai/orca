@@ -209,9 +209,12 @@ export function planSidebarFeedRows(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   )
-  const visibleRepos = projectWindowScope
-    ? filterReposForProjectWindow(repos, projectWindowScope)
-    : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
+  const visibleRepos = ownershipFilter.filterRepos(
+    projectWindowScope
+      ? filterReposForProjectWindow(repos, projectWindowScope)
+      : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
+    defaultHostId
+  )
   const hostVisibleFolderWorkspaces = projectWindowScope
     ? []
     : filterFolderWorkspacesForVisibleHosts(

@@ -1,10 +1,15 @@
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostIdOrDefault,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktreeHostId } from '../../folder-workspaces/folder-workspace-worktree'
+import type { Repo } from '../../repository/repo-types'
 import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../window-ownership/window-claims'
 import {
   isWorkspaceOwnedByOtherWindow,
+  markerWindowKeyForProject,
   type WindowOwnershipLookup
 } from '../../window-ownership/window-ownership-lookup'
 import type { HostSectionRow } from '../hosts/host-section-rows'
@@ -96,6 +101,30 @@ export function withoutPoppedOutFolderWorkspaces<
   )
 }
 
+/** Drop repos owned by another window as a popped-out project when "Hide popped-out workspaces" is on. */
+export function withoutPoppedOutRepos<
+  T extends Pick<Repo, 'id' | 'executionHostId' | 'connectionId'>
+>(
+  repos: readonly T[],
+  hidePoppedOut: boolean | undefined,
+  ownership: WindowOwnershipLookup | undefined,
+  defaultHostId: ExecutionHostId,
+  thisWindowKey: string = MAIN_WINDOW_KEY
+): readonly T[] {
+  if (!shouldFilterForeignOwned(hidePoppedOut, ownership, thisWindowKey)) {
+    return repos
+  }
+  return repos.filter(
+    (repo) =>
+      markerWindowKeyForProject(
+        ownership,
+        getRepoExecutionHostIdOrDefault(repo, defaultHostId),
+        repo.id,
+        thisWindowKey
+      ) === null
+  )
+}
+
 /** Shared window-ownership helpers for feed planning: foreign-owned sleep exemption plus Hide popped-out filtering. */
 export function createPoppedOutOwnershipFilter(
   hidePoppedOut: boolean | undefined,
@@ -134,7 +163,12 @@ export function createPoppedOutOwnershipFilter(
     filterFolders: <T extends Pick<FolderWorkspace, 'id' | 'executionHostId' | 'connectionId'>>(
       folders: readonly T[]
     ): readonly T[] =>
-      withoutPoppedOutFolderWorkspaces(folders, hidePoppedOut, ownership, thisWindowKey)
+      withoutPoppedOutFolderWorkspaces(folders, hidePoppedOut, ownership, thisWindowKey),
+    filterRepos: <T extends Pick<Repo, 'id' | 'executionHostId' | 'connectionId'>>(
+      repos: readonly T[],
+      defaultHostId: ExecutionHostId
+    ): readonly T[] =>
+      withoutPoppedOutRepos(repos, hidePoppedOut, ownership, defaultHostId, thisWindowKey)
   }
 }
 

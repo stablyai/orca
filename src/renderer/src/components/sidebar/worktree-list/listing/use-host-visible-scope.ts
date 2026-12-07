@@ -13,7 +13,10 @@ import {
   currentWindowKey
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { withoutPoppedOutFolderWorkspaces } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
+import {
+  withoutPoppedOutFolderWorkspaces,
+  withoutPoppedOutRepos
+} from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import {
   filterFolderWorkspacesForVisibleHosts,
@@ -47,15 +50,28 @@ export function useSidebarHostVisibleScope(args: {
     [visibleWorkspaceHostIds, workspaceHostScope]
   )
   const visibleReposForRows = useMemo(() => {
-    if (!visibleHostIdSet) {
-      return repos
-    }
-    return repos.filter((repo) => {
-      const hostId =
-        repo.connectionId || repo.executionHostId ? getRepoExecutionHostId(repo) : defaultHostId
-      return visibleHostIdSet.has(hostId)
-    })
-  }, [defaultHostId, repos, visibleHostIdSet])
+    const hostVisibleRepos = !visibleHostIdSet
+      ? repos
+      : repos.filter((repo) => {
+          const hostId =
+            repo.connectionId || repo.executionHostId ? getRepoExecutionHostId(repo) : defaultHostId
+          return visibleHostIdSet.has(hostId)
+        })
+    return withoutPoppedOutRepos(
+      hostVisibleRepos,
+      hidePoppedOutWorkspaces,
+      ownershipIndex,
+      defaultHostId,
+      thisWindowKey
+    )
+  }, [
+    defaultHostId,
+    hidePoppedOutWorkspaces,
+    ownershipIndex,
+    repos,
+    thisWindowKey,
+    visibleHostIdSet
+  ])
   const visibleProjectGroupsForRows = useMemo(
     () => filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
     [defaultHostId, projectGroups, visibleHostIdSet]

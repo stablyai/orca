@@ -136,7 +136,6 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
       isSharedBotHost(entry.hostId)
     ) &&
     !(
-      entry.kind === 'bot' &&
       state.botSidebarView.hidePoppedOutBots &&
       canHidePoppedOut() &&
       entry.homeWorkspaceKey !== undefined &&

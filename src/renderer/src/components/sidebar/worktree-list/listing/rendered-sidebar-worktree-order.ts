@@ -50,6 +50,11 @@ import {
   filterReposForProjectWindow,
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
+import {
+  withoutPoppedOutFolderWorkspaces,
+  withoutPoppedOutRepos
+} from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
 export function computeRenderedSidebarWorktrees(
@@ -67,7 +72,12 @@ export function computeRenderedSidebarRows(
   state: AppState,
   statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[],
-  projectWindowScope?: ProjectWindowScope
+  projectWindowScope?: ProjectWindowScope,
+  poppedOutFilter?: {
+    readonly hidePoppedOutWorkspaces: boolean
+    readonly windowOwnership: WindowOwnershipLookup
+    readonly thisWindowKey: string
+  }
 ): HostSectionRow[] {
   if (projectWindowScope?.kind === 'pending') {
     return []
@@ -95,7 +105,21 @@ export function computeRenderedSidebarRows(
   const effectiveCollapsedGroups = projectWindowScope
     ? filterCollapsedGroupsForProjectWindow(state.collapsedGroups)
     : state.collapsedGroups
-  const visibleRepos = filterReposForVisibleHosts(effectiveRepos, visibleHostIdSet, defaultHostId)
+  const hostVisibleRepos = filterReposForVisibleHosts(
+    effectiveRepos,
+    visibleHostIdSet,
+    defaultHostId
+  )
+  const visibleRepos =
+    !projectWindowScope && poppedOutFilter
+      ? withoutPoppedOutRepos(
+          hostVisibleRepos,
+          poppedOutFilter.hidePoppedOutWorkspaces,
+          poppedOutFilter.windowOwnership,
+          defaultHostId,
+          poppedOutFilter.thisWindowKey
+        )
+      : hostVisibleRepos
   // The mounted list's notice inputs: their rows decide which host sections exist.
   const noticeInputs = {
     repos: visibleRepos,
@@ -141,11 +165,16 @@ export function computeRenderedSidebarRows(
     projectGrouping: { projects: projection.projects, projectHostSetups: projection.setups },
     folderWorkspaces: projectWindowScope
       ? []
-      : filterFolderWorkspacesForVisibleHosts(
-          selectFolderWorkspaces(state),
-          projectGroups,
-          visibleHostIdSet,
-          defaultHostId
+      : withoutPoppedOutFolderWorkspaces(
+          filterFolderWorkspacesForVisibleHosts(
+            selectFolderWorkspaces(state),
+            projectGroups,
+            visibleHostIdSet,
+            defaultHostId
+          ),
+          poppedOutFilter?.hidePoppedOutWorkspaces,
+          poppedOutFilter?.windowOwnership,
+          poppedOutFilter?.thisWindowKey
         ),
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,

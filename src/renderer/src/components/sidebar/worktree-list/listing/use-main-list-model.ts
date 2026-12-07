@@ -44,6 +44,7 @@ import {
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
+import { withoutPoppedOutRepos } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { withWindowCreations } from './window-worktree-creations'
@@ -143,18 +144,31 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
 
-  const visibleReposForRows = useMemo(
-    () =>
-      filterReposForVisibleHosts(
-        repos,
-        getVisibleSidebarHostIdSet(
-          filterState.visibleWorkspaceHostIds,
-          filterState.workspaceHostScope
-        ),
-        defaultHostId
-      ),
-    [repos, filterState.visibleWorkspaceHostIds, filterState.workspaceHostScope, defaultHostId]
-  )
+  const ownershipIndex = useWindowOwnershipIndex()
+  const thisWindowKey = currentWindowKey()
+  const hidePoppedOutWorkspaces =
+    filterState.hidePoppedOutWorkspaces === true &&
+    canHidePoppedOut({ effectiveWindowKey: thisWindowKey, projectScope: args.projectWindowScope })
+  const { visibleWorkspaceHostIds, workspaceHostScope } = filterState
+  const visibleReposForRows = useMemo(() => {
+    const visibleHosts = getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope)
+    const hostRepos = filterReposForVisibleHosts(repos, visibleHosts, defaultHostId)
+    return withoutPoppedOutRepos(
+      hostRepos,
+      hidePoppedOutWorkspaces,
+      ownershipIndex,
+      defaultHostId,
+      thisWindowKey
+    )
+  }, [
+    repos,
+    visibleWorkspaceHostIds,
+    workspaceHostScope,
+    defaultHostId,
+    hidePoppedOutWorkspaces,
+    ownershipIndex,
+    thisWindowKey
+  ])
   const externalWorktreeCards = useSidebarExternalWorktreeCards({
     repos,
     visibleReposForRows,
@@ -164,14 +178,6 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
   // The window-model list leaves these out too (compute-visible-worktrees.ts).
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
-  const ownershipIndex = useWindowOwnershipIndex()
-  const thisWindowKey = currentWindowKey()
-  const hidePoppedOutWorkspaces =
-    filterState.hidePoppedOutWorkspaces === true &&
-    canHidePoppedOut({
-      effectiveWindowKey: thisWindowKey,
-      projectScope: args.projectWindowScope
-    })
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
   const thisWindowKeyForPlan = needsWindowOwnership ? thisWindowKey : undefined
