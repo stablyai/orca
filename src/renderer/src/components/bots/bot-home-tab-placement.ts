@@ -19,6 +19,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
 
 type TabPlacementState = Pick<
   AppState,
@@ -159,18 +160,33 @@ function layoutChanged(state: AppState, previous: AppState, worktreeId: string):
   )
 }
 
+/** Inputs every bot's placement reads besides its own tabs: who owns a workspace, whether bots run,
+ *  and which hosts publish Home themselves. */
+function placementInputsChanged(state: AppState, previous: AppState): boolean {
+  return (
+    state.workspaceSessionReady !== previous.workspaceSessionReady ||
+    // Hostless chats are claimed from these records, which can arrive after the tabs.
+    selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
+    state.projectGroups !== previous.projectGroups ||
+    state.restoredRuntimeHostIdByWorkspaceSessionKey !==
+      previous.restoredRuntimeHostIdByWorkspaceSessionKey ||
+    state.repos !== previous.repos ||
+    state.worktreesByRepo !== previous.worktreesByRepo ||
+    state.detectedWorktreesByRepo !== previous.detectedWorktreesByRepo ||
+    state.runtimeEnvironments !== previous.runtimeEnvironments ||
+    state.runtimeEnvironmentCatalogHydrated !== previous.runtimeEnvironmentCatalogHydrated ||
+    state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds ||
+    state.settings?.activeRuntimeEnvironmentId !== previous.settings?.activeRuntimeEnvironmentId ||
+    selectBotsEnabled(state) !== selectBotsEnabled(previous) ||
+    state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId
+  )
+}
+
 /** Puts Home back after any change to tabs, groups or splits, whatever made it: drags, closes, restores, opens. */
 export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppStore): () => void {
   const place = createBotHomeTabPlacer(store)
   const stopStore = store.subscribe((state, previous) => {
-    if (
-      state.workspaceSessionReady !== previous.workspaceSessionReady ||
-      // Hostless chats are claimed from these records, which can arrive after the tabs.
-      selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
-      state.projectGroups !== previous.projectGroups ||
-      state.restoredRuntimeHostIdByWorkspaceSessionKey !==
-        previous.restoredRuntimeHostIdByWorkspaceSessionKey
-    ) {
+    if (placementInputsChanged(state, previous)) {
       place()
     } else if (
       state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||

@@ -62,15 +62,19 @@ function seedBotWorkspaces(): Record<string, Tab[]> {
   return tabs
 }
 
+let stop: (() => void) | null = null
+
 describe('installBotHomeTabPlacement', () => {
   afterEach(() => {
+    stop?.()
+    stop = null
     homeLookups.workspaces.length = 0
     useAppStore.setState(useAppStore.getInitialState(), true)
   })
 
   it('revisits only the bot whose workspace tabs changed', () => {
     const tabs = seedBotWorkspaces()
-    const stop = installBotHomeTabPlacement()
+    stop = installBotHomeTabPlacement()
     expect(new Set(homeLookups.workspaces).size).toBe(BOT_COUNT)
     homeLookups.workspaces.length = 0
 
@@ -80,12 +84,11 @@ describe('installBotHomeTabPlacement', () => {
     })
 
     expect(new Set(homeLookups.workspaces)).toEqual(new Set(['ws-2']))
-    stop()
   })
 
   it('revisits nobody for a tab change outside every bot workspace', () => {
     const tabs = seedBotWorkspaces()
-    const stop = installBotHomeTabPlacement()
+    stop = installBotHomeTabPlacement()
     homeLookups.workspaces.length = 0
 
     useAppStore.setState({
@@ -93,17 +96,15 @@ describe('installBotHomeTabPlacement', () => {
     })
 
     expect(homeLookups.workspaces).toEqual([])
-    stop()
   })
 
-  it('revisits every bot when workspace records change', () => {
+  it('revisits every bot when the repos that decide workspace ownership change', () => {
     seedBotWorkspaces()
-    const stop = installBotHomeTabPlacement()
+    stop = installBotHomeTabPlacement()
     homeLookups.workspaces.length = 0
 
-    useAppStore.setState({ projectGroups: [] })
+    useAppStore.setState({ repos: [] })
 
     expect(new Set(homeLookups.workspaces).size).toBe(BOT_COUNT)
-    stop()
   })
 })
