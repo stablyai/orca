@@ -47,7 +47,7 @@ export async function claudeLaunchResumesTranscript(input: {
   if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
     return true
   }
-  if (input.leafUuid === null) {
+  if (input.leafUuid === null && !input.followDesktopSelection) {
     return false
   }
   const otherHomes = router
@@ -64,5 +64,5 @@ export async function claudeLaunchResumesTranscript(input: {
     }
   }
   // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
-  return !input.ephemeral
+  return input.leafUuid !== null && !input.ephemeral
 }
