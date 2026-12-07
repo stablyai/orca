@@ -116,6 +116,12 @@ export async function fetchGitHubPublicApiJson(
     await res.body?.cancel().catch(() => undefined)
     usedToken = false
     res = await doFetch(null)
+  } else if (token && res.status === 403) {
+    // Why: a non-quota 403 (SSO enforcement, a token scoped away from this repo, a secondary limit)
+    // says nothing against public metadata; read it as before auth was added, and keep the token.
+    await res.body?.cancel().catch(() => undefined)
+    usedToken = false
+    res = await doFetch(null)
   }
 
   if (res.status === 304 && cached) {

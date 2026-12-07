@@ -133,4 +133,36 @@ describe('fetchGitHubPublicApiJson', () => {
       }
     )
   })
+
+  it('reads anonymously after a token-bearing 403 that is not a quota limit, keeping the token', async () => {
+    let rejections = 0
+    registerGitHubReleaseApiAuthHooks({
+      resolveToken: async () => ({ token: 'sso-token', rateLimitScope: NATIVE_SCOPE }),
+      rejectToken: () => {
+        rejections += 1
+      },
+      noteCoreSpend: () => {}
+    })
+    const auths: (string | undefined)[] = []
+    await withServer(
+      (req, res) => {
+        auths.push(req.headers.authorization)
+        if (req.headers.authorization) {
+          res.writeHead(403, { 'x-ratelimit-remaining': '4999' })
+          res.end(
+            JSON.stringify({ message: 'Resource protected by organization SAML enforcement.' })
+          )
+          return
+        }
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ tag_name: 'v4.0.0' }))
+      },
+      async (baseUrl) => {
+        expect(await fetchGitHubPublicApiJson(`${baseUrl}/sso`)).toEqual({ tag_name: 'v4.0.0' })
+        expect(auths).toEqual(['Bearer sso-token', undefined])
+        expect(rejections).toBe(0)
+        expect(getGhRateLimitBlockedUntilMs('core', CHECK_NOW_MS, NATIVE_SCOPE)).toBeNull()
+      }
+    )
+  })
 })
