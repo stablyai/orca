@@ -11,6 +11,11 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import type { RuntimeGroupFolderCreateInput } from '../runtime/workspaces/creation/runtime-group-folder-setup'
 import { agentHostName } from '../../shared/agent-launch/catalog/agent-host-name'
 import { assistantsRootFolder, isAssistantsProjectGroup } from './assistants-root'
+import {
+  listAssistantChats,
+  openAssistantChat,
+  type AssistantChatsRuntime
+} from './assistant-chats'
 
 type AssistantStore = {
   getSettings(): Pick<GlobalSettings, 'assistants'>
@@ -36,6 +41,18 @@ const AddArgs = lazyZodSchema(() =>
   })
 )
 const RemoveArgs = lazyZodSchema(() => z.object({ id: z.string().min(1) }))
+const ChatsArgs = RemoveArgs
+const OpenChatArgs = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1), sessionId: z.string().min(1) })
+)
+
+function assistantNamed(store: AssistantStore, id: string): AssistantRecord {
+  const record = store.getSettings().assistants?.find((entry) => entry.id === id)
+  if (!record) {
+    throw new Error('assistant_not_found')
+  }
+  return record
+}
 
 function assistantsGroup(store: AssistantStore): ProjectGroup {
   const root = assistantsRootFolder()
@@ -115,7 +132,17 @@ function handle(channel: string, listener: (args: unknown) => unknown): void {
   ipcMain.handle(channel, (_event, args: unknown) => listener(args))
 }
 
-export function registerAssistantHandlers(store: AssistantStore, runtime: AssistantRuntime): void {
+export function registerAssistantHandlers(
+  store: AssistantStore,
+  runtime: AssistantRuntime & AssistantChatsRuntime
+): void {
   handle('assistants:add', (args) => addAssistant(store, runtime, args))
   handle('assistants:remove', (args) => removeAssistant(store, args))
+  handle('assistants:chats', (raw) =>
+    listAssistantChats(runtime, assistantNamed(store, ChatsArgs.parse(raw).id))
+  )
+  handle('assistants:openChat', (raw) => {
+    const args = OpenChatArgs.parse(raw)
+    return openAssistantChat(runtime, assistantNamed(store, args.id), args.sessionId)
+  })
 }
