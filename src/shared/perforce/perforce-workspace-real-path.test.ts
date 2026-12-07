@@ -8,7 +8,7 @@ import {
   resolveReadableInWorkspace
 } from './perforce-workspace-real-path'
 
-const p4 = vi.hoisted(() => ({ added: [] as string[], calls: [] as string[][] }))
+const p4 = vi.hoisted((): { added: string[]; calls: string[][] } => ({ added: [], calls: [] }))
 vi.mock('./p4-command', () => ({
   runP4: vi.fn(async (args: string[]) => {
     p4.calls.push(args)
