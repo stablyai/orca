@@ -4,7 +4,7 @@ import {
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 
@@ -34,7 +34,7 @@ export function getDragGroupSectionKey(groupKey: string): string {
 /** Group members are host identities: same-id copies on two machines are separate cards to reorder.
  * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragIndexes keys
  * them; every other row groups under the header above it. */
-export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup[] {
+export function getWorktreeDragGroups(rows: readonly RenderRow[]): WorktreeDragGroup[] {
   const groups: WorktreeDragGroup[] = []
   let hostHeaderKey: string | null = null
   let currentKey: string | null = null
@@ -60,7 +60,9 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
       row.type === 'new-external-worktrees-inbox' ||
       row.type === 'pending-creation' ||
       row.type === 'folder-workspace' ||
-      row.type === 'project-window-marker'
+      row.type === 'project-window-marker' ||
+      row.type === 'archived-chats-toggle' ||
+      row.type === 'archived-chat-item'
     ) {
       continue
     }
@@ -96,7 +98,7 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
 }
 
 export function hasSidebarDragDropTarget(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   groups: readonly WorktreeDragGroup[],
   sourceGroupKey: string
 ): boolean {
@@ -131,7 +133,7 @@ export function hasSidebarDragDropTarget(
   return false
 }
 
-export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
+export function getWorktreeDragIndexes(rows: readonly RenderRow[]): {
   groupKeyByRowKey: Map<string, string>
   groupIndexByRowKey: Map<string, number>
 } {

@@ -88,6 +88,23 @@ export function handleForeignSqliteReaderRequest(
           ok: true,
           value: readBrowserHistorySqlite(request.dbPath, request.format)
         }
+      case 'archivedWorktreeJournal':
+        return import('./readers/archived-worktree-journal')
+          .then(({ readArchivedWorktreeJournal }) =>
+            readArchivedWorktreeJournal({
+              dbPath: request.dbPath,
+              orcaSessionId: request.orcaSessionId,
+              limit: request.limit
+            })
+          )
+          .then(
+            (value): ForeignSqliteReaderResponse => ({ id, ok: true, value }),
+            (err: unknown): ForeignSqliteReaderResponse => ({
+              id,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err)
+            })
+          )
     }
     return unknownKind(id, kind)
   } catch (err) {

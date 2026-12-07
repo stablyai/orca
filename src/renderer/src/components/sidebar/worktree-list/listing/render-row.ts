@@ -1,7 +1,8 @@
 import { fingerprintStringList } from '../../../../../../shared/text/string-fingerprint'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { ArchivedChatRenderRow } from '@/features/archived-worktree-chats/inject-archived-chat-rows'
 
-export type RenderRow = HostSectionRow
+export type RenderRow = HostSectionRow | ArchivedChatRenderRow
 
 export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'host-header') {
@@ -22,7 +23,11 @@ export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'folder-workspace') {
     return row.key
   }
-  if (row.type === 'project-window-marker') {
+  if (
+    row.type === 'project-window-marker' ||
+    row.type === 'archived-chats-toggle' ||
+    row.type === 'archived-chat-item'
+  ) {
     return row.key
   }
   return `wt:${row.rowKey}`

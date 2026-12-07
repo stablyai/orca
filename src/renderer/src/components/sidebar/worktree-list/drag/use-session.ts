@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP } from '../viewport/virtual-rows'
 import '../../workspace-status/presentation/workspace-status'
@@ -45,9 +45,12 @@ export type WorktreeStatusDropRequest = {
   draggedKeys: readonly string[]
 }
 
-const dragGroupsCache = new WeakMap<HostSectionRow[], ReturnType<typeof getWorktreeDragGroups>>()
+const dragGroupsCache = new WeakMap<
+  readonly RenderRow[],
+  ReturnType<typeof getWorktreeDragGroups>
+>()
 
-function getCachedWorktreeDragGroups(rows: HostSectionRow[]) {
+function getCachedWorktreeDragGroups(rows: readonly RenderRow[]) {
   let cached = dragGroupsCache.get(rows)
   if (!cached) {
     cached = getWorktreeDragGroups(rows)
@@ -59,7 +62,7 @@ function getCachedWorktreeDragGroups(rows: HostSectionRow[]) {
 export type WorktreeDragSession = ReturnType<typeof useWorktreeDragSession>
 
 export function useWorktreeDragSession(args: {
-  rows: HostSectionRow[]
+  rows: RenderRow[]
   scrollRef: React.RefObject<HTMLDivElement | null>
   geometry: WorktreeRowGeometry
 }) {

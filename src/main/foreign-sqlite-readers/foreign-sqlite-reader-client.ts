@@ -13,6 +13,12 @@ import {
 } from './codex-state-db-backfill-result'
 import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 import {
+  archivedWorktreeJournalReadFailure,
+  parseArchivedWorktreeJournalReadResult,
+  type ArchivedWorktreeJournalReadArgs,
+  type ArchivedWorktreeJournalReadResult
+} from './archived-worktree-journal-result'
+import {
   browserHistoryReadFailure,
   parseBrowserHistoryReadResult,
   type BrowserHistorySqliteFormat,
@@ -53,39 +59,8 @@ import {
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
 
-// Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
+import { DEFAULT_IDLE_TEARDOWN_MS, READ_TIMEOUT_MS } from './foreign-sqlite-reader-timeouts'
 
-const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
-  // Allow margin beyond observed 4–6s WAL-index rebuilds.
-  cursorProfile: 10_000,
-  openCodeBinderSessions: 60_000,
-  openCodePromptFailure: 2_000,
-  // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
-  openCodeGoCredential: 10_000,
-  codexStateThreadInfo: 10_000,
-  codexThreadGoalStatus: 2_000,
-  // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
-  codexStateDbBackfill: 20_000,
-  codexStateDbIndexedThreads: 20_000,
-  // Browser History DBs can be large; allow extra time for WAL snapshot + query.
-  browserHistory: 20_000,
-  // Detects every browser profile and snapshots each cookie database.
-  browserSiteCookieSource: 20_000
-}
-// Keep workers alive across nearby reads without pinning an idle isolate permanently.
-const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
-  cursorProfile: 30_000,
-  // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
-  openCodeBinderSessions: 30_000,
-  openCodePromptFailure: 30_000,
-  openCodeGoCredential: 30_000,
-  codexStateThreadInfo: 30_000,
-  codexThreadGoalStatus: 30_000,
-  codexStateDbBackfill: 30_000,
-  codexStateDbIndexedThreads: 30_000,
-  browserHistory: 30_000,
-  browserSiteCookieSource: 30_000
-}
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
@@ -100,6 +75,7 @@ export class ForeignSqliteReaderClient {
   private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
   private readonly browserSiteCookieSource: ForeignSqliteReaderLane<SiteCookieSourceRead>
+  private readonly archivedWorktreeJournal: ForeignSqliteReaderLane<ArchivedWorktreeJournalReadResult>
   private indexedThreadsSeq = 0
 
   constructor(options: {
@@ -181,6 +157,12 @@ export class ForeignSqliteReaderClient {
       siteCookieSourceReadFailure,
       settings('browserSiteCookieSource')
     )
+    this.archivedWorktreeJournal = new ForeignSqliteReaderLane(
+      'archivedWorktreeJournal',
+      parseArchivedWorktreeJournalReadResult,
+      archivedWorktreeJournalReadFailure,
+      settings('archivedWorktreeJournal')
+    )
   }
 
   readCursorProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
@@ -226,6 +208,7 @@ export class ForeignSqliteReaderClient {
     this.codexStateDbIndexedThreadsHost.dispose()
     this.browserHistory.dispose()
     this.browserSiteCookieSource.dispose()
+    this.archivedWorktreeJournal.dispose()
   }
 
   readCodexStateThreadInfo(dbPath: string, threadId: string): Promise<CodexStateThreadInfo> {
@@ -327,5 +310,16 @@ export class ForeignSqliteReaderClient {
         nowMs
       }))
       .then((result) => (result.ok ? result.value : null))
+  }
+
+  readArchivedWorktreeJournal(
+    args: ArchivedWorktreeJournalReadArgs
+  ): Promise<ArchivedWorktreeJournalReadResult> {
+    const key = JSON.stringify([args.dbPath, args.orcaSessionId, args.limit])
+    return this.archivedWorktreeJournal.read(key, (id) => ({
+      id,
+      kind: 'archivedWorktreeJournal',
+      ...args
+    }))
   }
 }

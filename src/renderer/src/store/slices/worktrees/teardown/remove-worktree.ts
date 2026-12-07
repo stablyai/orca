@@ -37,7 +37,7 @@ import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/s
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
 import {
-  captureWorktreeStateBeforeRemoval,
+  captureWorktreeStateBeforeRemoval as captureBeforeRemoval,
   retireWorktreeDraftOwners
 } from './worktree-state-before-removal'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
@@ -104,7 +104,8 @@ export function createRemoveWorktree(
         worktreeId,
         requiredExecutionHostId
       )
-      let beforeRemoval = captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
+      const targetHostId = requiredExecutionHostId ?? hostId
+      let beforeRemoval = captureBeforeRemoval(get(), worktreeId, targetHostId, options)
       if (!policy.forgetLocalOnly) {
         removalGenerationGuard?.assertCurrent()
       }
@@ -170,7 +171,6 @@ export function createRemoveWorktree(
         return keepReplaced(set, deleteStateKey, removalResult)
       }
 
-      const targetHostId = requiredExecutionHostId ?? hostId
       retireRemovedWorktreeCommitDrafts(worktreeId, targetHostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
 

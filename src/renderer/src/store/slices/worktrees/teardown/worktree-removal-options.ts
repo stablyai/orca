@@ -24,4 +24,6 @@ export type RemoveWorktreeOptions = {
   confirmedDiscards?: ConfirmedUnsavedDiscards
   /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
   requireMissingCheckout?: boolean
+  /** Keep substantive open native chats in the project archive after removal (default: true). */
+  archiveNativeChats?: boolean
 }

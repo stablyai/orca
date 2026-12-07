@@ -13,6 +13,8 @@ const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 56
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
 const PROJECT_WINDOW_MARKER_ROW_HEIGHT = 36
+const ARCHIVED_CHATS_TOGGLE_ROW_HEIGHT = 28
+const ARCHIVED_CHAT_ITEM_ROW_HEIGHT = 44
 
 export function shouldUseHeaderTopSpacing(args: {
   rows: readonly RenderRow[]
@@ -69,6 +71,12 @@ export function estimateRenderRowSize(
   }
   if (row?.type === 'project-window-marker') {
     return PROJECT_WINDOW_MARKER_ROW_HEIGHT
+  }
+  if (row?.type === 'archived-chats-toggle') {
+    return ARCHIVED_CHATS_TOGGLE_ROW_HEIGHT + 6
+  }
+  if (row?.type === 'archived-chat-item') {
+    return ARCHIVED_CHAT_ITEM_ROW_HEIGHT + 6
   }
   return 116
 }

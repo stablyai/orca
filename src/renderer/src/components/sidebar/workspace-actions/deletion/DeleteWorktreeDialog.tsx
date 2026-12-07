@@ -1,11 +1,11 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { DialogWarning } from '@/components/ui/dialog-parts'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useDeleteWorktreeArchiveChatsOption } from '@/features/archived-worktree-chats/DeleteWorktreeArchiveChatsOption'
 import { DeleteWorktreeError } from './DeleteWorktreeError'
 import { useAppStore } from '@/store'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import './delete-worktree-flow'
-import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import { resolveWorktreeDeleteDialogError } from './worktree-delete-error-display'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { DeleteWorktreeKeepChildren } from './DeleteWorktreeKeepChildren'
@@ -32,7 +32,7 @@ import { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-chang
 import { useDeleteWorktreeAtRiskLocalFiles } from './use-delete-worktree-at-risk-local-files'
 import { useConfirmedWorktreeDeleteTargets } from './use-confirmed-worktree-delete-targets'
 import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
-import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
+import { runDialogDelete } from './delete-worktree-dialog-force-delete'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
@@ -176,6 +176,13 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     deleteTargets.some(
       (target) => getDeleteStateForWorktreeHost(target, deleteStateByWorktreeId)?.isDeleting
     )
+  const isBusy = isDeleting || isSavingForcePreference
+  const [archiveNativeChats, archiveChatsOption] = useDeleteWorktreeArchiveChatsOption(
+    isOpen,
+    isMainWorktree,
+    deleteTargets,
+    isBusy
+  )
   const unsavedFiles = useRemovalUnsavedFiles(deleteTargets, isOpen)
   const canForceDelete =
     !worktree?.taskFolderRoot && !isBatchDelete && (deleteState?.canForceDelete ?? false)
@@ -222,9 +229,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     clearWorktreeDeleteState,
     closeModal
   })
-
   const persistSkipConfirmPreference = useCallback(
-    (): Promise<void> =>
+    () =>
       persistDeleteWorktreeConfirmSkipPreference({
         updateSettingsOrThrow,
         openSettingsPage,
@@ -232,9 +238,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       }),
     [openSettingsPage, openSettingsTarget, updateSettingsOrThrow]
   )
-
   const handleForceDeletedFromToast = useCallback(
-    (deletedTarget: WorktreeRemovalTarget): void => onDeleted?.([deletedTarget]),
+    (deletedTarget: WorktreeRemovalTarget) => onDeleted?.([deletedTarget]),
     [onDeleted]
   )
 
@@ -248,30 +253,18 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         return
       }
       const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, deleteTargets)
-      if (force) {
-        runDialogForceDelete({
-          worktreeId,
-          currentWorktrees,
-          removeWorktree,
-          closeModal,
-          onDeleted,
-          confirmedDiscards
-        })
-      } else {
-        // This modal already confirms destructive removal; dirty files must not require a second Force Delete confirmation.
-        const deletePromise = runWorktreeDeletesInParallel(currentWorktrees, {
-          force: forceOnConfirm,
-          onForceDeleted: handleForceDeletedFromToast,
-          confirmedDiscards
-        })
-        // The workspace card owns progress feedback; close this confirmation when deletion starts.
-        closeModal()
-        void deletePromise.then((deletedTargets) => {
-          if (deletedTargets.length > 0) {
-            onDeleted?.(deletedTargets)
-          }
-        })
-      }
+      runDialogDelete({
+        force,
+        worktreeId,
+        currentWorktrees,
+        removeWorktree,
+        forceOnConfirm,
+        onForceDeleted: handleForceDeletedFromToast,
+        closeModal,
+        onDeleted,
+        confirmedDiscards,
+        archiveNativeChats
+      })
     },
     [
       closeModal,
@@ -283,7 +276,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       worktreeDeleteIdentities,
       worktreeId,
       resolveConfirmedTargets,
-      deleteTargets
+      deleteTargets,
+      archiveNativeChats
     ]
   )
 
@@ -297,7 +291,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       onForceDeleted: handleForceDeletedFromToast,
       closeModal,
       onDeleted,
-      confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, deleteTargets)
+      confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, deleteTargets),
+      archiveNativeChats
     })
   }
 
@@ -374,6 +369,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         ) : null}
 
         {taskWarning ? <DialogWarning>{taskWarning}</DialogWarning> : null}
+        {archiveChatsOption}
         {error}
 
         <DeleteWorktreeDialogFooter
@@ -383,13 +379,13 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
                 checked={preserveChildrenSelected}
                 canKeep={canPreserveChildren}
                 childrenChanged={!worktree || childWorkspaceCount === 0}
-                disabled={isDeleting || isSavingForcePreference}
+                disabled={isBusy}
                 onCheckedChange={setPreserveChildren}
               />
             )
           }
           isMainWorktree={isMainWorktree}
-          isDeleting={isDeleting || isSavingForcePreference}
+          isDeleting={isBusy}
           isDetachingChildren={isDetachingChildren}
           deleteDisabled={taskBlocked || (preserveChildrenSelected && !canPreserveChildren)}
           canForceDelete={canForceDelete}

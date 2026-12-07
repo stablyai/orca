@@ -29,6 +29,8 @@ export type WorktreeDeleteWithToastOptions = {
   confirmedDiscards?: ConfirmedUnsavedDiscards
   /** Throws when the confirmed workspace is gone; runs before every destructive send. */
   assertBeforeDispatch?: () => void
+  /** Keep substantive open native chats in the project archive after removal (default: true). */
+  archiveNativeChats?: boolean
 }
 
 export function toWorktreeDeleteIdentities(
