@@ -338,5 +338,5 @@ it('keeps freshness and automation checks O(1) across N and 10N historical failu
   }
   // Exact constant row examination regardless of 10x historical rejected submissions.
   expect(tenN.firstExamined).toBe(n.firstExamined)
-  expect(tenN.firstExamined).toBeLessThanOrEqual(8)
+  expect(tenN.firstExamined).toBeLessThanOrEqual(12)
 })

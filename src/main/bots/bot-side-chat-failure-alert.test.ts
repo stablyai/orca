@@ -490,6 +490,38 @@ it('still alerts a side chat whose first prompt was a runsIn: chat automation wh
   expect(homeMail()[0]!.from_handle).toBe(`orca_session_id:${SIDE}`)
 })
 
+it('still alerts a user follow-up failure after a deleted first-prompt automation', async () => {
+  writePrompt(SIDE, 'deleted-auto-open', {
+    kind: 'message',
+    role: 'user',
+    origin: 'automation-run',
+    automationRun: {
+      runId: 'run-del-1',
+      automation: {
+        id: 'auto-deleted',
+        name: 'Deleted check',
+        enabled: true,
+        nextRunAt: 1,
+        updatedAt: 1,
+        dtstart: 1,
+        rrule: 'FREQ=DAILY',
+        workspaceId: WORKSPACE
+      },
+      trigger: 'scheduled',
+      instructionsLength: 5
+    },
+    blocks: [{ type: 'text', text: 'Check' }]
+  })
+  writePrompt(SIDE, 'user-after-deleted-auto', {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Follow up' }]
+  })
+  const userTurn = writeTurn(SIDE, 'turn-after-deleted-auto', 'completed', 'failure')
+  await settleBotRequestFailure(runtime(), failedTurn(SIDE, userTurn))
+  expect(homeMail()).toHaveLength(1)
+})
+
 it('alerts on a latest refused send and skips when a newer turn or prompt supersedes it', async () => {
   writePrompt(SIDE, 'ref-1', {
     kind: 'message',
