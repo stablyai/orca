@@ -4,7 +4,6 @@ import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-prefli
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
   getEnvironmentRuntimeIdentityKey,
-  getEnvironmentRuntimeContextKey,
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
@@ -35,13 +34,15 @@ export function useIntegrationProviderStatusRefresh(
       }
     })
   )
-  const pickedPreflightRuntimeKey =
-    reviewHostScope?.target.kind === 'environment'
-      ? getEnvironmentRuntimeContextKey(reviewHostScope.target.environmentId)
-      : undefined
+  const reviewTarget = reviewHostScope?.target
+  const storeOwnsReviewTarget =
+    reviewTarget?.kind === 'environment'
+      ? storePreflightRuntimeKey?.startsWith(
+          `${getEnvironmentRuntimeIdentityKey(reviewTarget.environmentId)}#`
+        )
+      : storePreflightRuntimeKey === undefined
   const usesStorePreflight =
-    !reviewHostScope ||
-    (reviewHostScope.available && storePreflightRuntimeKey === pickedPreflightRuntimeKey)
+    !reviewHostScope || (reviewHostScope.available && storeOwnsReviewTarget === true)
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
