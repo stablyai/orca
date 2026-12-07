@@ -1,3 +1,4 @@
+// Hosts with this capability let clients change a bot's low-quota pause setting.
 export const BOTS_QUOTA_PAUSE_TOGGLE_CAPABILITY = 'bots.quota-pause-toggle.v1' as const
 
 // Host serves bots to phones: the bot and automation routes, bots.activity and a phone's bots.update. Older hosts lack it, so the page keeps plain folder rows.
