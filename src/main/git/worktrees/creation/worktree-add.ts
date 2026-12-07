@@ -20,14 +20,11 @@ import type {
   AddWorktreeResult,
   GitWorktreeExecOptions
 } from '../worktree-operation-options'
-import {
-  gitExecOptions,
-  resolveWorktreeAddTimeoutMs,
-  worktreeAddTimeoutMessage
-} from '../worktree-operation-options'
+import { gitExecOptions, worktreeAddTimeoutMessage } from '../worktree-operation-options'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { assertNoPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
+import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 
 export type WorktreeAddBaseContext = Pick<AddWorktreeResult, 'localBaseRefUpdateSuggestion'> & {
   effectiveBase: string
@@ -276,12 +273,16 @@ async function performAddWorktree(
       ? createWorktreeCheckoutProgressReader(options.onCheckoutProgress)
       : null
   try {
-    await gitExecFileAsync([...(await checkoutWorkersArgs), ...args], {
-      ...gitExecOptions(repoPath, options),
-      ...(!noCheckout ? { admissionClass: 'checkout' as const } : {}),
-      // Resolve per call so later environment overrides take effect.
-      timeout: resolveWorktreeAddTimeoutMs(),
-      ...(checkoutProgress ? { onStderr: checkoutProgress.read } : {})
+    await runWorktreeAddWithMissingRegistrationRecovery({
+      repoPath,
+      worktreePath,
+      branch,
+      base: baseContext,
+      addArgs: args,
+      checkoutWorkersArgs,
+      noCheckout,
+      options,
+      onStderr: checkoutProgress?.read
     })
   } catch (error) {
     // Settle the refresh before leaving the caller's maintenance pause on failure.
