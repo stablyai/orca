@@ -2,7 +2,10 @@ import type { MouseEvent, ReactNode } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
-import type { NativeChatStagedUploadState } from '../drafts/native-chat-staged-uploads'
+import {
+  uploadProgressPercent,
+  type NativeChatStagedUploadState
+} from '../drafts/native-chat-staged-uploads'
 import { NativeChatUploadProgressRing } from './NativeChatUploadProgressRing'
 
 /** The card's single open target; its label starts the card's accessible name and its tooltip says where it goes. */
@@ -84,7 +87,12 @@ export function NativeChatFileCard({
         )
   )
   if (!action) {
-    const title = uploadFailed ? uploadState.reason : path
+    const uploadProgress = uploadProgressPercent(uploadState)
+    const title = uploadFailed
+      ? uploadState.reason
+      : uploadProgress !== undefined
+        ? `${name} (${uploadProgress}%)`
+        : path
     return (
       <div className={className} aria-disabled title={title}>
         {content}
