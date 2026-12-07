@@ -165,6 +165,10 @@ export async function deliverHostMcpServersBesideConfig(
   const offered = launch.hostOff ? tools.beside(tools.hostNames).tools : tools
   return deliverHostMcpServers(basis.record.sessionId, agent, offered, async () => {
     const config = await agentOwnMcpConfig(agent, launch.env, launch.cwd)
-    return { own: [...(launch.also ?? []), ...config.names], bridged: config.bridged }
+    return {
+      own: [...(launch.also ?? []), ...config.names],
+      // `agy acp` preloads session/new servers synchronously while synced `mcp_config.json` bridges stay inert there.
+      bridged: agent === 'antigravity' ? [] : config.bridged
+    }
   })
 }

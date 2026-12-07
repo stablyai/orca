@@ -110,7 +110,8 @@ export async function initializeAcpStructuredSession(
     authMethodId,
     ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
     authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
-    resumePreference: spec.resumePreference
+    resumePreference: spec.resumePreference,
+    ...(spec.assumedMcpTransports ? { assumedMcpTransports: spec.assumedMcpTransports } : {})
   }
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
