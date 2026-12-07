@@ -13,6 +13,7 @@ import {
   type NativeChatMediaNote
 } from '../native-chat-media-notes'
 import { nativeChatVideoPictures } from './native-chat-video-picture'
+import { useNativeChatVideoPlayer } from './use-native-chat-video-player'
 import {
   useNativeChatVideoFrames,
   type NativeChatVideoCapture
@@ -106,8 +107,8 @@ function setup({
     }
     video.cancelVideoFrameCallback = (handle) => void waiting.delete(handle)
   }
-  const present = (mediaTime: number, presentationTime = performance.now()): void => {
-    onScreen = mediaTime
+  /** Delivers the callbacks waiting for a picture presented at `presentationTime`. */
+  const deliver = (mediaTime: number, presentationTime: number): void => {
     const callbacks = [...waiting.values()]
     waiting.clear()
     for (const callback of callbacks) {
@@ -120,6 +121,10 @@ function setup({
         presentedFrames: 1
       })
     }
+  }
+  const present = (mediaTime: number): void => {
+    onScreen = mediaTime
+    deliver(mediaTime, performance.now())
   }
   let time = 0
   let seeking = false
@@ -193,7 +198,15 @@ function setup({
       video.dispatchEvent(new Event('pause'))
     },
     /** The callback for a picture presented at `presentedAt` comes only now. */
-    presentLate: (mediaTime: number, presentedAt: number) => present(mediaTime, presentedAt),
+    presentLate: (mediaTime: number, presentedAt: number) => deliver(mediaTime, presentedAt),
+    /** The same URL loads again from the start. Its first picture, at `first`, is presented
+     *  before the load's `emptied` event arrives, which was made when the load began. */
+    reloadFast: (first: number) => {
+      const emptied = new Event('emptied')
+      time = 0
+      present(first)
+      video.dispatchEvent(emptied)
+    },
     /** A seek's `seeking` event comes after the picture it ends on. */
     seekingEventLate: () => (lateSeekingEvent = true),
     /** Seeks stay under way until `finishSeek`. */
@@ -374,6 +387,30 @@ it('after the file reloads, takes no picture of the load before as the one shown
   await expect(hook.result.current.frame(2)).rejects.toThrow('not held')
 })
 
+it('after playing, a seek from the transport takes no picture shown before it for the one after', async () => {
+  const { video, hook, playTo, pause, presentLate } = setup({ keepTimes: [5] })
+  const player = renderHook(() => useNativeChatVideoPlayer(video.currentSrc, undefined))
+  player.result.current.videoRef.current = video
+  // Playing, the picture at 2.5 s is presented, then the one at 2.533 s, whose callback is late.
+  playTo(2.5)
+  const presentedAt = performance.now() - 1
+  pause()
+  // The scrubber moves the video to 5 s; only then comes the callback for the 2.533 s picture.
+  act(() => player.result.current.seek(5))
+  presentLate(2.533, presentedAt)
+  // A pin there is on the picture at 5 s, the one on screen.
+  expect(await captureAt(hook, video)).toEqual(held(5))
+  expect(await drawnFrom(hook, 5)).toBe(5)
+})
+
+it('after a fast reload, keeps the first picture presented before the emptied event', async () => {
+  const { video, hook, reloadFast } = setup()
+  video.currentTime = 2
+  reloadFast(0)
+  expect(await captureAt(hook, video)).toEqual(held(0))
+  expect(await drawnFrom(hook, 0)).toBe(0)
+})
+
 it('keeps no capture when the video moved, played, emptied or changed file while it was read', async () => {
   const { video, hook, play, pause, swapSource } = setup()
   const readThen = (change: () => void): void => {
@@ -393,22 +430,20 @@ it('keeps no capture when the video moved, played, emptied or changed file while
   readThen(play)
   expect(await captureAt(hook, video)).toEqual({ result: 'failed' })
   await expect(hook.result.current.frame(1)).rejects.toThrow('not held')
-  // Each change came mid-read: every refused capture read the screen, so the next one, with the
-  // video paused on its own file again, is the fourth read.
+  // Paused on its own file again, the next capture is held, drawn from its own picture.
   pause()
   swapSource('orca-media://grant/demo.mp4')
   video.currentTime = 5
   expect(await captureAt(hook, video)).toEqual(held(5))
-  expect(await readOf(hook, 5)).toBe(4)
+  expect(await drawnFrom(hook, 5)).toBe(5)
   const { video: second, hook: secondHook } = setup()
   second.currentTime = 2
   readThen(() => second.dispatchEvent(new Event('emptied')))
   expect(await captureAt(secondHook, second)).toEqual({ result: 'failed' })
   await expect(secondHook.result.current.frame(2)).rejects.toThrow('not held')
-  // That one read the screen too: the next capture is the sixth read.
   second.currentTime = 4
   expect(await captureAt(secondHook, second)).toEqual(held(4))
-  expect(await readOf(secondHook, 4)).toBe(6)
+  expect(await drawnFrom(secondHook, 4)).toBe(4)
 })
 
 it('waits for a seek still decoding before it reads the frame', async () => {

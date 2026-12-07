@@ -2,15 +2,21 @@
 // is moved to a time, but shows the frame whose span covers it, the next frame across a gap, or
 // its last frame past the end of a file cut short; only the presented picture's media time says
 // which. A frame is therefore read only at its picture's own time, with the playhead moved there.
-import { nativeChatSameVideoFrame } from './native-chat-video-frames'
+import {
+  NATIVE_CHAT_VIDEO_READY_TIMEOUT_MS,
+  nativeChatSameVideoFrame,
+  nativeChatVideoSeekSettled,
+  nextVideoFrame
+} from './native-chat-video-frames'
 
 /** A picture the element presented: its file, its own media time, the playhead it was presented
- *  at, and how many seeks had begun by then. */
+ *  at, how many seeks had begun by then, and when it was presented. */
 export type NativeChatVideoPicture = {
   readonly src: string
   readonly time: number
   readonly at: number
   readonly seeks: number
+  readonly presentedAt: number
 }
 
 /** Follows the pictures one video element presents. */
@@ -18,8 +24,8 @@ export class NativeChatVideoPictures {
   private picture: NativeChatVideoPicture | null = null
   /** Seeks begun, by their `seeking` events. */
   private begun = 0
-  /** When this follower last moved the element, or the element last dropped its file: a picture
-   *  presented before that is not one it shows now, however late its callback comes. */
+  /** When the element was last moved, or last began a load: a picture presented before that is not
+   *  one it shows now, however late its callback comes. */
   private staleBefore = Number.NEGATIVE_INFINITY
   private handle: number | null = null
   private disposed = false
@@ -48,10 +54,13 @@ export class NativeChatVideoPictures {
     return picture.seeks === this.begun || picture.at === this.video.currentTime ? picture : null
   }
 
-  /** Moves the element to `time`; only a picture presented after the move counts. */
+  /** Moves the element to `time`; only a picture presented after the move counts. A move to the
+   *  very playhead presents no picture, so the one on screen stays. */
   moveTo(time: number): void {
-    this.picture = null
-    this.staleBefore = performance.now()
+    if (time !== this.video.currentTime || this.video.seeking) {
+      this.picture = null
+      this.staleBefore = performance.now()
+    }
     this.video.currentTime = time
   }
 
@@ -100,10 +109,14 @@ export class NativeChatVideoPictures {
     this.begun += 1
   }
 
-  private readonly emptied = (): void => {
-    this.picture = null
-    // A reload, even of the same URL, shows none of the pictures presented before it.
-    this.staleBefore = performance.now()
+  /** A load, even of the same URL, shows none of the pictures presented before it. The cutoff is
+   *  the load's start, when the event was made: a fast load's first picture can come before the
+   *  event does, and stays. */
+  private readonly emptied = (event: Event): void => {
+    this.staleBefore = Math.max(this.staleBefore, event.timeStamp)
+    if (this.picture && this.picture.presentedAt < this.staleBefore) {
+      this.picture = null
+    }
   }
 
   /** Pausing presents no picture: the one on screen stays, now at the playhead it paused at, so a
@@ -124,7 +137,8 @@ export class NativeChatVideoPictures {
         src: this.video.currentSrc,
         time: metadata.mediaTime,
         at: this.video.currentTime,
-        seeks: this.begun
+        seeks: this.begun,
+        presentedAt: metadata.presentationTime
       }
     }
     this.wake()
@@ -150,6 +164,35 @@ export function nativeChatVideoPictures(video: HTMLVideoElement): NativeChatVide
 export function stopFollowingNativeChatVideoPictures(video: HTMLVideoElement): void {
   followed.get(video)?.dispose()
   followed.delete(video)
+}
+
+/** Moves `video` to `time`. Every move of the viewer's video goes through here, so a followed
+ *  element's pictures presented before the move are never taken for the one it shows after it,
+ *  however late their callbacks come. The fence is set at the move itself, before any picture of
+ *  the seek can be presented, so the seek's own picture counts even ahead of its `seeking` event. */
+export function moveNativeChatVideo(video: HTMLVideoElement, time: number): void {
+  const pictures = followed.get(video)
+  if (pictures) {
+    pictures.moveTo(time)
+  } else {
+    video.currentTime = time
+  }
+}
+
+/** Moves `video` to `time` and resolves once that frame is on screen. */
+export async function seekNativeChatVideo(
+  video: HTMLVideoElement,
+  time: number,
+  timeoutMs: number = NATIVE_CHAT_VIDEO_READY_TIMEOUT_MS
+): Promise<void> {
+  if (!nativeChatSameVideoFrame(video.currentTime, time)) {
+    moveNativeChatVideo(video, time)
+    // A seek that never lands (a broken file, a stalled read) gives up rather than wait forever.
+    if (!(await nativeChatVideoSeekSettled(video, timeoutMs))) {
+      throw new Error('The video could not move to that time')
+    }
+  }
+  await nextVideoFrame(video)
 }
 
 /** A picture's label: its media time to the millisecond, rounded up, so moving the element to the

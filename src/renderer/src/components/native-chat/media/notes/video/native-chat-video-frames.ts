@@ -195,22 +195,6 @@ export function nativeChatVideoSeeksWhole(
   return true
 }
 
-/** Moves `video` to `time` and resolves once that frame is on screen. */
-export async function seekNativeChatVideo(
-  video: HTMLVideoElement,
-  time: number,
-  timeoutMs: number = NATIVE_CHAT_VIDEO_READY_TIMEOUT_MS
-): Promise<void> {
-  if (!nativeChatSameVideoFrame(video.currentTime, time)) {
-    video.currentTime = time
-    // A seek that never lands (a broken file, a stalled read) gives up rather than wait forever.
-    if (!(await nativeChatVideoSeekSettled(video, timeoutMs))) {
-      throw new Error('The video could not move to that time')
-    }
-  }
-  await nextVideoFrame(video)
-}
-
 /** How long a seek or a first decode may take before a capture gives up on it. */
 export const NATIVE_CHAT_VIDEO_READY_TIMEOUT_MS = 5000
 

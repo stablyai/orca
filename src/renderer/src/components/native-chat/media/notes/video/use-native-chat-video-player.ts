@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   nativeChatSameVideoFrame,
   nativeChatVideoHasLength,
-  nativeChatVideoSeeksWhole,
-  seekNativeChatVideo
+  nativeChatVideoSeeksWhole
 } from './native-chat-video-frames'
 import {
+  moveNativeChatVideo,
   nativeChatVideoPictures,
+  seekNativeChatVideo,
   stopFollowingNativeChatVideoPictures
 } from './native-chat-video-picture'
 
@@ -128,7 +129,8 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
       seek: (time: number): void => {
         const video = videoRef.current
         if (video && nativeChatVideoHasLength(video)) {
-          video.currentTime = time
+          // Fenced, so a picture shown before the seek is never taken for the one after it.
+          moveNativeChatVideo(video, time)
         }
       },
       cycleSpeed: (): void => {
