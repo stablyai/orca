@@ -12,7 +12,7 @@ import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
 import { promoteAgentTeamsShimPath } from '../host-env/path'
-import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-terminal-shell-args'
+import { resolveConfiguredLocalTerminalShell } from '../host-env/configured-terminal-shell-args'
 import { ptySizes } from '../delivery/visibility-state'
 import { shouldSeedPreAttachPtySize } from '../delivery/attached-pty-size'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
@@ -232,12 +232,17 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride
     }
-    spawnOptions.terminalShellArgs = resolveConfiguredTerminalShellArgs({
-      connectionId,
-      requestedShellOverride: args.shellOverride,
-      launchCommand,
-      settings: input.getSettings?.()
-    })
+    Object.assign(
+      spawnOptions,
+      resolveConfiguredLocalTerminalShell({
+        requestedShellOverride: args.shellOverride,
+        hostShellOverride: input.shellOverride,
+        launchCommand,
+        isInteractive: !input.preAdoptedStablePane && !args.command && !launchAgent,
+        usesWsl: Boolean(input.expectedWslDistro) || input.codexRuntime === 'wsl',
+        settings
+      })
+    )
     if (process.platform === 'win32') {
       // Preserve the PowerShell implementation choice across both provider paths.
       spawnOptions.terminalWindowsWslDistro = input.expectedWslDistro

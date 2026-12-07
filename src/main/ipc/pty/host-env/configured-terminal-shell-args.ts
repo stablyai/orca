@@ -1,18 +1,40 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { isWindowsCustomShellPath } from '../../../../shared/shell/launch/terminal-default-shell'
 
-/** Keep configured shell profiles consistent between renderer IPC and runtime-controller spawns. */
-export function resolveConfiguredTerminalShellArgs(params: {
-  connectionId: string | null | undefined
+export function resolveConfiguredLocalTerminalShell(params: {
   requestedShellOverride: string | undefined
+  hostShellOverride: string | undefined
   launchCommand: string | undefined
-  settings: Pick<GlobalSettings, 'terminalDefaultShell' | 'terminalDefaultShellArgs'> | undefined
-}): string[] | undefined {
-  const { connectionId, requestedShellOverride, launchCommand, settings } = params
-  if (connectionId || requestedShellOverride || launchCommand) {
+  isInteractive: boolean
+  usesWsl: boolean
+  settings: GlobalSettings | undefined
+}): { shellOverride?: string; terminalShellArgs: string[] } | undefined {
+  const {
+    requestedShellOverride,
+    hostShellOverride,
+    launchCommand,
+    isInteractive,
+    usesWsl,
+    settings
+  } = params
+  const shell = settings?.terminalDefaultShell?.trim()
+  if (!settings || !shell || requestedShellOverride || launchCommand) {
     return undefined
   }
-  const configuredShellArgs = settings?.terminalDefaultShellArgs
-  return settings?.terminalDefaultShell?.trim() && configuredShellArgs !== undefined
-    ? [...configuredShellArgs]
-    : undefined
+  if (process.platform !== 'win32') {
+    return settings.terminalDefaultShellArgs === undefined
+      ? undefined
+      : { terminalShellArgs: [...settings.terminalDefaultShellArgs] }
+  }
+  if (
+    settings.terminalWindowsUseCustomShell !== true ||
+    !isInteractive ||
+    usesWsl ||
+    isWslShellName(hostShellOverride) ||
+    !isWindowsCustomShellPath(shell)
+  ) {
+    return undefined
+  }
+  return { shellOverride: shell, terminalShellArgs: [...(settings.terminalDefaultShellArgs ?? [])] }
 }
