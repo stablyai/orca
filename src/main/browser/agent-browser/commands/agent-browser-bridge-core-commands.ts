@@ -292,7 +292,8 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
       async (sessionName) => {
         await this.actOnElement(sessionName, element, 'fill', FILL_ELEMENT_FUNCTION, {
           args: [value],
-          movesFocus: true
+          movesFocus: true,
+          mutates: true
         })
         return { filled: element }
       },

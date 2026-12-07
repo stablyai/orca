@@ -202,7 +202,8 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
       browserPageId,
       async (sessionName) => {
         await this.actOnElement(sessionName, element, 'focus', FOCUS_ELEMENT_FUNCTION, {
-          movesFocus: true
+          movesFocus: true,
+          mutates: true
         })
         return { focused: element }
       },
@@ -221,7 +222,8 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
       async (sessionName) => {
         await this.actOnElement(sessionName, element, 'clear', FILL_ELEMENT_FUNCTION, {
           args: [''],
-          movesFocus: true
+          movesFocus: true,
+          mutates: true
         })
         return { cleared: element }
       },
@@ -243,7 +245,7 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
           element,
           'select all in',
           SELECT_ALL_ELEMENT_FUNCTION,
-          { movesFocus: true }
+          { movesFocus: true, mutates: true }
         )
         // Code editors select their whole document from the shortcut, beyond the DOM they render;
         // an element that can't take focus keeps the DOM selection instead.

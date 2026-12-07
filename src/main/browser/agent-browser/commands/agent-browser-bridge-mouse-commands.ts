@@ -81,7 +81,13 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           const point =
             cdpButton === 'left'
               ? // DOM activation drops modifiers; let CDP dispatch modifier clicks.
-                await resolveMobileTouchClickPoint(wc.debugger, x, y, radius, cdpModifiers === 0)
+                await resolveMobileTouchClickPoint(
+                  (method, params) => sendGuestCdpCommand(wc, method, params),
+                  x,
+                  y,
+                  radius,
+                  cdpModifiers === 0
+                )
               : { x, y, adjusted: false, handled: false }
           // Mobile-emulated guests can ignore CDP clicks, so hit testing may already activate the control.
           await this.browserManager.showAgentPointer(wc, {

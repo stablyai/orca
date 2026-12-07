@@ -97,9 +97,14 @@ function tab(
   frameOwner.set(mainFrame, guest)
   // As the browser manager does when it attaches the guest's policies.
   m.state.beginBrowserGuestAttachment(guest.id)
-  m.gesture.trackBrowserGuestInputGesture(guest)
   const target = { browserPageId: `page-${n}`, renderer, standaloneWindow }
   const live: { target: typeof target | null; agentLed: boolean } = { target, agentLed: false }
+  // As the browser manager does: the desktop user's own input ends an agent's lead.
+  m.gesture.trackBrowserGuestInputGesture(guest, {
+    onActivatingInput: (byAgent) => {
+      live.agentLed &&= byAgent
+    }
+  })
   // The browser manager's view of the guest: whether an agent leads it, and where it asks.
   const manager = {
     isAgentLeadingGuest: () => live.agentLed,
@@ -443,6 +448,33 @@ describe('external app launches from a saved "Always allow"', () => {
     popup.navigate()
     expect(openExternal).toHaveBeenCalledTimes(1)
     expect(popup.prompts()).toHaveLength(1)
+  })
+
+  it('lets no page driven since the desktop user’s click borrow that click', () => {
+    const t = tab(`${SITE}/a`)
+    t.allow()
+    t.click()
+    // Within the click's second, a paired device's command reaches the page, which then asks.
+    m.state.noteExternalPageDelivery(t.guest, { kind: 'paired-device', deviceId: 'phone-1' })
+    t.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(t.prompts()).toHaveLength(1)
+    // The same for a proxy client, and for an agent that took the lead.
+    const proxied = tab(`${SITE}/b`)
+    proxied.allow()
+    proxied.click()
+    m.state.noteExternalPageDelivery(proxied.guest, 'cdp-proxy')
+    proxied.navigate()
+    const led = tab(`${SITE}/c`)
+    led.allow()
+    led.click()
+    led.live.agentLed = true
+    led.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+    // The desktop user's next click frees the page, and that click opens the app.
+    t.click()
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(1)
   })
 
   it('lets no opaque frame borrow or save the tab’s answer, even on the desktop user’s click', async () => {

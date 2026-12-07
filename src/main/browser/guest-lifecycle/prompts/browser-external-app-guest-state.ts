@@ -129,11 +129,37 @@ export function notePairedDevicePageCommand(
 }
 
 /**
- * The page a running command is about to act on, marked when a paired device sent it. Call it with
- * no await before the act: desktop input in between would clear the mark first.
+ * Who sent what is about to reach a page: a CDP proxy client, or the RPC caller of the command.
+ * Captured when the command arrives, since a socket callback or a later task runs outside its call.
  */
+export type ExternalDriveProvenance = 'cdp-proxy' | RpcCallerIdentity | undefined
+
+/** The provenance of the RPC call running now; a CDP proxy client passes its own instead. */
+export function captureExternalDriveProvenance(): ExternalDriveProvenance {
+  return getActiveRpcCaller()
+}
+
+/**
+ * Marks the page an act is about to reach when a CDP proxy client or a paired device sent it; the
+ * desktop's own and local RPC callers leave it as it is. Call it with no await before the act:
+ * desktop input in between would clear the mark first.
+ */
+export function noteExternalPageDelivery(
+  contents: Electron.WebContents | null,
+  provenance: ExternalDriveProvenance
+): void {
+  if (provenance === 'cdp-proxy') {
+    if (contents) {
+      noteCdpProxyPageCommand(contents)
+    }
+    return
+  }
+  notePairedDevicePageCommand(provenance, contents)
+}
+
+/** As noteExternalPageDelivery, for an act made inside the RPC call that asked for it. */
 export function notePairedDeviceActingOn(contents: Electron.WebContents | null): void {
-  notePairedDevicePageCommand(getActiveRpcCaller(), contents)
+  noteExternalPageDelivery(contents, captureExternalDriveProvenance())
 }
 
 /** Only the desktop user's own input clears it: a paired viewer's relayed input travels the proxy too. */

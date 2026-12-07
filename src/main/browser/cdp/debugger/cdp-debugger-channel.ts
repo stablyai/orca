@@ -118,9 +118,8 @@ export class CdpDebuggerChannel {
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
-    return sessionId
-      ? sendGuestCdpCommand(this.webContents, method, params, sessionId)
-      : sendGuestCdpCommand(this.webContents, method, params)
+    // Only a proxy client sends here, whatever RPC call was running when its socket opened.
+    return sendGuestCdpCommand(this.webContents, method, params, sessionId, { cdpProxy: true })
   }
 
   forwardCommand(

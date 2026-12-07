@@ -6,7 +6,11 @@ import {
   changeOffscreenPageViewport
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
-import { notePairedDeviceActingOn } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
+import {
+  captureExternalDriveProvenance,
+  noteExternalPageDelivery
+} from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
+import { cdpCommandActsOnPage } from './guest-cdp-acting-commands'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import {
   readRemoteCliAdmittedPage,
@@ -38,13 +42,23 @@ export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
   return next
 }
 
+export type GuestCdpCommandOptions = {
+  /** Sent by a client of the page's CDP proxy socket, whatever RPC call is running around it. */
+  cdpProxy?: boolean
+  /** A script run that changes the page, though it carries no user gesture. */
+  mutates?: boolean
+}
+
 /** Gate viewport and passthrough CDP commands against crashed guests. */
 export function sendGuestCdpCommand(
   guest: WebContents,
   method: string,
   params?: Record<string, unknown>,
-  sessionId?: string
+  sessionId?: string,
+  options: GuestCdpCommandOptions = {}
 ): Promise<unknown> {
+  // Read on entry: the waits below may resume outside the call that sent it.
+  const provenance = options.cdpProxy ? 'cdp-proxy' : captureExternalDriveProvenance()
   const send = (): Promise<unknown> => {
     // Check and send in one task: isCrashed flips in the task that removes the view.
     if (VIEW_RESIZING_CDP_METHODS.has(method) && (guest.isDestroyed() || guest.isCrashed())) {
@@ -59,12 +73,21 @@ export function sendGuestCdpCommand(
       rawMethod: string,
       rawParams?: Record<string, unknown>,
       rawSessionId?: string
-    ): Promise<unknown> =>
-      Promise.resolve(
+    ): Promise<unknown> => {
+      // An act is marked as it is sent, past every wait, since desktop input during one clears
+      // the mark. It marks for the provenance read on entry: a paired device's RPC caller or a
+      // proxy client. The desktop's own and local RPC callers mark nothing here.
+      if (
+        cdpCommandActsOnPage(rawMethod, rawParams, rawMethod === method && options.mutates === true)
+      ) {
+        noteExternalPageDelivery(guest, provenance)
+      }
+      return Promise.resolve(
         rawSessionId === undefined
           ? guest.debugger.sendCommand(rawMethod, rawParams)
           : guest.debugger.sendCommand(rawMethod, rawParams, rawSessionId)
       )
+    }
     return trackRemoteCliInput(guest.id, method, params, () =>
       method === 'Input.dispatchMouseEvent' &&
       sessionId === undefined &&
@@ -78,12 +101,7 @@ export function sendGuestCdpCommand(
   if (method.startsWith('Input.')) {
     // Why: every Input sent here is an agent's or a remote viewer's, never this desktop user's, so
     // the guest's own handlers must not read it as a reason to move splits, history or shortcuts.
-    const deliver = (): Promise<unknown> => {
-      // Past the injection's own waits, so desktop input meanwhile cannot leave the page unmarked.
-      notePairedDeviceActingOn(guest)
-      return send()
-    }
-    return withAgentInputInjection(guest, deliver, {
+    return withAgentInputInjection(guest, send, {
       keyboard: method === 'Input.dispatchKeyEvent'
     })
   }

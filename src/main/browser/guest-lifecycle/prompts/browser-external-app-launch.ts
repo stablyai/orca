@@ -237,7 +237,9 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
   const now = Date.now()
   const previous = lastLaunch.get(requester)
   const clickAt = desktopUserClickAt(requester, now)
-  if (clickAt !== null) {
+  // The desktop user's click frees the page of its drivers and agent lead, so a page driven or
+  // led since that click asks: a paired device, proxy client or agent cannot borrow the click.
+  if (clickAt !== null && !args.isAgentLed()) {
     if (allowed) {
       // As in Chrome, one click opens one app; the page's other attempts from it are dropped.
       const spent = previous !== undefined && clickAt <= previous.clicksSpentUntil

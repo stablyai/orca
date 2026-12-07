@@ -20,6 +20,7 @@ import {
 import type { GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-sessions'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { captureExternalDriveProvenance } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
 
 // Bounds the events a typed run holds and how long it keeps the main loop busy.
@@ -93,6 +94,8 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     steps: Iterable<TypedInputStep>
   ): Promise<void> {
     const wc = this.requireTargetWebContents(target)
+    // The caller of this command, read before any wait.
+    const provenance = captureExternalDriveProvenance()
     let releaseDebugger = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
@@ -104,7 +107,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
       let run: Record<string, unknown>[] = []
       const flush = async (): Promise<void> => {
         if (run.length > 0) {
-          await dispatchPageKeyEvents(wc, run, send, guardFocus)
+          await dispatchPageKeyEvents(wc, run, send, guardFocus, provenance)
           run = []
         }
       }
@@ -112,7 +115,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
         if (typeof step === 'string') {
           // Text no key types (emoji, controls) goes in like a paste, between the keys around it.
           await flush()
-          const route = await routePageTextInsertion(wc, send)
+          const route = await routePageTextInsertion(wc, send, provenance)
           assertExpectedPageUrlForStep()
           await route.deliver({ text: step })
           continue

@@ -87,7 +87,7 @@ export class CdpPageInputCommands {
                     sessionId
                   )
               })
-            : routePageTextInsertion(this.webContents, this.sendRoot)
+            : routePageTextInsertion(this.webContents, this.sendRoot, 'cdp-proxy')
         )
       )
       return true
@@ -113,7 +113,13 @@ export class CdpPageInputCommands {
       await this.showAgentPointer(params)
     }
     if (method === 'Input.dispatchKeyEvent' && !sessionId) {
-      return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
+      return await dispatchPageKeyEvent(
+        this.webContents,
+        params,
+        this.sendRoot,
+        this.guardFocus,
+        'cdp-proxy'
+      )
     }
     if (!isEmbeddedGuest(this.webContents)) {
       // Popup and serve pages never borrow native focus, so emulate it as the bridge does.

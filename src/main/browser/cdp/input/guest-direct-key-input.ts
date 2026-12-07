@@ -12,7 +12,11 @@ import {
 } from './guest-frame-input-sessions'
 import { planCdpKeyEvent, type GuestEditCommand } from './guest-key-event-plan'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
-import { notePairedDeviceActingOn } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
+import {
+  captureExternalDriveProvenance,
+  noteExternalPageDelivery,
+  type ExternalDriveProvenance
+} from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
@@ -99,20 +103,25 @@ export async function dispatchPageKeyEvent(
   webContents: WebContents,
   params: Record<string, unknown>,
   send: GuestSessionCdpSender,
-  guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
+  guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD,
+  provenance: ExternalDriveProvenance = captureExternalDriveProvenance()
 ): Promise<unknown> {
-  return await dispatchPageKeyEvents(webContents, [params], send, guardFocus)
+  return await dispatchPageKeyEvents(webContents, [params], send, guardFocus, provenance)
 }
 
 const isTabDown = (params: Record<string, unknown>): boolean =>
   params.key === 'Tab' && (params.type === 'keyDown' || params.type === 'rawKeyDown')
 
-/** Deliver a run of key events along one focus route; callers split runs where focus may move. */
+/**
+ * Deliver a run of key events along one focus route; callers split runs where focus may move.
+ * Widget keys skip CDP, so they mark the page here for whoever sent them (`provenance`).
+ */
 export async function dispatchPageKeyEvents(
   webContents: WebContents,
   events: readonly Record<string, unknown>[],
   send: GuestSessionCdpSender,
-  guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
+  guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD,
+  provenance: ExternalDriveProvenance = captureExternalDriveProvenance()
 ): Promise<unknown> {
   let result: unknown = {}
   if (!isEmbeddedGuest(webContents)) {
@@ -168,8 +177,8 @@ export async function dispatchPageKeyEvents(
             'Input.dispatchKeyEvent',
             remaining[index],
             async () => {
-              // Each key run marks a paired device's page as it lands, after the waits before it.
-              notePairedDeviceActingOn(webContents)
+              // As each key lands, past the waits before it, and again before its edit commands.
+              noteExternalPageDelivery(webContents, provenance)
               for (const event of plan.events) {
                 webContents.sendInputEvent(event)
               }
@@ -177,6 +186,7 @@ export async function dispatchPageKeyEvents(
               if (plan.commands.length > 0) {
                 await waitForPageToHandleInput(send)
                 unsettled = false
+                noteExternalPageDelivery(webContents, provenance)
                 for (const command of plan.commands) {
                   runEditCommand(webContents, command)
                 }
@@ -243,10 +253,14 @@ export type TextInsertionRoute = {
   deliver: (params: Record<string, unknown>) => Promise<unknown>
 }
 
-/** Guest edits target their renderer without borrowing window focus. */
+/**
+ * Guest edits target their renderer without borrowing window focus. The widget route inserts by
+ * script, whose page handlers may navigate, so it marks the page for whoever sent the text.
+ */
 export async function routePageTextInsertion(
   webContents: WebContents,
-  send: GuestSessionCdpSender
+  send: GuestSessionCdpSender,
+  provenance: ExternalDriveProvenance = captureExternalDriveProvenance()
 ): Promise<TextInsertionRoute> {
   const sendText = (insertParams: Record<string, unknown>): Promise<unknown> =>
     send('Input.insertText', insertParams)
@@ -272,6 +286,8 @@ export async function routePageTextInsertion(
             if (typeof insertParams.text !== 'string') {
               throw new BrowserError('invalid_argument', 'Browser text must be a string')
             }
+            // No await before insertText sends its script.
+            noteExternalPageDelivery(webContents, provenance)
             await insertText(webContents, insertParams.text)
             return {}
           },

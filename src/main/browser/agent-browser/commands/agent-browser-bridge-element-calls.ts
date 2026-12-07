@@ -2,7 +2,10 @@ import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import type { CapturedElement } from '../../cdp/commands/cdp-element-capture'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import {
+  sendGuestCdpCommand,
+  type GuestCdpCommandOptions
+} from '../../cdp/debugger/guest-cdp-command'
 import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
 import { isEmbeddedGuest } from '../../cdp/input/guest-direct-key-input'
 import { AgentBrowserBridgeExecution } from '../helper-process/agent-browser-bridge-execution'
@@ -12,6 +15,8 @@ export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 type ElementFunctionOptions = {
   args?: unknown[]
   userGesture?: boolean
+  /** The function edits, focuses or fires events on its element, so it acts on the page. */
+  mutates?: boolean
   /** The function focuses its element, which must wait out the user's IME composition. */
   movesFocus?: boolean
 }
@@ -76,7 +81,12 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     element: string,
     action: string,
     functionDeclaration: string,
-    { args = [], userGesture = false, movesFocus = false }: ElementFunctionOptions = {}
+    {
+      args = [],
+      userGesture = false,
+      mutates = false,
+      movesFocus = false
+    }: ElementFunctionOptions = {}
   ): Promise<unknown> {
     // A guest focus move discards the window's macOS IME composition (Chromium 150), as a press does.
     const release =
@@ -96,7 +106,8 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
           returnByValue: true,
           ...(userGesture ? { userGesture } : {})
         },
-        captured.sessionId
+        captured.sessionId,
+        { mutates: mutates || userGesture }
       )
     } finally {
       release?.()
@@ -124,10 +135,11 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     wc: WebContents,
     method: string,
     params: Record<string, unknown>,
-    sessionId: string | undefined
+    sessionId: string | undefined,
+    options: GuestCdpCommandOptions = {}
   ): Promise<unknown> {
     assertExpectedPageUrlForStep()
-    return sendGuestCdpCommand(wc, method, params, sessionId).catch((error: unknown) => {
+    return sendGuestCdpCommand(wc, method, params, sessionId, options).catch((error: unknown) => {
       if (error instanceof BrowserError) {
         throw error
       }

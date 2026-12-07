@@ -1,4 +1,3 @@
-import type { WebContents } from 'electron'
 import type { BrowserMouseModifier } from '../../../../shared/rpc-contract/browser/browser-params'
 import {
   BROWSER_MOUSE_BUTTONS,
@@ -192,8 +191,12 @@ export function mobileTouchClickExpression(
   })()`
 }
 
+/**
+ * `send` must be the page's CDP chokepoint (sendGuestCdpCommand): the tap's gesture-carrying
+ * script can follow a link, so it marks the page as it is sent.
+ */
 export async function resolveMobileTouchClickPoint(
-  dbg: WebContents['debugger'],
+  send: (method: string, params: Record<string, unknown>) => Promise<unknown>,
   x: number,
   y: number,
   radius: number | undefined,
@@ -204,7 +207,7 @@ export async function resolveMobileTouchClickPoint(
     return fallback
   }
   try {
-    const result = await dbg.sendCommand('Runtime.evaluate', {
+    const result = await send('Runtime.evaluate', {
       expression: mobileTouchClickExpression(x, y, radius, allowDomActivation),
       // A tap is the user's gesture; without it Chromium silently refuses the file picker it opens.
       userGesture: true,
