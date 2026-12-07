@@ -15,8 +15,9 @@ import {
 // A long turn's own turn row sits below the hydrated tail; only the host's latestTurn names it.
 const TURN = 'turn-long'
 
+/** A usage-limited turn completes with a failure; an Orca stop interrupts it with no verdict. */
 function latestTurn(
-  outcome: 'failure' | 'interruption',
+  end: 'failure' | 'interruption',
   turnId: string = TURN
 ): AgentSessionLatestTurn {
   return {
@@ -24,8 +25,9 @@ function latestTurn(
     observedAt: 1000,
     turn: {
       turnId,
-      state: outcome === 'failure' ? 'completed' : 'interrupted',
-      outcome,
+      ...(end === 'failure'
+        ? { state: 'completed', outcome: 'failure' }
+        : { state: 'interrupted' }),
       completedAt: 1500
     }
   }
