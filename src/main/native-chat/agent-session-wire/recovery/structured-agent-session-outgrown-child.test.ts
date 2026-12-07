@@ -6,6 +6,7 @@ type Session = NonNullable<Parameters<typeof retireOutgrownStructuredAgentSessio
 function usageLimitedSession() {
   let sequence = 1
   let physicalEpoch = 'e'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retirement reads only the child's identity, phase, fence and close, the revision and these journal members.
   const session = {
     child: { phase: 'ready', fence: 1 },
     operationalRevision: 0,
@@ -39,7 +40,13 @@ async function retire(
     work: {
       currentWork: async () => {
         race.duringWorkRead?.()
-        return { activeTurn: false, actionablePrompt: false } as never
+        return {
+          kind: 'child-work',
+          working: false,
+          activeTurn: false,
+          actionablePrompt: false,
+          newestTurnCompletedAt: undefined
+        }
       },
       childWork: () => [],
       childWorkOpen: () => childWorkOpen,
@@ -49,7 +56,7 @@ async function retire(
       childWorkOpen = race.childWorkOpensBeforeStop === true
       stopped = !onlyIf || onlyIf()
     },
-    logger: { warn: vi.fn() } as never
+    logger: { warn: vi.fn(), error: vi.fn() }
   })
   return stopped
 }
