@@ -4,6 +4,7 @@ import type { GitLabIssueUpdate, GitLabWorkItem } from '../../../shared/gitlab/g
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
+  gitLabIssueSearchQueryError,
   normalizeGitLabIssueAssignee,
   normalizeGitLabIssueListState,
   normalizeGitLabPositiveInteger,
@@ -55,6 +56,10 @@ export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistra
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
+      const queryError = gitLabIssueSearchQueryError(args.query)
+      if (queryError) {
+        return { items: [], totalPages: 0, error: queryError }
+      }
       const limit = normalizeGitLabPositiveInteger(args.limit, 20, 100)
       const page = normalizeGitLabPositiveInteger(args.page, 1, 10_000)
       const state = normalizeGitLabIssueListState(args.state)

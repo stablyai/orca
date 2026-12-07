@@ -18,6 +18,7 @@ import {
 import { listIssues } from '../../../gitlab/issues/gitlab-issue-queries'
 import { listMergeRequests } from '../../../gitlab/merge-requests/merge-request-list'
 import {
+  gitLabIssueSearchQueryError,
   normalizeGitLabIssueListArgs,
   normalizeGitLabMRListState,
   normalizeGitLabPositiveInteger,
@@ -92,6 +93,10 @@ export class RuntimeGitLabQueryCommands {
     error?: Awaited<ReturnType<typeof listIssues>>['error']
   }> {
     const repo = await this.deps.resolveRepo(repoSelector)
+    const queryError = gitLabIssueSearchQueryError(query)
+    if (queryError) {
+      return { items: [], totalPages: 0, error: queryError }
+    }
     const normalized = normalizeGitLabIssueListArgs({ state, assignee, limit, page, query })
     // Keep page after localGitOptions; spreading optional args before it shifts positions (#13538).
     const result = await listIssues(
