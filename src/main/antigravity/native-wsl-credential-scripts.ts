@@ -7,7 +7,8 @@ const FILE = '"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"'
 
 // Same safety bar as the host file reader: a private regular file no larger than 64 KiB.
 // Shares the guest switch lock when present so concurrent switches never look momentarily absent,
-// and heals or retires an active displaced file left behind if a prior switch was SIGKILLed.
+// and heals pre-publish crashes (active.tmp + active.displaced) while retiring post-publish holds
+// (active.displaced without active.tmp) so a post-publication logout can never resurrect an old login.
 export const WSL_CREDENTIAL_READ_SCRIPT = `
 f=${FILE}
 stage="\${f%/*}/.orca-wsl-switch"
@@ -18,14 +19,25 @@ if [ ! -L "$stage" ] && [ -d "$stage" ] && [ ! -L "$stage/lock" ] && [ -f "$stag
       exec 9<"$stage/lock"
       if flock -s 9 2>/dev/null; then
         active="$stage/active.displaced"
-        if [ -e "$active" ] || [ -L "$active" ]; then
-          if flock -x 9 2>/dev/null && { [ -e "$active" ] || [ -L "$active" ]; }; then
-            if [ ! -e "$f" ] && [ ! -L "$f" ] && { [ -L "$active" ] || [ -s "$active" ]; }; then
-              ln -nT -- "$active" "$f" 2>/dev/null && rm -f -- "$active" 2>/dev/null || true
-            elif [ ! -L "$active" ] && [ ! -s "$active" ]; then
-              rm -f -- "$active" 2>/dev/null || true
+        active_tmp="$stage/active.tmp"
+        if [ -e "$active" ] || [ -L "$active" ] || [ -e "$active_tmp" ] || [ -L "$active_tmp" ]; then
+          if flock -x 9 2>/dev/null; then
+            if [ -e "$active" ] || [ -L "$active" ]; then
+              if [ ! -e "$f" ] && [ ! -L "$f" ] && [ ! -L "$active_tmp" ] && [ -f "$active_tmp" ] && { [ -L "$active" ] || [ -s "$active" ]; }; then
+                if ln -nT -- "$active" "$f" 2>/dev/null; then
+                  rm -f -- "$active" "$active_tmp" 2>/dev/null || true
+                else
+                  bak=$(mktemp "$stage/recovered.XXXXXX" 2>/dev/null) && mv -f -- "$active" "$bak" 2>/dev/null || true
+                  rm -f -- "$active_tmp" 2>/dev/null || true
+                fi
+              elif [ ! -L "$active" ] && [ ! -s "$active" ]; then
+                rm -f -- "$active" "$active_tmp" 2>/dev/null || true
+              else
+                bak=$(mktemp "$stage/recovered.XXXXXX" 2>/dev/null) && mv -f -- "$active" "$bak" 2>/dev/null || true
+                rm -f -- "$active_tmp" 2>/dev/null || true
+              fi
             else
-              bak=$(mktemp "$stage/recovered.XXXXXX" 2>/dev/null) && mv -f -- "$active" "$bak" 2>/dev/null || true
+              rm -f -- "$active_tmp" 2>/dev/null || true
             fi
           fi
         fi
@@ -87,23 +99,31 @@ if command -v flock >/dev/null 2>&1; then
   fi
 fi
 if [ "$has_flock" -eq 1 ]; then
-  rm -f -- "$stage"/tmp.*
+  rm -f -- "$stage"/tmp.* "$stage/active.tmp.link"
   active="$stage/active.displaced"
+  active_tmp="$stage/active.tmp"
   if [ -e "$active" ] || [ -L "$active" ]; then
-    if [ ! -e "$f" ] && [ ! -L "$f" ] && { [ -L "$active" ] || [ -s "$active" ]; }; then
+    if [ ! -e "$f" ] && [ ! -L "$f" ] && [ ! -L "$active_tmp" ] && [ -f "$active_tmp" ] && { [ -L "$active" ] || [ -s "$active" ]; }; then
       if ln -nT -- "$active" "$f" 2>/dev/null; then
-        rm -f -- "$active"
+        rm -f -- "$active" "$active_tmp"
       else
         bak=$(mktemp "$stage/recovered.XXXXXX")
         mv -f -- "$active" "$bak"
+        rm -f -- "$active_tmp"
       fi
     elif [ ! -L "$active" ] && [ ! -s "$active" ]; then
-      rm -f -- "$active"
+      rm -f -- "$active" "$active_tmp"
     else
       bak=$(mktemp "$stage/recovered.XXXXXX")
       mv -f -- "$active" "$bak"
+      rm -f -- "$active_tmp"
     fi
+  else
+    rm -f -- "$active_tmp"
   fi
+elif [ "$expected" != - ]; then
+  # Without flock, a SIGKILLed displacement cannot be serialized or healed by read.
+  exit 1
 fi
 current=-
 if [ -e "$f" ] || [ -L "$f" ]; then
@@ -117,10 +137,13 @@ displaced=
 moved=0
 published=0
 retire_displaced() {
-  if [ "$has_flock" -eq 1 ] && { [ -e "$displaced" ] || [ -L "$displaced" ]; }; then
-    bak=$(mktemp "$stage/conflict.XXXXXX" 2>/dev/null) && mv -f -- "$displaced" "$bak" 2>/dev/null || true
+  if [ -e "$displaced" ] || [ -L "$displaced" ]; then
+    if bak=$(mktemp "$stage/conflict.XXXXXX" 2>/dev/null) && mv -f -- "$displaced" "$bak" 2>/dev/null; then
+      displaced=
+    fi
+  else
+    displaced=
   fi
-  displaced=
 }
 restore_displaced() {
   if ln -nT -- "$displaced" "$f" 2>/dev/null; then
@@ -136,22 +159,31 @@ cleanup() {
   if [ "$published" -eq 0 ] && [ -n "$tmp" ] && [ "$f" -ef "$tmp" ]; then
     published=1
   fi
-  [ -n "$tmp" ] && rm -f -- "$tmp"
   [ -n "$probe" ] && rm -f -- "$probe"
-  if [ -n "$displaced" ]; then
-    if [ "$published" -eq 1 ]; then
+  if [ "$published" -eq 1 ]; then
+    [ -n "$tmp" ] && rm -f -- "$tmp"
+    tmp=
+    if [ -n "$displaced" ]; then
       if safe_file "$displaced" && [ "$(digest "$displaced")" = "$expected" ]; then
         rm -f -- "$displaced"
         displaced=
       else
         retire_displaced
       fi
-    elif [ "$moved" -eq 1 ] || [ -L "$displaced" ] || [ -s "$displaced" ]; then
+    fi
+    return 0
+  fi
+  if [ -n "$displaced" ]; then
+    if [ "$moved" -eq 1 ] || [ -L "$displaced" ] || [ -s "$displaced" ]; then
       restore_displaced
     elif [ ! -L "$displaced" ] && [ ! -s "$displaced" ]; then
       rm -f -- "$displaced"
       displaced=
     fi
+  fi
+  if [ -n "$tmp" ] && { [ -z "$displaced" ] || { [ ! -e "$displaced" ] && [ ! -L "$displaced" ]; }; }; then
+    rm -f -- "$tmp"
+    tmp=
   fi
 }
 on_signal() {
@@ -166,27 +198,33 @@ trap 'on_signal 130' INT
 trap 'on_signal 131' QUIT
 trap 'on_signal 141' PIPE
 trap 'on_signal 143' TERM
-tmp=$(mktemp "$stage/tmp.XXXXXX")
+if [ "$has_flock" -eq 1 ]; then
+  target_tmp="$stage/active.tmp"
+  (set -C; : > "$target_tmp") 2>/dev/null || exit 1
+  tmp="$target_tmp"
+else
+  tmp=$(mktemp "$stage/tmp.XXXXXX")
+fi
 probe="\${tmp}.link"
 cat > "$tmp"
 [ "$(digest "$tmp")" = "$want" ] || exit 1
 ln -nT -- "$tmp" "$probe" 2>/dev/null || exit 1
+rm -f -- "$probe"
+probe=
 if [ "$expected" = - ]; then
   printf 'publishing\\n'
   if ln -nT -- "$tmp" "$f" 2>/dev/null || [ "$f" -ef "$tmp" ]; then
     published=1
+    rm -f -- "$tmp"
+    tmp=
     exit 0
   fi
   if [ -e "$f" ] || [ -L "$f" ]; then exit ${WSL_CREDENTIAL_CONFLICT_EXIT}; fi
   exit ${WSL_CREDENTIAL_UNPUBLISHED_EXIT}
 fi
-if [ "$has_flock" -eq 1 ]; then
-  target="$stage/active.displaced"
-  (set -C; : > "$target") 2>/dev/null || exit 1
-  displaced="$target"
-else
-  displaced=$(mktemp "$stage/displaced.XXXXXX")
-fi
+target="$stage/active.displaced"
+(set -C; : > "$target") 2>/dev/null || exit 1
+displaced="$target"
 if ! mv -f -- "$f" "$displaced" 2>/dev/null; then
   if [ -L "$displaced" ] || [ -s "$displaced" ]; then
     restore_displaced
@@ -203,6 +241,9 @@ if safe_file "$displaced" && [ "$(digest "$displaced")" = "$expected" ]; then
   printf 'publishing\\n'
   if ln -nT -- "$tmp" "$f" 2>/dev/null || [ "$f" -ef "$tmp" ]; then
     published=1
+    # Unlink active.tmp immediately so recovery recognizes post-publish state if SIGKILL hits next.
+    rm -f -- "$tmp"
+    tmp=
     if safe_file "$displaced" && [ "$(digest "$displaced")" = "$expected" ]; then
       rm -f -- "$displaced"
       displaced=
