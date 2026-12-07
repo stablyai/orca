@@ -39,6 +39,8 @@ beforeAll(async () => {
   stubCanvasMeasureText()
   ;({ monaco } = await import('./monaco-setup'))
   ;({ Editor: MonacoReactEditor } = await import('@monaco-editor/react'))
+  // Input paths need no language workers, and the test runtimes cannot load the bundled ones.
+  vi.stubGlobal('MonacoEnvironment', undefined)
 }, 120_000)
 
 afterEach(async () => {
