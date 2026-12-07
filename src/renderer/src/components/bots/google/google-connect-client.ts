@@ -1,6 +1,6 @@
 // Settings › Google, read and changed on the host whose Google it is: this computer, or the paired
 // server Settings points at. That host keeps the sign-ins; this window sees emails and states only.
-import { botTarget, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
+import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
@@ -8,8 +8,6 @@ import { translate } from '@/i18n/i18n'
 import { googleSignInRunError } from './google-copy'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { botHostUnroutedMessage, openBotHostPageOrSay, openOnServer } from '@/lib/bot-host-page'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { GoogleClientView } from '../../../../../shared/google/google-client-config'
 import {
@@ -278,8 +276,7 @@ async function untilSettled(run: SignInRun, first: GoogleSignInStatus): Promise<
  */
 export async function connectGoogle(
   target: RuntimeClientTarget,
-  // `bot`: whose workspace a server's page opens in.
-  request: GoogleSignInAsk & { bot?: BotRef },
+  request: GoogleSignInAsk,
   onPrompt: (prompt: GoogleSignInPrompt, way: GoogleSignInWay) => void
 ): Promise<GoogleAccountView> {
   if (running) {
@@ -288,36 +285,17 @@ export async function connectGoogle(
   const run: SignInRun = { target, flowId: null, cancelled: false, reopen: openInMyBrowser }
   running = run
   try {
-    const { bot, ...ask } = request
-    const started = await callRuntimeRpc<GoogleSignInStatus>(target, 'google.signIn.start', ask)
+    const started = await callRuntimeRpc<GoogleSignInStatus>(target, 'google.signIn.start', request)
     run.flowId = started.flowId
     const waiting = await settle(run, started)
     if (waiting.phase !== 'waiting' || !waiting.prompt) {
       return await untilSettled(run, waiting)
     }
-    // A paired server's return lands on its own loopback: its own page in Orca's browser reaches it
-    // through the server, and a desktop never opens it anywhere else, whose logins aren't the
-    // server's. The web and the phone have no Orca browser and finish by paste.
-    const serverHost =
-      target.kind === 'environment' && !isPairedWebClientWindow()
-        ? toRuntimeExecutionHostId(target.environmentId)
-        : null
-    const onServer =
-      serverHost !== null && openOnServer(serverHost, waiting.prompt.authorizeUrl, bot)
-    // Its return reaches only the server's loopback, so it never reopens in the system browser.
-    run.reopen = onServer
-      ? (url) => void openBotHostPageOrSay(serverHost, url, { bot, local: 'system' })
-      : run.reopen
-    if (serverHost !== null && !onServer) {
-      await callRuntimeRpc(target, 'google.signIn.cancel', { flowId: started.flowId }).catch(
-        () => {}
-      )
-      throw new Error(botHostUnroutedMessage(serverHost))
-    }
+    // Google uses the regular browser. A paired host's loopback requires the pasted address.
     const way: GoogleSignInWay =
-      onServer || (target.kind === 'local' && !isPairedWebClientWindow()) ? 'browser' : 'paste'
+      target.kind === 'local' && !isPairedWebClientWindow() ? 'browser' : 'paste'
     onPrompt(waiting.prompt, way)
-    if (!onServer && (way === 'paste' || !waiting.prompt.browserOpened)) {
+    if (way === 'paste' || !waiting.prompt.browserOpened) {
       openInMyBrowser(waiting.prompt.authorizeUrl)
     }
     return await untilSettled(run, waiting)

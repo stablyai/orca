@@ -158,11 +158,16 @@ export function connectorTripCalls(hostId: ExecutionHostId, source: ConnectorCon
   return {
     /** The page to open once the host listens for its return; `addAccess` comes back from a host
      *  that has it. */
-    start: (switchAccount: boolean, addAccess?: { workspace?: string }) =>
+    start: (switchAccount: boolean, addAccess?: { workspace?: string }, returnTo?: 'client') =>
       call<{ tripId: string; authorizeUrl: string; addAccess?: true }>(
         hostId,
         'bots.connect.start',
-        { source, switchAccount, ...(addAccess ? { addAccess } : {}) }
+        {
+          source,
+          switchAccount,
+          ...(addAccess ? { addAccess } : {}),
+          ...(returnTo ? { returnTo } : {})
+        }
       ),
     /** One slice of waiting for the trip's end. */
     wait: (tripId: string): Promise<ConnectorTripWait> =>

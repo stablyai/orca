@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 export const CONNECT_NOT_ROUTED = 'not_routed'
 /** A server's page had no bot workspace to open in, since the server has no bot. */
 export const CONNECT_NO_BOT = 'no_bot'
+export const CONNECT_UPDATE_HOST = 'update_host'
 
 /** A server's sign-in pages open only in one of its bots' workspaces, so with none it needs one. */
 export function botHostNeedsBotMessage(host: string): string {
@@ -60,6 +61,10 @@ export function hostSetupErrorMessage(
       )
     case CONNECT_NO_BOT:
       return botHostNeedsBotMessage(hostName ?? '')
+    case CONNECT_UPDATE_HOST:
+      return hostName
+        ? translate('bots.toolApp.updateHostShort', 'Update Orca on {{host}}', { host: hostName })
+        : translate('bots.toolApp.updateServerShort', 'Update Orca on the server')
     default:
       return null
   }

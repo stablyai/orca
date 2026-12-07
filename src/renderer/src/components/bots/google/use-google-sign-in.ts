@@ -11,10 +11,6 @@ import type {
 } from '../../../../../shared/google/google-connect-types'
 import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotRef } from '@/lib/bot-hosts'
-import { useBotHostPagesOpen } from '@/lib/bot-host-page'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { cancelGoogleSignIn, connectGoogle, type GoogleSignInWay } from './google-connect-client'
 
 export type GoogleSignInState =
@@ -35,8 +31,6 @@ const IDLE: GoogleSignInState = { kind: 'idle' }
  *  (only while it's waiting) and clears it. */
 export function useGoogleSignIn(
   target: RuntimeClientTarget,
-  /** The bot it signs in for, so a server's page opens in that bot's workspace. */
-  bot?: BotRef,
   /** A card in a chat: a sign-in still waiting stays shown, and cancellable, through the chat's release. */
   memoryKey?: string
 ): {
@@ -80,8 +74,7 @@ export function useGoogleSignIn(
           {
             services,
             ...(account ? { account } : {}),
-            ...(options?.currentApp ? { currentApp: true } : {}),
-            ...(bot ? { bot } : {})
+            ...(options?.currentApp ? { currentApp: true } : {})
           },
           (prompt, way) => {
             if (readRun() === run) {
@@ -107,7 +100,7 @@ export function useGoogleSignIn(
         return null
       }
     },
-    [target, bot, readRun, setRun, setState]
+    [target, readRun, setRun, setState]
   )
   const cancel = useCallback(() => {
     if (readRun() !== null) {
@@ -117,13 +110,4 @@ export function useGoogleSignIn(
     setState(IDLE)
   }, [readRun, setRun, setState])
   return { state, connect, cancel }
-}
-
-/**
- * Whether a Google sign-in can finish from here: the web finishes by paste; a desktop opens a
- * server's page only where that server's pages open (see `connectGoogle`).
- */
-export function useGoogleSignInOpens(target: RuntimeClientTarget): boolean {
-  const pagesOpen = useBotHostPagesOpen(getRuntimeTargetHostId(target))
-  return pagesOpen || isPairedWebClientWindow()
 }

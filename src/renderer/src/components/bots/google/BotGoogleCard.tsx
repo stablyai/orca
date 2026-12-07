@@ -51,7 +51,7 @@ export function BotGoogleCard({
   const view = useGoogleHost(botTarget(bot))
   const confirm = useConfirmationDialog()
   const host = useBotHostLabel(bot.hostId)
-  const signIn = useGoogleSignIn(botTarget(bot), bot)
+  const signIn = useGoogleSignIn(botTarget(bot))
   const setupRun = useGoogleSetupRun(bot)
   const [choosing, setChoosing] = useState(false)
   if (view.status !== 'ready' || bot.google !== true) {

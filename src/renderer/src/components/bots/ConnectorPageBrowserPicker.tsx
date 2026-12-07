@@ -22,6 +22,7 @@ export function ConnectorPageBrowserPicker({
   bot,
   url,
   getUrl,
+  onChoose,
   service,
   label,
   choices,
@@ -49,8 +50,9 @@ export function ConnectorPageBrowserPicker({
     cancel: () => void
   ) => { beforeWorkspaceReveal: () => void } | void
 } & (
-  | { url: string; getUrl?: never }
-  | { url?: never; getUrl: () => Promise<string | null> }
+  | { url: string; getUrl?: never; onChoose?: never }
+  | { url?: never; getUrl: () => Promise<string | null>; onChoose?: never }
+  | { url?: never; getUrl?: never; onChoose: (destination: ConnectorBrowser) => void }
 )): React.JSX.Element {
   const t = useTranslate()
   const launch = useRef<{ controller: AbortController; revealing: boolean } | null>(null)
@@ -76,6 +78,10 @@ export function ConnectorPageBrowserPicker({
   )
 
   const open = (destination: ConnectorBrowser): void => {
+    if (onChoose) {
+      onChoose(destination)
+      return
+    }
     if (getUrl && launch.current && !launch.current.controller.signal.aborted) {
       return
     }

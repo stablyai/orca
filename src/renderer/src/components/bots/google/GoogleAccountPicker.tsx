@@ -39,7 +39,7 @@ export function GoogleAccountPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const view = useGoogleHost(botTarget(bot))
-  const signIn = useGoogleSignIn(botTarget(bot), bot, signInMemoryKey)
+  const signIn = useGoogleSignIn(botTarget(bot), signInMemoryKey)
   const accounts = view.status === 'ready' ? view.google.accounts : []
   const warning = googleWhoCanAskWarning(bot.name, botOtherAskers(bot))
   // A sign-in from here (another account, or a reconnect) ticks the account it signed in.

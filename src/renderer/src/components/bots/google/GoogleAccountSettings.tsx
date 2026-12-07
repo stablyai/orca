@@ -24,7 +24,7 @@ import {
   useGoogleHost
 } from './google-connect-client'
 import { useGoogleClientFile } from './use-google-client-file'
-import { useGoogleSignIn, useGoogleSignInOpens } from './use-google-sign-in'
+import { useGoogleSignIn } from './use-google-sign-in'
 
 /** No app on this host: a bot sets one up in its chat, or the person imports the team's file. */
 function NoApp({
@@ -105,7 +105,6 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
   const [choices, setChoices] = useState<GoogleServiceChoice[]>(['gmail'])
   const signIn = useGoogleSignIn(target)
   const setup = useNewAppSetup(target, signIn)
-  const signInOpens = useGoogleSignInOpens(target)
   return (
     <div className="space-y-3">
       <p className="text-sm font-medium">
@@ -123,15 +122,13 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
           {signIn.state.kind === 'failed' ? (
             <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
           ) : null}
-          {signInOpens ? (
-            <Button
-              size="sm"
-              disabled={choices.length === 0}
-              onClick={() => void signIn.connect(choices)}
-            >
-              {t('bots.google.connect', 'Connect Google')}
-            </Button>
-          ) : null}
+          <Button
+            size="sm"
+            disabled={choices.length === 0}
+            onClick={() => void signIn.connect(choices)}
+          >
+            {t('bots.google.connect', 'Connect Google')}
+          </Button>
         </div>
       )}
       {setup.notices}
@@ -153,7 +150,6 @@ function AccountList({
   const intlLocale = useIntlLocale()
   const signIn = useGoogleSignIn(target)
   const setup = useNewAppSetup(target, signIn)
-  const signInOpens = useGoogleSignInOpens(target)
   const client = google.client
   // Absent from a host too old to keep a default, where a second account would break its calls.
   const defaultAccount = google.defaultAccount
@@ -174,7 +170,7 @@ function AccountList({
             isDefault={account.email === defaultAccount}
             nextDefault={nextDefault?.email ?? null}
             canSetDefault={canAdd}
-            signIn={signInOpens ? connect : null}
+            signIn={connect}
           />
         ))}
       </div>
@@ -191,7 +187,7 @@ function AccountList({
         {canAdd ? (
           <GoogleUseAnotherAccountMenu
             disabled={signIn.state.kind === 'waiting'}
-            onSignIn={signInOpens ? () => connect(googleSignInChoices(fallback)) : undefined}
+            onSignIn={() => connect(googleSignInChoices(fallback))}
             onNewApp={setup.newApp}
           />
         ) : null}
