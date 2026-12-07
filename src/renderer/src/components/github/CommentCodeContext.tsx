@@ -168,7 +168,9 @@ export function CommentCodeContext({
     return null
   }
 
-  const source = contents.modified || contents.original
+  // Why: a LEFT thread's line numbers count the old file, so the current file would show unrelated code.
+  const source =
+    comment.diffSide === 'LEFT' ? contents.original : contents.modified || contents.original
   const codeContext = getPrCommentCodeContext({
     source,
     line,

@@ -177,7 +177,8 @@ export function CommentLocationLabel({
   }
   const lineRange = formatLineRange(comment)
   const label = `${basename(path)}${lineRange ? `:${lineRange}` : ''}`
-  if (!onOpenLocation || !line) {
+  // Why: a LEFT thread's line counts the old file, so opening the working copy there lands on other code.
+  if (!onOpenLocation || !line || comment.diffSide === 'LEFT') {
     return (
       <span className={className} title={path}>
         {label}
