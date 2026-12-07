@@ -194,6 +194,11 @@ export async function removeMissingWorktreeRegistration(
   if (adminDir) {
     await assertWorktreeAdminUnlocked(adminDir, options.signal)
     const access = getLocalWorktreePathAccess(options, worktreePath)
+    const assertPathStillMissing = async (): Promise<void> => {
+      if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
+        throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+      }
+    }
     await stageAndDisposeLinkedWorktreeAdminDir({
       repoPath,
       worktreePath,
@@ -201,13 +206,8 @@ export async function removeMissingWorktreeRegistration(
       adminOptions,
       options,
       force: options.force === true,
-      verifyBeforeStage: async () => {
-        if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
-          throw new Error(
-            `Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`
-          )
-        }
-      }
+      verifyBeforeStage: assertPathStillMissing,
+      verifyAfterStage: assertPathStillMissing
     })
   }
   await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)

@@ -271,6 +271,67 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     })
     expect(mockApi.workspaceCleanup.dismiss).not.toHaveBeenCalled()
   })
+
+  it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {
+    const missingCandidate: WorkspaceCleanupCandidate = {
+      ...makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false),
+      git: {
+        clean: true,
+        upstreamAhead: null,
+        upstreamBehind: null,
+        checkedAt: NOW,
+        dirtyFileCount: 0,
+        missingCheckout: true
+      }
+    }
+    const reappearedCandidate: WorkspaceCleanupCandidate = {
+      ...makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false),
+      git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
+    }
+
+    // 1) Missing checkout passes preflight without a git-status-unavailable failure.
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce({
+      scannedAt: NOW,
+      candidates: [missingCandidate],
+      errors: []
+    } satisfies WorkspaceCleanupScanResult)
+    const store = createTestStore()
+    const removeWorktreeSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      preservedBranch: { branchName: 'old-branch', head: 'abc123' }
+    })
+    seedStore(store, {
+      workspaceCleanupScan: { scannedAt: NOW, candidates: [missingCandidate], errors: [] }
+    })
+    store.setState({ removeWorktree: removeWorktreeSpy })
+
+    const okRemoval = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+
+    expect(okRemoval.failures).toEqual([])
+    expect(okRemoval.removedIds).toEqual([WORKTREE_ID])
+
+    // 2) If the directory reappeared between confirmation and preflight, preflight refuses instead of deleting.
+    removeWorktreeSpy.mockClear()
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce({
+      scannedAt: NOW + 1_000,
+      candidates: [reappearedCandidate],
+      errors: []
+    } satisfies WorkspaceCleanupScanResult)
+
+    const escalated = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+
+    expect(escalated.removedIds).toEqual([])
+    expect(escalated.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'Workspace changed after confirmation. Refresh to review it before removing.'
+      })
+    ])
+  })
 })
 
 import '@/components/native-chat/drafts/native-chat-draft-reset'

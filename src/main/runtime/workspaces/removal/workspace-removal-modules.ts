@@ -1,4 +1,8 @@
-export { isStaleLocalWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
+export {
+  isStaleLocalWorktreeRegistration,
+  isUnregisteredPathPresentForMissingOnlyRemoval,
+  tryRemoveRuntimeStaleWorktreeRegistration
+} from '../catalog/stale-worktree-registration-preflight'
 export {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner

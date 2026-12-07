@@ -18,6 +18,8 @@ import {
   deleteBranchOfUnregisteredWorktree,
   removeMissingWorktreeRegistration
 } from '../../git/worktrees/removal/worktree-removal'
+import { preserveDetachedHeadAfterWorktreeRemoval } from '../../git/worktrees/removal/detached-worktree-head-preservation'
+import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getLocalWorktreePathAccess, removeLocalWorktreePath } from './local-worktree-filesystem'
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
@@ -59,7 +61,9 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'onTrashed'
   | 'expectedMarker'
   | 'forbidAnyMarker'
->
+> & {
+  force?: boolean
+}
 
 function preservedBranchResult(
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
@@ -125,11 +129,10 @@ export async function removeStaleLocalWorktreeRegistration(
   let result: RemoveWorktreeResult | undefined
   let removalError: unknown
   try {
-    await removeMissingWorktreeRegistration(
-      args.repoPath,
-      args.canonicalWorktreePath,
-      args.localWorktreeGitOptions
-    )
+    await removeMissingWorktreeRegistration(args.repoPath, args.canonicalWorktreePath, {
+      ...args.localWorktreeGitOptions,
+      ...(args.force === true ? { force: true } : {})
+    })
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     removalError = error
@@ -146,6 +149,18 @@ export async function removeStaleLocalWorktreeRegistration(
     throw removalError
       ? staleRegistrationRecoveryError(removalError, args.canonicalWorktreePath)
       : verificationError
+  }
+  // Detached checkouts have no branch to keep: park commits no ref holds once the worktree's HEAD is unregistered.
+  if (!args.registeredWorktree.branch) {
+    const detachedHead = args.registeredWorktree.head.trim()
+    if (isFullGitObjectId(detachedHead) && !/^0+$/.test(detachedHead)) {
+      return preserveDetachedHeadAfterWorktreeRemoval(
+        args.repoPath,
+        args.canonicalWorktreePath,
+        detachedHead,
+        args.localWorktreeGitOptions
+      )
+    }
   }
   // Preserve the branch when Git may have detached the row before reporting a filesystem error.
   return result ?? preservedBranchResult(args.registeredWorktree, args.deleteBranch)

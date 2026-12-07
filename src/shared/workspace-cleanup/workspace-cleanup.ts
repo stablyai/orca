@@ -120,6 +120,8 @@ export type WorkspaceCleanupCandidate = {
     merge?: WorkspaceCleanupMergeEvidence
     /** Absent from older hosts, which never checked ignored files. */
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
+    /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
+    missingCheckout?: boolean
   }
   fingerprint: string
 }

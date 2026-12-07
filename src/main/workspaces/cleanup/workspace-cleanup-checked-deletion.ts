@@ -131,7 +131,8 @@ export async function deleteCheckedWorkspace(args: {
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
-      waitForBackgroundRemoval: true
+      waitForBackgroundRemoval: true,
+      ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {})
     })
     if (result.replacementCheckoutAtPath) {
       const error =
@@ -157,7 +158,11 @@ export async function deleteCheckedWorkspace(args: {
         lostContact: deleteLostContact,
         observe: observeTerminals(runtime, selector),
         // A manual removal must not join a cleanup that can be vetoed.
-        delete: { key: `cleanup:${recheck.action}`, force: false, label: worktreeId }
+        delete: {
+          key: `cleanup:${recheck.action}${workspace.input.git.missingCheckout ? ':missing' : ''}`,
+          force: false,
+          label: worktreeId
+        }
       }
     )
   } catch (error) {

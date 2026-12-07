@@ -30,6 +30,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
 import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import type { WorkspaceCleanupRepoEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
@@ -45,6 +46,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   repoRefs: WorkspaceCleanupRepoRefs
   /** Background runner only: reuses a kept row's unchanged evidence. */
   gitEvidenceReuse?: WorkspaceCleanupRepoEvidenceReuse
+  localGitOptions?: LocalProjectWorktreeGitOptions
 }): Promise<WorkspaceCleanupCandidate> {
   const {
     repo,
@@ -93,7 +95,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
         repoRefs,
         signal,
         coordinatorBranch,
-        reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined
+        reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
+        args.localGitOptions
       )
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
@@ -125,7 +128,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
-      atRiskLocalFiles: gitEvidence.atRiskLocalFiles
+      atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
+      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {})
     },
     fingerprint: ''
   }

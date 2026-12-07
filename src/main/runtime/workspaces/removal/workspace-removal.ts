@@ -21,7 +21,6 @@ import {
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
-import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type { ResolveWorktreeRemovalTargetOptions } from './runtime-worktree-removal-target'
 
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
@@ -179,6 +178,15 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           Boolean(removedMeta)
         )
         if (!registeredWorktree) {
+          if (
+            await mods.isUnregisteredPathPresentForMissingOnlyRemoval(
+              removalTarget.path,
+              options.requireMissingCheckout,
+              localWorktreeGitOptions
+            )
+          ) {
+            return { replacementCheckoutAtPath: true }
+          }
           return mods.removeRuntimeUnregisteredWorktree({
             repo: repo!,
             target: removalTarget,
@@ -200,42 +208,34 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           })
         }
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
-        if (
-          await mods.isStaleLocalWorktreeRegistration(
-            registeredWorktree,
-            force,
-            removedMeta,
-            localWorktreeGitOptions
-          )
-        ) {
-          await mods.assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
-          const removalResult = await mods.removeStaleLocalWorktreeRegistration({
-            canonicalWorktreePath: registeredWorktree.path,
-            repoPath: repo!.path,
-            localWorktreeGitOptions,
-            registeredWorktree,
-            deleteBranch
-          })
-          await mods.cleanupUnusedWorktreePushTargetRemote(
-            repo!.path,
-            removalTarget.id,
-            removedPushTarget,
-            store,
-            localWorktreeGitOptions
-          )
-          this.preservedBranchCleanup.remember(
-            removalTarget.id,
-            cleanupHostId,
-            removalResult,
-            registeredWorktree.head,
-            removedPushTarget
-          )
-          mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
-          await purgeRemovedWorktree()
-          this.notifyWorktreesChanged(repo!.id)
-          return (await hasEffectiveArchiveScriptAsync(repo!))
-            ? { ...removalResult, archiveHookSkipped: { reason: 'checkout-missing' as const } }
-            : (removalResult ?? {})
+        const staleResult = await mods.tryRemoveRuntimeStaleWorktreeRegistration({
+          store,
+          repo: repo!,
+          removalTarget,
+          registeredWorktree,
+          removedMeta,
+          localWorktreeGitOptions,
+          removedPushTarget,
+          removalHostId: removalHostId!,
+          deleteBranch,
+          force,
+          isArchive: Boolean(options.archive),
+          requireMissingCheckout: options.requireMissingCheckout,
+          acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+          stopPtys: () => stopPtys(),
+          rememberPreservedBranch: (result) =>
+            this.preservedBranchCleanup.remember(
+              removalTarget.id,
+              cleanupHostId,
+              result,
+              registeredWorktree.head,
+              removedPushTarget
+            ),
+          purgeRemovedWorktree,
+          notifyWorktreesChanged: () => this.notifyWorktreesChanged(repo!.id)
+        })
+        if (staleResult) {
+          return staleResult
         }
         // Reuse the initial listing only when zero async I/O or Git mutations ran before acceptance.
         const canReusePrelisted =
