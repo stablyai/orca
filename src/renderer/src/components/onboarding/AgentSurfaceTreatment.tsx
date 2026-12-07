@@ -63,7 +63,7 @@ export function AgentSurfaceTreatment({
                   onSelect(value)
                 }
               }}
-              className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card text-left text-card-foreground outline-none hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:border-ring"
+              className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card text-left text-card-foreground hover:border-foreground/30"
             >
               <span data-agent-surface-preview className="block w-full" aria-hidden="true">
                 <span data-agent-surface-shot={value} />
