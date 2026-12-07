@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import type { RenderRow } from './render-row'
 import { buildLineageRowProjection, type LineageRail } from './lineage-row-projection'
 import { lineageItemRow as item } from './lineage-row-projection.test-fixture'
 
@@ -81,5 +83,77 @@ describe('lineage row guides', () => {
     ]
     const combFrames = buildLineageRowProjection(comb, 'none', true).frames
     expect(railXs(combFrames[depth - 1].guides?.rails)).toHaveLength(depth - 2)
+  })
+})
+
+describe('project tree card alignment', () => {
+  const repoItem = (
+    id: string,
+    groupDepth: number,
+    depth = 0,
+    sectionKey = 'repo-1'
+  ): RenderRow => {
+    const base = item(id, depth)
+    if (base.type !== 'item') {
+      throw new Error('expected item row')
+    }
+    return { ...base, groupDepth, sectionKey }
+  }
+
+  const folderItem = (id: string, groupDepth: number): RenderRow => ({
+    type: 'folder-workspace',
+    key: `folder:${id}`,
+    folderWorkspace: {
+      id,
+      projectGroupId: 'grp-1',
+      folderPath: `/work/${id}`,
+      name: id,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    },
+    projectGroup: {
+      id: 'grp-1',
+      name: 'Work',
+      parentPath: '/work',
+      connectionId: null,
+      parentGroupId: null,
+      createdFrom: 'folder-scan',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
+    },
+    depth: 0,
+    groupDepth,
+    lineageChildCount: 0
+  })
+
+  it('nests project cards one tree step right of their header and keeps Pinned flush', () => {
+    const projectRows = [
+      repoItem('pinned', 0, 0, PINNED_GROUP_KEY),
+      repoItem('root-project-card', 0),
+      repoItem('grouped-project-card', 1),
+      folderItem('folder-card', 1),
+      repoItem('max-depth-card', 6)
+    ]
+    const { frames } = buildLineageRowProjection(projectRows, 'repo', true)
+    expect(frames.map((frame) => frame.left)).toEqual([0, 18, 36, 18, 126])
+    expect(frames.map((frame) => frame.contentIndent)).toEqual([13, 13, 13, 13, 13])
+  })
+
+  it('keeps lineage children and their guides cleanly inside the project indent guide', () => {
+    const nested = [repoItem('parent', 0, 0), repoItem('child', 0, 1)]
+    const { frames } = buildLineageRowProjection(nested, 'repo', true, false, { v2: true })
+    expect(frames[0].left).toBe(18)
+    expect(frames[1].left).toBe(43)
+    expect(frames[1].guides?.branch).toEqual({ x: 35, to: 48, last: true })
   })
 })

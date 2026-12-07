@@ -18,7 +18,8 @@ import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {
-  getFolderWorkspaceRowGeometry,
+  getWorktreeCardContentIndentDirect,
+  getWorktreeCardSurfaceInsetDirect,
   getLineageChildrenInlineStyle,
   LINEAGE_CHILDREN_INLINE_OFFSET
 } from './indentation'
@@ -32,7 +33,6 @@ import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-d
 
 export type FolderWorkspaceRowContext = {
   groupBy: WorktreeGroupBy
-  newCardStyle: boolean
   settings: AppState['settings']
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId']
@@ -110,16 +110,15 @@ export function renderFolderWorkspaceOption(args: {
     prCache: ctx.prCache,
     settings: ctx.settings
   })
-  const geometry = getFolderWorkspaceRowGeometry({
-    experimentalNewWorktreeCardStyle: ctx.newCardStyle,
-    isFolderBackedWorkspaceChild:
-      ctx.groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
-    isGrouped: ctx.groupBy !== 'none',
-    groupDepth: row.groupDepth,
-    lineageDepth: row.depth
-  })
-  const surfaceInset = frame?.left ?? geometry.surfaceInset
-  const cardContentIndent = frame?.contentIndent ?? geometry.cardContentIndent
+  // Folder workspaces already sit one level below their group, beside its projects.
+  const isGrouped = ctx.groupBy !== 'none'
+  const surfaceInset = frame?.left ?? getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
+  const cardContentIndent =
+    frame?.contentIndent ??
+    Math.max(
+      0,
+      getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
+    )
   return (
     <div
       key={vItem?.key ?? row.key}

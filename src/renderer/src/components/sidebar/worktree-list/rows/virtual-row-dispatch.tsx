@@ -16,6 +16,7 @@ import {
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
+import { WorktreeSidebarIndentGuides } from '../viewport/WorktreeSidebarIndentGuides'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
@@ -362,6 +363,14 @@ export function renderWorktreeVirtualRows(
 ): React.JSX.Element {
   return (
     <>
+      <WorktreeSidebarIndentGuides
+        renderRows={ctx.renderRows}
+        groupBy={ctx.groupBy}
+        virtualItems={virtualItems}
+        activeWorktreeId={ctx.item.activeWorktreeId}
+        activeWorkspaceExecutionHostId={ctx.item.activeWorkspaceExecutionHostId}
+        hidden={ctx.worktreeDragState.draggingWorktreeId !== null}
+      />
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]
