@@ -7,6 +7,7 @@ import { sortNativeChatSessionOptions } from '../../../../../../../shared/native
 import {
   sessionOptionDispatchUnconfirmed,
   type SessionOptionDescriptor,
+  type SessionOptionSetScope,
   type SessionOptionsCliUpdate,
   type SessionOptionsSurface,
   type SessionOptionValue
@@ -52,6 +53,12 @@ export type NativeChatSessionOptionPickersProps = {
   defaultOpen?: boolean
 }
 
+type SetSessionOption = (
+  descriptor: SessionOptionDescriptor,
+  value: SessionOptionValue,
+  scope?: SessionOptionSetScope
+) => void
+
 /** A descriptor write in flight; its value shows until it settles. */
 type PendingPick = { id: string; value?: SessionOptionValue }
 const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
@@ -91,7 +98,8 @@ function SessionOptionPopover(props: {
   /** Only the descriptor being saved holds its write controls. */
   pendingIds: ReadonlySet<string>
   request: NativeChatOptionPickerRequest | null
-  onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+  setsThisChatOnly: boolean
+  onSet: SetSessionOption
   onAction: (descriptor: SessionOptionDescriptor) => void
   focusComposer?: () => void
   harnessSwitch?: NativeChatHarnessSwitchControl | null
@@ -183,7 +191,7 @@ function SessionOptionPopover(props: {
       ? nativeChatSessionOptionDisabledReason(options[0]?.disabledReason, say)
       : null
 
-  const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+  const set: SetSessionOption = (descriptor, value, scope) => {
     if (pendingIds.has(descriptor.id)) {
       return
     }
@@ -193,7 +201,7 @@ function SessionOptionPopover(props: {
       descriptor.valueSource === 'default' ||
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
     ) {
-      props.onSet(descriptor, value)
+      props.onSet(descriptor, value, scope)
     }
   }
   const act = (descriptor: SessionOptionDescriptor): void => {
@@ -311,7 +319,8 @@ function SessionOptionPopover(props: {
                 readOnly={!model.settable}
                 readOnlyReason={modelReason}
                 busy={pendingIds.has(model.id)}
-                onSelect={(value) => set(model, value)}
+                onSelect={(value, scope) => set(model, value, scope)}
+                setsThisChatOnly={props.setsThisChatOnly}
                 cliUpdate={props.cliUpdate}
               />
             ) : (
@@ -394,11 +403,12 @@ function NativeChatSessionOptionPickersInner({
         request={pickerRequest ?? null}
         harnessSwitch={harnessSwitch}
         defaultOpen={defaultOpen}
-        onSet={(descriptor, value) =>
+        setsThisChatOnly={surface.setsThisChatOnly === true}
+        onSet={(descriptor, value, scope) =>
           runSessionOptionSurfaceCall(
             { id: descriptor.id, value },
             markPending(descriptor.id),
-            () => surface.setOption(descriptor.id, value)
+            () => surface.setOption(descriptor.id, value, scope)
           )
         }
         onAction={(descriptor) =>

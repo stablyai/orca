@@ -2,6 +2,7 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/perm
 import type { AgentSessionWriteFailure } from '../../failures/agent-session-write-failure'
 import type {
   SessionOptionDescriptor,
+  SessionOptionSetScope,
   SessionOptionValue
 } from '../../../native-chat/input/native-chat-session-options'
 import { encodeStructuredAgentSessionOptionValue } from '../selection/structured-agent-session-option-codec'
@@ -29,7 +30,8 @@ type WriteContext = {
   hold?: (
     id: string,
     encoded: string,
-    view: StructuredAgentSessionOptionState
+    view: StructuredAgentSessionOptionState,
+    scope?: SessionOptionSetScope
   ) => Promise<SelectionOutcome> | null
   /** `queued` is true when it sends picks taken before the chat attached. */
   flush: (isCurrent: () => boolean, queued?: boolean) => void
@@ -140,7 +142,11 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       }
       context.flush(() => issuedAttachment === attachment && context.isCurrentContext(), true)
     },
-    async setOption(id: string, value: SessionOptionValue): Promise<boolean> {
+    async setOption(
+      id: string,
+      value: SessionOptionValue,
+      scope?: SessionOptionSetScope
+    ): Promise<boolean> {
       const context = read()
       const { controller, view } = context
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
@@ -171,7 +177,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         }
       }
       if (context.hold) {
-        const held = context.hold(id, encoded, view)
+        const held = context.hold(id, encoded, view, scope)
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
         return held !== null
@@ -195,7 +201,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
             providerStarting: context.providerStarting
           }
         },
-        pick?.adoptModelAsLaunchDefault === false ? false : undefined
+        scope?.thisChatOnly || pick?.adoptModelAsLaunchDefault === false ? false : undefined
       )
       context.flush(isCurrent)
       if (context.queues) {

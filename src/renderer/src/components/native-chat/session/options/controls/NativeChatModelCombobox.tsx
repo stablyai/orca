@@ -7,9 +7,11 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type {
   SessionOptionsCliUpdate,
-  SessionOptionSelectChoice
+  SessionOptionSelectChoice,
+  SessionOptionSetScope
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
@@ -34,7 +36,9 @@ type NativeChatModelComboboxProps = {
   /** A write is in flight; the rows take no pick until it settles, and the search stays usable. */
   busy: boolean
   /** Called for a model other than the current one; the list stays as it is. */
-  onSelect: (value: string) => void
+  onSelect: (value: string, scope?: SessionOptionSetScope) => void
+  /** Alt+Enter and Alt+click pick for this chat only, as `s` does in Claude Code's `/model`. */
+  setsThisChatOnly?: boolean
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
   /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
@@ -48,10 +52,21 @@ export function NativeChatModelCombobox({
   readOnlyReason,
   busy,
   onSelect,
+  setsThisChatOnly = false,
   cliUpdate,
   placeholder
 }: NativeChatModelComboboxProps): React.JSX.Element {
   const t = useTranslate()
+  // cmdk's onSelect carries no event, so the Alt state of the key or click that picks is kept here.
+  const altHeld = useRef(false)
+  const noteAlt = (event: { altKey: boolean }) => {
+    altHeld.current = event.altKey
+  }
+  const takeAltHeld = (): boolean => {
+    const held = altHeld.current
+    altHeld.current = false
+    return held
+  }
   const searchLabel =
     placeholder ?? t('components.native-chat.composer.searchModels', 'Search models…')
   const search = useRef<HTMLInputElement>(null)
@@ -89,6 +104,16 @@ export function NativeChatModelCombobox({
   const duplicateDetails = nativeChatModelDuplicateNameDetails(listed, (choice) =>
     nativeChatSessionChoiceLabel(choice, say)
   )
+  const platform = getShortcutPlatform()
+  // Linux window managers commonly take Alt+click for moving windows, so only Alt+Enter is offered there.
+  const thisChatOnlyHint =
+    platform === 'linux'
+      ? t('components.native-chat.composer.thisChatOnlyKeyHint', 'Alt+Enter: this chat only')
+      : t(
+          'components.native-chat.composer.thisChatOnlyHint',
+          '{{modifier}}+Enter or {{modifier}}+click: this chat only',
+          { modifier: platform === 'darwin' ? '⌥' : 'Alt' }
+        )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
@@ -101,8 +126,9 @@ export function NativeChatModelCombobox({
         current={current}
         disabled={readOnly}
         onSelect={() => {
+          const thisChatOnly = takeAltHeld()
           if (!current) {
-            onSelect(choice.value)
+            onSelect(choice.value, setsThisChatOnly && thisChatOnly ? { thisChatOnly } : undefined)
           }
         }}
       />
@@ -117,6 +143,9 @@ export function NativeChatModelCombobox({
       label={searchLabel}
       filter={modelChoiceFilter}
       defaultValue={currentValue}
+      onKeyDownCapture={noteAlt}
+      // cmdk selects a row on click, so read Alt there; pointerdown misses clicks from assistive tech.
+      onClickCapture={noteAlt}
     >
       <CommandInput ref={search} placeholder={searchLabel} value={query} onValueChange={setQuery} />
       {readOnly && readOnlyReason ? (
@@ -162,6 +191,9 @@ export function NativeChatModelCombobox({
           </CommandGroup>
         </NativeChatSessionOptionWriteGroup>
       </CommandList>
+      {setsThisChatOnly && !readOnly ? (
+        <div className="border-t px-3 py-1.5 text-xs text-muted-foreground">{thisChatOnlyHint}</div>
+      ) : null}
     </Command>
   )
 }

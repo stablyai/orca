@@ -42,6 +42,8 @@ export function createStructuredSessionSelectionController(
   let sequence = 0
   let revision = 0
   let adopted = 0
+  // A this-chat-only model pick keeps later value picks in this chat from adopting that model.
+  let chatOnlyModel = false
   const inFlight = new Set<Promise<SelectionOutcome>>()
   const operations = new Map<number, SelectionOperation>()
   const latest = new Map<string, number>()
@@ -101,7 +103,9 @@ export function createStructuredSessionSelectionController(
       ) {
         remembered.set(key, operation.identity)
         const adopt = adopted <= operation.identity
-        adopted = Math.max(adopted, operation.identity)
+        if (operation.adoptsModel !== false) {
+          adopted = Math.max(adopted, operation.identity)
+        }
         try {
           remember([
             {
@@ -186,12 +190,15 @@ export function createStructuredSessionSelectionController(
       const result = new Promise<SelectionOutcome>((resolveResult) => {
         resolve = resolveResult
       })
+      if (key === 'model') {
+        chatOnlyModel = adoptsModel === false
+      }
       const operation: SelectionOperation = {
         identity: ++sequence,
         key,
         value,
         model: key === 'model' ? value : model,
-        ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
+        ...(adoptsModel === false || chatOnlyModel ? { adoptsModel: false as const } : {}),
         transmitted: false,
         result,
         resolve
@@ -284,6 +291,7 @@ export function createStructuredSessionSelectionController(
       operations.clear()
       latest.clear()
       remembered.clear()
+      chatOnlyModel = false
       terminal.clear()
       pendingCounts.clear()
       notify()

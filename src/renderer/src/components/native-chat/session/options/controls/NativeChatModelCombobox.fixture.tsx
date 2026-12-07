@@ -82,3 +82,25 @@ export const codexUpdating = picker(codexChoices, codexUpdate('running'))
 export const codexUpdateFailed = picker(codexChoices, codexUpdate('failed'))
 export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false))
 export const codexTooOldTooltip = picker(codexChoices, codexUpdate('idle'), hoverModelName)
+
+function chatPicker(setsThisChatOnly: boolean) {
+  return defineFixture({
+    width: 340,
+    render: () => (
+      <div className="native-chat-appearance rounded-md border bg-popover p-1 text-popover-foreground">
+        <NativeChatModelCombobox
+          choices={claudeChoices}
+          currentValue={claudeChoices[0].value}
+          readOnly={false}
+          readOnlyReason={null}
+          busy={false}
+          onSelect={noop}
+          setsThisChatOnly={setsThisChatOnly}
+        />
+      </div>
+    )
+  })
+}
+
+export const claudeChatPicker = chatPicker(false)
+export const claudeChatPickerThisChatOnly = chatPicker(true)
