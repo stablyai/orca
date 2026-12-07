@@ -73,9 +73,9 @@ const makeBot = (chatSessionId: string = HOME, agent: 'codex' | 'claude' = 'code
   updatedAt: 1
 })
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stubs exercised by these invariants.
-const asRuntime = (stub: unknown) => stub as OrcaRuntimeService
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing RuntimeStore methods exercised by BotController.setHome.
-const asRuntimeStore = (stub: unknown) => stub as RuntimeStore
+const asStub = <T>(stub: unknown) => stub as T
+const asRuntime = (stub: unknown) => asStub<OrcaRuntimeService>(stub)
+const asRuntimeStore = (stub: unknown) => asStub<RuntimeStore>(stub)
 const botRecord = (sessionId: string, conversationName?: string) =>
   agentSessionConversationView(
     agentSessionRecordFixture({
@@ -84,21 +84,21 @@ const botRecord = (sessionId: string, conversationName?: string) =>
       ...(conversationName ? { conversationName } : {})
     })
   )
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub exposing only BotItemsRemote.openInChats.
 const asyncItemsRemote = (store: BotItemsStore): BotItemsRemote =>
-  ({
+  asStub<BotItemsRemote>({
     openInChats: async (botId: string, chatIds: readonly string[], limit: number) =>
       store.openInChats(botId, chatIds, limit)
-  }) as unknown as BotItemsRemote
+  })
 function messagesFor(db: OrchestrationDb, sessionId: string) {
   type MsgRow = Record<'id' | 'from_handle' | 'to_handle' | 'type' | 'subject' | 'body', string> & {
     payload: string | null
     read: number
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches SQLite messages table columns queried here.
-  return db.db
-    .prepare('SELECT * FROM messages WHERE to_handle = ? ORDER BY sequence ASC')
-    .all(`orca_session_id:${sessionId}`) as MsgRow[]
+  return asStub<MsgRow[]>(
+    db.db
+      .prepare('SELECT * FROM messages WHERE to_handle = ? ORDER BY sequence ASC')
+      .all(`orca_session_id:${sessionId}`)
+  )
 }
 const botLoc = (
   workspaceId = folderWorkspaceKey(HOME_FOLDER_ID)
@@ -108,9 +108,8 @@ const botLoc = (
   workspaceId,
   workspaceKind: 'folder'
 })
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow automation fixture for handover tests.
 const makeAuto = (id: string, botId: string, sessionId: string, name = id): Automation =>
-  ({
+  asStub<Automation>({
     id,
     name,
     prompt: 'p',
@@ -118,7 +117,7 @@ const makeAuto = (id: string, botId: string, sessionId: string, name = id): Auto
     createdAt: 1,
     updatedAt: 1,
     bot: { botId, runsIn: 'chat', resultsTo: 'chat', chat: { sessionId } }
-  }) as unknown as Automation
+  })
 const attachRig = (
   host: StructuredAgentSessionHost,
   sessionId: OrcaSessionId,
