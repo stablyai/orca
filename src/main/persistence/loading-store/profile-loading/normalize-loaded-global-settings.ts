@@ -3,7 +3,6 @@ import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/nat
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import { normalizePrWatchSettings } from '../../../../shared/settings/pr-watch-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
@@ -106,10 +105,6 @@ export function normalizeLoadedGlobalSettings(
     worktreeVisibilityDefaults: migratedExternalVisibility.defaults,
     workspaceCleanupPolicy: normalizeWorkspaceCleanupRules(parsed.settings?.workspaceCleanupPolicy),
     prBotAuthorOverrides: normalizePRBotAuthorOverrides(parsed.settings?.prBotAuthorOverrides),
-    prWatch: normalizePrWatchSettings(
-      parsed.settings?.prWatch,
-      parsed.settings?.nativeChatOpenedPullRequests
-    ),
     // Only fresh profiles take the on default; a stored profile saved before the key existed was off.
     artifactSharingEnabled: parsed.settings?.artifactSharingEnabled === true,
     // Carry the retired sidekick flag into pet settings.

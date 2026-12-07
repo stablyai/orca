@@ -43,7 +43,6 @@ import type { UiLanguageSettings } from '../i18n/ui-language-settings'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
 import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
-import type { PrWatchGlobalSettings } from './pr-watch-settings'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -57,7 +56,6 @@ type DesktopWindowSettings = {
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UpdateGlobalSettings &
-  PrWatchGlobalSettings &
   WorkspaceChatHistorySettings &
   EmulatorOpeningSettings &
   SshRemoteControlSettings &

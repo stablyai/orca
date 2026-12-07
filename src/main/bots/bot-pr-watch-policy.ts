@@ -1,8 +1,4 @@
 // Pure admission policy for persistent bot PR watches (caps, Draft fail-closed, ordering, takeover).
-import {
-  isPrWatchEventEnabled,
-  type PrWatchSettings
-} from '../../shared/settings/pr-watch-settings'
 import { createBotAuthorOverrideSet } from '../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { isBotPRComment } from '../../shared/source-control/review-comments/pr-comment-audience'
 import {
@@ -16,10 +12,7 @@ import {
   type BotPrWatchSafetyPause
 } from './bot-pr-watch-triggers'
 
-export type BotPrWatchSettings = {
-  readonly prBotAuthorOverrides?: readonly string[]
-  readonly prWatch?: PrWatchSettings
-}
+export type BotPrWatchSettings = { readonly prBotAuthorOverrides?: readonly string[] }
 export type BotPrWatchEventInput = {
   event: BotPrWatchEventKind
   actor?: string
@@ -61,22 +54,19 @@ export function preDraftRejection(i: {
   event: BotPrWatchEventInput
   settings: BotPrWatchSettings
   isSingleOwner: boolean
+  hasOtherOwner?: boolean
   now: number
 }): BotPrWatchDecision | null {
-  const { watch: w, event: e, settings, isSingleOwner, now } = i
+  const { watch: w, event: e, settings, isSingleOwner, hasOtherOwner = false, now } = i
   if (isWatchTerminal(w)) {
     return { kind: 'drop', reason: 'already_terminal' }
   }
   const stale = now - w.humanAt > PR_WATCH_INACTIVITY_CUTOFF_MS
-  const modeOff = settings.prWatch !== undefined && settings.prWatch.mode !== 'wake'
   if (e.event === 'pr_merged' || e.event === 'pr_closed') {
+    if (hasOtherOwner) {
+      return { kind: 'drop', reason: 'not_owner' }
+    }
     const markTerminal = e.event === 'pr_merged' ? 'merged' : 'closed'
-    if (modeOff) {
-      return { kind: 'drop', reason: 'mode_not_wake', markTerminal }
-    }
-    if (!isPrWatchEventEnabled(settings.prWatch, e.event)) {
-      return { kind: 'drop', reason: 'event_disabled', markTerminal }
-    }
     if (w.pausedReason) {
       return { kind: 'drop', reason: 'already_paused', markTerminal }
     }
@@ -96,9 +86,6 @@ export function preDraftRejection(i: {
     }
     // pr_closed falls through so authoritative prIsDraft overrides stale cached draft state.
     return null
-  }
-  if (modeOff) {
-    return { kind: 'drop', reason: 'mode_not_wake' }
   }
   if (w.pausedReason || !isSingleOwner) {
     return { kind: 'drop', reason: w.pausedReason ? 'already_paused' : 'not_owner' }
@@ -124,23 +111,15 @@ export function preDraftRejection(i: {
         : {})
     }
   }
-  if (isComment(e.event)) {
-    const isBot = Boolean(
-      e.actor?.trim() &&
-      isBotPRComment(
-        { id: 0, author: e.actor.trim(), authorAvatarUrl: '', body: '', createdAt: '', url: '' },
-        createBotAuthorOverrideSet(settings.prBotAuthorOverrides)
-      )
+  if (
+    isComment(e.event) &&
+    e.actor?.trim() &&
+    isBotPRComment(
+      { id: 0, author: e.actor.trim(), authorAvatarUrl: '', body: '', createdAt: '', url: '' },
+      createBotAuthorOverrideSet(settings.prBotAuthorOverrides)
     )
-    if (isBot) {
-      if (settings.prWatch?.events.reviewBotComments !== true) {
-        return { kind: 'drop', reason: 'review_bot' }
-      }
-    } else if (!isPrWatchEventEnabled(settings.prWatch, e.event)) {
-      return { kind: 'drop', reason: 'event_disabled' }
-    }
-  } else if (!isPrWatchEventEnabled(settings.prWatch, e.event)) {
-    return { kind: 'drop', reason: 'event_disabled' }
+  ) {
+    return { kind: 'drop', reason: 'review_bot' }
   }
   if (e.event === 'pr_conflicted' && stale) {
     return { kind: 'drop', reason: 'inactive_cutoff' }
@@ -161,6 +140,7 @@ export function evaluateBotPrWatchEvent(i: {
   prIsDraft: boolean | null
   settings: BotPrWatchSettings
   isSingleOwner: boolean
+  hasOtherOwner?: boolean
   now: number
 }): BotPrWatchDecision {
   const pre = preDraftRejection(i)

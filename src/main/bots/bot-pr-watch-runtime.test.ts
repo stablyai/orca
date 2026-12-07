@@ -4,21 +4,21 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import {
-  defaultPrWatchSettings,
-  type PrWatchSettings
-} from '../../shared/settings/pr-watch-settings'
 import type { BotItemBotActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
-import type {
-  BotPrWatchLiveMeta,
-  BotPrWatchStoreHandle,
-  PrCacheRecord,
-  TriggerDelivery
-} from './bot-pr-watch-delivery'
+import SyncDatabase from '../sqlite/sync-database'
+import { writeSqliteWriteFloor } from '../sqlite/sqlite-schema-write-floor'
+import type { BotPrWatchStoreHandle } from './bot-pr-watch-delivery'
+import {
+  lookupCachedPr,
+  type BotPrWatchLiveMeta,
+  type PrCacheRecord,
+  type TriggerDelivery
+} from './bot-pr-watch-github'
 import type { BotPrWatchSettings } from './bot-pr-watch-policy'
 import { BotPrWatchRuntime } from './bot-pr-watch-runtime'
 import { botPrWatchAutomationId } from './bot-pr-watch-triggers'
+import type { BotRunFields } from './bot-run-message-body'
 
 const NOW = 1_700_000_000_000
 
@@ -42,16 +42,6 @@ function makeBot(id: string, overrides: Partial<Bot> = {}): Bot {
     updatedAt: NOW,
     ...overrides
   })
-}
-
-function asyncStore(store: BotItemsStore): BotPrWatchStoreHandle {
-  return {
-    prWatchByPr: async (pr) => store.prWatchByPr(pr),
-    prWatchArm: async (i) => store.prWatchArm(i),
-    prWatchUpdate: async (b, pr, p) => store.prWatchUpdate(b, pr, p),
-    prWatchMarkTerminal: async (pr, r, k, now) => store.prWatchMarkTerminal(pr, r, k, now),
-    prWatchSync: async (s, now) => store.prWatchSync(s, now)
-  }
 }
 
 function delivery(
@@ -82,46 +72,74 @@ describe('BotPrWatchRuntime', () => {
   const dirs: string[] = []
   afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
 
-  function harness(opts: { prWatch?: PrWatchSettings; bots?: Bot[] } = {}) {
+  function harness(opts: { bots?: Bot[] } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-pr-watch-rt-'))
     dirs.push(dir)
-    const store = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
+    const dbPath = join(dir, 'bot-items.sqlite')
+    const store = BotItemsStore.open(dbPath)
+    let roStore: BotItemsStore | null = null
+    let readOnly = false
     let clock = NOW
+    let botsEnabled = true
     let cache: PrCacheRecord = {}
     let automations: Pick<Automation, 'enabled' | 'bot' | 'on' | 'once' | 'dtstart'>[] = []
-    let settings: BotPrWatchSettings = {
-      prWatch: opts.prWatch ?? defaultPrWatchSettings(),
-      prBotAuthorOverrides: []
-    }
-    let metaResult: BotPrWatchLiveMeta | null = { draft: false, headSha: 'aaa111', state: 'open' }
+    let settings: BotPrWatchSettings = { prBotAuthorOverrides: [] }
+    let bots = opts.bots ?? [makeBot('bot-a'), makeBot('bot-b')]
+    let fetchImpl: (
+      pr: string,
+      signal?: AbortSignal
+    ) => Promise<BotPrWatchLiveMeta | null> = async () => ({
+      draft: false,
+      headSha: 'aaa111',
+      state: 'open'
+    })
+    let wakeError: Error | null = null
     let metaCalls = 0
+    let syncCalls: unknown[] = []
     let triggerChanges = 0
     const wakes: {
       botId: string
       chatId: string
       text: string
-      key: string
+      run: BotRunFields
       dbPausedBefore: string | null
     }[] = []
     const handoffs: { itemUid: string; message: string; dbPausedBefore: string | null }[] = []
-    const bots = opts.bots ?? [makeBot('bot-a'), makeBot('bot-b')]
+
+    const activeStore = () => (readOnly ? (roStore ??= BotItemsStore.open(dbPath)) : store)
+    const handle = (): BotPrWatchStoreHandle => ({
+      prWatchByPr: async (pr) => activeStore().prWatchByPr(pr),
+      prWatchArm: async (i) => activeStore().prWatchArm(i),
+      prWatchUpdate: async (b, pr, p) => activeStore().prWatchUpdate(b, pr, p),
+      prWatchMarkTerminal: async (pr, r, k, now) =>
+        activeStore().prWatchMarkTerminal(pr, r, k, now),
+      prWatchSync: async (s, now) => {
+        syncCalls.push(s)
+        return activeStore().prWatchSync(s, now)
+      }
+    })
 
     const runtime = new BotPrWatchRuntime({
       bots: () => bots,
-      botsEnabled: () => true,
+      botsEnabled: () => botsEnabled,
       automations: () => automations,
       settings: () => settings,
       githubCache: () => ({ pr: cache }),
-      existingStore: async () => asyncStore(store),
+      existingStore: async () => handle(),
       includeGitHub2: () => true,
-      fetchPrMeta: async () => {
+      fetchPrMeta: async (pr, signal) => {
         metaCalls++
-        return metaResult
+        return fetchImpl(pr, signal)
       },
-      wakeBot: async (bot, chatId, text, key) => {
+      wakeBot: async (bot, chatId, text, run) => {
+        if (run.beforeDelivery?.() === false) {
+          throw new Error('withdrawn')
+        }
+        if (wakeError) {
+          throw wakeError
+        }
         const cur = store.prWatchByPr('acme/app#42').find((w) => w.botId === bot.id)
-        wakes.push({ botId: bot.id, chatId, text, key, dbPausedBefore: cur?.pausedReason ?? null })
-        return true
+        wakes.push({ botId: bot.id, chatId, text, run, dbPausedBefore: cur?.pausedReason ?? null })
       },
       handOffItem: async (itemUid, message) => {
         const cur = store.prWatchByPr('acme/app#42').find((w) => w.itemUid === itemUid)
@@ -133,11 +151,28 @@ describe('BotPrWatchRuntime', () => {
       triggerChanges++
     })
 
+    const addPrItem = (botId: string, pr = 'acme/app#42') => {
+      const actor: BotItemBotActor = { kind: 'bot', botId, chatId: `chat-${botId}` }
+      return store.add(
+        {
+          ownerBotId: botId,
+          chatId: `chat-${botId}`,
+          source: { kind: 'home', title: null },
+          title: `Work ${botId}`,
+          status: 'working',
+          links: [{ kind: 'pr', ref: pr }]
+        },
+        actor
+      )
+    }
+
     return {
       store,
       runtime,
       wakes,
       handoffs,
+      syncCalls,
+      addPrItem,
       get metaCalls() {
         return metaCalls
       },
@@ -145,101 +180,99 @@ describe('BotPrWatchRuntime', () => {
         return triggerChanges
       },
       setClock: (t: number) => (clock = t),
+      setBots: (b: Bot[]) => (bots = b),
+      setBotsEnabled: (v: boolean) => (botsEnabled = v),
       setCache: (c: PrCacheRecord) => (cache = c),
-      setMeta: (m: BotPrWatchLiveMeta | null) => (metaResult = m),
+      setMeta: (m: BotPrWatchLiveMeta | null) => (fetchImpl = async () => m),
+      setFetchImpl: (fn: typeof fetchImpl) => (fetchImpl = fn),
       setAutomations: (a: typeof automations) => (automations = a),
       setSettings: (s: typeof settings) => (settings = s),
+      setWakeError: (e: Error | null) => (wakeError = e),
+      reopenReadOnly: () => {
+        store.dispose()
+        const raw = new SyncDatabase(dbPath)
+        raw.pragma('user_version = 999')
+        writeSqliteWriteFloor(raw, 999)
+        raw.close()
+        readOnly = true
+      },
       dispose: () => {
         runtime.dispose()
-        store.dispose()
+        roStore?.dispose()
+        if (!readOnly) {
+          store.dispose()
+        }
       }
     }
   }
 
-  it('recovers watches on start, enforces single-owner and explicit watch-pr precedence, and persists pause/terminal BEFORE dispatch', async () => {
+  it('recovers watches, routes to single owner with provenance, preserves non-owner merge, and persists before dispatch', async () => {
     const h = harness()
     try {
-      const botA: BotItemBotActor = { kind: 'bot', botId: 'bot-a', chatId: 'chat-a' }
-      const botB: BotItemBotActor = { kind: 'bot', botId: 'bot-b', chatId: 'chat-b' }
-      const itemA = h.store.add(
-        {
-          ownerBotId: 'bot-a',
-          chatId: 'chat-a',
-          source: { kind: 'home', title: null },
-          title: 'Work A',
-          status: 'working',
-          links: [{ kind: 'pr', ref: 'acme/app#42' }]
-        },
-        botA
-      )
+      h.addPrItem('bot-a')
       h.runtime.start()
       await h.runtime.flush()
       expect(
         h.runtime.triggers().some((t) => t.botId === 'bot-a' && t.id === 'bpw:ci_failed')
       ).toBe(true)
-      expect(h.triggerChanges).toBeGreaterThan(0)
 
-      // Add a newer bot-b watch on the same PR -> bot-b becomes single owner.
+      // Newer bot-b item becomes single owner on acme/app#42.
       h.setClock(NOW + 10_000)
-      const itemB = h.store.add(
-        {
-          ownerBotId: 'bot-b',
-          chatId: 'chat-b',
-          source: { kind: 'home', title: null },
-          title: 'Work B',
-          status: 'working',
-          links: [{ kind: 'pr', ref: 'acme/app#42' }]
-        },
-        botB
-      )
+      const itemB = h.addPrItem('bot-b')
       h.runtime.onItemsChanged({ itemUids: { 'bot-b': [itemB.uid] } })
       await h.runtime.flush()
 
-      // Non-owner bot-a delivery drops with zero wake and zero fetchPrMeta; owner bot-b wakes.
+      // Non-owner bot-a drops before fetchPrMeta; owner bot-b wakes with memorySource + automationRun.
       await h.runtime.handleTriggerDelivery(
         delivery('bot-a', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
       )
       expect(h.wakes).toHaveLength(0)
       expect(h.metaCalls).toBe(0)
 
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-b', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
-      )
+      expect(
+        await h.runtime.handleTriggerDelivery(
+          delivery('bot-b', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
+        )
+      ).toBe(true)
       expect(h.wakes).toHaveLength(1)
       expect(h.wakes[0]?.botId).toBe('bot-b')
-      expect(h.wakes[0]?.chatId).toBe('chat-b')
+      expect(h.wakes[0]?.run.memorySource).toContain('GitHub acme/app#42')
+      expect(h.wakes[0]?.run.automationRun?.event?.place).toBe('acme/app#42')
 
-      // Duplicate key is deduplicated cleanly.
+      // Duplicate key and explicit watch-pr suppression drop cleanly.
       await h.runtime.handleTriggerDelivery(
         delivery('bot-b', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
       )
-      expect(h.wakes).toHaveLength(1)
-
-      // Explicit watch-pr automation suppresses passive wakes for ALL bots.
       h.setAutomations([
         {
           enabled: true,
+          dtstart: Date.UTC(9999, 0, 1),
           bot: { botId: 'bot-a', runsIn: 'chat', resultsTo: 'chat' },
           on: [{ id: 't1', source: 'github', event: 'ci_failed', subject: 'acme/app#42' }]
         }
       ])
       await h.runtime.handleTriggerDelivery(
-        delivery('bot-b', 'bpw:ci_failed', { key: 'k-ci-explicit', occurredAt: NOW + 12_000 })
+        delivery('bot-b', 'bpw:ci_failed', { key: 'k-exp', occurredAt: NOW + 12_000 })
       )
       expect(h.wakes).toHaveLength(1)
       h.setAutomations([])
 
-      // Pause-before-dispatch: 4th CI failure persists pausedReason='ci_conflict_cap' BEFORE handOffItem runs.
-      h.store.prWatchUpdate('bot-b', 'acme/app#42', { ciCycles: 3, updatedAt: NOW + 12_000 })
+      // Non-owner receiving pr_merged first MUST NOT tombstone owner bot-b's active watch.
+      h.setClock(NOW + 13_000)
       await h.runtime.handleTriggerDelivery(
-        delivery('bot-b', 'bpw:ci_failed', { key: 'k-ci-cap', occurredAt: NOW + 13_000 })
+        delivery('bot-a', 'bpw:pr_merged', { key: 'k-m-nonowner', occurredAt: NOW + 13_000 })
+      )
+      expect(h.store.prWatchByPr('acme/app#42').every((w) => w.pausedReason === null)).toBe(true)
+
+      // Pause-before-dispatch on 4th CI failure.
+      h.store.prWatchUpdate('bot-b', 'acme/app#42', { ciCycles: 3, updatedAt: NOW + 13_500 })
+      await h.runtime.handleTriggerDelivery(
+        delivery('bot-b', 'bpw:ci_failed', { key: 'k-cap', occurredAt: NOW + 13_500 })
       )
       expect(h.handoffs).toHaveLength(1)
-      expect(h.handoffs[0]?.itemUid).toBe(itemB.uid)
       expect(h.handoffs[0]?.dbPausedBefore).toBe('ci_conflict_cap')
-      expect(h.wakes).toHaveLength(1)
 
-      // Terminal-before-dispatch: bot-a (now sole active watch) merges -> SQLite already has 'merged' BEFORE wakeBot runs.
+      // Terminal-before-dispatch: bot-a (now sole active owner) merges -> DB already 'merged' before wakeBot.
       h.setClock(NOW + 14_000)
       await h.runtime.handleTriggerDelivery(
         delivery('bot-a', 'bpw:pr_merged', { key: 'k-merged', occurredAt: NOW + 14_000 })
@@ -251,95 +284,207 @@ describe('BotPrWatchRuntime', () => {
         true
       )
       expect(h.runtime.triggers()).toEqual([])
-      expect(itemA.uid).toBeTruthy()
     } finally {
       h.dispose()
     }
   })
 
-  it('enforces Draft fail-closed with 5m retry cooldown, fresh cache reuse, review-bot toggle, and mode switches', async () => {
+  it('reuses burst metadata, picks newest cache entry, deduplicates SHA-less bot pushes, and enforces Draft cooldown', async () => {
     const h = harness({ bots: [makeBot('bot-a')] })
     try {
-      const botA: BotItemBotActor = { kind: 'bot', botId: 'bot-a', chatId: 'chat-a' }
-      h.store.add(
-        {
-          ownerBotId: 'bot-a',
-          chatId: 'chat-a',
-          source: { kind: 'home', title: null },
-          title: 'PR work',
-          status: 'working',
-          links: [{ kind: 'pr', ref: 'acme/app#42' }]
-        },
-        botA
-      )
+      h.addPrItem('bot-a')
       h.runtime.start()
       await h.runtime.flush()
 
-      // Review-bot comment drops before fetchPrMeta by default.
+      // lookupCachedPr picks fresher entry regardless of key order.
+      const picked = lookupCachedPr(
+        {
+          newer: {
+            fetchedAt: NOW + 5_000,
+            data: { url: 'https://github.com/acme/app/pull/42', state: 'open', headSha: 'newsha' }
+          },
+          older: {
+            fetchedAt: NOW + 1_000,
+            data: { url: 'https://github.com/acme/app/pull/42', state: 'draft', headSha: 'oldsha' }
+          }
+        },
+        'acme/app#42'
+      )
+      expect(picked?.data.headSha).toBe('newsha')
+
+      // Review-bot comment drops before fetchPrMeta; failed fetch enforces 5m cooldown.
       await h.runtime.handleTriggerDelivery(
         delivery('bot-a', 'bpw:comment', {
-          key: 'k-bot-1',
+          key: 'k-bot',
           actor: 'coderabbitai[bot]',
           occurredAt: NOW + 1_000
         })
       )
-      expect(h.wakes).toHaveLength(0)
       expect(h.metaCalls).toBe(0)
-
-      // Failed Draft lookup fails closed and throttles retries for 5 minutes.
       h.setMeta(null)
       await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:ci_failed', { key: 'k-fail-1', occurredAt: NOW + 2_000 })
+        delivery('bot-a', 'bpw:ci_failed', { key: 'k-f1', occurredAt: NOW + 2_000 })
       )
-      expect(h.wakes).toHaveLength(0)
-      expect(h.metaCalls).toBe(1)
-
       h.setClock(NOW + 60_000)
       await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:ci_failed', { key: 'k-fail-2', occurredAt: NOW + 60_000 })
+        delivery('bot-a', 'bpw:ci_failed', { key: 'k-f2', occurredAt: NOW + 60_000 })
       )
       expect(h.metaCalls).toBe(1)
 
-      // Fresh githubCache (<= 60s) satisfies Draft check with zero fetchPrMeta calls, and reviewBotComments=true allows bot review.
-      h.setCache({
-        'acme/app#42': {
-          fetchedAt: NOW + 60_000,
-          data: {
-            url: 'https://github.com/acme/app/pull/42',
-            state: 'open',
-            headSha: 'aaa111'
-          }
-        }
-      })
-      h.setSettings({
-        prBotAuthorOverrides: [],
-        prWatch: {
-          ...defaultPrWatchSettings(),
-          events: { ...defaultPrWatchSettings().events, reviewBotComments: true }
-        }
-      })
+      // After cooldown, 5 same-SHA comments make only 1 live fetchPrMeta call (burst reuse).
+      h.setClock(NOW + 400_000)
+      h.setMeta({ draft: false, headSha: 'aaa111', state: 'open' })
+      for (let i = 0; i < 5; i++) {
+        await h.runtime.handleTriggerDelivery(
+          delivery('bot-a', 'bpw:comment', {
+            key: `k-burst-${i}`,
+            occurredAt: NOW + 400_000 + i * 100
+          })
+        )
+      }
+      expect(h.metaCalls).toBe(2)
+      expect(h.wakes).toHaveLength(5)
+
+      // Duplicate SHA-less bot pr_pushed must NOT false-pause as human_takeover.
       await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:review', {
-          key: 'k-bot-2',
-          actor: 'coderabbitai[bot]',
-          occurredAt: NOW + 65_000
-        })
+        delivery('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
       )
-      expect(h.metaCalls).toBe(1)
+      await h.runtime.handleTriggerDelivery(
+        delivery('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
+      )
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBeNull()
+    } finally {
+      h.dispose()
+    }
+  })
+
+  it('blocks wakes on disable/close/dispose, aborts in-flight fetch, refuses read-only bypass, and rolls back failed sends', async () => {
+    const h = harness({ bots: [makeBot('bot-a')] })
+    try {
+      const item = h.addPrItem('bot-a')
+      h.runtime.start()
+      await h.runtime.flush()
+
+      // Failed wakeBot rolls back persisted state & returns false so retry succeeds.
+      h.setWakeError(new Error('chat busy'))
+      expect(
+        await h.runtime.handleTriggerDelivery(
+          delivery('bot-a', 'bpw:ci_failed', { key: 'k-retry', occurredAt: NOW + 1_000 })
+        )
+      ).toBe(false)
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.lastKey).toBeNull()
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.ciCycles).toBe(0)
+      h.setWakeError(null)
+      expect(
+        await h.runtime.handleTriggerDelivery(
+          delivery('bot-a', 'bpw:ci_failed', { key: 'k-retry', occurredAt: NOW + 1_000 })
+        )
+      ).toBe(true)
       expect(h.wakes).toHaveLength(1)
 
-      // Switching mode to 'show' clears triggers immediately and still tombstones pr_closed without waking.
-      h.setSettings({
-        prBotAuthorOverrides: [],
-        prWatch: { ...defaultPrWatchSettings(), mode: 'show' }
-      })
+      // Global botsEnabled=false blocks non-terminal delivery before fetchPrMeta.
+      h.setBotsEnabled(false)
       h.runtime.onBotsOrSettingsChanged()
       expect(h.runtime.triggers()).toEqual([])
+      const callsBefore = h.metaCalls
       await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:pr_closed', { key: 'k-closed', occurredAt: NOW + 70_000 })
+        delivery('bot-a', 'bpw:comment', { key: 'k-off', occurredAt: NOW + 2_000 })
       )
+      expect(h.metaCalls).toBe(callsBefore)
       expect(h.wakes).toHaveLength(1)
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('closed')
+      h.setBotsEnabled(true)
+      h.runtime.onBotsOrSettingsChanged()
+      await h.runtime.flush()
+
+      // Closing item mid-fetch cancels the wake before persistence.
+      let releaseFetch!: () => void
+      let markFetchStarted!: () => void
+      const fetchStarted = new Promise<void>((r) => (markFetchStarted = r))
+      let seenSignal: AbortSignal | undefined
+      h.setClock(NOW + 200_000)
+      h.setFetchImpl(async (_pr, signal) => {
+        seenSignal = signal
+        const gate = new Promise<void>((r) => (releaseFetch = r))
+        markFetchStarted()
+        await gate
+        return { draft: false, headSha: 'aaa111', state: 'open' }
+      })
+      const pending = h.runtime.handleTriggerDelivery(
+        delivery('bot-a', 'bpw:comment', { key: 'k-mid-close', occurredAt: NOW + 200_000 })
+      )
+      await fetchStarted
+      h.store.set(
+        item.uid,
+        { status: 'done' },
+        { kind: 'bot', botId: 'bot-a', chatId: 'chat-bot-a' }
+      )
+      releaseFetch()
+      await pending
+      expect(h.wakes).toHaveLength(1)
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('item_closed')
+
+      // dispose() aborts signal cleanly.
+      h.runtime.dispose()
+      expect(seenSignal?.aborted).toBe(true)
+    } finally {
+      h.dispose()
+    }
+
+    // Failure proof: read-only storage (downgrade write_floor > known) refuses wakes instead of bypassing safety caps.
+    const ro = harness({ bots: [makeBot('bot-a')] })
+    try {
+      const item = ro.addPrItem('bot-a')
+      ro.store.prWatchArm({
+        botId: 'bot-a',
+        prSubject: 'acme/app#42',
+        itemUid: item.uid,
+        chatId: 'chat-bot-a',
+        lastEventId: 1,
+        now: NOW
+      })
+      ro.reopenReadOnly()
+      const ok = await ro.runtime.handleTriggerDelivery(
+        delivery('bot-a', 'bpw:comment', { key: 'k-ro-1', occurredAt: NOW + 1_000 })
+      )
+      expect(ok).toBe(false)
+      expect(ro.wakes).toHaveLength(0)
+    } finally {
+      ro.dispose()
+    }
+  })
+
+  it('skips reconciliation on unrelated bot writes and avoids trigger rebuilds on no-op syncs', async () => {
+    const h = harness()
+    try {
+      const itemA = h.addPrItem('bot-a', 'acme/app#1')
+      h.runtime.start()
+      await h.runtime.flush()
+      const syncsAfterStart = h.syncCalls.length
+      const changesAfterStart = h.triggerChanges
+
+      // Avatar/name write on bot-a triggers 0 syncs and 0 trigger rebuilds.
+      h.setBots([makeBot('bot-a', { name: 'renamed', avatar: 'av-1' }), makeBot('bot-b')])
+      h.runtime.onBotsOrSettingsChanged()
+      await h.runtime.flush()
+      expect(h.syncCalls.length).toBe(syncsAfterStart)
+      expect(h.triggerChanges).toBe(changesAfterStart)
+
+      // No-op item sync triggers 0 trigger rebuilds.
+      h.runtime.onItemsChanged({ itemUids: { 'bot-a': [itemA.uid] } })
+      await h.runtime.flush()
+      expect(h.triggerChanges).toBe(changesAfterStart)
+
+      // Pausing bot-a drops its triggers in memory with 0 SQLite syncs; unpausing syncs only bot-a.
+      const syncsBeforePause = h.syncCalls.length
+      h.setBots([makeBot('bot-a', { paused: true }), makeBot('bot-b')])
+      h.runtime.onBotsOrSettingsChanged()
+      expect(h.syncCalls.length).toBe(syncsBeforePause)
+      expect(h.runtime.triggers().some((t) => t.botId === 'bot-a')).toBe(false)
+
+      h.setBots([makeBot('bot-a', { paused: false }), makeBot('bot-b')])
+      h.runtime.onBotsOrSettingsChanged()
+      await h.runtime.flush()
+      expect(h.syncCalls.at(-1)).toEqual({ botId: 'bot-a' })
     } finally {
       h.dispose()
     }

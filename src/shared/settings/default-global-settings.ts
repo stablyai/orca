@@ -1,5 +1,4 @@
 import type { GlobalSettings } from './global-settings-types'
-import { defaultPrWatchSettings } from './pr-watch-settings'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
@@ -168,7 +167,6 @@ export function buildDefaultSettings(args: {
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
-    prWatch: defaultPrWatchSettings(),
     nativeChatScrollToLatestOnSend: true,
     nativeChatTurnDiffSummary: true,
     nativeChatInheritShellEnvironment: true,

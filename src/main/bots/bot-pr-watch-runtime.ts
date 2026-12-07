@@ -8,13 +8,17 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import {
   admitBotPrWatchDelivery,
+  type BotPrWatchDeliveryChange,
+  type BotPrWatchDeliveryDeps,
+  type BotPrWatchStoreHandle
+} from './bot-pr-watch-delivery'
+import {
+  createBotPrWatchMetaCache,
   lookupCachedPr,
   resolveDeliveryPrSubject,
-  type BotPrWatchDeliveryDeps,
   type BotPrWatchLiveMeta,
-  type BotPrWatchStoreHandle,
   type TriggerDelivery
-} from './bot-pr-watch-delivery'
+} from './bot-pr-watch-github'
 import type { BotPrWatchSyncScope } from './bot-pr-watch-tables'
 import {
   botPrWatchAutomationId,
@@ -25,69 +29,81 @@ import {
   watchedExplicitPrSubject,
   type BotPrWatchRecord
 } from './bot-pr-watch-triggers'
-
 export type BotPrWatchRuntimeDeps = BotPrWatchDeliveryDeps & {
   bots: () => readonly Bot[]
   botsEnabled: () => boolean
   automations: () => readonly Pick<Automation, 'enabled' | 'bot' | 'on' | 'once' | 'dtstart'>[]
   existingStore: () => Promise<BotPrWatchStoreHandle | null>
   includeGitHub2: () => boolean
-  fetchPrMeta: (prSubject: string) => Promise<BotPrWatchLiveMeta | null>
+  fetchPrMeta: (prSubject: string, signal?: AbortSignal) => Promise<BotPrWatchLiveMeta | null>
   now?: () => number
 }
-
-const warn = (err: unknown) => console.warn('[bots] pr-watch runtime error', err)
-
+const keyOf = (botId: string, pr: string) => `${botId}\0${pr}`,
+  warn = (err: unknown) => console.warn('[bots] pr-watch runtime error', err),
+  noop = () => undefined
 export class BotPrWatchRuntime {
   private readonly now: () => number
+  private readonly ac = new AbortController()
+  private readonly meta: ReturnType<typeof createBotPrWatchMetaCache>
   private readonly listeners = new Set<() => void>()
   private readonly prLanes = new Map<string, Promise<void>>()
-  private readonly metaFetches = new Map<string, Promise<BotPrWatchLiveMeta | null>>()
+  private readonly active = new Map<string, BotPrWatchRecord>()
   private readonly pending = { global: false, bots: new Set<string>(), uids: new Set<string>() }
   private drain: Promise<void> | null = null
+  private prevEligible = new Set<string>()
   private started = false
   private stopped = false
-  private activeWatches: BotPrWatchRecord[] = []
-  private lastMaxSlots = CONNECTOR_CLIENT_LIMITS.maxHelloTriggers
-  private lastSig = ''
-
+  private dirty = false
+  private maxSlots: number = CONNECTOR_CLIENT_LIMITS.maxHelloTriggers
+  private sig = ''
   constructor(private readonly deps: BotPrWatchRuntimeDeps) {
+    const isStopped = () => this.stopped
     this.now = deps.now ?? Date.now
+    this.meta = createBotPrWatchMetaCache(deps.fetchPrMeta, this.now, this.ac.signal, isStopped)
   }
-
   onTriggersChanged = (fn: () => void) => (this.listeners.add(fn), () => this.listeners.delete(fn))
-  onHelloAnswered = (): void => this.emitIfChanged()
-  onAutomationsChanged = (): void => this.emitIfChanged()
+  onAutomationsChanged = () => void (!this.stopped && this.active.size > 0 && this.emitIfChanged())
+  onHelloAnswered = () => void (!this.stopped && this.active.size > 0 && this.emitIfChanged())
   start = (): void => {
     if (!this.stopped && !this.started) {
       this.started = true
-      this.pending.global = true
-      this.kickDrain()
+      this.prevEligible = new Set(this.eligibleBots().keys())
+      void (this.prevEligible.size > 0 && ((this.pending.global = true), this.kickDrain()))
     }
   }
   dispose = (): void => {
     this.stopped = true
-    this.pending.global = false
-    this.pending.bots.clear()
-    this.pending.uids.clear()
-    this.activeWatches = []
-    this.listeners.clear()
+    this.ac.abort()
+    this.clearPending()
+    ;[this.meta, this.active, this.listeners].forEach((m) => m.clear())
   }
   onBotsOrSettingsChanged = (): void => {
     if (this.stopped) {
       return
     }
-    if (this.isWakeEnabled()) {
-      this.pending.global = true
+    const next = new Set(this.eligibleBots().keys()),
+      prev = this.prevEligible
+    this.prevEligible = next
+    if (next.size === 0) {
+      void (
+        (prev.size > 0 || this.active.size > 0) &&
+        (this.clearPending(), this.active.clear(), this.emitIfChanged())
+      )
+    } else if (prev.size === 0) {
+      this.pending.global = this.dirty = true
       this.kickDrain()
     } else {
-      this.activeWatches = []
-      this.emitIfChanged()
+      const added = [...next].filter((id) => !prev.has(id))
+      const dropped =
+        [...prev].some((id) => !next.has(id)) && this.dropActive((w) => !next.has(w.botId))
+      added.forEach((id) => this.pending.bots.add(id))
+      void (added.length > 0
+        ? ((this.dirty = true), this.kickDrain())
+        : dropped && this.emitIfChanged())
     }
   }
-
   onItemsChanged(scope: Pick<BotChangeScope, 'botIds' | 'kindBots' | 'itemUids'>): void {
-    if (this.stopped || !this.isWakeEnabled()) {
+    if (this.stopped || this.eligibleBots().size === 0) {
       return
     }
     const bots = scope.kindBots?.items ?? scope.botIds
@@ -101,199 +117,182 @@ export class BotPrWatchRuntime {
     }
     this.kickDrain()
   }
-
-  triggers(maxSlots = this.lastMaxSlots): ConnectorTrigger[] {
-    this.lastMaxSlots = Math.max(0, maxSlots)
-    return this.stopped || !this.isWakeEnabled() || this.lastMaxSlots === 0
-      ? []
-      : buildBotPrWatchTriggers(
-          this.activeWatches,
-          this.deps.bots(),
-          this.lastMaxSlots,
-          this.deps.includeGitHub2(),
-          this.explicitPrs()
-        )
+  triggers(maxSlots = this.maxSlots): ConnectorTrigger[] {
+    this.maxSlots = Math.max(0, maxSlots)
+    if (this.stopped || this.eligibleBots().size === 0 || this.maxSlots === 0) {
+      return []
+    }
+    const { bots, includeGitHub2 } = this.deps
+    return buildBotPrWatchTriggers(
+      [...this.active.values()],
+      bots(),
+      this.maxSlots,
+      includeGitHub2(),
+      this.explicitPrs()
+    )
   }
-
   async flush(): Promise<void> {
-    while (!this.stopped && this.hasPendingSync()) {
+    while (!this.stopped && this.hasPending()) {
       this.kickDrain()
       await this.drain
     }
   }
-
-  async handleTriggerDelivery(delivery: TriggerDelivery): Promise<boolean> {
+  async handleTriggerDelivery(d: TriggerDelivery): Promise<boolean> {
     if (
       this.stopped ||
-      delivery.event.webhook !== undefined ||
-      delivery.automationId !== botPrWatchAutomationId(delivery.botId)
+      d.event.webhook !== undefined ||
+      d.automationId !== botPrWatchAutomationId(d.botId)
     ) {
       return false
     }
-    const parsed = parseBotPrWatchTriggerId(delivery.triggerId)
-    const pr = parsed ? resolveDeliveryPrSubject(parsed.subject, delivery.event) : null
+    const ev = d.event,
+      parsed = parseBotPrWatchTriggerId(d.triggerId),
+      pr = parsed ? resolveDeliveryPrSubject(parsed.subject, ev) : null
     if (!parsed || !pr) {
       return false
     }
     return this.inPrLane(pr, async () => {
       const store = !this.stopped ? await this.deps.existingStore() : null
-      if (this.stopped || !store) {
-        return !this.stopped
-      }
-      let watches = await store.prWatchByPr(pr),
-        watch = watches.find((w) => w.botId === delivery.botId)
-      if (!watch && this.hasPendingSync()) {
-        await this.flush()
-        if (this.stopped) {
-          return false
-        }
-        watches = await store.prWatchByPr(pr)
-        watch = watches.find((w) => w.botId === delivery.botId)
-      }
-      if (!watch || watch.lastKey === delivery.event.key) {
-        return true
-      }
-      await admitBotPrWatchDelivery(this.deps, {
-        store,
-        watches,
-        watch,
-        botId: delivery.botId,
-        pr,
-        eventKind: parsed.event,
-        event: delivery.event,
-        eligible: this.eligibleBots(),
-        hasExplicit: this.explicitPrs().has(pr),
-        now: this.now(),
-        fetchMeta: (s) => this.fetchMetaDeduped(s),
-        onChanged: ({ terminalPr, updated }) => {
-          if (terminalPr) {
-            this.activeWatches = this.activeWatches.filter((w) => w.prSubject !== terminalPr)
-          } else if (updated) {
-            this.upsertActive(updated)
-          }
-          this.emitIfChanged()
-        }
-      })
-      return true
+      return !store || this.stopped
+        ? false
+        : admitBotPrWatchDelivery(this.deps, {
+            store,
+            botId: d.botId,
+            pr,
+            eventKind: parsed.event,
+            event: ev,
+            now: this.now(),
+            isStopped: () => this.stopped,
+            flushIfPending: () => (this.hasPending() ? this.flush() : null),
+            hasPendingItem: (uid) => this.pending.uids.has(uid),
+            snapshot: () => ({
+              settings: this.deps.settings(),
+              eligible: this.eligibleBots(),
+              hasExplicit: this.explicitPrs().has(pr)
+            }),
+            fetchMeta: (s, sha, bypass) => this.meta.fetch(s, sha, bypass),
+            onChanged: (out) => this.applyChange(out)
+          })
     })
   }
-
-  private hasPendingSync = () =>
-    Boolean(this.drain || this.pending.global || this.pending.bots.size || this.pending.uids.size)
-
-  private kickDrain(): void {
-    if (this.drain || this.stopped) {
+  private applyChange({ terminalPr, updated, clearMetaPr }: BotPrWatchDeliveryChange): void {
+    if (this.stopped) {
       return
     }
-    this.drain = (async () => {
-      while (
-        !this.stopped &&
-        (this.pending.global || this.pending.bots.size || this.pending.uids.size)
-      ) {
-        const scopes: BotPrWatchSyncScope[] = this.pending.global
-          ? [{ botId: null }]
-          : [
-              ...[...this.pending.bots].map((botId) => ({ botId })),
-              ...[...this.pending.uids].map((itemUid) => ({ itemUid }))
-            ]
-        this.pending.global = false
-        this.pending.bots.clear()
-        this.pending.uids.clear()
-        const store = this.isWakeEnabled() ? await this.deps.existingStore() : null
-        if (!store || this.stopped) {
-          this.activeWatches = []
+    void ((clearMetaPr || terminalPr) && this.meta.delete((clearMetaPr ?? terminalPr)!))
+    const chg = terminalPr
+      ? this.dropActive((w) => w.prSubject === terminalPr)
+      : Boolean(updated && this.upsertActive(updated))
+    void (chg && this.emitIfChanged())
+  }
+  private clearPending = () =>
+    void ((this.pending.global = false), this.pending.bots.clear(), this.pending.uids.clear())
+  private hasQueued = () =>
+    Boolean(this.pending.global || this.pending.bots.size || this.pending.uids.size)
+  private hasPending = () => Boolean(this.drain || this.hasQueued())
+  private kickDrain(): void {
+    if (!this.drain && !this.stopped) {
+      this.drain = this.drainPending()
+        .catch(warn)
+        .finally(() => (this.drain = null))
+    }
+  }
+  private async drainPending(): Promise<void> {
+    while (!this.stopped && this.hasQueued()) {
+      const scopes: BotPrWatchSyncScope[] = this.pending.global
+        ? [{ botId: null }]
+        : [
+            ...[...this.pending.bots].map((botId) => ({ botId })),
+            ...[...this.pending.uids].map((itemUid) => ({ itemUid }))
+          ]
+      this.clearPending()
+      const eligible = this.eligibleBots()
+      const store = eligible.size > 0 ? await this.deps.existingStore() : null
+      if (this.stopped) {
+        return
+      }
+      if (!store) {
+        if (this.active.size > 0 || this.dirty) {
+          this.active.clear()
+          this.dirty = false
           this.emitIfChanged()
-          continue
         }
-        const now = this.now(),
-          eligible = this.eligibleBots()
-        for (const scope of scopes) {
+        continue
+      }
+      let changed = false
+      for (const scope of scopes) {
+        const res = await store.prWatchSync(scope, this.now())
+        if (this.stopped) {
+          return
+        }
+        const applied =
+          'itemUid' in scope
+            ? (res.updatedWatches ?? []).reduce((c, w) => this.upsertActive(w) || c, false)
+            : this.replaceScope(scope.botId, res.activeWatches ?? [])
+        changed = applied || changed
+        for (const c of res.candidates) {
+          const d = eligible.has(c.botId)
+            ? lookupCachedPr(this.deps.githubCache().pr, c.prSubject)?.data
+            : undefined
+          if (!eligible.has(c.botId) || d?.state === 'merged' || d?.state === 'closed') {
+            continue
+          }
+          const headSha = d?.headSha ?? null,
+            draft = d ? d.state === 'draft' : null
+          const { watch } = await store.prWatchArm({ ...c, headSha, draft, now: this.now() })
           if (this.stopped) {
             return
           }
-          const res = await store.prWatchSync(scope, now)
-          if ('itemUid' in scope) {
-            res.updatedWatches?.forEach((w) => this.upsertActive(w))
-          } else {
-            this.activeWatches = scope.botId
-              ? [
-                  ...this.activeWatches.filter((w) => w.botId !== scope.botId),
-                  ...(res.activeWatches ?? [])
-                ]
-              : (res.activeWatches ?? [])
-          }
-          for (const c of res.candidates) {
-            if (this.stopped || !eligible.has(c.botId)) {
-              continue
-            }
-            const cached = lookupCachedPr(this.deps.githubCache().pr, c.prSubject)?.data
-            if (cached?.state === 'merged' || cached?.state === 'closed') {
-              continue
-            }
-            const { watch } = await store.prWatchArm({
-              ...c,
-              headSha: cached?.headSha ?? null,
-              draft: cached ? cached.state === 'draft' : null,
-              now: this.now()
-            })
-            if (watch) {
-              this.upsertActive(watch)
-            }
-          }
+          changed = (watch ? this.upsertActive(watch) : false) || changed
         }
+      }
+      if (changed || this.dirty) {
+        this.dirty = false
         this.emitIfChanged()
       }
-    })()
-      .catch(warn)
-      .finally(() => (this.drain = null))
+    }
   }
-
-  private upsertActive(w: BotPrWatchRecord): void {
-    const rest = this.activeWatches.filter(
-      (e) => !(e.botId === w.botId && e.prSubject === w.prSubject)
+  private replaceScope(botId: string | null, next: readonly BotPrWatchRecord[]): boolean {
+    const seen = new Set<string>()
+    const added = next.reduce(
+      (c, w) =>
+        isWatchActive(w) ? (seen.add(keyOf(w.botId, w.prSubject)), this.upsertActive(w) || c) : c,
+      false
     )
-    this.activeWatches = isWatchActive(w) ? [w, ...rest] : rest
+    return this.dropActive((w, k) => (!botId || w.botId === botId) && !seen.has(k)) || added
   }
-
+  private dropActive = (pred: (w: BotPrWatchRecord, k: string) => boolean) =>
+    [...this.active].reduce((c, [k, w]) => (pred(w, k) ? this.active.delete(k) || c : c), false)
+  private upsertActive(w: BotPrWatchRecord): boolean {
+    const k = keyOf(w.botId, w.prSubject),
+      prev = this.active.get(k)
+    if (!isWatchActive(w)) {
+      return this.active.delete(k)
+    }
+    return prev?.updatedAt === w.updatedAt && prev.itemUid === w.itemUid && prev.chatId === w.chatId
+      ? false
+      : (this.active.set(k, w), true)
+  }
   private emitIfChanged(): void {
-    const sig = botPrWatchTriggersSignature(this.triggers(this.lastMaxSlots))
-    if (sig !== this.lastSig) {
-      this.lastSig = sig
+    const sig = !this.stopped ? botPrWatchTriggersSignature(this.triggers(this.maxSlots)) : this.sig
+    if (sig !== this.sig) {
+      this.sig = sig
       this.listeners.forEach((fn) => fn())
     }
   }
-
-  private isWakeEnabled = () =>
-    this.deps.botsEnabled() &&
-    (this.deps.settings().prWatch?.mode ?? 'wake') === 'wake' &&
-    this.eligibleBots().size > 0
-  private eligibleBots = () =>
-    new Map(
-      this.deps
-        .bots()
-        .filter((b) => !b.paused && Boolean(b.github))
-        .map((b) => [b.id, b] as const)
+  private eligibleBots = () => {
+    const list = this.deps.botsEnabled() ? this.deps.bots() : []
+    return new Map(
+      list.filter((b) => !b.paused && Boolean(b.github)).map((b) => [b.id, b] as const)
     )
+  }
   private explicitPrs = () =>
     new Set(this.deps.automations().flatMap((a) => watchedExplicitPrSubject(a) ?? []))
-  private fetchMetaDeduped = (pr: string) => {
-    let req = this.metaFetches.get(pr)
-    if (!req) {
-      req = this.deps
-        .fetchPrMeta(pr)
-        .catch(() => null)
-        .finally(() => this.metaFetches.delete(pr))
-      this.metaFetches.set(pr, req)
-    }
-    return req
-  }
-
   private inPrLane<T>(pr: string, op: () => Promise<T>): Promise<T> {
-    const next = (this.prLanes.get(pr) ?? Promise.resolve()).catch(() => undefined).then(op)
-    const done = () => undefined,
-      tail = next.then(done, done)
+    const next = (this.prLanes.get(pr) ?? Promise.resolve()).catch(noop).then(op)
+    const tail = next.then(noop, noop)
     this.prLanes.set(pr, tail)
-    void tail.finally(() => this.prLanes.get(pr) === tail && this.prLanes.delete(pr))
+    void tail.finally(() => void (this.prLanes.get(pr) === tail && this.prLanes.delete(pr)))
     return next
   }
 }

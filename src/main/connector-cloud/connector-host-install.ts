@@ -116,6 +116,7 @@ export function installConnectorHost({
       () => webhooks.stop(),
       () => composio.stop(),
       onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => {
+        prWatch.onBotsOrSettingsChanged()
         connector.helloInputsChanged()
         runtime.notifyBotsChanged({ kinds: ['settings', 'bot'] })
       })
