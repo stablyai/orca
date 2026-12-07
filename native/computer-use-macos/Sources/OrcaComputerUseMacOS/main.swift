@@ -5476,7 +5476,8 @@ let permissionLocale = arguments.firstIndex(of: "--locale").flatMap { index -> S
 }
 let permissionCopy = PermissionWindowCopy(localeIdentifier: permissionLocale)
 if arguments.first == "--agent" {
-    if arguments.contains("--self-responsible") {
+    // Why only when untrusted and unlocked: grants on the spawning app keep working, and a locked screen reads as untrusted.
+    if arguments.contains("--self-responsible") || (!AXIsProcessTrusted() && !SessionLockProbe.isLocked()) {
         becomeSelfResponsible(required: false)
     }
     guard arguments.count >= 2 else {
