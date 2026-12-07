@@ -317,20 +317,8 @@ describe('E2EEChannel v2', () => {
   it('compresses an 8 MiB compressible binary reply before enforcing the 8 MiB sealed wire cap', () => {
     const ctx = setup()
     const { schedule } = startV2(ctx)
-    const transcriptHashB64 = Buffer.from(schedule.transcriptHash).toString('base64')
-    ctx.channel.handleRawMessage(
-      clientText(
-        JSON.stringify({
-          type: 'e2ee_auth',
-          v: 2,
-          transcriptHashB64,
-          deviceToken: 'valid-token',
-          clientCapabilities: [COMPRESSED_FRAMES_CLIENT_CAPABILITY]
-        }),
-        schedule,
-        0n
-      )
-    )
+    authenticate(ctx, schedule)
+    ctx.channel.capabilitySource.replace([COMPRESSED_FRAMES_CLIENT_CAPABILITY])
     const accepted: RpcBinarySendResult[] = []
     ctx.channel.onMessage((_request, _textReply, binaryReply) => {
       accepted.push(
