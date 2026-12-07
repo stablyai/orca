@@ -74,6 +74,8 @@ export default function ArtifactsPage(): React.JSX.Element {
     removeArtifact,
     setError
   })
+  // External artifacts need no Orca account, so a signed-out host still lists them.
+  const showList = signedIn || artifacts.length > 0
   const clearSelectionRef = useRef<(() => boolean) | null>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
   const pageId = useId()
@@ -128,7 +130,7 @@ export default function ArtifactsPage(): React.JSX.Element {
 
   // A true total only (D1 R6): every page is loaded, nothing is loading and the last load did not fail.
   const artifactCount =
-    signedIn && hasLoadedCurrentPage && !loading && !error && !nextCursor ? artifacts.length : null
+    showList && hasLoadedCurrentPage && !loading && !error && !nextCursor ? artifacts.length : null
   const errorNotice = error ? (
     <ArtifactsPageErrorBanner
       error={error}
@@ -143,7 +145,7 @@ export default function ArtifactsPage(): React.JSX.Element {
         title={t('auto.components.artifacts.ArtifactsPage.title', 'Artifacts')}
         count={artifactCount}
         actions={
-          signedIn ? (
+          showList ? (
             <RailPageRefreshButton
               label={t('auto.components.artifacts.ArtifactsPage.refresh', 'Refresh')}
               busy={loading}
@@ -152,7 +154,7 @@ export default function ArtifactsPage(): React.JSX.Element {
           ) : null
         }
       />
-      {!signedIn ? (
+      {!showList ? (
         <>
           {errorNotice}
           <ArtifactsPageAuthState

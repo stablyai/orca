@@ -53,6 +53,8 @@ export type ArtifactMetadata = {
   expiresAt: string
   byteSize: number
   deletedAt: string | null
+  /** Listed from an external, read-only index: Orca can open it but never modify it. */
+  source?: 'external'
 }
 
 export type ArtifactListItem = {

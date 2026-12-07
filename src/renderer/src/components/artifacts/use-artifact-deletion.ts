@@ -112,7 +112,10 @@ export function useArtifactDeletion({
 
   const deleteArtifacts = async (requested: readonly ArtifactListItem[]): Promise<boolean> => {
     // The set the user acted on decides the confirm: more than one always asks.
-    const items = uniqueArtifactsBySlug(requested)
+    // External entries live in the host's bucket, which Orca only reads.
+    const items = uniqueArtifactsBySlug(requested).filter(
+      ({ artifact }) => artifact.source !== 'external'
+    )
     const requestedIdentity = accountIdentity
     if (items.length === 0 || !requestedIdentity) {
       return false
