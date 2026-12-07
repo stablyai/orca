@@ -139,9 +139,9 @@ function AgentRingsRow({
           </div>
         )
         return ringTip === null ? (
-          <React.Fragment key={wp.label}>{ringNode}</React.Fragment>
+          <React.Fragment key={wp.key}>{ringNode}</React.Fragment>
         ) : (
-          <Tooltip key={wp.label}>
+          <Tooltip key={wp.key}>
             <TooltipTrigger asChild>{ringNode}</TooltipTrigger>
             <TooltipContent side="right" sideOffset={8}>
               {ringTip}
@@ -213,7 +213,7 @@ export function UsageDetailsSubContentView({
             const singleWho = single ? [single.label, single.sub].filter(Boolean).join(' · ') : ''
             const resetAction = resetActionByProvider?.[section.provider] ?? null
             const highlightedId = hovered?.provider === section.provider ? hovered.accountId : null
-            const ringLabels = section.pools.map((p) => p.label)
+            const ringKeys = section.pools.map((p) => p.key)
 
             return (
               <div
@@ -338,7 +338,7 @@ export function UsageDetailsSubContentView({
                                   ) : null}
                                   <AccountRowBars
                                     account={account}
-                                    ringLabels={ringLabels}
+                                    ringKeys={ringKeys}
                                     display={display}
                                     canSignIn={canSignIn(section.provider)}
                                     onSignIn={() => onSignIn(section.provider)}

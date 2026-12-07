@@ -111,7 +111,7 @@ export function RowFactsTooltipContent({
     <table className="border-collapse text-[11px]">
       <tbody>
         {account.windows.map((win) => (
-          <tr key={win.label}>
+          <tr key={win.key}>
             <td className="pr-2.5">{win.label}</td>
             <td className="pr-2.5 text-right tabular-nums">
               {getDisplayedUsagePercentage(win.usedPercent, display)}% {unit}
@@ -141,13 +141,13 @@ export function RowFactsTooltipContent({
 
 export function AccountRowBars({
   account,
-  ringLabels,
+  ringKeys,
   display,
   canSignIn,
   onSignIn
 }: {
   account: UsageDetailsAccountRow
-  ringLabels: readonly string[]
+  ringKeys: readonly string[]
   display: UsagePercentageDisplay
   canSignIn: boolean
   onSignIn: () => void
@@ -202,14 +202,14 @@ export function AccountRowBars({
     )
   }
 
-  const ordered = ringLabels
-    .map((label) => account.windows.find((win) => win.label === label))
+  const ordered = ringKeys
+    .map((key) => account.windows.find((win) => win.key === key))
     .filter((win): win is NonNullable<typeof win> => win !== undefined)
 
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
       {ordered.map((win) => (
-        <div key={win.label} className="flex items-center gap-1">
+        <div key={win.key} className="flex items-center gap-1">
           <UsageBar
             usedPercent={win.usedPercent}
             display={display}
