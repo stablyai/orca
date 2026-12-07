@@ -10,6 +10,7 @@ import {
   isSystemBrowserLinkChord,
   trackBrowserGuestInputGesture
 } from './browser-guest-input-gesture'
+import { resolveGuestNoOpenerPopup } from '../popups/browser-guest-noopener-popup'
 import { isSystemBrowserChordPopupRequest } from '../popups/browser-popup-new-tab-intent'
 
 function createFakeGuest(): { guest: WebContents; emitter: EventEmitter } {
@@ -193,32 +194,47 @@ describe('isSystemBrowserChordPopupRequest', () => {
 })
 
 describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
-  it('requires empty features, matching frameName/target, and non-POST requests', () => {
+  it('matches target/features/method and enforces sandbox blocks', () => {
     const { guest, emitter } = createFakeGuest()
+    Object.assign(guest, { getType: () => 'webview' })
     const gesture = trackBrowserGuestInputGesture(guest, { now: () => 1_000 })
     const url = 'https://auth.example.com/authorize'
-    const check = (
-      report: Record<string, unknown>,
-      req: { frameName?: string; features?: string; postBody?: unknown } = {}
+    const send = (p: unknown, senderFrame?: unknown) =>
+      emitter.emit('ipc-message', { senderFrame }, BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, p)
+    const open = (
+      req: { frameName?: string; features?: string; postBody?: Electron.PostBody | null } = {}
     ) => {
-      emitter.emit('ipc-message', {}, BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, report)
-      return gesture.consumeNoOpenerNavigation({ url, ...req })
+      const r = resolveGuestNoOpenerPopup({ source: guest, gesture, url, ...req })
+      return [r.isGuestNoOpener, r.blockForSandbox, r.suppressReferrer]
     }
     const blank = { kind: 'link', url, target: '_blank', suppressReferrer: true }
-    const named = { kind: 'link', url, target: 'help', suppressReferrer: false }
-    const form = { kind: 'form', url, target: '_blank', suppressReferrer: false }
-    expect(check(blank, { frameName: 'oauth', features: 'width=500' })).toBeNull()
-    expect(check(blank, { frameName: 'oauth' })).toBeNull()
-    expect(check(blank, { features: 'width=500' })).toBeNull()
-    expect(check(blank, { frameName: '' })).toEqual({ suppressReferrer: true })
-    expect(check(blank, { frameName: '_blank' })).toEqual({ suppressReferrer: true })
-    expect(check(named, { frameName: '' })).toBeNull()
-    expect(check(named, { frameName: 'help' })).toEqual({ suppressReferrer: false })
-    expect(check(form, { postBody: { data: [] } })).toBeNull()
-    expect(check({ ...blank, target: '  ' })).toBeNull()
-    emitter.emit('ipc-message', {}, BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, blank)
-    emitter.emit('ipc-message', {}, BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, null)
-    expect(gesture.consumeNoOpenerNavigation({ url, frameName: '' })).toBeNull()
+    send(blank)
+    expect(open({ frameName: 'oauth', features: 'width=500' })).toEqual([false, false, false])
+    send(blank)
+    expect(open({ frameName: '' })).toEqual([true, false, true])
+    send({ kind: 'link', url, target: 'help', suppressReferrer: false })
+    expect(open({ frameName: 'help' })).toEqual([true, false, false])
+    send({ ...blank, kind: 'form' })
+    expect(open({ postBody: { contentType: 'text/plain', data: [] } })).toEqual([
+      false,
+      false,
+      false
+    ])
+    const frames: unknown[] = []
+    const main = { frameTreeNodeId: 1, origin: 'https://app.example', parent: null, frames }
+    const child = { frameTreeNodeId: 2, origin: 'null', parent: main, frames: [] }
+    frames.push(child)
+    Object.assign(guest, { mainFrame: main })
+    expect(open({ features: 'noopener,width=400' })).toEqual([false, true, false])
+    send({ kind: 'sandbox', restricted: false, safeOpaque: 1 }, main)
+    expect(open({ features: 'noopener,width=400' })).toEqual([true, false, false])
+    child.origin = 'https://embed.example'
+    send({ kind: 'sandbox', restricted: true, safeOpaque: 0 }, main)
+    expect(open({ features: 'noopener,width=400' })).toEqual([false, true, false])
+    send(blank, main)
+    expect(open({ frameName: '' })).toEqual([true, false, true])
+    send(blank, child)
+    expect(open({ frameName: '' })).toEqual([false, true, true])
     gesture.dispose()
   })
 })

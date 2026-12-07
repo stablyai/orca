@@ -9,21 +9,12 @@ export type ParsedBrowserPopupWindowFeatures = {
 
 const SEP = /[ \t\n\r\f,=]/
 
-const parseLooseInt = (raw: string): number => {
-  const m = /^[+-]?\d+/.exec(raw)
-  const n = m ? Number.parseInt(m[0], 10) : 0
-  return n >= -2_147_483_648 && n <= 2_147_483_647 ? n : 0
-}
-
 /** Matches Blink's ParseWindowFeatures tokenizer for noopener/noreferrer and window geometry. */
 export function parseBrowserPopupWindowFeatures(
   featureString: string | undefined
 ): ParsedBrowserPopupWindowFeatures {
-  const result: ParsedBrowserPopupWindowFeatures = { noopener: false, noreferrer: false }
-  if (!featureString) {
-    return result
-  }
-  const buf = featureString.toLowerCase()
+  const out: ParsedBrowserPopupWindowFeatures = { noopener: false, noreferrer: false }
+  const buf = featureString?.toLowerCase() ?? ''
   const scan = (i: number, match: (ch: string) => boolean): number => {
     while (i < buf.length && match(buf[i])) {
       i += 1
@@ -31,36 +22,37 @@ export function parseBrowserPopupWindowFeatures(
     return i
   }
   for (let i = 0; i < buf.length;) {
-    const keyBegin = scan(i, (ch) => SEP.test(ch))
-    const keyEnd = scan(keyBegin, (ch) => !SEP.test(ch))
-    i = scan(keyEnd, (ch) => ch !== '=' && ch !== ',' && SEP.test(ch))
-    let valBegin = i
+    const kb = scan(i, (c) => SEP.test(c))
+    const ke = scan(kb, (c) => !SEP.test(c))
+    i = scan(ke, (c) => c !== '=' && c !== ',' && SEP.test(c))
+    let vb = i
     if (i < buf.length && SEP.test(buf[i])) {
-      valBegin = scan(i, (ch) => ch !== ',' && SEP.test(ch))
-      i = scan(valBegin, (ch) => !SEP.test(ch))
+      vb = scan(i, (c) => c !== ',' && SEP.test(c))
+      i = scan(vb, (c) => !SEP.test(c))
     }
-    if (keyBegin === keyEnd) {
+    if (kb === ke) {
       continue
     }
-    const key = buf.slice(keyBegin, keyEnd)
-    const raw = buf.slice(valBegin, i)
-    const val = raw === '' || raw === 'yes' || raw === 'true' ? 1 : parseLooseInt(raw)
-    if (key === 'noopener') {
-      result.noopener = val !== 0
-    } else if (key === 'noreferrer') {
-      result.noreferrer = val !== 0
-    } else if ((key === 'width' || key === 'innerwidth') && val > 0) {
-      result.width = val
-    } else if ((key === 'height' || key === 'innerheight') && val > 0) {
-      result.height = val
-    } else if (key === 'left' || key === 'screenx') {
-      result.x = val
-    } else if (key === 'top' || key === 'screeny') {
-      result.y = val
+    const [k, raw] = [buf.slice(kb, ke), buf.slice(vb, i)]
+    const n = Number.parseInt(/^[+-]?\d+/.exec(raw)?.[0] ?? '0', 10)
+    const v =
+      raw === '' || raw === 'yes' || raw === 'true'
+        ? 1
+        : n >= -2_147_483_648 && n <= 2_147_483_647
+          ? n
+          : 0
+    if (k === 'noopener' || k === 'noreferrer') {
+      out[k] = v !== 0
+    } else if ((k === 'width' || k === 'innerwidth') && v > 0) {
+      out.width = v
+    } else if ((k === 'height' || k === 'innerheight') && v > 0) {
+      out.height = v
+    } else if (k === 'left' || k === 'screenx') {
+      out.x = v
+    } else if (k === 'top' || k === 'screeny') {
+      out.y = v
     }
   }
-  if (result.noreferrer) {
-    result.noopener = true
-  }
-  return result
+  out.noopener = out.noopener || out.noreferrer
+  return out
 }

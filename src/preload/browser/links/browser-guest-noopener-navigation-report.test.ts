@@ -5,60 +5,73 @@ import type { BrowserGuestNoOpenerNavigation } from '../../../shared/browser/gue
 import { installBrowserGuestNoOpenerNavigationReport } from './browser-guest-noopener-navigation-report'
 
 describe('installBrowserGuestNoOpenerNavigationReport', () => {
-  it('skips post/dialog forms, reports target, and respects late-registered window bubble preventDefault', async () => {
+  it('handles preventDefault, trusted submits, form* overrides, and sandboxed iframes', async () => {
     const { happyDOM }: Window & { happyDOM?: HappyDOMWindow['happyDOM'] } = window
     if (happyDOM) {
       happyDOM.settings.navigation.disableChildPageNavigation = true
       happyDOM.settings.navigation.disableFallbackToSetURL = true
+      happyDOM.settings.disableIframePageLoading = false
+      happyDOM.settings.enableIframePageLoading = true
     }
-    const reports: (BrowserGuestNoOpenerNavigation | null)[] = []
-    installBrowserGuestNoOpenerNavigationReport((report) => reports.push(report))
-
-    const link = document.createElement('a')
-    link.href = 'https://auth.example.com/login'
-    link.target = '_blank'
-    document.body.appendChild(link)
-    const prevent = (e: MouseEvent): void => e.preventDefault()
-    const click = (): void =>
-      void link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    const addLateWin = (): void => window.addEventListener('click', prevent, { once: true })
-    const addDocWin = (): void => document.addEventListener('click', addLateWin, { once: true })
-    link.addEventListener('click', addLateWin, { once: true })
-    click()
-    link.addEventListener('click', addDocWin, { once: true })
-    click()
-    expect(reports).toEqual([])
-    link.addEventListener(
-      'click',
-      () => document.documentElement.addEventListener('click', addDocWin, { once: true }),
-      { once: true }
-    )
+    const out: (BrowserGuestNoOpenerNavigation | null)[] = []
+    installBrowserGuestNoOpenerNavigationReport((r) => out.push(r))
+    const a = Object.assign(document.createElement('a'), {
+      href: 'https://auth.example.com/login',
+      target: '_blank'
+    })
+    document.body.appendChild(a)
+    const click = () =>
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    const win = () => window.addEventListener('click', (e) => e.preventDefault(), { once: true })
+    const doc = () => document.addEventListener('click', win, { once: true })
+    const root = () => document.documentElement.addEventListener('click', doc, { once: true })
+    ;[win, doc].forEach((fn) => (a.addEventListener('click', fn, { once: true }), click()))
+    expect(out).toEqual([])
+    a.addEventListener('click', root, { once: true })
     click()
     await Promise.resolve()
-    expect(reports.at(-1)).toBeNull()
-    reports.length = 0
-
-    link.target = 'help'
-    link.rel = 'noopener noreferrer'
+    expect(out.splice(0).at(-1)).toBeNull()
+    Object.assign(a, { target: 'help', rel: 'noopener noreferrer' })
     click()
-    expect(reports.splice(0)).toEqual([
-      { kind: 'link', url: link.href, target: 'help', suppressReferrer: true }
+    expect(out.splice(0)).toEqual([
+      { kind: 'link', url: a.href, target: 'help', suppressReferrer: true }
     ])
-
-    const submit = (method: string, fm?: string): void => {
-      document.body.innerHTML = `<form action="https://example.com/s" target="_blank" method="${method}"><button${fm ? ` formmethod="${fm}"` : ''}></button></form>`
-      const form = document.body.querySelector('form')!
+    const sub = (m: string, attrs = '', trusted = true) => {
+      document.body.innerHTML = `<form action="https://example.com/s" target="_blank" method="${m}"><button ${attrs}></button></form>`
+      const f = document.body.querySelector('form')!
       const ev = new Event('submit', { bubbles: true, cancelable: true })
-      Object.defineProperty(ev, 'submitter', { value: form.firstElementChild })
-      form.dispatchEvent(ev)
+      Object.defineProperty(ev, 'submitter', { value: f.firstElementChild })
+      if (trusted) {
+        Object.defineProperty(ev, 'isTrusted', { value: true })
+      }
+      f.dispatchEvent(ev)
     }
-    for (const [m, fm] of [['POST'], ['dialog'], ['get', 'POST'], ['get', 'dialog']]) {
-      submit(m, fm)
-    }
-    expect(reports).toEqual([])
-    submit('post', 'GET')
-    expect(reports).toEqual([
-      { kind: 'form', url: 'https://example.com/s', target: '_blank', suppressReferrer: false }
+    const skips: [string, string?, boolean?][] = [
+      ['get', '', false],
+      ['POST'],
+      ['dialog'],
+      ['get', 'formmethod="POST"'],
+      ['get', 'formtarget=""']
+    ]
+    skips.forEach(([m, x, t]) => sub(m, x, t))
+    expect(out).toEqual([])
+    sub('post', 'formmethod="" formaction=""')
+    expect(out.splice(0)).toEqual([
+      { kind: 'form', url: document.URL, target: '_blank', suppressReferrer: false }
     ])
+    const f = document.createElement('iframe')
+    const setSb = async (v: string) => {
+      f.setAttribute('sandbox', v)
+      await Promise.resolve()
+      return out.splice(0)
+    }
+    document.body.appendChild(f)
+    expect(await setSb('allow-scripts')).toEqual([
+      { kind: 'sandbox', restricted: false, safeOpaque: 1 }
+    ])
+    expect(await setSb('allow-scripts allow-popups')).toEqual([
+      { kind: 'sandbox', restricted: true, safeOpaque: 0 }
+    ])
+    expect(await setSb('allow-scripts')).toEqual([])
   })
 })

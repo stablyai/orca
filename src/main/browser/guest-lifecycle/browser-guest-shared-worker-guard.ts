@@ -4,55 +4,47 @@ import { BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE } from '../../../shared/browse
 import { installBrowserGuestSharedWorkerGuard } from '../../../preload/browser/workers/browser-guest-shared-worker-guard'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 
-const PRELOAD_ID = 'orca-browser-shared-worker-guard'
-const poisonedSessions = new WeakSet<Session>()
-const guardedWebContents = new WeakSet<WebContents>()
-const INSTALL_GUARD_SCRIPT = `(${installBrowserGuestSharedWorkerGuard.toString()})()`
-let webContentsCreatedHooked = false
+const poisoned = new WeakSet<Session>()
+const guarded = new WeakSet<WebContents>()
+const SCRIPT = `(${installBrowserGuestSharedWorkerGuard.toString()})()`
+let hooked = false
 
-export function isWebviewGuestWebContents(contents: Pick<WebContents, 'getType'>): boolean {
-  return typeof contents.getType === 'function' && contents.getType() === 'webview'
-}
+export const isWebviewGuestWebContents = (c: Pick<WebContents, 'getType'>): boolean =>
+  typeof c.getType === 'function' && c.getType() === 'webview'
 
-const inject = (frame: WebFrameMain): void => {
+const inject = (f: WebFrameMain): void => {
   try {
-    if (!frame.isDestroyed()) {
-      void frame.executeJavaScript(INSTALL_GUARD_SCRIPT).catch(() => {})
-    }
+    void (!f.isDestroyed() && f.executeJavaScript(SCRIPT).catch(() => {}))
   } catch {}
 }
 
-const guardIf = (contents: WebContents, match: (s: Session) => boolean): void => {
+const guardIf = (c: WebContents, match: (s: Session) => boolean): void => {
   try {
-    if (contents.isDestroyed() || guardedWebContents.has(contents) || !match(contents.session)) {
+    if (c.isDestroyed() || guarded.has(c) || !match(c.session)) {
       return
     }
-    guardedWebContents.add(contents)
+    guarded.add(c)
     // Preloads skip about:blank subframes; inject on frame-created for frames not reached synchronously.
-    contents.on('frame-created', (_e, { frame }) => {
-      if (frame) {
-        inject(frame)
-        frame.once('dom-ready', () => inject(frame))
-      }
-    })
-    contents.mainFrame?.framesInSubtree.forEach(inject)
+    c.on(
+      'frame-created',
+      (_e, { frame: f }) => void (f && (inject(f), f.once('dom-ready', () => inject(f))))
+    )
+    c.mainFrame?.framesInSubtree.forEach(inject)
   } catch {}
 }
 
 /** Guards isolated SharedWorker calls after a guest noopener popup marks the partition is_guest=true (#56961). */
-export function markBrowserSessionGuestPartitionPoisoned(browserSession: Session): void {
-  if (poisonedSessions.has(browserSession)) {
+export function markBrowserSessionGuestPartitionPoisoned(s: Session): void {
+  if (poisoned.has(s)) {
     return
   }
-  poisonedSessions.add(browserSession)
-  if (!webContentsCreatedHooked) {
-    webContentsCreatedHooked = true
-    app.on('web-contents-created', (_e, c) => guardIf(c, (s) => poisonedSessions.has(s)))
+  poisoned.add(s)
+  if (!hooked) {
+    hooked = true
+    app.on('web-contents-created', (_e, c) => guardIf(c, (sess) => poisoned.has(sess)))
   }
   // Frame-only: a service-worker preload crashes the renderer during GC (electron#52310).
   const filePath = join(resolveMainBundleDir(__dirname), BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE)
-  browserSession.registerPreloadScript({ id: PRELOAD_ID, type: 'frame', filePath })
-  for (const c of webContents.getAllWebContents()) {
-    guardIf(c, (s) => s === browserSession)
-  }
+  s.registerPreloadScript({ id: 'orca-browser-shared-worker-guard', type: 'frame', filePath })
+  webContents.getAllWebContents().forEach((c) => guardIf(c, (sess) => sess === s))
 }

@@ -224,6 +224,7 @@ export type BrowserGuestInputGesture = {
   consume: () => ObservedBrowserGuestGesture | null
   /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
   consumeNoOpenerNavigation: NoOpenerNavigationTracker['consume']
+  hasRestrictedSandbox: NoOpenerNavigationTracker['hasRestrictedSandbox']
   dispose: () => void
 }
 
@@ -277,13 +278,13 @@ export function trackBrowserGuestInputGesture(
       onActivatingInput?.(lastGestureByAgent)
     })
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
-    const onGuestIpcMessage = (_event: Electron.Event, channel: string, payload: unknown): void => {
-      if (channel === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
-        noOpener.record(payload)
+    const onGuestIpcMessage = (e: Electron.IpcMainEvent, ch: string, payload: unknown): void => {
+      if (ch === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
+        noOpener.record(payload, e)
         return
       }
       if (
-        channel === BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL &&
+        ch === BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL &&
         lastGestureAt !== null &&
         lastGestureKind === 'mouse' &&
         !lastGestureByAgent &&
@@ -293,12 +294,15 @@ export function trackBrowserGuestInputGesture(
         lastGestureSystemBrowserChord = isSystemBrowserLinkChord(payload)
       }
     }
+    const onDidNavigate = (): void => noOpener.clearHosts()
     guest.on('ipc-message', onGuestIpcMessage)
+    guest.on('did-navigate', onDidNavigate)
     const releaseInput = stopInput
     unsubscribe = () => {
       releaseInput()
       try {
         guest.off('ipc-message', onGuestIpcMessage)
+        guest.off('did-navigate', onDidNavigate)
       } catch {
         // Contents may already be destroyed.
       }
@@ -326,11 +330,13 @@ export function trackBrowserGuestInputGesture(
         : null
     },
     consumeNoOpenerNavigation: (request) => (unsubscribe ? noOpener.consume(request) : null),
+    hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
       lastGestureAt = null
       lastGestureKind = null
       lastGestureSystemBrowserChord = false
       noOpener.record(null)
+      noOpener.clearHosts()
       unsubscribe?.()
       unsubscribe = null
     }

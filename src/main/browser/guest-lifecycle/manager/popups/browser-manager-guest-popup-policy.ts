@@ -85,6 +85,10 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         openExternal(externalUrl)
         return { action: 'deny' }
       }
+      if (noOpener.blockForSandbox) {
+        this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(url), action: 'blocked' })
+        return { action: 'deny' }
+      }
       if (
         this.openNewTabPopup(guest, request, observed, noOpener.isGuestNoOpener ? null : undefined)
       ) {
