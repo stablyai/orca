@@ -156,7 +156,7 @@ function HookDetail({
         {webhookChecks(summary.adapter)}
       </WebhookField>
       <WebhookField label={t('bots.webhooks.starts', 'Starts')}>
-        {webhookStarts(summary)}
+        {webhookStarts(summary, t)}
       </WebhookField>
       <WebhookField
         label={t('bots.webhooks.onlyWhen', 'Only when')}

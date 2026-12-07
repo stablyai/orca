@@ -54,7 +54,8 @@ async function runBatchOpInjectForAccount(
   queries: readonly OnePasswordRefQuery[]
 ): Promise<Map<string, string>> {
   const delimiter = `__ORCA_OP_SEP_${crypto.randomUUID()}__`
-  const template = queries.map((q) => `{{ ${q.reference} }}`).join(delimiter)
+  // A delimiter after every reference keeps the newline `op inject` appends out of the last value.
+  const template = queries.map((q) => `{{ ${q.reference} }}${delimiter}`).join('')
   const tempFile = path.join(os.tmpdir(), `orca-op-inject-${crypto.randomUUID()}.tpl`)
 
   try {
@@ -72,7 +73,8 @@ async function runBatchOpInjectForAccount(
       throw new Error(result.stderr.trim() || `op inject exited with code ${result.code}`)
     }
     const parts = result.stdout.split(delimiter)
-    if (parts.length !== queries.length) {
+    const trailing = parts.pop()
+    if (parts.length !== queries.length || trailing?.trim() !== '') {
       throw new Error('1Password batch inject output count mismatch')
     }
     const out = new Map<string, string>()

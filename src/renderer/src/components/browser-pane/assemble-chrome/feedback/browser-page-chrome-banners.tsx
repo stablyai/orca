@@ -63,7 +63,8 @@ export function CookiesImportedBanner({
 
 export function BrowserPageChromeBanners({
   browserPageId,
-  onOpenExternal,
+  pageUrl,
+  resolveOpenExternal,
   resourceNotice,
   setResourceNotice,
   onReloadPage,
@@ -72,7 +73,8 @@ export function BrowserPageChromeBanners({
   showGrabBanner = true
 }: {
   browserPageId: string
-  onOpenExternal: (() => void) | null
+  pageUrl: string
+  resolveOpenExternal: (url: string) => (() => void) | null
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | null) => void
   onReloadPage: () => void
@@ -94,7 +96,11 @@ export function BrowserPageChromeBanners({
           : resourceNotice.text
   return (
     <>
-      <BrowserPagePasskeyBanner browserPageId={browserPageId} onOpenExternal={onOpenExternal} />
+      <BrowserPagePasskeyBanner
+        browserPageId={browserPageId}
+        pageUrl={pageUrl}
+        resolveOpenExternal={resolveOpenExternal}
+      />
       {resourceNotice?.kind === 'cookies-imported' ? (
         <CookiesImportedBanner
           count={resourceNotice.count}

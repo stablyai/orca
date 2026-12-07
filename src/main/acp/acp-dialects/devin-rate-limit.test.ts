@@ -77,6 +77,10 @@ it('falls back to the end of an absolute UTC minute and rolls past times to tomo
   expect(limitOf(new AcpAgentError(-32010, `${FREE_MODEL('0 seconds')} (at 17:01 UTC).`))).toEqual({
     resetsAt: Date.UTC(2026, 10, 30, 17, 2)
   })
+  // A relative wait exceeding the 31-day cap also falls back to the valid absolute UTC clock.
+  expect(limitOf(new AcpAgentError(-32010, `${FREE_MODEL('40 days')} (at 17:01 UTC).`))).toEqual({
+    resetsAt: Date.UTC(2026, 10, 30, 17, 2)
+  })
   expect(limitOf(new AcpAgentError(-32010, absoluteOnly('99:99')))).toEqual({})
 })
 

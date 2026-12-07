@@ -1,7 +1,7 @@
 // Who acts from an Items panel, the owner or a teammate on a shared agent with the same powers, and
 // their own seen mark: one place for every bots.items.owner.* method.
 import { botItemEventId } from '../../../../shared/bots/bot-items'
-import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -25,7 +25,7 @@ export function ownerActor(context: RpcContext): BotItemOwnerActor {
       ? {
           person: {
             accountId: share.accountId,
-            name: botSharePersonName(
+            name: botShareGivenName(
               context.runtime.bots.list().find((bot) => bot.id === share.botId) ?? {},
               share.accountId
             )

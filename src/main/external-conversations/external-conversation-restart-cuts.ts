@@ -13,7 +13,7 @@ import {
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import { turnOpenerOf } from './external-conversation-ended-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { isConversationReport } from './external-conversation-turn-opener'
+import { opensConversationReport } from './external-conversation-turn-opener'
 import { conversationPane } from './external-conversation-types'
 
 type TurnEnded = Extract<ConversationEvent, { kind: 'turn-ended' }>
@@ -61,7 +61,7 @@ export function conversationHeardTurn(
     Boolean(body.connectorClaim?.origin.some((stamp) => names(stamp.conversation))) ||
     // A plain linked chat answers one conversation, so any connector message is its delivery.
     (!link.bot && body.origin === 'connector') ||
-    (link.bot?.kind !== 'bot-chat' && isConversationReport(body))
+    opensConversationReport(body, link)
   )
 }
 
