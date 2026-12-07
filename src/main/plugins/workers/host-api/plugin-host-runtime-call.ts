@@ -4,6 +4,7 @@ import type { PluginHostServices } from './plugin-host-method-bindings'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import type { RpcContext } from '../../../runtime/rpc/core'
+import { TerminalSplitOutcomeError } from '../../../../shared/workspace-layout/terminal-topology/terminal-split-outcome'
 
 /** The runtime RPC the `orca` CLI calls, run in process; rejects with the runtime's error.
  *  `beforeEffect` runs right before the runtime acts, after its own waits; a throw refuses it.
@@ -53,6 +54,16 @@ export function pluginRuntimeFailure(error: unknown): unknown {
     (error instanceof Error && error.name === 'AbortError')
   ) {
     return error
+  }
+  // A split the host could not confirm may still open its pane; its id lets the plugin wait for it.
+  if (error instanceof TerminalSplitOutcomeError) {
+    const { splitId, splitMayStillComplete } = error.data
+    return new PluginHostCallError(
+      'action_failed',
+      splitMayStillComplete
+        ? `the split is not confirmed and may still open its pane; call terminal.split again with retrySplitId "${splitId}" to get that pane instead of splitting again`
+        : `this host has no record of split "${splitId}"; nothing was split`
+    )
   }
   const detail = error instanceof Error ? error.message : String(error)
   // The runtime answers a code (`selector_not_found`); some refusals arrive as a bare message.

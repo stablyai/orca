@@ -193,7 +193,9 @@ const terminalSplitParams = lazyZodSchema(() =>
     /** `horizontal` places the new pane below `terminalId`; `vertical` places it to the right of `terminalId`. */
     direction: z.enum(['horizontal', 'vertical']).optional(),
     /** Run in the new pane's shell once it starts. */
-    command: z.string().min(1).max(TEXT_MAX).optional()
+    command: z.string().min(1).max(TEXT_MAX).optional(),
+    /** The id from a failed split's message: waits for that pane instead of splitting again. */
+    retrySplitId: z.string().min(1).max(512).optional()
   })
 )
 const terminalSplitResult = lazyZodSchema(() => z.object({ terminalId }))
@@ -323,7 +325,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'terminal.split': spec({
     summary:
-      'Splits a terminal pane and opens a terminal in the new half, optionally running a command.',
+      'Splits a terminal pane and opens a terminal in the new half, optionally running a command. `horizontal` places the new pane below `terminalId`; `vertical` places it to its right. If the split fails with an unconfirmed outcome, its id can be passed as `retrySplitId`.',
     since: 11,
     scope: 'explicit-terminal',
     capability: 'terminal:send',

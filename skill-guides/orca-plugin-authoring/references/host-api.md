@@ -123,8 +123,8 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
   `(params: { workspaceId: string; name: string }) => { name: string }`
 - `terminal.create` (capability `terminal:send`; worker; since 1.3): Opens a terminal in a workspace, optionally running a command, in the background.
   `(params: { workspaceId: string; title?: string; command?: string }) => { terminalId: string }`
-- `terminal.split` (capability `terminal:send`; worker; since 1.11): Splits a terminal pane and opens a terminal in the new half, optionally running a command.
-  `(params: { terminalId: string; direction?: "horizontal" | "vertical"; command?: string }) => { terminalId: string }`
+- `terminal.split` (capability `terminal:send`; worker; since 1.11): Splits a terminal pane and opens a terminal in the new half, optionally running a command. `horizontal` places the new pane below `terminalId`; `vertical` places it to its right. If the split fails with an unconfirmed outcome, its id can be passed as `retrySplitId`.
+  `(params: { terminalId: string; direction?: "horizontal" | "vertical"; command?: string; retrySplitId?: string }) => { terminalId: string }`
 - `terminal.read` (capability `terminal:read`; worker; since 1.3): Reads a terminal's newest output as plain text, at most 2000 lines.
   `(params: { terminalId: string; maxLines?: number }) => { lines: string[]; truncated: boolean }`
 - `agent.launch` (capability `agent:launch`; worker; since 1.3): Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready.

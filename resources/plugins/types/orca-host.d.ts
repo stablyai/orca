@@ -190,9 +190,9 @@ declare module 'orca/host' {
       result: { terminalId: string }
       surfaces: "worker"
     }
-    /** Splits a terminal pane and opens a terminal in the new half, optionally running a command. Since host API 1.11. */
+    /** Splits a terminal pane and opens a terminal in the new half, optionally running a command. `horizontal` places the new pane below `terminalId`; `vertical` places it to its right. If the split fails with an unconfirmed outcome, its id can be passed as `retrySplitId`. Since host API 1.11. */
     "terminal.split": {
-      params: { terminalId: string; direction?: "horizontal" | "vertical"; command?: string }
+      params: { terminalId: string; direction?: "horizontal" | "vertical"; command?: string; retrySplitId?: string }
       result: { terminalId: string }
       surfaces: "worker"
     }

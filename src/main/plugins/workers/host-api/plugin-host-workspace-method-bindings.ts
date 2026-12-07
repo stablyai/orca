@@ -133,7 +133,8 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     const answer = await effect(ctx, 'terminal.split', {
       terminal: params.terminalId,
       ...(params.direction ? { direction: params.direction } : {}),
-      ...(params.command ? { command: params.command } : {})
+      ...(params.command ? { command: params.command } : {}),
+      ...(params.retrySplitId ? { retrySplit: params.retrySplitId } : {})
     })
     const terminalId = terminalSplitAnswer.parse(answer).split.handle
     // The split pane is opened by this plugin, so it gains the same close rights as terminal.create.
