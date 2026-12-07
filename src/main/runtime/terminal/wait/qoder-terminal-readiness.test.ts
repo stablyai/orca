@@ -76,6 +76,29 @@ describe('isQoderComposerReady', () => {
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
 
+  it('refuses a caret-at-start draft when transcript prose ending in a hint sits above a rule', async () => {
+    const draft = ' * \x1b[7mr\x1b[27mm -rf build and then'
+    const rows = qoderScreen(draft, RULE, RULE, '')
+    rows[1] = ' Qoder shows ? for shortcuts'
+    rows[2] = '----------------'
+    expect(await readiness(rows, [7, 4])).toBe(false)
+  })
+
+  it('refuses a caret-at-start draft when an indented hint above a rule is at a non-status row', async () => {
+    const draft = ' * \x1b[7mr\x1b[27mm -rf build and then'
+    const rows = qoderScreen(draft, RULE, RULE, '')
+    rows[1] = `${' '.repeat(62)}? for shortcuts`
+    rows[2] = '----------------'
+    expect(await readiness(rows, [7, 4])).toBe(false)
+  })
+
+  it('refuses a caret-at-start draft when prose ending in a hint lands on the status row itself', async () => {
+    const draft = ' * \x1b[7mr\x1b[27mm -rf build and then'
+    const rows = qoderScreen(draft, RULE, RULE, '')
+    rows[2] = ' Output: ? for shortcuts'
+    expect(await readiness(rows, [7, 4])).toBe(false)
+  })
+
   it('accepts the Chinese empty-buffer hint that qoder-cn shows', async () => {
     expect(await readiness(qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键'), [7, 4])).toBe(
       true

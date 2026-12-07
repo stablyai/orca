@@ -8,6 +8,7 @@ import {
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
+import { sortedSearchFiles } from './text-search-match-accumulator'
 
 describe('buildRgArgs', () => {
   it('excludes VCS metadata after user include globs so a broad include cannot re-add it', () => {
@@ -85,6 +86,19 @@ describe('finalize', () => {
       'a/y.md',
       'b/one.md',
       'b/two.md'
+    ])
+  })
+
+  it('preserves insertion order when two entries share an equal relativePath', () => {
+    const fileMap = new Map([
+      ['first', { filePath: '/root/a.ts', relativePath: 'a.ts', matches: [], matchCount: 1 }],
+      ['second', { filePath: '/other/a.ts', relativePath: 'a.ts', matches: [], matchCount: 2 }],
+      ['third', { filePath: '/root/b.ts', relativePath: 'b.ts', matches: [], matchCount: 3 }]
+    ])
+    expect(sortedSearchFiles(fileMap).map((file) => file.filePath)).toEqual([
+      '/root/a.ts',
+      '/other/a.ts',
+      '/root/b.ts'
     ])
   })
 })

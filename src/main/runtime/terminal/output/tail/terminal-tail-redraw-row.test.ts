@@ -31,4 +31,25 @@ describe('retained redraw rows', () => {
     expect(write(4, 'x')).toBe('ab\u4e2d x done')
     expect(write(3, 'x')).toBe('ab\u4e2dx  done')
   })
+
+  it('keeps ZWJ, skin-tone, flag, and combining grapheme clusters intact on erase and write', () => {
+    const family = '👨\u200d👩\u200d👧\u200d👦'
+    const zwjRow = `ab${family} done`
+
+    const e0 = retainedRow(zwjRow, false)
+    eraseRetainedRow(e0, 0, 5)
+    expect(retainedRowSnapshot(e0)).toBe('ab')
+
+    const e1 = retainedRow(zwjRow, false)
+    eraseRetainedRow(e1, 1, 3)
+    expect(retainedRowSnapshot(e1)).toBe(`${' '.repeat(2 + family.length)} done`)
+
+    const w = retainedRow(zwjRow, false)
+    writeRetainedRow(w, 5, 'x', 0, 1)
+    expect(retainedRowSnapshot(w)).toBe(`ab   x${' '.repeat(family.length - 4)} done`)
+
+    const accented = retainedRow('abe\u0301 done', false)
+    eraseRetainedRow(accented, 0, 3)
+    expect(retainedRowSnapshot(accented)).toBe('ab')
+  })
 })

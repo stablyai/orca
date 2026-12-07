@@ -16,6 +16,19 @@ const KOREAN_PARTICLES = new Set(
     ' '
   )
 )
+// Batchim-sensitive allomorphs: consonant-only (batchim > 0), non-ㄹ consonant-only, vowel-only, and vowel-or-ㄹ.
+const CONSONANT_ONLY_PARTICLES = new Set(
+  '은 이 을 과 이랑 이나 이라도 이란 이야 이에요 이라고 이라는'.split(' ')
+)
+const NON_RIEUL_CONSONANT_PARTICLES = new Set(['으로', '으로서'])
+const VOWEL_ONLY_PARTICLES = new Set('는 가 를 와 랑 나 라도 란 야 예요 라고 라는'.split(' '))
+const VOWEL_OR_RIEUL_PARTICLES = new Set(['로', '로서'])
+// On 2-syllable stems, only core case/topic/locative 1-char particles strip safely; colloquial/disjunctive
+// 1-char particles like "나" ("코로나") or "란" ("계란") collide too often with unrelated 3-syllable words.
+const CORE_SHORT_STEM_PARTICLES = new Set('은 는 이 가 을 를 의 에 엔 로 와 과 도 만'.split(' '))
+const HANGUL_SYLLABLE_START = 0xac00
+const HANGUL_SYLLABLE_END = 0xd7a3
+const HANGUL_RIEUL_JONGSEONG = 8
 const KOREAN_PARTICLE_ENDS = new Set(
   [...KOREAN_PARTICLES].map((particle) => particle.charCodeAt(particle.length - 1))
 )
@@ -31,13 +44,47 @@ type Spelling = { term: string; lead: string; trail: string }
 // keyEnds: the last letter of each key, as a char code.
 type Dictionary = { byKey: Map<string, Spelling>; longestKey: number; keyEnds: Set<number> }
 
-// One Korean particle, or two written together ("에서는").
-function isKoreanParticles(text: string): boolean {
-  if (KOREAN_PARTICLES.has(text)) {
+function particleMatchesStem(stemLastCharCode: number, particle: string): boolean {
+  if (stemLastCharCode < HANGUL_SYLLABLE_START || stemLastCharCode > HANGUL_SYLLABLE_END) {
     return true
   }
+  const jongseong = (stemLastCharCode - HANGUL_SYLLABLE_START) % 28
+  if (CONSONANT_ONLY_PARTICLES.has(particle)) {
+    return jongseong > 0
+  }
+  if (NON_RIEUL_CONSONANT_PARTICLES.has(particle)) {
+    return jongseong > 0 && jongseong !== HANGUL_RIEUL_JONGSEONG
+  }
+  if (VOWEL_ONLY_PARTICLES.has(particle)) {
+    return jongseong === 0
+  }
+  if (VOWEL_OR_RIEUL_PARTICLES.has(particle)) {
+    return jongseong === 0 || jongseong === HANGUL_RIEUL_JONGSEONG
+  }
+  return true
+}
+
+// One Korean particle, or two written together ("에서는"), matching the preceding syllable's batchim.
+function isKoreanParticles(
+  text: string,
+  stemLastCharCode: number,
+  fullStemLength: number
+): boolean {
+  if (KOREAN_PARTICLES.has(text)) {
+    if (fullStemLength === 2 && text.length === 1 && !CORE_SHORT_STEM_PARTICLES.has(text)) {
+      return false
+    }
+    return particleMatchesStem(stemLastCharCode, text)
+  }
   for (let n = 1; n < text.length && n <= MAX_PARTICLE_LENGTH; n++) {
-    if (KOREAN_PARTICLES.has(text.slice(0, n)) && KOREAN_PARTICLES.has(text.slice(n))) {
+    const first = text.slice(0, n)
+    const second = text.slice(n)
+    if (
+      KOREAN_PARTICLES.has(first) &&
+      KOREAN_PARTICLES.has(second) &&
+      particleMatchesStem(stemLastCharCode, first) &&
+      particleMatchesStem(first.charCodeAt(first.length - 1), second)
+    ) {
       return true
     }
   }
@@ -62,9 +109,10 @@ function termBeforeParticles(
     cut <= longestCut;
     cut++
   ) {
+    const stemLastCharCode = key.charCodeAt(key.length - cut - 1)
     if (
-      dictionary.keyEnds.has(key.charCodeAt(key.length - cut - 1)) &&
-      isKoreanParticles(key.slice(-cut))
+      dictionary.keyEnds.has(stemLastCharCode) &&
+      isKoreanParticles(key.slice(-cut), stemLastCharCode, prefix.length + key.length - cut)
     ) {
       const found = dictionary.byKey.get(prefix + key.slice(0, -cut))
       if (found) {

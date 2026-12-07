@@ -26,7 +26,37 @@ describe('orcaCliDisplayToolInput', () => {
     ],
     ['grep pattern', `rg -F '${launcher}' src`, `rg -F '${launcher}' src`],
     ['quoted argument', `echo "x; ${launcher} y"`, `echo "x; ${launcher} y"`],
-    ['unclosed quote', `echo 'a; ${launcher} b`, `echo 'a; ${launcher} b`]
+    ['unclosed quote', `echo 'a; ${launcher} b`, `echo 'a; ${launcher} b`],
+    ['suffix glued to launcher', `${launcher}-extra arg`, `${launcher}-extra arg`],
+    ['redirection after launcher', `${launcher}>out.txt`, 'orca>out.txt'],
+    ['comment after separator', `echo ok #; ${launcher} bot`, `echo ok #; ${launcher} bot`],
+    ['apostrophe in comment before launcher', `# don't\n${launcher} bot`, `# don't\norca bot`],
+    ['mid-word hash is not a comment', `echo foo#bar; ${launcher} bot`, 'echo foo#bar; orca bot'],
+    [
+      'heredoc body is not rewritten',
+      `cat <<EOF\n${launcher} bot\nEOF\n${launcher} real`,
+      `cat <<EOF\n${launcher} bot\nEOF\norca real`
+    ],
+    [
+      'quoted and tab-stripped heredoc',
+      `cat <<-'EOF'\n\t${launcher} bot\n\tEOF\n${launcher} real`,
+      `cat <<-'EOF'\n\t${launcher} bot\n\tEOF\norca real`
+    ],
+    [
+      'here-string does not swallow next line',
+      `cat <<< '${launcher}'\n${launcher} real`,
+      `cat <<< '${launcher}'\norca real`
+    ],
+    [
+      'non-ASCII whitespace does not hang scanner',
+      `echo \u00a0 ${launcher}; echo \u3000; ${launcher} ok`,
+      `echo \u00a0 ${launcher}; echo \u3000; orca ok`
+    ],
+    [
+      'arithmetic left-shift is not treated as heredoc',
+      `echo $((1 << 2))\n${launcher} real`,
+      'echo $((1 << 2))\norca real'
+    ]
   ])('%s', (_case, input, expected) => {
     expect(orcaCliDisplayToolInput('Bash', input)).toBe(expected)
   })
