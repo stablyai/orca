@@ -292,8 +292,8 @@ export class BotController {
       const previous = botHome(bot, of)
       const next: Bot = { ...bot, ...withBotHome(bot, of, sessionId), updatedAt: Date.now() }
       store.saveBot(next)
-      // Recovery and Run handover require the replacement Home Chat to be durable on disk first.
-      if ((bot.remoteOfferKickoff && bot.firstRun) || (previous && previous !== sessionId)) {
+      // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
+      if ((bot.remoteOfferKickoff && bot.firstRun) || previous !== sessionId) {
         await persistBotStore(store).catch(async (error: unknown) => {
           store.saveBot(bot)
           await persistBotStore(store).catch(() => undefined)

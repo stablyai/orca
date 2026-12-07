@@ -165,7 +165,7 @@ export async function handOverBotChatToHome(
         return resolvedHome
       }
       resolvedHome =
-        bot.shares?.length && rt.listAutomationRuns && rt.showAutomation
+        bot.shares?.length && 'listAutomationRuns' in rt && 'showAutomation' in rt
           ? botHomeOfChat(rt, bot, chatId)
           : 'owner'
       return resolvedHome

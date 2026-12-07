@@ -349,7 +349,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       notified.length
     ]).toEqual([{ outcome: 'deleted' }, null, 0, 0])
     expect(
-      await attachRig(r.host, OTHER_CHAT, 'thread-user-chat', botLoc('regular-folder'))
+      await attachRig(r.host, OTHER_CHAT, 'thread-user-chat', botLoc(folderWorkspaceKey('other')))
     ).toMatchObject({ ok: true })
     const userRun = createCoordRun(d, 'user work', OTHER_CHAT)
     expect([
