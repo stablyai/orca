@@ -49,4 +49,59 @@ describe('parseJiraIssueUrl', () => {
       matchingSiteCount('https://acme.jira.com/jira/browse/ENG-42/', 'https://acme.jira.com')
     ).toBe(1)
   })
+
+  const cloud = 'https://acme.atlassian.net'
+  it.each([
+    [`${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/software/projects/ENG/boards/1?selectedIssue=eng-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/software/c/projects/ENG/issues/ENG-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/software/c/projects/ENG/issues/ENG-42//`, 'ENG-42', cloud, ''],
+    [`${cloud}/browse/ENG-42//`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/your-work?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
+    [
+      'https://jira.example.com/jira/secure/RapidBoard.jspa?rapidView=3&selectedIssue=ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      '/jira'
+    ],
+    [
+      'https://jira.example.com/secure/RapidBoard.jspa?rapidView=3&selectedIssue=ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      ''
+    ],
+    [
+      'https://jira.example.com/jira/projects/ENG/issues/ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      '/jira'
+    ],
+    [`${cloud}/browse/ENG-42?selectedIssue=ENG-1`, 'ENG-42', cloud, '']
+  ])('reads the issue from the board or issue view link %s', (url, issueKey, origin, sitePath) => {
+    expect(parseJiraIssueUrl(url)).toEqual({ issueKey, origin, sitePath })
+  })
+
+  it.each([
+    `${cloud}/jira/software/c/projects/ENG/boards/1`,
+    `${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=`,
+    `${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=garbage`,
+    `${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-`,
+    `${cloud}/jira/software/c/projects/ENG/issues/garbage`,
+    `${cloud}/jira/software/c/projects/ENG/issues`,
+    `${cloud}/jira/software/c/projects/ENG/issues/ENG-42/extra`,
+    'https://github.com/acme/app/pull/1?selectedIssue=ENG-42',
+    'https://example.com/docs?selectedIssue=ENG-42',
+    'ftp://acme.atlassian.net/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42'
+  ])('ignores %s', (url) => {
+    expect(parseJiraIssueUrl(url)).toBeNull()
+  })
+
+  it('matches a board link to the connected Cloud site', () => {
+    expect(
+      matchingSiteCount(
+        'https://acme.atlassian.net/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42',
+        'https://acme.atlassian.net'
+      )
+    ).toBe(1)
+  })
 })

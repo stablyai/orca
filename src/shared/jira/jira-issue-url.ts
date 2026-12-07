@@ -26,15 +26,35 @@ export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
   ) {
     return null
   }
-  const match = url.pathname.match(/^(.*)\/browse\/([^/]+)\/?$/i)
-  if (!match || !JIRA_ISSUE_KEY_PATTERN.test(match[2])) {
+  const route = matchIssueRoute(url)
+  if (!route || !JIRA_ISSUE_KEY_PATTERN.test(route.issueKey)) {
     return null
   }
   return {
-    issueKey: match[2].toUpperCase(),
+    issueKey: route.issueKey.toUpperCase(),
     origin: url.origin.toLowerCase(),
-    sitePath: normalizeSitePath(match[1], url.hostname)
+    sitePath: normalizeSitePath(route.sitePath, url.hostname)
   }
+}
+
+// Where Jira's own routes begin: Cloud's /jira/<product>/..., Server/DC's /secure/..., or /projects/....
+const JIRA_ROUTE_START = /^(.*?)(?:\/jira\/(?!secure\/|projects\/)|\/secure\/|(?=\/projects\/))/i
+
+function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | null {
+  const browse = url.pathname.match(/^(.*)\/browse\/([^/]+)\/*$/i)
+  if (browse) {
+    return { issueKey: browse[2], sitePath: browse[1] }
+  }
+  // Board, backlog and list views keep the open issue in ?selectedIssue=; the issue view puts it after /issues/.
+  const start = url.pathname.match(JIRA_ROUTE_START)
+  if (!start) {
+    return null
+  }
+  const rest = url.pathname.slice(start[0].length)
+  const issueKey =
+    rest.match(/(?:^|\/)projects\/[^/]+\/issues\/([^/]+)\/*$/i)?.[1] ??
+    url.searchParams.get('selectedIssue')
+  return issueKey ? { issueKey, sitePath: start[1] } : null
 }
 
 export function getMatchingJiraSites(
