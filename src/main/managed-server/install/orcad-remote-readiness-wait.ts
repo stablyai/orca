@@ -11,8 +11,18 @@ import {
   ORCAD_READINESS_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
   ORCAD_LAUNCH_MACHINE_COMMAND,
-  POSIX_NO_SUCH_PROCESS_CASE
+  ORCAD_WINDOWS_PROCESS_FILENAME,
+  POSIX_NO_SUCH_PROCESS_CASE,
+  orcadStagedPidFilename,
+  orcadStagedPidMachineFilename,
+  orcadStagedReadinessFilename,
+  orcadStagedWindowsProcessFilename
 } from './orcad-remote-host-support'
+import {
+  ORCAD_LAUNCH_SSH_SESSION_FILENAME,
+  orcadStagedLaunchSshSessionFilename,
+  recordsOrcadLaunchSshSession
+} from './orcad-launch-ssh-session'
 import {
   parseOrcadReadinessOutput,
   readOrcadReadinessCommand,
@@ -29,17 +39,71 @@ export const ORCAD_READINESS_WAIT_MAX_SECONDS = 20
 
 const ORCAD_LAUNCH_EXITED_MARKER = 'ORCAD_LAUNCH_EXITED'
 
+export type OrcadStagedReadinessWait = {
+  launchId: string
+  userDataDir?: string
+}
+
 function posixReadinessWaitCommand(
   host: RemoteHostPlatform,
   remoteInstallDir: string,
-  waitSeconds: number
+  waitSeconds: number,
+  staged?: OrcadStagedReadinessWait
 ): string {
-  const file = quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_READINESS_FILENAME))
-  const read = `head -c ${ORCAD_READINESS_MAX_BYTES + 1} ${file} 2>/dev/null`
-  const pidFile = quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_PID_FILENAME))
-  const pidMachine = quotePosixShell(
+  const canonicalFile = quotePosixShell(
+    joinRemotePath(host, remoteInstallDir, ORCAD_READINESS_FILENAME)
+  )
+  const canonicalPid = quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_PID_FILENAME))
+  const canonicalPidMachine = quotePosixShell(
     joinRemotePath(host, remoteInstallDir, ORCAD_PID_MACHINE_FILENAME)
   )
+  const file = staged
+    ? quotePosixShell(
+        joinRemotePath(host, remoteInstallDir, orcadStagedReadinessFilename(staged.launchId))
+      )
+    : canonicalFile
+  const read = `head -c ${ORCAD_READINESS_MAX_BYTES + 1} ${file} 2>/dev/null`
+  const pidFile = staged
+    ? quotePosixShell(
+        joinRemotePath(host, remoteInstallDir, orcadStagedPidFilename(staged.launchId))
+      )
+    : canonicalPid
+  const pidMachine = staged
+    ? quotePosixShell(
+        joinRemotePath(host, remoteInstallDir, orcadStagedPidMachineFilename(staged.launchId))
+      )
+    : canonicalPidMachine
+  const stagedSession =
+    staged?.userDataDir && recordsOrcadLaunchSshSession(host)
+      ? quotePosixShell(
+          joinRemotePath(
+            host,
+            staged.userDataDir,
+            orcadStagedLaunchSshSessionFilename(staged.launchId)
+          )
+        )
+      : null
+  const canonicalSession =
+    staged?.userDataDir && recordsOrcadLaunchSshSession(host)
+      ? quotePosixShell(joinRemotePath(host, staged.userDataDir, ORCAD_LAUNCH_SSH_SESSION_FILENAME))
+      : null
+  const cleanupStaged = staged
+    ? `rm -f ${file} ${pidFile} ${pidMachine}${stagedSession ? ` ${stagedSession}` : ''} 2>/dev/null || true;`
+    : ''
+  const promoteStaged = staged
+    ? [
+        `if [ -s ${file} ] && [ "$(${read} | wc -l)" -gt 0 ] && [ "$(${read} | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] && grep -q '"orca_server_ready"' ${file} 2>/dev/null; then`,
+        `mv -f ${file} ${canonicalFile} 2>/dev/null || true;`,
+        `if [ -s ${pidFile} ]; then mv -f ${pidFile} ${canonicalPid} 2>/dev/null || true; else rm -f ${pidFile} 2>/dev/null || true; fi;`,
+        `if [ -s ${pidMachine} ]; then mv -f ${pidMachine} ${canonicalPidMachine} 2>/dev/null || true; else rm -f ${pidMachine} 2>/dev/null || true; fi;`,
+        ...(stagedSession && canonicalSession
+          ? [
+              `if [ -s ${stagedSession} ]; then mv -f ${stagedSession} ${canonicalSession} 2>/dev/null || true; else rm -f ${stagedSession} 2>/dev/null || true; fi;`
+            ]
+          : []),
+        'fi;'
+      ].join(' ')
+    : ''
   return [
     // Fail early only on proven exit from the launching machine; shared homes and unverified PIDs must keep waiting.
     `orcad_launch_here() { orcad_recorded=$(cat ${pidMachine} 2>/dev/null) && [ -n "$orcad_recorded" ] && [ "$orcad_recorded" = "$(${ORCAD_LAUNCH_MACHINE_COMMAND} 2>/dev/null)" ]; };`,
@@ -50,31 +114,46 @@ function posixReadinessWaitCommand(
     'if sleep 0.05 2>/dev/null; then orcad_readiness_wait_step=0.05; orcad_readiness_full_every=5;',
     'else orcad_readiness_wait_step=1; orcad_readiness_full_every=1; fi;',
     // Bound elapsed time, not iterations: slow filesystem reads otherwise overrun the client exec deadline.
-    `orcad_readiness_wait_end=$(($(date +%s) + ${waitSeconds})); orcad_readiness_polls=0;`,
+    `orcad_readiness_wait_end=$(($(date +%s) + ${waitSeconds})); orcad_readiness_polls=0; orcad_readiness_exited=0;`,
     // Between full checks (every 0.25 s) only a builtin test watches for the file, so polling spawns nothing.
     `while :; do if [ -s ${file} ] || [ $((orcad_readiness_polls % orcad_readiness_full_every)) -eq 0 ]; then`,
     '[ "$(date +%s)" -lt "$orcad_readiness_wait_end" ] || break;',
     `[ "$(${read} | wc -l)" -gt 0 ] && break;`,
     `[ "$(${read} | wc -c)" -gt ${ORCAD_READINESS_MAX_BYTES} ] && break;`,
-    `orcad_launch_exited && { echo ${ORCAD_LAUNCH_EXITED_MARKER}; break; };`,
+    'orcad_launch_exited && { orcad_readiness_exited=1; break; };',
     'fi; orcad_readiness_polls=$((orcad_readiness_polls + 1)); sleep "$orcad_readiness_wait_step"; done;',
-    `${read} || true`
+    `if [ "$orcad_readiness_exited" = 1 ]; then ${cleanupStaged} echo ${ORCAD_LAUNCH_EXITED_MARKER};`,
+    `else ${read} || true; ${promoteStaged} fi`
   ].join(' ')
 }
 
 export function orcadReadinessWaitCommand(
   host: RemoteHostPlatform,
   remoteInstallDir: string,
-  waitSeconds: number
+  waitSeconds: number,
+  staged?: OrcadStagedReadinessWait
 ): string {
   const seconds = Math.max(0, Math.min(ORCAD_READINESS_WAIT_MAX_SECONDS, Math.ceil(waitSeconds)))
   if (!isWindowsRemoteHost(host)) {
-    return posixReadinessWaitCommand(host, remoteInstallDir, seconds)
+    return posixReadinessWaitCommand(host, remoteInstallDir, seconds, staged)
   }
+  const readinessPath = joinRemotePath(
+    host,
+    remoteInstallDir,
+    staged ? orcadStagedReadinessFilename(staged.launchId) : ORCAD_READINESS_FILENAME
+  )
+  const extra = staged
+    ? [
+        joinRemotePath(host, remoteInstallDir, ORCAD_READINESS_FILENAME),
+        joinRemotePath(host, remoteInstallDir, orcadStagedWindowsProcessFilename(staged.launchId)),
+        joinRemotePath(host, remoteInstallDir, ORCAD_WINDOWS_PROCESS_FILENAME)
+      ]
+    : []
   return orcadWindowsSlotOpCommand(host, remoteInstallDir, 'readiness-wait', [
-    joinRemotePath(host, remoteInstallDir, ORCAD_READINESS_FILENAME),
+    readinessPath,
     String(ORCAD_READINESS_MAX_BYTES),
-    String(seconds)
+    String(seconds),
+    ...extra
   ])
 }
 

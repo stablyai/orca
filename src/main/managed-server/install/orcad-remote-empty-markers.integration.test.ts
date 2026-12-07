@@ -9,8 +9,22 @@ import {
   orcadLivenessProbeCommand,
   parseOrcadLiveness
 } from './orcad-remote-launch'
+import {
+  orcadLaunchExitedDuringWait,
+  orcadReadinessWaitCommand,
+  parseOrcadReadinessWaitOutput
+} from './orcad-remote-readiness-wait'
+import { parseOrcadStopOutcome, stopOrcadCommand } from './orcad-remote-process-control'
 import { writeOrcadPidAtomicallyCommand } from './orcad-remote-pid-marker'
-import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from './orcad-remote-host-support'
+import {
+  ORCAD_PID_FILENAME,
+  ORCAD_READINESS_FILENAME,
+  orcadStagedPidFilename,
+  orcadStagedPidMachineFilename,
+  orcadStagedReadinessFilename
+} from './orcad-remote-host-support'
+import { publishManagedOrcadSlotMetadata } from '../../orcad/serve-startup/orcad-slot-metadata-publish'
+import { ORCAD_MANAGED_SLOT_DIR_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const host = getRemoteHostPlatform('linux-x64')
@@ -118,7 +132,7 @@ describeOnPosix('PID marker writes', () => {
     expect(readFileSync(pidFile, 'utf8')).toBe('4242\n')
   })
 
-  const launch = (detach: 'nohup' | 'setsid', slot: string): string => {
+  const launch = (detach: 'nohup' | 'setsid', slot: string, launchId: string): string => {
     writeFileSync(join(versionDir, 'orcad.js'), slot)
     return orcadLaunchCommand(
       host,
@@ -131,53 +145,107 @@ describeOnPosix('PID marker writes', () => {
         port: 0,
         activationRoot: join(root, '.orca-remote')
       },
-      detach
+      detach,
+      [],
+      launchId
     )
   }
 
-  // A failed write must not leave the previous run's PID to be judged instead (#51342).
+  // Launch must write per-launch staged files so a failed PID write never clobbers a live slot (#59592).
   it.each([
     // The nohup write runs in the launching shell, so a shell function can fail it.
     ['nohup', 'mv() { return 1; };', false],
     // The setsid write runs in the detached child; a setsid that never starts it fails it.
     ['setsid', '', true]
   ] as const)(
-    'a %s launch whose PID write fails leaves no old PID',
+    'a %s launch whose staged PID write fails leaves no staged PID and preserves existing slot markers',
     (detach, prefix, failSetsid) => {
-      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '4242')
+      const existingReadiness = `${JSON.stringify({ type: 'orca_server_ready', boundEndpoint: 'ws://127.0.0.1:6800' })}\n`
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '4242\n')
+      writeFileSync(join(versionDir, ORCAD_READINESS_FILENAME), existingReadiness)
       const fakeBin = join(root, 'bin')
       mkdirSync(fakeBin)
       writeFileSync(join(fakeBin, 'setsid'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-      const command = launch(detach, 'process.exit(0)')
+      const launchId = `fail-${detach}`
+      const command = launch(detach, 'process.exit(0)', launchId)
       execFileSync('/bin/sh', ['-c', `${prefix} ${command} || :`], {
         stdio: 'ignore',
         env: failSetsid ? { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` } : process.env
       })
-      expect(existsSync(join(versionDir, ORCAD_PID_FILENAME))).toBe(false)
+      expect(existsSync(join(versionDir, orcadStagedPidFilename(launchId)))).toBe(false)
+      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8')).toBe('4242\n')
+      expect(readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8')).toBe(
+        existingReadiness
+      )
     }
   )
 
-  // nohup backgrounds the launch's whole && chain; a PID removal inside it raced this write.
-  it('a nohup launch keeps the PID file that names its process', async () => {
-    writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '1')
+  it('a nohup launch promotes staged readiness and PID once ready and duplicate lock rejection preserves live markers', async () => {
+    const firstLaunchId = 'live-run-1'
+    const firstReadiness = JSON.stringify({
+      type: 'orca_server_ready',
+      runtimeId: 'rt-1',
+      boundEndpoint: 'ws://127.0.0.1:6800',
+      advertisedEndpoint: null,
+      managedWslCliReconciliation: 'settled',
+      pairing: { available: false, reason: 'disabled_by_operator', guidance: '' }
+    })
     const command = launch(
       'nohup',
-      "process.stdout.write(JSON.stringify({ type: 'orca_server_ready' }) + '\\n'); setTimeout(() => {}, 30000)"
+      `process.stdout.write(${JSON.stringify(`${firstReadiness}\n`)}); setTimeout(() => {}, 30000)`,
+      firstLaunchId
     )
     const launched = Number(
       execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
     )
     try {
-      // The slot prints readiness only after exec, so every launch step has run by then.
-      await expect
-        .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8'), {
-          timeout: 10_000
-        })
-        .toContain('orca_server_ready')
+      const waitOutput = execFileSync(
+        '/bin/sh',
+        ['-c', orcadReadinessWaitCommand(host, versionDir, 10, { launchId: firstLaunchId })],
+        { encoding: 'utf8' }
+      )
+      const parsed = parseOrcadReadinessWaitOutput(host, waitOutput)
+      expect(parsed.state).toBe('ready')
+      expect(readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8')).toContain(
+        'ws://127.0.0.1:6800'
+      )
       expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
         String(launched)
       )
+      expect(existsSync(join(versionDir, orcadStagedReadinessFilename(firstLaunchId)))).toBe(false)
+      expect(existsSync(join(versionDir, orcadStagedPidFilename(firstLaunchId)))).toBe(false)
       expect(probe()).toBe('LIVE')
+
+      // Simulate a duplicate launch whose orcad exits immediately on orcad_instance_lock_held.
+      const dupLaunchId = 'dup-lock-held'
+      const dupCommand = launch(
+        'nohup',
+        'process.stderr.write("code: \'orcad_instance_lock_held\'\\n"); process.exit(1)',
+        dupLaunchId
+      )
+      execFileSync('/bin/sh', ['-c', dupCommand], { encoding: 'utf8' })
+      // Simulate Linux boot identity match so orcad_launch_exited cleans up the failed duplicate's staged files.
+      writeFileSync(join(versionDir, orcadStagedPidMachineFilename(dupLaunchId)), 'test-machine\n')
+      const dupWait = execFileSync(
+        '/bin/sh',
+        [
+          '-c',
+          `cat() { if [ "$1" = "/proc/sys/kernel/random/boot_id" ]; then printf 'test-'; else command cat "$@"; fi; }; uname() { printf 'machine\\n'; }; ${orcadReadinessWaitCommand(host, versionDir, 5, { launchId: dupLaunchId })}`
+        ],
+        { encoding: 'utf8' }
+      )
+      expect(orcadLaunchExitedDuringWait(host, dupWait)).toBe(true)
+      // Live instance's canonical PID and readiness must remain completely untouched.
+      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
+        String(launched)
+      )
+      expect(readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8')).toContain(
+        'ws://127.0.0.1:6800'
+      )
+      expect(probe()).toBe('LIVE')
+      expect(existsSync(join(versionDir, orcadStagedReadinessFilename(dupLaunchId)))).toBe(false)
+      expect(existsSync(join(versionDir, orcadStagedPidFilename(dupLaunchId)))).toBe(false)
+      expect(existsSync(join(versionDir, orcadStagedPidMachineFilename(dupLaunchId)))).toBe(false)
     } finally {
       // Number('') is 0, and kill(0) would signal this test's whole process group.
       if (Number.isInteger(launched) && launched > 0) {
@@ -186,5 +254,38 @@ describeOnPosix('PID marker writes', () => {
         } catch {}
       }
     }
+  })
+
+  it('publishManagedOrcadSlotMetadata atomically writes canonical slot markers after readiness', () => {
+    const line = `${JSON.stringify({ type: 'orca_server_ready', boundEndpoint: 'ws://127.0.0.1:6800' })}\n`
+    publishManagedOrcadSlotMetadata(
+      line,
+      { mode: 'json' },
+      { [ORCAD_MANAGED_SLOT_DIR_ENV]: versionDir }
+    )
+    expect(readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8')).toBe(line)
+    expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8')).toBe(`${process.pid}\n`)
+  })
+
+  it('justLaunched stop finds and cleans up an unpromoted staged launch', () => {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      stdio: 'ignore'
+    })
+    children.push(child)
+    const launchId = 'hung-candidate'
+    writeFileSync(join(versionDir, orcadStagedPidFilename(launchId)), `${child.pid}\n`)
+    writeFileSync(join(versionDir, orcadStagedReadinessFilename(launchId)), '')
+    const outcome = parseOrcadStopOutcome(
+      execFileSync(
+        '/bin/sh',
+        ['-c', stopOrcadCommand(host, versionDir, { waitSeconds: 5, justLaunched: true })],
+        {
+          encoding: 'utf8'
+        }
+      )
+    )
+    expect(outcome).toBe('stopped')
+    expect(existsSync(join(versionDir, orcadStagedPidFilename(launchId)))).toBe(false)
+    expect(existsSync(join(versionDir, orcadStagedReadinessFilename(launchId)))).toBe(false)
   })
 })

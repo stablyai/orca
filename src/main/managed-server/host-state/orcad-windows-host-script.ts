@@ -161,12 +161,14 @@ const ops = {
   },
 
   // Settles on a finished line or an oversized file; both are final for the client's parser.
-  'readiness-wait'(file, capArg, waitArg) {
-    const cap = Number(capArg)
-    const end = Date.now() + Number(waitArg) * 1000
+  'readiness-wait'(file, capArg, waitArg, targetReadiness, stagedProc, targetProc) {
+    const cap = Number(capArg), end = Date.now() + Number(waitArg) * 1000
     const tick = () => {
       const buffer = readHead(file, cap)
       if (buffer.includes(10) || buffer.length > cap || Date.now() >= end) {
+        if (targetReadiness && buffer.includes(10) && buffer.length <= cap && buffer.toString('utf8').includes('"orca_server_ready"')) {
+          try { const tmp = targetReadiness + '.tmp.' + process.pid; fs.writeFileSync(tmp, buffer); fs.renameSync(tmp, targetReadiness); if (stagedProc && targetProc && fs.existsSync(stagedProc)) fs.renameSync(stagedProc, targetProc) } catch {}
+        }
         return encoded(${text(ORCAD_WINDOWS_READINESS_MARKER)}, buffer)
       }
       setTimeout(tick, 200)

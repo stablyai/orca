@@ -25,6 +25,7 @@ import {
   slotLiveness,
   type OrcadSlotOptions
 } from '../activation/orcad-recovery-slot'
+import { probeLiveOrcadLockHolder } from './orcad-live-lock-holder'
 
 type OrcadManagedWake =
   | { outcome: 'serving' | 'not-activated' | 'unverifiable' }
@@ -82,6 +83,10 @@ export function wakeExpectedOrcadUnderOneFence(
         if (!orcadLivenessProvenExited(liveness)) {
           return { outcome: liveness === 'LIVE' ? 'serving' : 'unverifiable' }
         }
+        const holder = await probeLiveOrcadLockHolder(options)
+        if (holder.state !== 'absent') {
+          return { outcome: holder.state === 'live' ? 'serving' : 'unverifiable' }
+        }
         const identity = await resolveOrcadSlotIdentity(options, expectActive)
         return { outcome: 'started', readiness: await ensureOrcadSlotServing(options, identity) }
       },
@@ -131,6 +136,12 @@ async function wakeAfterPrior(
   if (!orcadLivenessProvenExited(liveness)) {
     await forgetSettledInterruptedWake(options, host, liveness === 'LIVE')
     return { outcome: liveness === 'LIVE' ? 'serving' : 'unverifiable' }
+  }
+  // Check data-root lock/runtime records before spawning a duplicate when `.orcad-pid` is dead or missing (#59592).
+  const holder = await probeLiveOrcadLockHolder(options)
+  if (holder.state !== 'absent') {
+    await forgetSettledInterruptedWake(options, host, holder.state === 'live')
+    return { outcome: holder.state === 'live' ? 'serving' : 'unverifiable' }
   }
   if (!(await orcadActivationFenceExists(options))) {
     interruptedWakes.delete(host)

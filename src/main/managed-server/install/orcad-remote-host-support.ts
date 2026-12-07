@@ -1,4 +1,5 @@
 // Windows operations use the host script; only POSIX command builders use this guard.
+import { randomBytes } from 'node:crypto'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -35,6 +36,36 @@ export const ORCAD_LAUNCH_MACHINE_COMMAND = 'cat /proc/sys/kernel/random/boot_id
 
 /** Windows pairs PID with creation time because PID reuse alone cannot identify the process. */
 export const ORCAD_WINDOWS_PROCESS_FILENAME = '.orcad-process.json'
+
+const ORCAD_LAUNCH_ID_PATTERN = /^[A-Za-z0-9._-]+$/u
+
+export function createOrcadLaunchId(): string {
+  return `${process.pid}-${randomBytes(6).toString('hex')}`
+}
+
+function assertOrcadLaunchId(launchId: string): string {
+  if (!ORCAD_LAUNCH_ID_PATTERN.test(launchId)) {
+    throw new Error(`orcad_launch_id_invalid:${launchId}`)
+  }
+  return launchId
+}
+
+/** Per-launch temp markers prevent rejected duplicate launches from clobbering a live slot (#59592). */
+export function orcadStagedReadinessFilename(launchId: string): string {
+  return `${ORCAD_READINESS_FILENAME}.launch-${assertOrcadLaunchId(launchId)}`
+}
+
+export function orcadStagedPidFilename(launchId: string): string {
+  return `${ORCAD_PID_FILENAME}.launch-${assertOrcadLaunchId(launchId)}`
+}
+
+export function orcadStagedPidMachineFilename(launchId: string): string {
+  return `${ORCAD_PID_MACHINE_FILENAME}.launch-${assertOrcadLaunchId(launchId)}`
+}
+
+export function orcadStagedWindowsProcessFilename(launchId: string): string {
+  return `${ORCAD_WINDOWS_PROCESS_FILENAME}.launch-${assertOrcadLaunchId(launchId)}`
+}
 
 /** ESRCH text: bash, dash and BusyBox print "No such process"; zsh and ksh print it lowercase (#34149). */
 export const POSIX_NO_SUCH_PROCESS_CASE = '*[Nn]"o such process"*'
