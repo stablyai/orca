@@ -16,6 +16,7 @@ import { WorkspaceDetailsSheet } from './workspace-actions/workspace-details-she
 import { WorkspaceRenameSheet } from './workspace-actions/workspace-rename-sheet'
 import { WorkspaceStatusSheet } from './workspace-actions/workspace-status-sheet'
 import { WorkspaceDeleteConfirmSheet } from './workspace-actions/workspace-delete-confirm-sheet'
+import { ProjectRemoveConfirmSheet } from './workspace-actions/project-remove-confirm-sheet'
 import { useWorkspaceRowMenuActions } from './workspace-actions/use-workspace-row-menu-actions'
 import { useWorkspaceHandToBot } from './workspace-actions/use-workspace-hand-to-bot'
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
@@ -62,6 +63,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   // Tied to the menu's row, so a menu closed elsewhere never reopens on the rename sheet.
   const [renameTarget, setRenameTarget] = useState<Worktree | null>(null)
   const [statusTarget, setStatusTarget] = useState<Worktree | null>(null)
+  const [removeProjectTarget, setRemoveProjectTarget] = useState<Worktree | null>(null)
   // Hand off's two choices, swapped into the drawer when both are offered.
   const [handOffChoices, setHandOffChoices] = useState<ActionSheetAction[] | null>(null)
   const handToBot = useWorkspaceHandToBot({
@@ -71,6 +73,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const closeActionSheet = () => {
     setRenameTarget(null)
     setStatusTarget(null)
+    setRemoveProjectTarget(null)
     setHandOffChoices(null)
     handToBot.reset()
     state.setConfirmDelete(null)
@@ -90,10 +93,13 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     server: actionServer,
     onRename: setRenameTarget,
     onMoveToStatus: setStatusTarget,
+    onRemoveProject: setRemoveProjectTarget,
     onHandToBot: handToBot.open,
     onChooseHandOff: setHandOffChoices
   })
   const repoLook = actionTarget ? repoLookById.get(actionTarget.repoId) : undefined
+  // A server row's project lives on that server, so the confirm names it rather than the computer.
+  const actionHostName = actionServer.server?.name ?? hostDisplay.title
 
   return (
     <>
@@ -135,6 +141,16 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
               rename={actions.renameWorktree}
               blockedOffline={actions.workspaceRenameWrite.blockedOffline}
               onClose={closeActionSheet}
+            />
+          ) : actionTarget && removeProjectTarget === actionTarget ? (
+            <ProjectRemoveConfirmSheet
+              projectName={actionTarget.repo}
+              hostName={actionHostName}
+              onCancel={() => setRemoveProjectTarget(null)}
+              onRemove={() => {
+                void actions.removeProject(actionTarget, actionHostName, t)
+                closeActionSheet()
+              }}
             />
           ) : actionTarget && statusTarget === actionTarget ? (
             <WorkspaceStatusSheet

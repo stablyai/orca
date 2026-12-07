@@ -1006,6 +1006,15 @@
       "removeTitle": "Remove workspace",
       "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept."
     },
+    "removeProject": {
+      "action": "Remove project",
+      "title": "Remove {{name}}?",
+      "message": "Removes this project from Orca on {{host}}. Its open terminals are closed.",
+      "filesNote": "Files stay on disk, so you can add it again later.",
+      "failed": "Failed to remove project",
+      "needsUpdate": "Update Orca on {{host}} to remove projects from your phone.",
+      "unreachable": "{{host}} can’t be reached right now."
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Delete \"{{name}}\" ({{branch}})?",
       "deleteDestroysEnvironment": "This also destroys the environment \"{{environment}}\" that Orca created for it, with any uncommitted work and running terminals on it.",

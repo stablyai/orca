@@ -2738,6 +2738,15 @@
       "removeTitle": "워크스페이스 제거",
       "removeFolderMessage": "Orca에서 \"{{name}}\"을(를) 제거하시겠습니까? 디스크의 폴더는 그대로 유지됩니다."
     },
+    "removeProject": {
+      "action": "프로젝트 제거",
+      "title": "{{name}}을(를) 제거하시겠습니까?",
+      "message": "{{host}}의 Orca에서 이 프로젝트를 제거합니다. 열린 터미널은 닫힙니다.",
+      "filesNote": "파일은 디스크에 남으므로 나중에 다시 추가할 수 있습니다.",
+      "failed": "프로젝트를 제거하지 못했습니다.",
+      "needsUpdate": "휴대폰에서 프로젝트를 제거하려면 {{host}}의 Orca를 업데이트하세요.",
+      "unreachable": "지금은 {{host}}에 연결할 수 없습니다."
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "\"{{name}}\" ({{branch}})을(를) 삭제하시겠습니까?",
       "deleteDestroysEnvironment": "Orca가 이 작업 트리용으로 만든 환경 \"{{environment}}\"도 커밋되지 않은 작업과 실행 중인 터미널과 함께 삭제됩니다.",

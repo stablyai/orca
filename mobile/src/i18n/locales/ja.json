@@ -2730,6 +2730,15 @@
       "removeTitle": "ワークスペースを削除",
       "removeFolderMessage": "「{{name}}」を Orca から削除しますか？ディスク上のフォルダーは残ります。"
     },
+    "removeProject": {
+      "action": "プロジェクトを削除",
+      "title": "{{name}} を削除しますか？",
+      "message": "{{host}} の Orca からこのプロジェクトを削除します。開いているターミナルは閉じられます。",
+      "filesNote": "ファイルはディスク上に残るため、後で再度追加できます。",
+      "failed": "プロジェクトの削除に失敗しました",
+      "needsUpdate": "電話からプロジェクトを削除するには、{{host}} の Orca を更新してください。",
+      "unreachable": "{{host}} に現在接続できません。"
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "「{{name}}」（{{branch}}）を削除しますか？",
       "deleteDestroysEnvironment": "Orca がこのワークツリー用に作成した環境「{{environment}}」も、コミットされていない変更や実行中のターミナルごと破棄されます。",

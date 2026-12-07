@@ -2809,6 +2809,15 @@
       "removeTitle": "Quitar espacio de trabajo",
       "removeFolderMessage": "¿Quitar \"{{name}}\" de Orca? La carpeta se conserva en el disco."
     },
+    "removeProject": {
+      "action": "Quitar proyecto",
+      "title": "¿Quitar {{name}}?",
+      "message": "Quita este proyecto de Orca en {{host}}. Sus terminales abiertos se cierran.",
+      "filesNote": "Los archivos permanecen en el disco, así que puedes volver a añadirlo más adelante.",
+      "failed": "No se ha podido quitar el proyecto",
+      "needsUpdate": "Actualiza Orca en {{host}} para quitar proyectos desde el teléfono.",
+      "unreachable": "No se puede conectar con {{host}} ahora mismo."
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "¿Eliminar \"{{name}}\" ({{branch}})?",
       "deleteDestroysEnvironment": "También se destruye el entorno «{{environment}}» que Orca creó para él, con los cambios sin confirmar y los terminales en ejecución que haya en él.",

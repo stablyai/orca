@@ -2708,6 +2708,15 @@
       "removeTitle": "移除工作区",
       "removeFolderMessage": "要从 Orca 中移除“{{name}}”吗？磁盘上的文件夹会保留"
     },
+    "removeProject": {
+      "action": "移除项目",
+      "title": "移除 {{name}}？",
+      "message": "从 {{host}} 上的 Orca 移除此项目。其打开的终端会关闭。",
+      "filesNote": "文件会保留在磁盘上，你之后可以重新添加它。",
+      "failed": "移除项目失败",
+      "needsUpdate": "请更新 {{host}} 上的 Orca，才能从手机移除项目。",
+      "unreachable": "目前无法连接到 {{host}}。"
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "要删除“{{name}}”（{{branch}}）吗？",
       "deleteDestroysEnvironment": "这也会销毁 Orca 为其创建的环境“{{environment}}”，包括其中未提交的更改和正在运行的终端",
