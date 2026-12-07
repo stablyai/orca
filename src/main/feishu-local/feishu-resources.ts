@@ -203,7 +203,13 @@ export async function feishuInput(
   if (row.dm && row.dm.sender !== binding.owner) {
     if (row.kind === 'post') {
       try {
-        return { prompt: postInput(JSON.parse(row.body), NON_OWNER_ATTACHMENT_PROMPT).prompt }
+        const post = postInput(JSON.parse(row.body), NON_OWNER_ATTACHMENT_PROMPT)
+        return {
+          prompt:
+            post.keys.length > 0 && post.prompt !== NON_OWNER_ATTACHMENT_PROMPT
+              ? `${post.prompt}\n\n${NON_OWNER_ATTACHMENT_PROMPT}`
+              : post.prompt
+        }
       } catch {
         return { prompt: NON_OWNER_ATTACHMENT_PROMPT }
       }

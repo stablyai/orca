@@ -246,7 +246,7 @@ it('does not read attachments sent in an allowlisted member’s DM', async () =>
         })
       )
     ).prompt
-  ).toBe('Member note\nhello')
+  ).toBe(`Member note\nhello\n\n${prompt}`)
   expect((await load('post', 'not json')).prompt).toBe(prompt)
   expect(api.original).not.toHaveBeenCalled()
   expect(api.download).not.toHaveBeenCalled()
