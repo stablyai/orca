@@ -3,6 +3,10 @@ import type { StructuredAgentSessionHost } from '../../../native-chat/agent-sess
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
+  detachContextBindingsBestEffort,
+  type BotItemsContextBindingHost
+} from '../../../bots/bot-item-context-hooks'
+import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
@@ -25,7 +29,9 @@ export type StructuredSessionSurfaceRuntime = Pick<
   | 'chatTabPersonOf'
   | 'chatTabPeople'
   | 'closeChatTabs'
->
+> & {
+  botItems?: BotItemsContextBindingHost
+}
 
 export type StructuredSessionSurface = {
   tableId: string | null
@@ -119,6 +125,7 @@ export async function closeStructuredAgentSessionChild(
     }
   }
   await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  detachContextBindingsBestEffort(options.runtime?.botItems, { sessionId })
   return {
     stopped: true,
     closeAttempted: true,

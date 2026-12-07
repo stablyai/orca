@@ -16,6 +16,10 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import {
+  detachContextBindingsBestEffort,
+  detachSessionsContextBindings
+} from './bot-item-context-hooks'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -192,6 +196,7 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
     groups.store.deleteGroup(groupId)
     groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
+    detachContextBindingsBestEffort(groups.runtime.botItems, { groupId })
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
     await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId, { allowBotHome: true })
@@ -262,6 +267,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     }
   })
   publishMembershipRevocation(leaving)
+  detachSessionsContextBindings(groups.runtime.botItems, leaving)
   await closeSessions(groups, leaving)
   groups.changed()
   return group
@@ -278,15 +284,11 @@ function withFormerSessions(previous: BotGroup, next: BotGroup): BotGroup {
       ? room
       : { ...room, formerSessionIds: [...(room.formerSessionIds ?? []), ...left] }
   }
+  const prevThreads = new Map(previous.threads?.map((entry) => [entry.id, entry]))
   return {
     ...remember(next, previous),
     ...(next.threads && {
-      threads: next.threads.map((thread) =>
-        remember(
-          thread,
-          previous.threads?.find((entry) => entry.id === thread.id)
-        )
-      )
+      threads: next.threads.map((thread) => remember(thread, prevThreads.get(thread.id)))
     })
   }
 }
