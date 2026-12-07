@@ -418,7 +418,11 @@ describe('CLI bot context contract', () => {
               }
             ],
             totalCount: 3,
-            truncated: false
+            truncated: false,
+            hostScope: {
+              hostIds: ['local', 'runtime:srv_1'],
+              omittedHostIds: []
+            }
           },
           _meta: { runtimeId: 'rt_1' }
         }
@@ -496,6 +500,7 @@ describe('CLI bot context contract', () => {
     expect(text).toContain('Worktrees (1):')
     expect(text).toContain('host=runtime:srv_1')
     expect(text).toContain('--worktree id:repo_1::/wt/one')
+    expect(text).toContain('not covered: local')
     expect(text).toContain('More: --workers-cursor worker_cur_2')
     expect(text).toContain('More: --items-cursor item_cur_2')
   })
