@@ -45,8 +45,10 @@ import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connecto
 
 import {
   IDLE,
+  failWaitingConnectorTrip,
   setConnectorTrip,
   subscribeToConnectorTrips,
+  trackConnectorRedemption,
   tripOf
 } from './connector-connect-store'
 
@@ -292,25 +294,28 @@ export async function redeemConnectorLink(
   const pairingRevision = typeof route === 'string' ? undefined : route.pairingRevision
   const trip = tripOf(hostId, source)
   const pending = trip.latest
-  if (typeof route !== 'string' && !(await isCurrentPairedConnectorReturn(source, route))) {
-    if (
-      trip.latest === pending &&
-      trip.view.status === 'waiting' &&
-      connectorReturnHost(source) === null
-    ) {
-      trip.latest++
-      setConnectorTrip(trip, { status: 'failed', error: EXPIRED })
+  const current = typeof route === 'string' || (await isCurrentPairedConnectorReturn(source, route))
+  if (trip.redemption?.request === trip.latest) {
+    return trip.redemption.result
+  }
+  if (!current || trip.latest !== pending) {
+    if (connectorReturnHost(source) === null) {
+      failWaitingConnectorTrip(trip, pending, EXPIRED)
     }
     return expired
   }
   const request = ++trip.latest
   setConnectorTrip(trip, { status: 'waiting' })
-  const redeemed = await connectorTripCalls(hostId, source, pairingRevision).redeem(result)
-  if (redeemed.ok && typeof route !== 'string') {
-    forgetPairedConnectorReturn(source, route)
-  }
-  await settle(hostId, source, request, redeemed)
-  return redeemed
+  const redemption = connectorTripCalls(hostId, source, pairingRevision)
+    .redeem(result)
+    .then(async (redeemed) => {
+      if (redeemed.ok && typeof route !== 'string') {
+        forgetPairedConnectorReturn(source, route)
+      }
+      await settle(hostId, source, request, redeemed)
+      return redeemed
+    })
+  return trackConnectorRedemption(trip, request, redemption)
 }
 
 /** Ends the trip; the browser tab is left as is, and its return is no longer listened for. */

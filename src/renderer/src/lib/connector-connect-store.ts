@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { signedInOrcaAccount } from './signed-in-orca-account'
+import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import {
   CONNECTOR_CONNECT_SOURCES,
   type ConnectorConnectSource
@@ -26,6 +27,7 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  redemption?: { request: number; result: Promise<BotSlackResult<ConnectorConnectRedeem>> }
 }
 
 const trips = new Map<string, Trip>()
@@ -47,6 +49,26 @@ export function setConnectorTrip(trip: Trip, next: ConnectorConnectView): void {
   trip.view = next
   trip.resume = next.status === 'linked' ? trip.owner : null
   listeners.forEach((listener) => listener())
+}
+
+export function failWaitingConnectorTrip(trip: Trip, request: number, error: string): void {
+  if (trip.latest === request && trip.view.status === 'waiting') {
+    trip.latest++
+    setConnectorTrip(trip, { status: 'failed', error })
+  }
+}
+
+export function trackConnectorRedemption(
+  trip: Trip,
+  request: number,
+  result: Promise<BotSlackResult<ConnectorConnectRedeem>>
+): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+  trip.redemption = { request, result }
+  return result.finally(() => {
+    if (trip.redemption?.request === request) {
+      trip.redemption = undefined
+    }
+  })
 }
 
 function readConnectorTrip(

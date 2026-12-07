@@ -194,6 +194,30 @@ it('keeps a canceled paired return away from the local fallback across renderer 
   expect(await fresh.redeemConnectorLink('github', 'new-result')).toEqual({ ok: true, value: link })
 })
 
+it('keeps a successful redemption in control when another callback arrives after expiry', async () => {
+  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'github'))
+  await act(() => startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' }))
+  const called = Promise.withResolvers<void>()
+  const response = Promise.withResolvers<{ ok: true; value: typeof link }>()
+  rpc.mockImplementationOnce(() => {
+    called.resolve()
+    return response.promise
+  })
+
+  await act(async () => {
+    const first = redeemConnectorLink('github', 'result')
+    await called.promise
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    const late = redeemConnectorLink('github', 'result')
+    await Promise.resolve()
+    response.resolve({ ok: true, value: link })
+    await Promise.all([first, late])
+  })
+
+  expect(result.current).toEqual({ status: 'linked', link })
+  expect(rpc.mock.calls.filter(([, method]) => method === 'bots.connect.redeem')).toHaveLength(1)
+})
+
 it('rejects a regular-browser trip before an older paired host starts its loopback', async () => {
   capabilities([])
   const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'github'))
