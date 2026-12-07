@@ -7,6 +7,7 @@ export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from
 import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitCut,
+  readUsageLimitCandidateSessions,
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -228,6 +229,8 @@ export function start(
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readUsageLimitCandidates: (sessionIds) =>
+      readUsageLimitCandidateSessions(context.deps.journalDatabase, sessionIds),
     readMigratedSavedCut: (id, options) =>
       readMigratedSavedUsageLimitCut(context.deps.journalDatabase, id, options),
     serialize: context.serialize,

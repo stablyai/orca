@@ -8,6 +8,40 @@ import type {
   WindowsProcessTreeSnapshot
 } from './windows-process-tree-identity'
 
+/** Descendants of `root` by creation time; null on root PID reuse or strict unknown-age child. */
+export function windowsProcessDescendants(
+  rows: readonly WindowsProcessIdentityRow[],
+  root: WindowsProcessIdentity,
+  strict: boolean,
+  rootHandleReleasedAtMs?: number
+): WindowsProcessIdentity[] | null {
+  const born = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
+  if (born.has(root.pid) && born.get(root.pid) !== root.born) {
+    return null
+  }
+  const found: WindowsProcessIdentity[] = []
+  let unknownChild = false
+  const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
+  descendants(children, root.pid, (pid, parent) => {
+    const childBorn = born.get(pid)
+    const parentBorn = parent === root.pid ? root.born : born.get(parent)
+    unknownChild ||= childBorn === undefined
+    if (
+      childBorn === undefined ||
+      parentBorn === undefined ||
+      childBorn < parentBorn ||
+      (parent === root.pid &&
+        rootHandleReleasedAtMs !== undefined &&
+        childBorn >= rootHandleReleasedAtMs)
+    ) {
+      return false
+    }
+    found.push({ pid, born: childBorn })
+    return true
+  })
+  return strict && unknownChild ? null : found
+}
+
 /**
  * Records descendants of still-live members and job-confirmed processes (plus their live subtrees)
  * in `members` (safe to terminate), and other descendants of exited tree processes in `observed`
@@ -16,7 +50,8 @@ import type {
 export function expandWindowsProcessTreeMembers(
   snapshot: WindowsProcessTreeSnapshot,
   rows: readonly WindowsProcessIdentityRow[],
-  isProcessInJob?: (pid: number, born: number) => boolean
+  isProcessInJob?: (pid: number, born: number) => boolean,
+  rootHandleReleasedAtMs?: number
 ): { snapshot: WindowsProcessTreeSnapshot; incomplete: boolean } {
   const listed = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
   const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
@@ -55,13 +90,18 @@ export function expandWindowsProcessTreeMembers(
         incomplete = true
         return false
       }
+      const boundedRootChild =
+        parent === snapshot.root &&
+        parentPid === snapshot.root.pid &&
+        rootHandleReleasedAtMs !== undefined
       if (
         parentBorn === undefined ||
         childBorn < parentBorn ||
         (parentPid === parent.pid &&
           holderBorn !== undefined &&
           holderBorn !== parent.born &&
-          childBorn >= holderBorn)
+          childBorn >= holderBorn) ||
+        (boundedRootChild && childBorn > rootHandleReleasedAtMs)
       ) {
         return false
       }
@@ -76,6 +116,9 @@ export function expandWindowsProcessTreeMembers(
         promotedLive.push(promoted)
         return false
       }
+      if (boundedRootChild && childBorn === rootHandleReleasedAtMs) {
+        return false
+      }
       if (!observedKeys.has(key)) {
         observedKeys.add(key)
         addedObserved.push({ pid, born: childBorn })
@@ -83,8 +126,9 @@ export function expandWindowsProcessTreeMembers(
       return true
     })
   }
+  const rootReleased = rootHandleReleasedAtMs !== undefined
   for (const member of [snapshot.root, ...snapshot.members]) {
-    if (listed.get(member.pid) === member.born) {
+    if (!(member === snapshot.root && rootReleased) && listed.get(member.pid) === member.born) {
       walkConfirmed(member)
     }
   }
@@ -102,7 +146,11 @@ export function expandWindowsProcessTreeMembers(
   }
   for (const parent of [snapshot.root, ...snapshot.members, ...observedList]) {
     const key = `${parent.pid}:${parent.born}`
-    if (!memberKeys.has(key) || listed.get(parent.pid) !== parent.born) {
+    if (
+      !memberKeys.has(key) ||
+      (parent === snapshot.root && rootReleased) ||
+      listed.get(parent.pid) !== parent.born
+    ) {
       walkExited(parent)
     }
   }

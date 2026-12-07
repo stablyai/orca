@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
-import type * as ProcessHost from '@orca/process-host'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as ProcessHost from '@orca/process-host'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type OsBoundary = {
   terminatedJobs: number
@@ -17,9 +17,13 @@ type OsBoundary = {
   tableUnreadable: boolean
   /** False: the job can't take the root, so nothing owns its tree. */
   jobTakesRoot: boolean
+  suspendedSpawn: boolean
+  handleReleasedAtMs: number | null
+  inJob: ((pid: number) => boolean | null) | null
   /** taskkill /T /F's report; null reports the tree terminated. */
   taskkill: (() => boolean) | null
   onTableRead: (() => void) | null
+  failTableReads: number
   /** Pids TerminateProcess was asked to end. */
   terminated: number[]
   /** Pids whose TerminateProcess is denied. */
@@ -42,8 +46,12 @@ const osBoundary = vi.hoisted((): OsBoundary => ({
   tableReads: 0,
   tableUnreadable: false,
   jobTakesRoot: true,
+  suspendedSpawn: false,
+  handleReleasedAtMs: 2_000,
+  inJob: null,
   taskkill: null,
   onTableRead: null,
+  failTableReads: 0,
   terminated: [],
   unkillable: [],
   delayedRemoval: new Set<number>(),
@@ -56,7 +64,8 @@ vi.mock('../../../windows/windows-job-object', () => ({
   windowsJobObjectApi: () => ({
     createKillOnCloseJob: () => ({ id: 'win-job-1' }),
     assignProcessToJob: () => osBoundary.jobTakesRoot,
-    isProcessInJob: (_job: unknown, pid: number) => !osBoundary.outsideJob.has(pid),
+    isProcessInJob: (_job: unknown, pid: number) =>
+      osBoundary.inJob ? osBoundary.inJob(pid) : !osBoundary.outsideJob.has(pid),
     terminateJob: () => {
       osBoundary.terminatedJobs += 1
       osBoundary.onTerminateJob?.()
@@ -72,6 +81,21 @@ vi.mock('../../../windows/windows-job-object', () => ({
 vi.mock('../../../windows/windows-process-table', () => ({
   readWindowsProcessCreationTime: (pid: number) =>
     osBoundary.processTable.find((row) => row.pid === pid)?.creationTimeMs ?? null,
+  windowsProcessTreeAddon: () => ({
+    terminateProcessByIdentity: (pid: number, born: number) => {
+      if (!osBoundary.processTable.some((r) => r.pid === pid && r.creationTimeMs === born)) {
+        return false
+      }
+      osBoundary.terminated.push(pid)
+      if (osBoundary.unkillable.includes(pid)) {
+        return false
+      }
+      if (!osBoundary.delayedRemoval.delete(pid)) {
+        osBoundary.processTable = osBoundary.processTable.filter((r) => r.pid !== pid)
+      }
+      return true
+    }
+  }),
   readWindowsProcessIdentityTableFresh: async () => {
     osBoundary.tableReads += 1
     osBoundary.onTableRead?.()
@@ -80,12 +104,29 @@ vi.mock('../../../windows/windows-process-table', () => ({
     if (osBoundary.tableUnreadable) {
       throw new Error('windows process table timed out')
     }
+    if (osBoundary.failTableReads > 0) {
+      osBoundary.failTableReads -= 1
+      throw new Error('windows process table unavailable')
+    }
     return [...osBoundary.processTable]
   }
 }))
 
 vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
   terminateWindowsProcessTree: async () => osBoundary.taskkill?.() ?? true
+}))
+
+vi.mock('../../../windows/windows-job-suspended-child', () => ({
+  spawnSuspendedChildInJob: () => {
+    if (!osBoundary.suspendedSpawn) {
+      return null
+    }
+    let releasedAtMs: number | null = null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake spawnProcess ignores its spec arg.
+    const child = ProcessHost.spawnProcess({} as never)
+    child.prependOnceListener('exit', () => (releasedAtMs = osBoundary.handleReleasedAtMs))
+    return { child, assigned: osBoundary.jobTakesRoot, handleReleasedAtMs: () => releasedAtMs }
+  }
 }))
 
 vi.mock('@orca/process-host', async (importOriginal) => {
@@ -170,8 +211,12 @@ afterEach(async () => {
   osBoundary.tableReads = 0
   osBoundary.tableUnreadable = false
   osBoundary.jobTakesRoot = true
+  osBoundary.suspendedSpawn = false
+  osBoundary.handleReleasedAtMs = 2_000
+  osBoundary.inJob = null
   osBoundary.taskkill = null
   osBoundary.onTableRead = null
+  osBoundary.failTableReads = 0
   osBoundary.terminated = []
   osBoundary.unkillable = []
   osBoundary.delayedRemoval.clear()
@@ -290,27 +335,6 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
   const BASH = { pid: 9_001, ppid: ROOT_PID, name: 'bash.exe', creationTimeMs: 1_001 }
   // Git Bash starts its commands outside the job, so ending the job leaves this running.
   const SLEEP = { pid: 9_002, ppid: BASH.pid, name: 'sleep.exe', creationTimeMs: 1_002 }
-
-  beforeEach(() => {
-    const realKill = process.kill.bind(process)
-    // Windows TerminateProcess against the fake table; nothing real is signalled.
-    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
-      if (signal === 0) {
-        return realKill(pid, 0)
-      }
-      if (!osBoundary.processTable.some((row) => row.pid === pid)) {
-        throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
-      }
-      osBoundary.terminated.push(pid)
-      if (osBoundary.unkillable.includes(pid)) {
-        throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' })
-      }
-      if (!osBoundary.delayedRemoval.delete(pid)) {
-        osBoundary.processTable = osBoundary.processTable.filter((row) => row.pid !== pid)
-      }
-      return true
-    })
-  })
 
   async function spawnRelay(): Promise<{ host: ProviderRelayHost; relayId: string }> {
     const dir = await mkdtemp(join(tmpdir(), 'orca-win-relay-forced-'))
@@ -489,6 +513,7 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
   })
 
   it('ends the snapshot members itself when the root exits during the snapshot read', async () => {
+    osBoundary.suspendedSpawn = true
     const { host, relayId } = await spawnRelay()
     osBoundary.onTableRead = () => {
       osBoundary.onTableRead = null
@@ -643,5 +668,182 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     expect(await host.close(relayId, undefined)).toBe(false)
     expect(host.list([relayId]).relays[0]?.treeCloseUnproven).toBe(true)
     await host.dispose()
+  })
+
+  const ROOT_RELEASED_AT_MS = 2_000
+  const flush = () => new Promise<void>((r) => setImmediate(r))
+  const makeExitedReaper = (wasTerminated = () => false) =>
+    createClaudeChildTreeReaper(
+      { pid: ROOT_PID, kill: () => true },
+      {
+        site: 'test-late',
+        platform: 'win32',
+        exited: () => true,
+        windowsRootExit: Promise.resolve(),
+        windowsRootIdentity: { pid: ROOT_PID, born: ROOT_BORN },
+        windowsRootHandleReleasedAtMs: () => osBoundary.handleReleasedAtMs,
+        windowsJob: {
+          holds: (p) => !osBoundary.outsideJob.has(p),
+          terminate: () => false,
+          wasTerminated
+        }
+      }
+    )
+  const strangerRow = (pid: number, creationTimeMs?: number) => ({
+    pid,
+    ppid: ROOT_PID,
+    name: 'stranger.exe',
+    ...(creationTimeMs !== undefined && { creationTimeMs })
+  })
+  const exitRootOnRead = (rows: OsBoundary['processTable'], failTableReads = 0) => {
+    osBoundary.onTableRead = () => {
+      Object.assign(osBoundary, { onTableRead: null, processTable: rows, failTableReads })
+      osBoundary.spawned?.kill()
+    }
+  }
+  const expectUnproven = (host: ProviderRelayHost, id: string, retryable?: true) => {
+    const r = host.list([id]).relays[0]
+    expect([r?.treeCloseUnproven, r?.treeCloseRetryable]).toEqual([true, retryable])
+  }
+  const withRelay = async (
+    suspended: boolean,
+    run: (host: ProviderRelayHost, id: string) => Promise<void>
+  ) => {
+    osBoundary.spawnCount = osBoundary.terminatedJobs = 0
+    osBoundary.taskkill = null
+    osBoundary.terminated = []
+    osBoundary.suspendedSpawn = suspended
+    const { host, relayId } = await spawnRelay()
+    try {
+      await flush()
+      await run(host, relayId)
+    } finally {
+      await host.dispose()
+    }
+  }
+
+  it('recovers via late snapshot and retries cleanly after transient table failures', async () => {
+    await withRelay(true, async (host, id) => {
+      osBoundary.taskkill = () => false
+      exitRootOnRead([SELF, BASH, SLEEP], 1)
+      expect([await forceClose(host, id), host.list([id]).relays]).toEqual([true, []])
+      expect(osBoundary.terminated).toEqual([BASH.pid, SLEEP.pid])
+    })
+    osBoundary.outsideJob.add(SLEEP.pid)
+    await withRelay(true, async (host, id) => {
+      exitRootOnRead([SELF, BASH, SLEEP], 2)
+      expect(await forceClose(host, id)).toBe(false)
+      await flush().then(flush)
+      expect(osBoundary.terminatedJobs).toBe(0)
+      expectUnproven(host, id, true)
+      expect([await host.close(id, undefined), osBoundary.terminatedJobs]).toEqual([true, 1])
+      expect([osBoundary.terminated, host.list([id]).relays]).toEqual([[BASH.pid, SLEEP.pid], []])
+    })
+  })
+
+  it('refuses late snapshot after taskkill without pre-kill snapshot or without a release bound', async () => {
+    osBoundary.inJob = (pid) => (pid === SLEEP.pid ? null : true)
+    const setups = [
+      () => {
+        osBoundary.processTable = [SELF, ROOT, { ...BASH, creationTimeMs: undefined }, SLEEP]
+        osBoundary.taskkill = () => ((osBoundary.processTable = [SELF, SLEEP]), false)
+      },
+      () => exitRootOnRead([SELF, SLEEP], 3)
+    ]
+    for (const setup of setups) {
+      await withRelay(false, async (host, id) => {
+        setup()
+        expect(await forceClose(host, id)).toBe(false)
+        await flush().then(flush)
+        expect([await host.close(id, undefined), osBoundary.terminated]).toEqual([false, []])
+        expectUnproven(host, id)
+      })
+    }
+  })
+
+  it('refuses late snapshot on root PID reuse, missing bound, or mid-read job termination', async () => {
+    const reuser = { pid: ROOT_PID, ppid: 4, name: 'svchost.exe', creationTimeMs: 5_000 }
+    for (const firstTable of [
+      [SELF, reuser, strangerRow(9_009, 5_001)],
+      [SELF, strangerRow(9_009, ROOT_RELEASED_AT_MS)],
+      [SELF, strangerRow(9_009, ROOT_RELEASED_AT_MS + 1)],
+      [SELF, strangerRow(9_010)]
+    ]) {
+      const reaper = makeExitedReaper()
+      osBoundary.processTable = firstTable
+      expect(await reaper.reap()).toBe('unverifiable')
+      const reads = osBoundary.tableReads
+      osBoundary.processTable = [SELF, BASH]
+      expect(await reaper.reap()).toBe('unverifiable')
+      expect([osBoundary.tableReads, osBoundary.terminated]).toEqual([reads, []])
+    }
+    osBoundary.handleReleasedAtMs = null
+    osBoundary.processTable = [SELF, BASH, SLEEP]
+    const unbound = makeExitedReaper()
+    expect([await unbound.reap(), unbound.treeUnobservable]).toEqual(['unverifiable', true])
+    osBoundary.handleReleasedAtMs = ROOT_RELEASED_AT_MS
+    let killed = false
+    const midRead = makeExitedReaper(() => killed)
+    osBoundary.onTableRead = () => ((osBoundary.onTableRead = null), (killed = true))
+    expect([await midRead.reap(), osBoundary.terminated]).toEqual(['unverifiable', []])
+  })
+
+  it('refuses root-exited-during-read without/at bound and refreshes bound after failed taskkill', async () => {
+    for (const [releaseMs, rows] of [
+      [null, [SELF, BASH, SLEEP]],
+      [ROOT_RELEASED_AT_MS, [SELF, strangerRow(9_009, ROOT_RELEASED_AT_MS)]]
+    ] as const) {
+      osBoundary.handleReleasedAtMs = releaseMs
+      await withRelay(true, async (host, id) => {
+        exitRootOnRead([...rows])
+        expect([await forceClose(host, id), osBoundary.terminated]).toEqual([true, []])
+      })
+    }
+    osBoundary.handleReleasedAtMs = ROOT_RELEASED_AT_MS
+    await withRelay(true, async (host, id) => {
+      const row = strangerRow(9_012, ROOT_RELEASED_AT_MS + 1)
+      osBoundary.outsideJob.add(row.pid)
+      osBoundary.taskkill = () => ((osBoundary.processTable = [SELF, row]), false)
+      expect([await forceClose(host, id), osBoundary.terminated]).toEqual([true, []])
+      expect(host.list([id]).relays).toEqual([])
+    })
+  })
+
+  it('cleans up job-confirmed late members without signalling unconfirmed children or proving full exit', async () => {
+    const reaper = makeExitedReaper()
+    const stranger = strangerRow(9_011, 1_500)
+    osBoundary.outsideJob = new Set([SLEEP.pid, stranger.pid])
+    osBoundary.unkillable = [SLEEP.pid]
+    osBoundary.processTable = [SELF, BASH, SLEEP, stranger]
+    expect([await reaper.reap(), reaper.treeUnobservable]).toEqual(['live', false])
+    expect(osBoundary.terminated).toEqual([BASH.pid, SLEEP.pid])
+    osBoundary.processTable = [SELF]
+    expect([await reaper.reap(), reaper.treeUnobservable]).toEqual(['unverifiable', true])
+    const orphaned = makeExitedReaper()
+    osBoundary.processTable = [SELF, SLEEP]
+    expect([await orphaned.reap(), orphaned.treeUnobservable]).toEqual(['unverifiable', true])
+  })
+
+  it('keeps close unproven without job ownership and blocks owned-job settlement while a breakaway child is live', async () => {
+    osBoundary.jobTakesRoot = false
+    await withRelay(true, async (host, id) => {
+      osBoundary.taskkill = () => false
+      exitRootOnRead([SELF, SLEEP], 1)
+      expect([await forceClose(host, id), await host.close(id, undefined)]).toEqual([false, false])
+      expectUnproven(host, id)
+    })
+    osBoundary.jobTakesRoot = true
+    osBoundary.outsideJob.add(SLEEP.pid)
+    osBoundary.unkillable = [SLEEP.pid]
+    await withRelay(true, async (host, id) => {
+      osBoundary.taskkill = () => false
+      exitRootOnRead([SELF, BASH, SLEEP], 1)
+      expect([await forceClose(host, id), osBoundary.terminatedJobs]).toEqual([false, 0])
+      expect(osBoundary.terminated).toEqual([BASH.pid, SLEEP.pid])
+      expectUnproven(host, id, true)
+      osBoundary.processTable = [SELF]
+      expect([await host.close(id, undefined), osBoundary.terminatedJobs]).toEqual([true, 1])
+      expect(host.list([id]).relays).toEqual([])
+    })
   })
 })
