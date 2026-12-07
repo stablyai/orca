@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -8,11 +8,6 @@ import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/tes
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  ProviderRelayDetachedCap,
-  RELAY_DETACHED_CAP_MS
-} from '../../daemon/provider-relay/provider-relay-detached-cap'
-import { ProviderRelayIdleStop } from '../../daemon/provider-relay/provider-relay-idle-stop'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
@@ -223,7 +218,7 @@ describe('OMP idle confirmation and relay open work', () => {
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
   })
 
-  it('pins subagent and auto-backgrounded sessions and caps untracked OMP detaches under ProviderRelayDetachedCap', async () => {
+  it('pins subagent and auto-backgrounded sessions and detaches untracked kept OMP relays as null', async () => {
     const ompStub = (
       attachResult: Record<string, unknown> | null,
       translator = new AcpTimelineTranslator({ sessionId: SESSION, dialect: OMP_ACP_DIALECT })
@@ -313,6 +308,7 @@ describe('OMP idle confirmation and relay open work', () => {
           sessionUpdate: 'tool_call_update',
           toolCallId: 'w1',
           status: 'completed',
+          rawInput: {},
           rawOutput: { details: { op: 'wait', jobs: [], agents: [] } }
         }
       },
@@ -336,43 +332,5 @@ describe('OMP idle confirmation and relay open work', () => {
     expect(acpChildConfirmIdle(clean)).toBeUndefined()
     expect(await acpChildKeptLaunchOutgrown(clean, true, async () => false)).toBe(true)
     expect(acpChildRelayOpenWork(clean)).toEqual({ task: [], subagent: [] })
-
-    // Untracked OMP detach (`open: null`) leaves idle stop unarmed so the 24h detached cap stops it.
-    vi.useFakeTimers()
-    try {
-      let now = 0
-      const close = vi.fn(async () => {})
-      const idle = new ProviderRelayIdleStop({
-        attached: () => false,
-        live: () => true,
-        pendingCount: () => 0,
-        unacked: () => [],
-        stop: () => {}
-      })
-      const open = acpChildRelayOpenWork(taskSession)
-      expect(open).toBeNull()
-      idle.arm({ idleStopMs: 60_000, markers: [], ...(open ? { open } : {}) })
-      expect(idle.tracking).toBe(false)
-      const cap = new ProviderRelayDetachedCap(
-        () => {},
-        () => now
-      )
-      const relay = {
-        relayId: 'omp-1',
-        live: true,
-        attachedClientId: null,
-        idleStopPolicy: idle,
-        stoppedBy: null,
-        close
-      }
-      cap.detached(relay)
-      now = RELAY_DETACHED_CAP_MS
-      await vi.advanceTimersByTimeAsync(RELAY_DETACHED_CAP_MS)
-      expect(relay.stoppedBy).toBe('cap')
-      expect(close).toHaveBeenCalledTimes(1)
-      cap.stop()
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })

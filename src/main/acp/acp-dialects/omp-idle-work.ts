@@ -8,6 +8,7 @@ const TERMINAL_ASYNC_STATES = new Set(['completed', 'failed', 'cancelled'])
 const TERMINAL_SERVICE_STATES = new Set(['exited', 'failed'])
 const TERMINAL_OPERATION_STATES = new Set(['completed', 'partial', 'cancelled', 'failed'])
 const SETTLED_CANCEL_STATUSES = new Set(['cancelled', 'already_completed', 'not_found'])
+const EVAL_AGENT_OPS = new Set(['agent', 'workpool'])
 
 const detailsEnvelopeSchema = lazyZodSchema(() =>
   z.looseObject({ details: z.looseObject({}).optional() })
@@ -37,13 +38,14 @@ const jobRowSchema = lazyZodSchema(() =>
 const agentRowSchema = lazyZodSchema(() =>
   z.looseObject({ id: z.string().min(1), live: z.boolean().optional() })
 )
+const statusEventSchema = lazyZodSchema(() => z.looseObject({ op: z.string().optional() }))
 export const ompAsyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
 const filteredWaitInputSchema = lazyZodSchema(() => z.looseObject({ ids: z.unknown().optional() }))
 
 function hasWaitJobFilter(input: unknown): boolean {
   const parsed = filteredWaitInputSchema.safeParse(input)
   if (!parsed.success) {
-    return false
+    return true
   }
   const { ids } = parsed.data
   return ids !== undefined && ids !== null && (!Array.isArray(ids) || ids.length > 0)
@@ -61,6 +63,19 @@ function parseRows<T>(value: unknown, schema: z.ZodType<T>): T[] {
     }
   }
   return rows
+}
+
+function hasAgentStatusEvent(events: unknown): boolean {
+  return parseRows(events, statusEventSchema).some(
+    (event) => event.op !== undefined && EVAL_AGENT_OPS.has(event.op)
+  )
+}
+
+function hasEvalAgentSpawn(details: Record<string, unknown>): boolean {
+  return (
+    hasAgentStatusEvent(details.statusEvents) ||
+    parseRows(details.cells, recordSchema).some((cell) => hasAgentStatusEvent(cell.statusEvents))
+  )
 }
 
 function recordDaemonState(
@@ -177,9 +192,14 @@ export function ompToolIdleWork(
   if (details) {
     // OMP 19.4.8 drops `write agent://<id>` from ACP, so subagent sessions stay fail-closed.
     const isTask = /^task(?:$|[:\s(])/.test(toolName)
+    const hasTaskResults =
+      Array.isArray(details.results) &&
+      (isTask || typeof details.projectAgentsDir === 'string' || details.projectAgentsDir === null)
     if (
       asyncType === 'task' ||
-      (isTask && (Array.isArray(details.results) || Array.isArray(details.progress)))
+      hasTaskResults ||
+      (isTask && Array.isArray(details.progress)) ||
+      hasEvalAgentSpawn(details)
     ) {
       open.push('agent-registry')
     }

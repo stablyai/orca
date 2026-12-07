@@ -105,6 +105,7 @@ describe('ompToolIdleWork', () => {
         { input: { op: 'wait', ids: ['job-1'] } }
       )
     ).toEqual({ settled: ['async:job:job-1'] })
+    expect(run('wait-no-input', { op: 'wait', jobs: [], agents: [] })).toBeUndefined()
     // OMP 19.x `wait` carries no `agents` array; clear `async:agent:` only when `agents` is present.
     expect(
       run('wait-19', { op: 'wait', jobs: [{ id: 'job-1', status: 'completed' }] }, { input: {} })
@@ -124,6 +125,15 @@ describe('ompToolIdleWork', () => {
     expect(run('task-async', { async: { state: 'completed', jobId: 'j1', type: 'task' } })).toEqual(
       { open: ['agent-registry'], settled: ['async:call:task-async', 'async:job:j1'] }
     )
+    expect(run('task-shape', { projectAgentsDir: null, results: [{ id: 'a1' }] })).toEqual({
+      open: ['agent-registry']
+    })
+    expect(
+      run('eval-agent', { cells: [{ statusEvents: [{ op: 'agent' }] }] }, { name: 'eval' })
+    ).toEqual({ open: ['agent-registry'] })
+    expect(run('eval-pool', { statusEvents: [{ op: 'workpool' }] }, { name: 'eval' })).toEqual({
+      open: ['agent-registry']
+    })
     expect(run('grep-1', { results: [{ path: 'a.ts' }] }, { name: 'grep' })).toBeUndefined()
   })
 })
