@@ -6,6 +6,7 @@ import {
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { CODEBUDDY_ACP_DIALECT } from '../acp-dialects/codebuddy-dialect'
 import { CURSOR_ACP_DIALECT } from '../acp-dialects/cursor-dialect'
+import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { HERMES_ACP_DIALECT } from '../acp-dialects/hermes-dialect'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { QODER_CN_ACP_DIALECT } from '../acp-dialects/qoder-cn-dialect'
@@ -93,4 +94,46 @@ it("reads only Cursor's /dev/null new file marker as added", () => {
     removed: 0
   })
   expect(card({ newText: 'a\n' })).toMatchObject({ changeKind: 'edited', added: 1, removed: 0 })
+})
+
+it("reads Grok's Bash exit_code only where it is the command's real exit", () => {
+  const bash = (fields: Record<string, unknown>) => ({
+    type: 'Bash',
+    output: [],
+    output_for_prompt: '',
+    exit_code: 0,
+    command: 'npm test',
+    truncated: false,
+    signal: null,
+    timed_out: false,
+    current_dir: '/repo',
+    ...fields
+  })
+  const exitCode = (status: string, rawOutput: Record<string, unknown>) => {
+    const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: GROK_ACP_DIALECT })
+    lane.openPrompt('p', 1)
+    const events = lane.notification(
+      'session/update',
+      {
+        sessionId: 's',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'c',
+          title: 'npm test',
+          status,
+          rawOutput
+        }
+      },
+      2
+    )
+    const call = events.find((event) => 'body' in event && event.body.kind === 'tool-call')
+    return call && 'body' in call && call.body.kind === 'tool-call' ? call.body.exitCode : null
+  }
+  // Grok reports a non-zero exit with no signal as completed.
+  expect(exitCode('completed', bash({ exit_code: 1 }))).toBe(1)
+  expect(exitCode('failed', bash({ exit_code: 2 }))).toBe(2)
+  expect(exitCode('in_progress', bash({}))).toBeUndefined()
+  expect(exitCode('failed', bash({ exit_code: -1 }))).toBeUndefined()
+  // Grep exits 1 for no matches.
+  expect(exitCode('completed', { type: 'GrepSearch', exit_code: 1 })).toBeUndefined()
 })
