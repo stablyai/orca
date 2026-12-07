@@ -117,6 +117,37 @@ describe('mergedReviewHeadIsEquivalent', () => {
     expect(gitSpy.mock.calls.filter(([argv]) => argv[0] === 'merge-tree')).toEqual([])
   })
 
+  it.each([
+    ['with a merge driver configured', true],
+    ['without a merge driver', false]
+  ])(
+    'keeps proving the next remote base after one shares no history with the review (%s)',
+    async (_label, withDriver) => {
+      const { git, commit } = repo
+      const upstreamRoot = git(['rev-parse', 'HEAD'])
+      // origin/main is an unrelated history that HEAD merged in; the review never saw it.
+      git(['checkout', '-q', '--orphan', 'origin-root'])
+      git(['rm', '-rqf', '.'])
+      const originRoot = await commit({ 'origin.txt': 'origin\n' }, 'origin root')
+      git(['checkout', '-q', 'main'])
+      git(['merge', '-q', '--allow-unrelated-histories', '--no-edit', originRoot])
+      const joined = git(['rev-parse', 'HEAD'])
+      git(['checkout', '-qb', 'review', upstreamRoot])
+      const reviewHead = await commit({ 'feature.txt': 'after\n' }, 'review change')
+      git(['checkout', '-q', 'main'])
+      const upstreamTip = await commit({ 'feature.txt': 'after\n' }, 'squash merge')
+      git(['checkout', '-qb', 'work', joined])
+      const head = await commit({ 'feature.txt': 'after\n' }, 'local change')
+      git(['update-ref', 'refs/remotes/origin/main', originRoot])
+      git(['update-ref', 'refs/remotes/upstream/main', upstreamTip])
+      if (withDriver) {
+        await configureWorkingTreeMergeDriver(repo, 'unused\n')
+      }
+
+      await expect(isEquivalent(head, reviewHead)).resolves.toBe(true)
+    }
+  )
+
   it('never lazy-fetches a review head missing from a partial clone', async () => {
     const { reviewHead } = await squashMergedReviewOnNewerBase(repo, { 'feature.txt': 'after\n' })
     // The review head stays only on the server, like a commit built through the host's API.
@@ -126,7 +157,8 @@ describe('mergedReviewHeadIsEquivalent', () => {
     const clone = join(repo.root, '.partial-clone')
     repo.git(['clone', '-q', '--filter=blob:none', '--no-local', `file://${repo.root}`, clone])
     const cloneGit = (args: string[]) =>
-      execFileSync('git', args, {
+      // Deny every transport too: Git before 2.45 ignores GIT_NO_LAZY_FETCH.
+      execFileSync('git', ['-c', 'protocol.allow=never', ...args], {
         cwd: clone,
         stdio: 'pipe',
         encoding: 'utf8',

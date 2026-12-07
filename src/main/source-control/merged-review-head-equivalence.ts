@@ -171,7 +171,11 @@ async function proveEquivalence(
       return forkPointInBase ? null : forkPoint
     }
     // Exact per-path mode/blob transitions only match when the bases never touched those paths.
+    // A failed comparison only fails this attempt, never the other base tips.
     const reviewDeltaMatches = async (reviewBase: string): Promise<boolean> => {
+      if (!GIT_OBJECT_ID.test(reviewBase)) {
+        return false
+      }
       const delta = async (from: string, to: string) =>
         (
           await gitExecFileAsyncBuffer(
@@ -179,14 +183,20 @@ async function proveEquivalence(
             gitOptions
           )
         ).stdout
-      const [reviewDelta, headDelta] = await Promise.all([
-        delta(reviewBase, reviewHead),
-        delta(base, head)
-      ])
-      return reviewDelta.length > 0 && reviewDelta.equals(headDelta)
+      try {
+        const [reviewDelta, headDelta] = await Promise.all([
+          delta(reviewBase, reviewHead),
+          delta(base, head)
+        ])
+        return reviewDelta.length > 0 && reviewDelta.equals(headDelta)
+      } catch {
+        return false
+      }
     }
     const deltaProof = async (): Promise<boolean> => {
-      if (await reviewDeltaMatches(await read(['merge-base', reviewHead, base]))) {
+      // No shared history with this base is an unproven attempt, not a failed proof.
+      const reviewBase = await read(['merge-base', reviewHead, base]).catch(() => '')
+      if (await reviewDeltaMatches(reviewBase)) {
         return true
       }
       const forkPoint = await reviewForkPoint()
