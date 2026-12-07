@@ -1,6 +1,7 @@
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -18,15 +19,12 @@ export const WINDOWS_ANTIGRAVITY_PROMPT_CONSUMED_GRACE_MS = 2 * 60 * 1000
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000
 const FAILED_DELETE_RETRY_MS = 60 * 1000
+const MAX_DEFERRED_DELETE_RETRIES = 15
+const TRANSIENT_LOCK_CODES = new Set(['EBUSY', 'EPERM', 'EACCES'])
 
 let lastDefaultSweepAtMs: number | null = null
 let defaultSweepInFlight = false
 let defaultSweepTimer: ReturnType<typeof setTimeout> | null = null
-
-const singleFileRmOptions = () =>
-  process.platform === 'win32'
-    ? { force: true, maxRetries: WINDOWS_RM_MAX_RETRIES, retryDelay: WINDOWS_RM_RETRY_DELAY_MS }
-    : { force: true }
 
 export function resolveWindowsAntigravityPromptDirectories(): {
   primary: string
@@ -47,13 +45,29 @@ export function resolveWindowsAntigravityPromptDirectories(): {
   }
 }
 
-export async function removeWindowsAntigravityPromptFile(filePath: string): Promise<boolean> {
-  try {
-    await rm(filePath, singleFileRmOptions())
-    return true
-  } catch {
+function isTransientLockError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
     return false
   }
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
+  return code !== undefined && TRANSIENT_LOCK_CODES.has(code)
+}
+
+/** Single-file removal: Node ignores rm maxRetries without recursive: true, so retry Windows locks explicitly. */
+export async function removeWindowsAntigravityPromptFile(filePath: string): Promise<boolean> {
+  const maxAttempts = process.platform === 'win32' ? WINDOWS_RM_MAX_RETRIES + 1 : 1
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      await rm(filePath, { force: true })
+      return true
+    } catch (error) {
+      if (attempt + 1 >= maxAttempts || !isTransientLockError(error)) {
+        return false
+      }
+      await delay(WINDOWS_RM_RETRY_DELAY_MS)
+    }
+  }
+  return false
 }
 
 export async function discardWindowsAntigravityPromptFile(filePath: string): Promise<void> {
@@ -99,7 +113,7 @@ async function runDefaultWindowsAntigravityPromptSweep(
     )
     lastDefaultSweepAtMs = Date.now()
     const nextDelayMs = delays.reduce<number | null>(
-      (min, delay) => (delay === null ? min : min === null ? delay : Math.min(min, delay)),
+      (min, delayMs) => (delayMs === null ? min : min === null ? delayMs : Math.min(min, delayMs)),
       null
     )
     if (nextDelayMs !== null) {
@@ -175,8 +189,9 @@ export class WindowsAntigravityPromptFileTracker {
   private readonly filesByPtyId = new Map<string, Set<string>>()
   private readonly entriesByFilePath = new Map<
     string,
-    { ptyId: string; timer: ReturnType<typeof setTimeout>; turnStarted: boolean }
+    { ptyId: string; timer: ReturnType<typeof setTimeout>; expiresAt: number; turnStarted: boolean }
   >()
+  private readonly pendingRetryByFilePath = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor() {
     if (process.platform === 'win32') {
@@ -188,6 +203,7 @@ export class WindowsAntigravityPromptFileTracker {
     if (!filePath) {
       return
     }
+    this.cancelRetry(filePath)
     this.untrack(filePath)
     let ptyFiles = this.filesByPtyId.get(ptyId)
     if (!ptyFiles) {
@@ -195,22 +211,30 @@ export class WindowsAntigravityPromptFileTracker {
       this.filesByPtyId.set(ptyId, ptyFiles)
     }
     ptyFiles.add(filePath)
+    const expiresAt = Date.now() + WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS
     this.entriesByFilePath.set(filePath, {
       ptyId,
       timer: this.armTimer(filePath, WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS),
+      expiresAt,
       turnStarted: false
     })
   }
 
-  /** Shorten retention once agy has started the turn and only needs a brief window to read the file. */
+  /** Shorten retention once agy has started the turn without ever extending past the existing cap. */
   markTurnStarted(filePath: string | null, confirmed = true): void {
     const entry = confirmed && filePath ? this.entriesByFilePath.get(filePath) : undefined
     if (!entry || entry.turnStarted) {
       return
     }
+    const now = Date.now()
+    const nextExpiresAt = Math.min(
+      entry.expiresAt,
+      now + WINDOWS_ANTIGRAVITY_PROMPT_CONSUMED_GRACE_MS
+    )
     clearTimeout(entry.timer)
     entry.turnStarted = true
-    entry.timer = this.armTimer(filePath!, WINDOWS_ANTIGRAVITY_PROMPT_CONSUMED_GRACE_MS)
+    entry.expiresAt = nextExpiresAt
+    entry.timer = this.armTimer(filePath!, Math.max(0, nextExpiresAt - now))
   }
 
   async discardFile(filePath: string | null): Promise<void> {
@@ -218,7 +242,7 @@ export class WindowsAntigravityPromptFileTracker {
       return
     }
     this.untrack(filePath)
-    await discardWindowsAntigravityPromptFile(filePath)
+    await this.removeOrScheduleRetry(filePath, 0)
   }
 
   async discardForPty(ptyId: string): Promise<void> {
@@ -230,7 +254,32 @@ export class WindowsAntigravityPromptFileTracker {
     for (const filePath of paths) {
       this.untrack(filePath)
     }
-    await Promise.all(paths.map((filePath) => discardWindowsAntigravityPromptFile(filePath)))
+    await Promise.all(paths.map((filePath) => this.removeOrScheduleRetry(filePath, 0)))
+  }
+
+  private async removeOrScheduleRetry(filePath: string, attempt: number): Promise<void> {
+    this.cancelRetry(filePath)
+    if (await removeWindowsAntigravityPromptFile(filePath)) {
+      return
+    }
+    if (attempt >= MAX_DEFERRED_DELETE_RETRIES || this.entriesByFilePath.has(filePath)) {
+      return
+    }
+    const timer = setTimeout(() => {
+      this.pendingRetryByFilePath.delete(filePath)
+      void this.removeOrScheduleRetry(filePath, attempt + 1)
+    }, FAILED_DELETE_RETRY_MS)
+    timer.unref?.()
+    this.pendingRetryByFilePath.set(filePath, timer)
+  }
+
+  private cancelRetry(filePath: string): void {
+    const timer = this.pendingRetryByFilePath.get(filePath)
+    if (!timer) {
+      return
+    }
+    clearTimeout(timer)
+    this.pendingRetryByFilePath.delete(filePath)
   }
 
   private armTimer(filePath: string, delayMs: number): ReturnType<typeof setTimeout> {

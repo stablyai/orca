@@ -171,9 +171,12 @@ async function ensureWindowsPromptDirectory(directory: string): Promise<boolean>
   }
   const security = await loadWindowsSecurityAsync()
   if ('error' in security) {
-    if (process.platform === 'win32' && !reportedMissingWindowsAcl) {
-      reportedMissingWindowsAcl = true
-      reportSecurePathHardening(directory, 'addon', security.error)
+    if (process.platform === 'win32') {
+      if (!reportedMissingWindowsAcl) {
+        reportedMissingWindowsAcl = true
+        reportSecurePathHardening(directory, 'addon', security.error)
+      }
+      throw new Error('windows_antigravity_prompt_acl_unavailable')
     }
     return false
   }
