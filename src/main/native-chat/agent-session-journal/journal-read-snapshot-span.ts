@@ -28,15 +28,32 @@ export function recordLongJournalReadSnapshot(
   }).end()
 }
 
+export function timedSqliteStatement<T>(
+  onSnapshot: ((durationMs: number) => void) | undefined,
+  fn: () => T
+): T {
+  const startedAt = performance.now()
+  try {
+    return fn()
+  } finally {
+    onSnapshot?.(performance.now() - startedAt)
+  }
+}
+
 export class SlowSnapshotTimer {
   private opStartedAt: number | undefined
   private forkStartedAt: number | undefined
 
-  start(kind: string): void {
+  start(operation: { kind: string; sessionId?: string }): void {
+    const { kind } = operation
     if (kind === 'fork-prepare') {
       this.opStartedAt = undefined
       this.forkStartedAt = performance.now()
-    } else if (kind.startsWith('fork-')) {
+    } else if (
+      kind.startsWith('fork-') ||
+      kind === 'conversion-release' ||
+      (kind === 'conversion-storage' && !operation.sessionId)
+    ) {
       this.opStartedAt = undefined
     } else {
       this.opStartedAt = performance.now()

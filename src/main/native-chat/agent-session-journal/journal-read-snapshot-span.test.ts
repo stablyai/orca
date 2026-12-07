@@ -110,11 +110,11 @@ describe('journal read snapshot slow span', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => now)
 
     const timer = new SlowSnapshotTimer()
-    timer.start('fork-prepare')
+    timer.start({ kind: 'fork-prepare' })
     now += 4_000
     expect(timer.attach({ type: 'fork-prepared', id: 1 }).snapshotMs).toBeUndefined()
 
-    timer.start('fork-next')
+    timer.start({ kind: 'fork-next' })
     now += 2_000
     const released = timer.attach({
       type: 'fork-next',
@@ -126,12 +126,12 @@ describe('journal read snapshot slow span', () => {
     reportSlowReaderReply(released, 'fork-next')
 
     // Releasing after sourceReleased must not emit a duplicate span.
-    timer.start('fork-release')
+    timer.start({ kind: 'fork-release' })
     now += 1_000
     expect(timer.attach({ type: 'released', id: 3 }).snapshotMs).toBeUndefined()
 
     // A slow fork-prepare failure (no reply id / operationKind) still reports fork-capture.
-    timer.start('fork-prepare')
+    timer.start({ kind: 'fork-prepare' })
     now += 5_500
     const failed = timer.attach({ type: 'failed' })
     expect(failed.snapshotMs).toBe(5_500)
@@ -155,7 +155,7 @@ describe('journal read snapshot slow span', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => now)
 
     const timer = new SlowSnapshotTimer()
-    timer.start('point')
+    timer.start({ kind: 'point' })
     now += 6_100
     const { reply: limited } = measureJournalReaderReply(
       {

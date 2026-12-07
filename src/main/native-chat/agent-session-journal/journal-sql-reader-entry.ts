@@ -134,7 +134,7 @@ port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
 port.on('close', () => idleShrink.clear())
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
-  snapshotTimer.start(operation.kind)
+  snapshotTimer.start(operation)
   try {
     if (!db) {
       throw new Error('journal SQL reader is unavailable')

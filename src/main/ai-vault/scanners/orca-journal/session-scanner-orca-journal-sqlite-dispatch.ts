@@ -175,18 +175,18 @@ export function handleOrcaJournalSqliteRequest(
   request: OrcaJournalSqliteRequest
 ): OrcaJournalSqliteResponse {
   let maxSnapshotMs = 0
-  const startedAt = performance.now()
+  const onSnapshot = (durationMs: number): void => {
+    if (durationMs > maxSnapshotMs) {
+      maxSnapshotMs = durationMs
+    }
+  }
   try {
     switch (request.kind) {
       case 'orcaJournalDiscover': {
         const value = readOrcaJournalDiscoveryRows({
           dbPath: request.dbPath,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
-          onSnapshot: (durationMs) => {
-            if (durationMs > maxSnapshotMs) {
-              maxSnapshotMs = durationMs
-            }
-          }
+          onSnapshot
         })
         return {
           id: request.id,
@@ -202,9 +202,9 @@ export function handleOrcaJournalSqliteRequest(
           orcaSessionId: request.orcaSessionId,
           platform: request.platform,
           fullFirstUserPrompt: request.fullFirstUserPrompt,
-          folderWorkspacePathsById: request.folderWorkspacePathsById
+          folderWorkspacePathsById: request.folderWorkspacePathsById,
+          onSnapshot
         })
-        maxSnapshotMs = performance.now() - startedAt
         return {
           id: request.id,
           ok: true,
@@ -218,9 +218,9 @@ export function handleOrcaJournalSqliteRequest(
           dbPath: request.dbPath,
           orcaSessionId: request.orcaSessionId,
           platform: request.platform,
-          folderWorkspacePathsById: request.folderWorkspacePathsById
+          folderWorkspacePathsById: request.folderWorkspacePathsById,
+          onSnapshot
         })
-        maxSnapshotMs = performance.now() - startedAt
         return {
           id: request.id,
           ok: true,
@@ -231,9 +231,6 @@ export function handleOrcaJournalSqliteRequest(
       }
     }
   } catch (err) {
-    if (request.kind !== 'orcaJournalDiscover') {
-      maxSnapshotMs = performance.now() - startedAt
-    }
     return {
       id: request.id,
       ok: false,

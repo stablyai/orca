@@ -4,7 +4,6 @@ import type { JournalSqlReaderPool, JournalSqlForkReader } from './journal-sql-r
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import type { JournalForkStageBegin, JournalForkInstall } from './journal-fork-stages'
 import type { JournalSqlOwner } from './journal-sql-owner'
-import { recordLongJournalReadSnapshot } from './journal-read-snapshot-span'
 
 /** A private handle carries the preparation, never a retained transcript. */
 export class JournalSqlForkCopy {
@@ -32,7 +31,6 @@ export class JournalSqlForkCopy {
       throw error
     }
     const copy = new JournalSqlForkCopy(reader, input, releaseSource, requestSweep)
-    const snapshotStartedAt = performance.now()
     try {
       for (;;) {
         throwIfSignalAborted(signal)
@@ -41,22 +39,12 @@ export class JournalSqlForkCopy {
           throw new Error('fork capture emitted rows before source release')
         }
         if (step.sourceReleased) {
-          recordLongJournalReadSnapshot(
-            'fork-capture',
-            performance.now() - snapshotStartedAt,
-            'fork-capture'
-          )
           return copy
         }
         await setImmediate()
       }
     } catch (error) {
       await copy.close().catch(() => undefined)
-      recordLongJournalReadSnapshot(
-        'fork-capture',
-        performance.now() - snapshotStartedAt,
-        'fork-capture'
-      )
       throw error
     }
   }
