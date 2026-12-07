@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botToolSubtitle, botToolTitle } from '../../../../shared/bots/bot-tool-labels'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
+import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
 import { useBotTools } from '@/components/bots/bot-tool-checks'
@@ -81,14 +82,27 @@ export function NativeChatToolAddedCard({
           present ? (
             <span className="flex items-center gap-2">
               {signIn.action ? (
-                <button
-                  type="button"
-                  className={actionClass}
-                  disabled={busy || signIn.action.busy}
-                  onClick={signIn.action.run}
-                >
-                  {signIn.action.label}
-                </button>
+                signIn.action.choices ? (
+                  <ConnectorPageBrowserPicker
+                    bot={bot}
+                    service={title}
+                    label={signIn.action.label}
+                    choices={signIn.action.choices}
+                    onChoose={signIn.action.run}
+                    size="xs"
+                    className="w-auto"
+                    disabled={busy || signIn.action.busy}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={actionClass}
+                    disabled={busy || signIn.action.busy}
+                    onClick={() => signIn.action?.run()}
+                  >
+                    {signIn.action.label}
+                  </button>
+                )
               ) : null}
               <button
                 type="button"
