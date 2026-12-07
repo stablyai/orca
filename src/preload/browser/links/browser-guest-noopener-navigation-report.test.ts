@@ -10,17 +10,16 @@ describe('installBrowserGuestNoOpenerNavigationReport', () => {
     const cfg = happyDOM?.settings
     if (cfg) {
       cfg.navigation.disableChildPageNavigation = cfg.navigation.disableFallbackToSetURL = true
-      cfg.disableIframePageLoading = false
-      cfg.enableIframePageLoading = true
+      ;[cfg.disableIframePageLoading, cfg.enableIframePageLoading] = [false, true]
     }
     const out: (BrowserGuestNoOpenerNavigation | null)[] = []
     const take = () => out.splice(0)
     installBrowserGuestNoOpenerNavigationReport((r) => out.push(r))
-    const a = document.createElement('a')
-    Object.assign(a, { href: 'https://auth.example.com/login', target: '_blank' })
-    document.body.appendChild(a)
-    const ev = () => new MouseEvent('click', { bubbles: true, cancelable: true })
-    const click = () => a.dispatchEvent(ev())
+    const a = document.body.appendChild(document.createElement('a'))
+    const url = 'https://auth.example.com/login'
+    Object.assign(a, { href: url, target: '_blank' })
+    const click = () =>
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     const win = () => window.addEventListener('click', (e) => e.preventDefault(), { once: true })
     const doc = () => document.addEventListener('click', win, { once: true })
     const root = () => document.documentElement.addEventListener('click', doc, { once: true })
@@ -35,7 +34,7 @@ describe('installBrowserGuestNoOpenerNavigationReport', () => {
     click()
     const lnk = (target: string, sr: boolean) => ({
       kind: 'link',
-      url: a.href,
+      url,
       target,
       suppressReferrer: sr
     })
@@ -60,14 +59,13 @@ describe('installBrowserGuestNoOpenerNavigationReport', () => {
     sub('post', 'formmethod="" formaction=""')
     const frm = { kind: 'form', url: document.URL, target: '_blank', suppressReferrer: false }
     expect(take()).toEqual([frm])
-    const f = document.createElement('iframe')
+    const f = document.body.appendChild(document.createElement('iframe'))
     const sb = async (v: string) => (f.setAttribute('sandbox', v), await Promise.resolve(), take())
     const s = (restricted: boolean, safeOpaque: number) => ({
       kind: 'sandbox',
       restricted,
       safeOpaque
     })
-    document.body.appendChild(f)
     expect(await sb('allow-scripts')).toEqual([s(false, 1)])
     expect(await sb('allow-scripts allow-popups')).toEqual([s(true, 0)])
     expect(await sb('allow-scripts')).toEqual([])

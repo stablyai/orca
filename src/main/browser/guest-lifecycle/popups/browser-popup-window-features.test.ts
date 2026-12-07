@@ -4,14 +4,12 @@ import { parseBrowserPopupWindowFeatures as parse } from './browser-popup-window
 describe('parseBrowserPopupWindowFeatures', () => {
   it('matches Blink ParseWindowFeatures rules for noopener, noreferrer, and geometry', () => {
     const f = (n: boolean, r: boolean, rest = {}) => ({ noopener: n, noreferrer: r, ...rest })
+    const geom = { width: 500, height: 600, x: 10, y: 20 }
     const rows = [
       ['', f(false, false)],
       ['noopener', f(true, false)],
       ['noreferrer', f(true, true)],
-      [
-        'width=500,height=600,left=10,top=20,noopener',
-        f(true, false, { width: 500, height: 600, x: 10, y: 20 })
-      ],
+      ['width=500,height=600,left=10,top=20,noopener', f(true, false, geom)],
       ['NOOPENER=yes innerWidth=480 innerHeight=320', f(true, false, { width: 480, height: 320 })],
       ['noopener=0', f(false, false)],
       ['noopener=no', f(false, false)],

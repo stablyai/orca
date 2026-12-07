@@ -1,22 +1,15 @@
 /** Guest frame → main: an anchor, area, form, or sandboxed iframe host report. */
 export const BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL = 'browser:guestNoOpenerNavigation'
 
-type Nav = {
-  kind: 'link' | 'form'
-  url: string
-  target: string
+type Nav = { kind: 'link' | 'form'; url: string; target: string } & {
   suppressReferrer: boolean
   sandboxed?: boolean
 }
 export type BrowserGuestNoOpenerNavigation =
   | Nav
   | { kind: 'sandbox'; restricted: boolean; safeOpaque: number }
-type FrameRef = {
-  readonly frameTreeNodeId: number
-  readonly origin: string
-  readonly parent: FrameRef | null
-  readonly frames: readonly FrameRef[]
-}
+type FrameRef = Readonly<{ frameTreeNodeId: number; origin: string }> &
+  Readonly<{ parent: FrameRef | null; frames: readonly FrameRef[] }>
 type NavReq = { url: string; frameName?: string; features?: string; postBody?: unknown }
 type FrameEvt = { readonly senderFrame?: FrameRef | null }
 
@@ -40,13 +33,9 @@ const parse = (p: unknown): BrowserGuestNoOpenerNavigation | null => {
 }
 
 const matches = ({ kind, url, target }: Nav, req: NavReq): boolean => {
-  const fn = req.frameName ?? ''
-  const blank = target.toLowerCase() === '_blank'
-  if (
-    req.postBody ||
-    req.features?.trim() ||
-    !(blank ? !fn || fn.toLowerCase() === '_blank' : fn === target)
-  ) {
+  const [fn, blank] = [req.frameName ?? '', target.toLowerCase() === '_blank']
+  const okTarget = blank ? !fn || fn.toLowerCase() === '_blank' : fn === target
+  if (req.postBody || req.features?.trim() || !okTarget) {
     return false
   }
   try {
@@ -65,29 +54,24 @@ export function createNoOpenerNavigationTracker(
 ) {
   let pending: { at: number; report: Nav; frame: FrameRef | null } | null = null
   const hosts = new Map<number, { restricted: boolean; safeOpaque: number }>()
-  const readFrame = (ev?: FrameEvt): FrameRef | null => {
-    try {
-      return ev?.senderFrame ?? null
-    } catch {
-      return null
-    }
-  }
   const over = (f: FrameRef) =>
     f.frames.filter((c) => c.origin === 'null').length >
     (hosts.get(f.frameTreeNodeId)?.safeOpaque ?? 0)
   const restr = (f: FrameRef) => hosts.get(f.frameTreeNodeId)?.restricted === true
   return {
     record: (payload: unknown, ev?: FrameEvt): void => {
+      let f: FrameRef | null = null
+      try {
+        f = ev?.senderFrame ?? null
+      } catch {}
       const p = payload === null ? null : parse(payload)
-      const f = readFrame(ev)
       if (payload === null) {
-        if (!ev || pending?.frame?.frameTreeNodeId === f?.frameTreeNodeId) {
-          pending = null
-        }
+        void ((!ev || pending?.frame?.frameTreeNodeId === f?.frameTreeNodeId) && (pending = null))
       } else if (p?.kind === 'sandbox' && f) {
         const next = { restricted: restr(f) || p.restricted, safeOpaque: p.safeOpaque }
-        const id = f.frameTreeNodeId
-        void (p.safeOpaque < 0 ? hosts.delete(id) : hosts.set(id, next))
+        void (p.safeOpaque < 0
+          ? hosts.delete(f.frameTreeNodeId)
+          : hosts.set(f.frameTreeNodeId, next))
       } else if (p && p.kind !== 'sandbox') {
         pending = { at: now(), report: p, frame: f }
       }

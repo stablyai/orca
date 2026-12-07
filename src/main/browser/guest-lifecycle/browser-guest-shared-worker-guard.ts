@@ -25,9 +25,10 @@ const guardIf = (c: WebContents, target?: Session): void => {
     if (!c.isDestroyed() && !guarded.has(c) && match) {
       guarded.add(c)
       // Preloads skip about:blank subframes; notify and inject on frame-created as fallback.
-      const onFrame = (_e: Electron.Event, { frame: f }: { frame: WebFrameMain | null }) =>
-        void (f && (notify(f), f.once('dom-ready', () => notify(f))))
-      c.on('frame-created', onFrame)
+      c.on(
+        'frame-created',
+        (_e, { frame: f }) => void (f && (notify(f), f.once('dom-ready', () => notify(f))))
+      )
       c.mainFrame?.framesInSubtree.forEach(notify)
     }
   } catch {}
@@ -43,9 +44,8 @@ export function markBrowserSessionGuestPartitionPoisoned(s: Session): void {
     }
     // Frame-only: a service-worker preload crashes the renderer during GC (electron#52310).
     if (typeof s.registerPreloadScript === 'function') {
-      const id = 'orca-browser-shared-worker-guard'
       const filePath = join(resolveMainBundleDir(__dirname), PRELOAD_FILE)
-      s.registerPreloadScript({ id, type: 'frame', filePath })
+      s.registerPreloadScript({ id: 'orca-browser-shared-worker-guard', type: 'frame', filePath })
     }
     webContents?.getAllWebContents?.().forEach((c) => guardIf(c, s))
   }
