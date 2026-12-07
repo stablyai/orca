@@ -1,5 +1,6 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -38,10 +39,15 @@ import {
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
+  getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,
-  resolveBotProjectRuntimeEnv,
+  resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
+import {
+  appendBotBoundProjectInstructions,
+  getBotPrimaryProjectRepoId
+} from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -110,6 +116,11 @@ export function botStructuredSessionWiring(deps: {
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
+  const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
+  const botKey = (id: string): string | null | undefined => {
+    const bot = botById(launchedBotIds.get(id) ?? '')
+    return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+  }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
@@ -126,19 +137,27 @@ export function botStructuredSessionWiring(deps: {
     (sessionId, message) => deps.work.turnNote(sessionId, message),
     deps.bots.memory,
     {
-      projects: (botId) => botById(botId)?.skillProjects ?? null,
+      projects: (botId) => {
+        const bot = botById(botId)
+        const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
+        return ids.length > 0 ? ids : null
+      },
       launchScanned: (sessionId) => launchScans.get(sessionId) ?? null,
       listed: async (botId, projects, sessionId) => {
-        const repos = deps.store().getRepos()
+        const store = deps.store()
+        const repos = store.getRepos()
+        const bot = botById(botId)
+        const disabled = bot ? getBotProjectDisabledSkills(bot, store) : undefined
         if (!liveSkills.has(sessionId)) {
-          const linked = await linkedSkillListing(projects, repos)
+          const linked = await linkedSkillListing(projects, repos, disabled)
           return linkedSkillsSection(linked, linked)
         }
         // The running agent rereads the folder, so it is brought up to date before the names go.
         const linked = await linkedSkillProjects(
           { skillProjects: [...projects] },
           repos,
-          botLinkedSkillsFolder(botId)
+          botLinkedSkillsFolder(botId),
+          disabled
         )
         return linkedSkillsSection(linked.projects, [], true)
       }
@@ -170,7 +189,8 @@ export function botStructuredSessionWiring(deps: {
     return linkedSkillProjects(
       { ...bot, skillProjects: effectiveSkillProjects },
       store.getRepos(),
-      botLinkedSkillsFolder(bot.id)
+      botLinkedSkillsFolder(bot.id),
+      getBotProjectDisabledSkills(bot, store)
     )
   }
   const mentions = createBotSessionMentions({
@@ -180,29 +200,18 @@ export function botStructuredSessionWiring(deps: {
     clientName: deps.clientName
   })
   return {
-    resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) => {
+    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
-      return botSessionInstructions(
+      const base = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
         linkedSkills
       )
+      return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
-    resolveSessionEnv: async (record) => {
-      const bot = botOfRecord(record)
-      if (!bot?.projectId) {
-        return {}
-      }
-      // Never seal owner project secrets into a long-lived bot child process that can serve mixed principals.
-      const resolved = await resolveBotProjectRuntimeEnv({
-        bot,
-        store: deps.store(),
-        isOwnerTurn: false
-      })
-      return resolved.env
-    },
+    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
@@ -225,36 +234,33 @@ export function botStructuredSessionWiring(deps: {
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const { tools, launched } = await sessionMcpLaunchTools(
-        botOfRecord(record),
-        record,
-        launchDirectory,
-        {
-          relays,
-          ...(spawnToken ? { spawnToken } : {}),
-          isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
-        }
-      )
+      const bot = botOfRecord(record)
+      const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
+        relays,
+        ...(spawnToken ? { spawnToken } : {}),
+        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
+        workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
+      })
       launchedTools.set(record.sessionId, launched)
+      if (launched && bot) {
+        launchedBotIds.set(record.sessionId, bot.id)
+      } else {
+        launchedBotIds.delete(record.sessionId)
+      }
       return tools
     },
     launchTools: {
-      changed: async (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        return (
-          launched !== undefined &&
-          (await sessionLaunchToolsChanged(launched, sessionHostMcpDelivered(sessionId)))
-        )
+      changed: async (id) => {
+        const l = launchedTools.get(id)
+        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
       },
-      outdated: (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        return launched !== undefined && sessionLaunchToolsOutdated(launched)
+      outdated: (id) => {
+        const l = launchedTools.get(id)
+        return l !== undefined && sessionLaunchToolsOutdated(l)
       },
-      hostChanges: async (sessionId) => {
-        const launched = launchedTools.getWithServers(sessionId)
-        return launched
-          ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
-          : new Map()
+      hostChanges: async (id) => {
+        const l = launchedTools.getWithServers(id)
+        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
       }
     },
     resolveSessionOwnSkills: async (record) => {
@@ -277,7 +283,8 @@ export function botStructuredSessionWiring(deps: {
       }
       try {
         const linked = await syncLinkedSkills(bot)
-        launchScans.set(record.sessionId, bot.skillProjects ?? null)
+        const ids = mergeBotEffectiveSkillRepoIds(bot, deps.store())
+        launchScans.set(record.sessionId, ids.length > 0 ? ids : null)
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
           liveSkills.add(record.sessionId)
         } else {
