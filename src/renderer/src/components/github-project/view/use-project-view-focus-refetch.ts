@@ -2,7 +2,10 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { useAppStore } from '@/store/index'
 import { projectViewRequestKey } from '@/store/github/cache/cache-identity'
-import { projectViewBackgroundRefetchBlocked } from '@/store/github/projects/project-view-show-refetch'
+import {
+  projectViewBackgroundRefetchBlocked,
+  projectViewRefetchCacheTime
+} from '@/store/github/projects/project-view-show-refetch'
 import type { GitHubProjectSettings } from '../../../../../shared/github/projects/project-types'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
@@ -50,7 +53,13 @@ export function useProjectViewFocusRefetch(input: {
       },
       sourceScope
     )
-    if (projectViewBackgroundRefetchBlocked(requestKey, Date.now(), entry.fetchedAt)) {
+    if (
+      projectViewBackgroundRefetchBlocked(
+        requestKey,
+        Date.now(),
+        projectViewRefetchCacheTime(entry)
+      )
+    ) {
       return
     }
     void doFetch(

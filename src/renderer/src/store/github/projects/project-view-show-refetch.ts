@@ -14,6 +14,14 @@ export function projectViewProviderReadAt(requestKey: string): number | undefine
   return lastProviderReadAt.get(requestKey)
 }
 
+/** A failed read stores the failure time. The provider-read start already covers that attempt. */
+export function projectViewRefetchCacheTime(entry: {
+  fetchedAt: number
+  error?: unknown
+}): number | undefined {
+  return entry.error ? undefined : entry.fetchedAt
+}
+
 /** True when this view's provider read is in flight or still inside its cooldown. Other views are unaffected. */
 export function projectViewBackgroundRefetchBlocked(
   requestKey: string,

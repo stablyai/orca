@@ -35,12 +35,17 @@ export function createProjectViewFieldWriteTracker() {
   }
 }
 
-/** A manual refresh still applies. An automatic read waits when a field write is pending or started during the read. */
+/** A manual refresh still applies. An automatic read waits when a field write overlaps the provider call. */
 export function backgroundProjectSnapshotDeferred(input: {
   background: boolean
   generationAtStart: number
   generationNow: number
   pending: boolean
+  /** The write was already in flight, so its generation is included in `generationAtStart`. */
+  pendingAtStart: boolean
 }): boolean {
-  return input.background && (input.pending || input.generationNow !== input.generationAtStart)
+  return (
+    input.background &&
+    (input.pending || input.pendingAtStart || input.generationNow !== input.generationAtStart)
+  )
 }

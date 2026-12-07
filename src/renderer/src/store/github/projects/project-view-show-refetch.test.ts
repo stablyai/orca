@@ -8,7 +8,8 @@ import { inflightProjectViewRequests } from '../requests/request-coordination'
 import { createProjectActions } from './project-actions'
 import {
   noteProjectViewProviderRead,
-  projectViewBackgroundRefetchBlocked
+  projectViewBackgroundRefetchBlocked,
+  projectViewRefetchCacheTime
 } from './project-view-show-refetch'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -472,4 +473,138 @@ it('blocks a background reread on the newer of the provider read and the cached 
   expect(projectViewBackgroundRefetchBlocked(view, NOW + 46_000, NOW + 44_000)).toBe(true)
   expect(projectViewBackgroundRefetchBlocked(view, NOW + 89_000, NOW + 44_000)).toBe(false)
   expect(projectViewBackgroundRefetchBlocked(requestKey(48, 'view-b'), NOW + 1_000, NOW)).toBe(true)
+})
+
+it('does not let a failed read extend the focus cooldown past the provider-read start', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  const view = requestKey(51, 'view-a')
+  noteProjectViewProviderRead(view, NOW)
+  const failedAt = NOW + 44_000
+  const failed = {
+    fetchedAt: failedAt,
+    error: { type: 'network_error' as const, message: 'offline' }
+  }
+  expect(
+    projectViewBackgroundRefetchBlocked(view, NOW + 46_000, projectViewRefetchCacheTime(failed))
+  ).toBe(false)
+  expect(
+    projectViewBackgroundRefetchBlocked(view, NOW + 10_000, projectViewRefetchCacheTime(failed))
+  ).toBe(true)
+  expect(
+    projectViewBackgroundRefetchBlocked(
+      view,
+      NOW + 46_000,
+      projectViewRefetchCacheTime({ fetchedAt: failedAt })
+    )
+  ).toBe(true)
+})
+
+it('keeps a field edit when a background read started during that write and the write finishes first', async () => {
+  const store = createHarness()
+  const key = cacheKey(49, 'view-a')
+  store.setState({
+    projectViewCache: {
+      [key]: { data: board(49, 'view-a', 'todo', 'Todo'), fetchedAt: 1 }
+    }
+  })
+  let releaseWrite: (result: GitHubProjectMutationResult) => void = () => {}
+  const write = new Promise<GitHubProjectMutationResult>((resolve) => {
+    releaseWrite = resolve
+  })
+  let releaseTable: (table: GitHubProjectTable) => void = () => {}
+  const tableGate = new Promise<GitHubProjectTable>((resolve) => {
+    releaseTable = resolve
+  })
+  let reads = 0
+  installGh({
+    getProjectViewTable: async () => {
+      reads += 1
+      if (reads === 1) {
+        return { ok: true, data: await tableGate }
+      }
+      return { ok: true, data: board(49, 'view-a', 'done', 'Done') }
+    },
+    updateProjectItemField: () => write
+  })
+  const args = {
+    owner: 'acme',
+    ownerType: 'organization' as const,
+    projectNumber: 49,
+    host: 'github.com',
+    viewId: 'view-a'
+  }
+  const editing = store.getState().updateProjectFieldValue(key, 'item-1', 'status', {
+    kind: 'single-select',
+    optionId: 'doing'
+  })
+  const background = store
+    .getState()
+    .fetchProjectViewTable(LOCAL, args, { force: true, background: true })
+  await vi.waitFor(() => {
+    expect(reads).toBe(1)
+  })
+  releaseWrite({ ok: true })
+  await editing
+  expect(statusName(store.getState().projectViewCache, key)).toBe('In progress')
+  releaseTable(board(49, 'view-a', 'todo', 'Todo'))
+  await background
+  expect(reads).toBe(2)
+  expect(statusName(store.getState().projectViewCache, key)).toBe('Done')
+})
+
+it('still applies a manual refresh that joins a background read after the field write succeeds', async () => {
+  const store = createHarness()
+  const key = cacheKey(50, 'view-a')
+  store.setState({
+    projectViewCache: {
+      [key]: { data: board(50, 'view-a', 'todo', 'Todo'), fetchedAt: 1 }
+    }
+  })
+  let releaseWrite: (result: GitHubProjectMutationResult) => void = () => {}
+  const write = new Promise<GitHubProjectMutationResult>((resolve) => {
+    releaseWrite = resolve
+  })
+  let releaseTable: (table: GitHubProjectTable) => void = () => {}
+  const tableGate = new Promise<GitHubProjectTable>((resolve) => {
+    releaseTable = resolve
+  })
+  let reads = 0
+  installGh({
+    getProjectViewTable: async () => {
+      reads += 1
+      if (reads === 1) {
+        return { ok: true, data: await tableGate }
+      }
+      return { ok: true, data: board(50, 'view-a', 'review', 'In review') }
+    },
+    updateProjectItemField: () => write
+  })
+  const args = {
+    owner: 'acme',
+    ownerType: 'organization' as const,
+    projectNumber: 50,
+    host: 'github.com',
+    viewId: 'view-a'
+  }
+  const editing = store.getState().updateProjectFieldValue(key, 'item-1', 'status', {
+    kind: 'single-select',
+    optionId: 'doing'
+  })
+  const background = store
+    .getState()
+    .fetchProjectViewTable(LOCAL, args, { force: true, background: true })
+  const manual = store.getState().fetchProjectViewTable(LOCAL, args, { force: true })
+  await vi.waitFor(() => {
+    expect(reads).toBe(1)
+  })
+  releaseWrite({ ok: true })
+  await editing
+  releaseTable(board(50, 'view-a', 'done', 'Done'))
+  await manual
+  expect(statusName(store.getState().projectViewCache, key)).toBe('Done')
+  expect(reads).toBe(1)
+  await background
+  expect(statusName(store.getState().projectViewCache, key)).toBe('Done')
+  expect(reads).toBe(1)
 })

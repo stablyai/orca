@@ -78,6 +78,7 @@ export const createProjectActions = (
       const requestId = nextProviderRequestId()
       const watchedKey = maybeKnownKey
       const generationAtStart = watchedKey ? fields.fieldWrites.generation(watchedKey) : 0
+      const pendingAtStart = watchedKey ? fields.fieldWrites.hasPending(watchedKey) : false
       let slotHeld = false
       const releaseSlot = (): void => {
         if (!slotHeld) {
@@ -120,7 +121,8 @@ export const createProjectActions = (
                 background: inflightProjectViewRequests.get(requestKey)?.background === true,
                 generationAtStart,
                 generationNow: fields.fieldWrites.generation(key),
-                pending: fields.fieldWrites.hasPending(key)
+                pending: fields.fieldWrites.hasPending(key),
+                pendingAtStart
               })
             ) {
               // Drop this flight before the replacement read so that read cannot join the snapshot we refused.
