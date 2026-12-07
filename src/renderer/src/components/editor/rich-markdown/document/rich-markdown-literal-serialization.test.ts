@@ -70,9 +70,11 @@ const ESCAPED_PARAGRAPHS: [string, string, string?][] = [
   ['quote', '\\> x', '&gt; x'],
   ['dash after dash', '\\- \\- x', '\\- - x'],
   ['indented dash', '  \\- x'],
+  ['thematic break', '\\---'],
   ['after a hard break', 'a  \n\\- b'],
   ['after a soft break', 'a\n\\- b'],
-  ['ordered 1 after a break', 'a\n1\\. b']
+  ['ordered 1 after a break', 'a\n1\\. b'],
+  ['setext underline after a break', 'a  \n\\---']
 ]
 
 describe('block markers at the start of a paragraph line', () => {
@@ -101,7 +103,7 @@ describe('block markers at the start of a paragraph line', () => {
   )
 
   it('leaves untouched escaped paragraphs as they were', () => {
-    const source = 'Intro\n\n\\- x\n\n1\\. y\n'
+    const source = 'Intro\n\n\\- x\n\n1\\. y\n\n\\---\n'
     withEditor(source, (editor) => {
       const refs = createRefs(editor, source)
       editor.view.dispatch(editor.state.tr.insertText('!', paragraphStart(editor, 0) + 5))

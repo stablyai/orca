@@ -24,7 +24,7 @@ function withoutOptionalEscapes(markdown: string): string {
 
 // The table renderer passes its own node as the parent of a cell's paragraphs.
 const TABLE_PARENT_TYPES = new Set(['table', 'tableCell', 'tableHeader'])
-const MAY_START_BLOCK = /^ {0,3}[-+#\d]/m
+const MAY_START_BLOCK = /^ {0,3}[-+#=\d]/m
 
 // A line of a paragraph that opens a block on reparse needs its marker escaped; the escaped
 // marker is all that tells `\- x` apart from a list. Only the first line can start any
@@ -34,6 +34,7 @@ function escapeBlockStartLine(line: string, first: boolean): string {
     .replace(/^( {0,3})([-+])(?=[ \t])/, '$1\\$2')
     .replace(/^( {0,3})(#{1,6})(?=[ \t]|$)/, '$1\\$2')
     .replace(first ? /^( {0,3}\d{1,9})([.)])(?=[ \t])/ : /^( {0,3}0*1)([.)])(?=[ \t])/, '$1\\$2')
+    .replace(first ? /^( {0,3})(-{3,})[ \t]*$/ : /^( {0,3})(-+|=+)[ \t]*$/, '$1\\$2')
 }
 
 function escapeParagraphBlockStarts(markdown: string): string {
