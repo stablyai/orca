@@ -170,6 +170,25 @@ export function isCursorAgentTitle(title: string | null | undefined): boolean {
   return /^[\u2800-\u28ff] Cursor Agent$/u.test(trimmed)
 }
 
+// Freehand is ordinary task vocabulary and emits no OSC title; match only bare command/synthetic titles.
+export function isFreehandAgentTitle(title: string | null | undefined): boolean {
+  if (typeof title !== 'string') {
+    return false
+  }
+  const trimmed = title.trim()
+  const lower = trimmed.toLowerCase()
+  if (
+    lower === 'freehand' ||
+    /^freehand\.(?:exe|cmd|bat|ps1)$/.test(lower) ||
+    lower === 'freehand ready' ||
+    lower === 'freehand - action required'
+  ) {
+    return true
+  }
+  // Only controlled synthetic Freehand spinner titles prove identity; display task text can mention freehand.
+  return /^[\u2800-\u28ff] Freehand$/u.test(trimmed)
+}
+
 // Ignore bare Cursor redraws only after Cursor owns the title, preserving hook spinner state while still identifying hookless panes.
 export function shouldSuppressCursorNativeTitle(lastEmittedTitle: string | null): boolean {
   return lastEmittedTitle !== null && isCursorAgentTitle(lastEmittedTitle)

@@ -10,6 +10,7 @@ const ANTIGRAVITY_RE = new RegExp(
   `\\? for shortcuts|─{8}${SGR_RUN}\\r?\\n${SGR_RUN}>(?:\\s+[A-Za-z][A-Za-z-]*\\s+mode:[^\\n]*)?${SGR_RUN}\\r?\\n${SGR_RUN}─{8}`
 )
 const COPILOT_RE = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
+const FREEHAND_RE = new RegExp(`\\? for shortcuts|─{8}${SGR_RUN}\\r*\\n${SGR_RUN}› `)
 
 type LegacySpec = {
   markerAnchors: readonly { enter: string; exit: string }[] | null
@@ -55,6 +56,11 @@ const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
     markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
     marker: COPILOT_RE,
     quietAnchor: '\x1b[?2004h'
+  },
+  'freehand-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
+    marker: FREEHAND_RE,
+    quietAnchor: null
   },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,
@@ -167,6 +173,7 @@ const TOKENS = [
   '? for shortcuts',
   '────────\x1b[0m\r\n> plan mode: on\r\n────────',
   '────────\r\n❯',
+  '────────\r\n› ',
   'plain text without escapes ',
   '\n'
 ]
@@ -195,6 +202,7 @@ const ALL_SINGLE_SIGNALS: readonly SingleSignal[] = [
   'zcode-composer-prompt',
   'antigravity-composer-prompt',
   'copilot-composer-prompt',
+  'freehand-composer-prompt',
   'render-quiet-after-bracketed-paste'
 ]
 type SingleMarkerSignal = Exclude<SingleSignal, 'render-quiet-after-bracketed-paste'>

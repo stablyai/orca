@@ -4,7 +4,7 @@ import {
   HERMES_AGENT_NAME_RE,
   titleHasAgentName
 } from './agent-name-token-match'
-import { isCursorAgentTitle } from './agent-title-core'
+import { isCursorAgentTitle, isFreehandAgentTitle } from './agent-title-core'
 import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoration'
 import type { TerminalAgent } from '../identity/terminal-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
@@ -25,7 +25,8 @@ const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
   ['openclaw', 'openclaw'],
   ['aider', 'aider'],
   ['grok', 'grok'],
-  ['devin', 'devin']
+  ['devin', 'devin'],
+  ['freehand', 'freehand']
 ]
 
 /** Agents whose name is matched by a dedicated pattern rather than a plain token. */
@@ -161,6 +162,9 @@ export function agentForNativeFrame(text: string): TerminalAgent | null {
   if (isCursorAgentTitle(text)) {
     return 'cursor'
   }
+  if (isFreehandAgentTitle(text)) {
+    return 'freehand'
+  }
   const undecorated = stripLeadingAgentTitleDecorationOrEmpty(text).trim()
   const frameName = NATIVE_PAYLOAD_RE.test(undecorated)
     ? undecorated.replace(NATIVE_PAYLOAD_RE, '')
@@ -180,6 +184,7 @@ function agentForNativeName(text: string): TerminalAgent | null {
   // Emitted aliases and Cursor/Pi/OMP use their own closed grammars, not arbitrary named tasks.
   return agent &&
     agent !== 'cursor' &&
+    agent !== 'freehand' &&
     (NAME_TOKENS.some(([, native]) => native === agent) ||
       PATTERN_NAMES.some(([, native]) => native === agent))
     ? agent

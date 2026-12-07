@@ -74,6 +74,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
     branch: z.string().nullable(),
     model: z.string().nullable(),
     filePath: z.string(),
+    logFilePath: z.string().nullable().optional().catch(undefined),
     codexHome: z.string().nullable(),
     createdAt: z.string().nullable(),
     updatedAt: z.string().nullable(),

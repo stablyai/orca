@@ -160,7 +160,7 @@ function readPaneProviderSession(
     providerSession.id,
     hookPayload
   )
-  const cwd = readAgentCwd(source, hookPayload, continued)
+  const cwd = readAgentCwd(source, eventName, hookPayload, continued)
   const effort =
     source === 'claude' ? readClaudeLiveEffort(hookPayload, continued?.effort) : undefined
   const permissionMode =
@@ -208,18 +208,25 @@ function continuedProviderSession(
   return sameAgent && continues ? previous?.providerSession : undefined
 }
 
-/** The folder the pane's agent started in. Only Claude/Codex hooks are known to report it (Cursor's cwd is a shell command's). */
+/** The folder the pane's agent started in. Claude/Codex/Freehand hooks report it (Cursor's cwd is a shell command's). */
 function readAgentCwd(
   source: AgentHookSource,
+  eventName: unknown,
   hookPayload: Record<string, unknown>,
   continued: AgentProviderSessionMetadata | undefined
 ): string | undefined {
-  if (source !== 'claude' && source !== 'codex') {
+  if (source !== 'claude' && source !== 'codex' && source !== 'freehand') {
     return undefined
   }
   const reported = readPathFromKeys(hookPayload, ['cwd'])
   if (source === 'codex') {
     return continued?.cwd ?? reported
+  }
+  if (source === 'freehand') {
+    // on_session_start fires once per Freehand process (new or --resume), so a relaunch in another folder updates cwd.
+    return eventName === 'on_session_start'
+      ? (reported ?? continued?.cwd)
+      : (continued?.cwd ?? reported)
   }
   // Only SessionStart names Claude's launch folder; later hooks follow its Bash tool's `cd`.
   if (hookPayload.hook_event_name !== 'SessionStart') {

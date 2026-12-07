@@ -1,0 +1,62 @@
+{
+  "id": "freehand",
+  "engineVersion": 1,
+  "profile": { "screenSource": "live", "hooks": "turn-end" },
+  "anchors": [
+    {
+      "id": "trust_prompt",
+      "why": "First interactive launch in an untrusted folder asks for trust and owns the keyboard until answered.",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "do you trust the files in this folder?" },
+        "after": { "contains": "yes, i trust this folder" }
+      },
+      "answer": { "state": "blocked", "reason": "agent-trust-workspace" }
+    },
+    {
+      "id": "composer_live",
+      "why": "Freehand's idle composer footer only renders once any startup trust or login prompt has closed.",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "? for shortcuts" }
+      },
+      "answer": { "state": "live" }
+    }
+  ],
+  "rules": [
+    {
+      "id": "busy_footer",
+      "why": "While a turn is running, Freehand replaces `? for shortcuts` with `enter queues a message` in the footer.",
+      "priority": 800,
+      "when": {
+        "region": "screen",
+        "rows": [{ "contains": "enter queues a message" }],
+        "endsWithinBottom": 2
+      },
+      "answer": { "state": "hold" }
+    },
+    {
+      "id": "composer_ready",
+      "why": "Freehand's prompt_toolkit composer shows `› ` framed by rules above `? for shortcuts` only when idle, and blinks its cursor so it must not wait for output quiescence.",
+      "priority": 500,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^─{8,}" },
+          { "contains": "›" },
+          { "regex": "^─{8,}" },
+          { "contains": "? for shortcuts" }
+        ],
+        "endsWithinBottom": 2
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": false }
+    },
+    {
+      "id": "idle_title",
+      "why": "Freehand emits no OSC title itself; a shell auto-title names it from launch while hooks synthesize `Freehand ready` at rest.",
+      "priority": 100,
+      "when": { "region": "title", "status": "idle" },
+      "answer": { "state": "idle", "strength": "weak", "requiresQuiet": true }
+    }
+  ]
+}

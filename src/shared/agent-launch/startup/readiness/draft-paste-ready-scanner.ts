@@ -44,6 +44,9 @@ const ANTIGRAVITY_COMPOSER_READY = new RegExp(
 // Copilot's composer row: a rule then `❯` at column 1. Its trust menu draws `❯ 1. Yes` inside a box, never after a rule row.
 // Evidence: Copilot CLI 1.0.107 draws this at ~1.2-2.4s, then animates its loading spinner and mascot past 4s.
 const COPILOT_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
+// Freehand's prompt_toolkit composer draws a rule row followed by `› ` and `? for shortcuts` in alt screen;
+// its first-run trust dialog uses `❯ Yes, I trust this folder` and `↑↓ move · enter select`, never these.
+const FREEHAND_COMPOSER_READY = new RegExp(`\\? for shortcuts|─{8}${SGR_RUN}\\r*\\n${SGR_RUN}› `)
 const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
 
@@ -122,6 +125,12 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     marker: COPILOT_COMPOSER_READY,
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
+  },
+  // Freehand always enters alt screen before rendering its composer; no quiet fallback so a shell's 2004h cannot arm early.
+  'freehand-composer-prompt': {
+    markerAnchors: [{ enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }],
+    marker: FREEHAND_COMPOSER_READY,
+    quietAnchor: null
   },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,

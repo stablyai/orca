@@ -23,6 +23,7 @@ import { kiroHookService } from '../../kiro/hook-service'
 import { museHookService } from '../../muse/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
+import { freehandHookService } from '../../freehand/hook-service'
 
 export type ManagedAgentHookInstallOptions = {
   userInitiated?: boolean
@@ -77,7 +78,8 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['zcode', () => zcodeHookService.install()],
   ['dsh', () => dshHookService.install()],
   ['jcode', () => jcodeHookService.install()],
-  ['kiro', () => kiroHookService.install()]
+  ['kiro', () => kiroHookService.install()],
+  ['freehand', () => freehandHookService.install()]
 ]
 
 // Refresh shared launchers even after CLI removal; Amp/Hermes manage provider-native plugins separately.
@@ -102,7 +104,8 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['zcode', () => zcodeHookService.refreshManagedScripts()],
   ['dsh', () => dshHookService.refreshManagedScripts()],
   ['jcode', () => jcodeHookService.refreshManagedScripts()],
-  ['kiro', () => kiroHookService.refreshManagedScripts()]
+  ['kiro', () => kiroHookService.refreshManagedScripts()],
+  ['freehand', () => freehandHookService.refreshManagedScripts()]
 ]
 
 export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
@@ -128,7 +131,8 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['zcode', () => zcodeHookService.remove()],
   ['dsh', () => dshHookService.remove()],
   ['jcode', () => jcodeHookService.remove()],
-  ['kiro', () => kiroHookService.remove()]
+  ['kiro', () => kiroHookService.remove()],
+  ['freehand', () => freehandHookService.remove()]
 ]
 
 export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] = [
@@ -158,5 +162,6 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['zcode', () => zcodeHookService.getStatus()],
   ['dsh', () => dshHookService.getStatus()],
   ['jcode', () => jcodeHookService.getStatus()],
-  ['kiro', () => kiroHookService.getStatus()]
+  ['kiro', () => kiroHookService.getStatus()],
+  ['freehand', () => freehandHookService.getStatus()]
 ]

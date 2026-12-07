@@ -10,6 +10,7 @@ export type SessionRow = {
   session_id: string
   file_path: string
   codex_home: string | null
+  log_file_path?: string | null
   title: string
   cwd: string | null
   branch: string | null

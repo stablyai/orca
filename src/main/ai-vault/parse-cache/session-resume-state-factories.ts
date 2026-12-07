@@ -66,6 +66,7 @@ export function resumableStateFactoryFor(
     case 'opencode2':
     case 'zcode':
     case 'rovo':
+    case 'freehand':
       return null
   }
 }

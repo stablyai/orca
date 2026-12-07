@@ -1,0 +1,122 @@
+import { realpath } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
+import { runProcess } from '@orca/process-host'
+import { isTooBroadToPreTrust } from '../../shared/agent-launch/permissions/workspace-pretrust-scope'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { readObservedFileSync } from '../filesystem/file-content-observation'
+
+type JsonObjectFile = { text: string | null; config: Record<string, unknown> }
+
+function readJsonObjectSync(path: string): JsonObjectFile | null {
+  let text: string
+  try {
+    text = readObservedFileSync(path, 'utf8').replace(/^\uFEFF/, '')
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
+  }
+  const errors: ParseError[] = []
+  const config: unknown = parse(text, errors)
+  return errors.length === 0 && isPlainObject(config) ? { text, config } : null
+}
+
+async function withResolvedForms(pathValue: string): Promise<string[]> {
+  try {
+    return [pathValue, resolve(pathValue), await realpath(pathValue)]
+  } catch {
+    return [pathValue, resolve(pathValue)]
+  }
+}
+
+async function projectKeyWouldTrustAHome(
+  projectKey: string,
+  homes: readonly (string | null | undefined)[]
+): Promise<boolean> {
+  const presentHomes = homes.filter((home): home is string => Boolean(home))
+  if (presentHomes.length === 0) {
+    return true
+  }
+  const [keyForms, ...homeFormLists] = await Promise.all([
+    withResolvedForms(projectKey),
+    ...presentHomes.map(withResolvedForms)
+  ])
+  const homeForms = homeFormLists.flat()
+  return keyForms.some((form) => isTooBroadToPreTrust(form, homeForms))
+}
+
+/** Mirrors Freehand's `session.project_key(cwd)`: git toplevel of resolved cwd, else resolved cwd. */
+export async function resolveFreehandProjectKey(workspacePath: string): Promise<string> {
+  let canonicalPath = resolve(workspacePath)
+  try {
+    canonicalPath = await realpath(workspacePath)
+  } catch {
+    // Missing paths keep their resolved spelling.
+  }
+  try {
+    const result = await runProcess({
+      program: 'git',
+      args: ['-c', 'core.fsmonitor=false', 'rev-parse', '--show-toplevel'],
+      cwd: canonicalPath,
+      timeoutMs: 2_000
+    })
+    const gitRoot = result.code === 0 ? result.stdout.trim() : ''
+    if (gitRoot) {
+      try {
+        return await realpath(gitRoot)
+      } catch {
+        return gitRoot
+      }
+    }
+  } catch {
+    // Non-git folders or missing git fall back to the resolved folder path.
+  }
+  return canonicalPath
+}
+
+export function getFreehandHomeDir(env: Record<string, string | undefined>, home: string): string {
+  const explicit = env.FREEHAND_HOME?.trim()
+  return explicit ? resolve(explicit) : join(home, '.freehand')
+}
+
+/**
+ * Synchronous read-modify-write after async git-root resolution, matching qwen-code/workspace-trust.ts,
+ * so concurrent trust grants and Orca's synchronous Freehand hook install cannot interleave and drop edits.
+ */
+function writeFreehandTrustSync(configPath: string, projectKey: string): void {
+  const file = readJsonObjectSync(configPath)
+  if (!file) {
+    return
+  }
+  const existingProjects = isPlainObject(file.config.projects) ? file.config.projects : null
+  const currentLevel = existingProjects?.[projectKey]
+  // Respect an explicit user decision (`trusted` or `untrusted`).
+  if (currentLevel === 'trusted' || currentLevel === 'untrusted') {
+    return
+  }
+  const text = file.text ?? '{}'
+  const edits = modify(text, ['projects', projectKey], 'trusted', {
+    formattingOptions: { insertSpaces: true, tabSize: 2 }
+  })
+  writeHooksJson(configPath, file.config, {
+    serialized: `${applyEdits(text, edits).trimEnd()}\n`,
+    defaultMode: 0o600
+  })
+}
+
+/** Pre-trust a workspace in `$FREEHAND_HOME/config.json` (`projects[projectKey] = "trusted"`). */
+export async function markFreehandWorkspaceTrusted(
+  workspacePath: string,
+  env: Record<string, string | undefined>,
+  home: string,
+  homes: readonly (string | null | undefined)[] = [home]
+): Promise<void> {
+  const projectKey = await resolveFreehandProjectKey(workspacePath)
+  // Re-check after git-root resolution: a repo rooted at `$HOME` must never be pre-trusted.
+  if (await projectKeyWouldTrustAHome(projectKey, homes)) {
+    return
+  }
+  const configPath = join(getFreehandHomeDir(env, home), 'config.json')
+  writeFreehandTrustSync(configPath, projectKey)
+}

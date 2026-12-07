@@ -6,6 +6,7 @@ import codex from './codex.json'
 import copilot from './copilot.json'
 import cursor from './cursor.json'
 import dsh from './dsh.json'
+import freehand from './freehand.json'
 import gemini from './gemini.json'
 import hermes from './hermes.json'
 import mistralVibe from './mistral-vibe.json'
@@ -43,6 +44,7 @@ export const RAW_BUNDLED_AGENT_STATE_RULE_FILES: readonly unknown[] = [
   copilot,
   cursor,
   dsh,
+  freehand,
   gemini,
   hermes,
   mistralVibe,
