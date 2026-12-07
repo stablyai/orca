@@ -22,7 +22,7 @@ function HostChatSettingsRow({ host, onPress }: { host: HostProfile; onPress: ()
   )
 }
 
-/** Each paired computer's own chat settings, which apply to every device that uses it. */
+/** Each paired computer's own chat and workspace settings, which apply to every device that uses it. */
 export function HostChatSettingsSection() {
   const t = useMobileTranslation()
   const router = useRouter()
@@ -39,7 +39,7 @@ export function HostChatSettingsSection() {
       separatorInset={LIST_LEADING_INSET}
       footer={t(
         'settings.hostChatSettings.sectionFooter',
-        'Naming, usage limits and idle agents are set on each computer and apply on every device.'
+        'Chats, workspaces and branch names are set on each computer and apply on every device.'
       )}
     >
       {hosts.map((host) => (

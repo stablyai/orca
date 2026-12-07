@@ -27,6 +27,7 @@ import {
 } from './host-chat-settings-model'
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
+import { useHostWorkspaceSettingsSections } from './host-workspace-settings-sections'
 
 function idleStopLabel(minutes: number, t: Translate): string {
   if (minutes === NATIVE_CHAT_IDLE_STOP_NEVER) {
@@ -155,8 +156,14 @@ export default function HostChatSettingsScreen({
     }
   }
 
-  const title = t('settings.hostChatSettings.title', 'Chats on {{name}}', {
+  const title = t('settings.hostChatSettings.title', 'Settings on {{name}}', {
     name: host?.name ?? t('settings.hostChatSettings.thisComputer', 'this computer')
+  })
+  const workspace = useHostWorkspaceSettingsSections({
+    settings,
+    write: (key, value) => void write(key, value),
+    hostName: host?.name,
+    t
   })
   const idleStop = settings?.nativeChatIdleStopMinutes
   const switches = HOST_CHAT_SWITCH_KEYS.filter((key) => settings?.[key] !== undefined)
@@ -164,7 +171,8 @@ export default function HostChatSettingsScreen({
     settings !== null &&
     switches.length === 0 &&
     idleStop === undefined &&
-    queueFollowUps.value === null
+    queueFollowUps.value === null &&
+    !workspace.hasRows
   const queueTitle = t('settings.hostChatSettings.queueFollowUpsTitle', 'Queue follow-ups')
 
   return (
@@ -172,15 +180,18 @@ export default function HostChatSettingsScreen({
       title={title}
       onBack={onBack}
       overlays={
-        <PickerModal<string>
-          visible={idlePickerOpen && idleStop !== undefined}
-          title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
-          subtitle={host?.name}
-          options={idleStopOptions(idleStop, t)}
-          selected={idleStop === undefined ? '' : String(idleStop)}
-          onSelect={(value) => void write('nativeChatIdleStopMinutes', Number(value))}
-          onClose={() => setIdlePickerOpen(false)}
-        />
+        <>
+          {workspace.overlays}
+          <PickerModal<string>
+            visible={idlePickerOpen && idleStop !== undefined}
+            title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
+            subtitle={host?.name}
+            options={idleStopOptions(idleStop, t)}
+            selected={idleStop === undefined ? '' : String(idleStop)}
+            onSelect={(value) => void write('nativeChatIdleStopMinutes', Number(value))}
+            onClose={() => setIdlePickerOpen(false)}
+          />
+        </>
       }
     >
       {!client || settings === null ? (
@@ -190,7 +201,7 @@ export default function HostChatSettingsScreen({
               ? t('settings.hostChatSettings.loading', 'Loading…')
               : t(
                   'settings.hostChatSettings.offline',
-                  'Connect to this computer to change its chat settings.'
+                  'Connect to this computer to change its settings.'
                 )}
           </SettingsEmptyRow>
         </SettingsSection>
@@ -199,7 +210,7 @@ export default function HostChatSettingsScreen({
           <SettingsEmptyRow>
             {t(
               'settings.hostChatSettings.unsupported',
-              'Update Orca on this computer to change its chat settings here.'
+              'Update Orca on this computer to change its settings here.'
             )}
           </SettingsEmptyRow>
         </SettingsSection>
@@ -264,6 +275,7 @@ export default function HostChatSettingsScreen({
               />
             </SettingsSection>
           ) : null}
+          {workspace.sections}
           {failed ? (
             <SettingsNote error>
               {t(
