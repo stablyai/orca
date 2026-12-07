@@ -25,8 +25,7 @@ async function runKeychainCommand(
   const result = await runProcess({ program, args, timeoutMs })
   if (result.code !== 0 || result.timedOut) {
     throw Object.assign(new Error(`${program} exited with code ${result.code ?? 'unknown'}`), {
-      stderr: result.stderr,
-      timedOut: result.timedOut
+      stderr: result.stderr
     })
   }
   return result.stdout.trim()
@@ -100,9 +99,15 @@ export async function getLinuxEncryptionKey(
     ['lookup', 'service', keychainService, 'account', keychainAccount],
     ...appNames.map((app) => ['lookup', 'application', app])
   ]
+  // Bound total secret-tool wait across all fallbacks while still trying later application names on a timeout.
+  const deadline = Date.now() + 8_000
   for (const args of secretToolLookups) {
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      break
+    }
     try {
-      keyringPassword = await runKeychainCommand('secret-tool', args, 5_000)
+      keyringPassword = await runKeychainCommand('secret-tool', args, Math.min(5_000, remainingMs))
       if (keyringPassword) {
         break
       }
@@ -110,9 +115,6 @@ export async function getLinuxEncryptionKey(
       if (typeof error === 'object' && error !== null) {
         if ('code' in error && error.code === 'ENOENT') {
           keyringFailure = 'secret-tool-missing'
-          break
-        }
-        if ('timedOut' in error && error.timedOut === true) {
           break
         }
         if (
