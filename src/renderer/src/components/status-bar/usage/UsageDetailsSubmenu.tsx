@@ -364,7 +364,7 @@ export function UsageDetailsSubmenu({
         disabled={disabled}
         className="w-full cursor-pointer items-center justify-between"
       >
-        {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details')}
+        {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}

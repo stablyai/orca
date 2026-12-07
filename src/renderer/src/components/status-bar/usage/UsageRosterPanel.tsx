@@ -380,7 +380,7 @@ export function UsageRosterPanel({
         />
       ) : (
         <DropdownMenuItem disabled className="w-full justify-between">
-          {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details')}
+          {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
           <ChevronRight size={14} className="text-muted-foreground" />
         </DropdownMenuItem>
       )}
