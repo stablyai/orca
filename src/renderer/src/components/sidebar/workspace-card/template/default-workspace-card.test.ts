@@ -123,37 +123,102 @@ describe('default workspace card', () => {
     }
   })
 
-  it('replaces TitleStatus with WindowMarkerBadge in the trailing slot on popped-out workspace rows', () => {
+  it('renders option C popped-out layout across all card styles and ignores card display settings', () => {
+    const noneShown = Object.fromEntries(
+      [
+        'status',
+        'branch',
+        'issue',
+        'linearIssue',
+        'jiraIssue',
+        'pr',
+        'comment',
+        'ports',
+        'inlineAgents',
+        'host',
+        'automation',
+        'cli'
+      ].map((key) => [key, false])
+    )
+    const everythingShown = Object.fromEntries(Object.keys(noneShown).map((key) => [key, true]))
+
     for (const style of ['classic', 'compact', 'new', 'v2']) {
       const baseFacts = {
-        ws: { kind: 'git', title: 'feat-popout', name: 'feat-popout', branch: 'feat-popout' },
+        ws: {
+          kind: 'git',
+          title: 'feat-popout',
+          name: 'feat-popout',
+          branch: 'feat-popout',
+          identity: 'feat-popout',
+          isMain: true,
+          comment: 'note',
+          hasRenameError: true
+        },
         repo: { id: 'r', name: 'orca', ssh: false },
-        options: { style, show: allShown, detailsRow: true },
-        links: { count: 0 },
-        ports: { count: 0 },
-        host: { kind: 'local' }
+        links: { count: 2, nonReviewCount: 1, hasReview: true, issue: true },
+        review: { provider: 'github', number: 42, title: 'PR', state: 'open' },
+        ports: { count: 1 },
+        agents: { count: 2 },
+        lineage: { childCount: 1, collapsed: false, toggleable: true },
+        host: { kind: 'local', contextLabel: 'local' }
       }
 
-      const poppedDrawn = flatten(
-        compiled.render({ ...baseFacts, place: { windowMarkerLabel: 'Window 2' } }, null).content
+      const fullPopped = compiled.render(
+        {
+          ...baseFacts,
+          options: { style, show: everythingShown, detailsRow: true, agentRows: 'compact' },
+          place: { windowMarkerLabel: 'Window 2' }
+        },
+        null
       )
-      const badge = poppedDrawn.find(({ node }) => node.el === 'WindowMarkerBadge')
-      expect(badge, `${style} popped`).toBeDefined()
-      expect(
-        badge?.ancestors.some((ancestor) => ancestor.el === 'Row' && ancestor.props.push === true),
-        `${style} badge in trailing slot`
-      ).toBe(true)
-      expect(
-        poppedDrawn.some(({ node }) => node.el === 'TitleStatus'),
-        `${style} replaces TitleStatus`
-      ).toBe(false)
+      const leanPopped = compiled.render(
+        {
+          ...baseFacts,
+          options: { style, show: noneShown, detailsRow: false, agentRows: 'full' },
+          place: { windowMarkerLabel: 'Window 2' }
+        },
+        null
+      )
+
+      const fullElements = flatten(fullPopped.content).map(({ node }) => node.el)
+      const leanElements = flatten(leanPopped.content).map(({ node }) => node.el)
+      expect(fullElements, `${style} display-settings invariant`).toEqual(leanElements)
+      expect(fullPopped.frame, `${style} frame invariant`).toEqual(leanPopped.frame)
+
+      expect(fullPopped.frame.singleLine, `${style} singleLine`).toBe(style === 'compact')
+      expect(fullElements.includes('WindowMarkerLine'), `${style} line 2`).toBe(style !== 'compact')
+      expect(fullElements.includes('StatusLane'), `${style} status lane`).toBe(style !== 'v2')
+      for (const hidden of [
+        'TitleStatus',
+        'TitlePrSlot',
+        'Indicators',
+        'Agents',
+        'AgentMarkStack',
+        'ChildToggle',
+        'Branch',
+        'IdentityLabel',
+        'PrimaryBadge',
+        'PrimaryStar',
+        'RenameError',
+        'NotificationsMuted',
+        'DetailsHover'
+      ]) {
+        expect(fullElements.includes(hidden), `${style} hides ${hidden}`).toBe(false)
+      }
 
       const ownedDrawn = flatten(
-        compiled.render({ ...baseFacts, place: { windowMarkerLabel: null } }, null).content
+        compiled.render(
+          {
+            ...baseFacts,
+            options: { style, show: everythingShown, detailsRow: true, agentRows: 'compact' },
+            place: { windowMarkerLabel: null }
+          },
+          null
+        ).content
       )
       expect(
-        ownedDrawn.some(({ node }) => node.el === 'WindowMarkerBadge'),
-        `${style} owned has no badge`
+        ownedDrawn.some(({ node }) => node.el === 'WindowMarkerLine'),
+        `${style} owned has no marker line`
       ).toBe(false)
       expect(
         ownedDrawn.some(({ node }) => node.el === 'TitleStatus'),

@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppWindow } from 'lucide-react'
+import { AppWindow, SquareArrowOutUpRight } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -60,7 +60,7 @@ export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
               className
             )}
           >
-            <AppWindow className="size-3.5 shrink-0" aria-hidden="true" />
+            <SquareArrowOutUpRight className="size-3 shrink-0" aria-hidden="true" />
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
@@ -71,4 +71,48 @@ export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
   }
 
   return <WindowMarkerPill windowKey={windowKey} className={className} />
+})
+
+/** Second line for popped-out workspace and bot rows: window glyph + italic "In another window" with tooltip. */
+export const WindowMarkerLine = React.memo(function WindowMarkerLine({
+  windowKey,
+  className
+}: {
+  readonly windowKey: string
+  readonly className?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const poppedOutLabel = t('sidebar.windowMarker.poppedOutTooltip', 'Popped out, click to show')
+  const inAnotherWindowLabel = t('sidebar.windowMarker.inAnotherWindow', 'In another window')
+
+  return (
+    <div
+      data-window-marker-line=""
+      className={cn(
+        'flex min-w-0 items-center gap-[5px] text-xs leading-4 text-muted-foreground',
+        className
+      )}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex min-w-0 items-center gap-[5px]">
+            <span
+              data-window-marker-badge={windowKey}
+              role="img"
+              aria-label={poppedOutLabel}
+              className="inline-flex size-3 shrink-0 items-center justify-center"
+            >
+              <SquareArrowOutUpRight className="size-3 shrink-0" aria-hidden="true" />
+            </span>
+            <span data-window-marker-note="" className="min-w-0 truncate pr-0.5 italic">
+              {inAnotherWindowLabel}
+            </span>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>
+          {poppedOutLabel}
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  )
 })

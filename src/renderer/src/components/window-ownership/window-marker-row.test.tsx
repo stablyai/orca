@@ -110,11 +110,15 @@ describe('window marker row contrast and surface contract', () => {
     expect(mainCss).toContain('filter: grayscale(1);')
     expect(mainCss).toContain('opacity: 0.4;')
     expect(mainCss).toContain('.window-marker-row:hover [data-window-marker-avatar]')
-    expect(mainCss).toContain('.window-marker-row [data-window-marker-badge]')
-    expect(mainCss).toContain('.window-marker-row:hover [data-window-marker-badge]')
+    expect(readBlock(mainCss, '.window-marker-row [data-window-marker-badge]')).toContain(
+      'color: var(--window-marker-secondary);'
+    )
+    expect(readBlock(mainCss, '.window-marker-row:hover [data-window-marker-badge]')).toContain(
+      'color: var(--worktree-sidebar-foreground);'
+    )
   })
 
-  it('renders popped-out workspace rows with option D surface, window icon in timestamp slot, no dashes, and leaves owned rows untouched', () => {
+  it('renders popped-out workspace rows in Minimal, Classic Default, PR focused, and Classic Compact while leaving owned rows untouched', () => {
     const wt = makeWorktree({
       id: 'repo-orca::/workspaces/orca/feat-popout',
       repoId: demoRepo.id,
@@ -123,11 +127,10 @@ describe('window marker row contrast and surface contract', () => {
       displayName: 'feat-popout',
       lastActivityAt: 1_700_000_000_000
     })
-    useAppStore.setState({
-      worktreeCardsIntroChoice: 'v2'
-    })
 
-    const popped = render(
+    // Minimal (v2): line 2 glyph + italic "In another window", no status lane, no time/branch/agents
+    useAppStore.setState({ worktreeCardsIntroChoice: 'v2' })
+    const minimal = render(
       <TooltipProvider>
         <WorktreeCard
           worktree={wt}
@@ -139,17 +142,23 @@ describe('window marker row contrast and surface contract', () => {
         />
       </TooltipProvider>
     )
-    const poppedSurface = popped.container.querySelector('[data-worktree-card-marker="true"]')
-    expect(poppedSurface).not.toBeNull()
-    expect(poppedSurface?.className).toContain('window-marker-row')
-    expect(poppedSurface?.className).not.toContain('border-dashed')
-    expect(poppedSurface?.querySelector('[data-worktree-card-slot="time"]')).toBeNull()
-    expect(poppedSurface?.querySelector('svg.lucide-moon')).toBeNull()
-    const poppedBadge = poppedSurface?.querySelector('[data-window-marker-badge="win-2"]')
-    expect(poppedBadge?.getAttribute('aria-label')).toBe('Popped out, click to show')
-    expect(poppedBadge?.querySelector('svg.lucide-app-window')).not.toBeNull()
-    popped.unmount()
+    const minimalSurface = minimal.container.querySelector('[data-worktree-card-marker="true"]')
+    expect(minimalSurface?.className).toContain('window-marker-row')
+    expect(minimalSurface?.className).not.toContain('border-dashed')
+    expect(minimalSurface?.querySelector('[data-worktree-card-status-slot]')).toBeNull()
+    expect(minimalSurface?.querySelector('[data-worktree-card-slot="time"]')).toBeNull()
+    expect(minimalSurface?.querySelector('[data-worktree-card-meta-row]')).toBeNull()
+    const minimalLine = minimalSurface?.querySelector('[data-window-marker-line]')
+    expect(minimalLine?.querySelector('[data-window-marker-note]')?.textContent).toBe(
+      'In another window'
+    )
+    expect(minimalLine?.querySelector('[data-window-marker-note]')?.className).toContain('italic')
+    const minimalBadge = minimalLine?.querySelector('[data-window-marker-badge="win-2"]')
+    expect(minimalBadge?.getAttribute('aria-label')).toBe('Popped out, click to show')
+    expect(minimalBadge?.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull()
+    minimal.unmount()
 
+    // Owned Minimal row is untouched
     const owned = render(
       <TooltipProvider>
         <WorktreeCard worktree={wt} repo={demoRepo} isActive={false} onActivate={() => {}} />
@@ -158,12 +167,62 @@ describe('window marker row contrast and surface contract', () => {
     const ownedSurface = owned.container.querySelector('[data-worktree-card-surface="true"]')
     expect(ownedSurface?.getAttribute('data-worktree-card-marker')).toBeNull()
     expect(ownedSurface?.className).not.toContain('window-marker-row')
-    expect(ownedSurface?.querySelector('[data-window-marker-badge]')).toBeNull()
+    expect(ownedSurface?.querySelector('[data-window-marker-line]')).toBeNull()
     expect(ownedSurface?.querySelector('[data-worktree-card-slot="time"]')).not.toBeNull()
     owned.unmount()
+
+    // Classic Default & PR focused: empty left status lane + line 2 glyph + italic "In another window"
+    for (const style of ['classic', 'v1'] as const) {
+      useAppStore.setState({ worktreeCardsIntroChoice: style })
+      const view = render(
+        <TooltipProvider>
+          <WorktreeCard
+            worktree={wt}
+            repo={demoRepo}
+            isActive={false}
+            onActivate={() => {}}
+            windowMarkerOwnerKey="win-2"
+            windowMarkerLabel="Window 2"
+          />
+        </TooltipProvider>
+      )
+      const surface = view.container.querySelector('[data-worktree-card-marker="true"]')
+      const statusSlot = surface?.querySelector('[data-worktree-card-status-slot]')
+      expect(statusSlot, `${style} keeps status lane`).not.toBeNull()
+      expect(statusSlot?.children.length, `${style} status lane empty`).toBe(0)
+      expect(surface?.querySelector('[data-window-marker-line]'), `${style} line 2`).not.toBeNull()
+      expect(surface?.querySelector('[data-worktree-card-meta-row]'), `${style} no meta`).toBeNull()
+      view.unmount()
+    }
+
+    // Classic Compact (one line): glyph only in left status column, no label, no line 2
+    useAppStore.setState({ worktreeCardsIntroChoice: 'classic' })
+    const compact = render(
+      <TooltipProvider>
+        <WorktreeCard
+          worktree={wt}
+          repo={demoRepo}
+          isActive={false}
+          compactLine
+          onActivate={() => {}}
+          windowMarkerOwnerKey="win-2"
+          windowMarkerLabel="Window 2"
+        />
+      </TooltipProvider>
+    )
+    const compactSurface = compact.container.querySelector('[data-worktree-card-marker="true"]')
+    expect(compactSurface?.hasAttribute('data-worktree-card-single-line')).toBe(true)
+    expect(compactSurface?.querySelector('[data-window-marker-line]')).toBeNull()
+    expect(compactSurface?.textContent).not.toContain('In another window')
+    const compactStatusBadge = compactSurface?.querySelector(
+      '[data-worktree-card-status-slot] [data-window-marker-badge="win-2"]'
+    )
+    expect(compactStatusBadge?.getAttribute('aria-label')).toBe('Popped out, click to show')
+    expect(compactStatusBadge?.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull()
+    compact.unmount()
   })
 
-  it('renders project marker rows with option D surface, greyscale avatar hook, trailing window icon, and focuses the window on click', () => {
+  it('renders project marker rows with option C surface, regular weight, greyscale avatar hook, SquareArrowOutUpRight badge, and focuses the window on click', () => {
     const row: ProjectWindowMarkerRow = {
       type: 'project-window-marker',
       key: 'project-window:win-4:repo-orca',
@@ -193,7 +252,7 @@ describe('window marker row contrast and surface contract', () => {
     expect(label?.className).not.toContain('font-semibold')
     const badge = surface?.querySelector('[data-window-marker-badge="win-4"]')
     expect(badge?.getAttribute('aria-label')).toBe('Popped out, click to show')
-    expect(badge?.querySelector('svg.lucide-app-window')).not.toBeNull()
+    expect(badge?.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull()
 
     fireEvent.click(surface!)
     expect(focusWindowByKeyMock).toHaveBeenCalledWith('win-4')
