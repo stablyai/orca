@@ -52,8 +52,7 @@ import {
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from '../project-window-scope'
-import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../window-ownership/window-claims'
-import { isWorkspaceOwnedByOtherWindow } from '../../window-ownership/window-ownership-lookup'
+import { createPoppedOutOwnershipFilter } from '../windows/popped-out-workspace-filter'
 
 /** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
 export type SidebarFeedView = {
@@ -144,13 +143,11 @@ export function planSidebarFeedRows(
   const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
 
   const projectWindowScope = extras.projectWindowScope
-  const windowOwnership = extras.windowOwnership
-  const thisWindowKey = extras.thisWindowKey ?? MAIN_WINDOW_KEY
-  const checkOtherWindowOwner =
-    windowOwnership !== undefined &&
-    (thisWindowKey === MAIN_WINDOW_KEY
-      ? windowOwnership.hasNonMainOwners
-      : windowOwnership.primaryClaimByWindowKey.has(thisWindowKey))
+  const ownershipFilter = createPoppedOutOwnershipFilter(
+    extras.hidePoppedOutWorkspaces === true && !projectWindowScope,
+    extras.windowOwnership,
+    extras.thisWindowKey
+  )
   const {
     scopedWorktrees,
     scopedAncestorByIdentity,
@@ -165,10 +162,18 @@ export function planSidebarFeedRows(
     filters: view.filters,
     forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds
   })
+  const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
+    feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
 
   const visibleWorktrees = selectVisibleSidebarWorktrees({
-    rows: withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities),
-    ancestorByIdentity: scopedAncestorByIdentity,
+    rows: ownershipFilter.filterWorktrees(
+      withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities),
+      resolveWorktreeHostId
+    ),
+    ancestorByIdentity: ownershipFilter.filterAncestors(
+      scopedAncestorByIdentity,
+      resolveWorktreeHostId
+    ),
     rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
     filters: effectiveFilters,
     facts: {
@@ -185,17 +190,7 @@ export function planSidebarFeedRows(
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
       isSleeping: (worktree) => {
-        if (
-          checkOtherWindowOwner &&
-          isWorkspaceOwnedByOtherWindow(
-            windowOwnership,
-            workspaceIdentityOf(
-              feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId,
-              worktree.id
-            ),
-            thisWindowKey
-          )
-        ) {
+        if (ownershipFilter.isWorktreeForeignOwned(worktree, resolveWorktreeHostId(worktree))) {
           return false
         }
         const identity = getWorktreeHostIdentity(worktree)
@@ -225,14 +220,16 @@ export function planSidebarFeedRows(
         visibleHostIdSet,
         defaultHostId
       )
-  const visibleFolderWorkspaces = projectWindowScope
-    ? []
-    : view.filters.hideWorkspacesFromOtherDevices
-      ? filterFolderWorkspacesFromOtherDevices(
-          hostVisibleFolderWorkspaces,
-          pairedDeviceIdsByEnvironment
-        )
-      : hostVisibleFolderWorkspaces
+  const visibleFolderWorkspaces = ownershipFilter.filterFolders(
+    projectWindowScope
+      ? []
+      : view.filters.hideWorkspacesFromOtherDevices
+        ? filterFolderWorkspacesFromOtherDevices(
+            hostVisibleFolderWorkspaces,
+            pairedDeviceIdsByEnvironment
+          )
+        : hostVisibleFolderWorkspaces
+  )
   const visibleProjectGroups = projectWindowScope
     ? []
     : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId)

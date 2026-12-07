@@ -4,15 +4,20 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type {
-  ExecutionHostId,
-  ExecutionHostScope
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId,
+  type ExecutionHostScope
 } from '../../../../../../shared/execution-host/execution-host'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
 } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import {
+  withoutPoppedOutAncestorMap,
+  withoutPoppedOutWorktrees
+} from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
@@ -53,9 +58,10 @@ export type VisibleWorktreeOptions = {
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
   /** Host identities listed under their bot instead of their project; not a filter, so muting and filter counts ignore it. */
   botListedWorktreeIdentities?: ReadonlySet<string>
-  /** Foreign-owned workspaces never read as asleep in this window. */
+  /** Foreign-owned workspaces never read as asleep in this window, and drop off when hidePoppedOutWorkspaces is on. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
+  hidePoppedOutWorkspaces?: boolean
 }
 
 function normalizeWorktreePathKey(hostId: string | undefined, worktreePath: string): string {
@@ -96,14 +102,28 @@ export function computeVisibleWorktrees(
   const keyOf = opts.sortedByHostIdentity
     ? getWorktreeHostIdentity
     : (worktree: Worktree) => worktree.id
+  const resolveHostId = (worktree: Worktree): ExecutionHostId =>
+    getWorktreeExecutionHostId(worktree, opts.repoMap.get(worktree.repoId), opts.defaultHostId)
   return selectVisibleSidebarWorktrees({
-    rows: withoutCompanionTaskFolderWorktrees(
-      withoutBotListedWorktrees(
-        getIndexedAllWorktrees(worktreesByRepo),
-        opts.botListedWorktreeIdentities
-      )
+    rows: withoutPoppedOutWorktrees(
+      withoutCompanionTaskFolderWorktrees(
+        withoutBotListedWorktrees(
+          getIndexedAllWorktrees(worktreesByRepo),
+          opts.botListedWorktreeIdentities
+        )
+      ),
+      opts.hidePoppedOutWorkspaces,
+      opts.windowOwnership,
+      resolveHostId,
+      opts.thisWindowKey
     ),
-    ancestorByIdentity: getLineageAncestorIndex(worktreesByRepo),
+    ancestorByIdentity: withoutPoppedOutAncestorMap(
+      getLineageAncestorIndex(worktreesByRepo),
+      opts.hidePoppedOutWorkspaces,
+      opts.windowOwnership,
+      resolveHostId,
+      opts.thisWindowKey
+    ),
     rankOf: (worktree) => rankByKey.get(keyOf(worktree)),
     filters: sidebarWorkspaceRowFilters(opts),
     facts: buildDesktopWorkspaceRowFactReader(opts),

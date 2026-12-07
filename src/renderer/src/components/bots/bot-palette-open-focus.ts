@@ -29,11 +29,21 @@ export function requestOpenedChatFocus(tabId: string | null): void {
 }
 
 /** The bot as its host lists it now, by host and id; null once it's gone. */
-export function readListedBot(
-  bot: Pick<Bot, 'hostId' | 'id'>
-): { kind: 'bot'; paused: boolean; hostId: ExecutionHostId } | null {
+export function readListedBot(bot: Pick<Bot, 'hostId' | 'id'>): {
+  kind: 'bot'
+  paused: boolean
+  hostId: ExecutionHostId
+  homeWorkspaceKey: string
+} | null {
   const live = readHostBots(bot.hostId).find((candidate) => candidate.id === bot.id)
-  return live ? { kind: 'bot', paused: live.paused, hostId: bot.hostId } : null
+  return live
+    ? {
+        kind: 'bot',
+        paused: live.paused,
+        hostId: bot.hostId,
+        homeWorkspaceKey: folderWorkspaceKey(live.folderWorkspaceId)
+      }
+    : null
 }
 
 /** The group as its host lists it now; null once it's gone. */

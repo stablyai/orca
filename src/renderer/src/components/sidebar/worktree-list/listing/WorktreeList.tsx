@@ -202,6 +202,7 @@ const WorktreeList = React.memo(function WorktreeList({
     repoMap,
     repos,
     hasFilters,
+    hidePoppedOut: filterState.hidePoppedOutWorkspaces,
     projectWindowScope
   })
   const projectSectionCount = useMemo(
