@@ -7,6 +7,7 @@ import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structure
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import type { JournalConversationBinding } from '../../shared/agent-session/journal/agent-journal-conversation-report'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
@@ -64,6 +65,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      conversationMailBinding: (sessionId: string) => this.readConversationMailBinding(sessionId),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
@@ -77,6 +79,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   }
 
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
+
+  abstract readConversationMailBinding(sessionId: string): JournalConversationBinding | undefined
 
   abstract isWorkspaceNotificationMuted(workspaceId: string): boolean
 

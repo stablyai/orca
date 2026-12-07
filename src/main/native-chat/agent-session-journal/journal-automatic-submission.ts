@@ -1,4 +1,5 @@
 import type { JournalQueuePicks } from './journal-domain-submission-consume'
+import type { JournalConversationBinding } from '../../../shared/agent-session/journal/agent-journal-conversation-report'
 import type { AgentSessionJournalPosition } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -21,6 +22,8 @@ export type JournalAutomaticSelection = {
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
   mailJoinsTurn: boolean
+  /** Present for chats linked to an external conversation so mid-turn mail only joins its own audience. */
+  conversationBinding?: JournalConversationBinding
   /** Journal cursor of the most recent harness switch; cards queued earlier drop stale provider options. */
   ignoreCardOptionsBefore?: AgentSessionJournalPosition
   /** Switching is released, so a card's own pick decides its options; unreleased, picks are ignored. */

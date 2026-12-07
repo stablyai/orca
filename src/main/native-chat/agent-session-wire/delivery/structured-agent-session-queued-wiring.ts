@@ -70,6 +70,13 @@ export function wireStructuredAgentSessionQueuedMessages(
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const mailJoinsTurn =
+        !record ||
+        (ctx.deps.adapter.steeringMode?.(sessionId) ??
+          ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue'
+      const conversationBinding = mailJoinsTurn
+        ? ctx.deps.conversationMailBinding?.(sessionId)
+        : undefined
       return {
         authority: captureHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions },
@@ -96,10 +103,8 @@ export function wireStructuredAgentSessionQueuedMessages(
                 }) ?? { kind: 'codex-unavailable' })
               : { kind: 'codex-unavailable' },
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
-        mailJoinsTurn:
-          !record ||
-          (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
+        mailJoinsTurn,
+        ...(conversationBinding ? { conversationBinding } : {}),
         ...(record?.providerSwitchedAt
           ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
           : {}),
