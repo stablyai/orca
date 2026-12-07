@@ -706,7 +706,7 @@
       "annotateHint": "Fai clic su un elemento · Shift+clic per più di uno · ↑↓ naviga nel DOM",
       "annotateHintNoNav": "Fai clic su un elemento · Shift+clic per più di uno",
       "grabHint": "Clic o sorvola · Shift+clic per più di uno · ↑↓ naviga · C copia · S screenshot",
-      "grabHintNoNav": "Clic o passa sopra · Shift+clic per più di uno · C copia · S screenshot"
+      "grabHintNoNav": "Clic o sorvola · Shift+clic per più di uno · C copia · S screenshot"
     },
     "profileCookieClear": {
       "label": "Cookie",
@@ -3028,7 +3028,7 @@
             "f518e89aa5": "Il progetto esiste già in quel profilo",
             "f03ae7f27b": "Impossibile trasferire il progetto",
             "signInTimedOut": "Tempo scaduto per l’accesso",
-            "authStatusFailed": "Impossibile verificare lo stato di accesso della tua organizzazione."
+            "authStatusFailed": "Impossibile verificare lo stato del tuo accesso all’organizzazione."
           }
         },
         "runtime": {
@@ -4391,8 +4391,7 @@
         "startNewWorkspace": "Avvia nuova area di lavoro",
         "workspaceSection": "Area di lavoro",
         "noWorkspaceYet": "Ancora nessuna",
-        "issueDescriptionLabel": "Descrizione della issue",
-        "issueUpdated": "Aggiornato {{time}}"
+        "issueDescriptionLabel": "Descrizione della issue"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Avvia area di lavoro",
@@ -5431,18 +5430,18 @@
           "rate": {
             "limit": {
               "display": {
-                "5509443543": "Caricamento del budget API di GitHub…",
-                "34973d4695": "Il budget API di GitHub non è disponibile.",
-                "d12d3d6f33": "Aggiorna il budget API di GitHub",
+                "5509443543": "Caricamento della quota API di GitHub…",
+                "34973d4695": "Quota API di GitHub non disponibile.",
+                "d12d3d6f33": "Aggiorna quota API di GitHub",
                 "d5e5de9070": "Orca usa REST, Search e GraphQL tramite la CLI di GitHub.",
-                "58c5f88216": "Budget API di GitHub",
+                "58c5f88216": "Quota API di GitHub",
                 "01f7323e58": "API GraphQL",
                 "1daf0f22a9": "GraphQL",
                 "1f2f28a4de": "API Search",
                 "c377a4f06a": "Search",
                 "c392c749a6": "API REST",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Ambito del budget",
+                "budget_scope_prefix": "Ambito della quota",
                 "remainingOfLimitResetsIn": "{{remaining}} di {{limit}} rimanenti · si azzera tra {{reset}}"
               }
             }
@@ -6269,7 +6268,6 @@
                   "bbaf4f85a4": "emulatore mobile",
                   "3784b83bd4": "emulatore",
                   "a63847a742": "simulatore",
-                  "1baeb07c17": "simulatore iOS",
                   "8a580f88cf": "iphone",
                   "7ecdc5ef08": "ipad",
                   "14965cc123": "mobile"
@@ -6449,7 +6447,7 @@
             "25d8bbde69": "Azzeramento in corso…",
             "e159fc1fd7": "Usa un ripristino",
             "retryReset": "Riprova",
-            "retryResetTooltip": "Il reset non è stato completato. Riprova non userà un secondo credito",
+            "retryResetTooltip": "Il reset non è stato completato. Riprovando non userai un secondo credito",
             "useResetTooltip_one": "Usa 1 di {{count}} credito di reset",
             "useResetTooltip_other": "Usa 1 di {{count}} crediti di reset",
             "useResetTooltip_many": "Usa 1 di {{count}} crediti di reset",
@@ -6476,8 +6474,7 @@
             "rateLimitResetsAvailable_one": "{{count}} azzeramento del limite di richieste disponibile",
             "rateLimitResetsAvailable_other": "{{count}} azzeramenti del limite di richieste disponibili",
             "rateLimitResetsAvailable_many": "{{count}} azzeramenti del limite di richieste disponibili",
-            "resetClaudeLimitTitle": "Azzerare il limite di Claude?",
-            "claudeRetryResetTooltip": "Il reset non è stato completato. Riprova usa la stessa richiesta",
+            "claudeRetryResetTooltip": "Il reset non è stato completato. Riprovando verrà usata la stessa richiesta",
             "claudeUseSingleKindTooltip": "Usa 1 di {{count}} {{kind}}",
             "claudeUseMultiKindTooltip_one": "Usa 1 di {{count}} reset del limite",
             "claudeUseMultiKindTooltip_other": "Usa 1 di {{count}} reset del limite",
@@ -10050,7 +10047,7 @@
           "895d3f70b8": "gh",
           "32dca11189": "github",
           "c4f610d057": "Intestazioni attuali dei limiti di richieste REST della CLI di GitLab, quando disponibili.",
-          "cdd793134e": "budget api",
+          "cdd793134e": "quota api",
           "b9c011fbc2": "limite di richieste",
           "3072428ac7": "glab",
           "8a527d48e3": "gitlab",
@@ -10078,9 +10075,9 @@
           "d12c81a103": "Nome utente Git",
           "53a0daed73": "Ordine dei gruppi nel controllo del codice sorgente",
           "7826f35f63": "Prefisso dei branch",
-          "f2765fbbf6": "Budget API di GitLab",
+          "f2765fbbf6": "Quota API di GitLab",
           "8cdbaf4b03": "Maiuscole nella chiave Jira",
-          "fdbcd676b0": "Budget API di GitHub",
+          "fdbcd676b0": "Quota API di GitHub",
           "074f7aa0d6": "Base di confronto predefinita",
           "prAutoRefreshUpdateFailed": "Impossibile modificare l’aggiornamento automatico delle PR su questo host.",
           "prAutoRefreshDefault": "Automatico",
@@ -12241,7 +12238,7 @@
           "search": {
             "16f53f7323": "gh",
             "d088806071": "github",
-            "40f9b815fd": "budget api",
+            "40f9b815fd": "quota api",
             "b7e52124c7": "limite di richieste",
             "ead733645f": "glab",
             "4808f065b3": "gitlab",
@@ -12291,10 +12288,10 @@
             "lowercase": "minuscolo",
             "85983bb4f9": "Ordine dei gruppi nel controllo del codice sorgente",
             "1ad8060ddc": "Base di confronto predefinita",
-            "b7562365cd": "Budget API di GitLab",
+            "b7562365cd": "Quota API di GitLab",
             "410e821889": "Mantieni aggiornato il main locale",
             "f760fc929e": "Maiuscole nella chiave Jira",
-            "52d52b099d": "Budget API di GitHub",
+            "52d52b099d": "Quota API di GitHub",
             "25eac7e904": "Prefisso dei branch"
           }
         },
@@ -13330,8 +13327,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Server remoto: {{value0}}",
-          "remoteServerRateLimit": "Il budget API di {{value0}} viene letto dalla CLI su questo server remoto. Scegli un altro host nel menu Host in cima alle Impostazioni per vederne il budget.",
-          "localRateLimit": "Il budget API di {{value0}} viene letto dalla CLI su questo client desktop. Scegli un server nel menu Host in cima alle Impostazioni per vederne il budget.",
+          "remoteServerRateLimit": "La quota API di {{value0}} viene letta dalla CLI su questo server remoto. Scegli un altro host nel menu Host in cima alle Impostazioni per vederne la quota.",
+          "localRateLimit": "La quota API di {{value0}} viene letta dalla CLI su questo client desktop. Scegli un server nel menu Host in cima alle Impostazioni per vederne la quota.",
           "remoteServerCredentialsDefaultHost": "Le credenziali e le verifiche dell’account di questo provider appartengono a questo server remoto. Per usare un altro host, cambia l’host predefinito in Impostazioni > Server Orca remoti.",
           "localCredentialsDefaultHost": "Le credenziali e le verifiche dell’account di questo provider appartengono a questo client desktop. Per usare un server, cambia l’host predefinito in Impostazioni > Server Orca remoti.",
           "remoteServerIntegration": "Questo account è salvato su questo server remoto e le modifiche fatte qui vengono applicate lì. Scegli un altro host nel menu Host in cima alle Impostazioni.",
@@ -14954,7 +14951,7 @@
             "abf59262fb": "Rivedi e modifica l’input completo del comando prima di avviare un agente.",
             "4ede779461": "Risolvi i conflitti della revisione con l’IA",
             "3b203c62f8": "Il commento verrà rimosso definitivamente dalla PR.",
-            "5788d1059d": "Impossibile aggiornare il thread di revisione. Controlla il budget API di GitHub.",
+            "5788d1059d": "Impossibile aggiornare il thread di revisione. Controlla la quota API di GitHub.",
             "07871c0589": "Collega un’altra PR",
             "7f4489f370": "Aggiorna",
             "5c88c6db07": "Apri su {{value0}}",
@@ -17085,14 +17082,14 @@
           "rate": {
             "limit": {
               "display": {
-                "ebc0e8ecf1": "Caricamento del budget API di GitLab...",
-                "a2d3d1fdde": "Il budget API di GitLab non è disponibile.",
-                "a2f68645ac": "Aggiorna il budget API di GitLab",
+                "ebc0e8ecf1": "Caricamento della quota API di GitLab...",
+                "a2d3d1fdde": "La quota API di GitLab non è disponibile.",
+                "a2f68645ac": "Aggiorna la quota API di GitLab",
                 "2f9c16d6c3": "Orca usa REST tramite la CLI di GitLab.",
-                "14e144f7a7": "Budget API di GitLab",
+                "14e144f7a7": "Quota API di GitLab",
                 "0a891e8935": "API REST",
                 "953f7c6062": "Questo host GitLab non ha restituito le intestazioni dei limiti di richieste.",
-                "budget_scope_prefix": "Ambito del budget",
+                "budget_scope_prefix": "Ambito della quota",
                 "resetUnknown": "sconosciuto",
                 "remainingOfLimit": "{{remaining}} rimanenti su {{limit}}, si azzera tra {{reset}}"
               }
@@ -25618,7 +25615,6 @@
       "reviewAction": "Rivedi setup"
     },
     "archiveWarning": {
-      "failedExited": "Lo script di archiviazione non è riuscito (uscita {{exitCode}}) prima dell’eliminazione.",
       "failedHowToRun": "L’eliminazione è proseguita comunque. Esegui manualmente lo script di archiviazione dal repository, oppure controlla Impostazioni progetto › Hook.",
       "failedToStart": "Lo script di archiviazione non è stato eseguito: non è riuscito ad avviarsi o a terminare prima dell’eliminazione.",
       "manualHowToRun": "Esegui manualmente lo script di archiviazione dal repository, oppure controlla Impostazioni progetto › Hook.",
@@ -25628,7 +25624,7 @@
       "hostUnsupportedHowToRun": "Aggiorna Orca sull’host dell’area di lavoro, oppure esegui manualmente lo script di archiviazione dal repository.",
       "unapproved": "Lo script di archiviazione non è stato eseguito: orca.yaml non è stato approvato.",
       "reviewHowToRun": "Controllalo in Impostazioni progetto › Hook, oppure esegui manualmente lo script di archiviazione dal repository.",
-      "trustCheckFailed": "Lo script di archiviazione non è stato eseguito: Orca non è riuscita a verificare l’attendibilità di orca.yaml prima dell’eliminazione.",
+      "trustCheckFailed": "Lo script di archiviazione non è stato eseguito: Orca non è riuscito a verificare l’attendibilità di orca.yaml prima dell’eliminazione.",
       "undecided": "Lo script di archiviazione non è stato eseguito: l’approvazione degli hook non era stata completata prima dell’eliminazione.",
       "notAttempted": "Lo script di archiviazione non è stato eseguito: non è stato tentato durante l’eliminazione.",
       "openSettings": "Impostazioni progetto"
@@ -26870,7 +26866,7 @@
     "searchAllModelsAndAgentsEllipsis": "Cerca tra tutti i modelli e gli agenti…",
     "searchAllModelsAndAgentsPlaceholder": "Cerca tra tutti gli agenti e i modelli…",
     "clearSearch": "Cancella ricerca",
-    "legacyTag": "Precedente",
+    "legacyTag": "Legacy",
     "moreModelsWithCount": "Altri modelli ({{total}})",
     "select": "Seleziona agente",
     "promptPlaceholder": "Aggiungi un prompt (facoltativo): / per le skill, @ per i file",
@@ -27063,9 +27059,7 @@
       "project": "nel progetto {{projects}}"
     },
     "wontFire": "Non verrà eseguita: serve il connettore {{connectors}}",
-    "eventsWontFire": "Viene eseguita solo secondo la pianificazione: serve il connettore {{connectors}}",
     "webhooksOff": "Non verrà eseguita: Orca Cloud non supporta ancora i webhook",
-    "webhooksOffScheduled": "Viene eseguita solo secondo la pianificazione: Orca Cloud non supporta ancora i webhook",
     "openConnectors": "Apri connettori",
     "hostUnreachable": "Impossibile raggiungere {{host}}. Riprova quando torna disponibile."
   },
@@ -29367,10 +29361,10 @@
       "contextRepos": "Repository",
       "contextNoRepos": "Progetto autonomo (ancora nessun repo)",
       "contextEnvVars": "Variabili d’ambiente",
-      "contextEnvCount": "{{count}} ereditate",
-      "contextNone": "Nessuno",
+      "contextEnvCount": "Ereditate: {{count}}",
+      "contextNone": "Non presenti",
       "contextSecrets": "Segreti del progetto",
-      "contextSecretsGranted": "{{granted}} di {{total}} concessi",
+      "contextSecretsGranted": "Concessi: {{granted}} di {{total}}",
       "contextSkills": "Skill del progetto",
       "contextSkillsLinked": "Collegate",
       "contextInstructions": "Istruzioni",
@@ -30207,7 +30201,7 @@
         "expired": "L’accesso è scaduto. Riprova.",
         "couldNotSignIn": "Impossibile accedere. Riprova."
       },
-      "lostLogin": "Accesso o chiave salvati mancanti"
+      "lostLogin": "Manca l’accesso o la chiave salvata"
     },
     "teamShare": {
       "thisComputer": "questo computer",
