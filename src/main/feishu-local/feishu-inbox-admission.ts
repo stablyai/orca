@@ -104,7 +104,19 @@ function takeSenderSlot(
   return true
 }
 
-/** Authorization first, so an unlisted source is ignored rather than throttled. */
+function isDuplicateInbound(db: Database.Database, account: string, m: AdmittedInbound): boolean {
+  return Boolean(
+    db
+      .prepare('SELECT 1 FROM inbox WHERE account=? AND (mid=? OR event=?) LIMIT 1')
+      .get(account, m.message_id, m.event_id)
+  )
+}
+
+/**
+ * Authorization first, so an unlisted source is ignored rather than throttled.
+ * Feishu may redeliver an event, so a duplicate is ignored before it can use a rate slot or
+ * look like a full queue; capacity is checked before charging the sender as well.
+ */
 export function admitFeishuInbound(
   db: Database.Database,
   b: Binding,
@@ -114,13 +126,16 @@ export function admitFeishuInbound(
   if (!accepts(b, m)) {
     return 'ignored'
   }
+  if (isDuplicateInbound(db, b.account, m)) {
+    return 'ignored'
+  }
+  if (feishuPendingLimitReached(readFeishuPending(db, b.account))) {
+    return 'busy'
+  }
   if (!takeSenderSlot(db, b.account, m.sender_id, now)) {
     return 'busy'
   }
-  return feishuPendingLimitReached(readFeishuPending(db, b.account)) ||
-    !insertFeishuInbound(db, b, m)
-    ? 'busy'
-    : 'accepted'
+  return insertFeishuInbound(db, b, m) ? 'accepted' : 'ignored'
 }
 
 export function claimFeishuBusyNotice(

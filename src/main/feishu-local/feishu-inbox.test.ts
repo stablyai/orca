@@ -13,6 +13,7 @@ import {
 } from './feishu-message'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
 import {
+  FEISHU_MAX_PENDING_MESSAGES,
   FEISHU_MAX_REFUSALS_PER_ACCOUNT,
   FEISHU_RECORD_MAX_AGE_MS,
   FEISHU_REVIEW_RETENTION_MS,
@@ -575,4 +576,101 @@ it('reports the refused group or group sender for an allowed mention', () => {
     })
   ).toEqual({ refusal: { kind: 'group-sender', id: 'ou_member' } })
   expect(read({ ...input, message: { ...input.message, mentions: [] } })).toBeNull()
+})
+
+it('ignores a redelivered message without charging its sender or sending busy', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-redelivery-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const b = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      dmAllowlist: ['ou_friend']
+    })
+    expect(inbox.pair('scope', b, event)).toBe(true)
+    const [bound] = inbox.bindings('scope')
+    const message = {
+      ...event,
+      sender_id: 'ou_friend',
+      chat_id: 'oc_friend',
+      message_id: 'om_redelivered',
+      event_id: 'event-redelivered',
+      create_time: '1800000000001'
+    }
+    const now = 1_800_000_001_000
+    expect(inbox.admit(bound, message, now)).toBe('accepted')
+    expect(inbox.admit(bound, message, now + 1)).toBe('ignored')
+    expect(inbox.admit(bound, { ...message, event_id: 'event-other' }, now + 2)).toBe('ignored')
+    expect(inbox.admit(bound, { ...message, message_id: 'om_other' }, now + 3)).toBe('ignored')
+
+    const reader = new Database(file)
+    try {
+      expect(
+        reader
+          .prepare('SELECT count FROM sender_rates WHERE account=? AND sender=?')
+          .get(bound.account, 'ou_friend')
+      ).toEqual({ count: 1 })
+      expect(reader.prepare('SELECT COUNT(*) AS count FROM busy_notices').get()?.count).toBe(0)
+    } finally {
+      reader.close()
+    }
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('rejects a message at the pending limit without charging its sender', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-pending-limit-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const b = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      dmAllowlist: ['ou_friend']
+    })
+    expect(inbox.pair('scope', b, event)).toBe(true)
+    const [bound] = inbox.bindings('scope')
+    for (let index = 0; index < FEISHU_MAX_PENDING_MESSAGES; index += 1) {
+      expect(
+        inbox.accept(bound, {
+          ...event,
+          message_id: `om_fill_${index}`,
+          event_id: `event-fill-${index}`,
+          create_time: '1800000000001'
+        })
+      ).toBe(true)
+    }
+    expect(
+      inbox.admit(
+        bound,
+        {
+          ...event,
+          sender_id: 'ou_friend',
+          chat_id: 'oc_friend',
+          message_id: 'om_over_limit',
+          event_id: 'event-over-limit',
+          create_time: '1800000000001'
+        },
+        1_800_000_001_000
+      )
+    ).toBe('busy')
+
+    const reader = new Database(file)
+    try {
+      expect(
+        reader
+          .prepare('SELECT count FROM sender_rates WHERE account=? AND sender=?')
+          .get(bound.account, 'ou_friend')
+      ).toBeUndefined()
+      expect(inbox.pending(bound.account)).toBe(FEISHU_MAX_PENDING_MESSAGES)
+    } finally {
+      reader.close()
+    }
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
 })
