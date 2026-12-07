@@ -1,4 +1,6 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
+  isMainWindow,
   isProjectWindow,
   isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -63,7 +65,8 @@ export function clearSidebarFiltersKeepingActiveRow(): void {
   keepActiveRowInView(true, () => {
     const state = useAppStore.getState()
     clearSidebarFilters(selectSidebarFilterState(state), state, {
-      ignoreProjectAndHost: isProjectWindow() || isSingleWorkspaceWindow()
+      ignoreProjectAndHost: isProjectWindow() || isSingleWorkspaceWindow(),
+      ignorePoppedOut: !isMainWindow() || isPairedWebClientWindow()
     })
   })
 }

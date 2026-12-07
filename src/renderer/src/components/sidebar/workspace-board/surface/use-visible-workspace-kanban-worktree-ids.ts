@@ -20,7 +20,8 @@ import {
 } from '../../worktree-list/listing/visible-worktree-activity-inputs'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
@@ -39,10 +40,14 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repos = useAppStore((s) => s.repos)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
+  const rawHidePoppedOutWorkspaces = useAppStore((s) => s.hidePoppedOutWorkspaces)
+  const hidePoppedOutWorkspaces =
+    rawHidePoppedOutWorkspaces && isMainWindow() && !isPairedWebClientWindow()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
-  const windowOwnershipForSleep = !showSleepingWorkspaces ? ownershipIndex : undefined
-  const thisWindowKeyForSleep = !showSleepingWorkspaces ? thisWindowKey : undefined
+  const needsWindowOwnership = !showSleepingWorkspaces || hidePoppedOutWorkspaces
+  const windowOwnershipForBoard = needsWindowOwnership ? ownershipIndex : undefined
+  const thisWindowKeyForBoard = needsWindowOwnership ? thisWindowKey : undefined
   const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
   const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
@@ -96,8 +101,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         browserTabsByWorktree,
         worktreeIdsWithLiveAgent,
         worktreeIdsWithStructuredChat,
-        windowOwnership: windowOwnershipForSleep,
-        thisWindowKey: thisWindowKeyForSleep,
+        windowOwnership: windowOwnershipForBoard,
+        thisWindowKey: thisWindowKeyForBoard,
+        hidePoppedOutWorkspaces,
         hideDefaultBranchWorkspace,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
@@ -138,8 +144,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     tabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat,
-    windowOwnershipForSleep,
-    thisWindowKeyForSleep,
+    windowOwnershipForBoard,
+    thisWindowKeyForBoard,
+    hidePoppedOutWorkspaces,
     worktreesByRepo
   ])
 }

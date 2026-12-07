@@ -1,0 +1,474 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getDefaultUIState } from '../../../../../../shared/orca-profiles/constants'
+import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { EMPTY_SIDEBAR_FEED_DOMAINS } from '../../../../../../shared/sidebar-feed-client/sidebar-feed-snapshot'
+import { buildWorkspaceRows } from '../../../../../../shared/sidebar-list/feed-facts/workspace-rows'
+import {
+  planSidebarFeedRows,
+  type SidebarFeedView
+} from '../../../../../../shared/sidebar-list/feed/plan-sidebar-feed-rows'
+import { indexSidebarFeed } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { OTHER_WINDOWS_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
+import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot
+} from '../../../../../../shared/window-ownership/window-claims'
+import { buildWindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import { persistedUIWriteFieldsToWireUpdate } from '@/store/slices/ui/persisted-ui-write-baseline'
+import { hydrateWorkspaceFilters } from '@/store/slices/ui/ui-slice-hydration-workspace-filters'
+import {
+  clearSidebarFilters,
+  sidebarHasActiveFilters,
+  type SidebarFilterSetters,
+  type SidebarFilterState
+} from '../controls/sidebar-filter-actions'
+import { computeVisibleWorktrees } from './compute-visible-worktrees'
+
+const REMOTE_HOST_ID: ExecutionHostId = 'ssh:remote-1'
+
+function makeRepo(id: string, displayName: string, sshConnectionId?: string): Repo {
+  return {
+    id,
+    path: `/repos/${displayName}`,
+    displayName,
+    badgeColor: '#3b82f6',
+    addedAt: 1,
+    ...(sshConnectionId ? { connectionId: sshConnectionId } : {})
+  }
+}
+
+function makeWorktree(
+  id: string,
+  repoId: string,
+  opts: { hostId?: ExecutionHostId; isMainWorktree?: boolean; isUnread?: boolean } = {}
+): Worktree {
+  return {
+    id,
+    repoId,
+    path: `/wt/${id}`,
+    head: 'abc',
+    branch: `refs/heads/${id}`,
+    isBare: false,
+    isMainWorktree: opts.isMainWorktree ?? false,
+    displayName: id,
+    comment: '',
+    linkedIssue: null,
+    linkedLinearIssue: null,
+    linkedPR: null,
+    isArchived: false,
+    isUnread: opts.isUnread ?? false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 100,
+    ...(opts.hostId ? { hostId: opts.hostId } : {})
+  }
+}
+
+function makeFolderWorkspace(
+  id: string,
+  name: string,
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+): FolderWorkspace {
+  return {
+    id,
+    name,
+    folderPath: `/folders/${name}`,
+    projectGroupId: 'group-1',
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 100,
+    createdAt: 1,
+    updatedAt: 1,
+    executionHostId: hostId
+  }
+}
+
+describe('Hide popped-out workspaces filter', () => {
+  const repoA = makeRepo('repo-a', 'alpha')
+  const repoB = makeRepo('repo-b', 'beta')
+  const repoRemote = makeRepo('repo-r', 'gamma', 'remote-1')
+  const repos = [repoA, repoB, repoRemote]
+  const repoMap = new Map(repos.map((r) => [r.id, r]))
+
+  const wtMain = makeWorktree('repo-a::main', 'repo-a', { isMainWorktree: true })
+  const wtPopped = makeWorktree('repo-a::feat-1', 'repo-a', { isUnread: true })
+  const wtProjPopped = makeWorktree('repo-b::main', 'repo-b', { isMainWorktree: true })
+  const wtRemotePopped = makeWorktree('repo-r::feat-r', 'repo-r', { hostId: REMOTE_HOST_ID })
+  const worktrees = [wtMain, wtPopped, wtProjPopped, wtRemotePopped]
+
+  const folderMain = makeFolderWorkspace('folder-main', 'Notes')
+  const folderPopped = makeFolderWorkspace('folder-popped', 'Scratch')
+  const folderWorkspaces = [folderMain, folderPopped]
+
+  const snapshot: WindowOwnershipSnapshot = {
+    claims: [
+      {
+        windowKey: 'win-ws',
+        windowNumber: 2,
+        claims: [
+          { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wtPopped.id },
+          {
+            kind: 'workspace',
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            workspaceKey: folderWorkspaceKey(folderPopped.id)
+          },
+          { kind: 'workspace', hostId: REMOTE_HOST_ID, workspaceKey: wtRemotePopped.id }
+        ]
+      },
+      {
+        windowKey: 'win-proj',
+        windowNumber: 3,
+        claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: repoB.id }]
+      }
+    ],
+    ownerByWorkspace: {
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtPopped.id)]: 'win-ws',
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(folderPopped.id))]: 'win-ws',
+      [workspaceIdentityOf(REMOTE_HOST_ID, wtRemotePopped.id)]: 'win-ws',
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtProjPopped.id)]: 'win-proj'
+    }
+  }
+  const lookup = buildWindowOwnershipLookup(snapshot)
+
+  it('keeps popped-out rows when off and hides popped-out worktrees, remote worktrees, and folder workspaces when on (with no attention exception)', () => {
+    const domains = {
+      ...EMPTY_SIDEBAR_FEED_DOMAINS,
+      workspaces: buildWorkspaceRows({
+        worktrees,
+        folderWorkspaces,
+        repos,
+        lineageById: {}
+      })
+    }
+    const index = indexSidebarFeed(domains, repos)
+    const rankedIdentities = worktrees.map(getWorktreeHostIdentity)
+    const view: SidebarFeedView = {
+      groupBy: 'repo',
+      sortBy: 'manual',
+      projectOrderBy: 'manual',
+      collapsedGroups: new Set<string>(),
+      filters: NO_WORKSPACE_ROW_FILTERS,
+      workspaceHostScope: 'all',
+      visibleWorkspaceHostIds: null,
+      workspaceStatuses: [],
+      pinnedDisplayPolicy: 'single-location',
+      defaultHostId: LOCAL_EXECUTION_HOST_ID,
+      hostLabelOverrides: new Map<ExecutionHostId, string>(),
+      localHostLabel: 'Local Mac'
+    }
+    const catalog = {
+      repos,
+      projectGroups: [],
+      projectGrouping: { projects: [], projectHostSetups: [] }
+    }
+
+    const offPlan = planSidebarFeedRows(domains, index, catalog, view, rankedIdentities, {
+      windowOwnership: lookup,
+      thisWindowKey: MAIN_WINDOW_KEY,
+      hidePoppedOutWorkspaces: false
+    })
+    expect(offPlan.visibleWorktrees.map((w) => w.id)).toEqual(worktrees.map((w) => w.id))
+    expect(offPlan.visibleFolderWorkspaces.map((f) => f.id)).toEqual([
+      'folder-main',
+      'folder-popped'
+    ])
+
+    const onPlan = planSidebarFeedRows(domains, index, catalog, view, rankedIdentities, {
+      windowOwnership: lookup,
+      thisWindowKey: MAIN_WINDOW_KEY,
+      hidePoppedOutWorkspaces: true
+    })
+    expect(onPlan.visibleWorktrees.map((w) => w.id)).toEqual(['repo-a::main'])
+    expect(onPlan.visibleFolderWorkspaces.map((f) => f.id)).toEqual(['folder-main'])
+
+    // Window-list model (computeVisibleWorktrees) matches, even when popped-out worktree has a live agent.
+    const visibleWindowList = computeVisibleWorktrees(
+      {
+        'repo-a': [wtMain, wtPopped],
+        'repo-b': [wtProjPopped],
+        'repo-r': [wtRemotePopped]
+      },
+      worktrees.map((w) => w.id),
+      {
+        filterRepoIds: [],
+        showSleepingWorkspaces: true,
+        tabsByWorktree: null,
+        ptyIdsByTabId: null,
+        worktreeIdsWithLiveAgent: new Set([wtPopped.id]),
+        hideDefaultBranchWorkspace: false,
+        hideAutomationGeneratedWorkspaces: false,
+        hideCliCreatedWorkspaces: false,
+        hideDetachedHeadWorkspaces: false,
+        hideWorkspacesFromOtherDevices: false,
+        hidePoppedOutWorkspaces: true,
+        pairedDeviceIdsByEnvironment: new Map(),
+        alwaysShowDefaultBranchWorkspace: true,
+        repoMap,
+        hiddenProjects: NO_HIDDEN_PROJECTS,
+        workspaceHostScope: 'all',
+        defaultHostId: LOCAL_EXECUTION_HOST_ID,
+        worktreeLineageById: {},
+        windowOwnership: lookup,
+        thisWindowKey: MAIN_WINDOW_KEY
+      }
+    )
+    expect(visibleWindowList.map((w) => w.id)).toEqual(['repo-a::main'])
+  })
+
+  it('omits popped-out project markers in repo mode and "In other windows" in flat mode when hidePoppedOut is true', () => {
+    const repoPlan = planSidebarRows({
+      groupBy: 'repo',
+      sortBy: 'manual',
+      worktrees: [wtMain, wtProjPopped],
+      repoMap,
+      repos: [repoA, repoB],
+      prGroupOf: () => 'in-progress',
+      repoOrder: new Map([
+        ['repo-a', 0],
+        ['repo-b', 1]
+      ]),
+      workspaceStatuses: [],
+      projectOrderBy: 'manual',
+      lineageById: {},
+      worktreeMap: new Map([
+        [wtMain.id, wtMain],
+        [wtProjPopped.id, wtProjPopped]
+      ]),
+      nestLineage: false,
+      projectGroups: [],
+      placeholderRepoIds: new Set(['repo-b']),
+      importedWorktreesByRepo: new Map(),
+      newExternalWorktreesInboxByRepo: new Map(),
+      pendingCreations: [],
+      projectGrouping: { projects: [], projectHostSetups: [] },
+      folderWorkspaces: [],
+      hostLabelById: new Map(),
+      defaultHostId: LOCAL_EXECUTION_HOST_ID,
+      pinnedDisplayPolicy: 'single-location',
+      filterRepoIds: [],
+      hiddenProjects: NO_HIDDEN_PROJECTS
+    })
+    const repoRows = repoPlan.render(new Set())
+
+    const shownMarkers = applySidebarWindowMarkers({
+      rows: repoRows,
+      visibleWorktrees: [wtMain, wtProjPopped],
+      groupBy: 'repo',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: lookup,
+      repoMap,
+      repos: [repoA, repoB],
+      hidePoppedOut: false
+    })
+    expect(shownMarkers.some((r) => r.type === 'project-window-marker')).toBe(true)
+
+    const hiddenMarkersRepo = applySidebarWindowMarkers({
+      rows: repoRows,
+      visibleWorktrees: [wtMain],
+      groupBy: 'repo',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: lookup,
+      repoMap,
+      repos: [repoA, repoB],
+      hasFilters: true,
+      hidePoppedOut: true
+    })
+    expect(hiddenMarkersRepo.some((r) => r.type === 'project-window-marker')).toBe(false)
+    expect(hiddenMarkersRepo.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([
+      'repo-a::main'
+    ])
+
+    const flatPlan = planSidebarRows({
+      groupBy: 'none',
+      sortBy: 'manual',
+      worktrees: [wtMain, wtProjPopped],
+      repoMap,
+      repos: [repoA, repoB],
+      prGroupOf: () => 'in-progress',
+      repoOrder: new Map(),
+      workspaceStatuses: [],
+      projectOrderBy: 'manual',
+      lineageById: {},
+      worktreeMap: new Map([
+        [wtMain.id, wtMain],
+        [wtProjPopped.id, wtProjPopped]
+      ]),
+      nestLineage: false,
+      projectGroups: [],
+      placeholderRepoIds: new Set(),
+      importedWorktreesByRepo: new Map(),
+      newExternalWorktreesInboxByRepo: new Map(),
+      pendingCreations: [],
+      projectGrouping: { projects: [], projectHostSetups: [] },
+      folderWorkspaces: [],
+      hostLabelById: new Map(),
+      defaultHostId: LOCAL_EXECUTION_HOST_ID,
+      pinnedDisplayPolicy: 'single-location',
+      filterRepoIds: [],
+      hiddenProjects: NO_HIDDEN_PROJECTS
+    })
+    const flatRows = flatPlan.render(new Set())
+
+    const shownFlat = applySidebarWindowMarkers({
+      rows: flatRows,
+      visibleWorktrees: [wtMain, wtProjPopped],
+      groupBy: 'none',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: lookup,
+      repoMap,
+      repos: [repoA, repoB],
+      hidePoppedOut: false
+    })
+    expect(shownFlat.some((r) => r.type === 'header' && r.key === OTHER_WINDOWS_GROUP_KEY)).toBe(
+      true
+    )
+
+    const hiddenFlat = applySidebarWindowMarkers({
+      rows: flatRows,
+      visibleWorktrees: [wtMain],
+      groupBy: 'none',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: lookup,
+      repoMap,
+      repos: [repoA, repoB],
+      hasFilters: true,
+      hidePoppedOut: true
+    })
+    expect(hiddenFlat.some((r) => r.type === 'header' && r.key === OTHER_WINDOWS_GROUP_KEY)).toBe(
+      false
+    )
+    expect(hiddenFlat.some((r) => r.type === 'project-window-marker')).toBe(false)
+  })
+
+  it('does not filter rows inside a scoped popped-out window even when hidePoppedOutWorkspaces is true', () => {
+    const domains = {
+      ...EMPTY_SIDEBAR_FEED_DOMAINS,
+      workspaces: buildWorkspaceRows({
+        worktrees: [wtMain, wtProjPopped],
+        folderWorkspaces: [],
+        repos: [repoA, repoB],
+        lineageById: {}
+      })
+    }
+    const index = indexSidebarFeed(domains, [repoA, repoB])
+    const planned = planSidebarFeedRows(
+      domains,
+      index,
+      {
+        repos: [repoA, repoB],
+        projectGroups: [],
+        projectGrouping: { projects: [], projectHostSetups: [] }
+      },
+      {
+        groupBy: 'repo',
+        sortBy: 'manual',
+        projectOrderBy: 'manual',
+        collapsedGroups: new Set(),
+        filters: NO_WORKSPACE_ROW_FILTERS,
+        workspaceHostScope: 'all',
+        visibleWorkspaceHostIds: null,
+        workspaceStatuses: [],
+        pinnedDisplayPolicy: 'single-location',
+        defaultHostId: LOCAL_EXECUTION_HOST_ID,
+        hostLabelOverrides: new Map(),
+        localHostLabel: 'Local Mac'
+      },
+      [`${LOCAL_EXECUTION_HOST_ID}|${wtMain.id}`, `${LOCAL_EXECUTION_HOST_ID}|${wtProjPopped.id}`],
+      {
+        projectWindowScope: {
+          kind: 'tab',
+          windowKey: 'win-tab',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          workspaceKey: wtMain.id,
+          repoId: repoA.id,
+          snapshot
+        },
+        windowOwnership: lookup,
+        thisWindowKey: 'win-tab',
+        hidePoppedOutWorkspaces: true
+      }
+    )
+    expect(planned.visibleWorktrees.map((w) => w.id)).toEqual(['repo-a::main'])
+  })
+
+  it('defaults off, persists via wire update, hydrates safely, and integrates with active/clear filter actions', () => {
+    const defaults = getDefaultUIState()
+    expect(defaults.hidePoppedOutWorkspaces).toBe(false)
+
+    const hydratedDefault = hydrateWorkspaceFilters(
+      { ...defaults, hidePoppedOutWorkspaces: undefined },
+      { agentsVisibleHostIds: null, agentsFilterRepoIds: [], botsVisibleHostIds: null },
+      new Set(),
+      { persistedFilterRepoIds: [], persistedAgentsFilterRepoIds: [] },
+      [],
+      []
+    )
+    expect(hydratedDefault.hidePoppedOutWorkspaces).toBe(false)
+
+    const hydratedOn = hydrateWorkspaceFilters(
+      { ...defaults, hidePoppedOutWorkspaces: true },
+      { agentsVisibleHostIds: null, agentsFilterRepoIds: [], botsVisibleHostIds: null },
+      new Set(),
+      { persistedFilterRepoIds: [], persistedAgentsFilterRepoIds: [] },
+      [],
+      []
+    )
+    expect(hydratedOn.hidePoppedOutWorkspaces).toBe(true)
+
+    expect(persistedUIWriteFieldsToWireUpdate({ hidePoppedOutWorkspaces: true })).toEqual({
+      hidePoppedOutWorkspaces: true
+    })
+
+    const baseState: SidebarFilterState = {
+      showSleepingWorkspaces: true,
+      filterRepoIds: [],
+      hideDefaultBranchWorkspace: false,
+      hideAutomationGeneratedWorkspaces: false,
+      hideCliCreatedWorkspaces: false,
+      hideDetachedHeadWorkspaces: false,
+      hideWorkspacesFromOtherDevices: false,
+      hidePoppedOutWorkspaces: true,
+      alwaysShowDefaultBranchWorkspace: true,
+      visibleWorkspaceHostIds: null,
+      workspaceHostScope: 'all'
+    }
+    expect(sidebarHasActiveFilters(baseState)).toBe(true)
+    expect(sidebarHasActiveFilters(baseState, { ignorePoppedOut: true })).toBe(false)
+
+    const setHidePoppedOutWorkspaces = vi.fn()
+    const setters: SidebarFilterSetters = {
+      setShowSleepingWorkspaces: vi.fn(),
+      setAlwaysShowDefaultBranchWorkspace: vi.fn(),
+      setHideDefaultBranchWorkspace: vi.fn(),
+      setHideAutomationGeneratedWorkspaces: vi.fn(),
+      setHideCliCreatedWorkspaces: vi.fn(),
+      setHideDetachedHeadWorkspaces: vi.fn(),
+      setHideWorkspacesFromOtherDevices: vi.fn(),
+      setHidePoppedOutWorkspaces,
+      setFilterRepoIds: vi.fn(),
+      setVisibleWorkspaceHostIds: vi.fn()
+    }
+    clearSidebarFilters(baseState, setters, { ignorePoppedOut: true })
+    expect(setHidePoppedOutWorkspaces).not.toHaveBeenCalled()
+
+    clearSidebarFilters(baseState, setters)
+    expect(setHidePoppedOutWorkspaces).toHaveBeenCalledWith(false)
+  })
+})

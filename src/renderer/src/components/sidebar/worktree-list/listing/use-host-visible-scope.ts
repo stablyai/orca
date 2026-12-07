@@ -8,6 +8,10 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
 import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { withoutPoppedOutFolderWorkspaces } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import {
   filterFolderWorkspacesForVisibleHosts,
@@ -27,8 +31,16 @@ export function useSidebarHostVisibleScope(args: {
   botListedWorktreeIdentities?: ReadonlySet<string>
 }) {
   const { filterState, defaultHostId, repos, projectGroups, folderWorkspaces } = args
-  const { visibleWorkspaceHostIds, workspaceHostScope, hideWorkspacesFromOtherDevices } =
-    filterState
+  const {
+    visibleWorkspaceHostIds,
+    workspaceHostScope,
+    hideWorkspacesFromOtherDevices,
+    hidePoppedOutWorkspaces: rawHidePoppedOutWorkspaces
+  } = filterState
+  const hidePoppedOutWorkspaces =
+    rawHidePoppedOutWorkspaces === true && isMainWindow() && !isPairedWebClientWindow()
+  const ownershipIndex = useWindowOwnershipIndex()
+  const thisWindowKey = currentWindowKey()
   const visibleHostIdSet = useMemo(
     () => getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope),
     [visibleWorkspaceHostIds, workspaceHostScope]
@@ -54,20 +66,28 @@ export function useSidebarHostVisibleScope(args: {
       visibleHostIdSet,
       defaultHostId
     )
-    if (!hideWorkspacesFromOtherDevices) {
-      return hostVisibleWorkspaces
-    }
-    return filterFolderWorkspacesFromOtherDevices(
-      hostVisibleWorkspaces,
-      args.pairedDeviceIdsByEnvironment
+    const deviceVisibleWorkspaces = hideWorkspacesFromOtherDevices
+      ? filterFolderWorkspacesFromOtherDevices(
+          hostVisibleWorkspaces,
+          args.pairedDeviceIdsByEnvironment
+        )
+      : hostVisibleWorkspaces
+    return withoutPoppedOutFolderWorkspaces(
+      deviceVisibleWorkspaces,
+      hidePoppedOutWorkspaces,
+      ownershipIndex,
+      thisWindowKey
     )
   }, [
     args.botListedWorktreeIdentities,
     args.pairedDeviceIdsByEnvironment,
     defaultHostId,
     folderWorkspaces,
+    hidePoppedOutWorkspaces,
     hideWorkspacesFromOtherDevices,
+    ownershipIndex,
     projectGroups,
+    thisWindowKey,
     visibleHostIdSet
   ])
 

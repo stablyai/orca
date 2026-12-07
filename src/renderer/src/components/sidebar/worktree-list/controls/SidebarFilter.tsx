@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import {
+  AppWindow,
   CalendarClock,
   Check,
   FolderPlus,
@@ -10,6 +11,8 @@ import {
   Server,
   SquareTerminal
 } from 'lucide-react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import {
@@ -65,6 +68,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
   const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
+  const hidePoppedOutWorkspaces = useAppStore((s) => s.hidePoppedOutWorkspaces)
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const allRepos = useAppStore((s) => s.repos)
@@ -74,10 +78,12 @@ const SidebarFilter = React.memo(function SidebarFilter({
     setHideAutomationGeneratedWorkspaces,
     setHideCliCreatedWorkspaces,
     setHideDetachedHeadWorkspaces,
+    setHidePoppedOutWorkspaces,
     setAlwaysShowDefaultBranchWorkspace,
     setFilterRepoIds,
     addRepo
   } = getAppStoreState()
+  const showHidePoppedOut = isMainWindow() && !isPairedWebClientWindow()
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -225,6 +231,17 @@ const SidebarFilter = React.memo(function SidebarFilter({
           checked={hideDetachedHeadWorkspaces}
           onChange={setHideDetachedHeadWorkspaces}
         />
+        {showHidePoppedOut && (
+          <FilterToggleRow
+            icon={<AppWindow className="size-3.5" />}
+            label={t(
+              'auto.components.sidebar.SidebarFilter.poppedOut',
+              'Hide popped-out workspaces'
+            )}
+            checked={hidePoppedOutWorkspaces}
+            onChange={setHidePoppedOutWorkspaces}
+          />
+        )}
 
         {canFilterRepos && (
           <>

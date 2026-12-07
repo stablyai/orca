@@ -5,7 +5,8 @@ import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/p
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { getRenderedProjectCollapseKeys } from './project-collapse-all'
 
@@ -21,16 +22,27 @@ export function useMarkedSidebarRows(
     readonly repoMap: ReadonlyMap<string, Repo>
     readonly repos: readonly Repo[]
     readonly hasFilters: boolean
+    readonly hidePoppedOut?: boolean
     readonly projectWindowScope?: ProjectWindowScope | null
   }
 ): { readonly markedSectionRows: HostSectionRow[]; readonly projectCollapseKeys: string[] } {
-  const { visibleWorktrees, groupBy, repoMap, repos, hasFilters, projectWindowScope } = args
+  const {
+    visibleWorktrees,
+    groupBy,
+    repoMap,
+    repos,
+    hasFilters,
+    hidePoppedOut,
+    projectWindowScope
+  } = args
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const hostLabelById = useMemo(
     () => new Map(rowModel.hostOptions.map((host) => [host.id, host.label])),
     [rowModel.hostOptions]
   )
+  const effectiveHidePoppedOut =
+    hidePoppedOut === true && !projectWindowScope && isMainWindow() && !isPairedWebClientWindow()
   const markedSectionRows = useMemo(
     () =>
       projectWindowScope
@@ -45,7 +57,8 @@ export function useMarkedSidebarRows(
             repos,
             hostLabelById,
             collapsedGroups: rowModel.effectiveCollapsedGroups,
-            hasFilters
+            hasFilters,
+            hidePoppedOut: effectiveHidePoppedOut
           }),
     [
       projectWindowScope,
@@ -58,7 +71,8 @@ export function useMarkedSidebarRows(
       repoMap,
       repos,
       hostLabelById,
-      hasFilters
+      hasFilters,
+      effectiveHidePoppedOut
     ]
   )
   const projectCollapseKeys = useMemo(

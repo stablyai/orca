@@ -34,7 +34,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
             ...filterState,
             filterRepoIds: [],
             visibleWorkspaceHostIds: null,
-            workspaceHostScope: 'all'
+            workspaceHostScope: 'all',
+            hidePoppedOutWorkspaces: false
           }
         : filterState,
     [filterState, projectWindowScope]

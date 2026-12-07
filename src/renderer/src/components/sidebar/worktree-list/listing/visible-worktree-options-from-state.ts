@@ -10,8 +10,9 @@ import {
   getPairedDeviceIdsByEnvironment
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import type { VisibleWorktreeOptions } from './compute-visible-worktrees'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
@@ -42,6 +43,8 @@ export function buildVisibleWorktreeOptionsFromState(
     ),
     windowOwnership: getWindowOwnershipIndex(),
     thisWindowKey,
+    hidePoppedOutWorkspaces:
+      state.hidePoppedOutWorkspaces === true && isMainWindow() && !isPairedWebClientWindow(),
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,

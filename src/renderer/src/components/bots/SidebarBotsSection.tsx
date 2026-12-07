@@ -141,7 +141,12 @@ export function SidebarBotsSection({
       ),
     [savedFacts, poppedOutEntryKeys, activeWorkspaceId, homeWorkersByHostIdentity]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const entries = useBotSidebarArrangement(
+    savedEntries,
+    savedHomeWorkers,
+    asleepIds,
+    poppedOutEntryKeys
+  )
   const selectionForEntry = useBotSidebarSelection({ entries, activeWorkspaceId, activeGroupId })
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the

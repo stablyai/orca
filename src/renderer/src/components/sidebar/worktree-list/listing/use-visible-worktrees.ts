@@ -28,7 +28,8 @@ import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   readHiddenVmCheckouts,
@@ -78,10 +79,13 @@ export function useVisibleSidebarWorktrees(args: {
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices,
+    hidePoppedOutWorkspaces: rawHidePoppedOutWorkspaces,
     alwaysShowDefaultBranchWorkspace,
     visibleWorkspaceHostIds,
     workspaceHostScope
   } = filterState
+  const hidePoppedOutWorkspaces =
+    rawHidePoppedOutWorkspaces === true && isMainWindow() && !isPairedWebClientWindow()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
   const repos = useAppStore((s) => s.repos)
@@ -99,8 +103,9 @@ export function useVisibleSidebarWorktrees(args: {
   const needsActivityMaps = !showSleepingWorkspaces
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
-  const windowOwnershipForSleep = needsActivityMaps ? ownershipIndex : undefined
-  const thisWindowKeyForSleep = needsActivityMaps ? thisWindowKey : undefined
+  const needsWindowOwnership = needsActivityMaps || hidePoppedOutWorkspaces
+  const windowOwnershipForList = needsWindowOwnership ? ownershipIndex : undefined
+  const thisWindowKeyForList = needsWindowOwnership ? thisWindowKey : undefined
   const tabsByWorktree = useAppStore((s) =>
     needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
   )
@@ -144,8 +149,9 @@ export function useVisibleSidebarWorktrees(args: {
       worktreeIdsWithStructuredChat,
       worktreeIdsWithLiveAgent,
       sleepingSweepExemptWorktreeIds,
-      windowOwnership: windowOwnershipForSleep,
-      thisWindowKey: thisWindowKeyForSleep,
+      windowOwnership: windowOwnershipForList,
+      thisWindowKey: thisWindowKeyForList,
+      hidePoppedOutWorkspaces,
       botListedWorktreeIdentities,
       hideDefaultBranchWorkspace,
       hideAutomationGeneratedWorkspaces,
@@ -174,8 +180,9 @@ export function useVisibleSidebarWorktrees(args: {
     args.agentSendTargetWorktreeId,
     worktreeIdsWithLiveAgent,
     sleepingSweepExemptWorktreeIds,
-    windowOwnershipForSleep,
-    thisWindowKeyForSleep,
+    windowOwnershipForList,
+    thisWindowKeyForList,
+    hidePoppedOutWorkspaces,
     botListedWorktreeIdentities,
     filterRepoIds,
     showSleepingWorkspaces,

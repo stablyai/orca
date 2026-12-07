@@ -1,5 +1,7 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, Users } from 'lucide-react'
+import { AppWindow, GitBranch, Moon, Pause, Users } from 'lucide-react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
@@ -88,9 +90,13 @@ export function BotSidebarOptionsMenu({
   const view = useAppStore((s) => s.botSidebarView)
   const setView = useAppStore((s) => s.setBotSidebarView)
   const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
+  const showHidePoppedOut = isMainWindow() && !isPairedWebClientWindow()
   const activeFilterCount =
-    countActiveBotSidebarFilters(sharingOffered ? view : { ...view, hideSharedBots: false }) +
-    Number(hostFiltered)
+    countActiveBotSidebarFilters({
+      ...view,
+      hideSharedBots: sharingOffered && view.hideSharedBots,
+      hidePoppedOutBots: showHidePoppedOut && view.hidePoppedOutBots
+    }) + Number(hostFiltered)
   // Only while team sharing is offered and something is shared with this account (or on to undo).
   const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
   const title = t('bots.options.title', 'Bot options')
@@ -152,6 +158,14 @@ export function BotSidebarOptionsMenu({
         checked={view.hideSleepingWorkers}
         onChange={(hideSleepingWorkers) => setView({ hideSleepingWorkers })}
       />
+      {showHidePoppedOut ? (
+        <FilterToggleRow
+          icon={<AppWindow className="size-3.5" />}
+          label={t('bots.options.hidePoppedOut', 'Hide popped-out bots')}
+          checked={view.hidePoppedOutBots}
+          onChange={(hidePoppedOutBots) => setView({ hidePoppedOutBots })}
+        />
+      ) : null}
       {showHideShared ? (
         <FilterToggleRow
           icon={<Users className="size-3.5" />}

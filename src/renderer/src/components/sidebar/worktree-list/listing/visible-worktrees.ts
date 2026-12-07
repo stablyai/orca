@@ -41,11 +41,13 @@ import {
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   currentWindowBotClaims,
   currentWindowKey,
   currentWindowProjectScope,
-  isBotWindow
+  isBotWindow,
+  isMainWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -120,7 +122,7 @@ function computeUnmountedVisibleWorktrees(projectWindowScope?: ProjectWindowScop
   const baseOptions = buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap)
   const visible = computeVisibleWorktrees(selectWorktreesByRepo(state), sortedKeys, {
     ...baseOptions,
-    ...(projectWindowScope ? { filterRepoIds: [] } : {}),
+    ...(projectWindowScope ? { filterRepoIds: [], hidePoppedOutWorkspaces: false } : {}),
     sortedByHostIdentity: true
   }).filter(
     (worktree) =>
@@ -180,6 +182,8 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
   // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; main applies its own markers.
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
+  const hidePoppedOut =
+    state.hidePoppedOutWorkspaces === true && isMainWindow() && !isPairedWebClientWindow()
   return applySidebarWindowMarkers({
     rows: rawRows,
     visibleWorktrees,
@@ -189,7 +193,10 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
     repoMap: getIndexedRepoMap(state.repos),
     repos: state.repos,
     collapsedGroups: state.collapsedGroups,
-    hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state))
+    hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state), {
+      ignorePoppedOut: !isMainWindow() || isPairedWebClientWindow()
+    }),
+    hidePoppedOut
   })
 }
 
