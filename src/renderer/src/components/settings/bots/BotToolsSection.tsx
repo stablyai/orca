@@ -258,7 +258,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         {/* Present only from a host that serves MCP servers. */}
         {tools?.hostMcpServers !== undefined ? (
-          <BotHostMcpServersRow bot={bot} enabled={tools.hostMcpServers} />
+          <BotHostMcpServersRow
+            bot={bot}
+            enabled={tools.hostMcpServers}
+            workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+          />
         ) : null}
         <ComposioToolRow bot={bot} />
         {tools
