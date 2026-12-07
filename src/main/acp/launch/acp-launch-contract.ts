@@ -326,6 +326,21 @@ export type AcpLaunchSpec = {
       }
     | undefined
   >
+  /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
+  prepareCopyStore?(input: {
+    dataDirectory: string
+    sourceSessionId: string
+    targetSessionId?: string
+    providerSessionId: string
+    accountHome?: AgentSessionAccountHome
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    assertCurrent: () => void
+  }): Promise<{
+    args: readonly string[]
+    finalize: (copiedSessionId: string) => Promise<void>
+    cleanup: () => Promise<void>
+  }>
 }
 
 export type AcpChildSessionObserver = {
