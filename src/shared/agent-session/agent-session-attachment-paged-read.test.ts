@@ -86,6 +86,10 @@ it('reassembles out-of-order concurrent range reads in strictly ascending offset
     }
   })()
 
+  // Wait for the probe to settle and verify both concurrent range reads are in flight before resolving either.
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(pending).toHaveLength(2)
+
   // Complete ranges out of order (newest first) while keeping the pipeline moving.
   for (let tick = 0; tick < 50; tick += 1) {
     await Promise.resolve()
@@ -187,6 +191,7 @@ it('propagates prefetched range failures and handles early cancellation without 
     )) {
       break
     }
+    expect(rejectors).toHaveLength(1)
     rejectors.forEach((reject) => reject(new Error('aborted')))
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(unhandled).toEqual([])
