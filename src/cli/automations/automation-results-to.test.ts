@@ -89,7 +89,9 @@ describe('automation results-to guidance', () => {
     }
   })
 
-  it('refuses --results-to thread on a reminder or chat-run event wait with the caller-thread hint', () => {
+  it('refuses --results-to thread on a reminder or chat-run event wait with the caller-thread hint, and omits it on a recurring schedule', () => {
+    const base =
+      "--results-to thread answers in each event's thread, so only events can start the automation."
     const hint =
       'For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to (and --agent, --model and --effort): it answers in that thread.'
     const reminder = {
@@ -104,12 +106,22 @@ describe('automation results-to guidance', () => {
       on: [{ id: 'r1', source: 'slack', event: 'message' }],
       bot: { ...reminder.bot, runsIn: 'chat' }
     }
+    const recurring = {
+      id: 'a2',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: Date.UTC(2030, 0, 1),
+      bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'thread' }
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
     expect(() => assertAutomationEventTriggers(reminder as unknown as Automation)).toThrow(
-      `--results-to thread answers in each event's thread, so only events can start the automation. ${hint}`
+      `${base} ${hint}`
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
     expect(() => assertAutomationEventTriggers(eventWait as unknown as Automation)).toThrow(hint)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+    expect(() => assertAutomationEventTriggers(recurring as unknown as Automation)).toThrow(
+      new RegExp(`^${base.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+    )
   })
 
   it('documents leaving out --runs-in and --results-to and printing results to: in create help', () => {

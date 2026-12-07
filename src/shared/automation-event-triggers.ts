@@ -268,12 +268,12 @@ const CALLER_THREAD_WAIT =
 // A thread is only an event's: a schedule, a webhook call or the bot's Chat has none to answer in.
 function assertThreadResults(automation: Automation): void {
   const triggers = automation.on ?? []
+  const refuse = (why: string) => new Error(automation.once ? `${why} ${CALLER_THREAD_WAIT}` : why)
   if (hasAutomationSchedule(automation) || triggers.length === 0) {
-    throw new Error(
-      `--results-to thread answers in each event's thread, so only events can start the automation. ${CALLER_THREAD_WAIT}`
+    throw refuse(
+      "--results-to thread answers in each event's thread, so only events can start the automation."
     )
   }
-  const refuse = (why: string) => new Error(automation.once ? `${why} ${CALLER_THREAD_WAIT}` : why)
   if (triggers.some(isWebhookTrigger)) {
     throw refuse('A webhook call has no thread; send its results somewhere else.')
   }
