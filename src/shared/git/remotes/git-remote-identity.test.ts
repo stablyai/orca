@@ -16,6 +16,12 @@ describe('normalizeGitRemoteUrl', () => {
     expect(normalizeGitRemoteUrl('git@ssh.dev.azure.com:v3/myorg/Proj/Repo.git')).toBe(
       azureHttpsKey
     )
+    expect(normalizeGitRemoteUrl('git+ssh://git@ssh.dev.azure.com/v3/myorg/Proj/Repo')).toBe(
+      azureHttpsKey
+    )
+    expect(normalizeGitRemoteUrl('https://ssh.dev.azure.com/v3/myorg/Proj/Repo')).toBe(
+      'ssh.dev.azure.com/v3/myorg/Proj/Repo'
+    )
   })
 
   it("maps vs-ssh.visualstudio.com onto that org's HTTPS key", () => {

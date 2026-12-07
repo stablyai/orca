@@ -83,7 +83,12 @@ function canonicalAzureSshRemoteKey(host: string, path: string): string | null {
   return `${organization.toLowerCase()}.visualstudio.com/${project}/_git/${repository}`
 }
 
-function canonicalRemoteKey(host: string, path: string): string {
+function canonicalRemoteKey(host: string, path: string, protocol?: string): string {
+  // An https URL on the SSH hostname is not the clone form already stored as a project key.
+  const sshProtocol = protocol == null || protocol === 'ssh:' || protocol === 'git+ssh:'
+  if (!sshProtocol) {
+    return `${host}/${path}`
+  }
   return canonicalAzureSshRemoteKey(host, path) ?? `${host}/${path}`
 }
 
@@ -111,7 +116,7 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
     const parsed = new URL(trimmed)
     const host = normalizeRemoteHost(parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
-    return host && path ? canonicalRemoteKey(host, path) : null
+    return host && path ? canonicalRemoteKey(host, path, parsed.protocol.toLowerCase()) : null
   } catch {
     return null
   }
