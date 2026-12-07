@@ -23,9 +23,6 @@ const SOURCE_ICONS = { slack: SlackIcon, linear: LinearIcon, github: GitHubIcon 
 const DISMISS_CLASS_NAME =
   'relative flex can-hover:bg-accent can-hover:opacity-0 can-hover:transition-opacity can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-accent group-hover/upnext:opacity-100 group-has-[:focus-visible]/upnext:opacity-100'
 
-// Start and Undo rest off the row's accent, where the variant's disabled fill would read as a pill.
-const OFF_ACCENT_DISABLED = 'disabled:bg-transparent disabled:hover:bg-transparent'
-
 export function UpNextRow({
   bot,
   item,
@@ -68,8 +65,7 @@ export function UpNextRow({
       </span>
       <Button
         variant="ghost-on-accent"
-        size="xs"
-        className={cn('px-1.5 text-foreground', OFF_ACCENT_DISABLED)}
+        size="xs-compact"
         disabled={offline}
         aria-label={t('bots.upNext.startNamed', 'Start: {{title}}', { title: item.title })}
         aria-describedby={offlineId}
@@ -200,8 +196,7 @@ export function UpNextLine({
       {kind === 'dismissed' ? (
         <Button
           variant="ghost-on-accent"
-          size="xs"
-          className={cn('px-1.5', OFF_ACCENT_DISABLED)}
+          size="xs-compact"
           aria-label={t('bots.upNext.undoNamed', 'Undo dismiss: {{title}}', { title: item.title })}
           onClick={onUndo}
         >
