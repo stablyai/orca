@@ -75,7 +75,12 @@ export function RightSidebarResizeHandle({
       aria-valuemax={Math.round(maxWidth)}
       aria-valuenow={Math.round(width)}
       aria-valuetext={`${Math.round(width)}px`}
-      onMouseDown={onResizeStart}
+      onMouseDown={(event) => {
+        if (document.activeElement === event.currentTarget) {
+          event.currentTarget.blur()
+        }
+        onResizeStart(event)
+      }}
       onKeyDown={(event) => {
         // Modified arrows belong to app and OS shortcuts; a pointer drag in progress owns the width.
         if (isResizing || event.metaKey || event.ctrlKey || event.altKey) {
