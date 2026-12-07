@@ -5,7 +5,9 @@ import {
 } from '../../../shared/worktree/removal/removal'
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { describeNonEmptyLeftoverFailure } from '../../filesystem/host-tree-removal-failure'
+import { resolveLinkedWorktreeAdminDir } from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
@@ -106,14 +108,47 @@ export async function registeredRemovalCheckout(
   )
 }
 
-export async function isCheckoutRegistered(
-  record: {
-    repoPath: string
-    worktreePath: string
-  },
+/**
+ * Allow retry admission for a verified original partial-removal registration while refusing
+ * replacement checkouts and keeping branch deletion blocked until markerless files are gone.
+ */
+export async function assertRetryableRegisteredCheckout(
+  record: WorktreeRemovalRecord,
   options: GitWorktreeExecOptions = {}
-): Promise<boolean> {
-  return !!(await registeredRemovalCheckout(record, options))
+): Promise<void> {
+  const registered = await registeredRemovalCheckout(record, options)
+  if (!registered) {
+    return
+  }
+  if (!isRecordedCheckout(registered, record)) {
+    throw differentCheckoutAtPathError(record.worktreePath)
+  }
+  await assertCheckoutNotReplaced(record)
+  if (record.gitdir) {
+    const hash = record.gitdir.lastIndexOf('#')
+    const recordedAdmin = hash > 0 ? record.gitdir.slice(0, hash) : record.gitdir
+    const { adminDir } = await resolveLinkedWorktreeAdminDir(
+      record.repoPath,
+      record.worktreePath,
+      options
+    )
+    if (
+      !adminDir ||
+      !areWorktreePathsEqual(adminDir, resolve(record.worktreePath, recordedAdmin))
+    ) {
+      throw differentCheckoutAtPathError(record.worktreePath)
+    }
+    if ((await readCheckoutMarkerState(record.worktreePath)).kind === 'absent') {
+      const dirState = await tryRemoveEmptyHostDirectory(record.worktreePath, options)
+      if (dirState !== 'absent' && dirState !== 'removed') {
+        throw await describeNonEmptyLeftoverFailure(
+          record.worktreePath,
+          new Error('ENOTEMPTY'),
+          options.signal
+        )
+      }
+    }
+  }
 }
 
 export function isRecordedCheckout(
@@ -225,11 +260,21 @@ export async function retryFailedRemovalUnlessRegistered(
   retry: () => Promise<RemoveWorktreeResult> | undefined,
   force?: boolean
 ): Promise<boolean> {
-  if (registeredWorktrees.some((worktree) => areWorktreePathsEqual(worktree.path, worktreePath))) {
-    return false
-  }
+  const isRegistered = registeredWorktrees.some((worktree) =>
+    areWorktreePathsEqual(worktree.path, worktreePath)
+  )
   const failed = failedWorktreeRemovals.get(worktreeId)
-  if (failed && !failed.trashPath) {
+  if (isRegistered) {
+    if (
+      !failed ||
+      failed.trashPath ||
+      !failed.gitdir ||
+      (await readCheckoutMarkerState(worktreePath, localOptions)).kind !== 'absent'
+    ) {
+      return false
+    }
+  }
+  if (!isRegistered && failed && !failed.trashPath) {
     const leftover = await assertUnregisteredLeftoverRemovable(
       failed.repoPath,
       failed.worktreePath,

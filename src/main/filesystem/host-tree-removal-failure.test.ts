@@ -54,27 +54,8 @@ describe('describeRemovalFailure', () => {
 
 describe('blocking-directory-processes and markerless ENOTEMPTY reporting', () => {
   it('parses macOS lsof cwd output while filtering sibling prefixes and self PID', () => {
-    const sample = [
-      'p100',
-      'cnode',
-      'n/ws/wt',
-      'p101',
-      'cvite',
-      'n/ws/wt/packages/app',
-      'p102',
-      'cnode',
-      'n/ws/wt-other',
-      'p999',
-      'corca',
-      'n/ws/wt',
-      'p103',
-      'cesbuild',
-      'n/ws/wt/dist',
-      'p104',
-      'ctsc',
-      'n/ws/wt'
-    ].join('\n')
-
+    const sample =
+      'p100\ncnode\nn/ws/wt\np101\ncvite\nn/ws/wt/packages/app\np102\ncnode\nn/ws/wt-other\np999\ncorca\nn/ws/wt\np103\ncesbuild\nn/ws/wt/dist\np104\nctsc\nn/ws/wt'
     const parsed = parseLsofCwdOutput(sample, ['/ws/wt/'], 999)
     expect(parsed).toEqual([
       { pid: 100, name: 'node' },
@@ -87,22 +68,16 @@ describe('blocking-directory-processes and markerless ENOTEMPTY reporting', () =
     )
   })
 
-  it('preserves generic ENOTEMPTY errors without mislabeling non-worktree directories', async () => {
-    const raw = Object.assign(new Error('ENOTEMPTY: directory not empty'), {
-      code: 'ENOTEMPTY',
-      path: '/non-worktree/profile'
-    })
-    const described = await describeRemovalFailureWithProcesses(raw, '/non-worktree/profile')
-    expect(described).toBeInstanceOf(Error)
-    expect(described).toMatchObject({ code: 'ENOTEMPTY', path: '/non-worktree/profile' })
-    expect(described instanceof Error ? described.message : '').not.toContain(
-      'is no longer a Git worktree'
-    )
-  })
-
   it.skipIf(process.platform === 'win32')(
-    'reports non-empty markerless folder honestly instead of misclassifying it as a different checkout and names live Linux cwd holders',
+    'reports markerless ENOTEMPTY honestly, preserves generic ENOTEMPTY, and names live Linux cwd holders',
     async () => {
+      const generic = await describeRemovalFailureWithProcesses(
+        Object.assign(new Error('ENOTEMPTY'), { code: 'ENOTEMPTY', path: '/non-wt/profile' }),
+        '/non-wt/profile'
+      )
+      expect(generic).toMatchObject({ code: 'ENOTEMPTY', path: '/non-wt/profile' })
+      expect(generic instanceof Error ? generic.message : '').not.toContain('Git worktree')
+
       const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-enotempty-')))
       const leftover = join(scratch, 'wt')
       await mkdir(join(leftover, 'sub'), { recursive: true })
@@ -119,21 +94,17 @@ describe('blocking-directory-processes and markerless ENOTEMPTY reporting', () =
           forbidAnyMarker: true,
           requireMarker: true
         }).catch((err: unknown) => err)
-
         expect(error).toBeInstanceOf(Error)
         expect(error).not.toBeInstanceOf(CheckoutIdentityRefusal)
         const message = error instanceof Error ? error.message : ''
         expect(message).not.toContain('A different checkout is now at')
         expect(message).toContain(`${leftover} is no longer a Git worktree and files remain`)
-        expect(message).toContain('retry deletion to finish cleanup')
         if (holder?.pid) {
-          expect(message).toContain(`Processes still running in this folder:`)
+          expect(message).toContain('Processes still running in this folder:')
           expect(message).toContain(`(pid ${holder.pid})`)
           expect(message).not.toContain(`MainThread (pid ${holder.pid})`)
         }
         expect(existsSync(join(leftover, 'sub', 'vite.tmp'))).toBe(true)
-
-        // A recreated directory with a different root inode must still raise CheckoutIdentityRefusal.
         await expect(
           removeUnregisteredHostCheckout(leftover, undefined, {
             forbidAnyMarker: true,

@@ -99,7 +99,11 @@ export async function buildWorkspaceCleanupCandidate(args: {
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
     reasons,
-    getWorkspaceCleanupOrchestrationWorkerReasons(releasedWorker !== undefined, gitEvidence.merge)
+    getWorkspaceCleanupOrchestrationWorkerReasons(
+      releasedWorker !== undefined,
+      gitEvidence.merge,
+      gitEvidence.headOnRemote
+    )
   )
 
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {

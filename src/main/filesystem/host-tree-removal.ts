@@ -24,10 +24,8 @@ export function toHostFilesystemPath(targetPath: string): string {
     : targetPath
 }
 
-export function toHostRemovalPath(targetPath: string): string {
-  // Node deletion uses Win32 long paths even after Git has verified the target.
-  return toHostFilesystemPath(targetPath)
-}
+// Node deletion uses Win32 long paths even after Git has verified the target.
+export const toHostRemovalPath = toHostFilesystemPath
 
 /** Recursively remove a host directory tree, retrying transient Windows locks as whole passes. */
 export async function removeHostTree(
@@ -159,24 +157,18 @@ export async function removeHostCheckout(
             }
           }
         }
-        const rootBeforeRmdir = await inspectHostDirectoryRoot(root, targetPath, initialRoot)
-        if (!rootBeforeRmdir) {
+        initialRoot = (await inspectHostDirectoryRoot(root, targetPath, initialRoot)) ?? undefined
+        if (!initialRoot) {
           return
         }
-        initialRoot ??= rootBeforeRmdir
         await removeHostEmptyDirectory(root)
       }
     })
   } catch (error) {
     const verifyRoot = async () =>
       !initialRoot || Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot))
-    const hasMarker = () => hasAnyCheckoutMarkerEntry(join(root, '.git'))
-    await handleCheckoutRemovalFailure(targetPath, error, markerGone, hasMarker, verifyRoot, signal)
+    await handleCheckoutRemovalFailure(root, targetPath, error, markerGone, verifyRoot, signal)
   }
-}
-
-async function hasAnyCheckoutMarkerEntry(markerPath: string): Promise<boolean> {
-  return (await orNullIfMissing(lstat(markerPath))) !== null
 }
 
 // The volume decides case folding: `.GIT` is the marker only if it is the same file `.git` resolves to.
@@ -235,9 +227,11 @@ export async function removeUnregisteredHostCheckout(
     forbidAnyMarker?: boolean
     expectedRoot?: string
     requireMarker?: boolean
+    identifyBlockingProcesses?: boolean
   } = {}
 ): Promise<void> {
   const { expectedMarker, forbidAnyMarker = false, expectedRoot, requireMarker } = markerOptions
+  const identifyProcesses = markerOptions.identifyBlockingProcesses ?? true
   const root = toHostRemovalPath(targetPath)
   const initialRoot = await inspectHostDirectoryRoot(root, targetPath, expectedRoot)
   if (!initialRoot) {
@@ -276,7 +270,7 @@ export async function removeUnregisteredHostCheckout(
     if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
       return false
     }
-    if (await hasAnyCheckoutMarkerEntry(markerPath)) {
+    if ((await orNullIfMissing(lstat(markerPath))) !== null) {
       throw differentCheckoutAtPathError(targetPath)
     }
     return true
@@ -305,8 +299,15 @@ export async function removeUnregisteredHostCheckout(
   } catch (error) {
     const verifyRoot = async () =>
       Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot))
-    const hasMarker = () => hasAnyCheckoutMarkerEntry(markerPath)
-    await handleCheckoutRemovalFailure(targetPath, error, swept, hasMarker, verifyRoot, signal)
+    await handleCheckoutRemovalFailure(
+      root,
+      targetPath,
+      error,
+      swept,
+      verifyRoot,
+      signal,
+      identifyProcesses
+    )
   }
 }
 

@@ -22,7 +22,7 @@ import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/workt
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
-import { differentCheckoutAtPathError, isCheckoutRegistered } from './worktree-removal-leftover'
+import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -158,9 +158,10 @@ export function retryFailedWorktreeRemoval(
     const leftoverOnly: BackgroundWorktreeRemovalJob = {
       ...job,
       run: async (stopSignal) => {
-        // A newly registered checkout at the original path survives when only trashPath is being deleted.
-        if (!record.trashPath && (await isCheckoutRegistered(record, { signal: stopSignal }))) {
-          throw differentCheckoutAtPathError(record.worktreePath)
+        // A newly registered checkout at the original path survives when only trashPath is being deleted;
+        // an original partial-removal registration remains retryable once blocking files are cleared.
+        if (!record.trashPath) {
+          await assertRetryableRegisteredCheckout(record, { signal: stopSignal })
         }
         return job.run(stopSignal)
       }

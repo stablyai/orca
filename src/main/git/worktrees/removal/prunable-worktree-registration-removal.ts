@@ -124,7 +124,16 @@ export async function tryRemoveEmptyHostDirectory(
   } catch (error) {
     const code = getErrorCode(error)
     if (code === 'ENOENT' || code === 'ENOTDIR') {
-      return 'absent'
+      try {
+        const after = await waitForPromiseWithSignal(lstat(worktreePath), options.signal)
+        return after.isDirectory() && !after.isSymbolicLink() ? 'remains' : 'not-directory'
+      } catch (statError) {
+        const statCode = getErrorCode(statError)
+        if (statCode === 'ENOENT' || statCode === 'ENOTDIR') {
+          return 'absent'
+        }
+        throw statError
+      }
     }
     // Leave any non-empty, replaced, or inaccessible folder untouched on disk; never recursively delete unverified files.
     if (code && RMDIR_REMAINS_CODES.has(code)) {

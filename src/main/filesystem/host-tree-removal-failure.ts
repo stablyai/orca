@@ -1,4 +1,5 @@
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
+import { lstat } from './asar-transparent-fs'
 import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import {
   CheckoutIdentityRefusal,
@@ -66,23 +67,38 @@ export async function describeRemovalFailureWithProcesses(
 }
 
 export async function handleCheckoutRemovalFailure(
+  root: string,
   targetPath: string,
   error: unknown,
   markerlessRmdir: boolean,
-  hasMarker: () => Promise<boolean>,
   verifyRoot: () => Promise<boolean>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  identifyBlockingProcesses = true
 ): Promise<void> {
   if (markerlessRmdir && getErrorCode(error) === 'ENOTEMPTY') {
-    if (await hasMarker()) {
+    const hasMarker = await lstat(join(root, '.git')).then(
+      () => true,
+      (statError: unknown) => {
+        const statCode = getErrorCode(statError)
+        if (statCode === 'ENOENT' || statCode === 'ENOTDIR') {
+          return false
+        }
+        throw statError
+      }
+    )
+    if (hasMarker) {
       throw differentCheckoutAtPathError(targetPath)
     }
     if (!(await verifyRoot())) {
       return
     }
-    throw await describeNonEmptyLeftoverFailure(targetPath, error, signal)
+    throw identifyBlockingProcesses
+      ? await describeNonEmptyLeftoverFailure(targetPath, error, signal)
+      : buildNonEmptyLeftoverError(targetPath, error)
   }
-  throw await describeRemovalFailureWithProcesses(error, targetPath, signal)
+  throw identifyBlockingProcesses
+    ? await describeRemovalFailureWithProcesses(error, targetPath, signal)
+    : describeRemovalFailure(error)
 }
 
 export async function describeNonEmptyLeftoverFailure(
@@ -90,8 +106,11 @@ export async function describeNonEmptyLeftoverFailure(
   cause: unknown,
   signal?: AbortSignal
 ): Promise<Error> {
-  const processes = await findBlockingDirectoryProcesses(targetPath, { signal })
-  return buildNonEmptyLeftoverError(targetPath, cause, formatBlockingDirectoryProcesses(processes))
+  return buildNonEmptyLeftoverError(
+    targetPath,
+    cause,
+    formatBlockingDirectoryProcesses(await findBlockingDirectoryProcesses(targetPath, { signal }))
+  )
 }
 
 function buildNonEmptyLeftoverError(
@@ -102,10 +121,7 @@ function buildNonEmptyLeftoverError(
   const message = blockingProcesses
     ? `${targetPath} is no longer a Git worktree and files remain. Processes still running in this folder: ${blockingProcesses}. Stop them or remove the remaining folder yourself, then retry deletion to finish cleanup.`
     : `${targetPath} is no longer a Git worktree and files remain (another process may still be writing to it). Stop any process using this folder or remove the remaining folder yourself, then retry deletion to finish cleanup.`
-  return Object.assign(new Error(message, { cause }), {
-    code: 'ENOTEMPTY',
-    path: targetPath
-  })
+  return Object.assign(new Error(message, { cause }), { code: 'ENOTEMPTY', path: targetPath })
 }
 
 /** Enrich a failed `git worktree remove` busy/non-empty error with live external process holders. */
@@ -128,22 +144,23 @@ export async function enrichGitRemovalBusyError(
   const stderr = 'stderr' in error && typeof error.stderr === 'string' ? error.stderr.trim() : ''
   const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : undefined
   const detail = stderr || error.message
+  const isDeferredLeftover = code === 'ENOTEMPTY' && detail.includes('is no longer a Git worktree')
   if (
-    detail.includes('is no longer a Git worktree') ||
-    detail.includes('Processes still running in this folder:')
+    detail.includes('Processes still running in this folder:') ||
+    (!isDeferredLeftover &&
+      (!code || !PROCESS_INSPECTION_ERROR_CODES.has(code)) &&
+      !GIT_BUSY_REMOVAL_MESSAGE_RE.test(detail))
   ) {
     return error
   }
-  if (
-    (!code || !PROCESS_INSPECTION_ERROR_CODES.has(code)) &&
-    !GIT_BUSY_REMOVAL_MESSAGE_RE.test(detail)
-  ) {
-    return error
-  }
-  const processes = await findBlockingDirectoryProcesses(targetPath, { signal: options.signal })
-  const formatted = formatBlockingDirectoryProcesses(processes)
+  const formatted = formatBlockingDirectoryProcesses(
+    await findBlockingDirectoryProcesses(targetPath, { signal: options.signal })
+  )
   if (!formatted) {
     return error
+  }
+  if (isDeferredLeftover) {
+    return buildNonEmptyLeftoverError(targetPath, error, formatted)
   }
   const enrichedDetail = `${detail} Processes still running in this folder: ${formatted}.`
   return Object.assign(new Error(enrichedDetail, { cause: error }), {
