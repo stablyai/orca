@@ -28,6 +28,7 @@ describe('Hermes chat account home', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     if (originalHermesHome === undefined) {
       delete process.env.HERMES_HOME
     } else {
@@ -37,13 +38,17 @@ describe('Hermes chat account home', () => {
   })
 
   // The Arguments field, through the producer and services a chat start uses.
-  const resolvePath = async (args: string, home = root) => {
+  const resolvePath = async (
+    args: string,
+    home = root,
+    launchEnv: NodeJS.ProcessEnv = { HERMES_HOME: home }
+  ) => {
     const metadata = structuredAgentRuntimeMetadata('hermes')
     if (!metadata) {
       throw new Error('Hermes has no chat runtime')
     }
     const resolved = await metadata.resolveAccountHome(
-      { launchEnv: { HERMES_HOME: home }, location: null, purpose: 'launch', workspacePath: null },
+      { launchEnv, location: null, purpose: 'launch', workspacePath: null },
       {
         getClaudeConfigDirectory: unused,
         prepareCodexLaunchHome: unused,
@@ -81,6 +86,25 @@ describe('Hermes chat account home', () => {
     expect(await resolvePath('-p default')).toBe(sticky)
     await rm(join(root, 'active_profile'))
     expect(await resolvePath('-p default', join(root, 'profiles', 'work'))).toBe(root)
+  })
+
+  it('finds the Windows install from the host LOCALAPPDATA the settings overlay omits', async () => {
+    const originalPlatform = process.platform
+    const hostLocal = join(root, 'host', 'Local')
+    const overrideLocal = join(root, 'override', 'Local')
+    await mkdir(join(hostLocal, 'hermes'), { recursive: true })
+    await mkdir(join(overrideLocal, 'hermes'), { recursive: true })
+    vi.stubEnv('HERMES_HOME', undefined)
+    vi.stubEnv('LOCALAPPDATA', hostLocal)
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      expect(await resolvePath('', root, {})).toBe(join(hostLocal, 'hermes'))
+      expect(await resolvePath('', root, { LOCALAPPDATA: overrideLocal })).toBe(
+        join(overrideLocal, 'hermes')
+      )
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+    }
   })
 
   it('warns once per problem across repeated chat starts', async () => {
