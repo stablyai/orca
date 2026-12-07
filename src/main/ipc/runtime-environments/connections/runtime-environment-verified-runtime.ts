@@ -25,7 +25,7 @@ const verifiedByConn = new WeakMap<
   VerifiedSharedControlRuntime
 >()
 
-export function recordVerifiedSharedControlRuntime(
+function recordVerifiedSharedControlRuntime(
   shared: VerifiableSharedControlConnection,
   socketGeneration: number | undefined,
   runtimeId: string

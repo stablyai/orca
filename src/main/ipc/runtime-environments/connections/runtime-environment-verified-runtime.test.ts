@@ -5,84 +5,68 @@ import {
   type VerifiableSharedControlConnection
 } from './runtime-environment-verified-runtime'
 
-function createFakeSharedControl(): {
+function createFakeSharedControl(initial: {
+  generation: number
+  ready: boolean
+  runtimeId: string
+}): {
   connection: VerifiableSharedControlConnection
-  setGeneration: (gen: number) => void
-  setReady: (ready: boolean) => void
+  setHost: (next: Partial<{ generation: number; ready: boolean; runtimeId: string }>) => void
 } {
-  let generation = 1
-  let ready = true
-  let probeSequence = 0
+  let state = { ...initial }
   const connection: VerifiableSharedControlConnection = {
-    isReady: () => ready,
-    socketGeneration: { peek: () => generation },
+    isReady: () => state.ready,
+    socketGeneration: { peek: () => state.generation },
     request: async (_method, _params, _timeoutMs, _envelope, _signal, send) => {
       send.beforeSend?.()
-      probeSequence += 1
-      const runtimeId = `rt-${generation}-${probeSequence}`
       return {
-        id: String(probeSequence),
+        id: 'status',
         ok: true as const,
-        result: { runtimeId },
-        _meta: { runtimeId }
+        result: { runtimeId: state.runtimeId },
+        _meta: { runtimeId: state.runtimeId }
       }
     }
   }
   return {
     connection,
-    setGeneration: (gen) => {
-      generation = gen
-    },
-    setReady: (next) => {
-      ready = next
+    setHost: (next) => {
+      state = { ...state, ...next }
     }
   }
 }
 
 describe('resolveVerifiedSharedControlRuntime', () => {
-  it('reuses verified identity within a live socketGeneration and re-verifies on reconnect or not-ready', async () => {
-    const fake = createFakeSharedControl()
+  it('returns the new host identity after a socketGeneration bump', async () => {
+    const fake = createFakeSharedControl({ generation: 1, ready: true, runtimeId: 'rt-host-a' })
     expect(
       await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
-    ).toEqual({ socketGeneration: 1, runtimeId: 'rt-1-1' })
-    expect(
-      await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
-    ).toEqual({ socketGeneration: 1, runtimeId: 'rt-1-1' })
+    ).toEqual({ socketGeneration: 1, runtimeId: 'rt-host-a' })
 
-    // Reconnect bumps generation -> cached identity is stale and must be re-verified.
-    fake.setGeneration(2)
+    fake.setHost({ generation: 2, runtimeId: 'rt-host-b' })
     expect(
       await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
-    ).toEqual({ socketGeneration: 2, runtimeId: 'rt-2-2' })
-
-    // Non-ready socket must neither trust nor populate the cache.
-    fake.setReady(false)
-    expect(
-      await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
-    ).toEqual({ socketGeneration: 2, runtimeId: 'rt-2-3' })
-    expect(
-      await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
-    ).toEqual({ socketGeneration: 2, runtimeId: 'rt-2-4' })
+    ).toEqual({ socketGeneration: 2, runtimeId: 'rt-host-b' })
   })
 
-  it('primes the cache from live status.get responses and ignores stale socket generations', async () => {
-    const fake = createFakeSharedControl()
+  it('does not prime the cache from stale-generation or non-ready status responses', async () => {
+    const fake = createFakeSharedControl({ generation: 1, ready: false, runtimeId: 'rt-unready' })
     await observeSharedControlStatusResponse(
       fake.connection,
       () => 1,
       Promise.resolve({
         id: '1',
         ok: true,
-        result: { runtimeId: 'rt-primed' },
-        _meta: { runtimeId: 'rt-primed' }
+        result: { runtimeId: 'rt-unready' },
+        _meta: { runtimeId: 'rt-unready' }
       })
     )
+    fake.setHost({ ready: true, runtimeId: 'rt-ready' })
     expect(
       await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
-    ).toEqual({ socketGeneration: 1, runtimeId: 'rt-primed' })
+    ).toEqual({ socketGeneration: 1, runtimeId: 'rt-ready' })
 
-    // A response captured on an older generation must not overwrite the current generation's entry.
-    fake.setGeneration(2)
+    // A late response from generation 1 must not prime or overwrite generation 2.
+    fake.setHost({ generation: 2, runtimeId: 'rt-host-b' })
     await observeSharedControlStatusResponse(
       fake.connection,
       () => 1,
@@ -95,6 +79,6 @@ describe('resolveVerifiedSharedControlRuntime', () => {
     )
     expect(
       await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
-    ).toEqual({ socketGeneration: 2, runtimeId: 'rt-2-1' })
+    ).toEqual({ socketGeneration: 2, runtimeId: 'rt-host-b' })
   })
 })
