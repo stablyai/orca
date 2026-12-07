@@ -73,6 +73,7 @@ export function MobileNativeChatEventRow({
   wideIcon = false,
   badge,
   children,
+  words,
   label,
   action,
   timestamp,
@@ -90,7 +91,9 @@ export function MobileNativeChatEventRow({
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
-  children: ReactNode | ((open: boolean) => ReactNode)
+  children?: ReactNode | ((open: boolean) => ReactNode)
+  /** In place of `children`: a long name truncates on its own and can't hide what follows it. */
+  words?: { before: string; name: string; after?: string }
   /** The words as plain text: the row button's name, with the time. */
   label: string
   /** Right after the words, such as an open button. */
@@ -149,13 +152,29 @@ export function MobileNativeChatEventRow({
         </View>
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
-          <Text
-            pointerEvents={toggles ? 'none' : 'auto'}
-            numberOfLines={wordsLines}
-            style={[styles.words, type]}
-          >
-            {typeof children === 'function' ? children(toggles && open) : children}
-          </Text>
+          {words ? (
+            <View pointerEvents={toggles ? 'none' : 'auto'} style={styles.split}>
+              <Text numberOfLines={1} style={[styles.words, styles.before, type]}>
+                {words.before}
+              </Text>
+              <Text numberOfLines={1} style={[styles.name, styles.splitName, type]}>
+                {words.name}
+              </Text>
+              {words.after ? (
+                <Text numberOfLines={1} style={[styles.words, styles.after, type]}>
+                  {words.after}
+                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <Text
+              pointerEvents={toggles ? 'none' : 'auto'}
+              numberOfLines={wordsLines}
+              style={[styles.words, type]}
+            >
+              {typeof children === 'function' ? children(toggles && open) : children}
+            </Text>
+          )}
           {subtitle}
         </View>
         {action ? (
@@ -220,6 +239,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Centred on the words and their subtitle, past the stack's minimum gap.
   trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
   name: { color: colors.textPrimary },
+  // As the desktop's row: the name gets at most half, so what follows it keeps the rest. A gap, not
+  // a space, since a line's edge spaces don't hold on every platform.
+  split: { flexDirection: 'row', minWidth: 0, gap: spacing.xs },
+  before: { flexShrink: 0 },
+  splitName: { flexShrink: 1, maxWidth: '50%' },
+  after: { flexShrink: 1, minWidth: 0 },
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },

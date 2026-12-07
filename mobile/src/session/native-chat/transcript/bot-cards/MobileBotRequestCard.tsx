@@ -19,10 +19,7 @@ import { pressedStyle, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
-import {
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow
-} from '../messages/MobileNativeChatEventRow'
+import { MobileNativeChatEventRow } from '../messages/MobileNativeChatEventRow'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
@@ -119,10 +116,8 @@ export function MobileSentSessionRequest({
       label={[`${heading} ${recipient}`, subject].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       fontScale={fontScale}
-    >
-      {heading} <MobileNativeChatEventName>{recipient}</MobileNativeChatEventName>
-      {subject ? ` · ${subject}` : null}
-    </MobileNativeChatEventRow>
+      words={{ before: heading, name: recipient, after: subject ? `· ${subject}` : undefined }}
+    />
   )
 }
 
@@ -185,12 +180,12 @@ function ClientAskRequestRow({
           <Text style={[styles.subject, text]}>{card.subject}</Text>
         ) : null
       }
-    >
-      {view.heading} <MobileNativeChatEventName>{card.toBotName}</MobileNativeChatEventName>
-      {` · ${computer}`}
-      {card.subject ? ` · ${card.subject}` : null}
-      {state ? ` · ${state}` : null}
-    </MobileNativeChatEventRow>
+      words={{
+        before: view.heading,
+        name: card.toBotName,
+        after: `· ${[computer, card.subject, state].filter(Boolean).join(' · ')}`
+      }}
+    />
   )
 }
 
@@ -286,10 +281,8 @@ function HostBotRequestRow({
           </>
         )
       }
-    >
-      {view.heading} <MobileNativeChatEventName>{bot.name}</MobileNativeChatEventName>
-      {subject ? ` · ${subject}` : null}
-    </MobileNativeChatEventRow>
+      words={{ before: view.heading, name: bot.name, after: subject ? `· ${subject}` : undefined }}
+    />
   )
 }
 
