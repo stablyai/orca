@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from 'react'
+import { useBots } from '@/lib/bot-catalog'
+import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { useCurrentWindowBotClaims } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -85,13 +87,34 @@ export function collectUnresolvedBotWindowClaims(
   return unresolved
 }
 
+/** True when a bot window has a claim that does not match any known bot (so it may be a bot group). */
+export function hasUnmatchedBotClaim(
+  claims: readonly BotWindowClaim[],
+  allBots: readonly Bot[]
+): boolean {
+  if (claims.length === 0) {
+    return false
+  }
+  const botHomes = new Set(
+    allBots.map((bot) => workspaceIdentityOf(bot.hostId, folderWorkspaceKey(bot.folderWorkspaceId)))
+  )
+  const botIds = new Set(allBots.map((bot) => `${bot.hostId}|${bot.id}`))
+  return claims.some(
+    (claim) =>
+      !botHomes.has(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)) &&
+      !botIds.has(`${claim.hostId}|${claim.botId}`)
+  )
+}
+
 /** Resolve scoped bots, groups, and host-down state for a popped-out bot window (pass-through in main). */
-export function useBotWindowScopedLists(
-  windowScoped: boolean,
-  allBots: readonly Bot[],
-  allGroups: readonly BotGroup[]
-) {
+export function useBotWindowScopedLists(windowScoped: boolean) {
   const windowClaims = useCurrentWindowBotClaims()
+  const allBots = useBots()
+  const needGroups = useMemo(
+    () => !windowScoped || hasUnmatchedBotClaim(windowClaims, allBots),
+    [windowScoped, windowClaims, allBots]
+  )
+  const allGroups = useBotGroups(needGroups)
   const scoped = useMemo(
     () => (windowScoped ? scopeBotWindowItems(windowClaims, allBots, allGroups) : null),
     [windowScoped, windowClaims, allBots, allGroups]

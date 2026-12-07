@@ -2,9 +2,8 @@ import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from '
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
-import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
@@ -71,7 +70,7 @@ export function SidebarBotsSection({
   windowScoped?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasRequests = useSharedBotRequests().length > 0 && !windowScoped
+  const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const activeWorkspaceId = useAppStore((s) =>
@@ -82,7 +81,7 @@ export function SidebarBotsSection({
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
   const { windowClaims, bots, groups, primaryBotId, primaryHostId, offlineStripDown } =
-    useBotWindowScopedLists(windowScoped, useBots(), useBotGroups())
+    useBotWindowScopedLists(windowScoped)
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
