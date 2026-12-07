@@ -1887,6 +1887,10 @@
       "remoteUnknown": "Delivery unknown",
       "unavailableBot": "Unavailable bot"
     },
+    "helpers": {
+      "count_one": "{{count}} helper bot",
+      "count_other": "{{count}} helper bots"
+    },
     "hover": {
       "itemsNeedYou_one": "{{count}} item it flagged for you",
       "itemsNeedYou_other": "{{count}} items it flagged for you",
