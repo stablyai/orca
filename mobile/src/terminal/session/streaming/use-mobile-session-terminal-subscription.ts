@@ -3,6 +3,7 @@ import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/link
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
   armMobileTerminalSubscription,
+  consumeDeferredExplicitOpen,
   noteExplicitTerminalOpen,
   subscribeMobileTerminalSafely,
   type MobileTerminalSubscribeOptions
@@ -109,10 +110,7 @@ export function useMobileSessionTerminalSubscription(
         scope,
         handle,
         covered,
-        () => {
-          unsubscribeTerminalRef.current(handle)
-          signalTerminalInventoryRecovery()
-        }
+        () => (unsubscribeTerminalRef.current(handle), signalTerminalInventoryRecovery())
       )
       diagnostics.streamArmed(handle, seq, viewportRef.current)
       const sentViewport = nativeChatTerminalStream.mobileNativeChatSubscribeViewport(
@@ -295,6 +293,12 @@ export function useMobileSessionTerminalSubscription(
         unsub()
       }
       subscribingHandlesRef.current.delete(handle)
+      if (
+        lifetime.isCurrent() &&
+        consumeDeferredExplicitOpen(scope, handle, explicitOpenIntent.userOpenIntent, covered)
+      ) {
+        return subscribeToTerminal(handle, { intent: 'user' })
+      }
       return true
     },
     [

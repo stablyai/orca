@@ -38,43 +38,34 @@ export function updateTerminalSubscriptionViewport(
 export const isTerminalSubscribedAck = (result: unknown): boolean =>
   typeof result === 'object' && result !== null && 'type' in result && result.type === 'subscribed'
 
-/** Strip one-shot user-open intent once acknowledged so transport replays stay passive. */
 export function stripTerminalSubscribeIntentForReplay(stream: MutableStreamRequest): void {
+  const { params } = stream
   if (
-    stream.method !== 'terminal.subscribe' ||
-    !stream.params ||
-    typeof stream.params !== 'object' ||
-    !('intent' in stream.params) ||
-    stream.params.intent === undefined
+    stream.method === 'terminal.subscribe' &&
+    params &&
+    typeof params === 'object' &&
+    'intent' in params
   ) {
-    return
+    stream.params = Object.fromEntries(Object.entries(params).filter(([k]) => k !== 'intent'))
   }
-  stream.params = Object.fromEntries(
-    Object.entries(stream.params).filter(([key]) => key !== 'intent')
-  )
 }
 
-/** Attach a logical subscription record to a physical session and strip one-shot open intent on host ack. */
 export function attachLogicalSubscription<
   T extends MutableStreamRequest & {
     listener: (result: unknown) => void
     options?: RpcStreamSubscribeOptions
   }
 >(session: RpcClient, record: T, isCurrent: () => boolean): () => void {
-  return session.subscribe(
-    record.method,
-    record.params,
-    (result) => {
-      if (!isCurrent()) {
-        return
-      }
-      if (isTerminalSubscribedAck(result)) {
-        stripTerminalSubscribeIntentForReplay(record)
-      }
-      record.listener(result)
-    },
-    record.options
-  )
+  const onData = (result: unknown) => {
+    if (!isCurrent()) {
+      return
+    }
+    if (isTerminalSubscribedAck(result)) {
+      stripTerminalSubscribeIntentForReplay(record)
+    }
+    record.listener(result)
+  }
+  return session.subscribe(record.method, record.params, onData, record.options)
 }
 
 /** Direct-connection unsubscribe for the stream opened by `requestId`, or null when none is required. */

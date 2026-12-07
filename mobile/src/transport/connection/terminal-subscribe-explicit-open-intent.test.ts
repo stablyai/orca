@@ -4,14 +4,14 @@ import type { ConnectionState } from './connection-state'
 import { createStableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { RpcClientStreamRegistry } from '../rpc/rpc-client-stream-registry'
-import {
-  createExplicitOpenIntentTracker,
-  subscribeMobileTerminalSafely
-} from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import * as s from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import { TerminalResumeState } from '../../terminal/session/streaming/terminal-stream-resume'
+import type { MobileDisplayMode } from '../../terminal/session/mobile-terminal-model'
 
 const noop = () => {}
+const ref = <T>(current: T) => ({ current })
 
-function createSession(state: ConnectionState, sendOk = true) {
+function mk(state: ConnectionState = 'connected', sendOk = true) {
   let seq = 0
   const sent: RpcRequestFrame[] = []
   const reg = new RpcClientStreamRegistry({
@@ -19,8 +19,15 @@ function createSession(state: ConnectionState, sendOk = true) {
     nextId: () => `req-${++seq}`,
     sendFrame: (p) => (sendOk ? (sent.push(p), true) : false)
   })
+  const ack = (streamId: number | null = 1) =>
+    reg.handleResponse({
+      id: sent.at(-1)!.id,
+      ok: true,
+      streaming: true,
+      result: { type: 'subscribed', streamId }
+    })
   const client: RpcClient = {
-    sendRequest: async () => ({ id: '0', ok: true as const, result: {} }),
+    sendRequest: async () => ({ id: '0', ok: true, result: {} }),
     subscribe: (m, p, cb, o) => reg.subscribe(m, p, cb, o),
     updateTerminalSubscriptionViewport: noop,
     getState: () => state,
@@ -34,65 +41,80 @@ function createSession(state: ConnectionState, sendOk = true) {
     const p = sent.at(i)?.params
     return typeof p === 'object' && p !== null && 'intent' in p ? p.intent : undefined
   }
-  const ack = (streamId: number | null = 1) =>
-    reg.handleResponse({
-      id: sent.at(-1)!.id,
-      ok: true,
-      streaming: true,
-      result: { type: 'subscribed', streamId }
-    })
   const replay = () => (reg.markForReplay(), reg.replayAfterAuthentication())
   return { client, sent, intent, ack, replay }
 }
 
-const sub = (logical: RpcClient, handles: Set<string>, covered = false, ptyId = 'pty-1') =>
-  subscribeMobileTerminalSafely(
-    logical,
-    {
-      terminal: ptyId,
-      client: { id: 'phone-1', type: 'mobile' },
-      ...(covered ? {} : { viewport: { cols: 48, rows: 24 } })
-    },
-    noop,
-    noop,
-    createExplicitOpenIntentTracker(handles, ptyId, covered)
-  )
+const sub = (c: RpcClient, handles: Set<string>, covered = false, terminal = 'pty-1') => {
+  const vp = covered ? {} : { viewport: { cols: 48, rows: 24 } }
+  const params = { terminal, client: { id: 'phone-1', type: 'mobile' }, ...vp }
+  const t = s.createExplicitOpenIntentTracker(handles, terminal, covered)
+  return s.subscribeMobileTerminalSafely(c, params, noop, noop, t)
+}
 
 describe('terminal.subscribe explicit-open intent invariants', () => {
-  it('preserves intent across unacked replays/migrations and strips after host ack', async () => {
-    const s1 = createSession('connected')
-    const logical = createStableLogicalRpcClient(s1.client, 'lan')
-    const handles = new Set(['pty-1', 'pty-chat'])
-    sub(logical, handles)
+  it('preserves intent until ack, consumes pending open once, and defers during passive subscribe', async () => {
+    const [s1, s2, s3] = [mk(), mk(), mk()]
+    const l1 = createStableLogicalRpcClient(s1.client, 'lan')
+    const h = new Set(['pty-1', 'pty-chat'])
+    sub(l1, h)
     s1.replay()
-    const s2 = createSession('connected')
-    await logical.migrateTo(s2.client, 'tailscale')
+    await l1.migrateTo(s2.client, 'tailscale')
     expect([s1.intent(0), s1.intent(1), s2.intent(0)]).toEqual(['user', 'user', 'user'])
     s2.ack(1)
     s2.replay()
-    const s3 = createSession('connected')
-    await logical.migrateTo(s3.client, 'relay')
-    expect([handles.has('pty-1'), s2.intent(1), s3.intent(0)]).toEqual([
-      false,
-      undefined,
-      undefined
-    ])
+    await l1.migrateTo(s3.client, 'relay')
+    expect([h.has('pty-1'), s2.intent(1), s3.intent(0)]).toEqual([false, undefined, undefined])
 
-    const queued = createSession('reconnecting', false)
-    const logical2 = createStableLogicalRpcClient(queued.client, 'lan')
-    sub(logical2, new Set(['pty-1']))
-    expect(queued.sent).toHaveLength(0)
-    const conn = createSession('connected')
-    await logical2.migrateTo(conn.client, 'tailscale')
-    conn.ack(2)
-    conn.replay()
-    sub(logical2, handles, true, 'pty-chat')
-    conn.ack(null)
-    expect([conn.intent(0), conn.intent(1), conn.intent(-1), handles.has('pty-chat')]).toEqual([
-      'user',
-      undefined,
-      undefined,
-      false
-    ])
+    const [q, c] = [mk('reconnecting', false), mk()]
+    const l2 = createStableLogicalRpcClient(q.client, 'lan')
+    sub(l2, new Set(['pty-1']))
+    await l2.migrateTo(c.client, 'tailscale')
+    c.ack(2)
+    c.replay()
+    sub(l2, h, true, 'pty-chat')
+    c.ack(null)
+    const got = [q.sent.length, c.intent(0), c.intent(1), c.intent(-1), h.has('pty-chat')]
+    expect(got).toEqual([0, 'user', undefined, undefined, false])
+
+    const calls: (s.MobileTerminalSubscribeOptions | undefined)[] = []
+    const awaiting = ref<boolean | string>('tab-1')
+    const explicit = new Set<string>()
+    const busy = new Set(['pty-1'])
+    let tornDown = 0
+    const scope = {
+      client: s1.client,
+      clientId: 'phone-1',
+      awaitingInitialRouteOpenRef: awaiting,
+      activeHandleRef: ref<string | null>(null),
+      setActiveHandle: noop,
+      explicitOpenHandlesRef: ref(explicit),
+      terminalUnsubsRef: ref(new Map<string, () => void>()),
+      subscribingHandlesRef: ref(busy),
+      leaseOnlyHandlesRef: ref(new Set<string>()),
+      terminalModesRef: ref(new Map<string, MobileDisplayMode>()),
+      unsubscribeTerminalRef: ref(() => (tornDown += 1)),
+      terminalResume: new TerminalResumeState()
+    }
+    const apply = (id: string, terminal: string | null) =>
+      s.applyActiveTabTerminalSelection({
+        scope,
+        active: { id, type: 'terminal', terminal },
+        followsHost: false,
+        pendingTabId: 'tab-1',
+        unsubscribeTerminal: noop,
+        subscribeToTerminal: (_h, opts) => calls.push(opts)
+      })
+    apply('tab-old', 'pty-old')
+    apply('tab-1', null)
+    apply('tab-1', 'pty-1')
+    apply('tab-1', 'pty-1')
+    expect([calls, awaiting.current]).toEqual([[undefined, { intent: 'user' }, undefined], false])
+    s.noteExplicitTerminalOpen(scope, 'pty-1', { intent: 'user' })
+    expect([tornDown, explicit.has('pty-1')]).toEqual([0, true])
+    busy.delete('pty-1')
+    const replay = s.consumeDeferredExplicitOpen(scope, 'pty-1', false, false)
+    const passive = s.consumeDeferredExplicitOpen(scope, 'pty-2', false, false)
+    expect([replay, tornDown, passive]).toEqual([true, 1, false])
   })
 })

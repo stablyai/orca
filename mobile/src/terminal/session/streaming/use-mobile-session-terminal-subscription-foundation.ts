@@ -44,7 +44,9 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     }
     if (openIntentRequest && openIntentRequest !== consumedOpenIntentRef.current) {
       consumedOpenIntentRef.current = openIntentRequest
-      awaitingInitialRouteOpenRef.current ||= openIntentRequest.value !== ''
+      if (openIntentRequest.value !== '') {
+        awaitingInitialRouteOpenRef.current = true
+      }
     }
   }, [hostId, openIntentRequest, worktreeId])
   const getTerminalRef = useCallback((handle: string | null) => {
@@ -55,10 +57,10 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     (handle: string) => {
       terminalUnsubsRef.current.get(handle)?.()
       terminalUnsubsRef.current.delete(handle)
-      subscribingHandlesRef.current.delete(handle)
-      // Preserve pending explicit-open intent across a Native Chat lease-to-output handoff.
+      const wasSubscribing = subscribingHandlesRef.current.delete(handle)
+      // Preserve pending explicit-open intent across Native Chat lease handoff or in-flight subscribe failure.
       const wasLeaseOnly = leaseOnlyHandlesRef.current.delete(handle)
-      if (!wasLeaseOnly) {
+      if (!wasLeaseOnly && !wasSubscribing) {
         explicitOpenHandlesRef.current.delete(handle)
       }
       terminalDiagnosticsRef.current.terminalUnsubscribed(handle)

@@ -43,7 +43,8 @@ import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
 import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
 import {
   applyActiveTabTerminalSelection,
-  clearPendingTerminalSelection
+  clearPendingTerminalSelection,
+  setPendingOpenTarget
 } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
 export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
@@ -194,6 +195,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         const pending = pendingSelectionRef.current
         const launch = resolveLaunchedSelection(pending, nextTabs)
         pendingSelectionRef.current = launch.selection
+        if (launch.landedTabId) {
+          setPendingOpenTarget(scope, launch.landedTabId)
+        }
         if (launch.landedTabId && pending?.kind === 'launched') {
           // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
           releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, pending.lock)
@@ -259,7 +263,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           // Update the active-handle ref with state so chat coverage/rearm cannot read the wrong WebView gate.
           activeHandleRef.current = pendingActiveTerminalHandle
           setActiveHandle(pendingActiveTerminalHandle)
-          subscribeToTerminal(pendingActiveTerminalHandle, { intent: 'user' })
+          subscribeToTerminal(pendingActiveTerminalHandle)
           return outcome
         } else {
           clearPendingTerminalSelection(scope)
@@ -277,7 +281,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           scope,
           active,
           followsHost,
-          pendingHandle: pendingActiveTerminalHandle,
           pendingTabId: pendingActiveSessionTabId,
           unsubscribeTerminal,
           subscribeToTerminal

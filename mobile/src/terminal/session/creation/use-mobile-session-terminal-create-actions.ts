@@ -277,7 +277,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
         }
       } else {
         // Clear old pending handles when create returns none so WebView-ready cannot subscribe stale state.
-        clearPendingTerminalSelection(scope)
+        clearPendingTerminalSelection(scope, created.id)
         activeHandleRef.current = null
         setActiveHandle(null)
       }
