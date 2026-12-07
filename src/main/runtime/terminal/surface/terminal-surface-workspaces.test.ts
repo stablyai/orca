@@ -221,12 +221,8 @@ describe('multi-host small fixture with active layout-cache oracles (<= 64 works
       [runtimeWs, runtimeHost]
     ])
     const stateListeners = new Set<(domains?: readonly string[]) => void>()
-    let repos = [
-      {
-        id: 'repo-1',
-        connectionId: undefined as string | undefined,
-        executionHostId: undefined as ExecutionHostId | undefined
-      },
+    let repos: { id: string; connectionId?: string; executionHostId?: ExecutionHostId }[] = [
+      { id: 'repo-1' },
       { id: 'repo-2', connectionId: 'target-1', executionHostId: sshHost }
     ]
     let getReposCalls = 0

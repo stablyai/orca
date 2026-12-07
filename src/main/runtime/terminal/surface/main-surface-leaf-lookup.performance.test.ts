@@ -444,13 +444,13 @@ describe('switch-on main surface persisted-leaf lookup perf contract (1,846 leav
       },
       getSettings: () => settings,
       getWorkspaceSession: () => session,
-      getWorkspaceSessionHostIds: () => {
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => {
         hostIdsCalls += 1
-        return [LOCAL_EXECUTION_HOST_ID] as ExecutionHostId[]
+        return [LOCAL_EXECUTION_HOST_ID]
       },
-      getAllWorkspaceSessionPartitionIds: () => {
+      getAllWorkspaceSessionPartitionIds: (): ExecutionHostId[] => {
         hostIdsCalls += 1
-        return [LOCAL_EXECUTION_HOST_ID] as ExecutionHostId[]
+        return [LOCAL_EXECUTION_HOST_ID]
       },
       getPtyBindingGeneration: () => undefined,
       getPtyBindingGenerations: () => emptyGenerations,
