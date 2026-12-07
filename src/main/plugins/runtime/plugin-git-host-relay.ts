@@ -15,7 +15,12 @@ export const PLUGIN_GIT_WRITE_METHODS: ReadonlySet<string> = new Set([
   'git.fetch',
   'git.pull',
   'git.createBranch',
-  'git.switchBranch'
+  'git.switchBranch',
+  // The plugin file writes reach the runtime by its bulk names (DP-20261208-01 REQ-007): a stage or
+  // discard of a large tree pays a write's worth of index work, not a read's.
+  'git.bulkStage',
+  'git.bulkUnstage',
+  'git.bulkDiscard'
 ])
 
 export type PluginGitHostRelayDeps = {
