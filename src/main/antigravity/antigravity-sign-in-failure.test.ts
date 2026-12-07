@@ -75,17 +75,31 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   }
   expect(shown).toContain('Unable to sign in as [redacted].')
 
-  // Truncated tails drop partial first lines and headless PEM trailers so cut credentials never leak.
+  // IPv6 URLs with percent-encoded params and colon-adjacent opaque tokens are also redacted.
+  const ipv6Url = 'http://[::1]/oauth-callback?%63ode=secretCode12345&%73tate=stateVal99'
+  expect(agyLoginLogSummary(`Failed: ${ipv6Url}`)).toBe('Failed: [redacted]')
+  expect(agyLoginFailure(`Failed: ${ipv6Url}`, { beforeLink: true })).toBe(
+    'Could not start Antigravity sign-in: Failed: [redacted]'
+  )
+  const colonToken = `${'AbCdEf0123456789'.repeat(7)}:`
+  expect(agyLoginLogSummary(colonToken)).toBe('[redacted]')
+  expect(agyLoginFailure(colonToken, { beforeLink: true })).toBe(SIGN_IN_FAILED)
+
+  // File paths remain intact even when longer than the opaque-token threshold.
+  const longPathError =
+    'exec: /home/user/.local/share/mise/installs/antigravity-cli/1.5.24/bin/agy: permission denied'
+  expect(agyLoginFailure(longPathError, { beforeLink: true })).toBe(
+    `Could not start Antigravity sign-in: ${longPathError}`
+  )
+
+  // Overflowed (>4 KB) tails fail closed so truncated credentials or incomplete PEMs never leak.
   const cutSingleLine = 'AbCdEf0123456789'.repeat(250)
   expect(agyLoginLogSummary(cutSingleLine, { truncated: true })).toBe('')
   expect(agyLoginFailure(cutSingleLine, { beforeLink: true, truncated: true })).toBe(SIGN_IN_FAILED)
 
-  const headlessPem =
-    'partialFirstLine\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----\nmise ERROR shim broken\n'
-  expect(agyLoginLogSummary(headlessPem, { truncated: true })).toBe('mise ERROR shim broken')
-  expect(agyLoginFailure(headlessPem, { beforeLink: true, truncated: true })).toBe(
-    'Could not start Antigravity sign-in: mise ERROR shim broken'
-  )
+  const incompletePem = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nAgEAAoIBAQC7==\n'
+  expect(agyLoginLogSummary(incompletePem, { truncated: true })).toBe('')
+  expect(agyLoginFailure(incompletePem, { beforeLink: true, truncated: true })).toBe(SIGN_IN_FAILED)
 })
 
 it('keeps existing recognised sign-in failures unchanged', () => {

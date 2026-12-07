@@ -13,44 +13,52 @@ export const SIGN_IN_FAILED = 'Google sign-in for Antigravity failed. Start sign
 const MAX_LOG_SUMMARY_CHARS = 300
 const MAX_USER_DETAIL_CHARS = 200
 
-// Redact any URL with a query string or fragment before generic redaction so percent-encoded
-// OAuth parameters (e.g. `%63ode=`) or custom token params cannot bypass redaction.
-const SENSITIVE_URL_PATTERN = /https?:\/\/[^\s"'<>)\]]*[?#][^\s"'<>)\]]*/gi
+// Redact any URL with a query string or fragment before generic redaction (allowing IPv6 brackets
+// and parens in the authority/path) so percent-encoded or custom OAuth params cannot bypass it.
+const SENSITIVE_URL_PATTERN = /https?:\/\/[^\s"'<>]*[?#][^\s"'<>]*/gi
 const GOOGLE_SECRET_PATTERN =
   /(?<![A-Za-z0-9._-])(?:ya29\.[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{20,})(?![A-Za-z0-9._-])|(?<![A-Za-z0-9/_-])(?:1\/\/[A-Za-z0-9._-]{16,}|4\/[0-9A-Za-z_-]{15,})(?![A-Za-z0-9/_-])|(?<![\w-])(?:auth(?:orization)?[-_]?code|oauth[-_]?code)\s*[:=]\s*\S+/gi
 // Exclude semver specs like `antigravity-cli@1.5.24`; allow trailing sentence punctuation.
 const EMAIL_PATTERN =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
-// Redact long unlabelled opaque/base64 tokens while sparing file paths and plain URLs.
-const OPAQUE_TOKEN_PATTERN =
-  /(?<![A-Za-z0-9._~+/=\\:-])(?!https?:\/\/|[A-Za-z]:[\\/]|[.~]?\/)[A-Za-z0-9._~+/=-]{64,}(?![A-Za-z0-9._~+/=\\:-])/g
 const REDACTED_TAG_PATTERN = /\[redacted(?::[^\]]+)?\]/g
-const PEM_END_PATTERN = /-----END [A-Z ]+-----/
 const STACK_FRAME_PATTERN = /^(?:at\s|File\s"|Traceback\b)/i
+const OPAQUE_WORD_MIN_CHARS = 48
+
+/** Redacts long unlabelled opaque/base64 tokens while sparing file paths and plain URLs. */
+function redactOpaqueTokens(input: string): string {
+  return input.replace(/\S+/g, (word) => {
+    const trimmed = word.replace(/^["'([{<]+|["')\]}>.,;:!?]+$/g, '')
+    if (
+      trimmed.length < OPAQUE_WORD_MIN_CHARS ||
+      /^(?:https?:\/\/|[A-Za-z]:[\\/]|[.~]?\/)/.test(trimmed)
+    ) {
+      return word
+    }
+    if (/^[A-Za-z0-9._~+/=-]{48,}$/.test(trimmed)) {
+      return '[redacted]'
+    }
+    return word.replace(
+      /(?<![A-Za-z0-9._~+/=-])[A-Za-z0-9._~+/=-]{48,}(?![A-Za-z0-9._~+/=-])/g,
+      '[redacted]'
+    )
+  })
+}
 
 /** Strips ANSI/control chars and redacts tokens, sensitive URLs, and emails from agy output. */
 function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
-  let text = raw
+  // Fail closed when the 4 KB tail overflowed: the cut may have removed a token prefix or PEM
+  // BEGIN header, leaving an unrecognisable credential suffix.
   if (truncated) {
-    // A truncated tail may start mid-credential or mid-PEM block; drop the partial first line
-    // and any headless PEM trailer before running pattern redaction.
-    const newline = text.indexOf('\n')
-    if (newline === -1) {
-      return ''
-    }
-    text = text.slice(newline + 1)
-    const end = PEM_END_PATTERN.exec(text)
-    const begin = text.indexOf('-----BEGIN ')
-    if (end && (begin === -1 || begin > end.index)) {
-      text = text.slice(end.index + end[0].length)
-    }
+    return ''
   }
-  const plain = stripAnsiEscapeSequences(text).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
-  return redactString(plain.replace(SENSITIVE_URL_PATTERN, '[redacted]'))
-    .replace(GOOGLE_SECRET_PATTERN, '[redacted]')
-    .replace(EMAIL_PATTERN, '[redacted]')
-    .replace(OPAQUE_TOKEN_PATTERN, '[redacted]')
-    .replace(REDACTED_TAG_PATTERN, '[redacted]')
+  const plain = stripAnsiEscapeSequences(raw).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
+  return redactOpaqueTokens(
+    redactString(plain.replace(SENSITIVE_URL_PATTERN, '[redacted]'))
+      .replace(GOOGLE_SECRET_PATTERN, '[redacted]')
+      .replace(EMAIL_PATTERN, '[redacted]')
+      .replace(REDACTED_TAG_PATTERN, '[redacted]')
+  )
 }
 
 /** Single-line, secret-free, length-bounded tail of agy output for host logs. */
