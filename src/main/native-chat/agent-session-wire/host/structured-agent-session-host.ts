@@ -229,7 +229,7 @@ export class StructuredAgentSessionHost {
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {
-    this.sessions.endPublications()
+    this.clientDelivery.stopDelivery()
     ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
     ;[this.usageLimitContinue, this.idleCompaction].forEach((background) => background.dispose())
   }
