@@ -40,11 +40,7 @@ export function deriveGitIdentityDisplayName(
     rememberedTitle === worktree.displayName
   if ((identityBranch === null || landedOnNonBranchRef) && wasAutoDerived) {
     detachedHeadAutoDerivedDisplayNames.set(worktreeId, worktree.displayName)
-  } else if (
-    identityBranch !== undefined &&
-    !landedOnNonBranchRef &&
-    !keepRememberedNamelessTitle
-  ) {
+  } else if (identityBranch !== undefined && !keepRememberedNamelessTitle) {
     detachedHeadAutoDerivedDisplayNames.delete(worktreeId)
   }
   return nextDisplayName

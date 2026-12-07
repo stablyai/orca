@@ -116,6 +116,30 @@ describe('deriveGitIdentityDisplayName', () => {
     ).toBe('feature')
   })
 
+  it('does not revive a remembered title after the row was fixed', () => {
+    const onMain = makeWorktree({ displayName: 'main' })
+    expect(
+      deriveGitIdentityDisplayName(onMain, onMain.id, 'refs/custom/head', 'refs/custom/head')
+    ).toBe('main')
+
+    const fixed = makeWorktree({
+      branch: 'refs/custom/head',
+      displayName: 'main',
+      displayNameMode: 'fixed'
+    })
+    expect(
+      deriveGitIdentityDisplayName(fixed, fixed.id, 'refs/custom/other', 'refs/custom/other')
+    ).toBe('main')
+
+    const unfixed = makeWorktree({
+      branch: 'refs/custom/other',
+      displayName: 'main'
+    })
+    expect(
+      deriveGitIdentityDisplayName(unfixed, unfixed.id, 'refs/heads/feature', 'refs/heads/feature')
+    ).toBe('main')
+  })
+
   it('renames from a non-branch ref onto a later local branch', () => {
     const onMain = makeWorktree({ displayName: 'main' })
     expect(
