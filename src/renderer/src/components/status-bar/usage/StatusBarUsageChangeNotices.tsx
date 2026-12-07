@@ -103,7 +103,6 @@ export function StatusBarUsageChangeNotices({
               'Turn on'
             ),
             onClick: () => {
-              dismissAutoSwitch()
               void automaticSwitch?.save(true)
             }
           }

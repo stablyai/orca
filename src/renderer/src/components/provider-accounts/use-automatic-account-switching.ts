@@ -56,11 +56,13 @@ export function useAutomaticAccountSwitching({
   available,
   environmentId,
   settings,
+  localEnabled,
   updateSettingsOrThrow
 }: {
   available: boolean
   environmentId: string | null
-  settings: Pick<GlobalSettings, 'automaticAccountSwitching' | 'pausedAccounts'> | null | undefined
+  settings?: Pick<GlobalSettings, 'automaticAccountSwitching' | 'pausedAccounts'> | null
+  localEnabled?: boolean
   updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<unknown> | void
 }) {
   const t = useTranslate()
@@ -87,7 +89,7 @@ export function useAutomaticAccountSwitching({
   }
   const enabled = owner
     ? setting.state === 'ready' && setting.value.enabled
-    : settings?.automaticAccountSwitching === true
+    : (localEnabled ?? settings?.automaticAccountSwitching === true)
   const pausedValue = owner
     ? setting.state === 'ready'
       ? setting.value.pausedAccounts

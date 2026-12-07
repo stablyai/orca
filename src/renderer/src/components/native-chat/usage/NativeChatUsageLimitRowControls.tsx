@@ -297,13 +297,16 @@ export function UsageLimitAutoSwitchTool({
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const hasLocalSettings = useAppStore((state) => state.settings !== null)
+  const localAutoSwitchEnabled = useAppStore(
+    (state) => state.settings?.automaticAccountSwitching === true
+  )
   const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
   const [saving, startTransition] = useTransition()
   const switching = useAutomaticAccountSwitching({
-    available: target.kind === 'environment' || settings !== null,
+    available: target.kind === 'environment' || hasLocalSettings,
     environmentId: target.kind === 'environment' ? target.environmentId : null,
-    settings,
+    localEnabled: localAutoSwitchEnabled,
     updateSettingsOrThrow
   })
   const hasSwitchableAccounts = useSwitchableAccountEvidence({

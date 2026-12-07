@@ -26,7 +26,10 @@ import {
   resolveSetupGuideSidebarDismissedOnLoad
 } from '../../applying-settings/onboarding-normalization'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
+import {
+  isTelemetryOnlyProfile,
+  ONE_SHOT_MIGRATION_MARKERS
+} from './new-profile-cohort-seeds'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 
 export function normalizeLoadedUiState(
@@ -192,10 +195,17 @@ export function normalizeLoadedUiState(
   if (parsed.ui?.statusBarCompactChangeNoticeDismissed !== statusBarCompactChangeNoticeDismissed) {
     markNeedsSave()
   }
+  const isExistingAutomaticSwitchProfile =
+    !isTelemetryOnlyProfile(parsed) &&
+    isExistingPersistedProfile({
+      repoCount: parsed.repos?.length ?? 0,
+      onboardingClosedAt: parsed.onboarding?.closedAt,
+      ui: parsed.ui
+    })
   const automaticAccountSwitchNoticeDismissed =
     typeof parsed.ui?.automaticAccountSwitchNoticeDismissed === 'boolean'
       ? parsed.ui.automaticAccountSwitchNoticeDismissed
-      : !isExistingProfile
+      : !isExistingAutomaticSwitchProfile
   if (parsed.ui?.automaticAccountSwitchNoticeDismissed !== automaticAccountSwitchNoticeDismissed) {
     markNeedsSave()
   }

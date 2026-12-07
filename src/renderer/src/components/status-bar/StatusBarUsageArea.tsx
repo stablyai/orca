@@ -46,7 +46,8 @@ export function StatusBarUsageArea({
 }): React.JSX.Element {
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
-  const settings = useAppStore((s) => s.settings)
+  const hasLocalSettings = useAppStore((s) => s.settings !== null)
+  const localAutoSwitchEnabled = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
   const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
   const [savingAutoSwitch, startAutoSwitchTransition] = useTransition()
   const {
@@ -101,9 +102,9 @@ export function StatusBarUsageArea({
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
   const automaticSwitch = useAutomaticAccountSwitching({
-    available: remoteOwner !== null ? remoteOwner.environmentId !== null : settings !== null,
+    available: remoteOwner !== null ? remoteOwner.environmentId !== null : hasLocalSettings,
     environmentId: remoteOwner?.environmentId ?? null,
-    settings,
+    localEnabled: localAutoSwitchEnabled,
     updateSettingsOrThrow
   })
 

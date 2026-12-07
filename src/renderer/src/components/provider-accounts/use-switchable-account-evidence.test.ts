@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   hasMultipleSwitchableAccountsFromSnapshot,
-  hasMultipleSwitchableAntigravityFromRateLimits
+  hasMultipleSwitchableAntigravityFromRateLimits,
+  readLocalClaudeSwitchableEvidence
 } from './use-switchable-account-evidence'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const claudeAccount = (
   id: string,
@@ -106,5 +112,44 @@ describe('switchable account evidence', () => {
         }
       })
     ).toBe(false)
+  })
+
+  it('caches local Claude list evidence per unchanged roster and refreshes when the roster changes', async () => {
+    const managed = (id: string): ClaudeManagedAccount => ({
+      id,
+      email: `${id}@example.test`,
+      managedAuthPath: `/tmp/${id}`,
+      authMethod: 'subscription-oauth',
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    })
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({
+        accounts: [claudeAccount('a'), claudeAccount('b', { needsSignIn: true })],
+        activeAccountId: 'a'
+      })
+      .mockResolvedValueOnce({
+        accounts: [claudeAccount('a'), claudeAccount('b')],
+        activeAccountId: 'a'
+      })
+    vi.stubGlobal('window', { api: { claudeAccounts: { list } } })
+
+    const singleRoster = [managed('a')]
+    expect(await readLocalClaudeSwitchableEvidence(singleRoster)).toBe(false)
+    expect(list).toHaveBeenCalledTimes(0)
+
+    const unchangedRoster = [managed('a'), managed('b')]
+    const results = await Promise.all(
+      Array.from({ length: 100 }, () => readLocalClaudeSwitchableEvidence(unchangedRoster))
+    )
+    expect(results.every((value) => value === false)).toBe(true)
+    expect(await readLocalClaudeSwitchableEvidence(unchangedRoster)).toBe(false)
+    expect(list).toHaveBeenCalledTimes(1)
+
+    const refreshedRoster = [managed('a'), managed('b')]
+    expect(await readLocalClaudeSwitchableEvidence(refreshedRoster)).toBe(true)
+    expect(list).toHaveBeenCalledTimes(2)
   })
 })

@@ -795,5 +795,9 @@ describe('existing-profile default cohorts', () => {
     await closeTestStores()
 
     expect(createStore().getUI().automaticAccountSwitchNoticeDismissed).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(telemetryOnlyProfile)
+    expect(createStore().getUI().automaticAccountSwitchNoticeDismissed).toBe(true)
   })
 })

@@ -31,7 +31,7 @@ import {
 } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
-import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
+import { UI_STORAGE_KEY, noopUnsubscribe, readJson, writeJson } from '../web-storage'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
@@ -44,9 +44,30 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
   ) => { marks: WebChatReadMarks; request: Promise<void> }
 }
 
+const DISMISSED_AUTO_SWITCH_HOSTS_KEY = 'orca.web.dismissedAutoSwitchNoticeHosts.v1'
+
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
+  const readDismissedAutoSwitchHosts = (): Record<string, true> =>
+    readJson<Record<string, true>>(DISMISSED_AUTO_SWITCH_HOSTS_KEY, {})
+  const updateDismissedAutoSwitchHost = (environmentId: string | undefined, dismissed: boolean) => {
+    if (!environmentId) {
+      return
+    }
+    const current = readDismissedAutoSwitchHosts()
+    if (dismissed) {
+      if (!current[environmentId]) {
+        writeJson(DISMISSED_AUTO_SWITCH_HOSTS_KEY, { ...current, [environmentId]: true })
+      }
+      return
+    }
+    if (current[environmentId]) {
+      const { [environmentId]: _removed, ...rest } = current
+      void _removed
+      writeJson(DISMISSED_AUTO_SWITCH_HOSTS_KEY, rest)
+    }
+  }
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
@@ -72,10 +93,19 @@ export function createWebUiApi(): WebUiApi {
     zoomLevel = next.uiZoomLevel
   }
   const persistHostState = (hostUI: PairedUiState) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
+    const environmentId = requireActiveEnvironmentOrNull()?.id
+    const incoming = withClientReadMarkKeys(hostUI, environmentId)
     const local = readLocalWebUIState()
+    const merged = mergeHostWebUIState(local, incoming)
+    if (incoming.automaticAccountSwitchNoticeDismissed === true) {
+      updateDismissedAutoSwitchHost(environmentId, false)
+    }
+    const dismissedOnDowngradedHost =
+      environmentId !== undefined && readDismissedAutoSwitchHosts()[environmentId] === true
     const next = {
-      ...mergeHostWebUIState(local, incoming),
+      ...merged,
+      automaticAccountSwitchNoticeDismissed:
+        dismissedOnDowngradedHost || merged.automaticAccountSwitchNoticeDismissed,
       osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
       featureInteractions: mergeFeatureInteractionState(
         local.featureInteractions,
@@ -117,8 +147,14 @@ export function createWebUiApi(): WebUiApi {
       try {
         await callRuntimeResult('ui.set', hostUpdates, 15_000)
         explorerRoots.acknowledge(environmentId, hostUpdates)
+        if (hostUpdates.automaticAccountSwitchNoticeDismissed === true) {
+          updateDismissedAutoSwitchHost(environmentId, false)
+        }
       } catch {
-        // Why: unpaired/offline web clients still need local UI persistence.
+        // Why: unpaired/offline or downgraded hosts reject new dismissal keys; remember locally so hydration won't re-arm.
+        if (hostUpdates.automaticAccountSwitchNoticeDismissed === true) {
+          updateDismissedAutoSwitchHost(environmentId, true)
+        }
       }
     },
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
