@@ -13,7 +13,9 @@ import {
 import { getEditorHeaderOpenFileState } from './header/editor-header'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import type { FileContent } from '../loading/editor-panel-content-types'
+import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { canToggleChangesModeForFile } from '../view-mode/editor-panel-file-mode'
+import { resolveSingleFileMarkdownDiffViewState } from '../markdown-diff/markdown-diff-mode'
 import {
   getMarkdownRenderMode,
   type MarkdownRenderState
@@ -35,6 +37,7 @@ type StoreState = ReturnType<typeof useAppStore.getState>
 type EditorPanelRenderModelParams = {
   activeFile: OpenFile
   fileContents: Record<string, FileContent>
+  diffContents?: Record<string, GitDiffResult>
   editorDrafts: StoreState['editorDrafts']
   gitStatusEntries: StoreState['gitStatusByWorktree'][string] | undefined
   gitBranchEntries: StoreState['gitBranchChangesByWorktree'][string] | undefined
@@ -51,6 +54,7 @@ type EditorPanelRenderModelParams = {
 export function getEditorPanelRenderModel({
   activeFile,
   fileContents,
+  diffContents,
   editorDrafts,
   gitStatusEntries,
   gitBranchEntries,
@@ -121,17 +125,31 @@ export function getEditorPanelRenderModel({
     markdownDefaultViewMode
   )
   const storedMarkdownViewMode = markdownViewMode[activeFile.id]
-  const mdViewMode: MarkdownViewMode =
-    hasViewModeToggle &&
-    storedMarkdownViewMode !== undefined &&
-    markdownViewModes.includes(storedMarkdownViewMode)
+  const singleDiffMarkdownState =
+    isSingleDiff && viewerLanguage === 'markdown'
+      ? resolveSingleFileMarkdownDiffViewState({
+          diffContent: diffContents?.[activeFile.id],
+          hasUnresolvedConflict:
+            activeFile.conflict?.conflictStatus === 'unresolved' ||
+            activeFile.conflict?.kind === 'conflict-placeholder',
+          draftContent: editorDrafts[activeFile.id],
+          storedMode: storedMarkdownViewMode
+        })
+      : null
+  const mdViewMode: MarkdownViewMode = singleDiffMarkdownState
+    ? singleDiffMarkdownState.mode
+    : hasViewModeToggle &&
+        storedMarkdownViewMode !== undefined &&
+        markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
-  const editorToggleModes = getEditorToggleModes({
-    language: viewerLanguage,
-    mode: activeFile.mode,
-    diffSource: activeFile.diffSource
-  })
+  const editorToggleModes = singleDiffMarkdownState?.hideToggle
+    ? []
+    : getEditorToggleModes({
+        language: viewerLanguage,
+        mode: activeFile.mode,
+        diffSource: activeFile.diffSource
+      })
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
   const availableEditorToggleModes =
@@ -230,6 +248,8 @@ export function getEditorPanelRenderModel({
   return {
     isSingleDiff,
     isDiffSurface: isSingleDiff || isChangesMode,
+    isRenderedMarkdownDiff:
+      isSingleDiff && viewerLanguage === 'markdown' && mdViewMode === 'preview',
     isCombinedDiff,
     worktreeEntries,
     resolvedLanguage,
@@ -263,6 +283,7 @@ export function getEditorPanelRenderModel({
     inlineMarkdownRenderState,
     canShowMarkdownTableOfContents:
       viewerLanguage === 'markdown' &&
+      activeFile.mode !== 'diff' &&
       activeCustomEditor === null &&
       (hasViewModeToggle || activeFile.mode === 'markdown-preview'),
     canShowMarkdownPreview: canOpenMarkdownPreview({

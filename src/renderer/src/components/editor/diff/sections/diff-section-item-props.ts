@@ -14,6 +14,8 @@ export type DiffSectionItemProps = {
   isDark: boolean
   sectionHeight: number | undefined
   worktreeId?: string
+  /** Worktree root path so rendered Markdown diffs can resolve relative images and links. */
+  worktreePath?: string
   /** The combined diff's tab; its review notes belong to the copy it names. */
   noteSource?: WorkspaceResource
   loadSection: (index: number) => void

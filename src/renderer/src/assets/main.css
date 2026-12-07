@@ -6,6 +6,7 @@
 @import 'katex/dist/katex.min.css';
 @import './rich-markdown-editor.css';
 @import './markdown-preview.css';
+@import './markdown-diff.css';
 @import './terminal.css';
 @import './mobile-page.css';
 @import './text-shimmer.css';

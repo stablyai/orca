@@ -22,8 +22,13 @@ import { submitDiffSectionComment } from './diff-section-comment-submit'
 import type { DiffSectionItemProps } from './diff-section-item-props'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
+import { joinPath } from '@/lib/path'
 import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
+import {
+  resolveSectionMarkdownDiffState,
+  type MarkdownDiffViewPreference
+} from '../../markdown-diff/markdown-diff-mode'
 
 export function DiffSectionItem({
   section,
@@ -33,6 +38,7 @@ export function DiffSectionItem({
   isDark,
   sectionHeight,
   worktreeId,
+  worktreePath,
   noteSource = NO_RESOURCE_EVIDENCE,
   loadSection,
   loadDeferredSection,
@@ -73,6 +79,28 @@ export function DiffSectionItem({
   )
   const language = detectLanguage(section.path)
   const isEditable = section.area === 'unstaged'
+  const markdownDiffState = resolveSectionMarkdownDiffState({
+    language,
+    loading: section.loading,
+    error: section.error,
+    loadOnDemand: section.loadOnDemand,
+    diffKind: section.diffResult?.kind,
+    isLargeDiffLimited: section.largeDiffRenderLimit?.limited === true,
+    originalContent: section.originalContent,
+    modifiedContent: section.modifiedContent,
+    requestedMode: section.markdownDiffViewMode
+  })
+  const handleMarkdownDiffModeChange = useCallback(
+    (next: MarkdownDiffViewPreference) => {
+      setSections((prev) =>
+        prev.map((s, i) => (i === index ? { ...s, markdownDiffViewMode: next } : s))
+      )
+    },
+    [index, setSections]
+  )
+  const markdownFilePath = worktreePath ? joinPath(worktreePath, section.path) : section.path
+  const runtimeEnvironmentId =
+    'runtimeEnvironmentId' in noteSource ? noteSource.runtimeEnvironmentId : undefined
   const modelPathBase = useMemo(
     () =>
       `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
@@ -92,7 +120,8 @@ export function DiffSectionItem({
   const { lineStats, sectionBodyHeight, useIntrinsicImageHeight, isLargeDiffLimited } =
     useDiffSectionLayoutMetrics({
       section,
-      sectionHeight
+      sectionHeight,
+      useIntrinsicBodyHeight: markdownDiffState.isRendered
     })
 
   // Forward only this section’s scroll target to avoid waking unrelated decorators.
@@ -171,7 +200,7 @@ export function DiffSectionItem({
   useDiffSectionFallbackCleanup({
     disposeDiffModels,
     index,
-    isLargeDiffLimited,
+    isLargeDiffLimited: isLargeDiffLimited || markdownDiffState.isRendered,
     setSectionHeights
   })
 
@@ -315,6 +344,14 @@ export function DiffSectionItem({
             ? { target: sectionPreviewTarget, onOpen: () => onOpenPreview(section, index) }
             : undefined
         }
+        markdownDiffView={
+          markdownDiffState.showToggle
+            ? {
+                mode: markdownDiffState.effectiveMode === 'source' ? 'source' : 'rendered',
+                onChange: handleMarkdownDiffModeChange
+              }
+            : undefined
+        }
         trailingContent={renderHeaderTrailingContent?.(section, index)}
       />
 
@@ -339,6 +376,11 @@ export function DiffSectionItem({
           typography={diffTypography}
           diffWordWrap={diffWordWrap}
           diffShowWhitespace={diffShowWhitespace}
+          markdownDiffMode={markdownDiffState.effectiveMode}
+          markdownFilePath={markdownFilePath}
+          worktreeId={worktreeId}
+          runtimeEnvironmentId={runtimeEnvironmentId}
+          onSwitchMarkdownToSource={() => handleMarkdownDiffModeChange('source')}
           onRetrySection={retrySection}
           onLoadDeferredSection={loadDeferredSection ?? loadSection}
           onSaveLimitedDiff={() => void handleSectionSaveRef.current(index)}

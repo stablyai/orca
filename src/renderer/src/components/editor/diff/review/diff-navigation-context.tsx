@@ -2,9 +2,17 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { editor } from 'monaco-editor'
 import { installMonacoDiffChangeNavigationShortcut } from '../../commands/editor-shortcuts'
 
+export type CustomDiffNavigator = {
+  changeCount: number
+  goToPreviousDiff: () => void
+  goToNextDiff: () => void
+}
+
 export type DiffEditorRegistrationContextValue = {
   registerDiffEditor: (editor: editor.IStandaloneDiffEditor) => void
   unregisterDiffEditor: (editor: editor.IStandaloneDiffEditor) => void
+  registerCustomDiffNavigator: (navigator: CustomDiffNavigator) => void
+  unregisterCustomDiffNavigator: (navigator: CustomDiffNavigator) => void
 }
 
 export type DiffNavigationContextValue = {
@@ -18,7 +26,9 @@ const noop = (): void => {}
 // Separate registration from counts so diff recomputation rerenders header controls without waking Monaco consumers.
 const DiffEditorRegistrationContext = createContext<DiffEditorRegistrationContextValue>({
   registerDiffEditor: noop,
-  unregisterDiffEditor: noop
+  unregisterDiffEditor: noop,
+  registerCustomDiffNavigator: noop,
+  unregisterCustomDiffNavigator: noop
 })
 
 const DiffNavigationContext = createContext<DiffNavigationContextValue>({
@@ -37,6 +47,7 @@ export function DiffNavigationProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const editorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
+  const customNavigatorRef = useRef<CustomDiffNavigator | null>(null)
   const updateSubRef = useRef<{ dispose: () => void } | null>(null)
   // Share the registered editor across header buttons and F7/Shift+F7 shortcuts.
   const shortcutCleanupRef = useRef<(() => void) | null>(null)
@@ -44,6 +55,7 @@ export function DiffNavigationProvider({
   const [changeCount, setChangeCount] = useState(0)
 
   const registerDiffEditor = useCallback((diffEditor: editor.IStandaloneDiffEditor) => {
+    customNavigatorRef.current = null
     editorRef.current = diffEditor
     updateSubRef.current?.dispose()
     updateSubRef.current = diffEditor.onDidUpdateDiff(() => {
@@ -70,11 +82,37 @@ export function DiffNavigationProvider({
     setChangeCount(0)
   }, [])
 
+  const registerCustomDiffNavigator = useCallback((navigator: CustomDiffNavigator) => {
+    updateSubRef.current?.dispose()
+    updateSubRef.current = null
+    shortcutCleanupRef.current?.()
+    shortcutCleanupRef.current = null
+    editorRef.current = null
+    customNavigatorRef.current = navigator
+    setChangeCount(navigator.changeCount)
+  }, [])
+
+  const unregisterCustomDiffNavigator = useCallback((navigator: CustomDiffNavigator) => {
+    if (customNavigatorRef.current !== navigator) {
+      return
+    }
+    customNavigatorRef.current = null
+    setChangeCount(0)
+  }, [])
+
   const goToPreviousDiff = useCallback(() => {
+    if (customNavigatorRef.current) {
+      customNavigatorRef.current.goToPreviousDiff()
+      return
+    }
     editorRef.current?.goToDiff('previous')
   }, [])
 
   const goToNextDiff = useCallback(() => {
+    if (customNavigatorRef.current) {
+      customNavigatorRef.current.goToNextDiff()
+      return
+    }
     editorRef.current?.goToDiff('next')
   }, [])
 
@@ -84,12 +122,23 @@ export function DiffNavigationProvider({
       updateSubRef.current = null
       shortcutCleanupRef.current?.()
       shortcutCleanupRef.current = null
+      customNavigatorRef.current = null
     }
   }, [])
 
   const registrationValue = useMemo(
-    () => ({ registerDiffEditor, unregisterDiffEditor }),
-    [registerDiffEditor, unregisterDiffEditor]
+    () => ({
+      registerDiffEditor,
+      unregisterDiffEditor,
+      registerCustomDiffNavigator,
+      unregisterCustomDiffNavigator
+    }),
+    [
+      registerDiffEditor,
+      unregisterDiffEditor,
+      registerCustomDiffNavigator,
+      unregisterCustomDiffNavigator
+    ]
   )
   const navigationValue = useMemo(
     () => ({

@@ -9,6 +9,7 @@ import { FloatingSplitTabCloseButton } from '@/components/floating-terminal/work
 import EditorViewToggle, {
   CSV_VIEW_MODE_METADATA,
   CUSTOM_EDITOR_SOURCE_METADATA,
+  MARKDOWN_DIFF_VIEW_MODE_METADATA,
   NOTEBOOK_VIEW_MODE_METADATA,
   SVG_VIEW_MODE_METADATA
 } from '../../view-mode/EditorViewToggle'
@@ -39,6 +40,7 @@ type EditorPanelHeaderProps = {
   copiedPathVisible: boolean
   isSingleDiff: boolean
   isDiffSurface: boolean
+  isRenderedMarkdownDiff?: boolean
   isMarkdown: boolean
   isCsv: boolean
   isNotebook: boolean
@@ -79,6 +81,7 @@ export function EditorPanelHeader({
   copiedPathVisible,
   isSingleDiff,
   isDiffSurface,
+  isRenderedMarkdownDiff = false,
   isMarkdown,
   isCsv,
   isNotebook,
@@ -142,15 +145,17 @@ export function EditorPanelHeader({
       modes={availableEditorToggleModes}
       onChange={onEditorToggleChange}
       metadataOverride={
-        isCsv
-          ? CSV_VIEW_MODE_METADATA
-          : isNotebook
-            ? NOTEBOOK_VIEW_MODE_METADATA
-            : isSvg
-              ? SVG_VIEW_MODE_METADATA
-              : Object.keys(customEditorTitles).length > 0
-                ? CUSTOM_EDITOR_SOURCE_METADATA
-                : undefined
+        isSingleDiff && isMarkdown
+          ? MARKDOWN_DIFF_VIEW_MODE_METADATA
+          : isCsv
+            ? CSV_VIEW_MODE_METADATA
+            : isNotebook
+              ? NOTEBOOK_VIEW_MODE_METADATA
+              : isSvg
+                ? SVG_VIEW_MODE_METADATA
+                : Object.keys(customEditorTitles).length > 0
+                  ? CUSTOM_EDITOR_SOURCE_METADATA
+                  : undefined
       }
       customEditorTitles={customEditorTitles}
     />
@@ -236,25 +241,30 @@ export function EditorPanelHeader({
       )}
       {isDiffSurface && (
         <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-                onClick={onToggleSideBySide}
-              >
-                {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {sideBySide
-                ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.e836faacfa',
-                    'Switch to side-by-side diff'
-                  )}
-            </TooltipContent>
-          </Tooltip>
+          {!isRenderedMarkdownDiff && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
+                  onClick={onToggleSideBySide}
+                >
+                  {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={4}>
+                {sideBySide
+                  ? t(
+                      'auto.components.editor.EditorPanelHeader.94756f08ba',
+                      'Switch to inline diff'
+                    )
+                  : t(
+                      'auto.components.editor.EditorPanelHeader.e836faacfa',
+                      'Switch to side-by-side diff'
+                    )}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger asChild>
               <button

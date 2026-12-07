@@ -3,9 +3,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
-import { DiffViewer, ImageDiffViewer, MarkdownPreview } from '../editor-lazy-views'
+import { DiffViewer, ImageDiffViewer, MarkdownDiffViewer } from '../editor-lazy-views'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
-import { MarkdownPreviewSizeGate } from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
+import { MarkdownDiffFallbackNotice } from '../markdown-diff/markdown-diff-blocks'
+import {
+  resolveEffectiveMarkdownDiffViewMode,
+  resolveMarkdownDiffEligibility
+} from '../markdown-diff/markdown-diff-mode'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
@@ -20,10 +24,8 @@ export function EditorDiffFileSurface({
   diffViewStateKey,
   mdViewMode,
   isMarkdown,
-  showMarkdownTableOfContents,
-  onCloseMarkdownTableOfContents,
-  markdownAnnotationsEnabled,
   markdownDocuments,
+  onSwitchToSource,
   onContentChange,
   onSave,
   reloadContent
@@ -37,10 +39,8 @@ export function EditorDiffFileSurface({
   diffViewStateKey: string
   mdViewMode: 'source' | 'preview' | 'rich'
   isMarkdown: boolean
-  showMarkdownTableOfContents: boolean
-  onCloseMarkdownTableOfContents: () => void
-  markdownAnnotationsEnabled: boolean
   markdownDocuments: MarkdownDocumentsController
+  onSwitchToSource?: () => void
   onContentChange: (content: string) => void
   onSave: (content: string) => Promise<boolean>
   reloadContent: (file: OpenFile) => void
@@ -107,38 +107,49 @@ export function EditorDiffFileSurface({
       />
     ) : null
 
-  if (
-    isMarkdown &&
-    mdViewMode === 'preview' &&
-    diffContent.largeDiffRenderLimit?.limited !== true
-  ) {
+  const markdownDiffEligibility = resolveMarkdownDiffEligibility({
+    isMarkdown,
+    isLargeDiffLimited: diffContent.largeDiffRenderLimit?.limited === true,
+    hasUnresolvedConflict:
+      activeFile.conflict?.conflictStatus === 'unresolved' ||
+      activeFile.conflict?.kind === 'conflict-placeholder',
+    originalContent: diffContent.originalContent,
+    modifiedContent: modifiedDiffContent
+  })
+  const effectiveMarkdownDiffMode = resolveEffectiveMarkdownDiffViewMode({
+    requestedMode: mdViewMode === 'preview' ? 'rendered' : 'source',
+    eligibility: markdownDiffEligibility
+  })
+
+  if (effectiveMarkdownDiffMode === 'oversized-notice') {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {externalChangeBanner}
-        <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          {/* Markdown previews show the modified side because they cannot represent both additions and deletions. */}
-          {t(
-            'auto.components.editor.EditorContent.9640d1d3db',
-            'Previewing the modified version of this diff. Switch to source mode to inspect changes.'
-          )}
-        </div>
         <div className="min-h-0 flex-1">
-          <MarkdownPreviewSizeGate content={modifiedDiffContent} isDiff>
-            <MarkdownPreview
-              key={`${viewStateScopeId}:${diffViewStateKey}`}
-              content={modifiedDiffContent}
-              filePath={activeFile.filePath}
-              sourceFileId={activeFile.id}
-              sourceWorktreeId={activeFile.worktreeId}
-              sourceRelativePath={activeFile.relativePath}
-              sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
-              scrollCacheKey={`${diffViewStateKey}:preview`}
-              showTableOfContents={showMarkdownTableOfContents}
-              onCloseTableOfContents={onCloseMarkdownTableOfContents}
-              markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-              {...markdownDocuments.previewProps}
-            />
-          </MarkdownPreviewSizeGate>
+          <MarkdownDiffFallbackNotice reason="oversized" onSwitchToSource={onSwitchToSource} />
+        </div>
+      </div>
+    )
+  }
+
+  if (effectiveMarkdownDiffMode === 'rendered') {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {externalChangeBanner}
+        <div className="min-h-0 flex-1">
+          <MarkdownDiffViewer
+            key={`${viewStateScopeId}:${diffViewStateKey}`}
+            originalContent={diffContent.originalContent}
+            modifiedContent={modifiedDiffContent}
+            filePath={activeFile.filePath}
+            sourceFileId={activeFile.id}
+            sourceWorktreeId={activeFile.worktreeId}
+            sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
+            layout="fill"
+            onSwitchToSource={onSwitchToSource}
+            registerChangeNavigation
+            {...markdownDocuments.previewProps}
+          />
         </div>
       </div>
     )

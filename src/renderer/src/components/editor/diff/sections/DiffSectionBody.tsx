@@ -30,6 +30,9 @@ import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from '../monaco-view/whole-file-diff-tint'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import type { EditorTypography } from '../../../../../../shared/editor/editor-typography'
+import { MarkdownDiffViewer } from '../../editor-lazy-views'
+import { MarkdownDiffFallbackNotice } from '../../markdown-diff/markdown-diff-blocks'
+import type { EffectiveMarkdownDiffViewMode } from '../../markdown-diff/markdown-diff-mode'
 
 const ImageDiffViewer = lazy(() => import('../large-files/ImageDiffViewer'))
 
@@ -47,6 +50,11 @@ type DiffSectionBodyProps = {
   typography: EditorTypography
   diffWordWrap?: boolean
   diffShowWhitespace?: boolean
+  markdownDiffMode?: EffectiveMarkdownDiffViewMode
+  markdownFilePath?: string
+  worktreeId?: string
+  runtimeEnvironmentId?: string | null
+  onSwitchMarkdownToSource?: () => void
   onRetrySection: (index: number) => void
   onLoadDeferredSection: (index: number) => void
   onSaveLimitedDiff: () => void
@@ -67,6 +75,11 @@ export function DiffSectionBody({
   typography,
   diffWordWrap,
   diffShowWhitespace,
+  markdownDiffMode = 'source',
+  markdownFilePath,
+  worktreeId,
+  runtimeEnvironmentId,
+  onSwitchMarkdownToSource,
   onRetrySection,
   onLoadDeferredSection,
   onSaveLimitedDiff,
@@ -247,6 +260,24 @@ export function DiffSectionBody({
               : undefined
           }
         />
+      ) : markdownDiffMode === 'oversized-notice' ? (
+        <MarkdownDiffFallbackNotice
+          reason="oversized"
+          onSwitchToSource={onSwitchMarkdownToSource}
+        />
+      ) : markdownDiffMode === 'rendered' ? (
+        // Row-local Suspense prevents virtualized-list unmount loops while the lazy chunk loads.
+        <Suspense fallback={null}>
+          <MarkdownDiffViewer
+            originalContent={section.originalContent}
+            modifiedContent={section.modifiedContent}
+            filePath={markdownFilePath ?? section.path}
+            sourceWorktreeId={worktreeId ?? null}
+            sourceRuntimeEnvironmentId={runtimeEnvironmentId ?? undefined}
+            layout="intrinsic"
+            onSwitchToSource={onSwitchMarkdownToSource}
+          />
+        </Suspense>
       ) : (
         <DiffEditor
           height="100%"

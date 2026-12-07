@@ -236,6 +236,7 @@ function EditorPanelInner({
   const model = getEditorPanelRenderModel({
     activeFile: viewedFile,
     fileContents,
+    diffContents,
     editorDrafts,
     gitStatusEntries,
     gitBranchEntries,
@@ -265,10 +266,6 @@ function EditorPanelInner({
   }
   const applyEditorToggle = (next: EditorToggleValue): void => {
     const fileId = activeFile.id
-    if (activeFile.mode === 'diff' && model.isMarkdown && next === 'rich') {
-      handleOpenDiffTargetFile('rich')
-      return
-    }
     if (next === 'changes') {
       setEditorViewMode(fileId, 'changes')
       return
@@ -359,6 +356,7 @@ function EditorPanelInner({
             void updateSettings({ diffDefaultView: sideBySide ? 'inline' : 'side-by-side' })
           }
           onEditorToggleChange={handleEditorToggleChange}
+          onSwitchMarkdownDiffToSource={() => setMarkdownViewMode(activeFile.id, 'source')}
           onToggleMarkdownTableOfContents={() =>
             setMarkdownTableOfContentsVisible(
               markdownDocumentStateFileId,

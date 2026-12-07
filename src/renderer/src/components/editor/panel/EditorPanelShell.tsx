@@ -42,6 +42,7 @@ type EditorPanelShellProps = {
   onOpenMarkdownPreview: () => void
   onToggleSideBySide: () => void
   onEditorToggleChange: (next: EditorToggleValue) => void
+  onSwitchMarkdownDiffToSource?: () => void
   onToggleMarkdownTableOfContents: () => void
   onToggleMarkdownFrontmatter: () => void
   onExportMarkdownToPdf: () => void
@@ -84,6 +85,7 @@ export function EditorPanelShell({
   onOpenMarkdownPreview,
   onToggleSideBySide,
   onEditorToggleChange,
+  onSwitchMarkdownDiffToSource,
   onToggleMarkdownTableOfContents,
   onToggleMarkdownFrontmatter,
   onExportMarkdownToPdf,
@@ -109,6 +111,7 @@ export function EditorPanelShell({
           copiedPathVisible={copiedPathVisible}
           isSingleDiff={model.isSingleDiff}
           isDiffSurface={model.isDiffSurface}
+          isRenderedMarkdownDiff={model.isRenderedMarkdownDiff}
           isMarkdown={model.isMarkdown}
           isCsv={model.isCsv}
           isNotebook={model.isNotebook}
@@ -172,6 +175,7 @@ export function EditorPanelShell({
           showMarkdownTableOfContents={showMarkdownTableOfContents}
           showMarkdownFrontmatter={markdownFrontmatterVisible}
           onCloseMarkdownTableOfContents={onCloseMarkdownTableOfContents}
+          onSwitchMarkdownDiffToSource={onSwitchMarkdownDiffToSource}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         />
       </Suspense>

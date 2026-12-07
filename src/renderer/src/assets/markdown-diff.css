@@ -1,0 +1,127 @@
+.markdown-diff-pane {
+  padding: 20px 24px;
+}
+
+.markdown-diff-pane > .markdown-body {
+  padding-left: 0;
+  padding-right: 0;
+  max-width: 100%;
+}
+
+.markdown-diff-intrinsic-grid {
+  padding: 12px 0;
+}
+
+.markdown-diff-aligned-cell {
+  padding: 2px 20px;
+  overflow-x: auto;
+}
+
+.markdown-diff-aligned-cell > .markdown-body {
+  max-width: 100%;
+}
+
+.markdown-diff-block {
+  position: relative;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+  padding: 3px 10px 3px 12px;
+  margin: 2px -12px;
+  transition: background-color 120ms ease;
+}
+
+.markdown-diff-block > :first-child {
+  margin-top: 0;
+}
+
+.markdown-diff-block > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-diff-block-added {
+  border-left-color: var(--diff-added);
+  background: var(--diff-added-background);
+}
+
+.markdown-diff-block-removed {
+  border-left-color: var(--diff-removed);
+  background: var(--diff-removed-background);
+}
+
+.markdown-diff-block-active {
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.markdown-diff-inline-added {
+  border-radius: 3px;
+  padding: 0 2px;
+  background: var(--diff-added-gutter);
+}
+
+.markdown-diff-inline-removed {
+  border-radius: 3px;
+  padding: 0 2px;
+  background: var(--diff-removed-gutter);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--diff-removed) 65%, transparent);
+}
+
+.markdown-diff-marker {
+  height: 2px;
+  margin: 6px -12px;
+  border-radius: 1px;
+  opacity: 0.7;
+}
+
+.markdown-diff-marker-added {
+  background: color-mix(in srgb, var(--diff-added) 55%, transparent);
+}
+
+.markdown-diff-marker-removed {
+  background: color-mix(in srgb, var(--diff-removed) 55%, transparent);
+}
+
+.markdown-diff-marker-active {
+  height: 3px;
+  opacity: 1;
+}
+
+.markdown-diff-empty-slot {
+  height: 100%;
+  min-height: 28px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    color-mix(in srgb, var(--border) 38%, transparent) 6px,
+    color-mix(in srgb, var(--border) 38%, transparent) 7px
+  );
+}
+
+.markdown-diff-stat-added {
+  color: var(--diff-added);
+}
+
+.markdown-diff-stat-removed {
+  color: var(--diff-removed);
+}
+
+/* Keep code and frontmatter blocks dark whenever the host document is in dark mode. */
+.dark .markdown-diff-shell .markdown-body pre {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.dark .markdown-diff-shell .markdown-body code {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.dark .markdown-diff-shell .markdown-body pre code {
+  background: none;
+  color: var(--foreground);
+}
+
+.dark .markdown-diff-shell .hljs {
+  color: var(--foreground);
+}

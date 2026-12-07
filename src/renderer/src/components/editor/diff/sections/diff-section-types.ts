@@ -2,6 +2,7 @@ import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-c
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import type { MarkdownDiffViewPreference } from '../../markdown-diff/markdown-diff-mode'
 
 export type DiffSection = {
   key: string
@@ -26,4 +27,6 @@ export type DiffSection = {
   largeDiffRenderLimit: LargeDiffRenderLimit | null
   // Bump on refetch so path-owned retained Monaco models cannot replay old content.
   contentGeneration?: number
+  /** Per-section rendered/source override for Markdown diffs; preserved across virtualization. */
+  markdownDiffViewMode?: MarkdownDiffViewPreference
 }

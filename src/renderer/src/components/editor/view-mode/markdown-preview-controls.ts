@@ -14,7 +14,10 @@ type MarkdownPreviewTarget = Pick<OpenFile, 'mode' | 'diffSource'> & {
 }
 
 const MARKDOWN_EDIT_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
-const MARKDOWN_DIFF_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
+const MARKDOWN_DIFF_VIEW_MODES = [
+  'source',
+  'preview'
+] as const satisfies readonly MarkdownViewMode[]
 const MERMAID_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
 const SVG_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
 const CSV_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
@@ -85,7 +88,8 @@ export function getDefaultMarkdownViewMode(
   markdownDefaultViewMode?: MarkdownDefaultViewMode
 ): MarkdownViewMode {
   if (target.language === 'markdown' && target.mode === 'diff') {
-    return 'source'
+    const modes = getMarkdownViewModes(target)
+    return modes.includes('preview') ? 'preview' : 'source'
   }
   // Why: Mermaid/SVG/CSV/notebook "rich" slots are viewers unrelated to how the user reads Markdown.
   if (target.language === 'markdown' && target.mode === 'edit') {

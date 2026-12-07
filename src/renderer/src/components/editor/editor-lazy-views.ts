@@ -11,6 +11,7 @@ export const RichMarkdownEditor = lazy(
   }
 )
 export const MarkdownPreview = lazy(() => import('./markdown-preview/surface/MarkdownPreview'))
+export const MarkdownDiffViewer = lazy(() => import('./markdown-diff/MarkdownDiffViewer'))
 export const ImageViewer = lazy(() => import('./document-images/ImageViewer'))
 export const MediaViewer = lazy(() => import('./document-media/MediaViewer'))
 export const ImageDiffViewer = lazy(() => import('./diff/large-files/ImageDiffViewer'))
