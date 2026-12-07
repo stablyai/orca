@@ -19,21 +19,23 @@ export type JsonlRpcRequestOptions = {
 }
 
 // Pi echoes opaque ids before the response payload; the category survives its waiter's timeout.
-const OVERSIZED_REPLY_HEAD = /^\{"id":"(orca-optional-([1-9]\d*))","type":"response"(?=[,}])/
+const OVERSIZED_REPLY_HEAD =
+  /^\{"id":"(orca-optional-([0-9a-f]+)-([1-9]\d*))","type":"response"(?=[,}])/
 
 /**
- * Only an issued optional reply can be dropped alone. Complete-queue loss may also omit
- * lifecycle records, even when its prefix identifies an optional reply.
+ * Only an issued optional reply of this peer can be dropped alone. Complete-queue loss may also
+ * omit lifecycle records, even when its prefix identifies an optional reply.
  */
 function oversizedReplyRequest(
   rejected: Extract<NdjsonRejectedRecord, { kind: 'line-too-long' }>,
+  idPrefix: string,
   highestOptionalAssigned: number
 ): string | null {
   const head = OVERSIZED_REPLY_HEAD.exec(rejected.prefix)
-  if (!head || rejected.droppedCompleteRecords) {
+  if (!head || rejected.droppedCompleteRecords || head[2] !== idPrefix) {
     return null
   }
-  const number = Number(head[2])
+  const number = Number(head[3])
   return Number.isSafeInteger(number) && number <= highestOptionalAssigned ? head[1] : null
 }
 
@@ -54,6 +56,7 @@ function oversizedEventType(
 }
 
 type JsonlRpcOversizedRecordTarget = {
+  idPrefix: string
   highestOptionalAssigned: number
   maxLineBytes: number
   pendingCommand: (id: string) => string | undefined
@@ -67,7 +70,7 @@ export function settleOversizedJsonlRecord(
   rejected: Extract<NdjsonRejectedRecord, { kind: 'line-too-long' }>,
   target: JsonlRpcOversizedRecordTarget
 ): void {
-  const id = oversizedReplyRequest(rejected, target.highestOptionalAssigned)
+  const id = oversizedReplyRequest(rejected, target.idPrefix, target.highestOptionalAssigned)
   if (id) {
     const command = target.pendingCommand(id)
     if (command) {

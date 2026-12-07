@@ -82,10 +82,11 @@ const PI_TEXT_CHANNELS: Partial<Record<string, 'assistant' | 'reasoning'>> = {
   thinking_end: 'reasoning'
 }
 
-/** Pi does not name assistant messages; ordinals are local to this exact child. */
+/** Pi stamps assistant messages with `timestamp`; generation:ordinal is the fallback when absent. */
 export class PiRpcMessages {
   private ordinal = 0
   private active?: number
+  private activeTimestamp?: number
   private readonly text = new Set<string>()
   /** Highest block index streamed in this message; Pi already closed those not still open. */
   private streamed = -1
@@ -100,6 +101,7 @@ export class PiRpcMessages {
 
   reset(): void {
     this.active = undefined
+    this.activeTimestamp = undefined
     this.text.clear()
     this.streamed = -1
     this.tools.clear()
@@ -116,14 +118,22 @@ export class PiRpcMessages {
     if (message && message.role !== 'assistant') {
       return []
     }
+    const timestamp =
+      typeof message?.timestamp === 'number' && Number.isFinite(message.timestamp)
+        ? message.timestamp
+        : undefined
     if (event.type === 'message_start') {
       this.active = ++this.ordinal
+      this.activeTimestamp = timestamp
       this.text.clear()
       this.streamed = -1
       return []
     }
     const events = this.context.live(event.usage ?? message?.usage, at)
     this.active ??= ++this.ordinal
+    if (this.streamed === -1 && this.activeTimestamp === undefined && timestamp !== undefined) {
+      this.activeTimestamp = timestamp
+    }
     const update = event.assistantMessageEvent
     const channel = update && PI_TEXT_CHANNELS[update.type]
     if (event.type === 'message_update' && update && channel) {
@@ -170,6 +180,7 @@ export class PiRpcMessages {
       this.text.clear()
       this.streamed = -1
       this.active = undefined
+      this.activeTimestamp = undefined
     }
     return events
   }
@@ -251,6 +262,10 @@ export class PiRpcMessages {
   }
 
   private key(index: number, channel: string): string {
-    return `message:${this.generation}:${this.active}:${index}:${channel}`
+    const id =
+      this.activeTimestamp !== undefined
+        ? `ts:${this.activeTimestamp}`
+        : `${this.generation}:${this.active}`
+    return `message:${id}:${index}:${channel}`
   }
 }

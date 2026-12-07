@@ -4,6 +4,8 @@ import { jsonProperty } from '../../../shared/json-stream/json-value-property'
 
 /** More open tasks than this in one group reads as busy rather than growing without bound. */
 const MAX_GROUP_TASKS = 1_024
+/** Roster JSON strings larger than this (matching Pi's roster cap) are skipped without changing state. */
+const MAX_ROSTER_JSON_BYTES = 256 * 1024
 
 /** One parsed marker line: a task opened or closed, or a group restated. */
 export type ProviderRelayWorkChange =
@@ -24,6 +26,45 @@ function at(value: unknown, path: readonly string[]): unknown {
     current = jsonProperty(current, part)
   }
   return current
+}
+
+/** Walks a roster marker's `list` path, parsing at most one bounded JSON-string step (e.g. Pi `setStatus`). */
+function rosterTasks(value: unknown, path: readonly string[]): unknown[] | null {
+  if (path.length === 0) {
+    return Array.isArray(value) ? value : null
+  }
+  let current = value
+  let parsedString = false
+  for (let i = 0; i < path.length; i += 1) {
+    current = jsonProperty(current, path[i])
+    if (i < path.length - 1) {
+      if (current === undefined || current === null || current === '') {
+        return []
+      }
+      if (typeof current === 'string') {
+        if (
+          parsedString ||
+          current.length > MAX_ROSTER_JSON_BYTES ||
+          Buffer.byteLength(current, 'utf8') > MAX_ROSTER_JSON_BYTES
+        ) {
+          return null
+        }
+        try {
+          current = JSON.parse(current)
+        } catch {
+          return null
+        }
+        if (typeof current !== 'object' || current === null || Array.isArray(current)) {
+          return null
+        }
+        parsedString = true
+      }
+    }
+  }
+  if (parsedString && current === undefined) {
+    return []
+  }
+  return Array.isArray(current) ? current : null
 }
 
 function keyOf(value: unknown, key: readonly (readonly string[])[][]): string | null {
@@ -195,8 +236,8 @@ export class ProviderRelayWorkReader {
         continue
       }
       if (marker.effect === 'roster') {
-        const tasks = at(value, marker.list ?? [])
-        if (Array.isArray(tasks)) {
+        const tasks = rosterTasks(value, marker.list ?? [])
+        if (tasks !== null) {
           const keys = tasks.flatMap((task) => keyOf(task, marker.key) ?? [])
           changes.push({ group: marker.group, effect: 'roster', keys })
         }
