@@ -1,9 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
 import { Check, Plus, Settings, X } from 'lucide-react'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../shared/project/project-types'
 import { getProjectHostIds } from '../../../../shared/project/catalog/project-compatibility-host-merge'
@@ -29,11 +26,13 @@ const HostedAddRepoDialog = lazy(
 const skipGroupImport = (): boolean => false
 
 export function useBotHostedAddProject(
+  hostId: ExecutionHostId,
   nameInputRef: RefObject<HTMLInputElement | null>,
   selectAddedProjectRepo: (repoId: string) => void
 ) {
   return useComposerHostedAddProject({
     nameInputRef,
+    defaultHostId: hostId,
     selectAddedProjectRepo,
     selectAddedProjectGroup: skipGroupImport
   })
@@ -46,7 +45,7 @@ export function useNewBotProjectField(
   nameInputRef: RefObject<HTMLInputElement | null>
 ) {
   const selection = useBotProjectSelection(hostId, initialProjectId, offerSourceHostId)
-  const addProject = useBotHostedAddProject(nameInputRef, selection.selectAddedRepo)
+  const addProject = useBotHostedAddProject(hostId, nameInputRef, selection.selectAddedRepo)
   return { ...selection, addProject }
 }
 
@@ -186,14 +185,6 @@ export function BotProjectPicker({
 
   const handleAddProjectClick = (): void => {
     setOpen(false)
-    if (parseExecutionHostId(hostId)?.kind === 'runtime') {
-      field.addProject.handleOpenAddProjectEntryRequest({
-        id: Date.now(),
-        kind: 'browse-runtime',
-        hostId
-      })
-      return
-    }
     onAddProject?.()
   }
 

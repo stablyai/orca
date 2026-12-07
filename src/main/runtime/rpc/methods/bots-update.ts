@@ -13,7 +13,6 @@ import {
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
-import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
@@ -48,9 +47,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
   }
   if (params.updates.projectId !== undefined && existing?.projectId !== bot.projectId) {
-    // Advance tool epochs so running chats pick up the new project's MCP servers and env on next turn.
+    // Advance the bot's tools epoch so running chats pick up the new project's MCP servers and env on next turn.
     advanceBotToolsEpoch(botHomeFolder(bot))
-    advanceBotToolsEpoch(mcpHostListFolder())
   }
   if (params.updates.agent !== undefined) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
