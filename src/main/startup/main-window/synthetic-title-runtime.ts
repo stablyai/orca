@@ -5,6 +5,8 @@ import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecyc
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import { normalizeTerminalTitle } from '../../../shared/agent-status/title/agent-title-status'
 import {
+  getNamedCodexTerminalTitle,
+  getSyntheticAgentTerminalTitle,
   getSyntheticAgentTitleProfile,
   shouldDriveSyntheticAgentTitleFromHook,
   type SyntheticAgentTitleProfile
@@ -47,7 +49,7 @@ function isSyntheticTitleWindowVisible(): boolean {
 function sendSyntheticTitle(
   ptyId: string,
   data: string,
-  options: { force?: boolean; semantic?: boolean } = {}
+  options: { force?: boolean; semantic?: boolean; namedCodexStatus?: 'idle' | 'working' } = {}
 ): void {
   // Throttle decorative frames; force final/permission frames because they drive BEL.
   const deliverToWindow = shouldSendSyntheticTitleFrame({
@@ -59,7 +61,7 @@ function sendSyntheticTitle(
     return
   }
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
-  state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
+  state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data, options.namedCodexStatus)
   const window = state.mainWindow
   if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
@@ -136,9 +138,10 @@ function isNeedsInputState(agentState: AgentStatusState): boolean {
   return agentState === 'blocked' || agentState === 'waiting'
 }
 
-export function driveSyntheticTitleFromHook(
+function driveSyntheticTitleFromHook(
   paneKey: string,
   agentState: AgentStatusState,
+  agentType: string | undefined,
   profile: SyntheticAgentTitleProfile,
   /** Identifies what the agent is waiting on; a new prompt in the same wait rings again. */
   needsInput: { promptKey: string; asyncQuestion: boolean; suppressBell?: boolean } = {
@@ -173,7 +176,17 @@ export function driveSyntheticTitleFromHook(
   // Stop before the next tick can restore working; only permission frames ring BEL, completion owns its own notifications.
   const bell = needsInputBellByPaneKey.get(paneKey)
   stopSyntheticTitleSpinner(paneKey)
-  const label = needsUserInput ? profile.permissionLabel : profile.idleLabel
+  const runtime = state.core.runtime
+  // A synthetic permission title can outlast the native name when Codex has activity titles off.
+  const namedTitle =
+    agentType === 'codex' && agentState === 'done'
+      ? (getNamedCodexTerminalTitle(runtime?.getTrackedPtyTitle(ptyId)) ??
+        getNamedCodexTerminalTitle(runtime?.getTrackedNativePtyTitle(ptyId)))
+      : null
+  const label = namedTitle ?? getSyntheticAgentTerminalTitle(agentType, agentState)
+  if (label === null) {
+    return
+  }
   let ringsBell = false
   if (needsUserInput && !needsInput.suppressBell) {
     const next = bell ?? { lastPromptKey: '', rungAsyncQuestionKeys: new Set<string>() }
@@ -186,18 +199,33 @@ export function driveSyntheticTitleFromHook(
     next.lastPromptKey = needsInput.promptKey
     needsInputBellByPaneKey.set(paneKey, next)
   }
-  sendSyntheticTitle(ptyId, `\x1b]0;${label}\x07${ringsBell ? '\x07' : ''}`, { force: true })
+  sendSyntheticTitle(ptyId, `\x1b]0;${label}\x07${ringsBell ? '\x07' : ''}`, {
+    force: true,
+    ...(namedTitle ? { namedCodexStatus: 'idle' } : {})
+  })
 }
 
 // Why: a profile that leaves working titles to the agent never overwrites the rest label Orca
 // wrote, so an agent that paints no working title (Codex with its activity title off) would read
 // as at rest for the whole next turn, to tui-idle, mailbox delivery and the tab alike.
-function retractSyntheticRestTitle(paneKey: string, profile: SyntheticAgentTitleProfile): void {
+function retractSyntheticRestTitle(
+  paneKey: string,
+  agentType: string | undefined,
+  profile: SyntheticAgentTitleProfile
+): void {
   const ptyId = getPtyIdForPaneKey(paneKey)
   const title = ptyId ? state.core.runtime?.getTrackedPtyTitle(ptyId) : null
+  if (!ptyId || !title) {
+    return
+  }
+  if (agentType === 'codex' && getNamedCodexTerminalTitle(title) === title) {
+    sendSyntheticTitle(ptyId, `\x1b]0;${title}\x07`, {
+      semantic: true,
+      namedCodexStatus: 'working'
+    })
+    return
+  }
   if (
-    !ptyId ||
-    !title ||
     ![profile.idleLabel, profile.permissionLabel].some(
       (label) => normalizeTerminalTitle(label) === title
     )
@@ -243,25 +271,26 @@ export function driveSyntheticTitleFromHookStatus(event: {
     return
   }
   // Inject hook-derived idle/permission frames that native OSC titles can omit.
-  const profile = getSyntheticAgentTitleProfile(event.payload.agentType)
+  const { agentType, state: agentState } = event.payload
+  const profile = getSyntheticAgentTitleProfile(agentType)
   if (!profile) {
     return
   }
   // Profiles that leave working titles to the agent never reach the drive below on working.
-  if (!isNeedsInputState(event.payload.state)) {
+  if (!isNeedsInputState(agentState)) {
     needsInputBellByPaneKey.delete(event.paneKey)
   }
-  if (shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)) {
+  if (shouldDriveSyntheticAgentTitleFromHook(agentType, agentState)) {
     const { toolName, toolInput, interactivePrompt } = event.payload
-    driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile, {
+    driveSyntheticTitleFromHook(event.paneKey, agentState, agentType, profile, {
       promptKey: JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null]),
       asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
       suppressBell: isTransientAuthBlockStatus({
-        state: event.payload.state,
+        state: agentState,
         programStatus: event.programStatus
       })
     })
-  } else if (event.payload.state === 'working' && profile.synthesizeTerminalTitle !== false) {
-    retractSyntheticRestTitle(event.paneKey, profile)
+  } else if (agentState === 'working' && profile.synthesizeTerminalTitle !== false) {
+    retractSyntheticRestTitle(event.paneKey, agentType, profile)
   }
 }

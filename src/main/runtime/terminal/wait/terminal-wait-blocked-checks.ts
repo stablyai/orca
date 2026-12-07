@@ -187,12 +187,16 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
   }
 
   /** Synthetic title/bell frames update the stateless title path only, never emulator/tail/stats or the real escape scanner, which may hold a split OSC. Legacy byte delivery still applies when side effects are off. */
-  ingestSyntheticTitleFrame(ptyId: string, data: string): void {
+  ingestSyntheticTitleFrame(
+    ptyId: string,
+    data: string,
+    namedCodexStatus?: 'idle' | 'working'
+  ): void {
     const entry = this.getOrCreatePtyTitleTrackerEntry(ptyId)
     entry.applyingChunk = true
     entry.chunkTouchedSessionTabs = false
     try {
-      entry.tracker.applySyntheticTitleFrame(data)
+      entry.tracker.applySyntheticTitleFrame(data, namedCodexStatus)
     } finally {
       entry.applyingChunk = false
       this.flushPendingTerminalSideEffectFacts(ptyId, entry)

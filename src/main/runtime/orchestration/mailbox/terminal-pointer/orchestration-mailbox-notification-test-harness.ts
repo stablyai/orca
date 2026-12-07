@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TerminalSideEffectBatch } from '../../../../../shared/terminal/output/terminal-side-effect-facts'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
@@ -141,6 +142,7 @@ export async function createRuntime(
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string | (() => Promise<string | null>)
+    onTerminalSideEffects?: (batch: TerminalSideEffectBatch) => void
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
@@ -155,6 +157,7 @@ export async function createRuntime(
       getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
       getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
       checkHookAgentPresence: options.checkHookAgentPresence,
+      onTerminalSideEffects: options.onTerminalSideEffects,
       attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
         paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
           ? { paneKey, source: 'current_hook' }
