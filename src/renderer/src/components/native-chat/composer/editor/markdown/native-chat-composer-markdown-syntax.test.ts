@@ -46,16 +46,19 @@ describe('composer Markdown syntax', () => {
     expect(styled('progress\r# done').marks).toEqual([])
   })
 
-  it('keeps an unclosed fence open to the end and leaves fence text out of the Markdown', () => {
-    expect(styled('see\n```\n**not bold**').code).toEqual([
-      { lines: [1, null], language: '', body: '**not bold**' }
+  it('leaves an unclosed fence unframed so text below is not swallowed into a code block', () => {
+    expect(styled('t\n```ts\nt').code).toEqual([])
+    expect(styled('see\n```\n**still bold**')).toMatchObject({
+      code: [],
+      marks: ['strong:**still bold**']
+    })
+    // Once closed, only the fenced region becomes a code block; surrounding text stays untouched.
+    expect(styled('t\n```ts\nconst x = 1\n```\nt').code).toEqual([
+      { lines: [1, 3], language: 'ts', body: 'const x = 1' }
     ])
-    expect(styled('see\n```\n**not bold**').marks).toEqual([])
-    // A list item's block ends where the item does; an unindented fence then opens its own block.
-    const listed = styled('- ```js\n  x\n```\nmore')
-    expect(listed.code).toEqual([
-      { lines: [0, null], language: 'js', body: '  x' },
-      { lines: [2, null], language: '', body: 'more' }
+    // A list item's unclosed fence ends where the item does; a later closed fence still frames.
+    expect(styled('- ```js\n  x\n```\nmore\n```').code).toEqual([
+      { lines: [2, 4], language: '', body: 'more' }
     ])
     expect(styled('- ```\n  x\n**bold**').marks).toEqual(['strong:**bold**'])
   })

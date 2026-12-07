@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   applyMarkdownTextEdit,
   markdownKeyEdit,
-  markdownReturnEdit
+  markdownReturnEdit,
+  type MarkdownKey
 } from './native-chat-markdown-line-edits'
 
 // `«` and `»` mark a selection, `|` a caret; the result is written the same way, or null.
-const key = (name: 'Enter' | 'Tab', shift: boolean) => (marked: string) => {
+const key = (name: MarkdownKey, shift: boolean) => (marked: string) => {
   const caret = marked.indexOf('|')
   const start = caret === -1 ? marked.indexOf('«') : caret
   const end = caret === -1 ? marked.indexOf('»') - 1 : caret
@@ -24,6 +25,9 @@ const enter = key('Enter', false)
 const lineBreak = key('Enter', true)
 const tab = key('Tab', false)
 const shiftTab = key('Tab', true)
+const arrowDown = key('ArrowDown', false)
+const arrowRight = key('ArrowRight', false)
+const shiftArrowDown = key('ArrowDown', true)
 
 describe('markdown line edits', () => {
   it('reads a phone Return as Shift+Enter, from either caret order', () => {
@@ -108,6 +112,17 @@ describe('markdown line edits', () => {
       '9. p\n10. c|\n    ```\n    x\n    ```'
     )
     expect(shiftTab('- a|')).toBeNull()
+  })
+
+  it('steps below a trailing closing fence on ArrowDown or ArrowRight at its end', () => {
+    expect(arrowDown('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
+    expect(arrowDown('```ts\nhello\n|```')).toBe('```ts\nhello\n```\n|')
+    expect(arrowRight('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
+    expect(arrowRight('```ts\nhello\n|```')).toBeNull()
+    expect(shiftArrowDown('```ts\nhello\n```|')).toBeNull()
+    expect(arrowDown('```ts\nhello\n```\nafter|')).toBeNull()
+    expect(arrowDown('```ts\nhello\n```|\nafter')).toBeNull()
+    expect(arrowDown('```ts\nhello|')).toBeNull()
   })
 
   it('indents the code lines a selection covers', () => {

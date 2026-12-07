@@ -98,30 +98,61 @@ export function readMarkdownSyntax(
   return { syntax, blocks, chunks }
 }
 
-/** Blank-line separated blocks, with every fenced code block as its own chunk. */
+/** Yields non-blank runs of lines after an unclosed opening fence as ordinary Markdown chunks. */
+function* unclosedFenceTail(
+  lines: readonly { line: { start: number; end: number; text: string }; index: number }[]
+): Generator<MarkdownChunk> {
+  let open: MarkdownChunk | null = null
+  for (let i = 1; i < lines.length; i++) {
+    const { line, index } = lines[i]
+    if (line.text.trim() === '') {
+      if (open) {
+        yield open
+        open = null
+      }
+    } else if (open) {
+      open.to = line.end
+    } else {
+      open = { kind: 'markdown', line: index, from: line.start, to: line.end }
+    }
+  }
+  if (open) {
+    yield open
+  }
+}
+
+/** Blank-line separated blocks, with every closed fenced code block as its own chunk. Unclosed
+ *  fences stay plain so typing ```` ``` ```` above existing text never swallows what follows. */
 function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
   let code: FencedBlock | null = null
+  let codeLines: { line: { start: number; end: number; text: string }; index: number }[] = []
   for (const { line, index, block, closes } of fencedLines(text)) {
-    // A list item's code block ends with the item, closed or not.
+    // A list item's unclosed fence ends with the item without framing what it held.
     if (code && block !== code) {
-      yield open!
-      open = null
+      yield* unclosedFenceTail(codeLines)
       code = null
+      codeLines = []
     }
     if (block) {
       if (block !== code) {
         if (open) {
           yield open
+          open = null
         }
-        open = { kind: 'code', line: index, from: line.start, to: line.end }
         code = block
+        codeLines = []
       }
-      open!.to = line.end
+      codeLines.push({ line, index })
       if (closes) {
-        yield open!
-        open = null
+        yield {
+          kind: 'code',
+          line: codeLines[0].index,
+          from: codeLines[0].line.start,
+          to: line.end
+        }
         code = null
+        codeLines = []
       }
     } else if (line.text.trim() === '') {
       if (open) {
@@ -134,7 +165,9 @@ function* markdownChunks(text: string): Generator<MarkdownChunk> {
       open = { kind: 'markdown', line: index, from: line.start, to: line.end }
     }
   }
-  if (open) {
+  if (code) {
+    yield* unclosedFenceTail(codeLines)
+  } else if (open) {
     yield open
   }
 }
