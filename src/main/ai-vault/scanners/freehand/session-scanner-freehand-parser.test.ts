@@ -161,6 +161,32 @@ describe('parseFreehandSessionFile', () => {
     expect(messagesOnly?.messageCount).toBe(1)
     expect(aiVaultSessionLogFilePath(messagesOnly!)).toBe(join(sessionDir, 'messages.json'))
 
+    // Wrapped messages.json histories ({ items } and { messages }) parse identically to bare lists.
+    writeFileSync(
+      join(sessionDir, 'messages.json'),
+      JSON.stringify({
+        items: [{ items: 0, text: 'Wrapped items history prompt', time: 1796274206 }]
+      })
+    )
+    const wrappedItems = await parseFreehandSessionFile(
+      { path: sessionPath, mtimeMs: 1796274210000, modifiedAt: '2026-12-03T05:03:30.000Z' },
+      'darwin'
+    )
+    expect(wrappedItems?.title).toBe('Wrapped items history prompt')
+    expect(wrappedItems?.messageCount).toBe(1)
+
+    writeFileSync(
+      join(sessionDir, 'messages.json'),
+      JSON.stringify({
+        messages: [{ items: 0, text: 'Wrapped messages history prompt', time: 1796274207 }]
+      })
+    )
+    const wrappedMessages = await parseFreehandSessionFile(
+      { path: sessionPath, mtimeMs: 1796274210000, modifiedAt: '2026-12-03T05:03:30.000Z' },
+      'darwin'
+    )
+    expect(wrappedMessages?.title).toBe('Wrapped messages history prompt')
+    expect(wrappedMessages?.messageCount).toBe(1)
     // Titled session with neither journal.jsonl nor messages.json hides the log action cleanly.
     rmSync(join(sessionDir, 'messages.json'))
     writeFileSync(

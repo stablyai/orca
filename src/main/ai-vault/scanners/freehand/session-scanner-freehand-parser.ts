@@ -1,6 +1,9 @@
 import { basename, dirname, join } from 'node:path'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { stripFreehandContextBlock } from '../../../../shared/agent-hook-listener/providers/freehand/freehand-session-files'
+import {
+  extractFreehandMessageRecords,
+  stripFreehandContextBlock
+} from '../../../../shared/agent-hook-listener/providers/freehand/freehand-session-files'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
@@ -197,9 +200,9 @@ export function parseFreehandSessionContent(
 
   if (!sawJournalMessages && sidecars.messagesJson) {
     try {
-      const parsed: unknown = JSON.parse(sidecars.messagesJson)
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
+      const records = extractFreehandMessageRecords(JSON.parse(sidecars.messagesJson))
+      if (records) {
+        for (const item of records) {
           const entry = asRecord(item)
           const rawText = entry ? extractString(entry.text) : null
           const text = rawText ? stripFreehandContextBlock(rawText) : ''

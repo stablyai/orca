@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { scanFileRegionsBackward } from '../../reverse-file-region-scan'
 
 const FREEHAND_SESSION_ID_MAX_LENGTH = 512
@@ -10,6 +10,16 @@ const FREEHAND_MESSAGES_MAX_BYTES = 2 * 1024 * 1024
 const FREEHAND_CONFIG_MAX_BYTES = 64 * 1024
 const FREEHAND_JOURNAL_CHUNK_BYTES = 64 * 1024
 const FREEHAND_JOURNAL_MAX_SCAN_BYTES = 4 * 1024 * 1024
+export const FREEHAND_MESSAGES_PROMPT_CACHE_MAX_ENTRIES = 64
+
+type FreehandMessagesPromptCacheEntry = {
+  sessionId: string
+  mtimeMs: number
+  size: number
+  prompt: FreehandUserPromptEvidence | null
+}
+
+const messagesPromptCache = new Map<string, FreehandMessagesPromptCacheEntry>()
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -69,20 +79,68 @@ function buildInteractionKey(
   ].join('-')
 }
 
-function readBoundedJson(filePath: string, maxBytes: number): unknown {
-  let size = 0
-  try {
-    size = statSync(filePath).size
-  } catch {
+export function extractFreehandMessageRecords(parsed: unknown): readonly unknown[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed
+  }
+  if (!isRecord(parsed)) {
     return null
   }
-  if (size <= 0 || size > maxBytes) {
-    return null
+  if (Array.isArray(parsed.messages)) {
+    return parsed.messages
+  }
+  if (Array.isArray(parsed.items)) {
+    return parsed.items
+  }
+  return null
+}
+
+type BoundedJsonRead =
+  | { status: 'missing' }
+  | { status: 'unchanged' }
+  | { status: 'loaded'; mtimeMs: number; size: number; data: unknown }
+
+function readBoundedJson(
+  filePath: string,
+  maxBytes: number,
+  unchangedIf?: { mtimeMs: number; size: number }
+): BoundedJsonRead {
+  let stat: { mtimeMs: number; size: number }
+  try {
+    stat = statSync(filePath)
+  } catch {
+    return { status: 'missing' }
+  }
+  if (stat.size <= 0 || stat.size > maxBytes) {
+    return { status: 'missing' }
+  }
+  if (unchangedIf && unchangedIf.mtimeMs === stat.mtimeMs && unchangedIf.size === stat.size) {
+    return { status: 'unchanged' }
   }
   try {
-    return JSON.parse(readFileSync(filePath, 'utf8'))
+    return {
+      status: 'loaded',
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      data: JSON.parse(readFileSync(filePath, 'utf8'))
+    }
   } catch {
-    return null
+    return { status: 'loaded', mtimeMs: stat.mtimeMs, size: stat.size, data: null }
+  }
+}
+
+function setMessagesPromptCache(
+  messagesPath: string,
+  entry: FreehandMessagesPromptCacheEntry
+): void {
+  messagesPromptCache.delete(messagesPath)
+  messagesPromptCache.set(messagesPath, entry)
+  while (messagesPromptCache.size > FREEHAND_MESSAGES_PROMPT_CACHE_MAX_ENTRIES) {
+    const oldestKey = messagesPromptCache.keys().next().value
+    if (oldestKey === undefined) {
+      break
+    }
+    messagesPromptCache.delete(oldestKey)
   }
 }
 
@@ -90,29 +148,51 @@ function readLastPromptFromMessagesJson(
   sessionDir: string,
   sessionId: string
 ): FreehandUserPromptEvidence | null {
-  const parsed = readBoundedJson(join(sessionDir, 'messages.json'), FREEHAND_MESSAGES_MAX_BYTES)
-  if (!Array.isArray(parsed)) {
+  const messagesPath = resolve(sessionDir, 'messages.json')
+  const cached = messagesPromptCache.get(messagesPath)
+  const cachedForSession = cached && cached.sessionId === sessionId ? cached : undefined
+  const result = readBoundedJson(messagesPath, FREEHAND_MESSAGES_MAX_BYTES, cachedForSession)
+  if (result.status === 'missing') {
+    messagesPromptCache.delete(messagesPath)
     return null
   }
-  for (let index = parsed.length - 1; index >= 0; index -= 1) {
-    const entry = parsed[index]
-    if (!isRecord(entry) || typeof entry.text !== 'string') {
-      continue
-    }
-    const text = stripFreehandContextBlock(entry.text)
-    if (!text) {
-      continue
-    }
-    return {
-      text,
-      interactionKey: buildInteractionKey(
-        'messages',
-        sessionId,
-        `${index}:${String(entry.time ?? '')}:${text}`
-      )
+  if (result.status === 'unchanged' && cachedForSession) {
+    setMessagesPromptCache(messagesPath, cachedForSession)
+    return cachedForSession.prompt
+  }
+  if (result.status !== 'loaded') {
+    return null
+  }
+  const records = extractFreehandMessageRecords(result.data)
+  let prompt: FreehandUserPromptEvidence | null = null
+  if (records) {
+    for (let index = records.length - 1; index >= 0; index -= 1) {
+      const entry = records[index]
+      if (!isRecord(entry) || typeof entry.text !== 'string') {
+        continue
+      }
+      const text = stripFreehandContextBlock(entry.text)
+      if (!text) {
+        continue
+      }
+      prompt = {
+        text,
+        interactionKey: buildInteractionKey(
+          'messages',
+          sessionId,
+          `${index}:${String(entry.time ?? '')}:${text}`
+        )
+      }
+      break
     }
   }
-  return null
+  setMessagesPromptCache(messagesPath, {
+    sessionId,
+    mtimeMs: result.mtimeMs,
+    size: result.size,
+    prompt
+  })
+  return prompt
 }
 
 function lineByteOffset(lines: readonly string[], index: number, regionPosition: number): number {
@@ -129,7 +209,7 @@ function readLastJournalEvent(
   targetKind: 'user' | 'assistant'
 ): { text: string; interactionKey: string } | null {
   return (
-    scanFileRegionsBackward(
+    scanFileRegionsBackward<{ text: string; interactionKey: string } | null>(
       journalPath,
       { chunkBytes: FREEHAND_JOURNAL_CHUNK_BYTES, maxScanBytes: FREEHAND_JOURNAL_MAX_SCAN_BYTES },
       (region, regionPosition) => {
@@ -141,7 +221,14 @@ function readLastJournalEvent(
           } catch {
             continue
           }
-          if (!isRecord(entry) || entry.kind !== targetKind) {
+          if (!isRecord(entry)) {
+            continue
+          }
+          if (targetKind === 'assistant' && entry.kind === 'user' && entry.context_only !== true) {
+            // Stop at the latest non-context user turn so an older turn's reply cannot leak forward.
+            return null
+          }
+          if (entry.kind !== targetKind) {
             continue
           }
           if (targetKind === 'user' && entry.context_only === true) {
@@ -171,11 +258,15 @@ function readLastJournalEvent(
 }
 
 function readSessionModel(sessionDir: string): string | undefined {
-  const parsed = readBoundedJson(join(sessionDir, 'config.json'), FREEHAND_CONFIG_MAX_BYTES)
-  if (!isRecord(parsed) || typeof parsed.model !== 'string') {
+  const result = readBoundedJson(join(sessionDir, 'config.json'), FREEHAND_CONFIG_MAX_BYTES)
+  if (
+    result.status !== 'loaded' ||
+    !isRecord(result.data) ||
+    typeof result.data.model !== 'string'
+  ) {
     return undefined
   }
-  const trimmed = parsed.model.trim()
+  const trimmed = result.data.model.trim()
   return trimmed.length > 0 ? trimmed : undefined
 }
 

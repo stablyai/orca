@@ -9,6 +9,7 @@ const FREEHAND_VALUE_OPTIONS = new Set([
   '--api-key-env'
 ])
 const FREEHAND_NON_INTERACTIVE_SUBCOMMANDS = new Set([
+  'acp',
   'login',
   'logout',
   'status',
