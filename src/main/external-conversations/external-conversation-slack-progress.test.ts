@@ -17,6 +17,7 @@ const STARTED = 1_000
 const ENDED = 20_000
 const PLACES = {
   dm: 'T0TEAM:D0DM:D0DM:U0BOT',
+  dmThread: 'T0TEAM:D0DM:1712.000200:U0BOT',
   thread: 'T0TEAM:C0CHANNEL:1.0:U0BOT'
 } as const
 
@@ -98,6 +99,7 @@ describe("a bot's Slack progress setting", () => {
     ['dm', 'on', true],
     ['thread', 'on', true],
     ['dm', 'off-in-dms', false],
+    ['dmThread', 'off-in-dms', false],
     ['thread', 'off-in-dms', true],
     ['dm', 'off', false],
     ['thread', 'off', false]
