@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -30,6 +30,7 @@ import {
   type UsageDetailsAgentSection
 } from './usage-details-model'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
+import { useUsageDetailsSubmenuLayout } from './usage-details-submenu-layout'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
@@ -92,6 +93,8 @@ export function UsageDetailsSubmenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLDivElement>(null)
+  const submenuLayout = useUsageDetailsSubmenuLayout(open, triggerRef)
   const settings = useAppStore((s) => s.settings)
   const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
@@ -361,6 +364,7 @@ export function UsageDetailsSubmenu({
   return (
     <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuSubTrigger
+        ref={triggerRef}
         disabled={disabled}
         className="w-full cursor-pointer items-center justify-between"
       >
@@ -368,8 +372,10 @@ export function UsageDetailsSubmenu({
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+        sideOffset={submenuLayout?.sideOffset ?? 0}
         collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
         variant="picker"
+        style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
         className="flex w-max min-w-[min(520px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
         onInteractOutside={(event) => {
           if (isUsageDialogTarget(event.target)) {
