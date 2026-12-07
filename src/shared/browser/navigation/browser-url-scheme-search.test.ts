@@ -29,6 +29,12 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
   expect(normalizeBrowserNavigationUrl('error:\tlisten', 'google')).toBe(
     'https://www.google.com/search?q=error%3A%09listen'
   )
+  expect(normalizeBrowserNavigationUrl('Note: see https://example.com', 'google')).toBe(
+    'https://www.google.com/search?q=Note%3A%20see%20https%3A%2F%2Fexample.com'
+  )
+  expect(normalizeBrowserNavigationUrl(`line:42${'\u00a0'.repeat(30)}at foo`, 'google')).toBe(
+    `https://www.google.com/search?q=line%3A42${'%C2%A0'.repeat(30)}at%20foo`
+  )
 
   // Validation callers (no search engine) continue rejecting non-web schemes.
   expect(normalizeBrowserNavigationUrl(pastedError)).toBe(null)
@@ -44,7 +50,7 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
     isSearch: false
   })
 
-  // Single-label host:port, hierarchical schemes, data/mailto URIs, and spaceless schemes never leak to search.
+  // Single-label host:port, hierarchical/wrapped schemes, query deep links, data/mailto URIs, and spaceless schemes never leak to search.
   const rejectedWithSearch = [
     'devbox:3000',
     'devbox:3000/foo bar',
@@ -67,10 +73,19 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
     'ftp:intranet/my file',
     'ws://devbox:3000/my path',
     'custom:///my file',
+    'view-source:https://intranet.corp/secret page',
+    'blob:https://intranet.corp/abc def',
+    'filesystem:https://intranet.corp/temporary/a b',
+    'jar:file:///home/u/a b.jar!/x',
+    'feed:https://intranet/my page',
+    'sms:+15551234?body=secret text',
+    'slack:open?team=T1&id=secret token',
+    'magnet:?xt=urn:btih:abc&dn=my file',
     'data:text/html, <h1>secret</h1>',
     'data:text/html; charset=utf-8,<h1>secret token</h1>',
     'data: text/html,<h1>a b</h1>',
     'mailto:alice@corp.internal?subject=hi there',
+    'mailto:?subject=hi there',
     'javascript:alert(1)',
     'mailto:a@b.com'
   ]
