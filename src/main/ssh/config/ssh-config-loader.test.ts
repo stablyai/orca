@@ -457,6 +457,113 @@ describe('ssh config repeated Host aliases', () => {
   })
 })
 
+describe('ssh config wildcard and top-level defaults', () => {
+  // Expected values are what `ssh -G -F <config> <alias>` prints for each row (OpenSSH 10.5p1).
+  const rows: {
+    name: string
+    config: string[]
+    expected: { host: string; user?: string; port?: number; proxyJump?: string }[]
+  }[] = [
+    {
+      name: 'Host * before the hosts fills missing values and beats a later User',
+      config: [
+        'Host *',
+        '  User deploy',
+        '  Port 2200',
+        'Host web1',
+        '  HostName 10.0.0.1',
+        'Host web2',
+        '  HostName 10.0.0.2',
+        '  User ops'
+      ],
+      expected: [
+        { host: 'web1', user: 'deploy', port: 2200 },
+        { host: 'web2', user: 'deploy', port: 2200 }
+      ]
+    },
+    {
+      name: 'lines before the first Host apply to every host',
+      config: ['User deploy', 'Port 2200', 'Host web1', 'Host web2', '  User ops'],
+      expected: [
+        { host: 'web1', user: 'deploy', port: 2200 },
+        { host: 'web2', user: 'deploy', port: 2200 }
+      ]
+    }
+  ]
+
+  it.each(rows)('$name', ({ config, expected }) => {
+    expect(
+      parseSshConfig(config.join('\n')).map(({ host, user, port, proxyJump }) => ({
+        host,
+        user,
+        port,
+        proxyJump
+      }))
+    ).toEqual(expected.map((row) => ({ proxyJump: undefined, ...row })))
+  })
+
+  it('shows and imports the values ssh -G prints for the Host * example', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host *',
+        '  User deploy',
+        '  Port 2200',
+        '  IdentityFile /keys/deploy_ed25519',
+        'Host web1',
+        '  HostName 10.0.0.1',
+        'Host web2',
+        '  HostName 10.0.0.2',
+        '  User ops'
+      ].join('\n')
+    )
+
+    expect(hosts.map((host) => host.host)).toEqual(['web1', 'web2'])
+    expect(
+      searchSshConfigHosts(hosts, []).hosts.map((summary) => ({
+        alias: summary.alias,
+        hostname: summary.hostname,
+        username: summary.username,
+        port: summary.port,
+        identityFile: summary.identityFile
+      }))
+    ).toEqual([
+      {
+        alias: 'web1',
+        hostname: '10.0.0.1',
+        username: 'deploy',
+        port: 2200,
+        identityFile: '/keys/deploy_ed25519'
+      },
+      {
+        alias: 'web2',
+        hostname: '10.0.0.2',
+        username: 'deploy',
+        port: 2200,
+        identityFile: '/keys/deploy_ed25519'
+      }
+    ])
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).map((target) => [
+        target.label,
+        target.username,
+        target.port,
+        target.identityFile
+      ])
+    ).toEqual([
+      ['web1', 'deploy', 2200, '/keys/deploy_ed25519'],
+      ['web2', 'deploy', 2200, '/keys/deploy_ed25519']
+    ])
+  })
+
+  it('does not list wildcard-only blocks as targets', () => {
+    expect(
+      parseSshConfig(
+        ['Host *', '  User deploy', 'Host *.corp !skip.corp', '  Port 2200'].join('\n')
+      )
+    ).toEqual([])
+  })
+})
+
 describe('ssh config HostName tokens', () => {
   it('expands %h to each lowercased alias and %% to %, leaving plain HostNames unchanged', () => {
     const hosts = parseSshConfig(
