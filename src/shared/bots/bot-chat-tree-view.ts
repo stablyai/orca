@@ -3,6 +3,7 @@ import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
   chatIsGoing,
+  type BotChatOrigin,
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from './bot-chat-tree'
@@ -243,13 +244,17 @@ export function chatsTabWorkers(
   }
 }
 
+/** The service a chat came from, for its line; null for Home, automation and side chats. */
+export function botChatSourceName(origin: BotChatOrigin): string | null {
+  const names: Partial<Record<BotChatOrigin, string>> = CONNECTOR_SOURCE_NAMES
+  return names[origin] ?? null
+}
+
 /** Where a chat came from, for its line: the thread's place or automation's name, else the service. */
 export function botChatPlace(chat: BotChatTreeChat): string | null {
   // A run is titled by its automation already ("Upstream sync run 36").
   if (chat.originLabel && !chat.title.startsWith(chat.originLabel)) {
     return chat.originLabel
   }
-  return chat.origin === 'slack' || chat.origin === 'linear' || chat.origin === 'github'
-    ? CONNECTOR_SOURCE_NAMES[chat.origin]
-    : null
+  return botChatSourceName(chat.origin)
 }
