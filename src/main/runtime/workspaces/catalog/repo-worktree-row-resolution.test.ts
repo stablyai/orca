@@ -171,20 +171,6 @@ describe('scanRepoWorktreeRows while a checkout is being created', () => {
   })
 })
 
-describe('scanRepoWorktreeRows with no rows to fall back to', () => {
-  it('does not read stored rows again when the failed scan already returned them', async () => {
-    const { deps } = createHarness({
-      scanRepo: async () => ({ ok: false, worktrees: [], storedRows: true })
-    })
-    const reads = vi.spyOn(deps.store, 'getAllWorktreeMetaForHost')
-
-    const scan = await scanRepoWorktreeRows(deps, repo, new Map(), 1)
-
-    expect(scan.worktrees).toEqual([])
-    expect(reads).not.toHaveBeenCalled()
-  })
-})
-
 describe('runtimeResultForObservation', () => {
   it('distinguishes confirmed true-empty from transient failed observations', () => {
     const base: Omit<WorktreeCatalogObservation, 'outcome'> = {

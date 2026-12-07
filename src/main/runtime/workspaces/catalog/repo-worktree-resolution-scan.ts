@@ -9,7 +9,7 @@ export type RuntimeWorktreeScanResult =
       worktrees: GitWorktreeInfo[]
       trueEmpty?: boolean
       error?: unknown
-      /** `worktrees` already are this repo's stored rows, so a fallback need not read them again. */
+      /** `worktrees` came from this repo's stored rows, so a fallback need not read them again. */
       storedRows?: true
     }
 
