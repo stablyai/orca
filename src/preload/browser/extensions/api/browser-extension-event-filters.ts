@@ -4,6 +4,7 @@
  */
 
 import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+import { matchesBrowserExtensionFilterPattern } from './browser-extension-filter-regex'
 
 type Fields = Record<string, unknown>
 
@@ -17,34 +18,6 @@ const withTrailingDot = (value: string): string => {
     end--
   }
   return `${value.slice(0, end)}.`
-}
-
-// Why: Chromium matches with RE2; JS misreads or rejects RE2-only syntax, so such a condition is
-// not filtered on rather than dropping events Chromium delivers.
-const re2OnlySyntax = /(?<!\\)(?:\\\\)*(?:\\[ACPQpz]|\\x\{|\(\?P<)|\[:[a-z]+:\]/
-type CompiledPattern = RegExp | 'unsupported' | 'invalid'
-const compiledPatterns = new Map<string, CompiledPattern>()
-const compilePattern = (pattern: string): CompiledPattern => {
-  if (re2OnlySyntax.test(pattern)) {
-    return 'unsupported'
-  }
-  const flags = /^\(\?([ims]+)\)/.exec(pattern)
-  try {
-    return flags ? new RegExp(pattern.slice(flags[0].length), flags[1]) : new RegExp(pattern)
-  } catch {
-    return 'invalid'
-  }
-}
-const matchesPattern = (pattern: string, input: string, invalidResult: boolean): boolean => {
-  let regex = compiledPatterns.get(pattern)
-  if (regex === undefined) {
-    regex = compilePattern(pattern)
-    compiledPatterns.set(pattern, regex)
-  }
-  if (regex === 'unsupported') {
-    return true
-  }
-  return regex === 'invalid' ? invalidResult : regex.test(input)
 }
 
 // Chromium's originAndPathMatches input: the URL without credentials, query and fragment. Not
@@ -97,10 +70,10 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
     urlEquals: (value) => plain === value,
     urlPrefix: (value) => plain.startsWith(value),
     urlSuffix: (value) => plain.endsWith(value),
-    // Why: Chromium never delivers to an invalid urlMatches regex; originAndPathMatches fails open so a
-    // JS-rejected RE2 pattern drops nothing.
-    urlMatches: (value) => matchesPattern(value, plain, false),
-    originAndPathMatches: (value) => matchesPattern(value, toOriginAndPath(url), true)
+    // Why: Chromium rejects invalid or unsupported RE2 regexes for both filters instead of failing open.
+    urlMatches: (value) => matchesBrowserExtensionFilterPattern(value, plain),
+    originAndPathMatches: (value) =>
+      matchesBrowserExtensionFilterPattern(value, toOriginAndPath(url))
   }
   for (const [key, value] of Object.entries(filter)) {
     if (key === 'schemes' && Array.isArray(value) && !value.includes(url.protocol.slice(0, -1))) {
