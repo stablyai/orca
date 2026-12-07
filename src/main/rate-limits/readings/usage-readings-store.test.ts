@@ -285,4 +285,68 @@ describe('UsageReadingsStore', () => {
     expect(raw).not.toContain('private@example.test')
     expect(raw).toContain('local|antigravity|agy-1|gemini-weekly')
   })
+
+  it('never persists Copilot usernames, merges system-default keys, prunes future points, and bounds same-second updates', () => {
+    const filePath = createTempFile()
+    const nowSec = Math.floor(BASE_MS / 1000)
+    const weeklyKey = buildUsageReadingSeriesKey('local', 'codex', 'default', 'weekly')
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        series: {
+          [weeklyKey]: {
+            windowMinutes: 10080,
+            points: [[nowSec + 3600, 90, null]]
+          }
+        }
+      }),
+      'utf-8'
+    )
+
+    let nowMs = BASE_MS
+    const store = new UsageReadingsStore(filePath, { now: () => nowMs, debounceMs: 5_000 })
+
+    // Copilot username in usageMetadata.account.id must map to default, never the login.
+    store.recordProviderLimits('local', {
+      provider: 'copilot',
+      status: 'ok',
+      updatedAt: nowMs,
+      error: null,
+      session: null,
+      weekly: null,
+      monthly: { usedPercent: 30, windowMinutes: 43200, resetsAt: null, resetDescription: null },
+      usageMetadata: { account: { id: 'octocat-private', email: null } }
+    })
+
+    // Future point was pruned on load, so current reading succeeds; active null + inactive system-default share one series.
+    store.recordProviderLimits(
+      'local',
+      makeCodexLimits({ updatedAt: nowMs, sessionUsed: 10, weeklyUsed: 25, accountId: null })
+    )
+    // Same-second overwrite replaces instead of growing unboundedly.
+    store.recordProviderLimits(
+      'local',
+      makeCodexLimits({ updatedAt: nowMs, sessionUsed: 12, weeklyUsed: 28, accountId: null })
+    )
+    // Inactive system-default key merges into the same 'default' series.
+    nowMs += 60_000
+    store.recordProviderLimits(
+      'local',
+      makeCodexLimits({ updatedAt: nowMs, sessionUsed: 15, weeklyUsed: 32 }),
+      'codex-system-default'
+    )
+
+    // Synchronous stop() flushes pending uncommitted writes.
+    store.stop()
+
+    const raw = readFileSync(filePath, 'utf-8')
+    expect(raw).not.toContain('octocat-private')
+    expect(raw).toContain('local|copilot|default|monthly')
+    const parsed = parseUsageReadingsSnapshot(JSON.parse(raw))
+    expect(parsed?.snapshot.series[weeklyKey]?.points).toEqual([
+      [nowSec, 28, expect.any(Number)],
+      [nowSec + 60, 32, expect.any(Number)]
+    ])
+  })
 })

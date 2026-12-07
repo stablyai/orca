@@ -1,3 +1,4 @@
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-default-usage'
 import { clampUsedPercent } from '../display/usage-percentage-display'
 import { getUsageWindowSections } from '../display/usage-provider-windows'
 import type { ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
@@ -5,8 +6,31 @@ import type { ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
 export const USAGE_READINGS_VERSION = 1 as const
 export const USAGE_READINGS_RETENTION_DAYS = 14
 export const USAGE_READINGS_RETENTION_SEC = USAGE_READINGS_RETENTION_DAYS * 24 * 60 * 60
+export const MAX_FUTURE_CLOCK_SKEW_SEC = 5 * 60
+export const MAX_POINTS_PER_SERIES = 2_000
+export const MAX_SERIES_COUNT = 256
 export const LOCAL_USAGE_READINGS_HOST_ID = 'local'
 export const DEFAULT_USAGE_READINGS_ACCOUNT_KEY = 'default'
+const SYSTEM_DEFAULT_ACCOUNT_IDS = new Set<string>(Object.values(HOST_SYSTEM_DEFAULT_USAGE_IDS))
+
+export function normalizeUsageReadingAccountKey(raw: string | null | undefined): string {
+  const trimmed = raw?.trim()
+  return !trimmed || SYSTEM_DEFAULT_ACCOUNT_IDS.has(trimmed)
+    ? DEFAULT_USAGE_READINGS_ACCOUNT_KEY
+    : trimmed
+}
+
+export function resolveUsageReadingAccountKey(
+  limits: ProviderRateLimits,
+  explicitAccountKey?: string | null
+): string {
+  // Only Antigravity stores opaque internal IDs in usageMetadata.account.id; other providers put usernames there.
+  const metadataAccountId =
+    limits.provider === 'antigravity' ? limits.usageMetadata?.account?.id : null
+  return normalizeUsageReadingAccountKey(
+    explicitAccountKey ?? limits.usageMetadata?.readingAccount?.accountId ?? metadataAccountId
+  )
+}
 
 /** Compact tuple: [timestampSeconds, integerUsedPercent, resetsAtSeconds | null]. */
 export type UsageReadingPoint = readonly [
@@ -32,7 +56,7 @@ export type ParsedUsageReadingSeriesKey = {
   windowKey: string
 }
 
-function sanitizeKeySegment(segment: string): string {
+export function sanitizeUsageReadingKeySegment(segment: string): string {
   return segment.replaceAll('|', '_')
 }
 
@@ -43,10 +67,10 @@ export function buildUsageReadingSeriesKey(
   windowKey: string
 ): string {
   return [
-    sanitizeKeySegment(hostId),
-    sanitizeKeySegment(provider),
-    sanitizeKeySegment(accountKey),
-    sanitizeKeySegment(windowKey)
+    sanitizeUsageReadingKeySegment(hostId),
+    sanitizeUsageReadingKeySegment(provider),
+    sanitizeUsageReadingKeySegment(accountKey),
+    sanitizeUsageReadingKeySegment(windowKey)
   ].join('|')
 }
 
@@ -148,6 +172,10 @@ export function parseUsageReadingsSnapshot(
   const series: Record<string, UsageReadingSeries> = {}
   let sanitized = false
   for (const [key, rawSeries] of Object.entries(raw.series)) {
+    if (Object.keys(series).length >= MAX_SERIES_COUNT) {
+      sanitized = true
+      break
+    }
     if (!parseUsageReadingSeriesKey(key) || !isPlainRecord(rawSeries)) {
       sanitized = true
       continue
@@ -171,8 +199,12 @@ export function parseUsageReadingsSnapshot(
         sanitized = true
       }
     }
+    if (validPoints.length > MAX_POINTS_PER_SERIES) {
+      validPoints.splice(0, validPoints.length - MAX_POINTS_PER_SERIES)
+      sanitized = true
+    }
     if (validPoints.length > 0) {
-      series[key] = { windowMinutes: Math.round(windowMinutes), points: validPoints }
+      series[key] = { windowMinutes: Math.max(1, Math.round(windowMinutes)), points: validPoints }
     } else {
       sanitized = true
     }

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { clampUsedPercent } from '../../../shared/agent-usage/display/usage-percentage-display'
 import type {
   AntigravityAccountUsage,
@@ -7,10 +7,15 @@ import type {
 import {
   buildUsageReadingSeriesKey,
   createEmptyUsageReadingsSnapshot,
-  DEFAULT_USAGE_READINGS_ACCOUNT_KEY,
   extractUsageReadingWindows,
+  MAX_FUTURE_CLOCK_SKEW_SEC,
+  MAX_POINTS_PER_SERIES,
+  MAX_SERIES_COUNT,
+  normalizeUsageReadingAccountKey,
   parseUsageReadingSeriesKey,
   parseUsageReadingsSnapshot,
+  resolveUsageReadingAccountKey,
+  sanitizeUsageReadingKeySegment,
   USAGE_READINGS_RETENTION_SEC,
   USAGE_READINGS_VERSION,
   type UsageReadingSeries,
@@ -21,6 +26,7 @@ import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 const WRITE_DEBOUNCE_MS = 2_000
 /** Ignore small API clock jitter when deciding whether a window reset timestamp shifted. */
 const RESET_CHANGE_TOLERANCE_SEC = 60
+const MAX_READINGS_FILE_BYTES = 2 * 1024 * 1024
 
 export type UsageReadingsStoreOptions = {
   debounceMs?: number
@@ -37,23 +43,14 @@ function hasResetsAtChanged(previous: number | null, next: number | null): boole
   return Math.abs(next - previous) >= RESET_CHANGE_TOLERANCE_SEC
 }
 
-function resolveAccountKey(limits: ProviderRateLimits, explicitAccountKey?: string | null): string {
-  const candidate =
-    explicitAccountKey ??
-    limits.usageMetadata?.readingAccount?.accountId ??
-    limits.usageMetadata?.account?.id ??
-    null
-  const trimmed = candidate?.trim()
-  return trimmed ? trimmed : DEFAULT_USAGE_READINGS_ACCOUNT_KEY
-}
-
 /** Local 14-day history of provider rate-limit readings, stored in userData/orca-usage-readings.json. */
 export class UsageReadingsStore {
   private readonly writer: AtomicSnapshotWriter
   private readonly debounceMs: number
   private readonly now: () => number
   private loaded = false
-  private dirty = false
+  private mutationVersion = 0
+  private committedVersion = 0
   private stopped = false
   private snapshot: UsageReadingsSnapshot = createEmptyUsageReadingsSnapshot()
   private debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -93,12 +90,12 @@ export class UsageReadingsStore {
         ? Math.min(limits.updatedAt, currentMs)
         : currentMs
     const tSec = Math.floor(readingMs / 1000)
-    if (tSec < nowSec - USAGE_READINGS_RETENTION_SEC) {
+    if (tSec < nowSec - USAGE_READINGS_RETENTION_SEC || tSec > nowSec + MAX_FUTURE_CLOCK_SKEW_SEC) {
       return false
     }
 
-    const accountKey = resolveAccountKey(limits, explicitAccountKey)
-    let changed = false
+    const accountKey = resolveUsageReadingAccountKey(limits, explicitAccountKey)
+    let changed = this.pruneExpired(nowSec)
 
     for (const { windowKey, window } of windows) {
       const seriesKey = buildUsageReadingSeriesKey(hostId, limits.provider, accountKey, windowKey)
@@ -107,9 +104,12 @@ export class UsageReadingsStore {
         window.resetsAt !== null && Number.isFinite(window.resetsAt) && window.resetsAt > 0
           ? Math.floor(window.resetsAt / 1000)
           : null
-      const windowMinutes = Math.round(window.windowMinutes)
+      const windowMinutes = Math.max(1, Math.round(window.windowMinutes))
       let series = this.snapshot.series[seriesKey]
       if (!series) {
+        if (Object.keys(this.snapshot.series).length >= MAX_SERIES_COUNT) {
+          continue
+        }
         series = { windowMinutes, points: [] }
         this.snapshot.series[seriesKey] = series
       } else if (series.windowMinutes !== windowMinutes) {
@@ -121,17 +121,22 @@ export class UsageReadingsStore {
       if (last && tSec < last[0]) {
         continue
       }
-      const shouldAppend =
+      const shouldRecord =
         !last || Math.abs(used - last[1]) >= 1 || hasResetsAtChanged(last[2], resetsAtSec)
-      if (shouldAppend) {
-        series.points.push([tSec, used, resetsAtSec])
-        changed = true
+      if (!shouldRecord) {
+        continue
       }
-    }
-
-    if (this.pruneExpired(nowSec)) {
+      if (last && tSec === last[0]) {
+        series.points[series.points.length - 1] = [tSec, used, resetsAtSec]
+      } else {
+        series.points.push([tSec, used, resetsAtSec])
+        if (series.points.length > MAX_POINTS_PER_SERIES) {
+          series.points.splice(0, series.points.length - MAX_POINTS_PER_SERIES)
+        }
+      }
       changed = true
     }
+
     if (changed) {
       this.markDirtyAndSchedule()
     }
@@ -155,14 +160,17 @@ export class UsageReadingsStore {
     if (!trimmed) {
       return false
     }
+    const targetHost = sanitizeUsageReadingKeySegment(hostId)
+    const targetProvider = sanitizeUsageReadingKeySegment(provider)
+    const targetAccount = sanitizeUsageReadingKeySegment(normalizeUsageReadingAccountKey(trimmed))
     let deleted = false
     for (const key of Object.keys(this.snapshot.series)) {
       const parsed = parseUsageReadingSeriesKey(key)
       if (
         parsed &&
-        parsed.hostId === hostId &&
-        parsed.provider === provider &&
-        parsed.accountKey === trimmed
+        parsed.hostId === targetHost &&
+        parsed.provider === targetProvider &&
+        parsed.accountKey === targetAccount
       ) {
         delete this.snapshot.series[key]
         deleted = true
@@ -180,11 +188,12 @@ export class UsageReadingsStore {
     if (this.pruneExpired(nowSec)) {
       this.markDirtyAndSchedule()
     }
+    const targetHost = hostId !== undefined ? sanitizeUsageReadingKeySegment(hostId) : undefined
     const series: Record<string, UsageReadingSeries> = {}
     for (const [key, entry] of Object.entries(this.snapshot.series)) {
-      if (hostId !== undefined) {
+      if (targetHost !== undefined) {
         const parsed = parseUsageReadingSeriesKey(key)
-        if (!parsed || parsed.hostId !== hostId) {
+        if (!parsed || parsed.hostId !== targetHost) {
           continue
         }
       }
@@ -198,23 +207,21 @@ export class UsageReadingsStore {
 
   async flush(): Promise<void> {
     this.clearDebounceTimer()
-    if (!this.dirty || this.stopped) {
+    if (this.stopped || this.mutationVersion <= this.committedVersion) {
       await this.writer.waitForPendingWrite()
       return
     }
-    this.dirty = false
-    this.pruneExpired(Math.floor(this.now() / 1000))
-    await this.writer.write(() => JSON.stringify(this.snapshot))
+    await this.persistAsync()
   }
 
   stop(): void {
     this.stopped = true
     this.clearDebounceTimer()
-    if (this.dirty) {
-      this.dirty = false
+    if (this.mutationVersion > this.committedVersion) {
       this.pruneExpired(Math.floor(this.now() / 1000))
       try {
         this.writer.writeSync(() => JSON.stringify(this.snapshot))
+        this.committedVersion = this.mutationVersion
       } catch (error) {
         console.warn('[usage-readings] Failed to flush readings on stop:', error)
       }
@@ -231,6 +238,10 @@ export class UsageReadingsStore {
       return
     }
     try {
+      if (statSync(this.filePath).size > MAX_READINGS_FILE_BYTES) {
+        console.warn('[usage-readings] Ignoring oversized readings store, starting empty')
+        return
+      }
       const rawText = readFileSync(this.filePath, 'utf-8')
       const parsed = parseUsageReadingsSnapshot(JSON.parse(rawText))
       if (!parsed) {
@@ -252,9 +263,12 @@ export class UsageReadingsStore {
 
   private pruneExpired(nowSec: number): boolean {
     const cutoffSec = nowSec - USAGE_READINGS_RETENTION_SEC
+    const maxAllowedSec = nowSec + MAX_FUTURE_CLOCK_SKEW_SEC
     let changed = false
     for (const [key, entry] of Object.entries(this.snapshot.series)) {
-      const kept = entry.points.filter((point) => point[0] >= cutoffSec)
+      const kept = entry.points.filter(
+        (point) => point[0] >= cutoffSec && point[0] <= maxAllowedSec
+      )
       if (kept.length === 0) {
         delete this.snapshot.series[key]
         changed = true
@@ -267,24 +281,29 @@ export class UsageReadingsStore {
   }
 
   private markDirtyAndSchedule(): void {
-    this.dirty = true
+    this.mutationVersion += 1
     if (this.stopped || this.debounceTimer !== null) {
       return
     }
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null
-      if (!this.dirty || this.stopped) {
+      if (this.stopped || this.mutationVersion <= this.committedVersion) {
         return
       }
-      this.dirty = false
-      this.pruneExpired(Math.floor(this.now() / 1000))
-      void this.writer
-        .write(() => JSON.stringify(this.snapshot))
-        .catch((error: unknown) => {
-          console.warn('[usage-readings] Failed to persist readings store:', error)
-        })
+      void this.persistAsync().catch((error: unknown) => {
+        console.warn('[usage-readings] Failed to persist readings store:', error)
+      })
     }, this.debounceMs)
     this.debounceTimer.unref?.()
+  }
+
+  private async persistAsync(): Promise<void> {
+    const targetVersion = this.mutationVersion
+    this.pruneExpired(Math.floor(this.now() / 1000))
+    await this.writer.write(() => JSON.stringify(this.snapshot))
+    if (!this.stopped) {
+      this.committedVersion = Math.max(this.committedVersion, targetVersion)
+    }
   }
 
   private clearDebounceTimer(): void {

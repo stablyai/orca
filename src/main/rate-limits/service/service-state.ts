@@ -270,6 +270,9 @@ export abstract class RateLimitServiceState {
     accountId: string,
     hostId = LOCAL_USAGE_READINGS_HOST_ID
   ): void {
+    if (provider === 'antigravity') {
+      this.antigravitySnapshotGeneration += 1
+    }
     this.readingsStore?.deleteAccount(hostId, provider, accountId)
   }
 
