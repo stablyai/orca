@@ -67,3 +67,6 @@ jobs:
         with:
           build-root-directory: mobile/android
           cache-provider: basic
+          # Submit only the shipped Android release runtime classpath (excluding Gradle buildscript/AGP/test-only deps).
+          dependency-graph-include-projects: '^:app$'
+          dependency-graph-include-configurations: '^releaseRuntimeClasspath$'
