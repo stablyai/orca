@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import {
@@ -35,6 +36,16 @@ import { localPreflightContextKey } from '../../runtime/hosts/preflight/local-pr
 
 const SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS = 15_000
 
+function orderGitReposForProbe(repos: readonly Repo[], activeRepoId: string | null): Repo[] {
+  const gitRepos = repos.filter(isGitRepoKind)
+  const activeRepo = activeRepoId
+    ? (gitRepos.find((repo) => repo.id === activeRepoId) ?? null)
+    : null
+  return activeRepo
+    ? [activeRepo, ...gitRepos.filter((repo) => repo.id !== activeRepo.id)]
+    : gitRepos
+}
+
 export function useSetupGuideProgress(
   shouldRefreshCoreState: boolean,
   orchestrationSkillInstalled: boolean,
@@ -59,7 +70,6 @@ export function useSetupGuideProgress(
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
   const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
   const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
@@ -127,31 +137,22 @@ export function useSetupGuideProgress(
     shouldRefreshCoreState
   ])
 
-  const orderedGitRepos = useMemo(() => {
-    const gitRepos = repos.filter(isGitRepoKind)
-    const activeRepo = activeRepoId
-      ? (gitRepos.find((repo) => repo.id === activeRepoId) ?? null)
-      : null
-    return activeRepo
-      ? [activeRepo, ...gitRepos.filter((repo) => repo.id !== activeRepo.id)]
-      : gitRepos
-  }, [activeRepoId, repos])
+  const gitRepos = useMemo(() => repos.filter(isGitRepoKind), [repos])
 
   const setupScriptProbeSignature = useMemo(
-    () => getSetupScriptProbeSignature(settings, orderedGitRepos),
-    [orderedGitRepos, settings]
+    () => getSetupScriptProbeSignature(settings, gitRepos),
+    [gitRepos, settings]
   )
-  const orderedGitReposRef = useRef(orderedGitRepos)
-  orderedGitReposRef.current = orderedGitRepos
 
   useEffect(() => {
     if (!shouldRefreshCoreState || setupScriptProbeSignature === null) {
       return
     }
+    const { repos: latestRepos, activeRepoId } = useAppStore.getState()
     // Single-flight absorbs simultaneous consumer mounts; later mounts (e.g. opening the modal) refresh stale results.
     ensureSetupScriptProbe(
       setupScriptProbeSignature,
-      orderedGitReposRef.current,
+      orderGitReposForProbe(latestRepos, activeRepoId),
       SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS,
       { refresh: true }
     )
@@ -181,7 +182,7 @@ export function useSetupGuideProgress(
     providerRuntimeContextKey
   })
   const hasConnectedTaskSource = taskSourceStatus.trackerConnected
-  const gitRepoCount = orderedGitRepos.length
+  const gitRepoCount = gitRepos.length
   const currentSetupScriptProbe = getCurrentSetupScriptProbeState(
     setupScriptProbe,
     setupScriptProbeSignature
