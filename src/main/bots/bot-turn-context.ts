@@ -240,7 +240,7 @@ export function createBotTurnContext(
         readBotHomeFiles(fs, stored.folder),
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
-        recentChats(stored.botId, sessionId).catch(() => null),
+        recentChats(stored.botId, sessionId, stored.lists.chatsSnapshot ?? null).catch(() => null),
         turnNote(sessionId, stored.botId, message, clientMessageId, recorded).catch(() => null)
       ])
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)

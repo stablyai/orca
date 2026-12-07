@@ -145,9 +145,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ? botSessionAgent(bot.agent, readAgentSessionRecordStore()?.getRecord(sessionId)?.provider)
         : undefined
     },
-    recentChats: (botId, sessionId, agent) =>
+    recentChats: (botId, sessionId, agent, previous) =>
       import('./bot-recent-chats').then(({ readBotRecentChats }) =>
-        readBotRecentChats(runtime, botId, sessionId, agent)
+        readBotRecentChats(runtime, botId, sessionId, agent, undefined, previous)
       ),
     activeWork: (botId, scope, agent) =>
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>

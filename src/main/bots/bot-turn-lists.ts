@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NOTHING_LIVE } from './bot-active-work'
+import type { BotRecentChatsSection, BotRecentChatsSnapshot } from './bot-recent-chats'
 
 export type BotTurnList = {
   text: string
@@ -8,13 +9,20 @@ export type BotTurnList = {
 
 /** Undefined means unread or out of scope. Null means read and empty. */
 export type BotTurnLists = {
-  chats?: BotTurnList | null
+  chats?: BotRecentChatsSection | null
   work?: BotTurnList | null
   scope?: readonly string[]
 }
 
 // Only live sends can be revoked. The stored key contains no message IDs.
-export type BotListReceipt = { chats: string; work: string; chatsFrom?: string; workFrom?: string }
+export type BotListReceipt = {
+  chats: string
+  work: string
+  chatsFrom?: string
+  workFrom?: string
+  /** Per-chat summaries last shown for incremental diffs; absent/null triggers a full list. */
+  chatsSnapshot?: BotRecentChatsSnapshot | null
+}
 
 const EMPTY = '-'
 const UNKNOWN = '?'
@@ -46,10 +54,39 @@ function listUpdate(
   return before === key ? null : { text: list?.text ?? clear, key }
 }
 
+function chatsUpdate(before: BotListReceipt, list: BotRecentChatsSection | null | undefined) {
+  if (list === undefined) {
+    return null
+  }
+  if (list === null) {
+    // With a non-empty prior snapshot, null means unchanged; all-dropped returns a diff with an empty snapshot.
+    if (before.chatsSnapshot && before.chatsSnapshot.size > 0) {
+      return null
+    }
+    return before.chats === EMPTY
+      ? null
+      : {
+          text: '[Orca: no other chats active in the last 48 h are currently listed as reachable.]',
+          key: EMPTY,
+          snapshot: undefined
+        }
+  }
+  const isEmpty = list.snapshot?.size === 0
+  const key = isEmpty ? EMPTY : digest(list.key)
+  return before.chats === key
+    ? null
+    : {
+        text: list.text,
+        key,
+        snapshot: isEmpty ? undefined : list.snapshot
+      }
+}
+
 function invalidate(before: BotListReceipt, chats: boolean, work: boolean): BotListReceipt {
   return {
     chats: chats ? UNKNOWN : before.chats,
     chatsFrom: chats ? undefined : before.chatsFrom,
+    chatsSnapshot: chats ? undefined : before.chatsSnapshot,
     work: work ? UNKNOWN : before.work,
     workFrom: work ? undefined : before.workFrom
   }
@@ -63,11 +100,7 @@ export function unrunBotLists(before: BotListReceipt | undefined, id: string) {
 }
 
 export function botTurnListsUpdate(before: BotListReceipt, lists: BotTurnLists, id?: string) {
-  const chats = listUpdate(
-    before.chats,
-    lists.chats,
-    '[Orca: no other chats active in the last 48 h are currently listed as reachable.]'
-  )
+  const chats = chatsUpdate(before, lists.chats)
   const work = listUpdate(before.work, lists.work, NOTHING_LIVE, lists.scope)
   if (!chats && !work) {
     return null
@@ -77,6 +110,7 @@ export function botTurnListsUpdate(before: BotListReceipt, lists: BotTurnLists, 
     next: {
       chats: chats?.key ?? before.chats,
       chatsFrom: chats ? id : before.chatsFrom,
+      chatsSnapshot: chats ? chats.snapshot : before.chatsSnapshot,
       work: work?.key ?? before.work,
       workFrom: work ? id : before.workFrom
     },
