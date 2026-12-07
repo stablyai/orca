@@ -88,16 +88,43 @@ export function antigravityVerificationPromptWords(
   return isAntigravityVerificationErrorText(combined) ? combined : undefined
 }
 
-export function isAntigravityProviderFailureNotice(text: string): boolean {
-  const notice = text.trim()
-  if (!notice.startsWith('\u26a0 ') || BLANK_LINE.test(notice)) {
+export function unwrapAntigravityWarningFrame(text: string): string | undefined {
+  let start = 0
+  if (text.startsWith('\n\u26a0 ')) {
+    start = 1
+  } else if (text.startsWith('\r\n\u26a0 ')) {
+    start = 2
+  } else {
+    return undefined
+  }
+  let end = text.length
+  if (text.endsWith('\r\n')) {
+    end -= 2
+  } else if (text.endsWith('\n')) {
+    end -= 1
+  } else {
+    return undefined
+  }
+  const body = text.slice(start, end)
+  return body.endsWith('\n') || body.endsWith('\r') ? undefined : body
+}
+
+function isAntigravityProviderFailureBody(notice: string): boolean {
+  if (!notice.startsWith('\u26a0 ')) {
     return false
   }
   return (
-    notice === NETWORK_ISSUE_NOTICE ||
-    GOOGLE_RPC_STATUS_ERROR.test(notice) ||
-    EXECUTOR_OR_REQUEST_ERROR.test(notice)
+    (notice === NETWORK_ISSUE_NOTICE ||
+      GOOGLE_RPC_STATUS_ERROR.test(notice) ||
+      EXECUTOR_OR_REQUEST_ERROR.test(notice)) &&
+    !BLANK_LINE.test(notice)
   )
+}
+
+/** Matches agy's raw `\n<warning sign> ...\n` ACP notice framing; bare prose is rejected. */
+export function isAntigravityProviderFailureNotice(text: string): boolean {
+  const body = unwrapAntigravityWarningFrame(text)
+  return body !== undefined && isAntigravityProviderFailureBody(body)
 }
 /** agy's executor-error line for a Google API error as Google's sentence first, then the whole
  *  line, broken at its Status and Details, under Details. Other notices keep their own words. */
@@ -114,7 +141,7 @@ export function antigravityExecutorErrorWords(
   }
   const match = EXECUTOR_API_ERROR.exec(notice)
   if (!match) {
-    if (isAntigravityProviderFailureNotice(notice) && isAntigravityVerificationErrorText(notice)) {
+    if (isAntigravityProviderFailureBody(notice) && isAntigravityVerificationErrorText(notice)) {
       return { failureDetail: ANTIGRAVITY_VERIFICATION_REQUIRED, failureFrame: notice }
     }
     return undefined

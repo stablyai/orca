@@ -12,10 +12,9 @@ import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { translate } from '../i18n/mobile-i18n'
-import { botItemLinkMissingLine, botLinkUnreachableLine } from './bot-link-copy'
-import { linkedItemBot } from './bot-link-target'
+import { botLinkUnreachableLine } from './bot-link-copy'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { readBotItem } from './items/bot-item-operations'
+import { readBotItemNumberTarget } from './items/bot-item-number-open'
 
 /** Where a bot runs: the paired computer that reaches it, and the server it relays, if any. */
 export type BotHomePlace = { pairedHostId: string; executionHost: ExecutionHostId }
@@ -31,7 +30,7 @@ type OpenBotHomeOptions = {
   homeDraft?: string
   current?: () => boolean
   item?: number
-  /** The bots the computer lists, for an item another of them owns. */
+  /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
 }
 
@@ -80,23 +79,18 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       const scoped = botPlaceClient(client, place)
       if (item !== undefined) {
-        // The host reads an item by the number its agent linked.
-        void readBotItem(scoped, String(item), { newest: true }).then((read) => {
-          if (current?.() === false) {
-            return
+        void readBotItemNumberTarget(scoped, item, bot, () => hostBots, translate).then(
+          (target) => {
+            if (current?.() === false) {
+              return
+            }
+            if (target.kind === 'failed') {
+              Alert.alert(target.line)
+              return
+            }
+            openHome(null, target.uid, target.panel)
           }
-          if (read.kind !== 'read') {
-            // Only the computer's answer that it has no such item says so; anything else is reach.
-            Alert.alert(
-              read.notFound
-                ? botItemLinkMissingLine(translate)
-                : botLinkUnreachableLine(translate, [], getUiIntlLocale())
-            )
-            return
-          }
-          const { uid, owner } = read.value.item
-          openHome(null, uid, linkedItemBot(bot, owner.botId, hostBots))
-        })
+        )
         return
       }
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {

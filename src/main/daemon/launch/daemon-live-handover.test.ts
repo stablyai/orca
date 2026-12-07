@@ -35,7 +35,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('preserves live PTYs, buffers output & mid-handover exits across controller claim', async () => {
-      const bin = await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })
+      const bin = await resolveRustPtyHostBinary()
       if (!bin) {
         return
       }
@@ -178,7 +178,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('hands over live DaemonServer sessions across same-protocol and cross-protocol upgrades', async () => {
-      const bin = await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })
+      const bin = await resolveRustPtyHostBinary()
       if (!bin) {
         return
       }
@@ -219,7 +219,6 @@ describe.skipIf(process.platform === 'win32')(
           sessionId: 'sess-handover-1',
           cols: 80,
           rows: 24,
-          useRustPtyHost: true,
           env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'DAEMON> ' }
         }
       )

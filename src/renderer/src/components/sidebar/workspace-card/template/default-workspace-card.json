@@ -128,7 +128,12 @@
                         "gap": "sm",
                         "inset": "=vars.newStyle ? 'hair' : 'end'"
                       },
-                      "children": [{ "el": "Indicators" }]
+                      "children": [
+                        {
+                          "el": "Indicators",
+                          "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                        }
+                      ]
                     },
                     {
                       "el": "Row",
@@ -148,7 +153,8 @@
                       "children": [
                         {
                           "el": "TitlePrSlot",
-                          "when": "!vars.metaRowTrailing && vars.titlePr"
+                          "when": "!vars.metaRowTrailing && vars.titlePr",
+                          "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                         },
                         {
                           "el": "TitleStatus"
@@ -245,11 +251,15 @@
                 {
                   "el": "Indicators",
                   "when": "vars.metaIndicators",
-                  "props": { "hover": "=vars.classic && !vars.hoverDetails ? 'meta' : null" }
+                  "props": {
+                    "hover": "=vars.classic && !vars.hoverDetails ? 'meta' : null",
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
+                  }
                 },
                 {
                   "el": "TitlePrSlot",
-                  "when": "vars.metaRowTrailing && vars.titlePr"
+                  "when": "vars.metaRowTrailing && vars.titlePr",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 }
               ]
             }
