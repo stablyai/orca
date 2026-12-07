@@ -73,7 +73,8 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView(old)).toEqual({
       ...old,
       hideSleepingBots: false,
-      compactRows: false
+      compactRows: false,
+      hideBotChats: true
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
@@ -83,7 +84,7 @@ describe('Bot options saved and relayed values', () => {
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
   })
 
-  it('keeps Compact view saved and relayed, reading it off older values', () => {
+  it('preserves the bot chat opt-out across saved and relayed compact view settings', () => {
     const compact = {
       sortBy: 'manual',
       hidePausedBots: false,
@@ -91,7 +92,7 @@ describe('Bot options saved and relayed values', () => {
       hideSleepingWorkers: false,
       compactRows: true
     }
-    expect(normalizeBotSidebarView(compact)).toEqual(compact)
+    expect(normalizeBotSidebarView(compact)).toEqual({ ...compact, hideBotChats: true })
     expect(
       normalizeBotSidebarView({
         sortBy: 'name',
@@ -104,14 +105,16 @@ describe('Bot options saved and relayed values', () => {
       hidePausedBots: false,
       hideSleepingBots: true,
       hideSleepingWorkers: true,
-      compactRows: false
+      compactRows: false,
+      hideBotChats: true
     })
     expect(normalizeBotSidebarView({ ...compact, compactRows: 'yes' })).toEqual({
       ...compact,
-      compactRows: false
+      compactRows: false,
+      hideBotChats: true
     })
-    // The field relays to a paired client instead of failing validation.
-    expect(BotSidebarViewParam.safeParse(compact).success).toBe(true)
+    const optedOut = { ...compact, hideBotChats: false }
+    expect(normalizeBotSidebarView(BotSidebarViewParam.parse(optedOut))).toEqual(optedOut)
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {

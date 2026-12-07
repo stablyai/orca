@@ -30830,6 +30830,7 @@
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",
       "compactRows": "Compact view",
+      "hideBotChats": "Hide bot chats",
       "hideSleepingWorkersAria": "Hide a bot's worker workspaces that have nothing running",
       "noneMatch": "No bots match these filters."
     },
