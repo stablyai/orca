@@ -18,6 +18,7 @@ import {
 import { catalogInstallCandidate } from './plugin-cli-catalog-candidates'
 import { gitInstallCandidate } from './plugin-cli-install-candidates'
 import { settlePluginCliCandidate, type PluginCliInstallDeps } from './plugin-cli-install'
+import { pluginInstallSourceLines } from '../../../shared/plugins/installation/plugin-install-source-info'
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -173,4 +174,73 @@ it('reports the ref and commit a same-file reinstall kept, and names the one it 
     source: { kind: 'git', url, ref: 'v1.0.0' },
     resolvedCommit: tagCommit
   })
+})
+
+it('omits requested provenance when only the catalog commit changed on a same-file reinstall', async () => {
+  const f = await createMarketplaceReviewFixture()
+  const tree = await f.tree('1.0.0')
+  await f.install(tree)
+  await f.refresh()
+  vi.spyOn(pluginGit, 'checkoutPluginGitSource').mockImplementation(async ({ destination }) => {
+    await cp(tree, destination, { recursive: true })
+    return 'a'.repeat(40)
+  })
+  const installer = new PluginMarketplaceInstaller({
+    marketplace: f.marketplace,
+    userDataPath: f.root,
+    hostVersion: '1.4.0',
+    revokeConsent: (pluginKey) =>
+      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey })
+  })
+  const catalogs = { marketplace: f.marketplace, installer }
+  const candidate = await catalogInstallCandidate(
+    {
+      userDataPath: f.root,
+      hostVersion: '1.4.0',
+      executionHost: 'the Orca host',
+      blockedPluginReason: () => null
+    },
+    catalogs,
+    REVIEW_KEY,
+    undefined
+  )
+  try {
+    const result = await settlePluginCliCandidate(
+      {
+        service: f.service,
+        catalogs,
+        applyConsent: (request) =>
+          applyPluginConsent({ store: f.store, pluginService: f.service, ...request }),
+        executionHost: 'the Orca host',
+        caller: undefined
+      },
+      candidate,
+      'install',
+      pluginApprovalFingerprint({
+        pluginKey: candidate.pluginKey,
+        manifest: candidate.manifest,
+        consentFingerprint: candidate.consentFingerprint,
+        contentIdentity: candidate.contentHash,
+        isDev: false
+      })
+    )
+
+    expect(result.requestedSource).toBeUndefined()
+    expect(result.source).toMatchObject({
+      kind: 'catalog',
+      official: false,
+      repository: 'github.com/samples/demo',
+      ref: 'main',
+      commit: 'a'.repeat(40)
+    })
+    expect(pluginInstallSourceLines(result.source)).toContain(
+      'Make sure you trust samples: this plugin is not from Orca and Orca has not checked this repository, so only install it if you trust samples.'
+    )
+    expect((await readPluginLockfile(f.pluginsDir)).plugins[REVIEW_KEY]).toMatchObject({
+      source: { marketplace: { resolvedCommit: 'c'.repeat(40) } },
+      resolvedCommit: 'a'.repeat(40)
+    })
+  } finally {
+    await candidate.dispose()
+  }
 })
