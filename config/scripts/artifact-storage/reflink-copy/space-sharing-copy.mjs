@@ -29,7 +29,10 @@ export function shareTree(sourcePath, destinationPath, options = {}) {
       return mechanism
     } catch (error) {
       errors.push(error)
-      // A mechanism can fail part-way through a tree; the next one needs a clean destination.
+      // A mechanism can fail part-way through a tree (including 0o555 dirs); restore write bits before cleanup.
+      if (statSync(destinationPath, { throwIfNoEntry: false })?.isDirectory()) {
+        makeTreeWritable(destinationPath)
+      }
       rmSync(destinationPath, { recursive: true, force: true })
     }
   }
@@ -152,6 +155,9 @@ export async function shareTreeAsync(sourcePath, destinationPath, options = {}) 
       return mechanism
     } catch (error) {
       errors.push(error)
+      if (statSync(destinationPath, { throwIfNoEntry: false })?.isDirectory()) {
+        makeTreeWritable(destinationPath)
+      }
       await filesystem.rm(destinationPath, { recursive: true, force: true })
     }
   }

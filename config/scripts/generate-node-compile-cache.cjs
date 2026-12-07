@@ -13,9 +13,6 @@ const {
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
-const {
-  macCommandPrefixForArch
-} = require('./desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 
 const COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
@@ -49,25 +46,19 @@ const SCRUBBED_ENV_KEYS = new Set([
   'XDG_STATE_HOME'
 ])
 
+// Skip darwin while Electron ships Node 24 without readOnly:true (0o555 dirs inside user-owned Orca.app break updates/uninstall).
 function resolveGenerationCommandPrefix(
   platform,
   arch,
-  { hostPlatform = process.platform, hostArch = process.arch, run = spawnSync } = {}
+  { hostPlatform = process.platform, hostArch = process.arch } = {}
 ) {
-  if (platform !== hostPlatform || (arch !== 'x64' && arch !== 'arm64')) {
+  if (platform !== hostPlatform || (platform !== 'linux' && platform !== 'win32')) {
     return null
   }
-  if (arch === hostArch) {
-    return []
+  if (arch !== 'x64' && arch !== 'arm64') {
+    return null
   }
-  if (platform === 'darwin' && arch === 'x64' && hostArch === 'arm64') {
-    return hostArch === process.arch
-      ? macCommandPrefixForArch(arch, run)
-      : run('/usr/bin/arch', ['-x86_64', '/usr/bin/true'], { timeout: 10_000 }).status === 0
-        ? ['/usr/bin/arch', '-x86_64']
-        : null
-  }
-  return null
+  return arch === hostArch ? [] : null
 }
 
 function resolvePackagedExecutablePath({ appOutDir, platform, productFilename, executableName }) {
@@ -132,6 +123,14 @@ function setTreeWritable(rootDir, writable) {
   walk(rootDir)
 }
 
+function safeRemoveDir(targetDir) {
+  try {
+    rmSync(targetDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  } catch {
+    // Best-effort cleanup; never mask the primary error or fail on transient AV locks.
+  }
+}
+
 function removeCompileCacheDir(cacheDir) {
   if (!existsSync(cacheDir)) {
     return
@@ -179,7 +178,10 @@ async function waitForExecutableWritable(executablePath, timeoutMs = WIN_UNLOCK_
           // Ignore close error after open failure.
         }
       }
-      if ((error?.code !== 'EBUSY' && error?.code !== 'EACCES') || Date.now() >= deadline) {
+      if (
+        (error?.code !== 'EBUSY' && error?.code !== 'EACCES' && error?.code !== 'EPERM') ||
+        Date.now() >= deadline
+      ) {
         throw error
       }
       await delay(100)
@@ -188,25 +190,36 @@ async function waitForExecutableWritable(executablePath, timeoutMs = WIN_UNLOCK_
 }
 
 function killSpawnedProcess(child, signal, detached) {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return
-  }
-  if (detached && typeof child.pid === 'number') {
+  if (process.platform === 'win32') {
+    if (typeof child.pid === 'number') {
+      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        timeout: 5_000
+      })
+    }
+  } else if (detached && typeof child.pid === 'number') {
+    // Always signal the detached process group even after leader exit: descendants can keep stdio open.
     try {
       process.kill(-child.pid, signal)
-      return
     } catch {
-      // Process group may already have exited; fall back to direct child signal.
+      // Group already exited.
     }
   }
-  try {
-    child.kill(signal)
-  } catch {
-    // Already exited.
+  if (child.exitCode === null && child.signalCode === null) {
+    try {
+      child.kill(signal)
+    } catch {
+      // Already exited.
+    }
   }
 }
 
-function runGenerationProcess(command, args, env, { cacheDir, timeoutMs = GENERATION_TIMEOUT_MS }) {
+function runGenerationProcess(
+  command,
+  args,
+  env,
+  { cacheDir, timeoutMs = GENERATION_TIMEOUT_MS, killEscalationMs = KILL_ESCALATION_MS, onCancel }
+) {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== 'win32'
     const child = spawn(command, args, { env, detached, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -216,19 +229,46 @@ function runGenerationProcess(command, args, env, { cacheDir, timeoutMs = GENERA
     let killTimer = null
 
     const onParentExit = () => killSpawnedProcess(child, 'SIGKILL', detached)
-    process.once('exit', onParentExit)
-
-    const finish = (err) => {
-      if (settled) {
-        return
-      }
-      settled = true
+    const cleanup = () => {
       clearTimeout(timeout)
       if (killTimer) {
         clearTimeout(killTimer)
         killTimer = null
       }
       process.removeListener('exit', onParentExit)
+      process.removeListener('SIGTERM', onSigterm)
+      process.removeListener('SIGINT', onSigint)
+    }
+    const onParentSignal = (sig) => {
+      killSpawnedProcess(child, 'SIGKILL', detached)
+      try {
+        onCancel?.()
+      } catch {
+        // Best-effort cleanup during parent termination.
+      }
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      finish(new Error(`[generate-node-compile-cache] generation cancelled by ${sig}`))
+      if (process.listenerCount(sig) === 0) {
+        try {
+          process.kill(process.pid, sig)
+        } catch {
+          process.exit(sig === 'SIGINT' ? 130 : 143)
+        }
+      }
+    }
+    const onSigterm = () => onParentSignal('SIGTERM')
+    const onSigint = () => onParentSignal('SIGINT')
+    process.once('exit', onParentExit)
+    process.once('SIGTERM', onSigterm)
+    process.once('SIGINT', onSigint)
+
+    const finish = (err) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cleanup()
       if (err) {
         reject(err)
       } else {
@@ -236,13 +276,23 @@ function runGenerationProcess(command, args, env, { cacheDir, timeoutMs = GENERA
       }
     }
 
+    const timeoutError = () => {
+      const readyExists = existsSync(join(cacheDir, READY_MARKER))
+      return new Error(
+        `[generate-node-compile-cache] generation timed out after ${timeoutMs}ms ` +
+          `(ready=${readyExists}).\n${output}`
+      )
+    }
+
     const timeout = setTimeout(() => {
       didTimeOut = true
       killSpawnedProcess(child, 'SIGTERM', detached)
-      killTimer = setTimeout(
-        () => killSpawnedProcess(child, 'SIGKILL', detached),
-        KILL_ESCALATION_MS
-      )
+      killTimer = setTimeout(() => {
+        killSpawnedProcess(child, 'SIGKILL', detached)
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+        finish(timeoutError())
+      }, killEscalationMs)
       killTimer.unref()
     }, timeoutMs)
 
@@ -259,13 +309,7 @@ function runGenerationProcess(command, args, env, { cacheDir, timeoutMs = GENERA
     child.once('error', (error) => finish(error))
     child.once('close', (code, signal) => {
       if (didTimeOut) {
-        const readyExists = existsSync(join(cacheDir, READY_MARKER))
-        finish(
-          new Error(
-            `[generate-node-compile-cache] generation timed out after ${timeoutMs}ms ` +
-              `(ready=${readyExists}).\n${output}`
-          )
-        )
+        finish(timeoutError())
         return
       }
       if (code !== 0 || signal !== null) {
@@ -336,7 +380,8 @@ function validateAndLockCompileCache(cacheDir, { platform, arch }) {
   }
 
   rmSync(join(cacheDir, READY_MARKER), { force: true })
-  if (platform !== 'win32') {
+  // Only Linux locks cache dirs to 0o555/0o444 (AppImage is a single file; deb/rpm install root-owned).
+  if (platform === 'linux') {
     setTreeWritable(cacheDir, false)
   }
   return { tagDirName: tagName, entryCount: remaining.length }
@@ -349,14 +394,15 @@ async function generateNodeCompileCache({
   arch,
   productFilename,
   executableName,
-  timeoutMs = GENERATION_TIMEOUT_MS
+  timeoutMs = GENERATION_TIMEOUT_MS,
+  killEscalationMs = KILL_ESCALATION_MS
 }) {
   const cacheDir = join(resourcesDir, COMPILE_CACHE_DIRNAME)
   const prefix = resolveGenerationCommandPrefix(platform, arch)
   if (!prefix) {
     removeCompileCacheDir(cacheDir)
     console.log(
-      `[generate-node-compile-cache] skipped non-runnable target ${platform}/${arch} on host ${process.platform}/${process.arch}`
+      `[generate-node-compile-cache] skipped target ${platform}/${arch} on host ${process.platform}/${process.arch}`
     )
     return { skipped: true }
   }
@@ -381,6 +427,10 @@ async function generateNodeCompileCache({
     '--password-store=basic',
     '--use-mock-keychain'
   ]
+  const onCancel = () => {
+    removeCompileCacheDir(cacheDir)
+    safeRemoveDir(scratchDir)
+  }
 
   try {
     const deadline = Date.now() + timeoutMs
@@ -390,14 +440,13 @@ async function generateNodeCompileCache({
           executablePath,
           [...baseArgs, '--ozone-platform=headless', '--no-sandbox'],
           env,
-          { cacheDir, timeoutMs }
+          { cacheDir, timeoutMs, killEscalationMs, onCancel }
         )
       } catch (headlessError) {
+        const hasXvfb =
+          spawnSync('which', ['xvfb-run'], { stdio: 'ignore', timeout: 5_000 }).status === 0
         const remainingMs = deadline - Date.now()
-        if (
-          remainingMs < 1_000 ||
-          spawnSync('which', ['xvfb-run'], { stdio: 'ignore', timeout: 5_000 }).status !== 0
-        ) {
+        if (!hasXvfb || remainingMs < 1_000) {
           throw headlessError
         }
         console.log(
@@ -408,13 +457,16 @@ async function generateNodeCompileCache({
           'xvfb-run',
           ['-a', '--', executablePath, ...baseArgs, '--no-sandbox'],
           env,
-          { cacheDir, timeoutMs: remainingMs }
+          { cacheDir, timeoutMs: remainingMs, killEscalationMs, onCancel }
         )
       }
     } else {
-      const command = prefix.length > 0 ? prefix[0] : executablePath
-      const args = [...prefix.slice(1), ...(prefix.length > 0 ? [executablePath] : []), ...baseArgs]
-      await runGenerationProcess(command, args, env, { cacheDir, timeoutMs })
+      await runGenerationProcess(executablePath, baseArgs, env, {
+        cacheDir,
+        timeoutMs,
+        killEscalationMs,
+        onCancel
+      })
       if (platform === 'win32') {
         await waitForExecutableWritable(executablePath)
       }
@@ -429,7 +481,7 @@ async function generateNodeCompileCache({
     removeCompileCacheDir(cacheDir)
     throw error
   } finally {
-    rmSync(scratchDir, { recursive: true, force: true })
+    safeRemoveDir(scratchDir)
   }
 }
 
