@@ -10,7 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   shutdownGitCatFileBatchPool,
@@ -352,11 +352,18 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       outcome: { kind: 'blob', buffer: Buffer.alloc(0) }
     })
 
-    // Config include parser joins backslash-newline continuations and rejects unsupported ~user/ paths.
-    const continued = parseIncludedConfigPaths('[include]\n\tpath = remote\\\n-config\n', '/repo')
-    expect(continued.paths).toEqual([join('/repo', 'remote-config')])
+    // Config include parser joins continuations outside comments, preserves quoted #, and rejects ~user/ paths.
+    const includeBaseDir = resolve('/repo')
+    const continued = parseIncludedConfigPaths(
+      '[include]\n# comment \\\n\tpath = remote\\\n-config\n; trailing \\\r\n\tpath = "dir#1/extra\\\n.conf"\n',
+      includeBaseDir
+    )
+    expect(continued.paths).toEqual([
+      resolve(includeBaseDir, 'remote-config'),
+      resolve(includeBaseDir, 'dir#1/extra.conf')
+    ])
     expect(() =>
-      parseIncludedConfigPaths('[include]\n\tpath = ~alice/git-remotes.conf\n', '/repo')
+      parseIncludedConfigPaths('[include]\n\tpath = ~alice/git-remotes.conf\n', includeBaseDir)
     ).toThrow(/named-user tilde/)
 
     // Oversized non-blob aborts worker with fallback (not too-large).

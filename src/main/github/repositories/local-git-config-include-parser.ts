@@ -20,14 +20,26 @@ function resolveGitHomeConfigPath(includePath: string, baseDir: string): string 
   return resolve(baseDir, includePath)
 }
 
-/** Join Git config backslash-newline continuations (`\\\n` / `\\\r\n`) into logical lines before parsing. */
+/** Join Git config backslash-newline continuations (`\\\n` / `\\\r\n`) outside comments before parsing. */
 function joinGitConfigContinuedLines(configText: string): string {
   if (!configText.includes('\\\n') && !configText.includes('\\\r\n')) {
     return configText
   }
   let out = ''
+  let inQuotes = false
+  let inComment = false
   for (let index = 0; index < configText.length; index += 1) {
     const char = configText[index]
+    if (char === '\n') {
+      inComment = false
+      inQuotes = false
+      out += char
+      continue
+    }
+    if (inComment) {
+      out += char
+      continue
+    }
     if (char === '\\') {
       const next = configText[index + 1]
       if (next === '\n') {
@@ -38,11 +50,16 @@ function joinGitConfigContinuedLines(configText: string): string {
         index += 2
         continue
       }
-      if (next === '\\') {
-        out += '\\\\'
+      if (next !== undefined) {
+        out += char + next
         index += 1
         continue
       }
+    }
+    if (char === '"') {
+      inQuotes = !inQuotes
+    } else if (!inQuotes && (char === '#' || char === ';')) {
+      inComment = true
     }
     out += char
   }

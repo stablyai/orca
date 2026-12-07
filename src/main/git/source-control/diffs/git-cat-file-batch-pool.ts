@@ -161,14 +161,14 @@ export async function tryReadGitBlobFromBatchPool(params: {
     failureDistro = initialDistro
     // Disable fsmonitor so workers running from tmpdir() never attach watchman/fsmonitor--daemon to the OS temp dir.
     const rawBaseArgs = ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'cat-file', '--batch']
-    const offlineRouted = { ...routed, env: offlineGitEnv() }
+    const offlineRoute = () => ({ ...routed, env: offlineGitEnv() })
 
     if (initialDistro) {
       await admitWslGit({ ...routed, wslDistro: initialDistro })
     }
     await pendingWslDriveCheckoutGitRouting(rawBaseArgs, routed)
     await pendingWslDirectGitReadEnvironment(rawBaseArgs, routed)
-    const probeResolved = resolveGitCommand(rawBaseArgs, offlineRouted, false, true)
+    const probeResolved = resolveGitCommand(rawBaseArgs, offlineRoute(), false, true)
     const effectiveWsl = Boolean(probeResolved.wsl)
     failureDistro = probeResolved.wsl?.distro ?? (effectiveWsl ? initialDistro : undefined)
 
@@ -240,9 +240,10 @@ export async function tryReadGitBlobFromBatchPool(params: {
         ]
       : rawBaseArgs
 
-    let resolved = resolveGitCommand(baseArgs, offlineRouted, false, true)
+    let resolved = resolveGitCommand(baseArgs, offlineRoute(), false, true)
     await prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
-    resolved = resolveGitCommand(baseArgs, offlineRouted, false, true)
+    // Rebuild env after Windows PATH hydration so resolveGitCommand sees the updated PATH.
+    resolved = resolveGitCommand(baseArgs, offlineRoute(), false, true)
 
     // WSL login-shell mode can emit rc banners onto stdout and corrupt binary batch framing.
     if (

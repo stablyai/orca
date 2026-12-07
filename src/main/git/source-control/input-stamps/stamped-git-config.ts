@@ -72,6 +72,22 @@ const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries:
 const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
 const sharedRepoReads = new Map<string, Promise<unknown>>()
 const configStampProbes: StampProbes = new Map()
+const configLocationProbes: StampProbes<ConfigLocations> = new Map()
+
+function readConfigLocations(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<ConfigLocations | null> {
+  const probeKey = JSON.stringify([
+    worktreePath,
+    options.wslDistro ?? '',
+    process.env.GIT_DIR ?? '',
+    process.env.GIT_COMMON_DIR ?? ''
+  ])
+  return readStampWithinDeadline(configLocationProbes, probeKey, () =>
+    resolveConfigLocations(worktreePath, options)
+  )
+}
 
 function readConfigFilesStamp(
   scopeKey: string,
@@ -103,7 +119,7 @@ export async function readStampedGitConfig(
   const cached = cachedConfigs.get(key)
   if (cached?.stamp && performance.now() - cached.atMs < STAMPED_GIT_CONFIG_MAX_AGE_MS) {
     const [locations, stamp] = await Promise.all([
-      resolveConfigLocations(worktreePath, options),
+      readConfigLocations(worktreePath, options),
       readConfigFilesStamp(key, cached.config.files)
     ])
     if (!locations || !stamp) {
@@ -166,7 +182,7 @@ async function readConfig(
   options: GitRuntimeOptions,
   cached: CachedConfig | undefined
 ): Promise<StampedGitConfig | null> {
-  const locations = await resolveConfigLocations(worktreePath, options)
+  const locations = await readConfigLocations(worktreePath, options)
   if (!locations) {
     return null
   }
@@ -175,34 +191,23 @@ async function readConfig(
   const repoKey = repoConfigCacheKey(locations.commonDir)
   if (allowRepoSharing) {
     // Only await reuse when a shared entry exists so cold-start callers register sharedRepoReads without yielding.
-    if (cachedRepoConfigs.has(repoKey)) {
-      const reused = await tryReuseSharedRepoConfig(
-        worktreePath,
-        locations,
-        repoKey,
-        worktreeConfigPath
-      )
-      if (reused) {
-        return reused
-      }
-    }
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const inFlightRepoRead = sharedRepoReads.get(repoKey)
-      if (!inFlightRepoRead) {
-        break
-      }
-      await waitBounded(inFlightRepoRead, SHARED_REPO_READ_WAIT_MS)
+    for (let attempt = 0; attempt <= 2; attempt += 1) {
       if (cachedRepoConfigs.has(repoKey)) {
-        const reusedAfterInFlight = await tryReuseSharedRepoConfig(
+        const reused = await tryReuseSharedRepoConfig(
           worktreePath,
           locations,
           repoKey,
           worktreeConfigPath
         )
-        if (reusedAfterInFlight) {
-          return reusedAfterInFlight
+        if (reused) {
+          return reused
         }
       }
+      const inFlightRepoRead = attempt < 2 ? sharedRepoReads.get(repoKey) : undefined
+      if (!inFlightRepoRead) {
+        break
+      }
+      await waitBounded(inFlightRepoRead, SHARED_REPO_READ_WAIT_MS)
     }
   }
   const readPromise = readUncachedConfig(
