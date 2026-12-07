@@ -43,7 +43,10 @@ export class SessionPromptHolds {
   private readonly holds = new Set<HeldPrompt>()
   private owed: OwedCompletion | null = null
 
-  constructor(private readonly callbacks: PromptHoldCallbacks) {}
+  constructor(
+    private readonly callbacks: PromptHoldCallbacks,
+    private readonly isStopped: () => boolean = () => false
+  ) {}
 
   clear(): void {
     for (const hold of this.holds) {
@@ -86,6 +89,9 @@ export class SessionPromptHolds {
       heard?: Set<string>
     }
   }): void {
+    if (this.isStopped()) {
+      return
+    }
     this.prune(input.prompts)
     const allHeld =
       input.pendingPromptIds.length > 0 &&
@@ -172,5 +178,46 @@ export class SessionPromptHolds {
       { type: 'completion', completion: { ...base, ...now } },
       owed.heard
     )
+  }
+}
+
+/** Shutdown gate that cancels active prompt holds and blocks new ones from arming or firing. */
+export class PromptHoldGate {
+  private stopped = false
+  private readonly members = new Set<SessionPromptHolds>()
+
+  create(callbacks: PromptHoldCallbacks): SessionPromptHolds {
+    const holds = new SessionPromptHolds(
+      {
+        ...callbacks,
+        isCurrent: () => !this.stopped && callbacks.isCurrent(),
+        broadcastPromptAware: (event, heard) => {
+          if (!this.stopped) {
+            callbacks.broadcastPromptAware(event, heard)
+          }
+        }
+      },
+      () => this.stopped
+    )
+    if (!this.stopped) {
+      this.members.add(holds)
+    }
+    return holds
+  }
+
+  delete(holds: SessionPromptHolds | undefined): void {
+    if (!holds) {
+      return
+    }
+    holds.clear()
+    this.members.delete(holds)
+  }
+
+  stop(): void {
+    this.stopped = true
+    for (const holds of this.members) {
+      holds.clear()
+    }
+    this.members.clear()
   }
 }

@@ -225,3 +225,23 @@ it('cancels held prompts on same-epoch rewind, historical reset, forget, and cle
   vi.runOnlyPendingTimers()
   expect(desktop).toEqual([])
 })
+
+it('cancels active holds and blocks new holds once prompt holds stop for shutdown', () => {
+  const { feed, listen, observe } = createHarness()
+  const desktop = listen(true)
+
+  observe([])
+  observe(['p1'], { settled: 'success' })
+  feed.stopPromptHolds()
+  expect(vi.getTimerCount()).toBe(0)
+
+  // Flush-time journal updates neither flush prior owed completions nor arm new prompt holds.
+  observe([], { settled: 'success' })
+  observe(['p2'])
+  feed.forget('chat')
+  observe([])
+  observe(['p3'])
+  expect(vi.getTimerCount()).toBe(0)
+  vi.runOnlyPendingTimers()
+  expect(desktop).toEqual([])
+})

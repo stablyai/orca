@@ -158,16 +158,12 @@ export class StructuredAgentSessionClientDelivery {
 
   drainChildWork = (sessionId?: string): Promise<void> => this.statusFeed.drainChildWork(sessionId)
 
-  publishSavedStatusGroup = (
-    visit: Parameters<StructuredAgentSessionStatusFeed['publishSavedGroup']>[0]
-  ): void => this.statusFeed.publishSavedGroup(visit)
+  publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
+    this.statusFeed.publishSavedGroup(visit)
 
-  publishStatus = (sessionId: string): void => {
-    this.statusFeed.publish(sessionId)
-  }
+  publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
 
-  publishConversationName = (sessionId: string): void =>
-    this.statusFeed.publishConversationName(sessionId)
+  publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
 
   publishRecordNotes = (sessionId: string): void => this.statusFeed.publishRecordNotes(sessionId)
 
@@ -296,8 +292,13 @@ export class StructuredAgentSessionClientDelivery {
     this.onChildWorkChanged(sessionId)
   }
 
-  async closeAll(): Promise<void> {
+  stopDelivery(): void {
+    this.turnCompletionFeed.stopPromptHolds()
     this.publications?.endPublications()
+  }
+
+  async closeAll(): Promise<void> {
+    this.stopDelivery()
     await this.drainChildWork()
     await this.drainStatusWrites()
     this.requestFailures.clear()

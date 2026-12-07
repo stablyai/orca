@@ -17,7 +17,11 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import type { TurnCompletionAudience } from './structured-agent-session-turn-completion-audience'
 import { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
 import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
-import { onlyQuestions, SessionPromptHolds } from './structured-agent-session-prompt-hold'
+import {
+  onlyQuestions,
+  PromptHoldGate,
+  type SessionPromptHolds
+} from './structured-agent-session-prompt-hold'
 import type {
   StructuredAgentSessionStatusState,
   StructuredAgentSessionJournalProjection
@@ -84,6 +88,7 @@ function settledMark(request: StructuredAgentSessionLatestRequest | null): Reque
 export class StructuredAgentSessionTurnCompletionFeed {
   private readonly subscribers = new TurnCompletionSubscriberRegistry()
   private readonly baselines = new Map<string, SessionBaseline>()
+  private readonly promptHoldGate = new PromptHoldGate()
 
   constructor(private readonly deps: StructuredAgentSessionTurnCompletionFeedDeps) {}
 
@@ -109,16 +114,17 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   /** A closed session: its reattachment baselines silently instead of announcing old work. */
   forget(sessionId: string): void {
-    this.baselines.get(sessionId)?.promptHolds.clear()
+    this.promptHoldGate.delete(this.baselines.get(sessionId)?.promptHolds)
     this.baselines.delete(sessionId)
     this.subscribers.notifyClosed(sessionId)
   }
 
+  /** Cancel pending prompt holds and block new ones once shutdown begins. */
+  stopPromptHolds = (): void => this.promptHoldGate.stop()
+
   /** Cancel pending prompt hold timers and drop baselines on host teardown. */
   clear(): void {
-    for (const baseline of this.baselines.values()) {
-      baseline.promptHolds.clear()
-    }
+    this.promptHoldGate.stop()
     this.baselines.clear()
   }
 
@@ -169,7 +175,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       this.publishState(session, sessionId, state.pendingPromptIds)
     }
     if (!baseline || options?.historical) {
-      baseline?.promptHolds.clear()
+      this.promptHoldGate.delete(baseline?.promptHolds)
       const next: SessionBaseline = {
         ...cursor,
         settled: settledMark(request),
@@ -177,7 +183,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
         prompts,
         asksOnlyQuestions,
         latestState: state,
-        promptHolds: new SessionPromptHolds({
+        promptHolds: this.promptHoldGate.create({
           isCurrent: () => this.baselines.get(sessionId) === next,
           readSettled: () => next.settled,
           readPrompts: () => next.prompts,
