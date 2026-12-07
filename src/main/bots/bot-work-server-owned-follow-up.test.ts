@@ -215,9 +215,15 @@ describe('a bot work row for a worker a paired server runs', () => {
         }
       }
     }
-    const read = await readWorkerOnOwningServer(owner, record)
+    const note = { progressNote: 'reading the first spec', progressUpdatedAt: 1 }
+    const read = await readWorkerOnOwningServer(owner, { ...record, ...note })
     expect(asked).toEqual([first, newest])
     expect(read).toMatchObject({ dispatchId: newest, state: 'working' })
+    // The first Dispatch's note isn't the newest one's; a read that stays on its Dispatch keeps it.
+    expect(read?.progressNote).toBeUndefined()
+    expect(
+      await readWorkerOnOwningServer(owner, { ...record, ...note, dispatchId: newest })
+    ).toMatchObject({ dispatchId: newest, ...note })
   })
 
   it('reads the workspace and its PR without a peer Run, per Run link', async () => {

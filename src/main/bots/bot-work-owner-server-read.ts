@@ -147,7 +147,10 @@ export async function readWorkerOnOwningServer(
       stopped: settled === 'stopped' || worker.stopped,
       worktreeId: show.worker?.worktreeId ?? worker.worktreeId,
       settledAt: settled ? (Number.isFinite(settledAt) ? settledAt : worker.settledAt) : null,
-      ...(settled ? { progressNote: undefined, progressUpdatedAt: undefined } : {})
+      // The server sends no progress, and a note recorded for an earlier Dispatch isn't this one's.
+      ...(settled || dispatchId !== worker.dispatchId
+        ? { progressNote: undefined, progressUpdatedAt: undefined }
+        : {})
     }
   } catch {
     return undefined
