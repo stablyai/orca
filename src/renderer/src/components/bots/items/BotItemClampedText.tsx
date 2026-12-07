@@ -6,6 +6,27 @@ import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { textCollapses } from '../../../../../shared/list-overflow'
 import { BotItemMarkdown } from './BotItemMarkdown'
+import './bot-item-clamped-text.css'
+
+function markOverflowingTables(root: HTMLElement): HTMLElement[] {
+  const marked: HTMLElement[] = []
+  for (const table of root.querySelectorAll('table')) {
+    const wrapper = table.parentElement
+    if (!wrapper) {
+      continue
+    }
+    const bodyRows = table.querySelectorAll('tbody > tr').length
+    let priorBlocks = 0
+    for (let prev = wrapper.previousElementSibling; prev; prev = prev.previousElementSibling) {
+      priorBlocks += 1
+    }
+    if (bodyRows >= 3 || (priorBlocks >= 1 && bodyRows >= 2) || priorBlocks >= 2) {
+      wrapper.setAttribute('data-bot-item-clamped-table', '')
+      marked.push(wrapper)
+    }
+  }
+  return marked
+}
 
 const CLAMP_LINES = 3
 // Fallback when computed line-height is "normal" or unavailable (matches BotItemMarkdown's leading-[19px]).
@@ -23,7 +44,7 @@ export function BotItemClampedText({
   variant = 'default'
 }: {
   text: string
-  /** The cut's max height. */
+  /** Clamping utility (e.g. line-clamp-3). */
   clampClassName: string
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void
@@ -42,14 +63,21 @@ export function BotItemClampedText({
     if (!node || open) {
       return
     }
+    const markedTables = markOverflowingTables(node)
     const measure = (): void => {
       const lineHeight = measuredLineHeight(node)
       setClamped(textCollapses(node.scrollHeight, CLAMP_LINES * lineHeight, lineHeight))
     }
     measure()
     const targets = node.firstElementChild ? [node, node.firstElementChild] : [node]
-    return observeElementsResize(targets, measure)
-  }, [text, open])
+    const stopObserving = observeElementsResize(targets, measure)
+    return () => {
+      stopObserving()
+      for (const wrapper of markedTables) {
+        wrapper.removeAttribute('data-bot-item-clamped-table')
+      }
+    }
+  }, [text, open, clampClassName])
   const label = open
     ? t('bots.items.view.showLess', 'Show less')
     : t('bots.items.view.showMore', 'Show more')
@@ -62,6 +90,7 @@ export function BotItemClampedText({
       <div
         ref={body}
         id={id}
+        data-bot-item-clamped={open ? undefined : clamped ? 'overflow' : 'idle'}
         onFocus={
           variant === 'underlined' && clamped && !open
             ? (event) => {

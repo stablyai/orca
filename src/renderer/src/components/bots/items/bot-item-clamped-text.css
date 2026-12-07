@@ -1,0 +1,41 @@
+/* Collapsed Markdown participates in -webkit-line-clamp across code blocks and overflowing tables
+   (which otherwise form BFCs that escape clamping) without leaking a partial next line into padding. */
+[data-bot-item-clamped] [data-native-chat-code-block],
+[data-bot-item-clamped] pre {
+  overflow: visible;
+}
+
+[data-bot-item-clamped] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Remove bottom padding when clamped so the hidden next line never paints inside the padding band. */
+[data-bot-item-clamped='overflow'] [data-native-chat-code-block] pre,
+[data-bot-item-clamped='overflow'] pre {
+  padding-bottom: 0;
+}
+
+/* Flatten overflowing tables into block rows while collapsed so line-clamp stops on a whole row. */
+[data-bot-item-clamped] [data-bot-item-clamped-table] {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  margin-block: 0.25rem;
+}
+
+[data-bot-item-clamped] [data-bot-item-clamped-table] :is(table, thead, tbody, tr) {
+  display: block;
+}
+
+[data-bot-item-clamped] [data-bot-item-clamped-table] :is(th, td) {
+  display: inline;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+[data-bot-item-clamped] [data-bot-item-clamped-table] :is(th, td):not(:last-child)::after {
+  content: ' · ';
+  color: var(--muted-foreground);
+}
