@@ -63,6 +63,29 @@
       "enterCodeStep": "이 코드 입력",
       "waitingForPage": "페이지에서 완료하기를 기다리는 중",
       "signedInAs": "{{email}}(으)로 로그인됨"
+    },
+    "manage": {
+      "rename": "이름 변경",
+      "signInAgain": "다시 로그인",
+      "moveUp": "위로 이동",
+      "moveDown": "아래로 이동",
+      "remove": "계정 제거",
+      "renameTitle": "계정 이름 변경",
+      "renameHint": "비워 두면 로그인 이메일이 표시됩니다.",
+      "renameFailed": "계정 이름을 변경할 수 없습니다",
+      "removeTitle": "{{account}}을(를) 제거할까요?",
+      "removeClaudeMessage": "Orca가 컴퓨터에서 이 계정 전용 Claude 폴더와 그 안에 저장된 로그인을 삭제합니다. 시스템 기본 로그인과 공유된 채팅 기록은 유지됩니다. 선택된 계정이면 다음에 시작하는 Claude는 시스템 기본값을 사용합니다.",
+      "removeCodexMessage": "Orca가 컴퓨터에서 이 계정의 Codex 폴더를 로그인 및 MCP 로그인과 함께 삭제합니다. 되돌릴 수 없습니다. 선택된 계정이면 다음에 시작하는 Codex는 시스템 기본값을 사용합니다.",
+      "removeFailed": "계정을 제거할 수 없습니다",
+      "removed": "{{account}} 제거됨",
+      "orderFailed": "계정 순서를 저장할 수 없습니다",
+      "automaticSwitching": "자동 전환",
+      "automaticSwitchingDesktopOnly": "자동 전환과 일시 중지된 계정은 데스크톱의 Orca 설정에서 켜거나 끕니다.",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "paused": "일시 중지됨",
+      "actions": "계정 작업",
+      "longPressHint": "계정을 길게 눌러 이름을 바꾸거나 순서를 바꾸거나 제거하세요."
     }
   },
   "agentHistory": {

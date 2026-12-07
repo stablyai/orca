@@ -63,6 +63,29 @@
       "enterCodeStep": "Bu kodu gir",
       "waitingForPage": "Sayfada bitirmen bekleniyor",
       "signedInAs": "{{email}} olarak oturum açıldı"
+    },
+    "manage": {
+      "rename": "Yeniden adlandır",
+      "signInAgain": "Yeniden oturum aç",
+      "moveUp": "Yukarı taşı",
+      "moveDown": "Aşağı taşı",
+      "remove": "Hesabı kaldır",
+      "renameTitle": "Hesabı yeniden adlandır",
+      "renameHint": "Oturum açma e-postasını göstermek için boş bırakın.",
+      "renameFailed": "Hesap yeniden adlandırılamadı",
+      "removeTitle": "{{account}} kaldırılsın mı?",
+      "removeClaudeMessage": "Orca, bilgisayarda bu hesaba ait Claude klasörünü ve içinde kayıtlı oturumu siler. Sistem varsayılanı oturumunuz ve paylaşılan sohbet geçmişi kalır. Seçiliyse, başlattığınız bir sonraki Claude sistem varsayılanını kullanır.",
+      "removeCodexMessage": "Orca, bilgisayarda bu hesabın Codex klasörünü oturumu ve MCP oturumlarıyla birlikte siler. Bu işlem geri alınamaz. Seçiliyse, başlattığınız bir sonraki Codex sistem varsayılanını kullanır.",
+      "removeFailed": "Hesap kaldırılamadı",
+      "removed": "{{account}} kaldırıldı",
+      "orderFailed": "Hesap sırası kaydedilemedi",
+      "automaticSwitching": "Otomatik geçiş",
+      "automaticSwitchingDesktopOnly": "Otomatik geçişi ve duraklatılmış hesapları masaüstündeki Orca Ayarları'ndan açıp kapatın.",
+      "on": "Açık",
+      "off": "Kapalı",
+      "paused": "Duraklatıldı",
+      "actions": "Hesap işlemleri",
+      "longPressHint": "Yeniden adlandırmak, sıralamak veya kaldırmak için bir hesaba basılı tutun."
     }
   },
   "agentHistory": {

@@ -63,6 +63,29 @@
       "enterCodeStep": "Introducir este código",
       "waitingForPage": "Esperando a que termines en la página",
       "signedInAs": "Sesión iniciada como {{email}}"
+    },
+    "manage": {
+      "rename": "Renombrar",
+      "signInAgain": "Volver a iniciar sesión",
+      "moveUp": "Subir",
+      "moveDown": "Bajar",
+      "remove": "Quitar cuenta",
+      "renameTitle": "Renombrar cuenta",
+      "renameHint": "Déjalo vacío para mostrar el correo de inicio de sesión.",
+      "renameFailed": "No se pudo renombrar la cuenta",
+      "removeTitle": "¿Quitar {{account}}?",
+      "removeClaudeMessage": "Orca elimina la carpeta de Claude propia de esta cuenta y el inicio de sesión guardado en ella en el equipo. Tu inicio de sesión predeterminado del sistema y el historial de chats compartido se conservan. Si está seleccionada, el próximo Claude que inicies usará el predeterminado del sistema.",
+      "removeCodexMessage": "Orca elimina la carpeta de Codex de esta cuenta en el equipo, incluidos su inicio de sesión y los inicios de sesión de MCP. No se puede deshacer. Si está seleccionada, el próximo Codex que inicies usará el predeterminado del sistema.",
+      "removeFailed": "No se pudo quitar la cuenta",
+      "removed": "Se quitó {{account}}",
+      "orderFailed": "No se pudo guardar el orden de las cuentas",
+      "automaticSwitching": "Cambio automático",
+      "automaticSwitchingDesktopOnly": "Activa o desactiva el cambio automático y las cuentas en pausa desde la Configuración de Orca en el escritorio.",
+      "on": "Activado",
+      "off": "Desactivado",
+      "paused": "En pausa",
+      "actions": "Acciones de la cuenta",
+      "longPressHint": "Mantén pulsada una cuenta para renombrarla, reordenarla o quitarla."
     }
   },
   "agentHistory": {

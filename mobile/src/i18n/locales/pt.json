@@ -63,6 +63,29 @@
       "enterCodeStep": "Digitar este código",
       "waitingForPage": "Aguardando você concluir na página",
       "signedInAs": "Conectado como {{email}}"
+    },
+    "manage": {
+      "rename": "Renomear",
+      "signInAgain": "Entrar novamente",
+      "moveUp": "Mover para cima",
+      "moveDown": "Mover para baixo",
+      "remove": "Remover conta",
+      "renameTitle": "Renomear conta",
+      "renameHint": "Deixe em branco para mostrar o e-mail de login.",
+      "renameFailed": "Não foi possível renomear a conta",
+      "removeTitle": "Remover {{account}}?",
+      "removeClaudeMessage": "O Orca exclui a pasta do Claude própria desta conta e o login salvo nela no computador. Seu login padrão do sistema e o histórico de chats compartilhado permanecem. Se estiver selecionada, o próximo Claude iniciado usará o padrão do sistema.",
+      "removeCodexMessage": "O Orca exclui a pasta do Codex desta conta no computador, incluindo o login e os logins de MCP. Não é possível desfazer. Se estiver selecionada, o próximo Codex iniciado usará o padrão do sistema.",
+      "removeFailed": "Não foi possível remover a conta",
+      "removed": "{{account}} removida",
+      "orderFailed": "Não foi possível salvar a ordem das contas",
+      "automaticSwitching": "Troca automática",
+      "automaticSwitchingDesktopOnly": "Ative ou desative a troca automática e as contas pausadas nas Configurações do Orca no computador.",
+      "on": "Ativada",
+      "off": "Desativada",
+      "paused": "Pausada",
+      "actions": "Ações da conta",
+      "longPressHint": "Toque e segure uma conta para renomear, reordenar ou remover."
     }
   },
   "agentHistory": {

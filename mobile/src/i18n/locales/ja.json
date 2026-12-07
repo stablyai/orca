@@ -63,6 +63,29 @@
       "enterCodeStep": "このコードを入力",
       "waitingForPage": "ページでの操作が終わるのを待っています",
       "signedInAs": "{{email}} としてサインインしました"
+    },
+    "manage": {
+      "rename": "名前を変更",
+      "signInAgain": "再度サインイン",
+      "moveUp": "上へ移動",
+      "moveDown": "下へ移動",
+      "remove": "アカウントを削除",
+      "renameTitle": "アカウント名を変更",
+      "renameHint": "空欄にするとサインインのメールアドレスを表示します。",
+      "renameFailed": "アカウント名を変更できませんでした",
+      "removeTitle": "{{account}} を削除しますか？",
+      "removeClaudeMessage": "Orca はこのアカウント専用の Claude フォルダーと、そこに保存されたサインインをコンピューターから削除します。システムデフォルトのログインと共有のチャット履歴は残ります。選択中の場合、次に起動する Claude はシステムデフォルトを使います。",
+      "removeCodexMessage": "Orca はこのアカウントの Codex フォルダーを、サインインと MCP ログインを含めてコンピューターから削除します。元に戻せません。選択中の場合、次に起動する Codex はシステムデフォルトを使います。",
+      "removeFailed": "アカウントを削除できませんでした",
+      "removed": "{{account}} を削除しました",
+      "orderFailed": "アカウントの順序を保存できませんでした",
+      "automaticSwitching": "自動切り替え",
+      "automaticSwitchingDesktopOnly": "自動切り替えと一時停止中のアカウントは、デスクトップの Orca 設定でオン/オフします。",
+      "on": "オン",
+      "off": "オフ",
+      "paused": "一時停止中",
+      "actions": "アカウントの操作",
+      "longPressHint": "アカウントを長押しすると、名前の変更、並べ替え、削除ができます。"
     }
   },
   "agentHistory": {

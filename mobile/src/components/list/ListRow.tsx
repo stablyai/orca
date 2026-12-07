@@ -225,7 +225,8 @@ export function ListRow({
       {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
     </>
   )
-  if (onPress === undefined) {
+  // A row with only a long press (e.g. the picked account) still needs the Pressable to hear it.
+  if (onPress === undefined && onLongPress === undefined) {
     return (
       <View
         style={rowStyle}
@@ -244,6 +245,9 @@ export function ListRow({
     <Pressable
       onPress={() => {
         // Picking a new option ticks; re-tapping the picked one or opening a screen doesn't.
+        if (!onPress) {
+          return
+        }
         if (selected === false || checked !== undefined) {
           triggerSelection()
         }

@@ -63,6 +63,29 @@
       "enterCodeStep": "Saisir ce code",
       "waitingForPage": "En attente de la fin sur la page",
       "signedInAs": "Connecté en tant que {{email}}"
+    },
+    "manage": {
+      "rename": "Renommer",
+      "signInAgain": "Se reconnecter",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "remove": "Supprimer le compte",
+      "renameTitle": "Renommer le compte",
+      "renameHint": "Laissez vide pour afficher l'e-mail de connexion.",
+      "renameFailed": "Impossible de renommer le compte",
+      "removeTitle": "Supprimer {{account}} ?",
+      "removeClaudeMessage": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur l'ordinateur. Votre connexion par défaut du système et l'historique de chat partagé sont conservés. S'il est sélectionné, le prochain Claude lancé utilisera la valeur par défaut du système.",
+      "removeCodexMessage": "Orca supprime le dossier Codex de ce compte sur l'ordinateur, y compris sa connexion et ses connexions MCP. Cette action est irréversible. S'il est sélectionné, le prochain Codex lancé utilisera la valeur par défaut du système.",
+      "removeFailed": "Impossible de supprimer le compte",
+      "removed": "{{account}} supprimé",
+      "orderFailed": "Impossible d'enregistrer l'ordre des comptes",
+      "automaticSwitching": "Changement automatique",
+      "automaticSwitchingDesktopOnly": "Activez ou désactivez le changement automatique et les comptes en pause depuis les Réglages d'Orca sur ordinateur.",
+      "on": "Activé",
+      "off": "Désactivé",
+      "paused": "En pause",
+      "actions": "Actions du compte",
+      "longPressHint": "Maintenez un compte appuyé pour le renommer, le déplacer ou le supprimer."
     }
   },
   "agentHistory": {

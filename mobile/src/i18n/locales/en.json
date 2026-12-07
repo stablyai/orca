@@ -546,6 +546,29 @@
       "copyCode": "Copy code",
       "waitingForPage": "Waiting for you to finish on the page",
       "signedInAs": "Signed in as {{email}}"
+    },
+    "manage": {
+      "rename": "Rename",
+      "signInAgain": "Sign in again",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "remove": "Remove account",
+      "renameTitle": "Rename account",
+      "renameHint": "Leave empty to show the sign-in email.",
+      "renameFailed": "Could not rename account",
+      "removeTitle": "Remove {{account}}?",
+      "removeClaudeMessage": "Orca deletes this account's own Claude folder and the sign-in saved in it on the computer. Your System default login and chat history shared with it stay. If it is selected, the next Claude you start uses System default.",
+      "removeCodexMessage": "Orca deletes this account's Codex folder on the computer, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses System default.",
+      "removeFailed": "Could not remove account",
+      "removed": "Removed {{account}}",
+      "orderFailed": "Could not save account order",
+      "automaticSwitching": "Automatic switching",
+      "automaticSwitchingDesktopOnly": "Turn automatic switching and paused accounts on or off from Orca Settings on desktop.",
+      "on": "On",
+      "off": "Off",
+      "paused": "Paused",
+      "actions": "Account actions",
+      "longPressHint": "Touch and hold an account to rename, reorder or remove it."
     }
   },
   "agentHistory": {

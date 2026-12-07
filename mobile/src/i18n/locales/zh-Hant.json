@@ -63,6 +63,29 @@
       "enterCodeStep": "輸入此代碼",
       "waitingForPage": "正在等待你在頁面上完成",
       "signedInAs": "已登入為 {{email}}"
+    },
+    "manage": {
+      "rename": "重新命名",
+      "signInAgain": "重新登入",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "remove": "移除帳號",
+      "renameTitle": "重新命名帳號",
+      "renameHint": "留空即顯示登入電子郵件。",
+      "renameFailed": "無法重新命名帳號",
+      "removeTitle": "要移除 {{account}} 嗎？",
+      "removeClaudeMessage": "Orca 會在電腦上刪除此帳號專屬的 Claude 資料夾及其中儲存的登入資訊。你的系統預設登入與共用的聊天記錄會保留。若此帳號目前選用中，下次啟動的 Claude 會使用系統預設。",
+      "removeCodexMessage": "Orca 會在電腦上刪除此帳號的 Codex 資料夾，包括其登入資訊與 MCP 登入。此操作無法復原。若此帳號目前選用中，下次啟動的 Codex 會使用系統預設。",
+      "removeFailed": "無法移除帳號",
+      "removed": "已移除 {{account}}",
+      "orderFailed": "無法儲存帳號順序",
+      "automaticSwitching": "自動切換",
+      "automaticSwitchingDesktopOnly": "請在桌面版 Orca 設定中開啟或關閉自動切換與暫停的帳號。",
+      "on": "開啟",
+      "off": "關閉",
+      "paused": "已暫停",
+      "actions": "帳號動作",
+      "longPressHint": "長按帳號即可重新命名、調整順序或移除。"
     }
   },
   "agentHistory": {

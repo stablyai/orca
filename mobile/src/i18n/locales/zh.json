@@ -63,6 +63,29 @@
       "enterCodeStep": "输入此代码",
       "waitingForPage": "正在等待你在页面上完成",
       "signedInAs": "已登录为 {{email}}"
+    },
+    "manage": {
+      "rename": "重命名",
+      "signInAgain": "重新登录",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "remove": "移除账号",
+      "renameTitle": "重命名账号",
+      "renameHint": "留空则显示登录邮箱。",
+      "renameFailed": "无法重命名账号",
+      "removeTitle": "移除 {{account}}？",
+      "removeClaudeMessage": "Orca 会在电脑上删除此账号专属的 Claude 文件夹及其中保存的登录信息。你的系统默认登录和共享的聊天记录会保留。如果该账号当前被选中，下次启动的 Claude 将使用系统默认。",
+      "removeCodexMessage": "Orca 会在电脑上删除此账号的 Codex 文件夹，包括其登录信息和 MCP 登录。此操作无法撤销。如果该账号当前被选中，下次启动的 Codex 将使用系统默认。",
+      "removeFailed": "无法移除账号",
+      "removed": "已移除 {{account}}",
+      "orderFailed": "无法保存账号顺序",
+      "automaticSwitching": "自动切换",
+      "automaticSwitchingDesktopOnly": "请在桌面版 Orca 设置中开启或关闭自动切换和已暂停的账号。",
+      "on": "开启",
+      "off": "关闭",
+      "paused": "已暂停",
+      "actions": "账号操作",
+      "longPressHint": "长按账号可重命名、调整顺序或移除。"
     }
   },
   "agentHistory": {

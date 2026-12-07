@@ -63,6 +63,29 @@
       "enterCodeStep": "Diesen Code eingeben",
       "waitingForPage": "Warten, bis du auf der Seite fertig bist",
       "signedInAs": "Angemeldet als {{email}}"
+    },
+    "manage": {
+      "rename": "Umbenennen",
+      "signInAgain": "Erneut anmelden",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "remove": "Konto entfernen",
+      "renameTitle": "Konto umbenennen",
+      "renameHint": "Leer lassen, um die Anmelde-E-Mail anzuzeigen.",
+      "renameFailed": "Konto konnte nicht umbenannt werden",
+      "removeTitle": "{{account}} entfernen?",
+      "removeClaudeMessage": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf dem Computer. Deine Systemstandard-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet das nächste gestartete Claude den Systemstandard.",
+      "removeCodexMessage": "Orca löscht den Codex-Ordner dieses Kontos auf dem Computer, einschließlich Anmeldung und MCP-Logins. Das kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet das nächste gestartete Codex den Systemstandard.",
+      "removeFailed": "Konto konnte nicht entfernt werden",
+      "removed": "{{account}} entfernt",
+      "orderFailed": "Kontoreihenfolge konnte nicht gespeichert werden",
+      "automaticSwitching": "Automatischer Wechsel",
+      "automaticSwitchingDesktopOnly": "Automatischen Wechsel und pausierte Konten schaltest du in den Orca-Einstellungen auf dem Desktop ein oder aus.",
+      "on": "Ein",
+      "off": "Aus",
+      "paused": "Pausiert",
+      "actions": "Kontoaktionen",
+      "longPressHint": "Halte ein Konto gedrückt, um es umzubenennen, zu verschieben oder zu entfernen."
     }
   },
   "agentHistory": {
