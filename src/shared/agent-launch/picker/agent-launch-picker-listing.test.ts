@@ -52,6 +52,20 @@ it('detects 0-ready settled menus and filters disabled install offer candidates'
   expect(
     isAgentMenuZeroReady({
       state: 'settled',
+      rows: [],
+      detection: { detectedIds: null, detectionFailed: true, needsServerUpdate: false }
+    })
+  ).toBe(false)
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
+      rows: [],
+      detection: { detectedIds: null, detectionFailed: false, needsServerUpdate: true }
+    })
+  ).toBe(false)
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
       rows: [{ kind: 'cli', agent: 'codex' }]
     })
   ).toBe(false)

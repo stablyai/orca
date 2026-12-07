@@ -97,7 +97,7 @@ export function ProjectedAgentMenuItems({
   } = model
   const defaultAgent = 'defaultTuiAgent' in model ? model.defaultTuiAgent : desktopDefaultAgent
   const detectionError = detectedIds === null && (detectionFailed || needsServerUpdate)
-  const zeroReady = !detectionError && isAgentMenuZeroReady(model)
+  const zeroReady = isAgentMenuZeroReady(model)
   return (
     <>
       {detectionError || (!zeroReady && rows.length === 0) ? (
@@ -119,7 +119,7 @@ export function ProjectedAgentMenuItems({
           </span>
         </DropdownMenuItem>
       ) : null}
-      {pickerInventory ? (
+      {detectionError && rows.length === 0 ? null : pickerInventory ? (
         <SubscribedAgentLaunchPickerMenu
           shortcutLabels={shortcutLabels}
           model={model}

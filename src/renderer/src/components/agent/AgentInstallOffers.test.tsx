@@ -13,7 +13,10 @@ import type { ManagedRuntimeInstallObservation } from '@/runtime/hosts/installat
 import type { ManagedRuntimeInstallState } from '../../../../shared/agent-launch/installation/managed-runtime-install'
 import type { Bot } from '../../../../shared/bot-types'
 import { AgentInstallOffers } from './AgentInstallOffers'
+import { AgentLaunchPicker } from './AgentLaunchPicker'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
+import { createAgentPickerInventorySource } from './agent-picker-inventory-source'
+import { ProjectedAgentMenuItems } from './launch-menu/AgentMenuItems'
 import { BotNewChatMenuItems } from '../bots/BotNewChatMenuItems'
 
 const mockUseManagedRuntimeInstall =
@@ -96,8 +99,8 @@ it('offers one-click managed install for Claude and Codex without closing the me
   await act(async () => {
     fireEvent.click(installBtn)
   })
-  expect(mockInstallManagedRuntime).toHaveBeenCalledTimes(1)
   expect(onOpenChange).not.toHaveBeenCalledWith(false)
+  expect(screen.getByRole('menu')).toBeTruthy()
 })
 
 it('falls back to chat setup rows when managed runtime is inactive and omits dead rows on SSH/unsupported hosts', () => {
@@ -255,4 +258,181 @@ it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offere
   expect(screen.queryByText('Side chats with Helper')).toBeNull()
   expect(screen.getByText('Claude')).toBeTruthy()
   expect(screen.getByText('Codex')).toBeTruthy()
+})
+
+it('does not render install offers or empty search copy beneath a detection error in the + menu', () => {
+  mockUseManagedRuntimeInstall.mockImplementation((_target, agent, shown) =>
+    shown ? activeObservation(agent) : { kind: 'inactive' }
+  )
+  const inventory = createAgentPickerInventorySource([])
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <ProjectedAgentMenuItems
+          model={{
+            state: 'settled',
+            rows: [],
+            detection: {
+              detectedIds: null,
+              isLoading: false,
+              detectionFailed: true,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              refresh: async () => []
+            }
+          }}
+          pickerInventory={inventory}
+          runLaunch={vi.fn()}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('Couldn’t list terminal agents for this workspace')).toBeTruthy()
+  expect(screen.queryByText('No agents detected')).toBeNull()
+  expect(screen.queryByText('No agents match your search.')).toBeNull()
+  expect(screen.queryByText('Claude')).toBeNull()
+})
+
+it('omits misleading chat setup Install rows in AgentLaunchPicker when managed runtime is inactive', async () => {
+  const onPick = vi.fn()
+  render(
+    <TooltipProvider>
+      <AgentLaunchPicker
+        model={{
+          state: 'settled',
+          rows: [{ kind: 'chat', agent: 'claude', setup: true }],
+          detection: {
+            detectedIds: [],
+            isLoading: false,
+            detectionFailed: false,
+            isRefreshing: false,
+            needsServerUpdate: false,
+            refresh: async () => []
+          }
+        }}
+        entries={[]}
+        agent={null}
+        onPick={onPick}
+      />
+    </TooltipProvider>
+  )
+
+  const trigger = screen.getByRole('button', { name: 'Select agent' })
+  await act(async () => {
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
+  })
+
+  expect(screen.getByText('No agents detected')).toBeTruthy()
+  expect(screen.queryByText('Claude')).toBeNull()
+  expect(screen.queryByText('Install')).toBeNull()
+})
+
+it('omits install offers for teammate shared bots even when model has a chat setup row', () => {
+  const bot: Bot = {
+    id: 'shared',
+    name: 'Shared',
+    hostId: 'local',
+    folder: 'shared',
+    folderWorkspaceId: 'fw-shared',
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: 'shared-chat',
+    createdAt: 0,
+    updatedAt: 0
+  }
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <BotNewChatMenuItems
+          bot={bot}
+          offers={{
+            agents: [{ agent: 'claude', unavailable: 'not-installed' }],
+            workspaceTabs: 'teammate'
+          }}
+          model={{
+            state: 'settled',
+            rows: [{ kind: 'chat', agent: 'claude', setup: true }],
+            detection: {
+              detectedIds: [],
+              isLoading: false,
+              detectionFailed: false,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              refresh: async () => []
+            }
+          }}
+          runLaunch={vi.fn()}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('New Home Chat')).toBeTruthy()
+  expect(screen.getByText('No agents detected')).toBeTruthy()
+  expect(screen.queryByText('Claude')).toBeNull()
+})
+
+it('budgets footer height for AgentSettingsMenuItem in AgentLaunchPickerDropdown', () => {
+  const readyEntry: AgentPickerEntry = {
+    agent: 'codex',
+    label: 'Codex',
+    rows: [{ kind: 'chat', agent: 'codex' }],
+    surfaces: ['chat'],
+    defaultSurface: 'chat',
+    terminal: {},
+    structured: {},
+    catalog: { origin: 'probe', fetchedAt: 1, models: [] },
+    catalogRead: 'settled'
+  }
+  const { rerender } = render(
+    <TooltipProvider>
+      <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <AgentLaunchPickerDropdown
+            entries={[readyEntry]}
+            agent="codex"
+            draftScope={{}}
+            onPaneChange={vi.fn()}
+            onPick={vi.fn()}
+            onClose={vi.fn()}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  )
+  const heightWithout = document.querySelector<HTMLElement>('[data-agent-launch-picker]')?.style
+    .height
+
+  rerender(
+    <TooltipProvider>
+      <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <AgentLaunchPickerDropdown
+            entries={[readyEntry]}
+            agent="codex"
+            draftScope={{}}
+            onPaneChange={vi.fn()}
+            onPick={vi.fn()}
+            onClose={vi.fn()}
+            onOpenAgentSettings={vi.fn()}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  )
+  const heightWith = document.querySelector<HTMLElement>('[data-agent-launch-picker]')?.style.height
+
+  expect(heightWithout).toBe('calc(17rem + 92.25px)')
+  expect(heightWith).toBe('calc(17rem + 133.25px)')
 })

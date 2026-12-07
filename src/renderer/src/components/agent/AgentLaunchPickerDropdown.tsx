@@ -170,7 +170,10 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           : {
               height: agentPickerBodyHeight(
                 AGENT_PICKER_FOOTER_ROW_HEIGHT *
-                  ((hasPermissions ? 2 : 1) + (hasOpenAs ? 1.25 : 0) + (props.choices?.length ?? 0))
+                  ((hasPermissions ? 2 : 1) +
+                    (hasOpenAs ? 1.25 : 0) +
+                    (props.choices?.length ?? 0) +
+                    (props.onOpenAgentSettings ? 1 : 0))
               )
             }
       }

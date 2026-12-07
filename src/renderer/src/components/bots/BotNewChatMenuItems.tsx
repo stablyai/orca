@@ -96,8 +96,8 @@ export function BotNewChatMenuItems({
       ) : (
         <AgentInstallOffers
           hostTarget={offers.workspaceTabs === 'teammate' ? null : botTarget(bot)}
-          model={model}
-          runLaunch={runLaunch}
+          model={offers.workspaceTabs === 'teammate' ? undefined : model}
+          runLaunch={offers.workspaceTabs === 'teammate' ? undefined : runLaunch}
           hideAgentSettings
           variant="create"
         />

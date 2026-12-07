@@ -7,9 +7,28 @@ import { filterAgentPickerEntries } from './agent-launch-picker-search'
 export const AGENT_INSTALL_OFFER_AGENTS: readonly TuiAgent[] = ['claude', 'codex']
 
 export function isAgentMenuZeroReady(
-  model: { state: string; rows?: readonly NewTabAgentMenuRow[] } | undefined
+  model:
+    | {
+        state: string
+        rows?: readonly NewTabAgentMenuRow[]
+        detection?: {
+          detectedIds: readonly string[] | null
+          detectionFailed?: boolean
+          needsServerUpdate?: boolean
+        }
+      }
+    | undefined
 ): boolean {
-  return model?.state === 'settled' && !(model.rows ?? []).some(agentMenuRowReady)
+  if (model?.state !== 'settled') {
+    return false
+  }
+  if (
+    model.detection?.detectedIds === null &&
+    (model.detection.detectionFailed || model.detection.needsServerUpdate)
+  ) {
+    return false
+  }
+  return !(model.rows ?? []).some(agentMenuRowReady)
 }
 
 export function agentInstallOfferCandidates(disabled?: Iterable<unknown> | null): TuiAgent[] {

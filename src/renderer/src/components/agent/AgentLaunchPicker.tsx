@@ -347,7 +347,6 @@ export const AgentLaunchPicker = memo(
               <AgentInstallOffers
                 model={model}
                 entries={entries}
-                runLaunch={runLaunch}
                 leadingChoices={[
                   ...(blankTerminal ? [closing(blankTerminal)] : []),
                   ...(choices?.map(closing) ?? [])
