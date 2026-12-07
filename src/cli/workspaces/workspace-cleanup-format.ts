@@ -149,8 +149,14 @@ function formatRunSummary(run: WorkspaceCleanupRun): string {
         }${chats.failed > 0 ? `, ${chats.failed} failed` : ''}.`
       : ''
   const history = run.retainedChatHistory
+  const finalUsage =
+    history?.usedBytesAfter === undefined
+      ? history?.usageError
+        ? ` Final usage unavailable. ${terminalSafeLine(history.usageError)}`
+        : ''
+      : ` Journal used ${formatBytes(history.usedBytes)} before and ${formatBytes(history.usedBytesAfter)} after.`
   const retentionLine = history
-    ? ` Retained-workspace chat history deleted ${history.deleted}, failed ${history.failed}. Journal used ${formatBytes(history.usedBytes)} before and ${formatBytes(history.usedBytesAfter)} after.`
+    ? ` Retained-workspace chat history deleted ${history.deleted}, failed ${history.failed}.${finalUsage}`
     : ''
   return `Removed ${counts.removed}${archived}, kept ${counts.kept}, failed ${counts.failed}.${freed}${chatLine}${retentionLine}`
 }

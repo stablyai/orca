@@ -1,6 +1,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { botHomes } from '../../../../shared/bots/bot-home-of'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type {
   RetainedChatHistoryPreview,
@@ -201,8 +202,17 @@ export async function sweepRetainedChatHistory(
       {
         keepOpen: true,
         limitBytes: pass.limitBytes,
-        guardCommit: (commit) =>
-          itemHost ? itemHost.itemWrites.withCleanupFence(commit) : commit()
+        guardCommit: async (commit) => {
+          const release = pass.runtime.tryAcquireWorktreeTerminalFence(record.location.workspaceId)
+          if (!release) {
+            return false
+          }
+          try {
+            return await (itemHost ? itemHost.itemWrites.withCleanupFence(commit) : commit())
+          } finally {
+            release()
+          }
+        }
       }
     )
     deleted += result.deleted
@@ -212,14 +222,17 @@ export async function sweepRetainedChatHistory(
       break
     }
   }
-  const after = preview.chats.length
-    ? await host.deps.store.retainedHistoryUsage(Number.MAX_SAFE_INTEGER)
-    : preview
-  return {
-    ...preview,
-    deleted,
-    failed,
-    usedBytesAfter: after.usedBytes,
-    allocatedBytesAfter: after.allocatedBytes
+  const receipt = { ...preview, deleted, failed }
+  try {
+    const after = preview.chats.length
+      ? await host.deps.store.retainedHistoryUsage(Number.MAX_SAFE_INTEGER)
+      : preview
+    return {
+      ...receipt,
+      usedBytesAfter: after.usedBytes,
+      allocatedBytesAfter: after.allocatedBytes
+    }
+  } catch (cause) {
+    return { ...receipt, usageError: errorMessage(cause) }
   }
 }

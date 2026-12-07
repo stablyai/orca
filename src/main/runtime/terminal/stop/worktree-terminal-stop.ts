@@ -310,4 +310,8 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
   ): Promise<() => void> {
     return await this.terminalMutationLock.acquire(worktreeIdentityKey(worktreeId), kind, deadline)
   }
+
+  tryAcquireWorktreeTerminalFence(worktreeId: string): (() => void) | null {
+    return this.terminalMutationLock.tryAcquireExclusive(worktreeIdentityKey(worktreeId))
+  }
 }

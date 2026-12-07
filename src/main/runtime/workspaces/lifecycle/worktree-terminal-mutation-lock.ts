@@ -29,6 +29,17 @@ export class WorktreeTerminalMutationLock {
     return this.entries.size
   }
 
+  /** Cleanup already holds a chat lane, so it must skip a busy workspace without queueing. */
+  tryAcquireExclusive(key: string): (() => void) | null {
+    const entry = this.entries.get(key) ?? { activeSpawns: 0, activeSleep: false, queue: [] }
+    if (!this.canGrantImmediately(entry, 'exclusive')) {
+      return null
+    }
+    this.entries.set(key, entry)
+    this.markActive(entry, 'exclusive')
+    return this.createRelease(key, entry, 'exclusive')
+  }
+
   async acquire(
     key: string,
     kind: WorktreeTerminalMutationKind,

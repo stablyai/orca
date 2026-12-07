@@ -71,8 +71,9 @@ export type WorkspaceCleanupRun = {
   retainedChatHistory?: RetainedChatHistoryPreview & {
     deleted: number
     failed: number
-    usedBytesAfter: number
-    allocatedBytesAfter: number
+    usedBytesAfter?: number
+    allocatedBytesAfter?: number
+    usageError?: string
   }
   /** Removed, archived and failed rows, then kept ones, capped at WORKSPACE_CLEANUP_REPORT_ROW_LIMIT. */
   rows: WorkspaceCleanupRunRow[]

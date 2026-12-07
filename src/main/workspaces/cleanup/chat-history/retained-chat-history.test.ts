@@ -2,7 +2,7 @@
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotItemsStore } from '../../../bots/bot-items-store'
@@ -21,6 +21,7 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { WorktreeTerminalMutationLock } from '../../../runtime/workspaces/lifecycle/worktree-terminal-mutation-lock'
 import { previewRetainedChatHistory, sweepRetainedChatHistory } from './retained-chat-history'
 
 it('reclaims history from the oldest eligible chat, keeping the workspaces of workers and open items', async () => {
@@ -110,10 +111,12 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention only reads the bot Home pointers.
       getBots: () => [{ chatSessionId: 'retained-home' } as Bot]
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime API narrowed to its inventory and item stores.
+    const terminals = new WorktreeTerminalMutationLock()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime API narrowed to its inventory, fence and item stores.
     const runtime = {
       getWorktreePs: async () => ({ worktrees, truncated: false }),
       getExistingOrchestrationDb: () => null,
+      tryAcquireWorktreeTerminalFence: (id: string) => terminals.tryAcquireExclusive(id),
       botItems: { existingStore: async () => items, itemWrites: new BotItemWriteRevisions() }
     } as unknown as OrcaRuntimeService
     const before = await recordStore.retainedHistoryUsage(Number.MAX_SAFE_INTEGER)
@@ -142,11 +145,28 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
     expect((await previewRetainedChatHistory(pass))?.chats.map((chat) => chat.sessionId)).toEqual(
       idleIds.slice(0, 9)
     )
-    expect(await sweepRetainedChatHistory(pass)).toMatchObject({
-      state: 'over-limit',
-      deleted: 9,
-      failed: 0
-    })
+    // A terminal starts after preview while the inventory still shows a recently quiet checkout.
+    const releaseSpawn = await terminals.acquire(worktrees[2].worktreeId, 'shared')
+    try {
+      expect(await sweepRetainedChatHistory(pass)).toMatchObject({ deleted: 0, failed: 0 })
+    } finally {
+      releaseSpawn()
+    }
+    const usage = recordStore.retainedHistoryUsage.bind(recordStore)
+    const usageSpy = vi
+      .spyOn(recordStore, 'retainedHistoryUsage')
+      .mockImplementationOnce(usage)
+      .mockRejectedValueOnce(new Error('journal read failed'))
+    try {
+      expect(await sweepRetainedChatHistory(pass)).toMatchObject({
+        state: 'over-limit',
+        deleted: 9,
+        failed: 0,
+        usageError: 'journal read failed'
+      })
+    } finally {
+      usageSpy.mockRestore()
+    }
     expect(
       recordStore
         .listRecords()
