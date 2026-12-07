@@ -3,7 +3,13 @@
 // is sent at its shown size.
 import { expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
-import { nativeChatVideoFrameIsSmall, nativeChatVideoNotice } from './use-native-chat-video-notes'
+import { nativeChatOpenInEditorLabel } from '../NativeChatMediaViewerFileActions'
+import { nativeChatVideoElementClass } from '../NativeChatMediaViewerPicture'
+import {
+  nativeChatVideoCaptureFailedText,
+  nativeChatVideoFrameIsSmall,
+  nativeChatVideoNotice
+} from './use-native-chat-video-notes'
 
 const HD = { width: 1920, height: 1080 }
 
@@ -49,4 +55,24 @@ it('says a frame is being captured while one is, so a click that waits for it is
   expect(
     nativeChatVideoNotice(translate, { ...shown, annotating: true, capturing: false })
   ).toBeNull()
+})
+
+it('a full frame store says how to go on, not to try again, which can’t work', () => {
+  const full = nativeChatVideoCaptureFailedText(translate, 'full')
+  expect(full).not.toMatch(/try again/i)
+  expect(full).toBe(
+    'No room for another frame. Close to add these notes, then open the video again for more.'
+  )
+  expect(nativeChatVideoCaptureFailedText(translate, 'failed')).toMatch(/Try again/)
+})
+
+it('Open in editor says it adds the notes once there are any', () => {
+  expect(nativeChatOpenInEditorLabel(translate, 0)).toBe('Open in editor')
+  expect(nativeChatOpenInEditorLabel(translate, 2)).toBe('Open in editor and add notes to message')
+})
+
+it('the video has square corners while a frame is read, so no backdrop shows in its corners', () => {
+  expect(nativeChatVideoElementClass(true)).toContain('rounded-none')
+  expect(nativeChatVideoElementClass(true)).not.toMatch(/rounded-md|shadow/)
+  expect(nativeChatVideoElementClass(false)).toContain('rounded-md')
 })
