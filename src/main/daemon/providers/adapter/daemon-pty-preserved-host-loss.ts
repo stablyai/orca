@@ -1,5 +1,6 @@
 import { PROVIDER_SPAWN_PROTOCOL_VERSION } from '../../protocol/daemon-provider-process-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../protocol/daemon-provider-relay-protocol'
 import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
 import { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
@@ -77,6 +78,7 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     if (this.preservedEndpointLossProbe || this.respawnAdoptionClosed) {
       return
     }
+    const lostConnection = daemonConnectionOrdinal(this.client)
     const stillLost = (): boolean =>
       !this.respawnAdoptionClosed && this.activeSessionIds.size > 0 && !this.client.isConnected()
     const probe = confirmPreservedEndpointLoss({
@@ -88,6 +90,12 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
       .then((verdict) => {
         if (verdict === 'gone' && stillLost()) {
           this.endPreservedSessionsAsHostLoss()
+        } else if (!this.respawnAdoptionClosed && this.client.isConnected()) {
+          // The drop detached every stream; panes re-attach as they do on the current daemon.
+          const ids = [...this.activeSessionIds]
+          for (const id of ids) {
+            this.emitWriteUnavailable(id, lostConnection)
+          }
         }
       })
       .catch((error) => console.warn('[daemon] Preserved terminal host loss check failed:', error))
