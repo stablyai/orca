@@ -9,6 +9,7 @@ import {
 } from '../../../../../../shared/editor/notebooks/notebook-file-size-limit'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -113,16 +114,24 @@ export default function IpynbViewer({
   )
   const deactivateEditor = useCallback((): void => setEditingCellKey(null), [])
   // Why: a file too large for Source forces this view while the stored mode can still say Source,
-  // and an unsaved edit there would turn Source back on. Edits made here record this view first.
+  // and an unsaved edit there would turn Source back on. Edits made here record this view first,
+  // also in the file's other tabs that the draft reaches and that are forced here too.
   const commitNotebookEdit = useCallback(
     (nextContent: string): void => {
-      const { markdownViewMode, setMarkdownViewMode } = useAppStore.getState()
-      if (markdownViewMode[fileId] === 'source') {
-        setMarkdownViewMode(fileId, 'rich')
+      const state = useAppStore.getState()
+      const sourceUnavailable = isNotebookSourceUnavailable(loadedContent, false)
+      for (const viewId of new Set([fileId, ...editorBufferSiblingViewIds(state, fileId)])) {
+        if (state.markdownViewMode[viewId] !== 'source') {
+          continue
+        }
+        // A tab already holding unsaved edits in Source shows Source and keeps it.
+        if (viewId === fileId || (sourceUnavailable && state.editorDrafts[viewId] === undefined)) {
+          state.setMarkdownViewMode(viewId, 'rich')
+        }
       }
       onContentChange(nextContent)
     },
-    [fileId, onContentChange]
+    [fileId, loadedContent, onContentChange]
   )
   const {
     rootRef,
