@@ -51,10 +51,7 @@ async function rebind(
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
   const record = context.deps.store.getRecord(sessionId)
-  if (
-    record &&
-    (await providerRelayRunLiveness(record, { fresh: true, restart: true })) !== 'gone'
-  ) {
+  if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
     return 'unresolved'
   }
   // Open skipped settling the last run's turn while the agent was kept; it ended, so settle now.

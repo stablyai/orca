@@ -54,33 +54,54 @@ export type VisibleWorktreeOptions = {
   botListedWorktreeIdentities?: ReadonlySet<string>
 }
 
+const companionFilteredCache = new WeakMap<readonly Worktree[], readonly Worktree[]>()
+
 function normalizeWorktreePathKey(hostId: string | undefined, worktreePath: string): string {
-  const normalized = worktreePath.replaceAll('\\', '/').replace(/\/+$/, '')
-  const canonical = /^[A-Za-z]:\//.test(normalized) ? normalized.toLowerCase() : normalized
+  let normalized = worktreePath.includes('\\') ? worktreePath.replaceAll('\\', '/') : worktreePath
+  if (normalized.endsWith('/')) {
+    normalized = normalized.replace(/\/+$/, '')
+  }
+  const canonical =
+    normalized.length >= 3 &&
+    normalized.charCodeAt(1) === 58 &&
+    normalized.charCodeAt(2) === 47 &&
+    ((normalized.charCodeAt(0) >= 65 && normalized.charCodeAt(0) <= 90) ||
+      (normalized.charCodeAt(0) >= 97 && normalized.charCodeAt(0) <= 122))
+      ? normalized.toLowerCase()
+      : normalized
   return `${hostId ?? 'local'}::${canonical}`
 }
 
 function withoutCompanionTaskFolderWorktrees(rows: readonly Worktree[]): readonly Worktree[] {
-  const companionKeys = new Set<string>()
-  for (const row of rows) {
-    if (!row.taskFolderMembers || row.taskFolderMembers.length <= 1) {
+  const cached = companionFilteredCache.get(rows)
+  if (cached) {
+    return cached
+  }
+  let companionKeys: Set<string> | undefined
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]
+    const members = row.taskFolderMembers
+    if (!members || members.length <= 1) {
       continue
     }
     const anchorKey = normalizeWorktreePathKey(row.hostId, row.path)
-    for (const member of row.taskFolderMembers) {
-      if (!member.checkoutPath) {
+    for (let j = 0; j < members.length; j += 1) {
+      const checkoutPath = members[j].checkoutPath
+      if (!checkoutPath) {
         continue
       }
-      const memberKey = normalizeWorktreePathKey(row.hostId, member.checkoutPath)
+      const memberKey = normalizeWorktreePathKey(row.hostId, checkoutPath)
       if (memberKey !== anchorKey) {
-        companionKeys.add(memberKey)
+        ;(companionKeys ??= new Set()).add(memberKey)
       }
     }
   }
-  if (companionKeys.size === 0) {
-    return rows
-  }
-  return rows.filter((row) => !companionKeys.has(normalizeWorktreePathKey(row.hostId, row.path)))
+  const result =
+    !companionKeys || companionKeys.size === 0
+      ? rows
+      : rows.filter((row) => !companionKeys.has(normalizeWorktreePathKey(row.hostId, row.path)))
+  companionFilteredCache.set(rows, result)
+  return result
 }
 
 export function computeVisibleWorktrees(

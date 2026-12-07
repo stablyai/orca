@@ -21,7 +21,7 @@ export function capHostBotEntries(
     entries,
     HOST_BOTS_SHOWN,
     ({ entry, items }) =>
-      entry.activity.needsYou ||
+      entry.activity.signal === 'attention' ||
       (entry.preview !== undefined &&
         mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
       entry.live ||

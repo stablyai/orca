@@ -8,7 +8,6 @@ import {
 } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
-const SPAWN_SETTLE_MS = 10_000
 const UNVERIFIABLE: OrcadTerminalCensus = {
   liveSessions: null,
   startedSinceActivation: null,
@@ -26,17 +25,13 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
         return withChatSessions(await countTerminals(params, runtime))
       }
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
-      const admission = runtime.terminalUpdateAdmission
-      const admissionClosedUntil = admission.close(
-        params.closeAdmissionForMs,
-        params.admissionFenceId
+      const drained = await runtime.terminalUpdateAdmission.closeAndCount(
+        { durationMs: params.closeAdmissionForMs, fenceId: params.admissionFenceId },
+        async () => withChatSessions(await countTerminals(params, runtime))
       )
-      // A spawn admitted before the close may still be starting; count only once it has.
-      if (admissionClosedUntil > 0 && !(await admission.waitForSpawnsToSettle(SPAWN_SETTLE_MS))) {
-        // The unsettled spawn may be an in-process terminal, so no count of them holds either.
-        return { ...UNVERIFIABLE, inProcessSessions: null, admissionClosedUntil }
-      }
-      return { ...withChatSessions(await countTerminals(params, runtime)), admissionClosedUntil }
+      return drained.settled
+        ? { ...drained.value, admissionClosedUntil: drained.closedUntil }
+        : { ...UNVERIFIABLE, inProcessSessions: null, admissionClosedUntil: drained.closedUntil }
     }
   })
 ]
