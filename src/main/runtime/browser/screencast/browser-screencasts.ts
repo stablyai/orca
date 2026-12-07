@@ -70,17 +70,18 @@ export class RuntimeBrowserScreencasts {
   /** Streams a post-teardown marked frame; returns mark, undefined if unstreamed, or null on failure/abort. */
   async emitCleanFrame(
     browserPageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    timeoutMs = CLEAN_FRAME_CAPTURE_BUDGET_MS
   ): Promise<number | null | undefined> {
     const active = this.activeScreencastsByPageId.get(browserPageId)
     if (!active?.session || active.stopping) {
       return undefined
     }
+    if (timeoutMs <= 0 || signal?.aborted) {
+      return null
+    }
     const cleanMark = ++this.cleanFrameMarks
-    const emitted = await active.session.emitCleanFrame(cleanMark, {
-      signal,
-      timeoutMs: CLEAN_FRAME_CAPTURE_BUDGET_MS
-    })
+    const emitted = await active.session.emitCleanFrame(cleanMark, { signal, timeoutMs })
     return emitted ? cleanMark : null
   }
 

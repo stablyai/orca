@@ -51,7 +51,7 @@ export function createBrowserScreencastFramePacer(
   let lastDuplicateAckAt: number | null = null
   let pendingFrame: PendingScreencastFrame | null = null
   let pendingFrameTimer: ReturnType<typeof setTimeout> | null = null
-  let pendingDuplicateAckSessionId: number | null = null
+  const pendingDuplicateAcks: number[] = []
   let pendingDuplicateAckTimer: ReturnType<typeof setTimeout> | null = null
   let cleanMark: number | undefined
   const dupState: ScreencastDuplicateState = {
@@ -92,14 +92,15 @@ export function createBrowserScreencastFramePacer(
   }
 
   const clearPendingDuplicateAck = (ackPending = false): void => {
-    const pendingSessionId = pendingDuplicateAckSessionId
-    pendingDuplicateAckSessionId = null
+    const pendingSessionIds = pendingDuplicateAcks.splice(0)
     if (pendingDuplicateAckTimer) {
       clearTimeout(pendingDuplicateAckTimer)
       pendingDuplicateAckTimer = null
     }
-    if (ackPending && pendingSessionId !== null) {
-      ackScreencastFrame(pendingSessionId)
+    if (ackPending) {
+      for (const pendingSessionId of pendingSessionIds) {
+        ackScreencastFrame(pendingSessionId)
+      }
     }
   }
 
@@ -123,23 +124,22 @@ export function createBrowserScreencastFramePacer(
       ackScreencastFrame(sessionId)
       return
     }
-    if (pendingDuplicateAckSessionId !== null && pendingDuplicateAckSessionId !== sessionId) {
-      ackScreencastFrame(pendingDuplicateAckSessionId)
-    }
-    pendingDuplicateAckSessionId = sessionId
+    // Every CDP frame consumes one credit even when sessionId repeats; hold and ACK each at the next pacing tick.
+    pendingDuplicateAcks.push(sessionId)
     if (pendingDuplicateAckTimer) {
       return
     }
     pendingDuplicateAckTimer = setTimeout(
       () => {
         pendingDuplicateAckTimer = null
-        const pendingSessionId = pendingDuplicateAckSessionId
-        pendingDuplicateAckSessionId = null
-        if (isClosed() || isStopping() || pendingSessionId === null) {
+        const pendingSessionIds = pendingDuplicateAcks.splice(0)
+        if (isClosed() || isStopping() || pendingSessionIds.length === 0) {
           return
         }
         lastDuplicateAckAt = Date.now()
-        ackScreencastFrame(pendingSessionId)
+        for (const pendingSessionId of pendingSessionIds) {
+          ackScreencastFrame(pendingSessionId)
+        }
       },
       Math.max(0, options.minFrameIntervalMs - elapsed)
     )

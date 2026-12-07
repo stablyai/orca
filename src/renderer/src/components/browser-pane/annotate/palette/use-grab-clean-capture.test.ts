@@ -2,6 +2,20 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserSetGrabModeResult } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+
+const sentDisables = vi.hoisted((): (string | undefined)[] => [])
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (_target: unknown, method: string, params: Record<string, unknown>) => {
+    if (method === 'browser.grab.setMode' && params.enabled === false) {
+      sentDisables.push(typeof params.requestId === 'string' ? params.requestId : undefined)
+      return Promise.resolve({ ok: true, clean: true, cleanFrameMark: 9 })
+    }
+    return Promise.resolve(method === 'browser.grab.cancel' ? { cancelled: false } : null)
+  }
+}))
+
+import { RemoteBrowserInputQueue } from '../../stream-remote/remote-browser-input-queue'
+import { createRemoteBrowserGuestToolsTransport } from '../../stream-remote/remote-browser-guest-tools-transport'
 import {
   REMOTE_CLEAN_FRAME_DEADLINE_MS,
   REMOTE_UNMARKED_FRAME_GRACE_MS,
@@ -114,38 +128,52 @@ it('tears down again after an unconfirmed teardown even though the picker reads 
   expect(teardowns()).toBe(3)
 })
 
-it('cancels the host teardown request when setGrabMode stalls past the remote clean deadline', async () => {
-  const cancelledRequestIds: (string | undefined)[] = []
-  let sentRequestId: string | undefined
-  const transport = {
-    setGrabMode: (args: { requestId?: string }) => {
-      sentRequestId = args.requestId
-      return new Promise<BrowserSetGrabModeResult>(() => {})
-    },
-    cancelGrab: async (args: { requestId?: string }) => {
-      cancelledRequestIds.push(args.requestId)
-      return true
-    }
-  }
+it('retires a queued Draw teardown before it leaves the input queue on expiry and lets a retry proceed', async () => {
+  sentDisables.length = 0
+  const inputQueue = new RemoteBrowserInputQueue()
+  let releaseEarlierInput!: () => void
+  void inputQueue.enqueue(
+    () =>
+      new Promise<void>((resolve) => {
+        releaseEarlierInput = resolve
+      })
+  )
+  const transport = createRemoteBrowserGuestToolsTransport({
+    target: () => ({ kind: 'environment', environmentId: 'env-1' }),
+    worktree: 'wt',
+    remotePage: () => 'page',
+    inputQueue
+  })
   const grabActiveRef = { current: true }
-  const hook = renderHook(() =>
-    useRemoteStreamedDrawCapture(
-      transport,
-      grabActiveRef,
-      { url: 'blob:picker', cleanMark: undefined },
-      'document'
-    )
+  const initialFrame: Frame = { url: 'blob:picker', cleanMark: undefined }
+  const hook = renderHook(
+    (frame: Frame) => useRemoteStreamedDrawCapture(transport, grabActiveRef, frame, 'document'),
+    { initialProps: initialFrame }
   )
 
-  let settled: boolean | 'pending' = 'pending'
+  let firstOutcome: boolean | 'pending' = 'pending'
   void hook.result.current.waitForCleanPage('page').then((clean) => {
-    settled = clean
+    firstOutcome = clean
   })
   await act(() => vi.advanceTimersByTimeAsync(REMOTE_CLEAN_FRAME_DEADLINE_MS - 1))
-  expect(settled).toBe('pending')
-  expect(cancelledRequestIds).toEqual([])
+  expect(firstOutcome).toBe('pending')
 
   await act(() => vi.advanceTimersByTimeAsync(1))
-  expect(settled).toBe(false)
-  expect(cancelledRequestIds).toEqual([sentRequestId])
+  expect(firstOutcome).toBe(false)
+
+  // Releasing the earlier input must not send the expired disable to the host.
+  releaseEarlierInput()
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(sentDisables).toEqual([])
+
+  // A fresh Draw retry takes its normal turn, sends a single disable, and confirms on the marked frame.
+  let retryOutcome: boolean | 'pending' = 'pending'
+  void hook.result.current.waitForCleanPage('page').then((clean) => {
+    retryOutcome = clean
+  })
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(sentDisables).toHaveLength(1)
+  expect(sentDisables[0]).toMatch(/^draw-clean-/)
+  await act(async () => hook.rerender({ url: 'blob:clean', cleanMark: 9 }))
+  expect(retryOutcome).toBe(true)
 })

@@ -150,8 +150,8 @@ export class RuntimeBrowserCommands {
       close
     )
     const dialogs = new RuntimeBrowserDialogs(targets)
-    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId, signal) =>
-      screencasts.emitCleanFrame(pageId, signal)
+    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId, signal, timeoutMs) =>
+      screencasts.emitCleanFrame(pageId, signal, timeoutMs)
     )
     const pageMenu = new RuntimeBrowserPageMenu(targets)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)

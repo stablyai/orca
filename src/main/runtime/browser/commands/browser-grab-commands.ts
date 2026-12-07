@@ -1,3 +1,4 @@
+import { CLEAN_FRAME_CAPTURE_BUDGET_MS } from '../../../browser/cdp/screencast/browser-screencast-clean-frame'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import {
@@ -38,7 +39,8 @@ export class RuntimeBrowserGrab {
     /** Streams viewers a frame captured after a teardown and returns the mark its frames carry, undefined if unstreamed, or null on failure. */
     private readonly emitCleanFrame?: (
       browserPageId: string,
-      signal?: AbortSignal
+      signal?: AbortSignal,
+      timeoutMs?: number
     ) => Promise<number | null | undefined> | number | null | undefined
   ) {}
 
@@ -98,6 +100,10 @@ export class RuntimeBrowserGrab {
       return supersededGrabMode()
     }
     let cleanFrameMark: number | undefined
+    const disableDeadlineAt =
+      !params.enabled && this.emitCleanFrame
+        ? Date.now() + CLEAN_FRAME_CAPTURE_BUDGET_MS
+        : undefined
     const result = await setBrowserGrabMode(
       browserPageId,
       params.enabled,
@@ -106,14 +112,15 @@ export class RuntimeBrowserGrab {
       {
         requestId: params.requestId,
         afterClean:
-          !params.enabled && this.emitCleanFrame
+          disableDeadlineAt !== undefined
             ? async (_guest, admitSignal) => {
-                // Keep clean capture inside grab admission so a concurrent viewer cannot arm the picker before capture completes.
+                // Keep clean capture inside grab admission and share one budget across teardown + capture.
                 const cleanSignal = signal ? AbortSignal.any([admitSignal, signal]) : admitSignal
-                if (cleanSignal.aborted) {
+                const remainingMs = disableDeadlineAt - Date.now()
+                if (cleanSignal.aborted || remainingMs <= 0) {
                   return false
                 }
-                const mark = await this.emitCleanFrame!(browserPageId, cleanSignal)
+                const mark = await this.emitCleanFrame!(browserPageId, cleanSignal, remainingMs)
                 if (mark === null) {
                   return false
                 }

@@ -39,7 +39,8 @@ export function createCleanMarkWaiters(
       }
     },
     wait(mark: number, signal?: AbortSignal): Promise<boolean> {
-      if ((getLastEmittedCleanMark() ?? 0) >= mark) {
+      const lastMark = getLastEmittedCleanMark()
+      if (lastMark !== undefined && lastMark >= mark) {
         return Promise.resolve(true)
       }
       if (isInactive() || signal?.aborted) {

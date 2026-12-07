@@ -76,19 +76,21 @@ it('paces duplicate live frame ACKs without delaying a subsequent changed frame'
   expect(acks).toEqual([1])
   expect(pacer.isDuplicateRawLiveFrame('AQID', {})).toBe(true)
 
-  // Duplicate arriving 10ms later must not ACK immediately; it waits for the remainder of the interval.
+  // Multiple duplicates arriving within the interval (even with the same sessionId) wait until the pacing tick and each gets an ACK.
+  vi.advanceTimersByTime(10)
+  pacer.paceDuplicateAck(2)
   vi.advanceTimersByTime(10)
   pacer.paceDuplicateAck(2)
   expect(acks).toEqual([1])
 
-  vi.advanceTimersByTime(89)
+  vi.advanceTimersByTime(79)
   expect(acks).toEqual([1])
   vi.advanceTimersByTime(1)
-  expect(acks).toEqual([1, 2])
+  expect(acks).toEqual([1, 2, 2])
 
   // A real changed frame 5ms after a suppressed duplicate still emits immediately without artificial delay.
   vi.advanceTimersByTime(5)
   pacer.queueFrame({ metadata: {}, image: imageB, sessionId: 3 })
   expect(sent).toEqual([0, 1])
-  expect(acks).toEqual([1, 2, 3])
+  expect(acks).toEqual([1, 2, 2, 3])
 })
