@@ -42,16 +42,21 @@ export async function gitPush(
       await validateGitPushTarget(worktreePath, pushTarget, options)
     }
     // Honor configured fork push targets; use origin/HEAD only for first publication.
-    const target = pushTarget
-      ? explicitPushTarget(pushTarget)
+    const resolution = pushTarget
+      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
       : await resolveConfiguredGitPushTarget((args) =>
           gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
         )
+    if (resolution.kind === 'rejected') {
+      throw new Error(resolution.message)
+    }
     const args = [
       'push',
       ...(options.forceWithLease ? ['--force-with-lease'] : []),
       '--set-upstream',
-      ...(target ? [target.remote, target.refspec] : ['origin', 'HEAD'])
+      ...(resolution.kind === 'target'
+        ? [resolution.remote, resolution.refspec]
+        : ['origin', 'HEAD'])
     ]
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   } catch (error) {

@@ -152,14 +152,14 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
     readGitConfigValue(checkoutPath, `branch.${branch}.remote`),
     readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
   ])
+  if (branchRemote === '.') {
+    throw new Error(
+      'Branch remote is configured to the local repository ("."); configure a remote to publish.'
+    )
+  }
   // A branch tracking a different branch name (e.g. upstream/main) is a base, not a publish target.
   const mergedBranch = branchMerge.replace(/^refs\/heads\//, '')
   if (branchRemote && (!mergedBranch || mergedBranch === branch)) {
-    if (branchRemote === '.') {
-      throw new Error(
-        'Branch remote is configured to the local repository ("."); configure a remote to publish.'
-      )
-    }
     return branchRemote
   }
   const remotes = (await runTaskFolderGit(checkoutPath, ['remote']).catch(() => ''))
@@ -208,15 +208,18 @@ export async function pushCompanionMember(args: {
     throw new Error('Cannot push detached HEAD; checkout a branch first')
   }
 
-  const configuredTarget = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
+  const resolution = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
     stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
   }))
+  if (resolution.kind === 'rejected') {
+    throw new Error(resolution.message)
+  }
 
   let effectiveRemote: string
   let destinationBranch = assertSafeGitArg(branch, 'branch')
-  if (configuredTarget) {
-    effectiveRemote = assertSafeGitArg(configuredTarget.remote, 'remote')
-    const safeRefspec = assertSafeGitArg(configuredTarget.refspec, 'refspec')
+  if (resolution.kind === 'target') {
+    effectiveRemote = assertSafeGitArg(resolution.remote, 'remote')
+    const safeRefspec = assertSafeGitArg(resolution.refspec, 'refspec')
     destinationBranch = extractDestinationBranch(safeRefspec, destinationBranch)
     await runTaskFolderGit(member.checkoutPath, [
       'push',
@@ -236,25 +239,11 @@ export async function pushCompanionMember(args: {
     await runTaskFolderGit(member.checkoutPath, pushArgs)
   }
 
-  const pushUrl = (
-    await runTaskFolderGit(member.checkoutPath, [
-      'remote',
-      'get-url',
-      '--push',
-      '--',
-      effectiveRemote
-    ]).catch(() => '')
-  ).trim()
-  const remoteUrl =
-    pushUrl ||
-    (
-      await runTaskFolderGit(member.checkoutPath, [
-        'remote',
-        'get-url',
-        '--',
-        effectiveRemote
-      ]).catch(() => '')
-    ).trim()
+  const getRemoteUrl = (flags: string[]) =>
+    runTaskFolderGit(member.checkoutPath, ['remote', 'get-url', ...flags, '--', effectiveRemote])
+      .then((out) => out.trim())
+      .catch(() => '')
+  const remoteUrl = (await getRemoteUrl(['--push'])) || (await getRemoteUrl([]))
   return {
     branch: destinationBranch,
     remote: effectiveRemote,

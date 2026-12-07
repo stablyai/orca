@@ -63,10 +63,29 @@ async function readRemoteDefaultBranch(
   }
 }
 
-async function isRemoteDefaultBranch(
+async function readLiveRemoteDefaultBranch(
+  runGit: GitCommandRunner,
+  remoteName: string
+): Promise<string | null> {
+  try {
+    const { stdout } = await runGit(['ls-remote', '--symref', '--', remoteName, 'HEAD'])
+    for (const line of stdout.split(/\r?\n/)) {
+      const match = /^ref:\s+refs\/heads\/(.+?)\s+HEAD$/.exec(line.trim())
+      if (match?.[1]) {
+        return match[1]
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export async function isRemoteDefaultBranch(
   runGit: GitCommandRunner,
   remoteName: string,
-  branchName: string
+  branchName: string,
+  options?: { verifyRemoteHead?: boolean }
 ): Promise<boolean> {
   if (isUrlValuedRemote(remoteName)) {
     return false
@@ -75,11 +94,45 @@ async function isRemoteDefaultBranch(
     return true
   }
   const remoteHead = await readRemoteDefaultBranch(runGit, remoteName)
-  if (remoteHead !== null) {
-    return remoteHead === branchName
-  }
   // Git <2.48 omits refs/remotes/<remote>/HEAD on added remotes; fall back to origin's HEAD.
-  return (await readRemoteDefaultBranch(runGit, 'origin')) === branchName
+  const localMatches =
+    remoteHead !== null
+      ? remoteHead === branchName
+      : remoteName !== 'origin' && (await readRemoteDefaultBranch(runGit, 'origin')) === branchName
+  if (!localMatches) {
+    return false
+  }
+  if (options?.verifyRemoteHead) {
+    const liveRemoteHead = await readLiveRemoteDefaultBranch(runGit, remoteName)
+    if (liveRemoteHead !== null) {
+      return liveRemoteHead === branchName
+    }
+  }
+  return true
+}
+
+export async function hasConfiguredRemote(
+  runGit: GitCommandRunner,
+  remoteName: string
+): Promise<boolean> {
+  const [url, pushUrl] = await Promise.all([
+    getGitConfigValue(runGit, `remote.${remoteName}.url`),
+    getGitConfigValue(runGit, `remote.${remoteName}.pushurl`)
+  ])
+  return url !== null || pushUrl !== null
+}
+
+export async function remoteTrackingRefExists(
+  runGit: GitCommandRunner,
+  remoteName: string,
+  branchName: string
+): Promise<boolean> {
+  try {
+    await runGit(['rev-parse', '--verify', '--quiet', `refs/remotes/${remoteName}/${branchName}`])
+    return true
+  } catch {
+    return false
+  }
 }
 
 function stripRemoteRefPrefix(ref: string): string {
@@ -141,14 +194,15 @@ export async function canPushConfiguredMergeBranchTarget(
     pushRemote: ConfiguredPushRemote
     branchRef: string
     baseRef: string | null
+    verifyRemoteHead?: boolean
   }
 ): Promise<boolean> {
-  const { branch, pushRemote, branchRef, baseRef } = args
-  if (gitRefTargetsBranchOnRemote(baseRef, pushRemote.remote, branchRef)) {
-    return false
-  }
+  const { branch, pushRemote, branchRef, baseRef, verifyRemoteHead } = args
   if (branchRef === branch) {
     return true
+  }
+  if (gitRefTargetsBranchOnRemote(baseRef, pushRemote.remote, branchRef)) {
+    return false
   }
   // branch.merge belongs to branch.remote; origin and upstream are base remotes, not contributor forks.
   if (
@@ -161,7 +215,7 @@ export async function canPushConfiguredMergeBranchTarget(
   // Guard default branches on other remotes unless a recorded base on a different remote marks a fork PR.
   if (
     !hasBaseRefOnDifferentRemote(baseRef, pushRemote.remote) &&
-    (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef))
+    (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef, { verifyRemoteHead }))
   ) {
     return false
   }
