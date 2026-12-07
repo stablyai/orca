@@ -3,7 +3,6 @@ import type {
   AgentSenderPublication,
   AgentSenderRevision
 } from '../../orchestration/mailbox/agent-sender-associations'
-import type { AgentSenderPublicationDelta } from '../../orchestration/mailbox/agent-sender-publication-delta'
 import type { MobileProjectSectionCatalog } from '../../sidebar-list/catalog/mobile-project-sections-contract'
 import type { AgentStatusOrchestrationContext } from '../../agent-status/contracts/agent-status-types'
 import type { RemoteServerUpdateSupport } from '../host-catalog/remote-server-update'
@@ -210,8 +209,6 @@ export type RuntimeNativeChatLaunchDraftResolution = {
 
 export type RuntimeSyncWindowGraphResult = RuntimeStatus & {
   agentSenderAssociations?: AgentSenderPublication
-  /** Sent instead of the full publication when only a subset of rows changed from the window's base. */
-  agentSenderDelta?: AgentSenderPublicationDelta
   /** Sent instead of the publication when the window's base is still current. */
   agentSenderRevision?: AgentSenderRevision
   agentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>

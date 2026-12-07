@@ -192,58 +192,6 @@ export function collectDirtyMobileSessionWorkspaces(
   return dirty
 }
 
-/**
- * Like `collectDirtyMobileSessionWorkspaces`, plus folds addressed workspace-keyed record writes
- * into `dirty` so unchanged workspaces can skip per-workspace source re-reads.
- */
-export function collectDirtyMobileSessionWorkspacesWithScanHint(
-  previous: MobileSessionPublicationSources | null,
-  next: MobileSessionPublicationSources
-): { dirty: ReadonlySet<string> | 'all'; workspaceKeyedSourcesNeedScan: boolean } {
-  const dirty = collectDirtyMobileSessionWorkspaces(previous, next)
-  if (dirty === 'all' || !previous) {
-    return { dirty, workspaceKeyedSourcesNeedScan: true }
-  }
-  let mutableDirty: Set<string> | null = null
-  const addDirty = (worktreeId: string) => {
-    if (!dirty.has(worktreeId)) {
-      ;(mutableDirty ??= new Set(dirty)).add(worktreeId)
-    }
-  }
-  let workspaceKeyedSourcesNeedScan =
-    previous.publication.openFileIndexes !== next.publication.openFileIndexes
-  const inspectRecord = (
-    beforeRecord: Readonly<Record<string, unknown>> | undefined,
-    afterRecord: Readonly<Record<string, unknown>> | undefined
-  ) => {
-    if (beforeRecord === afterRecord) {
-      return
-    }
-    const changes =
-      beforeRecord && afterRecord ? readRecordChanges(afterRecord, beforeRecord) : undefined
-    if (changes?.kind === 'addressed') {
-      for (const worktreeId of changes.keys) {
-        addDirty(worktreeId)
-      }
-    } else {
-      workspaceKeyedSourcesNeedScan = true
-    }
-  }
-  const before = previous.state
-  const after = next.state
-  inspectRecord(before.tabsByWorktree, after.tabsByWorktree)
-  inspectRecord(before.unifiedTabsByWorktree, after.unifiedTabsByWorktree)
-  inspectRecord(before.groupsByWorktree, after.groupsByWorktree)
-  inspectRecord(before.tabBarOrderByWorktree, after.tabBarOrderByWorktree)
-  inspectRecord(before.activeGroupIdByWorktree, after.activeGroupIdByWorktree)
-  inspectRecord(before.layoutByWorktree, after.layoutByWorktree)
-  inspectRecord(before.activeFileIdByWorktree, after.activeFileIdByWorktree)
-  inspectRecord(before.activeTabTypeByWorktree, after.activeTabTypeByWorktree)
-  inspectRecord(before.activeBrowserTabIdByWorktree, after.activeBrowserTabIdByWorktree)
-  inspectRecord(previous.publication.browserTabsByWorktree, next.publication.browserTabsByWorktree)
-  return { dirty: mutableDirty ?? dirty, workspaceKeyedSourcesNeedScan }
-}
-
 function addTerminalTabOwners(dirty: Set<string>, state: AppState, tabId: string): void {
   for (const worktreeId of getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)) {
     dirty.add(worktreeId)

@@ -69,7 +69,7 @@
 1 src/renderer/src/lib/workspace/tabs/tab-worktree-index.ts
 3 src/renderer/src/runtime/agent-orchestration/terminal-provenance.ts
 2 src/renderer/src/runtime/hosted-terminals/actions/web-runtime-terminal-rename.ts
-1 src/renderer/src/runtime/sync-runtime-graph/ambiguous-terminal-tabs.ts
+1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts
 1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-dirty-workspaces.ts
 2 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-candidates.ts # builds and reuses the layouts-by-tab-id index; a tab counts only through the own-workspace tab index
 1 src/renderer/src/runtime/sync-runtime-graph/sync-projections.ts

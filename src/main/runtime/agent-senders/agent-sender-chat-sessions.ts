@@ -51,36 +51,24 @@ export function readAgentSenderSessions(
   const ids =
     senderCandidates(records, visible) ?? (records?.listRecords() ?? []).map((r) => r.sessionId)
   const resolve = createCanonicalSessionResolver(records)
-  const associations: AgentSenderAssociation[] = []
-  const destinationCache = new Map<string, { paneKey: string; worktreeId: string } | null>()
-  for (const sessionId of ids) {
+  return [...ids].flatMap((sessionId) => {
     if (work) {
       work.chatRecords++
     }
     const destinationId = resolve(sessionId)
-    let resolved = destinationCache.get(destinationId)
-    if (resolved === undefined) {
-      const destination = records?.getRecord(destinationId)
-      resolved =
-        !destination ||
-        // Local chats, WSL ones included, as the sidebar shows them.
-        destination.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-        (visible && !visible.has(destinationId))
-          ? null
-          : {
-              paneKey: chatPaneKey(destinationId),
-              worktreeId: destination.location.workspaceId
-            }
-      destinationCache.set(destinationId, resolved)
-    }
-    if (resolved) {
-      associations.push({
-        identity: `orca_session_id:${sessionId}`,
-        paneKey: resolved.paneKey,
-        worktreeId: resolved.worktreeId,
-        sessionId: destinationId
-      })
-    }
-  }
-  return associations
+    const destination = records?.getRecord(destinationId)
+    return !destination ||
+      // Local chats, WSL ones included, as the sidebar shows them.
+      destination.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+      (visible && !visible.has(destinationId))
+      ? []
+      : [
+          {
+            identity: `orca_session_id:${sessionId}`,
+            paneKey: chatPaneKey(destinationId),
+            worktreeId: destination.location.workspaceId,
+            sessionId: destinationId
+          }
+        ]
+  })
 }
