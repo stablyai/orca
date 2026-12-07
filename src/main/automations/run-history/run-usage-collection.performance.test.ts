@@ -29,6 +29,7 @@ async function usageWriteWork(retained: number, removedDuringCollection: boolean
   const run = runs[retained - 1]
   const work = { historyListings: 0, mutations: 0, flushes: 0, announcements: 0 }
   const operations: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these fields of the state.
     state: {
       automations: [],

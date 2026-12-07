@@ -528,7 +528,7 @@ describe('automation runs keyed row patches', () => {
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
 
-    const r1 = store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
+    const r1 = store.createAutomationRun(automation!, 1_700_000_040_000, 'scheduled')
     const r2 = store.createAutomationRun(automation!, 1_700_000_002_000, 'scheduled')
     await store.flushPendingOrThrowAsync()
 
@@ -744,6 +744,12 @@ describe('automation runs keyed row patches', () => {
     const { store, authority, readState } = await delayedFixture()
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
+    store.updateAutomation(automation!.id, {
+      rrule: '* * * * *',
+      dtstart: 1_700_000_040_000,
+      timezone: 'UTC',
+      timezoneExplicit: true
+    })
     const initialRunIds = store.listAutomationRuns(automation!.id).map((r) => r.id)
 
     const expectTrackedPatch = async (
@@ -767,7 +773,7 @@ describe('automation runs keyed row patches', () => {
     await expectTrackedPatch(
       'createAutomationRun',
       () => {
-        const created = store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
+        const created = store.createAutomationRun(automation!, 1_700_000_040_000, 'scheduled')
         createdId = created.id
       },
       (patches) => expect(patches.flatMap((p) => p.appends.map((u) => u.id))).toEqual([createdId])
@@ -794,7 +800,7 @@ describe('automation runs keyed row patches', () => {
         const folded = store.recordRepeatedAutomationSkip(
           automation!.id,
           'host-offline',
-          1_700_000_060_000
+          1_700_000_100_000
         )
         expect(folded?.id).toBe(createdId)
       },

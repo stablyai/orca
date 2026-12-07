@@ -24,11 +24,8 @@ import type {
 } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import type { WorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
 import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
-import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
-import {
-  normalizeAutomationRunWorkspaceDisplayName,
-  stampLegacyAutomationRunContext as stampLegacyAutomationRunContextOperation
-} from '../../scheduling-automations/automation-context-migration'
+import { automationRunWorkspaceName } from './automation-run-workspace-display-name'
+import { stampLegacyAutomationRunContext as stampLegacyAutomationRunContextOperation } from '../../scheduling-automations/automation-context-migration'
 import {
   createAutomation as createAutomationOperation,
   listAutomations as listAutomationsOperation,
@@ -36,7 +33,11 @@ import {
   type AutomationDefinitionOperations
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
-import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
+import {
+  foldAutomationEvent as foldAutomationEventOperation,
+  recordRepeatedAutomationSkip as recordRepeatedAutomationSkipOperation
+} from '../../scheduling-automations/automation-run-occurrence-folding'
+import { recordMissedAutomationOccurrences as recordMissedAutomationOccurrencesOperation } from '../../scheduling-automations/automation-missed-occurrences'
 import {
   updateAutomations as updateAutomationsOperation,
   type AutomationBatchUpdate,
@@ -45,9 +46,9 @@ import {
 import {
   createAutomationRun as createAutomationRunOperation,
   listAutomationRuns as listAutomationRunsOperation,
+  listRecoveringAutomationIds as listRecoveringAutomationIdsOperation,
   listAutomationRunsByAutomation as listRunsByAutomationOperation,
   listAutomationRunsPage as listAutomationRunsOperationPage,
-  recordRepeatedAutomationSkip as recordRepeatedAutomationSkipOperation,
   snapshotAutomationRunWorkspaceDisplayName as snapshotAutomationRunWorkspaceDisplayNameOperation,
   updateAutomationRun as updateAutomationRunOperation,
   type AutomationRunOperations
@@ -153,6 +154,10 @@ export class AutomationPersistence {
     )
   }
 
+  listRecoveringAutomationIds(): Set<string> {
+    return listRecoveringAutomationIdsOperation(this[automationPersistenceContext].runtime.state)
+  }
+
   listAutomationRunsByAutomation(
     ids: readonly string[]
   ): Map<string, readonly ReadonlyAutomationRun[]> {
@@ -198,6 +203,15 @@ export class AutomationPersistence {
 
   createAutomationRun(...args: ArgsAfterOperations<typeof createAutomationRunOperation>) {
     return createAutomationRunOperation(getAutomationRunOperations(this), ...args)
+  }
+
+  recordMissedAutomationOccurrences(automation: Automation, before: number): boolean {
+    return recordMissedAutomationOccurrencesOperation(
+      getAutomationRunOperations(this),
+      automation,
+      this[automationPersistenceContext].runtime.storageAuthority,
+      before
+    )
   }
 
   recordRepeatedAutomationSkip(
@@ -298,6 +312,7 @@ export function getAutomationDefinitionOperations(
 export function getAutomationRunOperations(owner: AutomationPersistence): AutomationRunOperations {
   const { runtime, flushBarriers, preferences } = owner[automationPersistenceContext]
   return {
+    storageAuthority: runtime.storageAuthority,
     state: runtime.state,
     flush: () => {
       markAutomationDomains(owner)
@@ -306,22 +321,8 @@ export function getAutomationRunOperations(owner: AutomationPersistence): Automa
     recordAutomationRunsDelta: (delta, prev, next) =>
       runtime.automationRunsChanges.recordDeltaOrReplace(delta, prev, next),
     recordManualRun: () => preferences.recordFeatureInteraction('automation-run'),
-    getWorkspaceDisplayName: (workspaceId) =>
-      getAutomationRunWorkspaceDisplayName(owner, workspaceId)
+    getWorkspaceDisplayName: (workspaceId) => automationRunWorkspaceName(runtime.state, workspaceId)
   }
-}
-
-export function getAutomationRunWorkspaceDisplayName(
-  owner: AutomationPersistence,
-  workspaceId: string | null | undefined
-): string | null {
-  if (!workspaceId) {
-    return null
-  }
-  return normalizeAutomationRunWorkspaceDisplayName(
-    owner[automationPersistenceContext].runtime.state.worktreeMeta[workspaceId]?.displayName ??
-      getWorktreePathBasenameFromId(workspaceId)
-  )
 }
 
 function markAutomationDomains(owner: AutomationPersistence): void {
