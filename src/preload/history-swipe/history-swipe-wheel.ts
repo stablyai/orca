@@ -31,6 +31,7 @@ function canScrollToward(target: Element, deltaX: number, style: CSSStyleDeclara
 
 const HIDDEN_OVERFLOW = /^(hidden|clip)$/
 const SCROLLABLE_OVERFLOW = /^(auto|scroll|overlay)$/
+const HISTORY_SWIPE_IGNORE_ATTR = 'data-orca-history-swipe-ignore'
 
 function effectiveViewportOverflow(
   target: Element,
@@ -57,8 +58,21 @@ function bodyPropagatesToViewport(): boolean {
   return style.overflowX === 'visible' && style.overflowY === 'visible'
 }
 
-function ownsHorizontalScroll(event: WheelEvent): boolean {
-  for (const target of event.composedPath()) {
+function isHistorySwipeIgnored(path: EventTarget[]): boolean {
+  for (const target of path) {
+    if (
+      target instanceof Element &&
+      target.hasAttribute(HISTORY_SWIPE_IGNORE_ATTR) &&
+      target.getAttribute(HISTORY_SWIPE_IGNORE_ATTR) !== 'false'
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
+  for (const target of path) {
     if (!(target instanceof Element)) {
       continue
     }
@@ -70,7 +84,7 @@ function ownsHorizontalScroll(event: WheelEvent): boolean {
     const scroller =
       target instanceof HTMLInputElement ||
       (isViewport ? !HIDDEN_OVERFLOW.test(overflowX) : SCROLLABLE_OVERFLOW.test(overflowX))
-    if (scroller && canScrollToward(target, event.deltaX, style)) {
+    if (scroller && canScrollToward(target, deltaX, style)) {
       return true
     }
   }
@@ -93,8 +107,8 @@ function isVerticalScroller(target: EventTarget): target is HTMLElement {
 }
 
 type Frozen = {
-  element: HTMLElement
   overflowElement: HTMLElement
+  gutterElement: HTMLElement
   overflowY: string
   overflowYPriority: string
   scrollbarGutter: string
@@ -123,8 +137,8 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
           entry.overflowYPriority
         )
       }
-      if (stillOurs(entry.element.style, 'scrollbar-gutter', entry.nextScrollbarGutter)) {
-        entry.element.style.setProperty(
+      if (stillOurs(entry.gutterElement.style, 'scrollbar-gutter', entry.nextScrollbarGutter)) {
+        entry.gutterElement.style.setProperty(
           'scrollbar-gutter',
           entry.scrollbarGutter,
           entry.scrollbarGutterPriority
@@ -147,19 +161,24 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
     const lockBodyForViewport = bodyPropagatesToViewport()
     // Why: Chromium makes only a gesture's first wheel event cancelable, so preventDefault cannot stop a latched scroll.
     frozen = lastPath.filter(isVerticalScroller).map((element) => {
-      const style = getComputedStyle(element)
       // Why: locking <html> breaks body-to-viewport overflow propagation and drops scrollY.
       const overflowElement =
         lockBodyForViewport && element === document.scrollingElement && document.body
           ? document.body
           : element
+      // Why: viewport scrollbar-gutter comes from :root, including quirks mode where scrollingElement is body.
+      const gutterElement =
+        element === document.scrollingElement && document.documentElement instanceof HTMLElement
+          ? document.documentElement
+          : element
+      const style = getComputedStyle(gutterElement)
       return {
-        element,
         overflowElement,
+        gutterElement,
         overflowY: overflowElement.style.getPropertyValue('overflow-y'),
         overflowYPriority: overflowElement.style.getPropertyPriority('overflow-y'),
-        scrollbarGutter: element.style.getPropertyValue('scrollbar-gutter'),
-        scrollbarGutterPriority: element.style.getPropertyPriority('scrollbar-gutter'),
+        scrollbarGutter: gutterElement.style.getPropertyValue('scrollbar-gutter'),
+        scrollbarGutterPriority: gutterElement.style.getPropertyPriority('scrollbar-gutter'),
         // Why: reserve classic scrollbar space so hiding overflow-y doesn't shift layout.
         nextScrollbarGutter: style.scrollbarGutter === 'auto' ? 'stable' : null
       }
@@ -167,8 +186,9 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
     for (const entry of frozen) {
       entry.overflowElement.style.setProperty('overflow-y', 'hidden', 'important')
       if (entry.nextScrollbarGutter !== null) {
-        entry.element.style.setProperty('scrollbar-gutter', 'stable', 'important')
-        entry.nextScrollbarGutter = entry.element.style.getPropertyValue('scrollbar-gutter') || null
+        entry.gutterElement.style.setProperty('scrollbar-gutter', 'stable', 'important')
+        entry.nextScrollbarGutter =
+          entry.gutterElement.style.getPropertyValue('scrollbar-gutter') || null
       }
     }
   })
@@ -198,7 +218,10 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
         event.stopImmediatePropagation()
       } else {
         lastPath = event.composedPath()
-        blocked = nonSwipeWheel || (deltaX !== 0 && ownsHorizontalScroll(event))
+        blocked =
+          nonSwipeWheel ||
+          isHistorySwipeIgnored(lastPath) ||
+          (deltaX !== 0 && ownsHorizontalScroll(lastPath, deltaX))
       }
       // Why: a microtask runs between native listeners; a task sees page cancellation and keeps sample order.
       setTimeout(() => {
