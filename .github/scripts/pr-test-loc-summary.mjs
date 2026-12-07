@@ -288,6 +288,12 @@ async function requestGitHub(
     try {
       response = await fetchImpl(url, signal == null ? init : { ...init, signal })
     } catch (error) {
+      if (mutation) {
+        throw new GitHubApiError(`${action}: request failed${UNCERTAIN_WRITE_NOTE}`, {
+          status: undefined,
+          writeUncertain: true
+        })
+      }
       if (!isRetry) {
         throw error
       }
@@ -454,7 +460,7 @@ export async function updatePullRequest({
       console.log(`Updated LoC header on PR #${pullNumber}.`)
       return 'updated'
     } catch (error) {
-      // A server error: the write may have applied, so read the body again before any other write.
+      // A failed response can hide an applied write; read again before another write.
       const mayHaveApplied = error instanceof GitHubApiError && error.writeUncertain
       if (!mayHaveApplied && uncertain != null) {
         throw stillUncertain(error, writeAction)

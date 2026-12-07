@@ -112,6 +112,7 @@ it('keeps recovery inside the shared deadline, including body consumption', asyn
     })
   ).rejects.toMatchObject({ writeUncertain: true, rateLimited: false })
   expect(slowRead.calls.map((call) => call.method)).toEqual(['GET', 'PATCH', 'GET'])
+  expect(slowRead.calls[2].signal?.aborted).toBe(true)
 
   const { budget, advance } = fakeClockBudget(60_000)
   const expiredBody = scripted([
@@ -146,7 +147,7 @@ it('keeps a write uncertain after a server error, whatever a later attempt says'
     [hangUntilAborted, { windowMs: 1_100, attemptReserveMs: 50 }]
   ]) {
     const { budget } = fakeClockBudget(budgetOptions.windowMs ?? 60_000, budgetOptions)
-    const { fetchImpl } = scripted([
+    const { fetchImpl, calls } = scripted([
       { body: { body: '' } },
       { status: 502 },
       { body: { body: '' } },
@@ -158,6 +159,9 @@ it('keeps a write uncertain after a server error, whatever a later attempt says'
     expect(error).toBeInstanceOf(GitHubApiError)
     expect(error).toMatchObject({ writeUncertain: true, rateLimited: false })
     expect(error.message).toContain('write outcome uncertain')
+    if (later === hangUntilAborted) {
+      expect(calls.at(-1).signal?.aborted).toBe(true)
+    }
   }
 
   const { budget } = fakeClockBudget(60_000)
@@ -165,4 +169,40 @@ it('keeps a write uncertain after a server error, whatever a later attempt says'
   await expect(
     updatePullRequest({ ...repoArgs, totals, budget, fetchImpl: recovered.fetchImpl })
   ).resolves.toBe('updated')
+})
+
+it('keeps a first PATCH transport failure uncertain and reads again before another write', async () => {
+  const failed = scripted([
+    { body: { body: 'original' } },
+    () => {
+      throw new Error('private transport detail')
+    }
+  ])
+  await expect(
+    updatePullRequest({
+      ...repoArgs,
+      totals,
+      budget: fakeClockBudget(0).budget,
+      fetchImpl: failed.fetchImpl
+    })
+  ).rejects.toMatchObject({ writeUncertain: true, rateLimited: false })
+
+  const recovery = scripted([
+    { body: { body: 'original' } },
+    () => {
+      throw new Error('connection lost')
+    },
+    { body: { body: 'edited meanwhile' } },
+    {}
+  ])
+  await expect(
+    updatePullRequest({
+      ...repoArgs,
+      totals,
+      budget: fakeClockBudget(60_000).budget,
+      fetchImpl: recovery.fetchImpl
+    })
+  ).resolves.toBe('updated')
+  expect(recovery.calls.map((call) => call.method)).toEqual(['GET', 'PATCH', 'GET', 'PATCH'])
+  expect(JSON.parse(recovery.calls[3].body).body).toContain('edited meanwhile')
 })
