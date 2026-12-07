@@ -3969,7 +3969,9 @@
     "useCloseActions": {
       "closeFailed": "Não foi possível fechar a aba. Tente novamente.",
       "closeFailedDesktopNotReady": "Não foi possível fechar a aba. O Orca ainda está carregando no seu computador. Tente novamente em instantes.",
-      "chatNameEmpty": "O nome do chat não pode ficar vazio"
+      "chatNameEmpty": "O nome do chat não pode ficar vazio",
+      "chatRenameChangedElsewhere": "O chat foi renomeado em outro lugar.",
+      "chatRenameNotConfirmed": "Tente novamente."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Falha no comando do navegador",

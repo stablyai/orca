@@ -3102,7 +3102,9 @@
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
       "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
-      "chatNameEmpty": "A chat name can't be empty"
+      "chatNameEmpty": "A chat name can't be empty",
+      "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
+      "chatRenameNotConfirmed": "Try again."
     },
     "useContentCreateActions": {
       "noteCreateFailed": "Failed to create markdown note",

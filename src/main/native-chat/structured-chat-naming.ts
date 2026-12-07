@@ -269,12 +269,17 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       work.run(record, false)
       return true
     },
-    setUserName: async (sessionId, name, write, onApplied) => {
+    setUserName: async (sessionId, name, write, onApplied, expectation) => {
       const store = deps.getStore()
       if (!store?.getRecord(sessionId)) {
         return null
       }
-      const { record, applied } = await store.setUserConversationName(sessionId, name, write)
+      const { record, applied } = await store.setUserConversationName(
+        sessionId,
+        name,
+        write,
+        expectation
+      )
       if (applied) {
         forget(sessionId)
       }
