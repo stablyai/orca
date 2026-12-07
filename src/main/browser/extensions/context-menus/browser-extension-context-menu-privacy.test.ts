@@ -185,6 +185,7 @@ it('suppresses page context menus and strips file:// metadata even without docum
     isDestroyed: () => false
   } as unknown as Electron.WebContents
   state.guests.set(100, guest)
+  state.owners.set(mainFrame, guest)
   state.items = createContextMenuItem([], {
     id: 'lookup',
     title: 'Lookup %s',

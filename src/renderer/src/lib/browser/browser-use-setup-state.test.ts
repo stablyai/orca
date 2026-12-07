@@ -13,7 +13,9 @@ function memoryStorage(initial: Record<string, string> = {}) {
     setItem: (key: string, value: string) => {
       data.set(key, value)
     },
-    dump: () => Object.fromEntries(data)
+    removeItem: (key: string) => {
+      data.delete(key)
+    }
   }
 }
 
@@ -64,29 +66,25 @@ describe('browserUse legacy opt-out migration', () => {
     expect(storageAlreadyOff.getItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY)).toBe('1')
   })
 
-  it('persists browserUse opt-out from onboarding feature setup', async () => {
-    const storage = memoryStorage()
-    const setBrowserUseEnabled = vi.fn(async () => {})
+  it('re-applies an onboarding opt-out at next startup when its settings write failed', async () => {
+    const storage = memoryStorage({ [BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY]: '1' })
 
     await runOnboardingFeatureSetup(
-      {
-        browserUse: false,
-        computerUse: false,
-        orchestration: false,
-        linearTickets: false
-      },
+      { browserUse: false, computerUse: false, orchestration: false, linearTickets: false },
       {
         getComputerUsePermissionStatus: vi.fn(),
         openComputerUsePermissionSetup: vi.fn(),
         setStorageItem: storage.setItem,
-        removeStorageItem: vi.fn(),
+        removeStorageItem: storage.removeItem,
         notifyOrchestrationStateChanged: vi.fn(),
-        setBrowserUseEnabled
+        setBrowserUseEnabled: async () => {
+          throw new Error('ipc unavailable')
+        }
       }
     )
 
-    expect(setBrowserUseEnabled).toHaveBeenCalledWith(false)
-    expect(storage.getItem(BROWSER_USE_ENABLED_STORAGE_KEY)).toBe('0')
-    expect(storage.getItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY)).toBe('1')
+    const updateSettings = vi.fn(async () => {})
+    await migrateLegacyBrowserUseOptOut({ agentBrowserUseEnabled: true }, updateSettings, storage)
+    expect(updateSettings).toHaveBeenCalledWith({ agentBrowserUseEnabled: false })
   })
 })

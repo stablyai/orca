@@ -219,22 +219,20 @@ export function buildContextMenuOnClickData(args: {
   wasChecked?: boolean
   checked?: boolean
 }): chrome.contextMenus.OnClickData {
-  const { item, target } = args
-  const hasFileDocument = isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl)
+  const { item } = args
+  const target = redactContextMenuTarget(args.target)
   return {
     menuItemId: item.id,
     ...(item.parentId !== undefined ? { parentMenuItemId: item.parentId } : {}),
     ...(args.mediaType === 'image' || args.mediaType === 'video' || args.mediaType === 'audio'
       ? { mediaType: args.mediaType }
       : {}),
-    ...(target.linkUrl && !isFileUrl(target.linkUrl) ? { linkUrl: target.linkUrl } : {}),
-    ...(target.srcUrl && !isFileUrl(target.srcUrl) ? { srcUrl: target.srcUrl } : {}),
-    pageUrl: isFileUrl(target.pageUrl) ? '' : redactKagiSessionToken(target.pageUrl),
-    ...(target.frameUrl && !isFileUrl(target.frameUrl)
-      ? { frameUrl: redactKagiSessionToken(target.frameUrl) }
-      : {}),
+    ...(target.linkUrl ? { linkUrl: target.linkUrl } : {}),
+    ...(target.srcUrl ? { srcUrl: target.srcUrl } : {}),
+    pageUrl: target.pageUrl,
+    ...(target.frameUrl ? { frameUrl: target.frameUrl } : {}),
     frameId: args.frameId,
-    ...(!hasFileDocument && target.selectionText ? { selectionText: target.selectionText } : {}),
+    ...(target.selectionText ? { selectionText: target.selectionText } : {}),
     editable: args.editable,
     ...(args.wasChecked !== undefined ? { wasChecked: args.wasChecked } : {}),
     ...(args.checked !== undefined ? { checked: args.checked } : {})

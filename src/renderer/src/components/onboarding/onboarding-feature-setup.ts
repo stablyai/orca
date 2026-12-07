@@ -80,7 +80,7 @@ export type OnboardingFeatureSetupDeps = {
   setStorageItem: (key: string, value: string) => void
   removeStorageItem: (key: string) => void
   notifyOrchestrationStateChanged: () => void
-  setBrowserUseEnabled?: (enabled: boolean) => Promise<void> | void
+  setBrowserUseEnabled: (enabled: boolean) => Promise<void>
 }
 
 export function hasSelectedOnboardingFeatureSetup(
@@ -174,7 +174,7 @@ export function createOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps {
     removeStorageItem: (key) => localStorage.removeItem(key),
     notifyOrchestrationStateChanged: notifyOrchestrationSetupStateChanged,
     setBrowserUseEnabled: (enabled) =>
-      useAppStore.getState().updateSettings({ agentBrowserUseEnabled: enabled })
+      useAppStore.getState().updateSettingsOrThrow({ agentBrowserUseEnabled: enabled })
   }
 }
 
@@ -199,8 +199,13 @@ export async function runOnboardingFeatureSetup(
   let computerUsePermissionsOpened = false
 
   deps.setStorageItem(BROWSER_USE_ENABLED_STORAGE_KEY, selection.browserUse ? '1' : '0')
-  deps.setStorageItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY, '1')
-  await deps.setBrowserUseEnabled?.(selection.browserUse)
+  try {
+    await deps.setBrowserUseEnabled(selection.browserUse)
+    deps.setStorageItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY, '1')
+  } catch {
+    // Why: unmarked, the startup migration re-applies an opt-out whose settings write failed.
+    deps.removeStorageItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY)
+  }
   deps.setStorageItem(ORCHESTRATION_ENABLED_STORAGE_KEY, selection.orchestration ? '1' : '0')
   if (selection.orchestration) {
     deps.removeStorageItem(ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY)

@@ -15,9 +15,7 @@ function defaultStorage(): BrowserUseStorageLike | null {
   }
 }
 
-export function markBrowserUseMigrationComplete(
-  storage: BrowserUseStorageLike | null = defaultStorage()
-): void {
+function markBrowserUseMigrationComplete(storage: BrowserUseStorageLike | null): void {
   try {
     storage?.setItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY, '1')
   } catch {
@@ -52,17 +50,16 @@ export function migrateLegacyBrowserUseOptOut(
     markBrowserUseMigrationComplete(storage)
     return Promise.resolve()
   }
-  if (!migrationInFlight) {
-    migrationInFlight = updateSettings({ agentBrowserUseEnabled: false })
-      .then(() => {
-        markBrowserUseMigrationComplete(storage)
-      })
-      .catch(() => {
-        // Retry on next startup if settings persistence failed transiently.
-      })
-      .finally(() => {
-        migrationInFlight = null
-      })
-  }
+  migrationInFlight ??= Promise.resolve()
+    .then(() => updateSettings({ agentBrowserUseEnabled: false }))
+    .then(
+      () => markBrowserUseMigrationComplete(storage),
+      () => {
+        // Left unmarked so the next startup retries a write that failed.
+      }
+    )
+    .finally(() => {
+      migrationInFlight = null
+    })
   return migrationInFlight
 }

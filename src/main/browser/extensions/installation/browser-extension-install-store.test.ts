@@ -27,6 +27,7 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
     if (dir) {
@@ -91,6 +92,7 @@ describe('browser extension install store', () => {
     const rawContents = JSON.stringify([record(ID_A), { ...record(ID_B), source: 'enterprise' }])
     writeFileSync(installedPath, rawContents)
 
+    vi.useFakeTimers({ toFake: ['performance'] })
     const store = new BrowserExtensionInstallStore(directory)
     expect(store.list().map((entry) => entry.id)).toEqual([ID_A])
     expect(store.get(ID_A)?.id).toBe(ID_A)
@@ -102,12 +104,14 @@ describe('browser extension install store', () => {
     await expect(store.remove(ID_A)).rejects.toThrow(/could not be read/)
     expect(readFileSync(installedPath, 'utf8')).toBe(rawContents)
 
-    // A repaired file recovers without a restart.
+    // A repaired file recovers without a restart, once the brief reuse of the degraded read lapses.
     writeFileSync(installedPath, JSON.stringify([record(ID_A), record(ID_B)]))
+    expect(store.listIfReadable()).toBeNull()
+    vi.advanceTimersByTime(1_000)
     expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B])
   })
 
-  it('does not cache non-ENOENT read failures and preserves all entries once readable', () => {
+  it('never reads a non-ENOENT read failure as empty and writes all entries once readable', () => {
     const directory = makeTempDir('orca-extension-store-')
     const installedPath = join(directory, 'installed.json')
     // A directory at installed.json triggers a real cross-platform non-ENOENT read error (EISDIR).
@@ -121,9 +125,10 @@ describe('browser extension install store', () => {
     rmSync(installedPath, { recursive: true, force: true })
     writeFileSync(installedPath, JSON.stringify([record(ID_A), record(ID_B)]))
 
-    expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B])
+    // A write re-reads at once instead of reusing the failed read.
     store.save(record(ID_C))
     expect(savedExtensionIds(installedPath)).toEqual([ID_A, ID_B, ID_C])
+    expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B, ID_C])
   })
 
   it('treats missing installed.json as empty and keeps cache unchanged when persist fails', () => {
@@ -185,60 +190,5 @@ describe('browser extension install store', () => {
     expect(existsSync(secondStaged.directory)).toBe(false)
     expect(existsSync(join(storeRoot, ID_A, '2.0'))).toBe(false)
     expect(readFileSync(join(existingVersionDir, 'marker.txt'), 'utf8')).toBe('keep')
-  })
-
-  it('memoizes incomplete and corrupt installed.json by stat signature until the file changes', () => {
-    const directory = makeTempDir('orca-extension-store-')
-    const installedPath = join(directory, 'installed.json')
-    writeFileSync(
-      installedPath,
-      JSON.stringify([record(ID_A), { ...record(ID_B), source: 'enterprise' }])
-    )
-
-    const parseSpy = vi.spyOn(JSON, 'parse')
-    try {
-      const store = new BrowserExtensionInstallStore(directory)
-      expect(store.get(ID_A)?.id).toBe(ID_A)
-      expect(store.get(ID_B)).toBeNull()
-      expect(store.list().map((entry) => entry.id)).toEqual([ID_A])
-      expect(store.listIfReadable()).toBeNull()
-      expect(parseSpy).toHaveBeenCalledTimes(1)
-
-      writeFileSync(installedPath, '[{"id":"broken')
-      expect(store.list()).toEqual([])
-      expect(store.get(ID_A)).toBeNull()
-      expect(store.listIfReadable()).toBeNull()
-      expect(parseSpy).toHaveBeenCalledTimes(2)
-
-      writeFileSync(installedPath, JSON.stringify([record(ID_A), record(ID_B)]))
-      expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B])
-      expect(parseSpy).toHaveBeenCalledTimes(3)
-    } finally {
-      parseSpy.mockRestore()
-    }
-  })
-
-  it('backs off repeated failing legacy installTime migration writes during reads', () => {
-    const directory = makeTempDir('orca-extension-store-')
-    const installedPath = join(directory, 'installed.json')
-    writeFileSync(installedPath, JSON.stringify([record(ID_A)]))
-    mkdirSync(join(directory, 'installed.json.tmp'))
-
-    const parseSpy = vi.spyOn(JSON, 'parse')
-    try {
-      const store = new BrowserExtensionInstallStore(directory)
-      expect(store.get(ID_A)).toBeNull()
-      expect(store.get(ID_A)).toBeNull()
-      expect(store.list()).toEqual([])
-      expect(store.listIfReadable()).toBeNull()
-      expect(parseSpy).toHaveBeenCalledTimes(1)
-
-      rmSync(join(directory, 'installed.json.tmp'), { recursive: true, force: true })
-      // User-initiated writes bypass transient backoff and recover immediately.
-      expect(store.getForWrite(ID_A)?.id).toBe(ID_A)
-      expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A])
-    } finally {
-      parseSpy.mockRestore()
-    }
   })
 })
