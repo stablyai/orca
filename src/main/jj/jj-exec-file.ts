@@ -17,6 +17,11 @@ export type JjExecOptions = {
   timeout?: number
   maxBuffer?: number
   signal?: AbortSignal
+  /**
+   * Called once the jj process has really exited, which can be after a timeout rejected. A custom
+   * runner used for Refresh must call it even when launch fails, or that checkout's queue stays held.
+   */
+  onChildTerminated?: () => void
 }
 
 export type JjExecFile = (
@@ -31,7 +36,8 @@ export const jjExecFileAsync: JjExecFile = async (args, options) => {
     encoding: 'utf-8',
     timeout: options.timeout ?? DEFAULT_JJ_EXEC_TIMEOUT_MS,
     maxBuffer: options.maxBuffer ?? DEFAULT_JJ_MAX_BUFFER,
-    signal: options.signal
+    signal: options.signal,
+    onChildTerminated: options.onChildTerminated
   })
   return { stdout: String(stdout), stderr: String(stderr) }
 }

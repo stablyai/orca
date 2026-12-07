@@ -124,6 +124,8 @@ type QueuedRefresh = {
   /** One deadline for the shared work, counted from when it was queued. */
   budget: AbortSignal
   work: Promise<JjRefreshResult>
+  /** Settles once any `jj util snapshot` this refresh started has really exited. */
+  childExited: Promise<void>
 }
 
 type RefreshSlot = { tail: Promise<unknown>; queued: QueuedRefresh | null; pending: number }
@@ -168,7 +170,15 @@ async function runRefresh(
   let refreshWarning: string | undefined
   try {
     // jj prints what it could not record (oversized or untracked files) on stderr and still succeeds.
-    const { stderr } = await exec(['util', 'snapshot'], { cwd: checkoutPath, signal })
+    let exited: () => void = () => {}
+    queued.childExited = new Promise((resolve) => {
+      exited = resolve
+    })
+    const { stderr } = await exec(['util', 'snapshot'], {
+      cwd: checkoutPath,
+      signal,
+      onChildTerminated: () => exited()
+    })
     refreshWarning = snapshotWarning(stderr)
   } catch (err) {
     const { stderr } = extractExecError(err)
@@ -212,7 +222,8 @@ export function refreshJjWorkspace(
       callers: [],
       mayWrite: [],
       budget: requestBudget(),
-      work: Promise.resolve({ kind: 'not-jj' })
+      work: Promise.resolve({ kind: 'not-jj' }),
+      childExited: Promise.resolve()
     }
     const start = (): Promise<JjRefreshResult> => {
       if (slot.queued === created) {
@@ -222,7 +233,8 @@ export function refreshJjWorkspace(
     }
     created.work = slot.tail.then(start, start)
     slot.queued = queued = created
-    slot.tail = created.work.catch(() => {})
+    // The next refresh waits for the snapshot process itself, which a timeout does not end.
+    slot.tail = created.work.catch(() => {}).then(() => created.childExited)
     slot.pending += 1
     void slot.tail.then(() => {
       slot.pending -= 1

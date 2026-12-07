@@ -77,6 +77,14 @@ describe('jjChangeDiffBlocker', () => {
     expect(jjChangeDiffBlocker(snapshot(), file())).toBeNull()
   })
 
+  it('cannot diff a drive-shaped path the diff route rejects, on either side of a rename', () => {
+    expect(jjChangeDiffBlocker(snapshot(), file({ path: 'C:/notes.txt' }))).toBe('unsupported-path')
+    expect(
+      jjChangeDiffBlocker(snapshot(), file({ path: 'notes.txt', sourcePath: 'd:/notes.txt' }))
+    ).toBe('unsupported-path')
+    expect(jjChangeDiffBlocker(snapshot(), file({ path: 'src/a.ts' }))).toBeNull()
+  })
+
   it('shows no file of a comparison whose working copy or parent is conflicted', () => {
     const conflictedChild = snapshot({ workingCopy: commit('a'.repeat(40), true) })
     const resolvedChild = snapshot({ parents: [commit('b'.repeat(40), true)] })

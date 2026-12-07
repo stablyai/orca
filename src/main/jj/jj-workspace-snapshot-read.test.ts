@@ -354,6 +354,47 @@ describe.skipIf(!hasSupportedJj())('jj workspace reads with real jj', () => {
     expect(snapshots).toBe(1)
   })
 
+  it('starts the next refresh only after a timed-out snapshot process has exited', async () => {
+    let snapshots = 0
+    let secondCalls = 0
+    let firstSettled = false
+    let exitFirst = (): void => {}
+    const firstExited = new Promise<void>((resolve) => {
+      exitFirst = resolve
+    })
+    // The first snapshot times out at once but its process lingers until released.
+    const lingers: JjExecFile = async (args, options) => {
+      if (firstSettled) {
+        secondCalls += 1
+      }
+      if (!args.includes('snapshot')) {
+        return jjExecFileAsync(args, options)
+      }
+      snapshots += 1
+      if (snapshots === 1) {
+        void firstExited.then(() => options.onChildTerminated?.())
+        throw new Error('Timed out waiting for jj.')
+      }
+      return jjExecFileAsync(args, options)
+    }
+    await expect(
+      refreshJjWorkspace(repo, { ...refreshRequest, exec: lingers })
+    ).resolves.toMatchObject({ kind: 'jj', read: { status: 'error' } })
+    firstSettled = true
+    const second = refreshJjWorkspace(repo, { ...refreshRequest, exec: lingers })
+    try {
+      // ast-grep-ignore: test-no-real-time-wait -- proving the next refresh does NOT start needs a bounded wait
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      // The second refresh has not run a single jj command while the first process lives.
+      expect(secondCalls).toBe(0)
+    } finally {
+      exitFirst()
+      await second.catch(() => undefined)
+    }
+    await expect(second).resolves.toMatchObject({ kind: 'jj', read: { status: 'ok' } })
+    expect(snapshots).toBe(2)
+  })
+
   it('refuses to answer for a Git checkout nested inside a jj workspace', async () => {
     const nested = join(repo, 'nested')
     mkdirSync(nested)

@@ -9,7 +9,7 @@ export type JjChangeDiffBlocker =
   | 'conflict'
   /** A symlink, submodule or other entry whose blob is not file text. */
   | 'not-regular-file'
-  /** The runtime commit-diff route still rewrites backslashes, so it would read a different path. */
+  /** The runtime commit-diff route rewrites backslashes and rejects drive-shaped paths. */
   | 'unsupported-path'
 
 /**
@@ -58,7 +58,9 @@ export function jjChangeDiffBlocker(
   if (!isRegularOrAbsent(change.sourceType) || !isRegularOrAbsent(change.targetType)) {
     return 'not-regular-file'
   }
-  return paths.some((path) => path.includes('\\')) ? 'unsupported-path' : null
+  return paths.some((path) => path.includes('\\') || /^[a-zA-Z]:\//.test(path))
+    ? 'unsupported-path'
+    : null
 }
 
 export function jjChangeDiffTarget(
