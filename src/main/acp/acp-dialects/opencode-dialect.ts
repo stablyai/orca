@@ -81,10 +81,9 @@ function promptFailure(error: AcpAgentError, at: number) {
       : undefined
   }
   const { resetsAt, retryAfterMs } = parsed.data
-  const reset = usageLimitResetsAt(
-    resetsAt ?? (retryAfterMs === undefined ? undefined : at + retryAfterMs),
-    at
-  )
+  const reset =
+    usageLimitResetsAt(resetsAt, at) ??
+    (retryAfterMs === undefined ? undefined : usageLimitResetsAt(at + retryAfterMs, at))
   return {
     stopReason: 'rate_limit',
     ...(reset === undefined ? {} : { usageLimit: { resetsAt: reset } })
