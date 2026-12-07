@@ -4,6 +4,7 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { spawnDetachedWithoutInheritance } from '@orca/process-host/isolated-detached-spawn'
+import { stripOrcaForgeCredentialEnv } from '../../../shared/agent-launch/startup/orca-forge-credential-env'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
 import { pinnedWslHostLinuxUser } from '../orcad/wsl-orcad-host-user'
@@ -126,6 +127,13 @@ export function spawnDetachedHolder(distro: string): WslDistroHolderChild {
     args: buildWslDistroHolderArgs(distro, pinnedWslHostLinuxUser(distro)),
     // A host-wide holder must never pin a worktree as its Windows cwd.
     cwd: resolveWslInteropSpawnCwd(),
-    env: { ...process.env, WSL_UTF8: '1' }
+    env: wslDistroHolderEnv()
   })
+}
+
+/** A long-lived detached holder needs none of Orca's forge tokens (#44365). */
+function wslDistroHolderEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, WSL_UTF8: '1' }
+  stripOrcaForgeCredentialEnv(env)
+  return env
 }

@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { app, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { spawnDetachedWithoutInheritance } from '@orca/process-host/isolated-detached-spawn'
+import { processEnvWithoutAgentSession } from '../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   ORCA_UNINSTALL_STEPS,
   type OrcaUninstallFinishAction,
@@ -68,7 +69,13 @@ async function openWindowsUninstaller(appPath: string | null): Promise<void> {
   if (!appPath || !uninstaller) {
     throw new Error('The Orca uninstaller was not found.')
   }
-  const child = spawnDetachedWithoutInheritance({ program: uninstaller, args: [], cwd: appPath })
+  const child = spawnDetachedWithoutInheritance({
+    program: uninstaller,
+    args: [],
+    cwd: appPath,
+    // The uninstaller outlives Orca and needs none of its forge tokens (#44365).
+    env: processEnvWithoutAgentSession()
+  })
   child.unref()
   // Quit only once it starts; a refused launch rejects to Settings' error toast.
   await once(child, 'spawn')
