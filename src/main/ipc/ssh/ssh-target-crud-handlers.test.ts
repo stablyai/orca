@@ -215,7 +215,8 @@ describe('checking an SSH host removal before workspace cleanup', () => {
       ok: false,
       error: {
         code: 'ssh-remove-managed-active',
-        message: 'In Remote Orca Servers, choose Stop… first, or Forget… if the host is gone.',
+        message:
+          'Orca runs on this host. In Settings › Remote Orca Servers, choose Stop…, or Forget… if the host is gone.',
         data: { code: 'ssh-remove-managed-active', requiredActions: ['stop', 'forget'] }
       },
       _meta: { runtimeId: 'runtime' }

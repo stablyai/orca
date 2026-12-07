@@ -12,7 +12,7 @@ export function sshTargetRemovalErrorMessage(
   if (hasRuntimeRpcErrorCode(error, SSH_REMOVE_MANAGED_ACTIVE)) {
     return t(
       'settings.ssh.errors.removeManagedActive',
-      'In Remote Orca Servers, choose Stop… first, or Forget… if the host is gone.'
+      'Orca runs on this host. In Settings › Remote Orca Servers, choose Stop…, or Forget… if the host is gone.'
     )
   }
   return extractIpcErrorMessage(error, fallback)

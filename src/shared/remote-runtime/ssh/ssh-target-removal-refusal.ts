@@ -15,7 +15,9 @@ export class SshTargetRemovalError extends Error {
   }
 
   constructor() {
-    super('In Remote Orca Servers, choose Stop… first, or Forget… if the host is gone.')
+    super(
+      'Orca runs on this host. In Settings › Remote Orca Servers, choose Stop…, or Forget… if the host is gone.'
+    )
     this.name = 'SshTargetRemovalError'
   }
 }
