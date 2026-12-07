@@ -8582,7 +8582,8 @@
       "done": "Done",
       "noMatchingRuns": "No matching runs",
       "needsNewerOrca": "Needed to run automations here",
-      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version.",
+      "skippedAlreadyRunning": "Skipped · already running"
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",
@@ -8632,6 +8633,7 @@
       "botMissing": "The bot this automation runs as no longer exists.",
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
+      "earlierRunActive": "An earlier run of this automation is still in progress, so Orca skipped this one.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",

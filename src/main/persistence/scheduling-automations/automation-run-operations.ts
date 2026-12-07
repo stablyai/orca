@@ -8,13 +8,14 @@ import {
   type AutomationRunTrigger,
   type ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { runHasEvent, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
+import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import {
   nextAutomationRunNumber,
   pruneAutomationRuns
@@ -25,7 +26,11 @@ import {
 } from '../../../shared/automations/history/automation-run-cursor'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { foldOccurrence, touchAutomation } from './automation-run-occurrence-folding'
+import {
+  findRunOccurrence,
+  recordRepeatedAutomationSkip,
+  touchAutomation
+} from './automation-run-occurrence-folding'
 import {
   normalizeAutomationPrecheckResult,
   normalizeAutomationRunOutputSnapshot,
@@ -40,6 +45,8 @@ import {
   replaceAutomationRunById,
   type AutomationRunsDelta
 } from '../loading-store/automation-state/automation-runs-change-tracker'
+
+export { recordRepeatedAutomationSkip } from './automation-run-occurrence-folding'
 
 export type AutomationRunOperations = {
   state: PersistedState
@@ -100,34 +107,47 @@ export function createAutomationRun(
   scheduledFor: number,
   trigger: AutomationRunTrigger = 'scheduled',
   event?: AutomationRunEvent,
-  // Chosen ahead when something must name the run before it exists.
-  id: string = randomUUID()
+  options?: { id?: string; admit?: true }
 ): AutomationRun {
-  // An event run is keyed by its source event; others by their occurrence.
-  const existing = (operations.state.automationRuns ?? []).find(
-    (run) =>
-      run.automationId === automation.id &&
-      (trigger === 'event'
-        ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
-        : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
+  const current = options?.admit
+    ? operations.state.automations.find((entry) => entry.id === automation.id)
+    : undefined
+  const checkOverlap = current?.skipIfRunning === true && !current.once
+  const previousRuns = (operations.state.automationRuns ?? []).filter(
+    (run) => run.automationId === automation.id
   )
+  const existing = findRunOccurrence(previousRuns, scheduledFor, trigger, event, checkOverlap)
   if (existing) {
     return existing
   }
+  // Claim the pending row in the same turn that checks earlier runs.
+  const skipped =
+    checkOverlap && previousRuns.some((run) => !isFinalAutomationRunStatus(run.status))
+      ? automationRunFailure('earlierRunActive')
+      : null
+  if (skipped && trigger === 'scheduled') {
+    const repeated = recordRepeatedAutomationSkip(
+      operations,
+      automation.id,
+      skipped.error,
+      scheduledFor
+    )
+    if (repeated) {
+      return repeated
+    }
+  }
   const now = Date.now()
   // Retention prunes history, so derive the next ordinal from the newest survivor rather than count.
-  const runNumber = nextAutomationRunNumber(
-    (operations.state.automationRuns ?? []).filter((run) => run.automationId === automation.id)
-  )
+  const runNumber = nextAutomationRunNumber(previousRuns)
   const run: AutomationRun = {
-    id,
+    id: options?.id ?? randomUUID(),
     automationId: automation.id,
     runNumber,
     runContext: automation.runContext ?? null,
     sourceContext: automation.sourceContext ?? null,
     title: `${automation.name} run ${runNumber}`,
     scheduledFor,
-    status: 'pending',
+    status: skipped ? 'skipped_unavailable' : 'pending',
     trigger,
     workspaceId: automation.workspaceId,
     workspaceDisplayName: operations.getWorkspaceDisplayName(automation.workspaceId),
@@ -140,6 +160,7 @@ export function createAutomationRun(
     precheckResult: null,
     usage: null,
     error: null,
+    ...skipped,
     startedAt: null,
     dispatchedAt: null,
     createdAt: now,
@@ -168,33 +189,11 @@ export function createAutomationRun(
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
+  if (skipped) {
+    touchAutomation(operations.state, automation.id, now)
+  }
   operations.flush()
   return run
-}
-
-/** With an event, folds only into an event row, which then carries that latest event. */
-export function recordRepeatedAutomationSkip(
-  operations: AutomationRunOperations,
-  automationId: string,
-  error: string,
-  scheduledFor: number,
-  event?: AutomationRunEvent
-): AutomationRun | null {
-  const latest = (operations.state.automationRuns ?? [])
-    .filter((run) => run.automationId === automationId)
-    .reduce<AutomationRun | null>(
-      (newest, run) => (!newest || run.createdAt > newest.createdAt ? run : newest),
-      null
-    )
-  if (
-    !latest ||
-    (latest.status !== 'skipped_unavailable' && latest.status !== 'skipped_missed') ||
-    latest.trigger !== (event ? 'event' : 'scheduled') ||
-    latest.error !== error
-  ) {
-    return null
-  }
-  return foldOccurrence(operations, latest, scheduledFor, event)
 }
 
 export function updateAutomationRun(

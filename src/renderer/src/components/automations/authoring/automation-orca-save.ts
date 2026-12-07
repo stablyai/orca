@@ -104,12 +104,9 @@ export async function saveOrcaAutomation(
           editingDestination.destination
         )
       : null
-  const setupResolution =
-    editingAutomationId !== null
-      ? editHostResolution
-      : createCheck
-        ? { status: 'ready' as const, ...createCheck.destination }
-        : null
+  const setupResolution = createCheck
+    ? { status: 'ready' as const, ...createCheck.destination }
+    : editHostResolution
   const selectedRepos = dialogRepos.filter((repo) => repo.id === draft.projectId)
   const setupHostId =
     setupResolution?.status === 'ready' && selectedRepos.length === 1
@@ -214,6 +211,7 @@ export async function saveOrcaAutomation(
     ...(edited('reuseSession') || edited('workspaceMode')
       ? { reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession }
       : {}),
+    ...(edited('skipIfRunning') ? { skipIfRunning: draft.skipIfRunning } : {}),
     ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {})
   }
   if (!currentAutomation || (scheduleEdited && currentAutomation.rrule !== rrule)) {
@@ -236,6 +234,7 @@ export async function saveOrcaAutomation(
     reuseSession: currentAutomation
       ? currentAutomation.reuseSession
       : draft.workspaceMode === 'existing' && draft.reuseSession,
+    skipIfRunning: currentAutomation ? currentAutomation.skipIfRunning : draft.skipIfRunning,
     timezone,
     rrule: currentAutomation ? currentAutomation.rrule : rrule,
     dtstart: currentAutomation ? currentAutomation.dtstart : (updates.dtstart ?? time.now),

@@ -147,9 +147,11 @@ export class AutomationService {
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
     const event = latestAutomationEvent(this.store, automation)
-    const run = await this.runs.createRun(automation, Date.now(), 'manual', event)
+    const run = await this.runs.createRun(automation, Date.now(), 'manual', event, { admit: true })
     // The saved pending row is the acknowledgement; the lane owns execution behind earlier launches.
-    this.launchInLane(automation, run, target, generation)
+    if (run.status === 'pending') {
+      this.launchInLane(automation, run, target, generation)
+    }
     return run
   }
 

@@ -35,7 +35,9 @@ export function automationListItemNeedsAttention(
   const { automation, usageSummary } = item.row
   const lastRunStatus = usageSummary?.lastRunStatus
   return (
-    (lastRunStatus != null && ATTENTION_RUN_STATUSES.has(lastRunStatus)) ||
+    (lastRunStatus != null &&
+      ATTENTION_RUN_STATUSES.has(lastRunStatus) &&
+      usageSummary?.lastRunErrorCode !== 'earlierRunActive') ||
     needsMigration(item) ||
     pendingAutomationSetupReviewFromSummary(automation, usageSummary) !== null
   )

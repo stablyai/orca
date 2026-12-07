@@ -1,3 +1,5 @@
+import { useId } from 'react'
+import { Switch } from '@/components/ui/switch'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { AutomationAgentLaunchPicker } from './AutomationAgentLaunchPicker'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -37,6 +39,7 @@ type AutomationEditorSettingsSidebarProps = {
   launchAuthority?: AutomationAuthorityRef
   surface: 'chat' | 'terminal'
   chatSupported: boolean | null
+  skipIfRunningSupported: boolean
   destination?: AutomationCreateDestinationControl
   repos: readonly Repo[]
   projectHostSetups: readonly ProjectHostSetup[]
@@ -66,6 +69,7 @@ export function AutomationEditorSettingsSidebar({
   launchAuthority,
   surface,
   chatSupported,
+  skipIfRunningSupported,
   repos,
   projectHostSetups,
   automationYamlHooksByRepoKey,
@@ -87,6 +91,30 @@ export function AutomationEditorSettingsSidebar({
   onManageProjects
 }: AutomationEditorSettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
+  const skipIfRunningId = useId()
+  const skipIfRunningField = skipIfRunningSupported ? (
+    <div className="mb-4 flex items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <label htmlFor={skipIfRunningId} className="text-sm">
+          {t('automations.overlap.skipIfRunning', 'Skip if already running')}
+        </label>
+        <p id={`${skipIfRunningId}-description`} className="text-xs text-muted-foreground">
+          {t(
+            'automations.overlap.skipIfRunningHelp',
+            'Record new triggers as skipped while an earlier run of this automation is still in progress.'
+          )}
+        </p>
+      </div>
+      <Switch
+        id={skipIfRunningId}
+        aria-describedby={`${skipIfRunningId}-description`}
+        checked={draft.skipIfRunning === true}
+        onCheckedChange={(skipIfRunning) =>
+          onDraftChange((current) => ({ ...current, skipIfRunning }))
+        }
+      />
+    </div>
+  ) : null
   const botTarget = draft.bot
   // Edit drafts carry no botHostId, so they match by id alone.
   const targetBot = botTarget
@@ -193,6 +221,7 @@ export function AutomationEditorSettingsSidebar({
                 )
             : undefined
         )}
+        {skipIfRunningField}
         {saved?.on.length ? (
           <AutomationBotEventsField
             triggers={saved.on}
@@ -278,6 +307,7 @@ export function AutomationEditorSettingsSidebar({
         {schedulePicker(
           t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')
         )}
+        {skipIfRunningField}
         <div className="mb-4">
           <AutomationMissedRunGraceField
             disabled={false}

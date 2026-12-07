@@ -145,7 +145,10 @@ export function AutomationRunsTable({
                     <div className="min-w-0 truncate" title={entry.row.automation.name}>
                       {entry.row.automation.name}
                     </div>
-                    <AutomationRunResultCell status={entry.run.status} />
+                    <AutomationRunResultCell
+                      status={entry.run.status}
+                      errorCode={entry.run.errorCode}
+                    />
                     <AutomationRunWorkspaceCell
                       display={getAutomationRunWorkspaceDisplay(
                         {

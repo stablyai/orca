@@ -33,17 +33,19 @@ export function AutomationRunStatusDot({
 /** Dot + status word, the one way run status is drawn; a failure reads in red. */
 export function AutomationRunStatusLabel({
   status,
+  errorCode,
   pill = false,
   className
 }: {
   status: AutomationRunStatus
+  errorCode?: string
   /** A soft-tinted pill for the run page header. */
   pill?: boolean
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const tone = getToneForAutomationRunStatus(status)
-  const label = getAutomationRunStatusLabel(status, t)
+  const label = getAutomationRunStatusLabel(status, t, errorCode)
   return (
     <span
       title={label}

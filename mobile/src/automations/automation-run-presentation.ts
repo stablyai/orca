@@ -5,7 +5,14 @@ import {
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
-export function automationRunStatusLabel(status: string, t: Translate): string {
+export function automationRunStatusLabel(
+  status: string,
+  t: Translate,
+  errorCode?: string | null
+): string {
+  if (status === 'skipped_unavailable' && errorCode === 'earlierRunActive') {
+    return t('automations.mobile.skippedAlreadyRunning', 'Skipped · already running')
+  }
   const runStatusLabels: Record<string, string> = {
     pending: t('automations.mobile.pending', 'Pending'),
     dispatching: t('automations.mobile.starting', 'Starting'),
@@ -158,6 +165,8 @@ const COPY: Record<
   },
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  earlierRunActive: (_params, t) =>
+    t('automations.runFailures.earlierRunActive', EN.earlierRunActive),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>
       t('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })

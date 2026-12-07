@@ -177,7 +177,7 @@ export function AutomationRunDetailsPage({
             <AutomationsPageTitle>
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
-            <AutomationRunStatusLabel status={run.status} pill />
+            <AutomationRunStatusLabel status={run.status} errorCode={run.errorCode} pill />
             <span className="flex-1" />
             {canRerun && automation ? (
               <AutomationRunRerunButton pending={isRerunPending} onRerun={onRerun} />

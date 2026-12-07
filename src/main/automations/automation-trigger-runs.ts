@@ -1,5 +1,8 @@
 import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationRun
+} from '../../shared/automations/history/automation-run'
 import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-event-triggers'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
@@ -88,13 +91,19 @@ export async function runScheduledOccurrence(
   }
 
   // At most one scheduled run waits behind one still starting; later slots fold into one skip.
-  if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
+  if (!automation.skipIfRunning && scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
     await recordQueuedSkip(ctx.runs, automation, scheduledFor)
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
 
-  const run = await ctx.runs.createRun(automation, scheduledFor)
+  const run = await ctx.runs.createRun(automation, scheduledFor, 'scheduled', undefined, {
+    admit: true
+  })
+  if (run.status !== 'pending') {
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }
 
@@ -168,12 +177,42 @@ export async function runForEvent(
   if (gate && 'inTurn' in gate) {
     return await recordRunInTurn(ctx, automationId, event, gate.inTurn)
   }
+  // A lane held by an earlier launch cannot defer this trigger until it stops overlapping.
+  const skipped = skipOverlappingEvent(ctx, takingAutomation(ctx.store, automationId, event), event)
+  if (skipped) {
+    return await skipped
+  }
   // Admit one event at a time, so two on one subject cannot both miss the run to fold into.
   const admitted = await ctx.inLane(automationId, () => admitEvent(ctx, automationId, event, gate))
   if (!admitted?.launch) {
     return admitted?.run ?? null
   }
   return await ctx.dispatch(admitted.launch.automation, admitted.run, admitted.launch.target)
+}
+
+function skipOverlappingEvent(
+  ctx: AutomationTriggerRunContext,
+  automation: Automation | null,
+  event: AutomationRunEvent
+): Promise<AutomationRun> | null {
+  if (
+    !automation?.skipIfRunning ||
+    automation.once ||
+    missedBeyondGrace({
+      automation,
+      scheduledFor: event.occurredAt,
+      now: Date.now(),
+      wakeGateDelayMs: 0
+    }) ||
+    !ctx.store
+      .listAutomationRuns(automation.id)
+      .some((run) => !isFinalAutomationRunStatus(run.status))
+  ) {
+    return null
+  }
+  return ctx.runs.createRun(automation, event.occurredAt, 'event', event, {
+    admit: true
+  })
 }
 
 async function admitEvent(
@@ -188,7 +227,14 @@ async function admitEvent(
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
-  const folded = seen ?? (await ctx.runs.foldEvent(automationId, event))
+  if (seen) {
+    return { run: seen }
+  }
+  const overlapping = skipOverlappingEvent(ctx, automation, event)
+  if (overlapping) {
+    return { run: await overlapping }
+  }
+  const folded = await ctx.runs.foldEvent(automationId, event)
   if (folded) {
     return { run: folded }
   }
@@ -214,12 +260,12 @@ async function admitEvent(
     scheduledFor,
     'event',
     reserved?.event ?? event,
-    reserved?.runId
+    { admit: true, ...(reserved ? { id: reserved.runId } : {}) }
   )
   if (reserved) {
     gate?.created(run)
   }
-  return { run, launch: { automation, target } }
+  return run.status === 'pending' ? { run, launch: { automation, target } } : { run }
 }
 
 /** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */

@@ -33,7 +33,7 @@ function AutomationRunRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { run } = props
-  const status = automationRunStatusLabel(run.status, t)
+  const status = automationRunStatusLabel(run.status, t, run.errorCode)
   const time = mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, props.now, intlLocale)
   const trigger =
     run.trigger === 'manual'

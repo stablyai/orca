@@ -27,6 +27,7 @@ import {
   runAutomationNowForTarget,
   updateAutomationForTarget
 } from '../automations/hosts/automation-host-client'
+import { automationRunRequestMessage } from '../automations/runs/automation-run-error-copy'
 import type { BotAutomationCardRow } from './bot-automation-card'
 import {
   automationEnabled,
@@ -191,11 +192,7 @@ function AutomationRow({
   const runNow = (): void => {
     setStarting(true)
     void runAutomationNowForTarget(automation, botTarget(bot))
-      .then(() =>
-        toast.message(
-          t('auto.components.automations.AutomationsPage.a1bdb57008', 'Automation run queued.')
-        )
-      )
+      .then((run) => toast.message(automationRunRequestMessage(run)))
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setStarting(false))
   }

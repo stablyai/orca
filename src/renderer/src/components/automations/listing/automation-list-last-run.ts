@@ -39,6 +39,7 @@ export function getAutomationRowLastRunSnapshot(
     automation: Automation
     usageSummary: {
       lastRunStatus?: AutomationRunStatus | null
+      lastRunErrorCode?: string
       lastRunAt?: number | null
       lastRunListedAt?: number | null
     } | null
@@ -55,7 +56,7 @@ export function getAutomationRowLastRunSnapshot(
         row.automation.lastRunAt ??
         null,
       tone: getToneForAutomationRunStatus(status),
-      statusLabel: getAutomationRunStatusLabel(status, t)
+      statusLabel: getAutomationRunStatusLabel(status, t, row.usageSummary?.lastRunErrorCode)
     }
   }
   return getLocalAutomationLastRunSnapshot(row.automation, undefined, t)
@@ -70,7 +71,7 @@ export function getLocalAutomationLastRunSnapshot(
     return {
       at: getAutomationRunListedAt(lastRun),
       tone: getToneForAutomationRunStatus(lastRun.status),
-      statusLabel: getAutomationRunStatusLabel(lastRun.status, t)
+      statusLabel: getAutomationRunStatusLabel(lastRun.status, t, lastRun.errorCode)
     }
   }
   if (automation.lastRunAt) {

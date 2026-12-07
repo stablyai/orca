@@ -86,7 +86,8 @@ export function formatAutomationDateTimeWithRelative(
 
 export function getAutomationRunStatusLabel(
   status: AutomationRun['status'],
-  t: Translate = translate
+  t: Translate = translate,
+  errorCode?: string
 ): string {
   switch (status) {
     case 'pending':
@@ -105,10 +106,12 @@ export function getAutomationRunStatusLabel(
     case 'skipped_missed':
       return t('auto.components.automations.automationPageParts.runStatusSkippedMissed', 'Skipped')
     case 'skipped_unavailable':
-      return t(
-        'auto.components.automations.automationPageParts.runStatusSkippedUnavailable',
-        'Unavailable'
-      )
+      return errorCode === 'earlierRunActive'
+        ? t('automations.overlap.skipped', 'Skipped')
+        : t(
+            'auto.components.automations.automationPageParts.runStatusSkippedUnavailable',
+            'Unavailable'
+          )
     case 'skipped_needs_interactive_auth':
       return t(
         'auto.components.automations.automationPageParts.runStatusSkippedNeedsInteractiveAuth',

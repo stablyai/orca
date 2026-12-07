@@ -17,6 +17,7 @@ export type AutomationUsageSummary = {
   estimatedCostUsd: number | null
   /** Newest retained run's status, so list filters never fetch run history. Optional: older projections omit it. */
   lastRunStatus?: AutomationRunStatus | null
+  lastRunErrorCode?: string
   lastRunAt?: number | null
   /** The newest run's listed time (its scheduled slot); older projections omit it. */
   lastRunListedAt?: number | null
@@ -72,6 +73,7 @@ export function summarizeAutomationRunUsage(
     totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     lastRunStatus: latest?.status ?? null,
+    ...(latest?.errorCode ? { lastRunErrorCode: latest.errorCode } : {}),
     lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
     lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,
     ...(latest?.setupSkippedReason === 'setup-changed'

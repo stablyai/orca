@@ -110,6 +110,17 @@ describe('restart inside a newer occurrence spread', () => {
         heldSpreadMs: hourlySpread(LATE_SPREAD_ID)
       })
     ).toBe('strand')
+    expect(
+      restartCatchUpDecision({
+        automation: hourly(HOUR_START),
+        run,
+        now,
+        wakeGateDelayMs: 0,
+        latestOccurrence: HOUR_START,
+        latestOccurrenceSkippedForOverlap: true,
+        heldSpreadMs: hourlySpread(LATE_SPREAD_ID)
+      })
+    ).toBe('launch')
   })
 })
 

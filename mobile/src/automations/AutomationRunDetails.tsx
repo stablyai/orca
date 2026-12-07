@@ -191,7 +191,7 @@ export function AutomationRunDetails(props: {
         >
           <ListRow
             title={t('automations.mobile.status', 'Status')}
-            value={automationRunStatusLabel(run.status, t)}
+            value={automationRunStatusLabel(run.status, t, run.errorCode)}
           />
           <ListRow
             title={
@@ -261,7 +261,11 @@ export function automationRunBar(
   t: Translate
 ): AutomationHeaderBar {
   return {
-    page: { title: run.title, subtitle: automationRunStatusLabel(run.status, t), onBack },
+    page: {
+      title: run.title,
+      subtitle: automationRunStatusLabel(run.status, t, run.errorCode),
+      onBack
+    },
     trailing: <AutomationRunMenu runId={run.id} showToast={showToast} />
   }
 }
