@@ -9,6 +9,8 @@ export type MobileMarkdownLinks = {
   fileLinks: NativeChatFileLinkExistence | null
   /** Where bare `#123` points; null leaves it text. */
   githubRepo: GitHubRepoReference | null
+  /** Opens an agent's `item:<n>` link; null where no item can open, so the link stays words. */
+  openItem: ((number: number) => void) | null
 }
 
 export const MobileMarkdownLinksContext = createContext<MobileMarkdownLinks | null>(null)

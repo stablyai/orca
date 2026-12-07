@@ -22,15 +22,25 @@ import {
   readJournalDomainQueuePauses
 } from './journal-domain-queue-reads'
 import { JournalSqlScope } from './journal-sql-scope'
-import { insertJournalDomainQueueRow } from './journal-domain-queue-rows'
+import {
+  insertJournalDomainQueueRow,
+  replaceJournalDomainQueueRow
+} from './journal-domain-queue-rows'
+import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import type { JournalDomainSubmissionTarget } from './journal-domain-submission-records'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
 import {
   queueBatchRevision,
+  queuePauseHolding,
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
+import {
+  publishedQueuedBodyBytes,
+  queuedMessagePublishedBytesRefusal
+} from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -114,18 +124,11 @@ function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMess
   const typedBy =
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
     cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
-  // The heading labels each author. Retain the restrictive device stamp for authorization.
-  return {
-    ...parsed.data,
-    ...(typedBy
-      ? {
-          typedBy:
-            typedBy.by === 'device'
-              ? { by: 'device', deviceId: typedBy.deviceId, own: typedBy.own }
-              : typedBy
-        }
-      : {})
-  }
+  const normalizedTypedBy =
+    typedBy?.by === 'device'
+      ? { by: 'device' as const, deviceId: typedBy.deviceId, own: typedBy.own }
+      : typedBy
+  return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
 }
 
 /** The displayed batch and current-work check share the submission transaction. */
@@ -136,7 +139,7 @@ export function admitJournalQueueBatch(
   facts: JournalWriterHostFacts,
   savedAt: number
 ) {
-  const { batch, clientMessageId, fence } = operation
+  const { batch } = operation
   if (facts.send?.handle !== target.ownerToken) {
     refuseBatch('changed')
   }
@@ -153,7 +156,7 @@ export function admitJournalQueueBatch(
     new JournalSqlScope(db, target.sessionId, target.epoch),
     facts.send
   )
-  if (work.blocked || !work.record || work.record.pendingProviderSwitch) {
+  if (work.blocked || !work.record) {
     refuseBatch('unavailable')
   }
   if (work.prompts.length) {
@@ -191,26 +194,116 @@ export function admitJournalQueueBatch(
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
     refuseBatch('editing')
   }
-  const cards = rows.map(({ card }) => card)
   const compatible = queueBatchCompatibility(
-    cards,
-    work.record.providerSwitchedAt,
-    operation.picksApply ? work.record.provider : undefined
+    rows.map(({ card }) => card),
+    work.record.provider,
+    operation.picksApply === true,
+    work.record.providerSwitchedAtFence
   )
   if (compatible.block) {
     refuseBatch(compatible.block)
   }
-  const { options } = compatible
-  const body = combinedQueueBody(cards)
+  const rowById = new Map(rows.map((row) => [row.card.messageId, row]))
+  const runs = compatible.runs.map((run) => ({
+    cards: run.cards,
+    rows: run.cards.map((card) => rowById.get(card.messageId)!),
+    options: run.options,
+    ...(operation.picksApply && run.targetSelection ? { targetSelection: run.targetSelection } : {})
+  }))
+  const firstRun = runs[0]
+  if (!firstRun) {
+    throw new Error('queue batch produced no submissions')
+  }
+  const { clientMessageId, fence } = operation
+  if (runs.length > 1) {
+    const later = runs.slice(1).map((run) => ({
+      run,
+      body: run.rows.length === 1 ? run.cards[0]!.body : combinedQueueBody(run.cards)
+    }))
+    const otherBytes = live.reduce(
+      (t, { card }) =>
+        requested.has(card.messageId) || (card.state !== 'waiting' && card.state !== 'returned')
+          ? t
+          : t + publishedQueuedBodyBytes(card.body),
+      0
+    )
+    const remaining = later.reduce((t, e) => t + publishedQueuedBodyBytes(e.body), otherBytes)
+    if (queuedMessagePublishedBytesRefusal(remaining, true)) {
+      refuseBatch('limits')
+    }
+    const changedIds: string[] = []
+    const cleared = { holdReason: null, returnedReason: null, returnedRejection: null } as const
+    const waitingBase = { ...cleared, state: 'waiting' as const, consumedAs: null }
+    for (const [offset, { run, body }] of later.entries()) {
+      const first = run.rows[0]!
+      if (run.rows.length === 1) {
+        if (first.card.state !== 'waiting' || first.card.holdReason !== null) {
+          replaceJournalDomainQueueRow(db, target, first, { ...first.card, ...waitingBase })
+          changedIds.push(first.card.messageId)
+        }
+        continue
+      }
+      for (const row of run.rows) {
+        replaceJournalDomainQueueRow(db, target, row, {
+          ...row.card,
+          ...cleared,
+          state: 'withdrawn'
+        })
+        changedIds.push(row.card.messageId)
+      }
+      const id = `${clientMessageId}:split:${offset + 1}`
+      insertJournalDomainQueueRow(db, target, {
+        messageId: id,
+        body,
+        position: first.card.position,
+        fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
+        ...waitingBase,
+        queuedAt: first.card.queuedAt,
+        deliveryMode: 'queue',
+        unattended: false,
+        ...(run.options
+          ? {
+              options: run.options,
+              optionsAgent: run.targetSelection?.agent ?? work.record.provider
+            }
+          : {}),
+        ...(run.targetSelection ? { targetSelection: run.targetSelection } : {})
+      })
+      changedIds.push(id)
+    }
+    const needsHold = later.some(
+      ({ run }) =>
+        !queuePauseHolding(pauses, { ...run.rows[0]!.card, state: 'waiting', holdReason: null })
+    )
+    if (changedIds.length > 0 || needsHold) {
+      const head = db
+        .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
+        .get(target.sessionId, target.epoch)
+      if (!head) {
+        throw new Error('queue batch targets a retired chat epoch')
+      }
+      const splitSeq = Number(head.last_sequence) + 1
+      if (needsHold) {
+        writeJournalDomainQueueReopenMark(db, target, splitSeq, splitSeq)
+      }
+      const change = { items: [], submissions: [], cards: changedIds }
+      appendJournalSqlEvent(db, target, splitSeq, savedAt, change, { fence, observedAt: savedAt })
+    }
+  }
+  const firstSingle = firstRun.rows.length === 1
+  const body = firstSingle ? firstRun.cards[0]!.body : combinedQueueBody(firstRun.cards)
   const input: JournalSubmissionInput = {
     clientMessageId,
     fence,
     origin: 'client',
     handoverRecorded: true,
-    queuedMessageId: `queue-batch:${clientMessageId}`,
+    queuedMessageId: firstSingle ? firstRun.cards[0]!.messageId : `queue-batch:${clientMessageId}`,
     body,
-    payloadFingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-    ...(options ? { options } : {})
+    payloadFingerprint: firstSingle
+      ? firstRun.cards[0]!.fingerprint
+      : agentSessionSendBodyFingerprint(target.sessionId, body),
+    ...(firstRun.options ? { options: firstRun.options } : {}),
+    ...(firstRun.targetSelection ? { targetSelection: firstRun.targetSelection } : {})
   }
-  return { input, rows }
+  return { input, rows: firstRun.rows }
 }

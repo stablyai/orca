@@ -217,6 +217,8 @@ class SyncDatabase {
     this.lastPreparedStmt = undefined
     if ('bun' in process.versions && !this.readOnly) {
       try {
+        // No busy wait: readers degrade TRUNCATE to a partial checkpoint instead of stalling close.
+        this.applyPragma('busy_timeout = 0')
         this.applyPragma('wal_checkpoint(TRUNCATE)')
       } catch {
         // Ignore when database is not in WAL mode or cannot checkpoint.
