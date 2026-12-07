@@ -68,12 +68,16 @@ export function collectOwnedTabAndLeafIds(
 }
 
 function setProp<T>(target: Record<string, T>, key: string, value: T): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    configurable: true,
-    writable: true
-  })
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true
+    })
+    return
+  }
+  target[key] = value
 }
 
 export function filterRecordByKeys<T>(
@@ -135,11 +139,15 @@ export function mergeOwnedWorkspaceMaps(
   requireOwn: boolean,
   onForeignRejected?: () => void
 ): void {
-  const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(
-    stored,
-    ownsWorkspace,
-    incoming
-  )
+  let ownsBrowserWorkspaceCache: ((key: string) => boolean) | null = null
+  const ownsBrowserWorkspace = (key: string): boolean => {
+    ownsBrowserWorkspaceCache ??= createBrowserWorkspaceOwnershipPredicate(
+      stored,
+      ownsWorkspace,
+      incoming
+    )
+    return ownsBrowserWorkspaceCache(key)
+  }
   const mergeField = (
     field: keyof WorkspaceSessionPatch,
     storedMap: Readonly<Record<string, unknown>> | undefined,

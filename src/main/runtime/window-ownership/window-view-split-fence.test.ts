@@ -14,6 +14,9 @@ import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layo
 import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import { fenceWindowViewRecord } from './window-view-split-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionPatch, type WorkspaceOwnerLookup } from './window-view-save-fence'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 
 /** A workspace split in two: main draws `a`'s group, a tab window draws `b`'s. */
 function splitWorkspace() {
@@ -150,5 +153,95 @@ describe('view-save fence in a split workspace (§3.3, J4)', () => {
       () => ({ kind: 'none' })
     )
     expect(fenced).toEqual({ workspaces: [], scrollback: {} })
+  })
+
+  it('skips full-partition tab/file/browser scans when fencing workspace-keyed entry or field patches', () => {
+    const ownedWs = 'repo-1::/tmp/owned'
+    const foreignWs = 'repo-1::/tmp/foreign'
+    const untouchedWs = 'repo-1::/tmp/untouched'
+    const makeTab = (id: string, worktreeId: string) => ({
+      id,
+      ptyId: null,
+      worktreeId,
+      title: 'zsh',
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    })
+    const stored = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        [ownedWs]: [makeTab('tab-owned', ownedWs)],
+        [foreignWs]: [makeTab('tab-foreign', foreignWs)],
+        [untouchedWs]: [makeTab('tab-untouched', untouchedWs)]
+      }
+    }
+    const queriedWorkspaces = new Set<string>()
+    const ownerOf: WorkspaceOwnerLookup = (ws) => {
+      queriedWorkspaces.add(ws)
+      return ws.endsWith(`|${foreignWs}`) ? 'popout-1' : MAIN_WINDOW_KEY
+    }
+
+    // Workspace-keyed entry patch with empty fields must not scan stored.tabsByWorktree or openFilesByWorktree.
+    const entryResult = fenceWindowSessionEntriesPatch(
+      stored,
+      {
+        fields: {},
+        entries: {
+          lastVisitedAtByWorktreeId: {
+            set: { [ownedWs]: 10, [foreignWs]: 20 },
+            remove: []
+          }
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      ownerOf,
+      true
+    )
+    expect(entryResult.entriesPatch.entries.lastVisitedAtByWorktreeId).toEqual({
+      set: { [ownedWs]: 10 },
+      remove: []
+    })
+    expect(entryResult.rejectedForeignWrite).toBe(true)
+    expect(queriedWorkspaces.size).toBe(2)
+    expect([...queriedWorkspaces].some((ws) => ws.includes(untouchedWs))).toBe(false)
+
+    // Field patch with only activeWorktreeId must also avoid scanning stored.tabsByWorktree.
+    queriedWorkspaces.clear()
+    const fieldResult = fenceWindowSessionPatch(
+      stored,
+      { activeWorktreeId: ownedWs },
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      ownerOf,
+      true
+    )
+    expect(fieldResult.patch).toEqual({ activeWorktreeId: ownedWs })
+    expect(queriedWorkspaces.size).toBe(0)
+
+    // Tab-keyed entry patch still lazily collects owned tabs and rejects foreign tabs.
+    const tabResult = fenceWindowSessionEntriesPatch(
+      stored,
+      {
+        fields: {},
+        entries: {
+          localOnlyScrollbackByTabId: {
+            set: { 'tab-owned': { a: '1' }, 'tab-foreign': { b: '2' } },
+            remove: []
+          }
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      ownerOf,
+      true
+    )
+    expect(tabResult.entriesPatch.entries.localOnlyScrollbackByTabId).toEqual({
+      set: { 'tab-owned': { a: '1' } },
+      remove: []
+    })
+    expect(tabResult.rejectedForeignWrite).toBe(true)
   })
 })
