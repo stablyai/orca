@@ -30,7 +30,6 @@ import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import { deferMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 import {
   mutateStructuredAgentSession,
@@ -209,9 +208,6 @@ export function sendQueuedStructuredAgentMessage(
       const submission = await ctx.journal.reads.submission(submissionId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
-      }
-      if (picksOtherAgent) {
-        deferMessageAdmitted(ctx.journal, submissionId)
       }
       return { ok: true, value: { clientMessageId: submissionId, submission } }
     },

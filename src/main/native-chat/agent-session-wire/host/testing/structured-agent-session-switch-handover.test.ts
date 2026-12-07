@@ -432,42 +432,6 @@ describe('send-bound in-chat switching at handover', () => {
     expect(await listDividers(current)).toHaveLength(1)
   })
 
-  it('announces onMessageAdmitted once when a claimed switch card becomes ready after the provider already matches', async () => {
-    const { promise: acct, resolve: release } = Promise.withResolvers<typeof codexHome>()
-    const onMessageAdmitted = vi.fn()
-    const c = await createRig({
-      hostDeps: { onMessageAdmitted, resolveSwitchAccountHome: () => acct }
-    })
-    const run = await c.workingSend()
-    await c.send('For Codex', 'queue-if-active', { targetSelection: { agent: 'codex' } }).result
-    onMessageAdmitted.mockClear()
-    const before = c.dispatch.mock.calls.length
-    await c.settleAccepted(run, 'running')
-    await waitIdle(c)
-    expect(onMessageAdmitted).not.toHaveBeenCalled()
-    let switched = false
-    const orig = c.store.updateRecord.bind(c.store)
-    vi.spyOn(c.store, 'updateRecord').mockImplementation(async (id, cmd) => {
-      const res = await orig(id, cmd)
-      const cur = c.store.getRecord(id)
-      if (!switched && cur?.lease.claimStatus === 'released' && cur.provider === 'claude') {
-        switched = true
-        const commit = {
-          provider: 'codex' as const,
-          accountHome: codexHome,
-          switchBoundaryOperationId: 'ext',
-          now: 1
-        }
-        await orig(id, { kind: 'commit-provider-switch', commit })
-      }
-      return res
-    })
-    release(codexHome)
-    await eventually(() => expect(c.dispatch.mock.calls).toHaveLength(before + 1))
-    expect(switched).toBe(true)
-    expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
-  })
-
   it('keeps the unaccepted switch divider intact when updateRecord fails during switch-back', async () => {
     const c = await createRig()
     const first = await c.workingSend()
