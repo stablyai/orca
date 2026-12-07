@@ -202,14 +202,7 @@ function UsageLimitResumeMenuTool({
   disabled = false,
   closing = false,
   portalOwnerId
-}: {
-  auto: NativeChatUsageLimitAutoContinueState
-  autoTime: string | null
-  ownResetTime: string | null
-  disabled?: boolean
-  closing?: boolean
-  portalOwnerId?: string
-}): React.JSX.Element {
+}: UsageLimitAutoContinueToolProps): React.JSX.Element {
   const t = useTranslate()
   const switchingOn = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
   const autoContinueOn = useAppStore(
@@ -337,6 +330,16 @@ function UsageLimitResumeMenuTool({
   )
 }
 
+type UsageLimitAutoContinueToolProps = {
+  auto: NativeChatUsageLimitAutoContinueState
+  autoTime: string | null
+  ownResetTime?: string | null
+  canAutoSwitch?: boolean
+  disabled?: boolean
+  closing?: boolean
+  portalOwnerId?: string
+}
+
 export function UsageLimitAutoContinueTool({
   auto,
   autoTime,
@@ -345,15 +348,7 @@ export function UsageLimitAutoContinueTool({
   disabled = false,
   closing = false,
   portalOwnerId
-}: {
-  auto: NativeChatUsageLimitAutoContinueState
-  autoTime: string | null
-  ownResetTime?: string | null
-  canAutoSwitch?: boolean
-  disabled?: boolean
-  closing?: boolean
-  portalOwnerId?: string
-}): React.JSX.Element {
+}: UsageLimitAutoContinueToolProps): React.JSX.Element {
   const t = useTranslate()
   const settingOn = useAppStore((state) => continuesAfterUsageLimit(state.settings))
   if (canAutoSwitch) {
