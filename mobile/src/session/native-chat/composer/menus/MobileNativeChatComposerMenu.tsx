@@ -136,16 +136,24 @@ function MenuRow({
   const description = row.kind === 'file' || row.kind === 'member' ? null : row.description
   const label = row.kind === 'file' ? row.path : row.kind === 'member' ? row.name : row.token
   const member = row.kind === 'member'
+  const unavailable = row.kind === 'skill' && Boolean(row.unavailableReason)
   return (
     <Pressable
+      disabled={unavailable}
       accessibilityRole="button"
+      accessibilityState={{ disabled: unavailable }}
       accessibilityLabel={
-        row.kind === 'skill' && row.location ? `${row.token}, ${row.location}` : label
+        row.kind === 'skill' && row.unavailableReason
+          ? `${row.token}, ${row.unavailableReason}`
+          : row.kind === 'skill' && row.location
+            ? `${row.token}, ${row.location}`
+            : label
       }
       style={({ pressed }) => [
         styles.row,
         member && styles.memberRow,
-        pressed && styles.rowPressed
+        unavailable && styles.rowUnavailable,
+        pressed && !unavailable && styles.rowPressed
       ]}
       onPress={() => onPick(row)}
     >
@@ -214,6 +222,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   rowPressed: {
     backgroundColor: colors.translucentFill
+  },
+  rowUnavailable: {
+    opacity: 0.5
   },
   icon: {
     marginTop: 2

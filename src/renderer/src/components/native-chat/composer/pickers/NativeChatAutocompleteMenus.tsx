@@ -175,12 +175,15 @@ function PickerOption({
     item.kind === 'command'
       ? localizeSlashCommandDescription(item.name, item.description)
       : item.description
+  const unavailable = item.kind === 'skill' && Boolean(item.unavailableReason)
   return (
     <PickerOptionButton
       id={`${listboxId}-option-${index}`}
       selected={index === activeIndex}
       activeItemRef={activeItemRef}
       onChoose={() => onChoose(item)}
+      unavailable={unavailable}
+      className={unavailable ? 'opacity-50' : undefined}
     >
       {item.kind === 'skill' ? (
         <Package className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
