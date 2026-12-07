@@ -3102,7 +3102,9 @@
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
       "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
-      "chatNameEmpty": "A chat name can't be empty"
+      "chatNameEmpty": "A chat name can't be empty",
+      "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
+      "chatRenameNotConfirmed": "Try again."
     },
     "useContentCreateActions": {
       "noteCreateFailed": "Failed to create markdown note",
@@ -7274,6 +7276,7 @@
       "resultsToThread": "results to the event's thread",
       "resultsNowhere": "results not sent",
       "resultsToPlace": "results to {{place}}",
+      "startsAutomation": "“{{automation}}” · {{results}}",
       "checks": {
         "key": "The key in the URL or header",
         "generated": "{{sender}} signature, with its signing secret",
@@ -7533,7 +7536,8 @@
       "valueNew": "New value",
       "valueSaved": "Saved",
       "hostMcpServers": "Your MCP servers",
-      "signInNeedsNewerOrca": "Signing in to apps needs a newer version."
+      "signInNeedsNewerOrca": "Signing in to apps needs a newer version.",
+      "lostLogin": "Saved sign-in or key is missing"
     },
     "handToBot": {
       "title": "Hand {{name}} to a bot",
@@ -9190,7 +9194,8 @@
         "other": "other invisible characters"
       },
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
-      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "listSeparator": ", "
     }
   },
   "markdown": {

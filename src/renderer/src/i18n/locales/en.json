@@ -717,7 +717,9 @@
       "discardDrawingTitle": "Discard drawing (Esc)",
       "positionCenter": "Center",
       "annotateHint": "Click an element · Shift+click for multiple · ↑↓ navigate DOM",
-      "grabHint": "Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot"
+      "annotateHintNoNav": "Click an element · Shift+click for multiple",
+      "grabHint": "Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot",
+      "grabHintNoNav": "Click or hover · Shift+click for multiple · C copy · S screenshot"
     },
     "profileCookieClear": {
       "label": "Cookies",
@@ -892,7 +894,7 @@
       "description": "Choose how chats look and behave.",
       "names": {
         "title": "Chat names",
-        "description": "Use each chat’s agent to name it from its first message. Choose another naming agent in Advanced. Until a name is generated, a chat shows its first message.",
+        "description": "New chats use their first message as a title. Set a custom naming recipe in Advanced to generate names automatically.",
         "enable": "Name chats automatically",
         "recipe": "Chat name",
         "useChatAgent": "Use chat agent",
@@ -4661,8 +4663,7 @@
         "workspaceSection": "Workspace",
         "noWorkspaceYet": "None yet",
         "issueDescriptionLabel": "Issue description",
-        "namedUserUpdatedIssue": "{{name}} updated the issue · {{time}}",
-        "someoneUpdatedIssue": "Someone updated the issue · {{time}}"
+        "issueUpdated": "Updated {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Start workspace",
@@ -15691,7 +15692,9 @@
           "becomesDefaultEditor": "Becomes the default editor for {{value0}}",
           "needApproval": "Need your approval",
           "readyToUpdate": "Ready to update",
-          "movedRepository": "Comes from a different repository"
+          "movedRepository": "Comes from a different repository",
+          "readsRawBytes": "Can now read and change non-text files it opens, such as images",
+          "changesContentKind": "Now handles the files it opens differently"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
@@ -24294,6 +24297,7 @@
         "clear": "Clear",
         "close": "Close",
         "closeEditor": "Close editor",
+        "controls": "Image controls",
         "copied": "Copied as PNG",
         "copy": "Copy image",
         "discard": "Discard",
@@ -24329,9 +24333,8 @@
         "stepBlocked": "Close or clear notes to move between images",
         "title": "Notes",
         "undo": "Undo",
-        "zoom": "Zoom",
         "zoomIn": "Zoom in",
-        "zoomOut": "Zoom out",
+        "zoomToggleLabel": "{{current}} — {{action}}",
         "annotateTooLarge": "This image is too large to draw notes on (over 33 megapixels).",
         "imageNotReady": "The image isn’t ready yet.",
         "closeNoMessageBox": "No message box to add notes to.",
@@ -25819,6 +25822,11 @@
         "disconnectFailed": "Couldn't disconnect Linear.",
         "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here.",
         "hostUnreachable": "Couldn't read Linear access from {{host}}. Nothing from this computer is shown in its place."
+      },
+      "jira": {
+        "disconnectFailed": "Couldn't disconnect Jira.",
+        "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
+        "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
     }
@@ -28204,7 +28212,8 @@
         "other": "other invisible characters"
       },
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
-      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "listSeparator": ", "
     }
   },
   "quitAndStopAllSessions": {
@@ -28626,6 +28635,7 @@
       "hostKeyStorage": "This key is stored on {{host}}."
     },
     "jira": {
+      "hostTokenStorage": "This token is stored on {{host}}.",
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",
       "localTokenStorage": "Your token is stored locally and encrypted when local runtime storage supports it.",
       "connectionFailed": "Connection failed"
@@ -30314,6 +30324,7 @@
       "resultsToThread": "results to the event's thread",
       "resultsNowhere": "results not sent",
       "resultsToPlace": "results to {{place}}",
+      "startsAutomation": "“{{automation}}” · {{results}}",
       "hostOffline": "{{bot}}’s computer is offline",
       "hostNeedsUpdate": "Your Orca needs an update before {{bot}} can do this.",
       "errors": {
@@ -32615,7 +32626,8 @@
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."
-      }
+      },
+      "lostLogin": "Saved sign-in or key is missing"
     },
     "teamShare": {
       "addLabel": "Add people",

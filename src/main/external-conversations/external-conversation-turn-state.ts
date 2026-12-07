@@ -97,7 +97,7 @@ function journalTurnOpening({
       (body.origin === 'connector' ||
         body.connectorDelivery ||
         body.connectorConversation ||
-        body.connectorClaim))
+        body.connectorClaim?.origin.length))
   ) {
     return 'delivery'
   }
@@ -145,4 +145,16 @@ export function sameLink(
     current.sessionId === held.sessionId &&
     current.createdAt === held.createdAt
   )
+}
+
+/** The id of the message that opened the turn the chat's host runs now, when it can be read. */
+export function chatTurnOpenerOf(
+  deps: {
+    linkedFor: (paneKey: string) => { link: { sessionId: string } } | null
+    turnOpener: (sessionId: string) => { itemId: string } | null
+  },
+  paneKey: string
+): string | undefined {
+  const sessionId = deps.linkedFor(paneKey)?.link.sessionId
+  return sessionId === undefined ? undefined : deps.turnOpener(sessionId)?.itemId
 }

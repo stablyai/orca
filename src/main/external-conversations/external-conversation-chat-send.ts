@@ -87,7 +87,11 @@ export async function deliverToChat(
         continue
       }
       if (outcome.kind === 'refused') {
-        return refused('agent_not_reachable')
+        return refused(
+          outcome.refusal.details?.reason === 'journalStorageFull'
+            ? 'disk_full'
+            : 'agent_not_reachable'
+        )
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {

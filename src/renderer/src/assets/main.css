@@ -78,11 +78,17 @@
   --color-chat-composer-surface: var(--chat-composer-surface);
   --color-chat-composer-border: var(--chat-composer-border);
   --color-chat-warning: var(--chat-warning);
+  --color-media-scrim: var(--media-scrim);
   --color-media-canvas: var(--media-canvas);
   --color-media-canvas-foreground: var(--media-canvas-foreground);
+  --color-media-surface: var(--media-surface);
+  --color-media-surface-hover: var(--media-surface-hover);
+  --color-media-surface-border: var(--media-surface-border);
   --color-media-note: var(--media-note);
   --color-media-note-hover: var(--media-note-hover);
   --color-media-note-foreground: var(--media-note-foreground);
+  --color-media-note-edge: var(--media-note-edge);
+  --color-media-note-halo: var(--media-note-halo);
   --color-media-note-ring: var(--media-note-ring);
   --color-media-note-selected: var(--media-note-selected);
   --color-media-paper: var(--media-paper);
@@ -1018,23 +1024,65 @@ body[data-modal-overlay-open]
   border-color: var(--notice-border);
 }
 
-/* Full-window image viewer: a neutral dark surround in either theme, so a picture's own colors read
-   true; numbered note marks in one hue that stays visible on any picture; and light "paper" tools and
-   notes panel floating over it, the same in both themes. */
-:root,
+/* Full-window image viewer: translucent theme-adaptive scrim and frosted dock surfaces, with a
+   fixed mark blue that stays visible on any picture and matches exported annotations. */
+:root {
+  --media-scrim: rgb(242 242 245 / 0.72);
+  --media-canvas: #f5f5f7;
+  --media-canvas-foreground: #0a0a0a;
+  --media-surface: rgb(255 255 255 / 0.88);
+  --media-surface-hover: rgb(240 240 244 / 0.96);
+  --media-surface-border: rgb(0 0 0 / 0.11);
+  --media-note-ring: #1d4ed8;
+  --media-paper: #ffffff;
+  --media-paper-foreground: #171717;
+  --media-paper-muted: #737373;
+  --media-paper-border: #e5e5e5;
+  --media-paper-hover: #f5f5f5;
+}
+
 .dark {
+  --media-scrim: rgb(8 8 10 / 0.68);
   --media-canvas: #121212;
   --media-canvas-foreground: #f5f5f5;
+  --media-surface: rgb(24 24 27 / 0.88);
+  --media-surface-hover: rgb(44 44 49 / 0.94);
+  --media-surface-border: rgb(255 255 255 / 0.11);
+  --media-note-ring: #8fb0ff;
+  --media-paper: #171717;
+  --media-paper-foreground: #fafafa;
+  --media-paper-muted: #a1a1a1;
+  --media-paper-border: rgb(255 255 255 / 0.1);
+  --media-paper-hover: #262626;
+}
+
+:root,
+.dark {
   --media-note: #2f5bd3;
   --media-note-hover: #244bb5;
   --media-note-foreground: #ffffff;
-  --media-note-ring: #8fb0ff;
+  --media-note-edge: #121212;
+  --media-note-halo: #8fb0ff;
   --media-note-selected: #ffd54a;
-  --media-paper: #ffffff;
-  --media-paper-foreground: #171717;
-  --media-paper-muted: #575757;
-  --media-paper-border: #e3e3e3;
-  --media-paper-hover: #ececec;
+}
+
+@keyframes media-stage-crossfade {
+  from {
+    opacity: 0.28;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.media-stage-crossfade {
+  animation: media-stage-crossfade 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-stage-crossfade {
+    animation: none;
+  }
 }
 
 /* Re-evaluate chat colors where the appearance producer supplies their source colors. */
@@ -2871,6 +2919,23 @@ html.native-shell .app-layout {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+}
+
+/* The next sticky header scrolls the pinned one out of its slot; getStickyHeaderRowProps sets range and distance.
+   Gated: without scroll timelines the animation would run as 0s time-based and hide the pinned header. */
+@keyframes worktree-sticky-push {
+  to {
+    translate: 0 var(--worktree-sticky-push);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  [data-worktree-sticky-push] {
+    animation-name: worktree-sticky-push;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--worktree-sticky-push-range);
+  }
 }
 
 /* Lineage connectors: quiet enough to sit behind cards, strong enough to read the tree at a glance. */
