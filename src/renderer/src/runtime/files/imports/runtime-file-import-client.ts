@@ -100,16 +100,20 @@ export async function importExternalPathsToRuntime(
     }
     let createdDirectoryImportRoot: string | null = null
     try {
-      const finalName = await deconflictCopyName(source.name, async (n) => {
-        importSession.assertCurrent()
-        return (
-          (await runtimePathExists(
-            context,
-            joinPath(destinationDir, n),
-            importSession.expectedEnvironmentPairingRevision
-          )) || reservedNames.has(n)
-        )
-      })
+      const finalName = await deconflictCopyName(
+        source.name,
+        async (n) => {
+          importSession.assertCurrent()
+          return (
+            (await runtimePathExists(
+              context,
+              joinPath(destinationDir, n),
+              importSession.expectedEnvironmentPairingRevision
+            )) || reservedNames.has(n)
+          )
+        },
+        { isDirectory: source.kind === 'directory' }
+      )
       const destPath = joinPath(destinationDir, finalName)
       const destRelativePath = joinRuntimeRelativePath(destinationArgs.relativePath, finalName)
       for (const entry of source.entries) {
