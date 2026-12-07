@@ -26,6 +26,8 @@ const MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
 export type WorkspaceCleanupGitEvidenceEntry = WorkspaceCleanupGitEvidenceHalves & {
   keys: WorkspaceCleanupEvidenceKeys
   landed: boolean
+  /** The unpushed answer came from `rev-list --not --remotes`, so any remote ref can change it. */
+  readRemotes: boolean
   refsCheckedAt: number
 }
 
@@ -158,20 +160,33 @@ function parseKeys(value: unknown): WorkspaceCleanupEvidenceKeys | null {
   return isFields(value) &&
     typeof value.local === 'string' &&
     typeof value.review === 'string' &&
-    typeof value.drift === 'string'
-    ? { local: value.local, review: value.review, drift: value.drift }
+    typeof value.drift === 'string' &&
+    typeof value.remotes === 'string'
+    ? { local: value.local, review: value.review, drift: value.drift, remotes: value.remotes }
     : null
 }
 
 function parseEntry(value: unknown): WorkspaceCleanupGitEvidenceEntry | null {
-  if (!isFields(value) || typeof value.landed !== 'boolean' || !isTime(value.refsCheckedAt)) {
+  if (
+    !isFields(value) ||
+    typeof value.landed !== 'boolean' ||
+    typeof value.readRemotes !== 'boolean' ||
+    !isTime(value.refsCheckedAt)
+  ) {
     return null
   }
   const keys = parseKeys(value.keys)
   const local = parseLocal(value.local)
   const refs = parseRefs(value.refs)
   return keys && local && refs
-    ? { keys, landed: value.landed, refsCheckedAt: value.refsCheckedAt, local, refs }
+    ? {
+        keys,
+        landed: value.landed,
+        readRemotes: value.readRemotes,
+        refsCheckedAt: value.refsCheckedAt,
+        local,
+        refs
+      }
     : null
 }
 

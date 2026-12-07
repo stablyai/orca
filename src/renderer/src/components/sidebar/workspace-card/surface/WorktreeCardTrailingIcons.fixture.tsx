@@ -281,16 +281,3 @@ export const nestedAndLongTitles = defineFixture({
 })
 
 export const narrowSidebar = defineFixture({ ...nestedAndLongTitles, width: 240 })
-
-// Keyboard focus on a multi-review glyph opens its peek, as hover does.
-export const referencePeek = defineFixture({
-  ...nestedAndLongTitles,
-  width: 240,
-  interact: async (frame) => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
-    const glyphs = frame.querySelectorAll<HTMLElement>('[data-workspace-reference-stack][tabindex]')
-    glyphs.item(glyphs.length - 1)?.focus()
-  }
-})
-
-export const referencePeekWide = defineFixture({ ...referencePeek, width: 320 })

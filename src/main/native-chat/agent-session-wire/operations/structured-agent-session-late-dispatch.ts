@@ -69,12 +69,11 @@ export async function settleStructuredAgentSessionLateDispatch(
         context.sealEventSink(input.sessionId)
         const handover = await session.journal.settleLateDispatch(settlement)
         const record = context.deps.store.getRecord(input.sessionId)
-        const switchedAt = record?.providerSwitchedAt
+        const switchFence = record?.providerSwitchedAtFence
         if (
           !handover ||
           !record?.providerHandoff ||
-          (switchedAt &&
-            (handover.epoch !== switchedAt.epoch || handover.sequence <= switchedAt.sequence))
+          (switchFence !== undefined && (handover.fence ?? fence) < switchFence)
         ) {
           return
         }

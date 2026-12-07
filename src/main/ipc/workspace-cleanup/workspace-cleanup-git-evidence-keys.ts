@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -16,9 +14,9 @@ import {
   type WorkspaceCleanupRepoRefs
 } from './workspace-cleanup-merge-evidence'
 import {
-  WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-  withWorkspaceCleanupTimeout
-} from './workspace-cleanup-scan-primitives'
+  readWorkspaceCleanupRemoteRefs,
+  type WorkspaceCleanupRemoteRefs
+} from './workspace-cleanup-remote-refs'
 
 /** Hashes of what each half of a row's Git evidence was read from; equal hashes mean unchanged inputs. */
 export type WorkspaceCleanupEvidenceKeys = {
@@ -26,16 +24,16 @@ export type WorkspaceCleanupEvidenceKeys = {
   local: string
   /** Cached review and coordinator branch tip: a change there can land HEAD and is read at once. */
   review: string
-  /** Base and all remote refs; they move on nearly every fetch. */
+  /** Base tip: what the merge proof compares HEAD against; it moves on nearly every fetch. */
   drift: string
+  /** Every remote ref, which only an unpushed answer from `rev-list --not --remotes` depends on. */
+  remotes: string
 }
 
 export type WorkspaceCleanupEvidenceKeyReader = (
   worktree: Worktree,
   coordinatorBranch: string | null | undefined
 ) => Promise<WorkspaceCleanupEvidenceKeys | null>
-
-type RemoteRefs = { hash: string; oidsByBranch: Map<string, string[]> }
 
 function hashKey(parts: unknown[]): string {
   return createHash('sha1').update(JSON.stringify(parts)).digest('hex')
@@ -48,11 +46,11 @@ export function createWorkspaceCleanupEvidenceKeyReader(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal: AbortSignal | undefined
 ): WorkspaceCleanupEvidenceKeyReader {
-  let remoteRefs: Promise<RemoteRefs | null> | undefined
+  let remoteRefs: Promise<WorkspaceCleanupRemoteRefs | null> | undefined
   return async (worktree, coordinatorBranch) => {
     const [indexMtime, remotes] = await Promise.all([
       readWorktreeIndexMtime(worktree.path),
-      (remoteRefs ??= readRemoteRefs(repo.path, signal))
+      (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))
     ])
     if (indexMtime === null || remotes === null) {
       return null
@@ -83,7 +81,8 @@ export function createWorkspaceCleanupEvidenceKeyReader(
           ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
           : null
       ]),
-      drift: hashKey([baseOid, remotes.hash])
+      drift: hashKey([baseOid]),
+      remotes: remotes.hash
     }
   }
 }
@@ -96,38 +95,6 @@ async function readWorktreeIndexMtime(worktreePath: string): Promise<number | nu
     gitPath
   try {
     return (await stat(path.join(gitDir, 'index'))).mtimeMs
-  } catch {
-    return null
-  }
-}
-
-async function readRemoteRefs(
-  repoPath: string,
-  signal: AbortSignal | undefined
-): Promise<RemoteRefs | null> {
-  try {
-    const { stdout } = await withWorkspaceCleanupTimeout(
-      (signal) =>
-        gitExecFileAsync(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/remotes'], {
-          cwd: repoPath,
-          env: offlineGitEnv(),
-          signal
-        }),
-      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-      'Timed out listing remote refs.',
-      signal
-    )
-    const oidsByBranch = new Map<string, string[]>()
-    for (const line of stdout.split('\n')) {
-      // A slash in a remote name hides its refs here, which can only delay a cleanup.
-      const match = /^(\S+) refs\/remotes\/[^/]+\/(.+)$/.exec(line)
-      if (match) {
-        const oids = oidsByBranch.get(match[2]) ?? []
-        oids.push(match[1])
-        oidsByBranch.set(match[2], oids)
-      }
-    }
-    return { hash: createHash('sha1').update(stdout).digest('hex'), oidsByBranch }
   } catch {
     return null
   }

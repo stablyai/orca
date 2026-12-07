@@ -9,11 +9,7 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type {
-  AgentSessionJournalPosition,
-  AgentSessionPendingProviderSwitch,
-  AgentSessionProviderHandoff
-} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { AgentSessionProviderHandoff } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {
@@ -26,8 +22,6 @@ export type AgentSessionProviderSwitchCommit = {
   restorePrevious?: boolean
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
   switchBoundaryOperationId?: string
-  /** Journal cursor at commit time; cards queued earlier drop outgoing-provider options. */
-  switchedAtPosition?: AgentSessionJournalPosition
   now: number
 }
 
@@ -70,29 +64,6 @@ export function canRestorePreviousProviderHandleChain(
   )
 }
 
-export function stageAgentSessionPendingProviderSwitch(
-  record: AgentSessionRecord,
-  pending: AgentSessionPendingProviderSwitch,
-  now: number
-): AgentSessionRecord {
-  return {
-    ...record,
-    pendingProviderSwitch: pending,
-    updatedAt: now
-  }
-}
-
-export function clearAgentSessionPendingProviderSwitch(
-  record: AgentSessionRecord,
-  now: number
-): AgentSessionRecord {
-  if (!record.pendingProviderSwitch) {
-    return record
-  }
-  const { pendingProviderSwitch: _cleared, ...rest } = record
-  return { ...rest, updatedAt: now }
-}
-
 /** Commits a harness switch once no live provider process owns the record. */
 export function commitAgentSessionProviderSwitch(
   record: AgentSessionRecord,
@@ -102,7 +73,6 @@ export function commitAgentSessionProviderSwitch(
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
   const {
-    pendingProviderSwitch: _pending,
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,
@@ -114,11 +84,6 @@ export function commitAgentSessionProviderSwitch(
   } = withoutAgentSessionInstructionsKey(record)
   const cleanOptions =
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
-  const switchedAtField = commit.switchedAtPosition
-    ? { providerSwitchedAt: commit.switchedAtPosition }
-    : record.providerSwitchedAt
-      ? { providerSwitchedAt: record.providerSwitchedAt }
-      : {}
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
   if (
@@ -132,7 +97,6 @@ export function commitAgentSessionProviderSwitch(
     const restoredBoundary = previousHandoff.previousContextBoundary
     return {
       ...kept,
-      ...switchedAtField,
       providerSwitchedAtFence: nextFence,
       provider: commit.provider,
       accountHome: commit.accountHome,
@@ -152,7 +116,6 @@ export function commitAgentSessionProviderSwitch(
   }
   return {
     ...kept,
-    ...switchedAtField,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,

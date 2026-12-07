@@ -160,7 +160,12 @@ export function composeQuickOpenText(text: string): string {
 
 function normalizeQuickOpenQuery(query: string): readonly QuickOpenQueryTerm[] {
   const lowerQuery = composeQuickOpenText(query.trim().replace(/\\/g, '/').toLowerCase())
-  const terms = [...new Set(lowerQuery.split(/\s+/))].filter(Boolean).sort()
+  // `./x` names the same file as `x` (compiler and grep output); a bare `./` keeps matching as typed.
+  const terms = [
+    ...new Set(lowerQuery.split(/\s+/).map((term) => term.replace(/^(?:\.\/)+(?!$)/, '')))
+  ]
+    .filter(Boolean)
+    .sort()
   return terms.map((text) => ({
     text,
     withoutSeparators:

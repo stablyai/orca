@@ -1,4 +1,7 @@
+import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
+import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import { qualifyRefWithRemote } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -121,9 +124,22 @@ async function performRuntimeLocalWorktreeCreate<T>(
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(args.store, repo)
+  const anchorOverrideBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        request.memberBaseBranches?.[anchorMemberPlan.anchor.memberId],
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
+  const anchorDefaultBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        anchorMemberPlan.anchor.defaultBaseBranch,
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
   const baseBranchPromise = resolveWorktreeCreateBase({
-    requestedBaseBranch: request.baseBranch,
-    repoWorktreeBaseRef: repo.worktreeBaseRef,
+    requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
+    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
     explicitBaseHint: 'pass an explicit --base-branch',
     isBaseUsable: async (candidate) => {
@@ -181,9 +197,15 @@ async function performRuntimeLocalWorktreeCreate<T>(
       pathClaim
     })
   )
+  const multiMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
+  const taskFolderRootPath = multiMemberPlan ? candidate.worktreePath : undefined
+  const effectiveWorktreePath =
+    multiMemberPlan && taskFolderRootPath
+      ? path.join(taskFolderRootPath, multiMemberPlan.anchor.segment)
+      : candidate.worktreePath
   const releaseInFlightHold = await holdInFlightWorktreeCreate(
     repo.id,
-    candidate.worktreePath,
+    effectiveWorktreePath,
     worktreeGitOptions
   )
   try {
@@ -195,7 +217,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       base,
       workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
       branchName: candidate.branchName,
-      worktreePath: candidate.worktreePath,
+      worktreePath: effectiveWorktreePath,
       effectiveSanitizedName: candidate.effectiveSanitizedName,
       checkoutExistingBranch: candidate.checkoutExistingBranch,
       localWorktreeGitOptions: worktreeGitOptions,
@@ -221,6 +243,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
       effectiveSanitizedName: candidate.effectiveSanitizedName,
       effectiveCreatedWithAgent: args.createdWithAgent,
       localWorktreeGitOptions: worktreeGitOptions,
+      multiMemberPlan,
+      taskFolderRootPath,
       onMetadataPersisted: (worktree) => {
         releaseInFlightHold()
         return args.onWorktreeMetadataPersisted(worktree)
@@ -229,9 +253,10 @@ async function performRuntimeLocalWorktreeCreate<T>(
     })
     return {
       ...materialized,
-      worktreePath: candidate.worktreePath,
+      worktreePath: effectiveWorktreePath,
       created: git.created,
       addResult: git.addResult,
+      ...(git.staleBaseWarning ? { staleBaseWarning: git.staleBaseWarning } : {}),
       ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})
     }
   } finally {

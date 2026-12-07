@@ -44,8 +44,11 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   ) => Promise<void>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
   childOnOtherAccount?: (sessionId: string) => Promise<boolean>
-  /** Commits a staged harness switch once the previous harness owes no work. */
-  commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
+  /** Switches the chat to a submission's picked agent before handing it over. */
+  switchForSubmission?: (
+    sessionId: string,
+    submission: AgentJournalSubmission
+  ) => Promise<'ready' | 'stop' | 'continue'>
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null

@@ -23,6 +23,7 @@ export type MultiplexEmit = (result: unknown) => void
 export type TerminalMultiplexConnectionBase = {
   runtime: RpcContext['runtime']
   connectionId: string
+  pairedDeviceId: RpcContext['pairedDeviceId']
   // The authenticated device, whose departure ends this connection's views.
   viewer: RemoteTerminalViewer
   sendBinary: NonNullable<RpcContext['sendBinary']>

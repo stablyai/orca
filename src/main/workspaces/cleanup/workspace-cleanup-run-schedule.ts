@@ -1,5 +1,6 @@
 import type { WorkspaceCleanupRunTrigger } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { awakeNow } from '../../power/awake-clock'
+import { WORKSPACE_CLEANUP_PASS_READ_BUDGET } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-budget'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 
 // Let the window restore its terminals and session drafts before the first evidence read.
@@ -10,10 +11,15 @@ export const SETTINGS_DEBOUNCE_MS = 10 * 1000
 const MAX_SCHEDULED_DELAY_MS = 12 * HOURLY_MS
 // Idling only as long as a run took let a profile with thousands of workspaces scan half of every day.
 const IDLE_PER_RUN_RATIO = 5
+// A budgeted run that left workspaces unread resumes sooner than hourly, still one budget per window.
+export const BACKLOG_DELAY_MS = 10 * 60 * 1000
 
-/** Idle several times as long as the last run took (1 h to 12 h), so a slow profile scans a small share of the day. */
-export function scheduledDelayAfterRun(ranMs: number): number {
-  return Math.min(MAX_SCHEDULED_DELAY_MS, Math.max(HOURLY_MS, ranMs * IDLE_PER_RUN_RATIO))
+/** Idle several times as long as the last run took (1 h to 12 h), so a slow profile scans a small share of the day.
+ *  `backlog`: the run's read budget ran out, so the floor drops to ten minutes until every workspace is read. */
+export function scheduledDelayAfterRun(ranMs: number, backlog = false): number {
+  // A tick that ran nothing left nothing unread, whatever an earlier run reported.
+  const floorMs = backlog && ranMs > 0 ? BACKLOG_DELAY_MS : HOURLY_MS
+  return Math.min(MAX_SCHEDULED_DELAY_MS, Math.max(floorMs, ranMs * IDLE_PER_RUN_RATIO))
 }
 
 /** How long a launch waits for its first run: a run that finished before the restart still earns its
@@ -53,10 +59,19 @@ export async function deferStartupRun(
   }
 }
 
-// Scheduled runs reuse unchanged kept rows, startup too since the memo is saved; user-asked runs read fresh.
-// Reuse can only delay a removal: every removal re-reads the workspace's evidence first.
+// Scheduled runs reuse unchanged kept rows, startup too since the memo is saved, and read within a budget;
+// user-asked runs read fresh. Reuse can only delay a removal: every removal re-reads the workspace's evidence first.
 export function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
   return trigger === 'hourly' || trigger === 'startup'
+}
+
+export function evidencePassOptions(
+  trigger: WorkspaceCleanupRunTrigger,
+  now: number
+): { reuse: boolean; now: number; readBudget?: number } {
+  return reusesEvidence(trigger)
+    ? { reuse: true, now, readBudget: WORKSPACE_CLEANUP_PASS_READ_BUDGET }
+    : { reuse: false, now }
 }
 
 /** Awake milliseconds `run` took; time asleep mid-run must not stretch the backoff. */

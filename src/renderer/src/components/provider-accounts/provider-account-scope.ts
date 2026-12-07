@@ -64,6 +64,27 @@ export function getProviderAccountScope(
   }
 }
 
+/** An Integrations card under the Settings Host menu: the picked host owns the account. */
+export function getIntegrationHostScope(
+  target: RuntimeClientTarget,
+  serverName: string | null,
+  t: Translate = translate
+): ProviderHostScope {
+  return {
+    label: providerHostScopeLabel(target, serverName, t),
+    description:
+      target.kind === 'environment'
+        ? t(
+            'auto.components.settings.providerAccountScope.remoteServerIntegration',
+            'This account is saved on this remote server, and changes here are made there. Choose another host in the Host menu at the top of Settings.'
+          )
+        : t(
+            'auto.components.settings.providerAccountScope.localIntegration',
+            'This account is saved on this desktop client. Choose a server in the Host menu at the top of Settings to see its account.'
+          )
+  }
+}
+
 export function getProviderRateLimitScope(
   target: RuntimeClientTarget,
   serverName: string | null,
