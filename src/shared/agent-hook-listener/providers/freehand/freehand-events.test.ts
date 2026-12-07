@@ -560,12 +560,12 @@ describe('Freehand hook session safety and normalization', () => {
     )
     expect(postBash?.toolInput).toBe('pnpm test')
 
-    // Repeated identical prompt in messages.json while journal.jsonl still lags must not reuse turn 1 identity.
+    // Repeated identical prompt submitted within 5s while journal.jsonl still lags must not bind to turn 1's offset.
     writeFileSync(
       messagesPath,
       JSON.stringify([
         { items: 0, text: 'Run unit tests', time: 100 },
-        { items: 1, text: 'Run unit tests', time: 200 }
+        { items: 1, text: 'Run unit tests', time: 102 }
       ])
     )
     const laggingTurn2Snap = readFreehandSessionTurnSnapshot(
@@ -575,32 +575,70 @@ describe('Freehand hook session safety and normalization', () => {
     expect(laggingTurn2Snap.prompt?.text).toBe('Run unit tests')
     expect(laggingTurn2Snap.prompt?.interactionKey).not.toBe(preSnap.prompt?.interactionKey)
 
-    // Once journal.jsonl flushes turn 2 and messages.json later fails, turn 2 retains its own turn identity.
+    const turn2PreBash = normalizeFreehandEvent(
+      state,
+      'pre_bash',
+      laggingTurn2Snap.prompt?.text ?? '',
+      paneKey,
+      { session: sessionId, command: 'pnpm test --watch' },
+      laggingTurn2Snap
+    )
+    expect(turn2PreBash?.toolInput).toBe('pnpm test --watch')
+
+    // Fallback BEFORE journal.jsonl catches up keeps turn 2's key without binding turn 1's offset.
+    rmSync(messagesPath)
+    const fallbackBeforeCatchUp = readFreehandSessionTurnSnapshot(
+      { session: sessionId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    expect(fallbackBeforeCatchUp.prompt?.text).toBe('Run unit tests')
+    expect(fallbackBeforeCatchUp.prompt?.interactionKey).toBe(
+      laggingTurn2Snap.prompt?.interactionKey
+    )
+    const midTurn2PostBash = normalizeFreehandEvent(
+      state,
+      'post_bash',
+      fallbackBeforeCatchUp.prompt?.text ?? '',
+      paneKey,
+      { session: sessionId, exit_code: 0 },
+      fallbackBeforeCatchUp
+    )
+    expect(midTurn2PostBash?.toolInput).toBe('pnpm test --watch')
+
+    // AFTER journal.jsonl catches up to turn 2, the same turn identity and cached toolInput stay intact.
     writeFileSync(
       journalPath,
       `${[
         JSON.stringify({ kind: 'user', text: '<context>env</context>\n\nRun unit tests', ts: 100 }),
-        JSON.stringify({ kind: 'assistant', text: 'Done.', ts: 110 }),
-        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 200 })
+        JSON.stringify({ kind: 'assistant', text: 'Done.', ts: 101 }),
+        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 102 })
       ].join('\n')}\n`
     )
-    rmSync(messagesPath)
     const turn2FallbackSnap = readFreehandSessionTurnSnapshot(
       { session: sessionId },
       { env: { FREEHAND_HOME: freehandHome } }
     )
     expect(turn2FallbackSnap.prompt?.text).toBe('Run unit tests')
     expect(turn2FallbackSnap.prompt?.interactionKey).toBe(laggingTurn2Snap.prompt?.interactionKey)
+    const afterCatchUpPostBash = normalizeFreehandEvent(
+      state,
+      'post_bash',
+      turn2FallbackSnap.prompt?.text ?? '',
+      paneKey,
+      { session: sessionId, exit_code: 0 },
+      turn2FallbackSnap
+    )
+    expect(afterCatchUpPostBash?.toolInput).toBe('pnpm test --watch')
 
-    // A third identical prompt appended to journal.jsonl gets another distinct interactionKey.
+    // A third identical prompt appended to journal.jsonl within 5s gets another distinct interactionKey.
     writeFileSync(
       journalPath,
       `${[
         JSON.stringify({ kind: 'user', text: '<context>env</context>\n\nRun unit tests', ts: 100 }),
-        JSON.stringify({ kind: 'assistant', text: 'Done.', ts: 110 }),
-        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 200 }),
-        JSON.stringify({ kind: 'assistant', text: 'Done again.', ts: 210 }),
-        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 300 })
+        JSON.stringify({ kind: 'assistant', text: 'Done.', ts: 101 }),
+        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 102 }),
+        JSON.stringify({ kind: 'assistant', text: 'Done again.', ts: 103 }),
+        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 104 })
       ].join('\n')}\n`
     )
     const thirdTurnSnap = readFreehandSessionTurnSnapshot(
@@ -609,7 +647,6 @@ describe('Freehand hook session safety and normalization', () => {
     )
     expect(thirdTurnSnap.prompt?.text).toBe('Run unit tests')
     expect(thirdTurnSnap.prompt?.interactionKey).not.toBe(turn2FallbackSnap.prompt?.interactionKey)
-
     // messages.json read before journal.jsonl exists still keeps turn identity when post_bash falls back to journal.
     const delayedId = '20261208-110500-fb0002'
     const delayedDir = join(freehandHome, 'sessions', delayedId)

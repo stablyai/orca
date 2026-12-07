@@ -100,9 +100,9 @@ type FreehandPromptAnchor = {
   timestampMs: number | null
   rawMessagesKey: string | null
   journalOffset: number | null
+  previousJournalOffset: number | null
   interactionKey: string
 }
-
 const sessionPromptAnchorCache = new Map<string, FreehandPromptAnchor>()
 
 export function setBoundedMapEntry<T>(map: Map<string, T>, key: string, entry: T): void {
@@ -159,24 +159,31 @@ export function reconcileFreehandMessagesPrompt(
 ): FreehandUserPromptEvidence {
   const cached = sessionPromptAnchorCache.get(sessionDir)
   const anchor = cached && cached.sessionId === sessionId ? cached : undefined
-  const journalClaimedByOtherMessages = Boolean(
-    journalUser &&
-    anchor &&
-    anchor.journalOffset === journalUser.byteOffset &&
-    anchor.rawMessagesKey !== null &&
-    anchor.rawMessagesKey !== msg.rawKey
+  const isDifferentMessagesTurn = Boolean(
+    anchor && anchor.rawMessagesKey !== null && anchor.rawMessagesKey !== msg.rawKey
+  )
+  const previousJournalOffset = !anchor
+    ? null
+    : isDifferentMessagesTurn && anchor.journalOffset !== null
+      ? Math.max(anchor.journalOffset, anchor.previousJournalOffset ?? -1)
+      : anchor.previousJournalOffset
+  const journalClaimedByEarlierTurn = Boolean(
+    journalUser && previousJournalOffset !== null && journalUser.byteOffset <= previousJournalOffset
   )
   const matchesJournal = Boolean(
     journalUser &&
     journalUser.text === msg.text &&
     timestampsCompatible(msg.timestampMs, journalUser.timestampMs) &&
-    !journalClaimedByOtherMessages
+    !journalClaimedByEarlierTurn
   )
   let interactionKey: string
   let boundJournalOffset: number | null
   if (matchesJournal && journalUser) {
     interactionKey =
-      anchor && anchor.journalOffset === journalUser.byteOffset && anchor.text === msg.text
+      anchor &&
+      anchor.text === msg.text &&
+      (anchor.journalOffset === journalUser.byteOffset ||
+        (anchor.journalOffset === null && anchor.rawMessagesKey === msg.rawKey))
         ? anchor.interactionKey
         : journalUser.interactionKey
     boundJournalOffset = journalUser.byteOffset
@@ -190,7 +197,8 @@ export function reconcileFreehandMessagesPrompt(
     interactionKey = anchor.interactionKey
     boundJournalOffset = anchor.journalOffset
   } else {
-    interactionKey = msg.interactionKey
+    interactionKey =
+      anchor && anchor.rawMessagesKey === msg.rawKey ? anchor.interactionKey : msg.interactionKey
     boundJournalOffset = null
   }
   setBoundedMapEntry(sessionPromptAnchorCache, sessionDir, {
@@ -199,6 +207,7 @@ export function reconcileFreehandMessagesPrompt(
     timestampMs: msg.timestampMs,
     rawMessagesKey: msg.rawKey,
     journalOffset: boundJournalOffset,
+    previousJournalOffset,
     interactionKey
   })
   return { text: msg.text, interactionKey }
@@ -211,8 +220,19 @@ export function reconcileFreehandJournalPrompt(
 ): FreehandUserPromptEvidence {
   const cached = sessionPromptAnchorCache.get(sessionDir)
   const anchor = cached && cached.sessionId === sessionId ? cached : undefined
+  if (
+    anchor &&
+    anchor.journalOffset === null &&
+    anchor.previousJournalOffset !== null &&
+    journalUser.byteOffset <= anchor.previousJournalOffset
+  ) {
+    // journal.jsonl still lags at a prior turn; keep the active turn unbound until journal catches up.
+    setBoundedMapEntry(sessionPromptAnchorCache, sessionDir, anchor)
+    return { text: anchor.text, interactionKey: anchor.interactionKey }
+  }
   let interactionKey: string
   let rawMessagesKey: string | null
+  let previousJournalOffset: number | null
   if (
     anchor &&
     anchor.journalOffset === journalUser.byteOffset &&
@@ -220,6 +240,7 @@ export function reconcileFreehandJournalPrompt(
   ) {
     interactionKey = anchor.interactionKey
     rawMessagesKey = anchor.rawMessagesKey
+    previousJournalOffset = anchor.previousJournalOffset
   } else if (
     anchor &&
     anchor.journalOffset === null &&
@@ -228,9 +249,14 @@ export function reconcileFreehandJournalPrompt(
   ) {
     interactionKey = anchor.interactionKey
     rawMessagesKey = anchor.rawMessagesKey
+    previousJournalOffset = anchor.previousJournalOffset
   } else {
     interactionKey = journalUser.interactionKey
     rawMessagesKey = null
+    previousJournalOffset =
+      anchor && anchor.journalOffset !== null && anchor.journalOffset < journalUser.byteOffset
+        ? Math.max(anchor.journalOffset, anchor.previousJournalOffset ?? -1)
+        : (anchor?.previousJournalOffset ?? null)
   }
   setBoundedMapEntry(sessionPromptAnchorCache, sessionDir, {
     sessionId,
@@ -238,6 +264,7 @@ export function reconcileFreehandJournalPrompt(
     timestampMs: journalUser.timestampMs,
     rawMessagesKey,
     journalOffset: journalUser.byteOffset,
+    previousJournalOffset,
     interactionKey
   })
   return { text: journalUser.text, interactionKey }
