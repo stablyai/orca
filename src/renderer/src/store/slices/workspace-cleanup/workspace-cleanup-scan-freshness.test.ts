@@ -12,7 +12,13 @@ import {
 
 const T0 = 1_700_000_000_000
 const UNCHECKED_GIT = { clean: null, upstreamAhead: null, upstreamBehind: null, checkedAt: null }
-const WT = { id: 'repo-1::/repo/feat', path: '/repo/feat', isPinned: false }
+const WT = {
+  id: 'repo-1::/repo/feat',
+  path: '/repo/feat',
+  isPinned: false,
+  branch: 'feat',
+  head: 'abc'
+}
 const REPO = { id: 'repo-1', path: '/repo' }
 const runtimeStatus = (
   sequence: number,
@@ -99,6 +105,8 @@ describe('workspace cleanup scan freshness & invalidation', () => {
     ).toBe(false)
     expect(reuse({ worktreesByRepo: { 'repo-1': [] } })).toBe(false)
     expect(reuse({ worktreesByRepo: { 'repo-1': [{ ...WT, isPinned: true }] } })).toBe(false)
+    expect(reuse({ worktreesByRepo: { 'repo-1': [{ ...WT, branch: 'other' }] } })).toBe(false)
+    expect(reuse({ worktreesByRepo: { 'repo-1': [{ ...WT, head: 'def' }] } })).toBe(false)
     expect(reuse({ folderWorkspaces: [{ id: 'folder-1', folderPath: '/notes' }] })).toBe(false)
     expect(
       reuse({ repos: [{ ...REPO, executionHostId: 'ssh:devbox', connectionId: 'devbox' }] })

@@ -29,7 +29,14 @@ export type WorkspaceCleanupFreshnessState = Pick<
     }[]
     worktreesByRepo?: Record<
       string,
-      readonly { id: string; path: string; hostId?: ExecutionHostId; isPinned?: boolean }[]
+      readonly {
+        id: string
+        path: string
+        hostId?: ExecutionHostId
+        isPinned?: boolean
+        branch?: string
+        head?: string
+      }[]
     >
     detectedWorktreesByRepo?: Record<
       string,
@@ -39,6 +46,8 @@ export type WorkspaceCleanupFreshnessState = Pick<
           path: string
           hostId?: ExecutionHostId
           isPinned?: boolean
+          branch?: string
+          head?: string
         }[]
       }
     >
@@ -81,7 +90,7 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     for (const worktree of worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
       worktreeKeySet.add(
-        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}`
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
       )
     }
   }
@@ -91,7 +100,7 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     for (const worktree of entry?.worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
       worktreeKeySet.add(
-        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}`
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
       )
     }
   }
