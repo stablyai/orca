@@ -5967,7 +5967,10 @@
             "staleCodexSessions_many": "{{count}} sessions Codex utilisent encore l’ancien compte.",
             "windowWeeks": "{{value0}} sem.",
             "museUsageMenu": "Utilisation de Muse",
-            "antigravityUsageMenu": "Utilisation d’Antigravity"
+            "antigravityUsageMenu": "Utilisation d’Antigravity",
+            "resetMinutes": "{{value}}m",
+            "resetHours": "{{value}}h",
+            "resetDays": "{{value}}j"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",

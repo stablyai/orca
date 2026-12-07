@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatResetDuration } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { formatLocalizedCompactResetDuration } from '../../../status-bar/usage/rate-limit-window-localized-label'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -29,7 +29,7 @@ function formatWindowReset(window: RateLimitWindow, now: number): string | null 
     return null
   }
   const remaining = window.resetsAt - now
-  return remaining > 0 ? formatResetDuration(remaining) : null
+  return remaining > 0 ? formatLocalizedCompactResetDuration(remaining) : null
 }
 
 // Render only mapped windows; error/MCP-less snapshots must not invent missing windows.

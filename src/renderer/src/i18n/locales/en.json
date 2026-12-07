@@ -6838,7 +6838,10 @@
             "museUsageMenu": "Muse Usage",
             "antigravityUsageMenu": "Antigravity Usage",
             "deepseekUsageMenu": "DeepSeek Balance",
-            "copilotUsageMenu": "Copilot Usage"
+            "copilotUsageMenu": "Copilot Usage",
+            "resetMinutes": "{{value}}m",
+            "resetHours": "{{value}}h",
+            "resetDays": "{{value}}d"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",

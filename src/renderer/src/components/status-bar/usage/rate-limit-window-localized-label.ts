@@ -17,12 +17,29 @@ export function formatWindowLabel(windowMinutes: number): string {
   return formatSharedWindowLabel(windowMinutes)
 }
 
+// Why: Intl short/narrow units are wide or English in several locales; catalog keys keep "2j 9h" compact.
+const RESET_UNIT_LABELS = {
+  minute: (value: number) =>
+    translate('auto.components.status.bar.StatusBar.resetMinutes', '{{value}}m', { value }),
+  hour: (value: number) =>
+    translate('auto.components.status.bar.StatusBar.resetHours', '{{value}}h', { value }),
+  day: (value: number) =>
+    translate('auto.components.status.bar.StatusBar.resetDays', '{{value}}d', { value })
+}
+
+/** Compact time-until-reset in the UI language ("2d 9h", "2j 9h"); nonpositive values read "now". */
+export function formatLocalizedCompactResetDuration(ms: number): string {
+  return ms <= 0
+    ? translate('auto.components.status.bar.InlineUsageBars.now', 'now')
+    : formatResetDuration(ms, (value, unit) => RESET_UNIT_LABELS[unit](value))
+}
+
 export function formatRateLimitWindowChipLabel(
   window: { windowMinutes: number; resetsAt: number | null },
   now: number = Date.now()
 ): string {
   if (window.resetsAt != null) {
-    return formatResetDuration(window.resetsAt - now)
+    return formatLocalizedCompactResetDuration(window.resetsAt - now)
   }
   return formatWindowLabel(window.windowMinutes)
 }

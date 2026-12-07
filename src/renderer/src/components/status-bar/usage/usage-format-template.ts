@@ -2,7 +2,6 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
@@ -10,6 +9,7 @@ import {
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { formatPlanLabel } from './usage-roster-formatting'
+import { formatLocalizedCompactResetDuration } from './rate-limit-window-localized-label'
 
 export type UsageFormatValues = Record<string, string>
 
@@ -86,7 +86,9 @@ export function buildUsageFormatValues(
     const window = minutes === null || candidate?.windowMinutes === minutes ? candidate : null
     values[key] = window ? percent(window, options.display) : ''
     values[`${key}.reset`] =
-      window?.resetsAt != null ? formatResetDuration(window.resetsAt - options.now) : ''
+      window?.resetsAt != null
+        ? formatLocalizedCompactResetDuration(window.resetsAt - options.now)
+        : ''
     values[`${key}.resetAt`] = window?.resetsAt != null ? resetClock(window.resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])
