@@ -62,7 +62,14 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
             'checks'
           ),
           ...translateSearchKeyword('components.settings.nativeChat.ciResultLinesSearchPr', 'PR'),
-          ...translateSearchKeyword('settings.prWatch.kwCiLines', 'CI result lines'),
+          ...translateSearchKeyword(
+            'components.settings.nativeChat.ciResultLinesTitle',
+            'CI result lines'
+          ),
+          ...translateSearchKeyword(
+            'components.settings.nativeChat.ciResultLinesCopy',
+            'A line in the chat when CI finishes on a pull request the agent opened or pushed to.'
+          ),
           ...translateSearchKeyword('settings.prWatch.kwWake', 'wake'),
           ...translateSearchKeyword('settings.prWatch.kwConflicts', 'conflicts'),
           ...translateSearchKeyword('settings.prWatch.kwReviewBots', 'review bots')

@@ -102,9 +102,8 @@ export function NativeChatPullRequestEventLine({
     <span className="-my-1 flex shrink-0">
       <Button
         type="button"
-        variant="ghost"
+        variant="chat-tool"
         size="xs"
-        className="h-6 gap-1 px-1.5 text-xs text-chat-foreground-faint hover:text-chat-foreground"
         onClick={() =>
           saveHide(
             'show',
