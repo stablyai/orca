@@ -9,4 +9,10 @@ describe('classifyRemotePairingHostname', () => {
     expect(classifyRemotePairingHostname('fe80.example.org')).toBe('public')
     expect(classifyRemotePairingHostname('fcab.dev')).toBe('public')
   })
+
+  it('treats only IPv4 literals in 127.0.0.0/8 as loopback, never DNS names', () => {
+    expect(classifyRemotePairingHostname('127.8.9.10')).toBe('loopback')
+    expect(classifyRemotePairingHostname('127.example.com')).toBe('public')
+    expect(classifyRemotePairingHostname('127.net')).toBe('public')
+  })
 })
