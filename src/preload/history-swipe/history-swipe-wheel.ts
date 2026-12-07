@@ -92,49 +92,14 @@ function isVerticalScroller(target: EventTarget): target is HTMLElement {
   return isViewport ? !HIDDEN_OVERFLOW.test(overflowY) : SCROLLABLE_OVERFLOW.test(overflowY)
 }
 
-function classicScrollbarWidth(element: HTMLElement, style: CSSStyleDeclaration): number {
-  if (style.scrollbarGutter && style.scrollbarGutter !== 'auto') {
-    return 0
-  }
-  if (style.boxSizing === 'content-box') {
-    const width = element.computedStyleMap?.().get('width')
-    if (
-      width
-        ? String(width) !== 'auto'
-        : element.style.width !== '' && element.style.width !== 'auto'
-    ) {
-      return 0
-    }
-  }
-  const borderX =
-    (Number.parseFloat(style.borderLeftWidth) || 0) +
-    (Number.parseFloat(style.borderRightWidth) || 0)
-  const boxGap = element.offsetWidth - element.clientWidth - borderX
-  if (boxGap > 0) {
-    return boxGap
-  }
-  if (
-    element === document.scrollingElement &&
-    element.clientWidth > 0 &&
-    window.innerWidth > element.clientWidth
-  ) {
-    const viewportGap = window.innerWidth - element.clientWidth
-    if (viewportGap <= 32) {
-      return viewportGap
-    }
-  }
-  return 0
-}
-
 type Frozen = {
   element: HTMLElement
   overflowElement: HTMLElement
   overflowY: string
   overflowYPriority: string
-  paddingProp: 'padding-left' | 'padding-right'
-  padding: string
-  paddingPriority: string
-  nextPadding: string | null
+  scrollbarGutter: string
+  scrollbarGutterPriority: string
+  nextScrollbarGutter: string | null
 }
 
 /** Reports wheel samples of the native gesture main is tracking for this frame (macOS only). */
@@ -158,8 +123,12 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
           entry.overflowYPriority
         )
       }
-      if (stillOurs(entry.element.style, entry.paddingProp, entry.nextPadding)) {
-        entry.element.style.setProperty(entry.paddingProp, entry.padding, entry.paddingPriority)
+      if (stillOurs(entry.element.style, 'scrollbar-gutter', entry.nextScrollbarGutter)) {
+        entry.element.style.setProperty(
+          'scrollbar-gutter',
+          entry.scrollbarGutter,
+          entry.scrollbarGutterPriority
+        )
       }
     }
     frozen = null
@@ -184,26 +153,22 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
         lockBodyForViewport && element === document.scrollingElement && document.body
           ? document.body
           : element
-      const scrollbarWidth = classicScrollbarWidth(element, style)
-      const rtl = style.direction === 'rtl'
-      const paddingProp = rtl ? 'padding-left' : 'padding-right'
-      const currentPadding = Number.parseFloat(rtl ? style.paddingLeft : style.paddingRight) || 0
       return {
         element,
         overflowElement,
         overflowY: overflowElement.style.getPropertyValue('overflow-y'),
         overflowYPriority: overflowElement.style.getPropertyPriority('overflow-y'),
-        paddingProp,
-        padding: element.style.getPropertyValue(paddingProp),
-        paddingPriority: element.style.getPropertyPriority(paddingProp),
-        // Why: compensate classic scrollbars so hiding overflow-y doesn't shift page width.
-        nextPadding: scrollbarWidth > 0 ? `${currentPadding + scrollbarWidth}px` : null
+        scrollbarGutter: element.style.getPropertyValue('scrollbar-gutter'),
+        scrollbarGutterPriority: element.style.getPropertyPriority('scrollbar-gutter'),
+        // Why: reserve classic scrollbar space so hiding overflow-y doesn't shift layout.
+        nextScrollbarGutter: style.scrollbarGutter === 'auto' ? 'stable' : null
       }
     })
     for (const entry of frozen) {
       entry.overflowElement.style.setProperty('overflow-y', 'hidden', 'important')
-      if (entry.nextPadding !== null) {
-        entry.element.style.setProperty(entry.paddingProp, entry.nextPadding, 'important')
+      if (entry.nextScrollbarGutter !== null) {
+        entry.element.style.setProperty('scrollbar-gutter', 'stable', 'important')
+        entry.nextScrollbarGutter = entry.element.style.getPropertyValue('scrollbar-gutter') || null
       }
     }
   })
