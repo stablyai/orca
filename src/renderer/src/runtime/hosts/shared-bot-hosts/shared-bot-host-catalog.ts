@@ -16,7 +16,8 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
+import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 const NO_HOSTS: readonly SharedBotHostView[] = []
@@ -179,14 +180,14 @@ export type AgentHomeContext = {
 }
 
 /** The shares whose agent's Home is `folderWorkspaceId`, in the share list's order. */
-function homeShares(folderWorkspaceId: string, botId: string | undefined): SharedBotHostView[] {
+function homeShares(folderWorkspaceId: string, _botId: string | undefined): SharedBotHostView[] {
+  const scoped = parseSharedFolderWorkspaceId(folderWorkspaceId)
+  if (scoped) {
+    return views.filter((view) => view.shareId === scoped.shareId)
+  }
   return views.filter((view) => {
     const hostId = toRuntimeExecutionHostId(view.environmentId)
-    const bots = readHostBots(hostId)
-    return (
-      bots.some((bot) => bot.folderWorkspaceId === folderWorkspaceId) ||
-      (botId !== undefined && view.botId === botId && !readBotHostListed(hostId))
-    )
+    return readHostBots(hostId).some((bot) => bot.folderWorkspaceId === folderWorkspaceId)
   })
 }
 
