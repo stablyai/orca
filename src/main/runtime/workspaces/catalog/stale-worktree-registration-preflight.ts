@@ -14,7 +14,6 @@ import {
   isPrunableGitFileWorktree
 } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
@@ -27,17 +26,6 @@ import { assertRuntimeWorktreeRemovalTargetUnchanged } from '../removal/runtime-
 import { isLocalRuntimeWorktreePathMissing } from './runtime-worktree-filesystem'
 
 export type RuntimeStaleRegistrationDisposition = 'unregister-stale' | 'keep-present' | 'normal'
-
-export async function isUnregisteredPathPresentForMissingOnlyRemoval(
-  worktreePath: string,
-  requireMissingCheckout: boolean | undefined,
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions
-): Promise<boolean> {
-  return (
-    requireMissingCheckout === true &&
-    (await readCheckoutRootState(worktreePath, localWorktreeGitOptions)).kind !== 'absent'
-  )
-}
 
 export async function classifyRuntimeStaleWorktreeRegistration(args: {
   registeredWorktree: GitWorktreeInfo

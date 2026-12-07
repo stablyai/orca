@@ -271,6 +271,17 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         results.push({ ref, reason, outcome })
         continue
       }
+      if (
+        workspace.input.git.missingCheckout === true &&
+        entry.workspace.input.git.missingCheckout !== true
+      ) {
+        results.push({
+          ref,
+          reason,
+          outcome: { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
+        })
+        continue
+      }
       const outcome = await deleteCheckedWorkspace({
         runtime,
         store,

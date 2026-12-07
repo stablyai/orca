@@ -178,15 +178,6 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           Boolean(removedMeta)
         )
         if (!registeredWorktree) {
-          if (
-            await mods.isUnregisteredPathPresentForMissingOnlyRemoval(
-              removalTarget.path,
-              options.requireMissingCheckout,
-              localWorktreeGitOptions
-            )
-          ) {
-            return { replacementCheckoutAtPath: true }
-          }
           return mods.removeRuntimeUnregisteredWorktree({
             repo: repo!,
             target: removalTarget,
@@ -195,6 +186,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             removedPushTarget,
             force,
             allowUnverifiedPtyStop,
+            requireMissingCheckout: options.requireMissingCheckout,
             route,
             localOptions: localWorktreeGitOptions,
             store,

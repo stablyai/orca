@@ -250,23 +250,27 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
 ): Promise<number | null> {
   try {
     const cwd = missingCheckout ? repo.path : worktree.path
-    const commitRef = missingCheckout
-      ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
-      : 'HEAD'
-    if (!commitRef) {
-      return null
-    }
     const result = await withWorkspaceCleanupTimeout(
-      (timeoutSignal) =>
-        gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
+      async (timeoutSignal) => {
+        const commitRef = missingCheckout
+          ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
+          : 'HEAD'
+        if (!commitRef) {
+          return null
+        }
+        return gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
           cwd,
           env: offlineGitEnv(),
           signal: timeoutSignal
-        }),
+        })
+      },
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out checking unpushed commits.',
       signal
     )
+    if (!result) {
+      return null
+    }
     const count = Number.parseInt(result.stdout.trim(), 10)
     return Number.isFinite(count) ? count : null
   } catch (error) {

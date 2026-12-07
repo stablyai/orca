@@ -112,6 +112,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   force: boolean
   verifyBeforeStage: () => Promise<void>
   verifyAfterStage?: () => Promise<void>
+  beforeDisposeStaged?: (stagedDir: string) => Promise<void>
 }): Promise<void> {
   const {
     repoPath,
@@ -121,7 +122,8 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     options,
     force,
     verifyBeforeStage,
-    verifyAfterStage
+    verifyAfterStage,
+    beforeDisposeStaged
   } = args
   await verifyBeforeStage()
   if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
@@ -155,6 +157,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     }
     await assertWorktreeAdminUnlocked(stagedDir, options.signal)
     await assertWorktreeAdminHasNoSubmodules(stagedDir, force, options.signal)
+    await beforeDisposeStaged?.(stagedDir)
   } catch (error) {
     // A concurrent checkout, repair, lock, or submodule appeared: put the admin entry back untouched.
     await rename(stagedDir, adminDir).catch(() => {})
@@ -184,7 +187,10 @@ export async function verifyRegistrationRemovedFromGit(
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions & { force?: boolean } = {}
+  options: GitWorktreeExecOptions & {
+    force?: boolean
+    beforeDisposeStaged?: (stagedDir: string) => Promise<void>
+  } = {}
 ): Promise<void> {
   const { adminDir, adminOptions } = await resolveLinkedWorktreeAdminDir(
     repoPath,
@@ -207,7 +213,8 @@ export async function removeMissingWorktreeRegistration(
       options,
       force: options.force === true,
       verifyBeforeStage: assertPathStillMissing,
-      verifyAfterStage: assertPathStillMissing
+      verifyAfterStage: assertPathStillMissing,
+      beforeDisposeStaged: options.beforeDisposeStaged
     })
   }
   await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)

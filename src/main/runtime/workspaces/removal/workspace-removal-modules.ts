@@ -1,6 +1,5 @@
 export {
   isStaleLocalWorktreeRegistration,
-  isUnregisteredPathPresentForMissingOnlyRemoval,
   tryRemoveRuntimeStaleWorktreeRegistration
 } from '../catalog/stale-worktree-registration-preflight'
 export {
