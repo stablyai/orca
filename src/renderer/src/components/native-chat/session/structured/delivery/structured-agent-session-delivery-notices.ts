@@ -44,7 +44,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
           waiting: true,
           text: translate(
             'components.native-chat.composer.waitingForUpload',
-            'Waiting for upload to finish'
+            'Waiting for upload to finish…'
           )
         })
       } else if (entry.uploadState === 'failed') {

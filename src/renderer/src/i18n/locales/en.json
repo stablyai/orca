@@ -22687,7 +22687,7 @@
         "retryUpload": "Retry upload",
         "uploadFailed": "Upload failed",
         "uploadingLabel": "Uploading",
-        "waitingForUpload": "Waiting for upload to finish"
+        "waitingForUpload": "Waiting for upload to finish…"
       },
       "tool": {
         "exitCode": "exit {{value0}}",

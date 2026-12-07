@@ -367,7 +367,7 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     expect(waitingNotices.get(agentJournalSubmissionKey(first.clientMessageId))).toMatchObject({
       sending: true,
       waiting: true,
-      text: 'Waiting for upload to finish'
+      text: 'Waiting for upload to finish…'
     })
     expect(sendCalls()).toBe(0)
 
