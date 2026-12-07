@@ -15,16 +15,41 @@ const SCROLLABLE_OVERFLOW = /^(auto|scroll|overlay)$/
 const HISTORY_SWIPE_IGNORE_ATTR = 'data-orca-history-swipe-ignore'
 const VERTICAL_WRITING_MODE = /^(?:vertical|sideways)-(?:rl|lr)$|^tb(?:-rl)?$/
 const RIGHT_BLOCK_START_WRITING_MODE = /^(?:vertical|sideways)-rl$|^tb(?:-rl)?$/
+const CONTAINER_SIZE_TYPE = /\b(?:size|inline-size)\b/
+
+function hasContainment(style: CSSStyleDeclaration): boolean {
+  return (
+    (Boolean(style.contain) && style.contain !== 'none') ||
+    (Boolean(style.contentVisibility) && style.contentVisibility !== 'visible') ||
+    CONTAINER_SIZE_TYPE.test(style.containerType || '')
+  )
+}
+
+function bodyStylePropagatesToViewport(
+  htmlStyle: CSSStyleDeclaration,
+  bodyStyle: CSSStyleDeclaration
+): boolean {
+  // Why: CSS Containment disables body-to-viewport propagation for writing-mode, direction, and overflow.
+  return bodyStyle.display !== 'none' && !hasContainment(htmlStyle) && !hasContainment(bodyStyle)
+}
+
+function viewportOriginStyle(target: Element, style: CSSStyleDeclaration): CSSStyleDeclaration {
+  const html = document.documentElement
+  const body = document.body
+  if (!html || !(body instanceof HTMLBodyElement)) {
+    return style
+  }
+  const htmlStyle = target === html ? style : getComputedStyle(html)
+  const bodyStyle = target === body ? style : getComputedStyle(body)
+  return bodyStylePropagatesToViewport(htmlStyle, bodyStyle) ? bodyStyle : htmlStyle
+}
 
 function hasNegativeHorizontalOrigin(
   target: Element,
   style: CSSStyleDeclaration,
   isViewport: boolean
 ): boolean {
-  const originStyle =
-    isViewport && target === document.documentElement && document.body
-      ? getComputedStyle(document.body)
-      : style
+  const originStyle = isViewport ? viewportOriginStyle(target, style) : style
   const writingMode = originStyle.writingMode
   const isVertical = VERTICAL_WRITING_MODE.test(writingMode)
   const baseNegative = isVertical
@@ -66,29 +91,28 @@ function canScrollToward(
   return deltaX > 0 && fromLeft < range - 1
 }
 
+function bodyPropagatesToViewport(htmlStyle?: CSSStyleDeclaration): boolean {
+  const html = document.documentElement
+  const body = document.body
+  if (!html || !(body instanceof HTMLBodyElement) || document.scrollingElement !== html) {
+    return false
+  }
+  const rootStyle = htmlStyle ?? getComputedStyle(html)
+  if (rootStyle.overflowX !== 'visible' || rootStyle.overflowY !== 'visible') {
+    return false
+  }
+  return bodyStylePropagatesToViewport(rootStyle, getComputedStyle(body))
+}
+
 function effectiveViewportOverflow(
   target: Element,
   style: CSSStyleDeclaration,
   axis: 'overflowX' | 'overflowY'
 ): string {
-  const value = style[axis]
-  if (
-    (value === 'visible' || value === '') &&
-    target === document.documentElement &&
-    document.body
-  ) {
+  if (target === document.documentElement && document.body && bodyPropagatesToViewport(style)) {
     return getComputedStyle(document.body)[axis]
   }
-  return value
-}
-
-function bodyPropagatesToViewport(): boolean {
-  const html = document.documentElement
-  if (!html || !document.body || document.scrollingElement !== html) {
-    return false
-  }
-  const style = getComputedStyle(html)
-  return style.overflowX === 'visible' && style.overflowY === 'visible'
+  return style[axis]
 }
 
 function isHistorySwipeIgnored(path: EventTarget[]): boolean {
