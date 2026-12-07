@@ -173,6 +173,7 @@ function createTestAdapter(input: {
   const spec = {
     ...ANTIGRAVITY_LAUNCH_SPEC,
     sharedServer: true as const,
+    sharedToolProcess: { publishSessionEnv: async () => undefined },
     prepareSessionStore: undefined,
     launchGate: input.gate,
     account: { ...ANTIGRAVITY_LAUNCH_SPEC.account, prepare: async () => undefined },
