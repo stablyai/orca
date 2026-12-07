@@ -123,16 +123,18 @@ export class BotPrWatchTables {
     })
   }
 
-  update = (botId: string, pr: string, patch: BotPrWatchPatch): BotPrWatchRecord | null => {
+  update = (b: string, pr: string, p: BotPrWatchPatch, ex?: BotPrWatchPatch) => {
     const key = norm(pr),
-      entries = Object.entries(patch).filter(([, v]) => v !== undefined)
+      entries = Object.entries(p).filter(([, v]) => v !== undefined)
     if (this.readOnly || entries.length === 0) {
-      return this.get(botId, key)
+      return this.get(b, key)
     }
     return this.tx(() => {
-      const cur = this.get(botId, key)
-      const vals = cur ? new Map(Object.entries(cur)) : null
-      return !cur || entries.every(([k, v]) => vals?.get(k) === v)
+      const cur = this.get(b, key),
+        vals = cur ? new Map(Object.entries(cur)) : null
+      const match = (o: BotPrWatchPatch) =>
+        Object.entries(o).every(([k, v]) => v === undefined || vals?.get(k) === v)
+      return !cur || (ex && !match(ex)) || match(p)
         ? cur
         : this.save({ ...cur, ...Object.fromEntries(entries) })
     })

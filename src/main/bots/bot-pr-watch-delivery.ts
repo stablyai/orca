@@ -279,23 +279,19 @@ export async function admitBotPrWatchDelivery(
       sync?.updatedWatches?.forEach((updated) => !ctx.isStopped() && ctx.onChanged({ updated }))
     }
   }
-  const liveRows: BotPrWatchRecord[] = await store.prWatchByPr(pr).catch(() => [])
-  const liveByBot = new Map(liveRows.map((w) => [w.botId, w] as const))
   await Promise.all(
-    (term ? watches : [watch]).map((w) => {
-      const live = liveByBot.get(w.botId)
-      const same =
-        live &&
-        live.lastKey === event.key &&
-        live.itemUid === w.itemUid &&
-        (term ? live.pausedReason === term : live.pausedReason === null)
-      return same
-        ? store.prWatchUpdate(w.botId, pr, rollback(w)).then(
-            (r) => r && ctx.onChanged({ updated: r }),
-            () => undefined
-          )
-        : undefined
-    })
+    (term ? watches : [watch]).map((w) =>
+      store
+        .prWatchUpdate(w.botId, pr, rollback(w), {
+          lastKey: event.key,
+          itemUid: w.itemUid,
+          pausedReason: term ?? null
+        })
+        .then(
+          (r) => r && ctx.onChanged({ updated: r }),
+          () => undefined
+        )
+    )
   )
   return false
 }

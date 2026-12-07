@@ -19,7 +19,7 @@ export function createRuntimeBotPrWatch(runtime: OrcaRuntimeService, store: Stor
       runtime.getConnectorCloud()?.cloudFeatures()?.has('triggers.github2') === true,
     fetchPrMeta: fetchGitHubPrMeta,
     wakeBot: async (bot, chatId, text, run) =>
-      void (await sessions.sendToBotChat(bot, chatId, text, run, true)),
+      void (await sessions.sendToBotChat(bot, chatId, text, run, 'owner')),
     handOffItem: async (itemUid, comment) => {
       const items = runtime.botItems.openedStore() ?? (await runtime.botItems.existingStore(false))
       const item = items ? await items.get(itemUid) : null

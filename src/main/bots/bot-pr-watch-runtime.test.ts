@@ -12,10 +12,8 @@ import type { BotPrWatchStoreHandle } from './bot-pr-watch-delivery'
 import {
   lookupCachedPr,
   type BotPrWatchLiveMeta,
-  type PrCacheRecord,
   type TriggerDelivery
 } from './bot-pr-watch-github'
-import type { BotPrWatchSettings } from './bot-pr-watch-policy'
 import { BotPrWatchRuntime } from './bot-pr-watch-runtime'
 import { botPrWatchAutomationId } from './bot-pr-watch-triggers'
 import type { BotRunFields } from './bot-run-message-body'
@@ -79,28 +77,26 @@ describe('BotPrWatchRuntime', () => {
     dirs.push(dir)
     const dbPath = join(dir, 'bot-items.sqlite')
     const store = BotItemsStore.open(dbPath)
-    let roStore: BotItemsStore | null = null
-    let readOnly = false
-    let clock = NOW
-    let botsEnabled = true
-    let cache: PrCacheRecord = {}
+    let roStore: BotItemsStore | null = null,
+      readOnly = false,
+      clock = NOW,
+      botsEnabled = true,
+      metaCalls = 0,
+      triggerChanges = 0
     let automations: Pick<Automation, 'enabled' | 'bot' | 'on' | 'once' | 'dtstart'>[] = []
-    let settings: BotPrWatchSettings = { prBotAuthorOverrides: [] }
     let bots = opts.bots ?? [makeBot('bot-a'), makeBot('bot-b')]
     let fetchImpl: (
       pr: string,
-      signal?: AbortSignal
+      s?: AbortSignal
     ) => Promise<BotPrWatchLiveMeta | null> = async () => ({
       draft: false,
       headSha: 'aaa111',
       state: 'open'
     })
-    let wakeImpl: ((run: BotRunFields) => Promise<void>) | null = null
-    let wakeError: Error | null = null
-    let updateHook: (() => Promise<void>) | null = null
-    let metaCalls = 0
-    let syncCalls: unknown[] = []
-    let triggerChanges = 0
+    let wakeImpl: ((run: BotRunFields) => Promise<void>) | null = null,
+      wakeError: Error | null = null,
+      updateHook: (() => Promise<void>) | null = null
+    const syncCalls: unknown[] = []
     const wakes: {
       botId: string
       chatId: string
@@ -114,36 +110,26 @@ describe('BotPrWatchRuntime', () => {
     const handle = (): BotPrWatchStoreHandle => ({
       prWatchByPr: async (pr) => activeStore().prWatchByPr(pr),
       prWatchArm: async (i) => activeStore().prWatchArm(i),
-      prWatchUpdate: async (b, pr, p) => {
-        if (updateHook) {
-          await updateHook()
-        }
-        return activeStore().prWatchUpdate(b, pr, p)
-      },
+      prWatchUpdate: async (b, pr, p, ex) => (
+        await updateHook?.(),
+        activeStore().prWatchUpdate(b, pr, p, ex)
+      ),
       prWatchMarkTerminal: async (pr, r, k, now) =>
         activeStore().prWatchMarkTerminal(pr, r, k, now),
-      prWatchSync: async (s, now) => {
-        syncCalls.push(s)
-        return activeStore().prWatchSync(s, now)
-      }
+      prWatchSync: async (s, now) => (syncCalls.push(s), activeStore().prWatchSync(s, now))
     })
 
     const runtime = new BotPrWatchRuntime({
       bots: () => bots,
       botsEnabled: () => botsEnabled,
       automations: () => automations,
-      settings: () => settings,
-      githubCache: () => ({ pr: cache }),
+      settings: () => ({ prBotAuthorOverrides: [] }),
+      githubCache: () => ({ pr: {} }),
       existingStore: async () => handle(),
       includeGitHub2: () => true,
-      fetchPrMeta: async (pr, signal) => {
-        metaCalls++
-        return fetchImpl(pr, signal)
-      },
+      fetchPrMeta: async (pr, signal) => (metaCalls++, fetchImpl(pr, signal)),
       wakeBot: async (bot, chatId, text, run) => {
-        if (wakeImpl) {
-          await wakeImpl(run)
-        }
+        await wakeImpl?.(run)
         if (run.beforeDelivery?.() === false) {
           throw Object.assign(new Error('withdrawn'), { name: 'AbortError' })
         }
@@ -160,9 +146,7 @@ describe('BotPrWatchRuntime', () => {
       },
       now: () => clock
     })
-    runtime.onTriggersChanged(() => {
-      triggerChanges++
-    })
+    runtime.onTriggersChanged(() => triggerChanges++)
 
     const addPrItem = (botId: string, pr = 'acme/app#42') => {
       const actor: BotItemBotActor = { kind: 'bot', botId, chatId: `chat-${botId}` }
@@ -179,6 +163,9 @@ describe('BotPrWatchRuntime', () => {
       )
     }
 
+    const setStatus = (uid: string, botId: string, status: 'done' | 'working') =>
+      store.set(uid, { status }, { kind: 'bot', botId, chatId: `chat-${botId}` })
+
     return {
       store,
       runtime,
@@ -186,6 +173,7 @@ describe('BotPrWatchRuntime', () => {
       handoffs,
       syncCalls,
       addPrItem,
+      setStatus,
       get metaCalls() {
         return metaCalls
       },
@@ -195,11 +183,9 @@ describe('BotPrWatchRuntime', () => {
       setClock: (t: number) => (clock = t),
       setBots: (b: Bot[]) => (bots = b),
       setBotsEnabled: (v: boolean) => (botsEnabled = v),
-      setCache: (c: PrCacheRecord) => (cache = c),
       setMeta: (m: BotPrWatchLiveMeta | null) => (fetchImpl = async () => m),
       setFetchImpl: (fn: typeof fetchImpl) => (fetchImpl = fn),
       setAutomations: (a: typeof automations) => (automations = a),
-      setSettings: (s: typeof settings) => (settings = s),
       setWakeError: (e: Error | null) => (wakeError = e),
       setWakeImpl: (fn: typeof wakeImpl) => (wakeImpl = fn),
       setUpdateHook: (fn: typeof updateHook) => (updateHook = fn),
@@ -434,14 +420,10 @@ describe('BotPrWatchRuntime', () => {
       h.runtime.onBotsOrSettingsChanged()
       await h.runtime.flush()
 
-      // Closing item while wakeBot waits in chat lookup withdraws turn via beforeDelivery without clobbering item_closed.
+      // Closing item while wakeBot waits withdraws via beforeDelivery; atomic rollback never clobbers item_closed.
       h.setClock(NOW + 10_000)
       h.setWakeImpl(async () => {
-        h.store.set(
-          item.uid,
-          { status: 'done' },
-          { kind: 'bot', botId: 'bot-a', chatId: 'chat-bot-a' }
-        )
+        h.setStatus(item.uid, 'bot-a', 'done')
         h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
         await h.runtime.flush()
       })
@@ -453,11 +435,26 @@ describe('BotPrWatchRuntime', () => {
       expect(h.wakes).toHaveLength(1)
       expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('item_closed')
       h.setWakeImpl(null)
-      h.store.set(
-        item.uid,
-        { status: 'working' },
-        { kind: 'bot', botId: 'bot-a', chatId: 'chat-bot-a' }
-      )
+      h.setStatus(item.uid, 'bot-a', 'working')
+      h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
+      await h.runtime.flush()
+      // Intervening item_closed right before atomic rollback write must not be overwritten.
+      h.setWakeError(new Error('chat busy'))
+      h.setUpdateHook(async () => {
+        if (h.store.prWatchByPr('acme/app#42')[0]?.lastKey === 'k-race-rb') {
+          h.setStatus(item.uid, 'bot-a', 'done')
+          h.store.prWatchSync({ itemUid: item.uid }, NOW + 12_000)
+        }
+      })
+      expect(
+        await h.runtime.handleTriggerDelivery(
+          delivery('bot-a', 'bpw:comment', { key: 'k-race-rb', occurredAt: NOW + 12_000 })
+        )
+      ).toBe(false)
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('item_closed')
+      h.setUpdateHook(null)
+      h.setWakeError(null)
+      h.setStatus(item.uid, 'bot-a', 'working')
       h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
       await h.runtime.flush()
 
@@ -478,11 +475,7 @@ describe('BotPrWatchRuntime', () => {
         delivery('bot-a', 'bpw:comment', { key: 'k-mid-close', occurredAt: NOW + 200_000 })
       )
       await fetchStarted
-      h.store.set(
-        item.uid,
-        { status: 'done' },
-        { kind: 'bot', botId: 'bot-a', chatId: 'chat-bot-a' }
-      )
+      h.setStatus(item.uid, 'bot-a', 'done')
       releaseFetch()
       await pending
       expect(h.wakes).toHaveLength(1)

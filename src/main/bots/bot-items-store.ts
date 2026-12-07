@@ -83,8 +83,12 @@ export class BotItemsStore extends BotItemsOwner {
 
   prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)
   prWatchArm = (input: BotPrWatchArmInput) => this.prWatches.arm(input)
-  prWatchUpdate = (botId: string, prSubject: string, patch: BotPrWatchPatch) =>
-    this.prWatches.update(botId, prSubject, patch)
+  prWatchUpdate = (
+    botId: string,
+    prSubject: string,
+    patch: BotPrWatchPatch,
+    expect?: BotPrWatchPatch
+  ) => this.prWatches.update(botId, prSubject, patch, expect)
   prWatchMarkTerminal = (
     prSubject: string,
     reason: 'merged' | 'closed',
