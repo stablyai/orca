@@ -23,15 +23,16 @@ const figma: AgentSessionMcpServer = {
   canToggle: true
 }
 
+const signIn = {
+  server: 'figma',
+  url: 'https://example.com/oauth',
+  finish: 'callback'
+} as const
+
 describe('signing in again to a connected server', () => {
   afterEach(cleanup)
 
   it('stays in progress across a status read until Done reconnects the server', async () => {
-    const signIn = {
-      server: 'figma',
-      url: 'https://example.com/oauth',
-      finish: 'callback'
-    } as const
     const request = vi.fn(
       async (operation: AgentSessionMcpOperation): Promise<AgentSessionMcpResult> =>
         operation.action === 'signIn'
@@ -49,5 +50,57 @@ describe('signing in again to a connected server', () => {
 
     await act(async () => result.current.run({ action: 'reconnect', server: 'figma' }))
     expect(result.current.signIn).toBeNull()
+  })
+
+  it('ends when Done succeeds even if the server still reads as connecting', async () => {
+    let servers: AgentSessionMcpServer[] = [figma]
+    let reconnects = 0
+    const request = vi.fn(
+      async (operation: AgentSessionMcpOperation): Promise<AgentSessionMcpResult> => {
+        if (operation.action === 'signIn') {
+          return { status: 'ok', servers, signIn }
+        }
+        if (operation.action === 'reconnect' && ++reconnects === 1) {
+          return { status: 'failed', message: 'offline' }
+        }
+        if (operation.action === 'reconnect') {
+          servers = [{ ...figma, status: 'pending' }]
+        }
+        return { status: 'ok', servers }
+      }
+    )
+    const { result } = renderHook(() => useAgentSessionMcpPanel(request, vi.fn()))
+    await act(async () => {})
+    await act(async () => result.current.run({ action: 'signIn', server: 'figma' }))
+
+    await act(async () => result.current.run({ action: 'reconnect', server: 'figma' }))
+    expect(result.current.signIn).toEqual({ ...signIn, again: true })
+
+    await act(async () => result.current.run({ action: 'reconnect', server: 'figma' }))
+    expect(result.current.signIn).toBeNull()
+
+    servers = [figma]
+    await act(async () => result.current.retry())
+    expect(result.current.signIn).toBeNull()
+  })
+
+  it('is again when the server was connected as the sign-in began, whatever it reads after', async () => {
+    let servers: AgentSessionMcpServer[] = [figma]
+    const request = vi.fn(
+      async (operation: AgentSessionMcpOperation): Promise<AgentSessionMcpResult> => {
+        if (operation.action === 'signIn') {
+          servers = [{ ...figma, status: 'needs-auth' }]
+          return { status: 'ok', servers, signIn }
+        }
+        return { status: 'ok', servers }
+      }
+    )
+    const { result } = renderHook(() => useAgentSessionMcpPanel(request, vi.fn()))
+    await act(async () => {})
+    await act(async () => result.current.run({ action: 'signIn', server: 'figma' }))
+
+    servers = [figma]
+    await act(async () => result.current.retry())
+    expect(result.current.signIn).toEqual({ ...signIn, again: true })
   })
 })
