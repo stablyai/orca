@@ -222,6 +222,10 @@ function record(mutations: readonly Mutation[]): void {
     commit(mutations)
     return
   }
+  if (batched.length === 0) {
+    // The first change reads storage as a write would, so checks after it see other windows' names.
+    entries = readCurrent()
+  }
   batched.push(...mutations)
   // Later reads in the batch see these, as they would after a write.
   applyMutations(loaded(), mutations)
@@ -328,6 +332,10 @@ export function subscribeTerminalSessionNames(listener: () => void): () => void 
     window.addEventListener('storage', onStorage)
     // Another window may have written before anything here listened.
     entries = readCurrent()
+    // An open batch's changes are not in storage yet; its later reads still see them.
+    if (batched) {
+      applyMutations(entries, batched)
+    }
   }
   return () => {
     listeners.delete(listener)
