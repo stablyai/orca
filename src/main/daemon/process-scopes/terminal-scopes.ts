@@ -20,6 +20,8 @@ export const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 const MIN_CEILING = 64
 const MAX_CEILING = 0xffff_ffff
 const CGROUP_ROOT = '/sys/fs/cgroup'
+/** Search here first: a shadowing `env` on PATH (uv installs one) exits before it can exec the shell (#56972). */
+const SYSTEM_BIN_DIRS = ['/usr/bin', '/bin']
 const PROBE_SCRIPT =
   'read -r line < /proc/self/cgroup; echo "$line"; d="/sys/fs/cgroup${line#0::}"; ' +
   `for f in pids.max ${TERMINAL_MEMORY_LIMIT_FILES.join(' ')}; do ` +
@@ -73,8 +75,8 @@ export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-function findExecutableOnPath(name: string, path: string | undefined): string | null {
-  for (const dir of (path ?? '').split(delimiter).filter(isAbsolute)) {
+function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
+  for (const dir of [...SYSTEM_BIN_DIRS, ...(path ?? '').split(delimiter)].filter(isAbsolute)) {
     try {
       accessSync(join(dir, name), constants.X_OK)
       return join(dir, name)
@@ -137,7 +139,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
     return off('no_user_manager')
   }
   const find =
-    input.findExecutable ?? ((name: string) => findExecutableOnPath(name, input.env.PATH))
+    input.findExecutable ?? ((name: string) => findSystemFirstExecutable(name, input.env.PATH))
   const systemdRun = find('systemd-run')
   // env restores the shell’s session variables after contacting the verified manager.
   const envBinary = find('env')

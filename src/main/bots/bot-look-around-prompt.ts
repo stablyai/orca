@@ -2,6 +2,8 @@
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { SUGGESTION_LIMITS } from '../../shared/bots/bot-look-around'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
 import { BOT_ACTIVE_WORK, type BotIdleItem } from './bot-active-work'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import type { lookHistory } from './bot-look-around-state'
@@ -14,7 +16,9 @@ function titles(heading: string, list: readonly string[]): string[] {
 }
 
 function quotedTitle(title: string): string {
-  return JSON.stringify(title.slice(0, BOT_ACTIVE_WORK.titleChars).replace(/\s+/g, ' '))
+  return JSON.stringify(
+    sliceAtCodeUnitLimit(title, BOT_ACTIVE_WORK.titleChars).replace(/\s+/g, ' ')
+  )
 }
 
 export function lookAroundIdleItemFacts(items: readonly BotIdleItem[]): string {
@@ -41,6 +45,11 @@ export function lookAroundPrompt(input: {
     'This run only reads. Read files, run read-only commands (`gh pr view|list|checks|diff`, `gh issue|run view|list`, `git log|show|diff|status|rev-parse|ls-files`, ' +
       `\`${cli} bot connectors|list|chats\`, \`${cli} bot item list|show\`, \`${cli} bot work list\`, \`${cli} slack find|read|check\`, \`${cli} linear issue|search|list-issues\`, \`${cli} automations list|show\`, \`${cli} repo list\`, \`${cli} worktree ps\`), and suggest. ` +
       'You may chain reads with `;`, `&&` or `||` and end one with `2>&1`; pipes, `$(...)` and other redirects are refused. Anything else is refused; do not retry it, suggest it instead. Do not edit MEMORY.md or any other file.',
+    ...(process.platform === 'win32'
+      ? [
+          `${windowsSandboxCliEscalationRule(cli, `\`${cli} bot suggest\``)} Escalation is approved only for these reads and \`${cli} bot suggest\`.`
+        ]
+      : []),
     '',
     `Look for: ${input.focus.trim() || DEFAULT_FOCUS}`,
     '',

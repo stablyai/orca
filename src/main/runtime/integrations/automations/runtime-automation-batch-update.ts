@@ -11,7 +11,9 @@ import { botAutomationAgent, botAutomationTarget } from './runtime-automation-ta
  *  `update` performs, so the batch path cannot carry them (except stripping a gone `bot.chat`). */
 export type RuntimeAutomationBatchUpdate = {
   id: string
-  updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy'> & { clearBotChat?: true }
+  updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy'> & {
+    clearBotChat?: true | { home?: string }
+  }
 }
 
 /**
@@ -75,7 +77,10 @@ export async function updateRuntimeAutomations(
         continue
       }
       try {
-        const { chat: _drop, ...nextBot } = current.bot
+        const { chat: _drop, ...rest } = current.bot
+        const home =
+          typeof updates.clearBotChat === 'object' ? updates.clearBotChat.home : undefined
+        const nextBot = !rest.home && home ? { ...rest, home } : rest
         patch.bot = nextBot
         patch.agentId = botAutomationAgent(nextBot, bot)
         patch.workspaceId = botAutomationTarget(bot).workspaceId

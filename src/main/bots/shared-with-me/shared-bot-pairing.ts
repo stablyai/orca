@@ -1,0 +1,115 @@
+// What this device does next for one shared agent, from its entry and the cloud's latest word on the
+// share, and where a message to it goes. Pure, so the order of pairing and hand-off can be tested.
+import type { ConnectorSharesMine } from '../../../shared/connector-share-contract'
+import { openBotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import type { SharedHostRelayCredential } from '../../../shared/remote-runtime/relay/client/shared-host-relay-connection'
+import type { SharedHostLink } from '../../../shared/remote-runtime/relay/client/shared-host-relay-link'
+import { sendsHeldTo } from '../../../shared/bots/shared-bot-held-routing'
+import {
+  sharedBotHostKey,
+  type SharedBotHeldMessage,
+  type SharedBotHostEntry
+} from './shared-bot-host-store'
+
+export type MineShare = ConnectorSharesMine['shares'][number]
+
+/** The host's offer to this device: one newly opened, else the one held. Once paired the host's key
+ *  is pinned: the cloud knows the seal key, so an offer under another key may be its own. */
+export function pinnedSharedBotOffer(
+  entry: Pick<SharedBotHostEntry, 'deviceKey' | 'sealKey' | 'offer'>,
+  share: Pick<MineShare, 'botId' | 'offers'>
+): SharedBotHostEntry['offer'] {
+  const pinned = entry.offer?.hostPublicKeyB64
+  return (
+    share.offers
+      ?.filter((candidate) => candidate.devicePublicKey === entry.deviceKey.publicKeyB64)
+      .map((candidate) =>
+        openBotTeamShareOffer(NODE_PAIRED_E2EE_PRIMITIVES, {
+          sealSecretKey: Buffer.from(entry.sealKey.secretKeyB64, 'base64'),
+          sealed: candidate.sealedOffer,
+          expect: { botId: share.botId }
+        })
+      )
+      .find(
+        (opened) => opened !== null && (pinned === undefined || opened.hostPublicKeyB64 === pinned)
+      ) ?? entry.offer
+  )
+}
+
+/** How this device reaches the host now: see `SharedHostLink`. */
+export type SharedBotLink = SharedHostLink
+
+// An accept waits up to a day for the host, so it is asked again only this often while unanswered.
+export const ACCEPT_RETRY_MS = 5 * 60 * 1000
+
+export type PairingStep =
+  | { kind: 'connect'; credential: SharedHostRelayCredential }
+  | { kind: 'accept' }
+  | { kind: 'wait' }
+
+/**
+ * A resume credential connects. Else an unexpired invite does. Else the device asks the host (again,
+ * with the same keys) for an offer: at once the first time, and after an expired invite only while
+ * the host is online, at most once per ACCEPT_RETRY_MS.
+ */
+export function nextPairingStep(
+  entry: SharedBotHostEntry,
+  share: Pick<MineShare, 'hostOnline'>,
+  now: number
+): PairingStep {
+  if (entry.resume && entry.offer) {
+    return {
+      kind: 'connect',
+      credential: { kind: 'resume', token: entry.resume.token, version: entry.resume.version }
+    }
+  }
+  const { offer } = entry
+  if (
+    offer &&
+    offer.relay.inviteExpiresAt > now &&
+    offer.relay.inviteToken !== entry.refusedInvite
+  ) {
+    return {
+      kind: 'connect',
+      credential: { kind: 'invite', inviteToken: offer.relay.inviteToken }
+    }
+  }
+  if (entry.acceptedAt === undefined) {
+    return { kind: 'accept' }
+  }
+  const askedRecently = now - entry.acceptedAt < ACCEPT_RETRY_MS
+  return share.hostOnline && !askedRecently ? { kind: 'accept' } : { kind: 'wait' }
+}
+
+export { sharedBotHeldChatId } from '../../../shared/bots/shared-bot-held-routing'
+
+/** Whether a message to `entry`'s host is held: see `sendsHeldTo`. */
+export function sendsHeld(
+  entry: Pick<SharedBotHostEntry, 'offer' | 'hostKey' | 'held'>,
+  link: SharedBotLink,
+  chat: SharedBotHeldMessage['chat'],
+  heldStates: ReadonlyMap<string, MineShare['held'][number]['state']>
+): boolean {
+  return sendsHeldTo(sharedBotHostKey(entry), entry.held, link, chat, heldStates)
+}
+
+// Without the invite wake, new shares and invites resolve within this; pairing and held messages are
+// read sooner, wake or not.
+const IDLE_POLL_MS = 10 * 60 * 1000
+const BUSY_POLL_MS = 30 * 1000
+
+/** How long until the next read of the share list: soon while one is pairing, has a held message or
+ *  its host is away, so each settles without a click; else none while `woken` (the invite wake is
+ *  up and says when the list changed). */
+export function sharedBotsPollMs<E extends { resume?: unknown }>(
+  entries: readonly E[],
+  state: (entry: E) => { link: string; waiting: boolean },
+  woken = false
+): number | null {
+  const busy = entries.some((entry) => {
+    const { link, waiting } = state(entry)
+    return !entry.resume || link !== 'live' || waiting
+  })
+  return busy ? BUSY_POLL_MS : woken ? null : IDLE_POLL_MS
+}

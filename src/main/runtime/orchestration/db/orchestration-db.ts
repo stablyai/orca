@@ -5,6 +5,7 @@ import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
+import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
 import type { OrchestrationDbMethods } from './orchestration-db-methods'
 import {
   installRemovedWorkCapture,
@@ -32,6 +33,7 @@ import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
+import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from './messages/approval-reason-mail'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
 class OrchestrationDbCore {
@@ -44,6 +46,8 @@ class OrchestrationDbCore {
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
+  // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
+  armedAutoReleasePaneKeys: Set<string> | null = null
   localMutationCallerFingerprint: string | undefined
   // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
   pendingMailHandBacks: MailHandBack[] = []
@@ -66,6 +70,8 @@ class OrchestrationDbCore {
   sessionWorkersListener: ((sessionId: string) => void) | undefined
   /** Told when a paired server's answer for these Dispatches' workers changed; no row was written. */
   federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
+  /** Told after a mutation receipt write commits so write-triggered WAL checkpointing can probe. */
+  receiptWriteListener: (() => void) | undefined
   private closed = false
   private readonly closeListeners = new Set<() => void>()
   private changedDispatchIds: Set<string> | null = null
@@ -98,6 +104,7 @@ class OrchestrationDbCore {
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
     migrate.call(this as unknown as OrchestrationDb)
+    migratePairedServerAccessFromAllowances(this.db)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
     installWorkerDockSchema.call(this as unknown as OrchestrationDb)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
@@ -143,6 +150,9 @@ class OrchestrationDbCore {
     this.db.exec(`
       DROP INDEX IF EXISTS idx_dispatch_creator_account_work;
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
+      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
+        ON dispatch_contexts(process_incarnation, status)
+        WHERE process_incarnation IS NOT NULL AND status IN ('pending', 'dispatched');
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
         ON worker_terminal_resources(origin_dispatch_id);
@@ -209,28 +219,40 @@ class OrchestrationDbCore {
         ON worker_dispatches(dispatch_id, worktree_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
         ON worker_terminal_resources(owner_dispatch_id, worktree_id);
+      -- Named by INDEXED BY in listUnreadBotRequests, so they must exist however the file was made.
+      CREATE INDEX IF NOT EXISTS idx_bot_requests_to_bot
+        ON bot_requests(to_bot_id, message_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
+        ON messages(id) WHERE read = 0;
+      ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
     installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
-    installWorkerStatusNotice(this.db, (dispatchId, change) => {
-      this.idleShrink.schedule(this.getShrinkableDb)
-      if (this.workerStatusNoticeSuppressedDepth > 0) {
-        return
+    installWorkerStatusNotice(
+      this.db,
+      (dispatchId, change) => {
+        this.idleShrink.schedule(this.getShrinkableDb)
+        if (this.workerStatusNoticeSuppressedDepth > 0) {
+          return
+        }
+        const effectiveChange: DispatchRowChange =
+          change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
+        if (dispatchId) {
+          revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
+        }
+        this.workerStatusListener?.(dispatchId, effectiveChange)
+        this.crewDispatchNotice?.(dispatchId, effectiveChange)
+        if (dispatchId) {
+          this.noteWorkerChanged(dispatchId)
+        }
+      },
+      () => {
+        this.armedAutoReleasePaneKeys = null
       }
-      const effectiveChange: DispatchRowChange =
-        change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
-      if (dispatchId) {
-        revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
-      }
-      this.workerStatusListener?.(dispatchId, effectiveChange)
-      this.crewDispatchNotice?.(dispatchId, effectiveChange)
-      if (dispatchId) {
-        this.noteWorkerChanged(dispatchId)
-      }
-    })
+    )
     hardenOrchestrationDatabaseFiles(dbPath)
     this.idleShrink.schedule(this.getShrinkableDb)
   }
@@ -303,6 +325,7 @@ class OrchestrationDbCore {
     }
     this.closeListeners.clear()
     this.briefFetchedListeners.clear()
+    this.armedAutoReleasePaneKeys = null
     this.db.close()
   }
 }

@@ -1,6 +1,6 @@
 // Per-projection cache for unwatched reads before any layout subscriber attaches; shares readSavedPartitionLayout at cold start.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   LoadedWorkspaceLayoutRead,
@@ -25,7 +25,7 @@ type UnwatchedEntry = {
 }
 
 function verifyUnwatchedRead(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   context: () => WorkspaceLayoutLoadContext,
   reloaded: LoadedWorkspaceLayoutRead
@@ -46,7 +46,7 @@ function verifyUnwatchedRead(
 }
 
 export class UnwatchedPartitionCache {
-  private readonly entries = new Map<ExecutionHostId, UnwatchedEntry>()
+  private readonly entries = new Map<WorkspaceSessionPartitionId, UnwatchedEntry>()
 
   clear(owner?: SavedPartitionCacheOwner | null): void {
     this.entries.clear()
@@ -55,7 +55,7 @@ export class UnwatchedPartitionCache {
     }
   }
 
-  delete(hostId: ExecutionHostId, owner?: SavedPartitionCacheOwner | null): void {
+  delete(hostId: WorkspaceSessionPartitionId, owner?: SavedPartitionCacheOwner | null): void {
     this.entries.delete(hostId)
     if (owner) {
       forgetSavedPartitionLayout(owner, hostId)
@@ -64,7 +64,7 @@ export class UnwatchedPartitionCache {
 
   pruneHosts(
     owner: SavedPartitionCacheOwner | null,
-    activeHostIds: readonly ExecutionHostId[]
+    activeHostIds: readonly WorkspaceSessionPartitionId[]
   ): void {
     if (owner) {
       pruneSavedPartitionHosts(owner, activeHostIds)
@@ -72,7 +72,7 @@ export class UnwatchedPartitionCache {
   }
 
   read(args: {
-    hostId: ExecutionHostId
+    hostId: WorkspaceSessionPartitionId
     session: WorkspaceSessionState
     owner: SavedPartitionCacheOwner | null
     views: PartitionHeldLayout | undefined

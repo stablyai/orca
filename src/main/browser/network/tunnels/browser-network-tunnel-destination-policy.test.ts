@@ -147,7 +147,7 @@ describe('native browser tunnel dial', () => {
     const sockets = new Set<Socket>()
     const server = createServer((socket) => {
       sockets.add(socket)
-      socket.end('ok')
+      socket.end()
     })
     const port = await new Promise<number>((resolve) =>
       server.listen(0, '127.0.0.1', () => {

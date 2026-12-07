@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodePath from 'node:path'
+import type * as AsarTransparentFs from './asar-transparent-fs'
 import { createLocalFile } from './local-file-io/filesystem-create-path'
 import { renameLocalPathSerializedByDestination } from './destination-serialized-local-rename'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -17,6 +18,7 @@ const { entries } = vi.hoisted(() => ({ entries: new Set<string>() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
+  const eexist = (path: string) => Object.assign(new Error(`EEXIST: ${path}`), { code: 'EEXIST' })
   const existing = async (path: string) => {
     if (!entries.has(path)) {
       throw enoent(path)
@@ -30,13 +32,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return { isDirectory: () => true, isSymbolicLink: () => false, dev: 1, ino: path.length }
     }),
     realpath: vi.fn(existing),
-    mkdir: vi.fn(async (path: string) => {
+    mkdir: vi.fn(async (path: string, options?: { recursive?: boolean }) => {
+      if (!options?.recursive && entries.has(path)) {
+        throw eexist(path)
+      }
       entries.add(path)
     }),
     // Every create here uses 'wx'.
     writeFile: vi.fn(async (path: string) => {
       if (entries.has(path)) {
-        throw Object.assign(new Error(`EEXIST: ${path}`), { code: 'EEXIST' })
+        throw eexist(path)
       }
       entries.add(path)
     }),
@@ -44,6 +49,15 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       entries.delete(from)
       entries.add(to)
     })
+  }
+})
+
+vi.mock('./asar-transparent-fs', async (importOriginal) => {
+  const fakeVolume = await import('node:fs/promises')
+  return {
+    ...(await importOriginal<typeof AsarTransparentFs>()),
+    lstat: fakeVolume.lstat,
+    realpath: fakeVolume.realpath
   }
 })
 

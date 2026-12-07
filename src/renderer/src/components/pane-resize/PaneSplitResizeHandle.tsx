@@ -13,8 +13,8 @@ const DEFAULT_GRAB_REACH_PX = 7
 const WHOLE_SEAM: React.CSSProperties[] = [{}]
 
 /**
- * Keeps a vertical thin seam's grab segments off the tab rows rendered at its right edge. Reads real
- * row bounds, so nested 1px seams and live drags of inner splits (which resize groups) stay exact.
+ * Keeps a vertical 1px seam's grab segments off the tab rows rendered at its right edge. Reads real
+ * row bounds, so nested seams and live drags of inner splits (which resize groups) stay exact.
  */
 function useTabRowGrabSegments(
   handleRef: React.RefObject<HTMLDivElement | null>,
@@ -53,14 +53,14 @@ function useTabRowGrabSegments(
   return segments
 }
 
-/** Shared hover/drag indicator (10px tinted band and 2px accent line) for thin split and panel dividers. */
+/** Shared hover/drag indicator (10px tinted band and 2px accent line) for split gutters and panel dividers. */
 export function PanelDragHandleBand(): React.JSX.Element {
   return <span className="panel-drag-handle-band" aria-hidden="true" />
 }
 
 export function ResizeHandle({
   direction,
-  thin = false,
+  gutter = false,
   avoidTabRows = false,
   layoutKey,
   onResizeStart,
@@ -68,9 +68,9 @@ export function ResizeHandle({
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
-  /** A 1px line with an invisible wider grab area instead of the compact 6px gutter (DevTools docks keep 6px). */
-  thin?: boolean
-  /** Vertical thin seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
+  /** A tab-group seam: a 1px line whose invisible grab area reaches past it (main.css .is-gutter). */
+  gutter?: boolean
+  /** Vertical seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
   avoidTabRows?: boolean
   /** Changes when the layout beside the seam changes, so tab rows are found again. */
   layoutKey?: unknown
@@ -239,24 +239,24 @@ export function ResizeHandle({
 
   const tabRowSegments = useTabRowGrabSegments(
     handleRef,
-    thin && isHorizontal && avoidTabRows,
+    gutter && isHorizontal && avoidTabRows,
     layoutKey
   )
   // Horizontal seams reach up, away from the tab strip below, so they need no gaps.
-  const grabSegments: React.CSSProperties[] | null = !thin ? null : (tabRowSegments ?? WHOLE_SEAM)
+  const grabSegments = gutter ? (tabRowSegments ?? WHOLE_SEAM) : null
 
   return (
     <div
       ref={handleRef}
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
-      }${thin ? ' is-thin panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
+      }${gutter ? ' is-gutter panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
     >
       {grabSegments?.map((style, index) => (
         <div key={index} className="tab-group-split-grab" style={style} />
       ))}
-      {thin ? <PanelDragHandleBand /> : null}
+      {gutter ? <PanelDragHandleBand /> : null}
     </div>
   )
 }

@@ -24,6 +24,10 @@ import {
   runExternalChromiumHistoryOrReload
 } from './external-chromium-frame-scope'
 import { captureExternalChromiumSnapshot } from './external-chromium-snapshot-fallback'
+import {
+  createRecheckingPageSession,
+  type ExternalChromiumCommandBudgetOptions
+} from './external-chromium-command-budget'
 import { ExpectedPageUrlGuard } from '../../../browser/cdp/input/browser-expected-page-url'
 
 const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() }))
@@ -61,10 +65,7 @@ export class ExternalChromiumBrowserProcess {
       // Startup checks membership before resolving commands dynamically.
       has: (_target, property) => typeof property === 'string' && property !== 'then',
       get: (_target, property) => {
-        if (property === 'then') {
-          return undefined
-        }
-        if (typeof property !== 'string') {
+        if (property === 'then' || typeof property !== 'string') {
           return undefined
         }
         return (...args: unknown[]) => this.enqueue(() => this.invoke(host, property, args))
@@ -166,7 +167,7 @@ export class ExternalChromiumBrowserProcess {
     }
     const guard = new ExpectedPageUrlGuard(params.expectUrl, page.publicPageId)
     const verifyExpectedUrl = this.expectedUrlVerifier(guard, page, method)
-    const rechecking = this.pageSessionRechecking(verifyExpectedUrl)
+    const rechecking = createRecheckingPageSession(this.session, verifyExpectedUrl)
     return guard.withReceipt(
       await this.runOnPage(rechecking, page, method, params, { verifyExpectedUrl, beforeUrl })
     )
@@ -176,30 +177,16 @@ export class ExternalChromiumBrowserProcess {
     guard: ExpectedPageUrlGuard,
     page: PageRecord,
     method: string
-  ): () => Promise<void> {
-    return async () => {
+  ): (options?: ExternalChromiumCommandBudgetOptions) => Promise<void> {
+    return async (options) => {
       // Unlike `tab`, `get url` waits out a navigation still replacing the document, and so would
       // wait forever on a dialog, which blocks the page and any navigation with it.
       const { url } = AgentBrowserCurrentUrl.parse(
         method === 'browserDialogAccept' || method === 'browserDialogDismiss'
           ? await this.tabs.describePage(page)
-          : await this.session.run(['get', 'url'])
+          : await this.session.run(['get', 'url'], options)
       )
       guard.verifyStep([url])
-    }
-  }
-
-  /** Every helper run rechecks; a read and a write sharing one batch share its check. */
-  private pageSessionRechecking(verify: () => Promise<void>): PageInputSession {
-    return {
-      run: async (...args) => {
-        await verify()
-        return this.session.run(...args)
-      },
-      runSteps: async (...args) => {
-        await verify()
-        return this.session.runSteps(...args)
-      }
     }
   }
 
@@ -256,7 +243,8 @@ export class ExternalChromiumBrowserProcess {
       withPageCdp: (run) =>
         withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send) => run(send)),
       verifyExpectedUrl,
-      heldButtons: this.heldButtons
+      heldButtons: this.heldButtons,
+      childFrameScoped: this.childFrameScopedPages.has(page.agentPageId)
     })
     if (input !== null) {
       return input

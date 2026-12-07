@@ -55,14 +55,10 @@ export async function saveBotChatSession(
   const bot = requireStoredBot(store, botId)
   const next = { ...bot, chatSessionId, updatedAt: Date.now() }
   store.saveBot(next)
-  // Recovery and Run handover require the replacement Home Chat to be durable on disk first.
-  if (
-    (bot.remoteOfferKickoff && bot.firstRun) ||
-    (bot.chatSessionId && bot.chatSessionId !== chatSessionId)
-  ) {
-    await persistBotStore(store).catch(async (error: unknown) => {
+  // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
+  if (bot.remoteOfferKickoff && bot.firstRun) {
+    await persistBotStore(store).catch((error: unknown) => {
       store.saveBot(bot)
-      await persistBotStore(store).catch(() => undefined)
       throw error
     })
   }

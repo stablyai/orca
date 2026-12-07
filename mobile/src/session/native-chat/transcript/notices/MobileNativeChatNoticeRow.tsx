@@ -1,11 +1,13 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY
 } from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
 import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
 import {
@@ -27,13 +29,15 @@ import {
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
+import { typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
@@ -46,6 +50,7 @@ import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatus'
+import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
 import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
@@ -70,7 +75,7 @@ export function MobileNativeChatNoticeRow({
   timestamp?: number | null
 }): React.JSX.Element | null {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
@@ -191,6 +196,8 @@ export function MobileNativeChatNoticeRow({
     }
     case 'divider':
       return <MobileNativeChatDivider label={copy[look.label]} />
+    case 'compaction':
+      return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
     case 'harness-switched':
       return <MobileNativeChatDivider label={notice.text} />
     case 'forked-from': {
@@ -242,7 +249,13 @@ export function MobileNativeChatNoticeRow({
           {'reason' in look
             ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
                 to: look.to,
-                reason: look.reason
+                reason:
+                  look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                    ? t(
+                        'chat.notice.antigravityNativeAccountChanged',
+                        ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                      )
+                    : look.reason
               })
             : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
                 from: look.from,
@@ -250,6 +263,8 @@ export function MobileNativeChatNoticeRow({
               })}
         </Text>
       )
+    case 'permission-next-message':
+      return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'model-fallback':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
@@ -324,6 +339,13 @@ export function MobileNativeChatNoticeRow({
                 {t('chat.notice.signIn', 'Sign in')}
               </Text>
             </Pressable>
+          ) : !muted ? (
+            <MobileAntigravityVerificationAction
+              notice={notice}
+              tone={look.tone}
+              agentName={names.agentName}
+              fontScale={fontScale}
+            />
           ) : null}
           {detail || payload ? (
             <View>
@@ -363,43 +385,3 @@ export function MobileNativeChatNoticeRow({
     }
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  dividerLink: { textDecorationLine: 'underline' },
-  faint: { color: colors.textMuted },
-  commandOutput: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily
-  },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  planTitle: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  toneCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  toneIcon: {
-    marginTop: 2
-  },
-  line: {
-    color: colors.textPrimary
-  },
-  toneText: {
-    flex: 1
-  },
-  action: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.sm
-  }
-}))

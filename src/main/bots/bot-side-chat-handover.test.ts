@@ -37,7 +37,8 @@ import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/
 import { dispatchReportMailbox } from '../runtime/orchestration/workers/reports/dispatch-report-mailbox'
 import { botChatSessions, type BotChatHost } from './bot-chat-session'
 import { closeReplacedBotChat, handOverReplacedBotChatRuns } from './bot-chat-replacement'
-import { saveBotChatSession, type BotStore } from './bot-controller-store'
+import { BotController } from './bot-controller'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   BOT_SIDE_CHAT_NOTICE_SENDER,
   handOverBotChatToHome,
@@ -71,10 +72,10 @@ const makeBot = (chatSessionId: string = HOME, agent: 'codex' | 'claude' = 'code
   createdAt: 1,
   updatedAt: 1
 })
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing only the runtime collaborators exercised by these invariants.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stubs exercised by these invariants.
 const asRuntime = (stub: unknown) => stub as OrcaRuntimeService
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing only BotStore methods exercised by saveBotChatSession.
-const asBotStore = (stub: unknown) => stub as BotStore
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing RuntimeStore methods exercised by BotController.setHome.
+const asRuntimeStore = (stub: unknown) => stub as RuntimeStore
 const botRecord = (sessionId: string, conversationName?: string) =>
   agentSessionConversationView(
     agentSessionRecordFixture({
@@ -83,14 +84,12 @@ const botRecord = (sessionId: string, conversationName?: string) =>
       ...(conversationName ? { conversationName } : {})
     })
   )
-function asyncItemsRemote(store: BotItemsStore): BotItemsRemote {
-  const remote = {
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub exposing only BotItemsRemote.openInChats.
+const asyncItemsRemote = (store: BotItemsStore): BotItemsRemote =>
+  ({
     openInChats: async (botId: string, chatIds: readonly string[], limit: number) =>
       store.openInChats(botId, chatIds, limit)
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub exposing only BotItemsRemote.openInChats.
-  return remote as unknown as BotItemsRemote
-}
+  }) as unknown as BotItemsRemote
 function messagesFor(db: OrchestrationDb, sessionId: string) {
   type MsgRow = Record<'id' | 'from_handle' | 'to_handle' | 'type' | 'subject' | 'body', string> & {
     payload: string | null
@@ -102,15 +101,16 @@ function messagesFor(db: OrchestrationDb, sessionId: string) {
     .all(`orca_session_id:${sessionId}`) as MsgRow[]
 }
 const botLoc = (
-  workspaceId: string = folderWorkspaceKey(HOME_FOLDER_ID)
+  workspaceId = folderWorkspaceKey(HOME_FOLDER_ID)
 ): AgentSessionExecutionLocation => ({
   executionHostId: LOCAL_EXECUTION_HOST_ID,
   wslDistro: null,
   workspaceId,
   workspaceKind: 'folder'
 })
-function makeAuto(id: string, botId: string, sessionId: string, name = id): Automation {
-  const auto = {
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow automation fixture for handover tests.
+const makeAuto = (id: string, botId: string, sessionId: string, name = id): Automation =>
+  ({
     id,
     name,
     prompt: 'p',
@@ -118,10 +118,7 @@ function makeAuto(id: string, botId: string, sessionId: string, name = id): Auto
     createdAt: 1,
     updatedAt: 1,
     bot: { botId, runsIn: 'chat', resultsTo: 'chat', chat: { sessionId } }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow automation fixture for handover tests.
-  return auto as unknown as Automation
-}
+  }) as unknown as Automation
 const attachRig = (
   host: StructuredAgentSessionHost,
   sessionId: OrcaSessionId,
@@ -236,7 +233,10 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const notified: [string, string][] = []
     const baseRt = {
       ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => [bot], setChatSession: vi.fn() },
+      bots: { list: () => [bot], setHome: vi.fn() },
+      chatTabPeople: () => [],
+      chatTabPersonOf: () => 'no-one' as const,
+      closeChatTabs: async () => ({ hostList: true }),
       getOrchestrationDb: () => d,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       botItems: { existingStore: async () => asyncItemsRemote(store) },
@@ -366,10 +366,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       asRuntime({
         ...baseRt,
         listAutomations: () => [auto],
-        updateAutomation: vi.fn(async (id: string) => {
-          retargeted.push(id)
-          return auto
-        })
+        updateAutomation: vi.fn(async (id: string) => (retargeted.push(id), auto))
       }),
       bot,
       { sessionIds: [SIDE], chatId: SIDE, reason: 'deleted', targetSessionId: HOME }
@@ -421,22 +418,32 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const { run: sideRun } = addDispatchedRun(db, 'side close work', SIDE, 'term_side')
     let currentBot = bot
     let flushCalls = 0
-    const botStore = asBotStore({
+    let flushImpl: () => Promise<void> = async () => {
+      flushCalls++
+    }
+    const runtimeStore = asRuntimeStore({
       getBots: () => [currentBot],
       saveBot: (next: Bot) => {
         currentBot = next
       },
-      flushPendingOrThrowAsync: async () => {
-        flushCalls++
-      }
+      removeBot: vi.fn(),
+      getProjectGroups: () => [],
+      createProjectGroup: vi.fn(),
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: vi.fn(),
+      flushPendingOrThrowAsync: () => flushImpl()
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow deps stub for BotController.setHome.
+    const bots = new BotController({
+      getStore: () => runtimeStore,
+      notifyBotsWritten: vi.fn()
+    } as unknown as ConstructorParameters<typeof BotController>[0])
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
-      bots: {
-        list: () => [currentBot],
-        setChatSession: (id: string, sessionId: string) =>
-          saveBotChatSession(botStore, id, sessionId)
-      },
+      bots,
+      chatTabPeople: () => [],
+      chatTabPersonOf: () => 'no-one' as const,
+      closeChatTabs: async () => ({ hostList: true }),
       getOrchestrationDb: () => db!,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       currentLocalStructuredSessionPresentation: () => null,
@@ -453,7 +460,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host satisfies BotChatHost methods used here.
     const chatHost = host as unknown as BotChatHost
     const sessions = botChatSessions({
-      bots: runtime.bots,
+      bots,
       host: async () => chatHost,
       createChat: async (_b, nextId) => {
         records.set(nextId, botRecord(nextId))
@@ -462,10 +469,10 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
         retired.delete(id)
       },
       closeChat: (id) => closeReplacedBotChat(runtime, id),
-      handOverRuns: (b, prev, next) => handOverReplacedBotChatRuns(runtime, b, prev, next),
+      handOverRuns: (b, of, prev, next) => handOverReplacedBotChatRuns(runtime, b, prev, next, of),
       dropUnreadMail: async () => {}
     })
-    const nextHome = await sessions.reset(bot.id)
+    const nextHome = await sessions.reset(bot.id, 'owner')
     expect([
       flushCalls,
       currentRunCoordinatorOrcaSessionId(db.getRun(sideRun.id)!),
@@ -475,8 +482,8 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       .fn()
       .mockRejectedValueOnce(new Error('disk full'))
       .mockResolvedValueOnce(undefined)
-    const failingStore = asBotStore({ ...botStore, flushPendingOrThrowAsync: failFlush })
-    await expect(saveBotChatSession(failingStore, bot.id, OTHER_CHAT)).rejects.toThrow('disk full')
+    flushImpl = failFlush
+    await expect(bots.setHome(bot.id, 'owner', OTHER_CHAT)).rejects.toThrow('disk full')
     expect([currentBot.chatSessionId, failFlush.mock.calls.length]).toEqual([nextHome, 2])
     const { run: suppressedRun } = addDispatchedRun(db, 'deleting bot', IDLE_SIDE, 'term_sup')
     const opts = {
@@ -542,15 +549,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     expect(itemsStore.openInChats(bot.id, [SIDE], 10).total).toBe(1)
     expect(itemsStore.openInChats(bot.id, [IDLE_SIDE], 10)).toEqual({ items: [], total: 0 })
     const reqRun = createCoordRun(db, 'bot request wait', SIDE)
-    const msg = {
-      id: 'msg_open_req_1',
-      from: `run:${reqRun.id}`,
-      to: formatOrcaSessionAddress(OTHER_CHAT),
-      subject: 'Review',
-      body: 'Check',
-      type: 'question' as const,
-      priority: 'normal' as const
-    }
     expect(
       db.admitBotRequest({
         rootKey: 'rk1',
@@ -559,7 +557,15 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
         purpose: 'question',
         depth: 0,
         record: '{}',
-        message: msg
+        message: {
+          id: 'msg_open_req_1',
+          from: `run:${reqRun.id}`,
+          to: formatOrcaSessionAddress(OTHER_CHAT),
+          subject: 'Review',
+          body: 'Check',
+          type: 'question',
+          priority: 'normal'
+        }
       }).kind
     ).toBe('sent')
     const updateAutomations = vi.fn(async (entries: readonly { id: string }[]) =>
@@ -575,8 +581,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       notifyMessageArrived: vi.fn()
     })
     const res1 = await handOverBotChatToHome(batchRt, bot, opts)
-    const batchCalls = updateAutomations.mock.calls.length
-    const batchLen = updateAutomations.mock.calls[0]?.[0].length
+    const batch = [updateAutomations.mock.calls.length, updateAutomations.mock.calls[0]?.[0].length]
     const res2 = await handOverBotChatToHome(batchRt, bot, opts)
     db.recordBotRequestOutcome('msg_open_req_1', 'answered')
     const openReq = db.db
@@ -587,8 +592,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       res1.targetSessionId,
       res1.notified,
       res2.notified,
-      batchCalls,
-      batchLen,
+      ...batch,
       currentRunCoordinatorOrcaSessionId(db.getRun(reqRun.id)!),
       openReq
     ]).toEqual([true, nextHome, true, false, 1, 2, nextHome, undefined])
@@ -605,19 +609,21 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       patch: noop,
       stale: noop
     }
-    const unrelated = new CrewRelevance()
+    const [unrelated, related] = [new CrewRelevance(), new CrewRelevance()]
     unrelated.addSelf({ orcaSessionId: OTHER_CHAT }, ['run:unrelated-run'], undefined)
-    const related = new CrewRelevance()
     related.addSelf({ orcaSessionId: IDLE_SIDE }, [`run:${finishedRun.id}`], undefined)
     const openSpy = vi.fn(() => db!)
-    const coldRt = asRuntime({
-      bots: { list: () => [bot] },
-      getExistingOrchestrationDb: () => null,
-      getOrchestrationDb: openSpy,
-      botItems: { existingStore: async () => null },
-      listAutomations: () => []
-    })
-    const coldRes = await handOverBotChatToHome(coldRt, bot, idleOpts)
+    const coldRes = await handOverBotChatToHome(
+      asRuntime({
+        bots: { list: () => [bot] },
+        getExistingOrchestrationDb: () => null,
+        getOrchestrationDb: openSpy,
+        botItems: { existingStore: async () => null },
+        listAutomations: () => []
+      }),
+      bot,
+      idleOpts
+    )
     expect([
       currentRunCoordinatorOrcaSessionId(db.getRun(finishedRun.id)!),
       wakes.length,

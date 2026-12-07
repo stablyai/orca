@@ -10,6 +10,7 @@ import {
 } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
@@ -40,6 +41,8 @@ export function appendParkedTerminalTabsToGraph(
   for (const { worktreeId, tab } of candidateTabs) {
     const layout = state.terminalLayoutsByTabId[tab.id]
     if (
+      // A viewed teammate's terminals are theirs: this window publishes none of them.
+      isPersonWorkspaceKey(worktreeId) ||
       findRegisteredTerminalTab(tab.id, worktreeId) !== null ||
       isWebOnlyMirroredTerminalTab(tab, layout)
     ) {

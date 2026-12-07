@@ -725,4 +725,167 @@ describe('Antigravity startup hook refresh', () => {
     expect(afterNullOverrideInstall).toHaveLength(1)
     expect(afterNullOverrideInstall[0].timeout).toBe(65)
   })
+
+  it('upgrades bare Windows .cmd entries on install and startup refresh even when ~/.orca/agent-hooks is missing, and removes them cleanly', async () => {
+    const platform = process.platform
+    const previousRoot = process.env.SystemRoot
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const service = new AntigravityHookService()
+      const runtimeProvider = vi.fn(async () => 'C:\\Orca\\Orca.exe')
+      service.setWindowsRuntimePathProvider(runtimeProvider)
+      const barePreTool = 'C:/Users/alice/.orca/agent-hooks/antigravity-pre-tool-use.cmd'
+      const bareStop = 'C:/Users/alice/.orca/agent-hooks/antigravity-stop.cmd'
+      const foreignStop = 'C:/team/agent-hooks/antigravity-stop.cmd'
+      const legacyReadToEndPreTool = wrapWindowsHookCommand(
+        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
+      )
+      seed(
+        `${JSON.stringify({
+          'orca-status': {
+            PreToolUse: [
+              {
+                matcher: '*',
+                hooks: [
+                  { type: 'command', command: 'echo user-pre-tool', timeout: 15 },
+                  { type: 'command', command: barePreTool, timeout: 10 },
+                  { type: 'command', command: legacyReadToEndPreTool, timeout: 10 }
+                ]
+              }
+            ],
+            Stop: [
+              { type: 'command', command: foreignStop, timeout: 15 },
+              { type: 'command', command: bareStop, timeout: 10 }
+            ]
+          }
+        })}\n`
+      )
+
+      // Startup refresh repairs orphaned bare and ReadToEnd PowerShell Orca entries even when
+      // ~/.orca/agent-hooks is absent, without resolving the runtime path or touching non-.orca paths.
+      await service.refreshManagedScripts()
+      expect(runtimeProvider).not.toHaveBeenCalled()
+      const afterOrphanRefresh = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[0]).toEqual({
+        type: 'command',
+        command: 'echo user-pre-tool',
+        timeout: 15
+      })
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[1].command).not.toBe(barePreTool)
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[1].command).toMatch(
+        /if exist |-EncodedCommand /i
+      )
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[2].command).not.toBe(legacyReadToEndPreTool)
+      expect(afterOrphanRefresh.Stop[0]).toEqual({
+        type: 'command',
+        command: foreignStop,
+        timeout: 15
+      })
+      expect(afterOrphanRefresh.Stop[1].command).not.toBe(bareStop)
+      expect(afterOrphanRefresh.Stop[1].command).toMatch(/if exist |-EncodedCommand /i)
+
+      // Spaced SystemRoot install is idempotent and cleanly removable.
+      process.env.SystemRoot = 'D:\\Custom Windows'
+      expect((await service.install()).state).toBe('installed')
+      expect((await service.install()).state).toBe('installed')
+      const installed = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(installed.Stop).toHaveLength(1)
+      expect(service.getStatus()).toMatchObject({ state: 'installed', managedHooksPresent: true })
+      expect(await service.remove()).toMatchObject({
+        state: 'not_installed',
+        managedHooksPresent: false
+      })
+      expect(JSON.parse(readFileSync(configPath(), 'utf8'))).toEqual({
+        'orca-status': {
+          PreToolUse: [
+            {
+              matcher: '*',
+              hooks: [{ type: 'command', command: 'echo user-pre-tool', timeout: 15 }]
+            }
+          ]
+        }
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+      if (previousRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = previousRoot
+      }
+    }
+  })
+
+  it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scripts are missing, while leaving guarded, foreign, and custom-arg entries untouched', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const service = new AntigravityHookService()
+      const legacyReadToEnd = wrapWindowsHookCommand(
+        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
+      )
+      const [psExe, ...psArgs] = legacyReadToEnd.split(' ')
+      const safeGuardScript =
+        "if (Test-Path -LiteralPath 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd' -PathType Leaf) { & 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd'; exit $LASTEXITCODE }; exit 0"
+      const safePsArgs = [
+        '-NoProfile',
+        '-EncodedCommand',
+        Buffer.from(safeGuardScript, 'utf16le').toString('base64')
+      ]
+      const customPsArgs = [...psArgs, '--custom']
+      const orphanedCmdArgs = ['/c', 'C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-stop.cmd']
+      const foreignCmdArgs = ['/c', 'C:\\team\\agent-hooks\\antigravity-stop.cmd']
+
+      seed(
+        `${JSON.stringify({
+          'orca-status': {
+            PreToolUse: [
+              {
+                matcher: '*',
+                hooks: [
+                  { type: 'command', command: psExe, args: psArgs, timeout: 10 },
+                  { type: 'command', command: 'powershell.exe', args: safePsArgs, timeout: 15 },
+                  { type: 'command', command: psExe, args: customPsArgs, timeout: 15 }
+                ]
+              }
+            ],
+            Stop: [
+              { type: 'command', command: 'cmd.exe', args: orphanedCmdArgs, timeout: 10 },
+              { type: 'command', command: 'cmd.exe', args: foreignCmdArgs, timeout: 15 }
+            ]
+          }
+        })}\n`
+      )
+
+      await service.refreshManagedScripts()
+
+      const after = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(after.PreToolUse[0].hooks[0]).not.toHaveProperty('args')
+      expect(after.PreToolUse[0].hooks[0].command).toMatch(/if exist |-EncodedCommand /i)
+      expect(after.PreToolUse[0].hooks[0].command).not.toBe(legacyReadToEnd)
+      expect(after.PreToolUse[0].hooks[0].timeout).toBe(30)
+      expect(after.PreToolUse[0].hooks[1]).toEqual({
+        type: 'command',
+        command: 'powershell.exe',
+        args: safePsArgs,
+        timeout: 15
+      })
+      expect(after.PreToolUse[0].hooks[2]).toEqual({
+        type: 'command',
+        command: psExe,
+        args: customPsArgs,
+        timeout: 15
+      })
+      expect(after.Stop[0]).not.toHaveProperty('args')
+      expect(after.Stop[0].command).toMatch(/if exist |-EncodedCommand /i)
+      expect(after.Stop[0].timeout).toBe(30)
+      expect(after.Stop[1]).toEqual({
+        type: 'command',
+        command: 'cmd.exe',
+        args: foreignCmdArgs,
+        timeout: 15
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    }
+  })
 })

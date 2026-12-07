@@ -6,12 +6,14 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
+import { botHome, botHomeOfSession, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
 import { isBotBackgroundRun } from './bot-background-run-records'
+import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { BotItemRecord } from './bot-items-schema'
 import { botOfSession } from './bot-session-tabs'
 import {
@@ -53,7 +55,7 @@ export function prepareClosingBotSideChatHandover(
   const bot =
     !skip && rt?.bots && rt.getOrchestrationDb ? botOfSession(rt.bots, sessionId, host) : null
   const root = bot ? toOrcaId(sessionId) : null
-  const isHome = Boolean(bot?.chatSessionId && rootOf(bot.chatSessionId) === root)
+  const isHome = Boolean(bot && root && botHomeOfSession(bot, root, rootOf) !== null)
   if (!bot || !root || isHome || suppressed.has(bot.id)) {
     return null
   }
@@ -79,15 +81,18 @@ export function prepareClosingBotSideChatHandover(
 
 async function retargetAutos(
   rt: OrcaRuntimeService,
-  autos: ReturnType<NonNullable<OrcaRuntimeService['listAutomations']>>
+  autos: ReturnType<NonNullable<OrcaRuntimeService['listAutomations']>>,
+  homeOf: BotHomeOf
 ) {
   const targets = autos.filter((a) => Boolean(a.bot?.chat))
   if (!targets.length) {
     return
   }
+  const home = homeOf === 'owner' ? undefined : homeOf.accountId
+  const clearBotChat = home ? ({ home } as const) : true
   if (rt.updateAutomations) {
     const results = await rt
-      .updateAutomations(targets.map((a) => ({ id: a.id, updates: { clearBotChat: true } })))
+      .updateAutomations(targets.map((a) => ({ id: a.id, updates: { clearBotChat } })))
       .catch((e: unknown) => {
         console.warn('[bots] retarget batch failed', e)
         return []
@@ -101,7 +106,8 @@ async function retargetAutos(
   }
   for (const a of targets) {
     if (a.bot?.chat && rt.updateAutomation) {
-      const { chat: _drop, ...bot } = a.bot
+      const { chat: _drop, ...rest } = a.bot
+      const bot = !rest.home && home ? { ...rest, home } : rest
       await rt
         .updateAutomation(a.id, { bot })
         .catch((e: unknown) => console.warn('[bots] retarget failed', a.id, e))
@@ -118,6 +124,7 @@ export async function handOverBotChatToHome(
     chatTitle?: string | null
     reason: 'deleted' | 'closed' | 'replaced'
     targetSessionId?: string
+    homeOf?: BotHomeOf
   }
 ) {
   try {
@@ -151,7 +158,18 @@ export async function handOverBotChatToHome(
           a.bot.runsIn === 'chat' &&
           matchIds.has(a.bot.chat?.sessionId ?? '')
       )
-    const isHome = Boolean(bot.chatSessionId && rootOf(bot.chatSessionId) === chatId)
+    const isHome = !isRep && reason !== 'deleted' && botHomeOfSession(bot, chatId, rootOf) !== null
+    let resolvedHome: BotHomeOf | undefined = input.homeOf
+    const resolveHomeOf = (): BotHomeOf => {
+      if (resolvedHome !== undefined) {
+        return resolvedHome
+      }
+      resolvedHome =
+        bot.shares?.length && rt.listAutomationRuns && rt.showAutomation
+          ? botHomeOfChat(rt, bot, chatId)
+          : 'owner'
+      return resolvedHome
+    }
     let target = toOrcaId(tgt)
     let runs: SideChatRuns
     let handedOver = false
@@ -178,14 +196,17 @@ export async function handOverBotChatToHome(
         if (db && (isRep || !isHome)) {
           unbindFinishedRuns(db, runs.finished, fromIds)
         }
-        await retargetAutos(rt, autos)
+        if (autos.length) {
+          await retargetAutos(rt, autos, resolveHomeOf())
+        }
         return EMPTY
       }
       if (tgt === undefined) {
+        const homeOf = resolveHomeOf()
         const mod = await import('./bot-mail-chat')
-        const ensured = await mod.botHomeMailSession(rt, bot).catch(() => null)
+        const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
         // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
-        target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(bot.chatSessionId))
+        target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
         db ??= rt.getExistingOrchestrationDb?.() ?? null
         runs = readSideChatRuns(db, fromIds, true)
       }
@@ -196,7 +217,9 @@ export async function handOverBotChatToHome(
         unbindFinishedRuns(db, runs.finished, fromIds)
       }
       if (!target || (!isRep && rootOf(target) === chatId)) {
-        void (!target && (isRep || !isHome) && (await retargetAutos(rt, autos)))
+        if (!target && (isRep || !isHome) && autos.length) {
+          await retargetAutos(rt, autos, resolveHomeOf())
+        }
         return { handedOver: false, targetSessionId: target, notified: false }
       }
       handedOver = runs.runIds.length > 0 && move(target)
@@ -266,7 +289,9 @@ export async function handOverBotChatToHome(
         console.warn('[bots] could not post side-chat handover notice', e)
       }
     }
-    await retargetAutos(rt, matched)
+    if (matched.length) {
+      await retargetAutos(rt, matched, resolveHomeOf())
+    }
     return { handedOver, targetSessionId: target, notified }
   } catch (e) {
     console.warn('[bots] could not hand over closed bot chat work to Home Chat', e)

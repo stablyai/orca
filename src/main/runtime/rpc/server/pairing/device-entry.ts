@@ -35,6 +35,8 @@ export type DeviceEntry = {
   pairingReach?: RuntimePairingReach
   // Persist push across desktop restart; older registries have none.
   pushRegistration?: MobilePushRegistration
+  // True once a forked mobile row stored its own push registration; stops repeated opt-outs from clearing a distinct-token anchor.
+  hasRegisteredOwnPush?: true
   // Relayed phones lose access with their parent desktop grant.
   parentDeviceId?: string
   // The Orca account a paired desktop says it is signed in to (a plain claim, set on each connect);
@@ -52,8 +54,12 @@ export type DeviceEntry = {
   devicePublicKeyB64?: string
   // The token row this installation migrated from; that row stays for its other holders.
   forkedFrom?: string
+  // True once a forked device key's first sign-in retired this row's single-use bearer token.
+  bearerRetired?: true
   // Session-only browser key (memory only); the row is dropped on host restart and after idling.
   ephemeral?: true
+  // A relayed web client's runtime child: a browser caller, as an Origin or `ephemeral` makes one.
+  delegatedBrowser?: true
   // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
   offerExpiresAt?: number
   // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.
@@ -78,6 +84,8 @@ export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
+  deviceId?: string
 }
 
 export type TokenDeviceEntry = DeviceEntry & { token: string }
@@ -231,4 +239,18 @@ export function mobilePairingConnectionModeOf(
   }
   // Legacy pairings used automatic direct-first Relay fallback.
   return device.mobilePairingConnectionMode === 'local-only' ? 'local-only' : 'automatic'
+}
+
+export function withPushRegistration(
+  device: DeviceEntry,
+  registration: MobilePushRegistration | null
+): DeviceEntry {
+  const { pushRegistration: _dropped, ...rest } = device
+  return registration
+    ? {
+        ...rest,
+        pushRegistration: registration,
+        ...(device.forkedFrom !== undefined ? { hasRegisteredOwnPush: true as const } : {})
+      }
+    : rest
 }

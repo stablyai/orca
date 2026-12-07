@@ -11,10 +11,10 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
-import type { AcpTurnMessages } from './acp-turn-messages'
+import { ACP_ANONYMOUS_TEXT_STREAM, type AcpTurnMessages } from './acp-turn-messages'
 
 type StepState = {
-  phase: 'idle' | 'replying' | 'reply-ended'
+  phase: 'idle' | 'replying' | 'reply-ended' | 'wakeup-after-reply'
   boundaries: number
 }
 
@@ -47,7 +47,7 @@ export class AcpTurnStepBoundaries {
       ? [{ type: 'text.close', item: { id: closed }, join }]
       : numbered
         ? []
-        : [{ type: 'text.close', item: { stream: 'agent_message_chunk' }, join }]
+        : [{ type: 'text.close', item: { stream: ACP_ANONYMOUS_TEXT_STREAM }, join }]
     return [
       ...close,
       {
@@ -74,8 +74,18 @@ export class AcpTurnStepBoundaries {
       state = { phase: 'idle', boundaries: 0 }
       this.turns.set(turn, state)
     }
-    const ended = state.phase === 'reply-ended'
+    const ended = state.phase === 'reply-ended' || state.phase === 'wakeup-after-reply'
+    if (update.sessionUpdate === 'user_message_chunk') {
+      // A wakeup user/system message ends the prior reply step, so any following tool call opens a new step.
+      if (state.phase === 'replying' || state.phase === 'reply-ended') {
+        state.phase = 'wakeup-after-reply'
+      }
+      return null
+    }
     if (update.sessionUpdate === 'tool_call') {
+      if (state.phase === 'wakeup-after-reply') {
+        return this.bound(state, 'idle')
+      }
       // Tool calls directly after usage_update belong to that same step (pre-tool narration).
       state.phase = 'idle'
       return null
