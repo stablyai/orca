@@ -16,16 +16,10 @@ export type MainWindowStateLifecycle = {
   resumeBoundsPersistence: () => void
 }
 
-// WindowServer surfaces windows ~50-165ms after unlock-screen; wait before toggling fullscreen when Orca is already key.
+// WindowServer surfaces windows ~50-165ms after unlock-screen; wait before retrying when Orca is already key.
 const MAC_UNLOCK_FULLSCREEN_DELAY_MS = 500
-
-function isMacScreenLocked(): boolean {
-  try {
-    return powerMonitor.getSystemIdleState(1) === 'locked'
-  } catch {
-    return false
-  }
-}
+// Hold back-to-back show/focus/unlock events in the same burst so a single toggleFullScreen: runs at a time.
+const MAC_FULLSCREEN_ATTEMPT_COOLDOWN_MS = 500
 
 export function installMainWindowStateLifecycle(args: {
   mainWindow: BrowserWindow
@@ -106,13 +100,15 @@ export function installMainWindowStateLifecycle(args: {
     }
     // Fullscreen needs a shown window; after maximize so leaving it returns there. Background launches must not take a Space.
     if (savedFullScreen && !isBackgroundLaunch() && !revealInBackground) {
-      // macOS drops toggleFullScreen while the window isn't key or the screen is locked (update relaunch while away).
-      if (process.platform !== 'darwin' || (mainWindow.isFocused() && !isMacScreenLocked())) {
+      if (process.platform !== 'darwin') {
         mainWindow.setFullScreen(true)
       } else {
+        // Electron has no JS API for pre-launch macOS screen lock and drops toggleFullScreen: silently while locked,
+        // so keep retrying on show/focus/unlock-screen until enter-full-screen confirms entry.
         let active = true
         let unlockCheckPending = false
         let unlockTimer: ReturnType<typeof setTimeout> | null = null
+        let lastAttemptAt = -Infinity
         const clearUnlockTimer = (): void => {
           if (unlockTimer) {
             clearTimeout(unlockTimer)
@@ -129,22 +125,44 @@ export function installMainWindowStateLifecycle(args: {
           pendingFullScreenRestore = null
           powerMonitor.off('unlock-screen', handleUnlockScreen)
           if (!mainWindow.isDestroyed()) {
+            mainWindow.off('show', tryRestoreFullScreen)
             mainWindow.off('focus', tryRestoreFullScreen)
             mainWindow.off('enter-full-screen', settleRestore)
+            mainWindow.off('minimize', settleOnUserWindowAction)
+            mainWindow.off('will-move', settleOnUserWindowAction)
+            mainWindow.off('will-resize', settleOnUserWindowAction)
           }
+        }
+        const settleOnUserWindowAction = (): void => {
+          if (
+            !active ||
+            windowClosing ||
+            mainWindow.isFullScreen() ||
+            Date.now() - lastAttemptAt < MAC_FULLSCREEN_ATTEMPT_COOLDOWN_MS
+          ) {
+            return
+          }
+          settleRestore()
         }
         const tryRestoreFullScreen = (): void => {
           if (!active || windowClosing || mainWindow.isDestroyed()) {
             return
           }
-          if (mainWindow.isFullScreen() || mainWindow.isFullScreenable?.() === false) {
+          if (mainWindow.isFullScreenable?.() === false) {
             settleRestore()
             return
           }
-          if (!mainWindow.isFocused() || isMacScreenLocked()) {
+          // Wait for enter-full-screen to settle; avoid re-calling while already entering or in the same event burst.
+          if (
+            mainWindow.isFullScreen() ||
+            !mainWindow.isFocused() ||
+            Date.now() - lastAttemptAt < MAC_FULLSCREEN_ATTEMPT_COOLDOWN_MS
+          ) {
             return
           }
-          settleRestore()
+          clearUnlockTimer()
+          unlockCheckPending = false
+          lastAttemptAt = Date.now()
           mainWindow.setFullScreen(true)
         }
         const scheduleUnlockCheck = (): void => {
@@ -174,10 +192,15 @@ export function installMainWindowStateLifecycle(args: {
             }
           }
         }
+        mainWindow.on('show', tryRestoreFullScreen)
         mainWindow.on('focus', tryRestoreFullScreen)
         powerMonitor.on('unlock-screen', handleUnlockScreen)
         // Any fullscreen entry, including the user's own, settles the restore so a later exit sticks.
         mainWindow.once('enter-full-screen', settleRestore)
+        mainWindow.on('minimize', settleOnUserWindowAction)
+        mainWindow.on('will-move', settleOnUserWindowAction)
+        mainWindow.on('will-resize', settleOnUserWindowAction)
+        tryRestoreFullScreen()
       }
     }
   }
