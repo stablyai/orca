@@ -26,6 +26,10 @@ const textRead = bindDeferredRpcOperation(
 type AttachmentReaderClient = UnvalidatedRpcRequestPort &
   Pick<RpcClient, 'getState' | 'getLastConnectedAt' | 'getGeneration'>
 
+/** The host predates text attachment reads from a phone; the preview shows the shared update notice. */
+export const TEXT_ATTACHMENT_HOST_UPDATE_ERROR =
+  'This host cannot open text attachments yet. Update Orca on that host, then retry.'
+
 export function createMobileChatAttachmentReader(
   client: AttachmentReaderClient | null
 ): AttachmentTextRead {
@@ -67,9 +71,7 @@ export function createMobileChatAttachmentReader(
         !host.accepted ||
         !host.value?.capabilities?.includes(AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY)
       ) {
-        throw new Error(
-          'This host cannot open text attachments yet. Update Orca on that host, then retry.'
-        )
+        throw new Error(TEXT_ATTACHMENT_HOST_UPDATE_ERROR)
       }
       const reply = await sharedPromiseSettlementWaiters(
         textRead.request(client!, request, {

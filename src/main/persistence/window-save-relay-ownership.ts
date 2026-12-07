@@ -10,6 +10,8 @@ export type WindowSessionSetOptions = {
   relays?: 'separate'
   /** This partition's relay ids; parsed by the handler. */
   carried?: unknown
+  /** The window's view record of the workspaces main owns (main-owned layouts); parsed by the handler. */
+  view?: unknown
 }
 
 export function windowSaveKeepingRelayOwnership<

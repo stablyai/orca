@@ -11,11 +11,14 @@ import {
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
@@ -25,6 +28,7 @@ import {
   FeatureInteractionIdParam,
   UiUpdate
 } from '../../../../../shared/rpc-contract/client-ui/client-ui-params'
+import { UiSetWorkspaceNotificationMuted } from '../../../../../shared/rpc-contract/client-ui/client-ui-notification-mute-params'
 // Keep schema/PersistedUIState parity assertions in the typecheck graph so drift fails before reaching paired clients.
 
 import { TerminalQuickCommandsUpdate } from '../../../../../shared/rpc-contract/terminal/terminal-quick-command-params'
@@ -49,6 +53,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'ui.getJiraQuickFilters',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) =>
       normalizeJiraQuickFilterState(runtime.getUIState().jiraQuickFilterState)
@@ -56,6 +61,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'ui.setJiraQuickFilters',
     permission: 'workspace',
+    share: 'not-shared',
     params: JiraQuickFilterStateParam,
     handler: (params, { runtime }) => {
       const state = normalizeJiraQuickFilterState(params)
@@ -66,6 +72,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'ui.getJiraSavedFilters',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) =>
       normalizeJiraSavedFilterState(runtime.getUIState().jiraSavedFilterState)
@@ -73,6 +80,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'ui.mutateJiraSavedFilters',
     permission: 'workspace',
+    share: 'not-shared',
     params: JiraSavedFilterMutationParam,
     handler: (params, { runtime }) => {
       const state = mutateJiraSavedFilterState(runtime.getUIState().jiraSavedFilterState, params)
@@ -83,12 +91,14 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'settings.getAgentLaunch',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => ({ settings: runtime.getClientAgentLaunchSettings() })
   }),
   defineMethod({
     name: 'settings.mutateAgentLaunch',
     permission: 'settings-write',
+    share: 'not-shared',
     params: AgentLaunchSettingsMutation,
     handler: async (params, { runtime }) => ({
       settings: await runtime.mutateClientAgentLaunchSettings(params)
@@ -97,6 +107,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'settings.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => ({
       settings: runtime.getClientSettings(),
@@ -106,8 +117,34 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'settings.update',
     permission: 'settings-write',
+    share: 'not-shared',
     params: SettingsUpdate,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime, callerScope, clientKind, caller, plugin } = context
+      // A person at a paired desktop app: never the orca CLI (this host's or a pairing's), a phone or a browser.
+      if (
+        PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => params[key] !== undefined) &&
+        !(
+          callerScope?.kind === 'runtime-paired' &&
+          !callerScope.browser &&
+          context.caller?.kind === 'paired-device' &&
+          isPersonCaller(context)
+        )
+      ) {
+        throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
+      }
+      if (
+        (params.automaticAccountSwitching !== undefined ||
+          params.experimentalAccountSwitching !== undefined ||
+          params.pausedAccounts !== undefined) &&
+        (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
+      ) {
+        throw new Error('Change automatic account switching from Orca Settings on desktop.')
+      }
+      // The URL names the server that receives ORCA_GITEA_TOKEN, so only a person may repoint it.
+      if (params.giteaApiBaseUrl !== undefined && (plugin || isAgentRpcCaller(caller))) {
+        throw new InvalidArgumentError('Change the Gitea server URL from Orca Settings.')
+      }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }
@@ -120,6 +157,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'settings.getTerminalQuickCommands',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Keep command bodies (up to ~240 KB) out of unrelated settings reads over paired/relay links.
     handler: (_params, ctx) => ({
@@ -132,6 +170,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'settings.updateTerminalQuickCommands',
     permission: 'settings-write',
+    share: 'not-shared',
     params: TerminalQuickCommandsUpdate,
     handler: (params, ctx) => {
       assertTerminalQuickCommandMutationReadableForClient(
@@ -150,6 +189,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'settings.updatePRBotAuthorOverride',
     permission: 'settings-write',
+    share: 'not-shared',
     params: PRBotAuthorOverrideUpdate,
     handler: (params, { runtime }) => ({
       settings: runtime.updateClientPRBotAuthorOverride(params)
@@ -158,27 +198,32 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'settings.mutateNativeChatSessionOptions',
     permission: 'settings-write',
+    share: 'not-shared',
     params: NativeChatSessionOptionsMutation,
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.picks.length === 0) {
         return { ok: true as const }
       }
-      if (!(await keepSessionPicksOnBot(runtime.bots, mutation))) {
-        runtime.updateClientNativeChatSessionOptions(mutation)
-      }
+      await keepSessionPicksOnBot(runtime.bots, mutation)
       return { ok: true as const }
     }
   }),
   defineMethod({
     name: 'ui.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
-    handler: (_params, context) => ({ ui: uiForCaller(context.runtime.getUIState(), context) })
+    // Why a reply field: a saved groupByHost outlives a downgrade, so only this says ui.set takes it.
+    handler: (_params, context) => ({
+      ui: uiForCaller(context.runtime.getUIState(), context),
+      acceptsGroupByHost: true
+    })
   }),
   defineMethod({
     name: 'ui.set',
     permission: 'workspace',
+    share: 'not-shared',
     params: UiUpdate,
     // Keep pairing-local keys in the strict schema for older clients, then strip them here instead of rejecting their whole payload.
     handler: (params, context) => {
@@ -198,8 +243,29 @@ export const CLIENT_UI_METHODS = [
     }
   }),
   defineMethod({
+    name: 'ui.setWorkspaceNotificationMuted',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: UiSetWorkspaceNotificationMuted,
+    handler: ({ worktreeId, muted }, context) => {
+      const next = { ...context.runtime.getUIState().notificationsMutedByWorktree }
+      if (muted) {
+        next[worktreeId] = true
+      } else {
+        delete next[worktreeId]
+      }
+      return {
+        ui: uiForCaller(
+          context.runtime.updateUIState({ notificationsMutedByWorktree: next }),
+          context
+        )
+      }
+    }
+  }),
+  defineMethod({
     name: 'ui.recordFeatureInteraction',
     permission: 'workspace',
+    share: 'not-shared',
     params: FeatureInteractionIdParam,
     handler: (params, context) => ({
       ui: uiForCaller(context.runtime.recordFeatureInteraction(params), context)

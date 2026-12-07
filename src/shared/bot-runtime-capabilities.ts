@@ -12,6 +12,8 @@ export const BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY = 'bots.tools.owned-sig
 // Host sets up its bots' Slack, Linear and GitHub for any paired client (bots.slack/linear/github/connect.*); an older host only from its own window.
 export const BOTS_CONNECTORS_RUNTIME_CAPABILITY = 'bots.connectors.v1' as const
 
+export const BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY = 'bots.slack.scoped-remove.v1' as const
+
 // Host creates bots from built-in template packages (bots.create fromTemplate); an older host knows only the
 // five seed-only templates, and its enum rejects any other templateId.
 export const BOTS_TEMPLATES_RUNTIME_CAPABILITY = 'bots.templates.v2' as const
@@ -81,6 +83,13 @@ export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
 // too: a host shows Waiting only to a client that reads it, and as In progress to one that doesn't.
 export const BOTS_ITEM_WAITING_CAPABILITY = 'bots.item-waiting.v1' as const
 
+/** This client can display Needs you items after the age cutoff. */
+export const BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY = 'bots.persistent-needs-you.v1' as const
+
+// Clients send this when they draw an item's `wait_ended` events; an older client draws an unknown event
+// as a blank line, so the host leaves those events out of its reads.
+export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
+
 // Host cancels an item for the owner with no reason (bots.items.owner.status `canceled`); an older host
 // refuses one, so a client sends it a plain reason (botItemStatusFields).
 export const BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY = 'bots.item-cancel-no-reason.v1' as const
@@ -98,9 +107,53 @@ export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as 
 // an older host refuses those calls, so the phone hands that step to the computer.
 export const BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY = 'bots.google-phone-sign-in.v1' as const
 
+// Host lets a teammate's Orca that advertises it work in a shared agent's workspaces (its home and its
+// workers' worktrees), each list scoped to them; an older host, or a teammate's older Orca, keeps chats and files.
+export const BOTS_SHARE_WORKSPACES_CAPABILITY = 'bots.share-workspaces.v1' as const
+
+// Host lets a workspace teammate's connection act in another teammate's workspace of the shared agent,
+// as the owner's window does (`teammateView` on its device-key auth); an older host refuses that auth.
+export const BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY = 'bots.share-teammate-views.v1' as const
+
+// Host lets a workspace teammate's connection act in the owner's own workspace of the shared agent
+// (`teammateView` naming the owner); an older host refuses that view.
+export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as const
+
+// Host lets a teammate add, sign in to and remove the shared agent's connectors as its owner does; an
+// older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
+export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
+
+// Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
+// owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
+export const BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY = 'bots.share-paired-owner-views.v1' as const
+
+// Host lets a phone finish a sign-in in its own browser when nothing can show the page: Linear's and GitHub's
+// trip ends at "Open Orca" (bots.connect.start `returnTo`), and Google's address is pasted (google.finishSignIn).
+export const CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY =
+  'connectors.sign-in-on-phone.v1' as const
+
 // Host serves bots.offer.answer: an offer card's answers reach the bot as queued card answers, never
 // steering its running turn. An older host only takes them typed.
 export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as const
+
+// Host takes `agent` on bots.createOffer and puts it on the card; an older host drops it, and the card
+// would make the bot on its proposer's agent, so the CLI sends it only where this is advertised.
+export const BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY = 'bots.create-offer-agent.v1' as const
+
+// Older proposers drop `on` and would show a local offer.
+export const BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY =
+  'bots.create-offer-destination.v1' as const
+export const BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY = 'bots.remote-offer-accept.v1' as const
+
+// Host supports reassigning bot items to another bot or to the owner (bots.items.reassign / bots.items.owner.reassign).
+export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
+
+// Host takes `prune` on Activity's item marks (bots.items.owner.mark) and drops only what its own items say no
+// longer decides anything. An older host ignores the field, so a client sends it only where advertised.
+export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1' as const
+
+// Host accepts `projectId` on `bots.create` and remote offer creation (`bots.offer.reserve`/`bots.offer.create`).
+export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1' as const
 
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
@@ -110,6 +163,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_CONNECTORS_RUNTIME_CAPABILITY,
+  BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY,
   BOTS_TEMPLATES_RUNTIME_CAPABILITY,
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_ITEMS_RUNTIME_CAPABILITY,
@@ -126,8 +180,20 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
+  BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
-  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY
+  BOTS_SHARE_WORKSPACES_CAPABILITY,
+  BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
+  BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
+  BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
+  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
+  CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
+  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
+  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
+  BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY
 ] as const

@@ -7,6 +7,8 @@ import { BrowserError } from '../../../browser/browser-error'
 type BrowserMouseButtonParams = {
   button?: string
   modifiers?: BrowserMouseModifier[]
+  x?: number
+  y?: number
 } & BrowserCommandTargetParams
 
 export class RuntimeBrowserPointerInput {
@@ -39,7 +41,14 @@ export class RuntimeBrowserPointerInput {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseDown(params.button, target.worktreeId, target.browserPageId, params.modifiers)
+      .mouseDown(
+        params.button,
+        target.worktreeId,
+        target.browserPageId,
+        params.modifiers,
+        params.x,
+        params.y
+      )
   }
 
   async browserMouseClick(
@@ -94,18 +103,27 @@ export class RuntimeBrowserPointerInput {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseUp(params.button, target.worktreeId, target.browserPageId, params.modifiers)
+      .mouseUp(
+        params.button,
+        target.worktreeId,
+        target.browserPageId,
+        params.modifiers,
+        params.x,
+        params.y
+      )
   }
 
   async browserMouseWheel(
     params: {
       dy: number
       dx?: number
+      x?: number
+      y?: number
     } & BrowserCommandTargetParams
   ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseWheel(params.dy, params.dx, target.worktreeId, target.browserPageId)
+      .mouseWheel(params.dy, params.dx, target.worktreeId, target.browserPageId, params.x, params.y)
   }
 }

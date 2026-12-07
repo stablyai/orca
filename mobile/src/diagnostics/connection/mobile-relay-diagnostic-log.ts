@@ -1,13 +1,43 @@
-import { RelayOuterError } from '../../transport/encryption/mobile-relay-e2ee-link'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import type { RelayRecoveryLog } from './mobile-relay-recovery-log'
 import { isExplicitCredentialRejection } from '../../transport/relay/relay-credential-eligibility'
-import { RelayDirectorHttpError } from '../../transport/relay/mobile-relay-resume-director'
+import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 
 export function logRelayConnected(log: RelayRecoveryLog): void {
   log('runtime channel migrated to relay', undefined, {
     level: 'success',
     code: 'relay-connected'
   })
+}
+
+// Close reasons are short server phrases. Only words that can't carry an identifier are kept:
+// lowercase letters, hyphens and colons, plus digits in words of at most 4 characters ("4503").
+const CLOSE_REASON_MAX_CHARS = 48
+const PLAIN_WORD = /^[a-z:-]+$/
+const SHORT_WORD = /^[a-z0-9:-]{1,4}$/
+const REDACTED = '<redacted>'
+
+/** A relay close reason fit for diagnostics: allowlisted words only, whole words up to 48 chars. */
+export function sanitizeRelayCloseReason(reason: string): string {
+  let kept = ''
+  for (const word of reason.split(/\s+/).filter(Boolean)) {
+    const safe = PLAIN_WORD.test(word) || SHORT_WORD.test(word) ? word : REDACTED
+    const next = kept ? `${kept} ${safe}` : safe
+    if (next.length > CLOSE_REASON_MAX_CHARS) {
+      break
+    }
+    kept = next
+  }
+  return kept
+}
+
+/** `origin=edge close=1001 reason="..."` for a relay socket close; empty for other failures. */
+function relayCloseDetail(error: Error): string {
+  if (!(error instanceof RelayOuterError)) {
+    return ''
+  }
+  const reason = sanitizeRelayCloseReason(error.closeReason)
+  return `; origin=${error.originKind} close=${error.code}${reason ? ` reason="${reason}"` : ''}`
 }
 
 export function logRelayDialFailure(
@@ -19,7 +49,7 @@ export function logRelayDialFailure(
     return
   }
   const credentialRejected = isExplicitCredentialRejection(error)
-  const base = `${error.name}: ${String(error.message).slice(0, 80)}${credentialRejected ? ' (relay-hello refusal)' : ''}`
+  const base = `${error.name}: ${String(error.message).slice(0, 80)}${credentialRejected ? ' (relay-hello refusal)' : ''}${relayCloseDetail(error)}`
   const detail =
     error instanceof RelayDirectorHttpError && error.retryAfterMs != null
       ? `${base}; retry-after=${error.retryAfterMs}ms`
@@ -27,7 +57,9 @@ export function logRelayDialFailure(
   log(source === 'dial' ? 'relay dial failed' : 'active relay session failed', detail, {
     level: 'error',
     code: source === 'dial' ? 'relay-dial-failed' : 'relay-session-failed',
-    ...(error instanceof RelayOuterError ? { relayCloseCode: error.code } : {}),
+    ...(error instanceof RelayOuterError
+      ? { relayCloseCode: error.code, relayOriginKind: error.originKind }
+      : {}),
     ...(credentialRejected ? { relayCredentialRejected: true } : {})
   })
 }

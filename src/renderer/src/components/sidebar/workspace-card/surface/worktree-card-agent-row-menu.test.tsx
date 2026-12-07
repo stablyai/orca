@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, expect, it } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   clearWorktreeAgentExpansionStateForTests,
@@ -17,6 +17,11 @@ import {
 import WorktreeCard from './WorktreeCard'
 
 const declineConfirmation = async (): Promise<boolean> => false
+
+// The popup loads lazily on first right-click; a cold import must not count against findByRole's 1 s wait.
+beforeAll(async () => {
+  await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
+})
 
 afterEach(() => {
   cleanup()
@@ -40,7 +45,7 @@ function renderAgentCard(mode: 'compact' | 'full') {
     sortOrder: 0,
     createdAt: 1
   }
-  const paneKey = structuredAgentSessionPaneKey(tab.id, tab.entityId)
+  const paneKey = chatPaneKey(tab.entityId)
   seedWorktreeAgentExpansionStateForTests(worktree.id, {
     expandedLineageParents: new Set(),
     expandedIdleChildGroups: new Set(),

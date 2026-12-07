@@ -1,7 +1,7 @@
 // An ask of several questions, all on one card: a quick reply, or the box's Enter on the line its
-// "Replying to" names, picks the line's answer and sends nothing (a picked line reopened is open to
-// it too, its Enter replacing the pick); Send posts the picks as one
-// comment, so the agent wakes once. Picks are held on this device
+// "Replying to" names, picks the line's answer (a picked line reopened is open to it too, its Enter
+// replacing the pick); the pick that fills the last open line posts them all as one comment, as
+// chat's question card submits on its last answer, and Send posts a partial set, so the agent wakes once. Picks are held on this device
 // (the comment box's draft store, so a reload keeps them) until the host has the comment: one the host
 // refused for a newer question stays to recover. A held answer keeps the files and skills it was
 // sent with (src/shared/bots/bot-item-held-answers). Box words with no line named post at once and
@@ -9,6 +9,7 @@
 // (`intent`), so its lines show as sent and can't be sent twice, whatever its words.
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useBotItemAnswerSend } from './bot-item-answer-sent'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   BotItem,
@@ -16,12 +17,14 @@ import type {
   BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuestionStepsSend } from '../../../../../shared/bots/use-bot-item-question-steps'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import {
+  botItemCommentOverLimit,
   botItemHeldAnswer,
   botItemHeldAnswerIsReply,
   botItemHeldAnswersComment,
-  botItemHeldAnswersOverLimit,
+  botItemLoneCommentOverLimit,
   type BotItemHeldAnswer,
   type BotItemHeldAnswersLimit,
   type BotItemHeldComment
@@ -29,21 +32,21 @@ import {
 import {
   botItemAskLine,
   botItemWaitingAsk,
-  botItemWaitingLine,
-  type BotItemWaitingLine
+  botItemWaitingLine
 } from '../../../../../shared/bots/bot-item-question-answers'
 import {
   botItemWaitsOnNoQuestion,
-  createBotItemReplyTargetHook,
-  type BotItemReplyMarkState
+  createBotItemReplyTargetHook
 } from '../../../../../shared/bots/bot-item-reply-target'
-import type {
-  BotItemPendingComment,
-  BotItemPendingIntent
-} from '../../../../../shared/bots/bot-item-pending-comments'
+import type { BotItemPendingComment } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemSentAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { botItemCommentDraftScope, botItemReplyTargetDrafts } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
+import type {
+  BotItemQuestionSteps,
+  BotItemQuickReplyActions,
+  StepsOverride
+} from './bot-item-question-steps-types'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
@@ -56,41 +59,7 @@ const useBotItemReplyTarget = createBotItemReplyTargetHook(
   botItemReplyTargetDrafts
 )
 
-export type BotItemQuestionSteps = {
-  askId: string
-  shape: BotItemQuestionShape
-  /** Per line, the answer picked here and not sent yet; only on lines still open to a pick. */
-  picks: readonly (BotItemHeldAnswer | null)[]
-  /** The lines still open to a pick: no comment answered them, and no send of them is on its way. */
-  lines: readonly number[]
-  /** A quick reply: picks it, or swaps it for the line's other pick; picked again, it stays. */
-  pick: (index: number, words: string) => void
-  /** Editing a line in the comment box takes it over: its pick goes, and the box answers it. */
-  bind: (index: number) => void
-  /** The picked line shown open to change: the box answers it, its pick kept until a new answer. */
-  reopened: number | null
-  /** Reopen a picked line; its pick again, or the box's Enter, folds it back. */
-  reopen: (index: number) => void
-  /** Send: the picks post as one comment. `empty`: none picked; `none`: no line is open. */
-  send: () => 'sent' | 'empty' | 'none'
-  /** No line open, and a send of them on its way (not failed): Send reads as sending until the read. */
-  sending: boolean
-}
-
-export type BotItemQuickReplyActions = {
-  send: (text: string) => void
-  edit: (text: string) => void
-  /** A held answer back into the box, its files and skills too, to change and hold again; `plain`:
-   *  answers held for an earlier ask, as a comment of its own answering no line. True once the box's
-   *  draft is saved, when the held copy may go. */
-  restore: (answer: BotItemHeldAnswer, plain?: boolean) => boolean
-  /** Type your answer: the comment box takes focus, glowing once. */
-  type: () => void
-  /** The waiting ask of several questions, all its lines at once. */
-  steps?: BotItemQuestionSteps | null
-  /** Per ask, the answers of its sends on their way, by line. */
-  sent?: ReadonlyMap<string, readonly (string | null)[]>
-}
+export type { BotItemQuestionSteps, BotItemQuickReplyActions }
 
 export function useBotItemQuestionSteps(
   bot: Bot,
@@ -98,41 +67,13 @@ export function useBotItemQuestionSteps(
   events: readonly BotItemEvent[],
   /** `questionId`: the ask the text answers, so a reply that lands after a new question is refused;
    *  `plain`: it answers none; `intent`: what it answers, kept on this device. */
-  send: (
-    text: string,
-    paths?: readonly string[],
-    questionId?: string,
-    plain?: boolean,
-    skills?: readonly BotItemCommentSkill[],
-    skipped?: readonly number[],
-    intent?: BotItemPendingIntent
-  ) => void,
+  sendComment: BotItemQuestionStepsSend,
   pending: readonly BotItemPendingComment[],
   /** The item's Activity is read: until then a question may be there unseen. */
   eventsRead = false
-): {
-  steps: BotItemQuestionSteps | null
-  sent: ReadonlyMap<string, readonly (string | null)[]>
-  /** A quick reply of one question, posted at once as it always has. */
-  quick: (text: string) => void
-  /** The comment box's send: it answers only the question its "Replying to" names; with none named
-   *  (its × closed), the comment answers nothing. A limit the held answers would pass together
-   *  refuses it, and the box keeps it. */
-  fromBox: (
-    text: string,
-    paths: readonly string[],
-    replyingTo: string | null,
-    skills?: readonly BotItemCommentSkill[]
-  ) => BotItemHeldAnswersLimit | null
-  /** The box's next draft answers no line: recovered answers of an earlier ask, a comment of its own. */
-  answerNone: () => void
-  /** Type your answer, or a quick reply's edit, on a one-question ask: the box answers it, its words too. */
-  answerWaiting: () => void
-  /** What the comment box replies to: the line named when its draft started (shared with the phone). */
-  waitingLine: BotItemWaitingLine | null
-  /** Its "Replying to" closed (×) on that line, kept with the draft (shared with the phone). */
-  replyMark: BotItemReplyMarkState
-} {
+) {
+  // An answer sent closes the item where it floats (the Activity popover).
+  const send = useBotItemAnswerSend(sendComment)
   // As cheap as the box's own waiting-line read, on each render.
   const asked = botItemWaitingAsk(item, events)
   const waiting = asked && asked.shape.decisions.length > 1 ? asked : null
@@ -202,16 +143,51 @@ export function useBotItemQuestionSteps(
     skipped?: readonly number[]
   ): void =>
     send(text, paths, askId, undefined, skills, skipped, { askId, shape, answers, rideAlongText })
-  const pick = useLatestHandler((index: number, words: string) => {
-    if (lines.includes(index)) {
-      if (index === reopened) {
+  // Held until the last open line has an answer: then every answer goes, the held copy kept to recover.
+  // What the card shows is what goes: a folded line counts as answered, while the line shown open to
+  // change, or one the box's unsent words name, waits for its new answer (only the box's own Enter,
+  // `fromBox`, uses those words up). An answer taking them past one comment's limit is refused.
+  const holdOrSend = (
+    index: number,
+    answer: BotItemHeldAnswer,
+    fromBox = false,
+    holdOnly = false
+  ): BotItemHeldAnswersLimit | null => {
+    const next = picks.map((pick, at) => (at === index ? answer : pick))
+    const drafting = boxEmpty || target.hidden ? null : target.line?.id
+    const settled = (at: number): boolean =>
+      (at === index || at !== reopened) &&
+      ((fromBox && at === index) || drafting !== `${askId}:${at}`)
+    const comment = holdOnly ? null : botItemHeldAnswersComment(shape, next)
+    const over = comment ? botItemCommentOverLimit(comment) : null
+    if (over) {
+      return over
+    }
+    hold(stored(index, answer))
+    if (comment && lines.every((at) => next[at] && settled(at))) {
+      post(comment)
+    }
+    return null
+  }
+  const pick = useLatestHandler(
+    (index: number, words: string, holdOnly?: boolean): BotItemHeldAnswersLimit | null => {
+      if (!lines.includes(index)) {
+        return null
+      }
+      // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
+      const over =
+        words && (!botItemHeldAnswerIsReply(held[index], words) || index === reopened)
+          ? holdOrSend(index, botItemHeldAnswer(words), false, holdOnly === true)
+          : null
+      if (!over && index === reopened) {
         setReopenedAt(null)
       }
-      if (!botItemHeldAnswerIsReply(held[index], words)) {
-        hold(stored(index, botItemHeldAnswer(words)))
+      if (!words && held[index]) {
+        hold(stored(index, null))
       }
+      return over
     }
-  })
+  )
   const reopen = useLatestHandler((index: number) => {
     setReopenedAt({ askId, index })
     // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
@@ -227,16 +203,41 @@ export function useBotItemQuestionSteps(
       hold(stored(index, null))
     }
   })
-  const sendPicks = useLatestHandler((): 'sent' | 'empty' | 'none' => {
-    if (picks.some(Boolean)) {
-      post(
-        botItemHeldAnswersComment(shape, picks),
-        lines.filter((index) => !picks[index])
+  const sendPicks = useLatestHandler(
+    (override?: StepsOverride): ReturnType<BotItemQuestionSteps['send']> => {
+      const apply = override && eligible(override.index) ? override : null
+      const posting = picks.map((pick, at) =>
+        apply && at === apply.index ? (apply.words ? botItemHeldAnswer(apply.words) : null) : pick
       )
-      return 'sent'
+      if (posting.some(Boolean)) {
+        const comment = botItemHeldAnswersComment(shape, posting)
+        const over = botItemCommentOverLimit(comment)
+        if (over) {
+          return over
+        }
+        if (apply) {
+          if (apply.index === reopened) {
+            setReopenedAt(null)
+          }
+          hold(stored(apply.index, posting[apply.index] ?? null))
+        }
+        const skipped = lines.filter((index) => !posting[index])
+        post(comment, skipped.length ? skipped : undefined)
+        return 'sent'
+      }
+      return lines.length > 0 ? 'empty' : 'none'
     }
-    return lines.length > 0 ? 'empty' : 'none'
-  })
+  )
+  const askedIntent = (words: string) =>
+    asked
+      ? {
+          askId: asked.askId,
+          shape: asked.shape,
+          answers: asked.shape.decisions.map((_, index) =>
+            botItemAnswerWords(asked.shape, index, { text: words })
+          )
+        }
+      : undefined
   const fromBox = useLatestHandler(
     (
       text: string,
@@ -245,6 +246,10 @@ export function useBotItemQuestionSteps(
       skills?: readonly BotItemCommentSkill[]
     ): BotItemHeldAnswersLimit | null => {
       if (!waiting) {
+        const over = botItemLoneCommentOverLimit(text, paths, skills)
+        if (over) {
+          return over
+        }
         target.release()
         // Naming the question it answers, so a reply that lands after the agent asked anew is
         // refused; else a comment of its own, never left for the host to take as an answer.
@@ -252,17 +257,9 @@ export function useBotItemQuestionSteps(
           oneLine !== null && replyingTo === oneLine.id ? oneLine.eventId : undefined
         // Answering the one question: what it answers stays with the send.
         const intent =
-          questionId !== undefined && asked
-            ? {
-                askId: asked.askId,
-                shape: asked.shape,
-                answers: asked.shape.decisions.map((_, index) =>
-                  botItemAnswerWords(asked.shape, index, { text })
-                )
-              }
-            : questionId !== undefined
-              ? { askId: questionId, shape: NO_ASK, answers: [] }
-              : undefined
+          questionId !== undefined
+            ? (askedIntent(text) ?? { askId: questionId, shape: NO_ASK, answers: [] })
+            : undefined
         send(text, paths, questionId, questionId === undefined, skills, undefined, intent)
         return null
       }
@@ -270,23 +267,33 @@ export function useBotItemQuestionSteps(
       const line = shape.decisions.findIndex((_, index) => replyingTo === `${askId}:${index}`)
       // The reply target decides which line the box names; it names only open lines.
       const answering = line !== -1 && lines.includes(line)
-      // The held answers go as one comment: what one comment can't carry stays in the box.
-      const over = botItemHeldAnswersOverLimit(
-        answering ? picks.map((pick, at) => (at === line ? answer : pick)) : [...picks, answer]
-      )
-      if (over) {
-        return over
-      }
-      target.release()
       if (answering) {
-        // Words, files and skills alike wait like a pick: the line folds to them, the box names the
-        // next open line, and Send posts them with the rest.
-        hold(stored(line, answer))
-        setReopenedAt(null)
+        // Words, files and skills alike count as a pick: the line folds to them and the box names the
+        // next open line, or, on the last open line, they all go.
+        const over = holdOrSend(line, answer, true)
+        if (over) {
+          return over
+        }
+        target.release()
+        // Another line reopened still waits for its own new answer.
+        if (line === reopened) {
+          setReopenedAt(null)
+        }
       } else if (picks.some(Boolean)) {
         // The picks name their lines; the words ride along answering none.
-        post(botItemHeldAnswersComment(shape, picks, answer))
+        const comment = botItemHeldAnswersComment(shape, picks, answer)
+        const over = botItemCommentOverLimit(comment)
+        if (over) {
+          return over
+        }
+        target.release()
+        post(comment)
       } else {
+        const over = botItemLoneCommentOverLimit(text, paths, skills)
+        if (over) {
+          return over
+        }
+        target.release()
         send(text, paths, undefined, true, skills)
       }
       return null
@@ -316,17 +323,13 @@ export function useBotItemQuestionSteps(
           pending.some(({ failed, intent }) => !failed && intent?.askId === askId)
       }
     : null
-  const quick = useLatestHandler((text: string) => {
-    const intent = asked
-      ? {
-          askId: asked.askId,
-          shape: asked.shape,
-          answers: asked.shape.decisions.map((_, index) =>
-            botItemAnswerWords(asked.shape, index, { text })
-          )
-        }
-      : undefined
-    send(text, [], asked?.askId, undefined, undefined, undefined, intent)
+  const quick = useLatestHandler((text: string): BotItemHeldAnswersLimit | null => {
+    const over = botItemLoneCommentOverLimit(text)
+    if (over) {
+      return over
+    }
+    send(text, [], asked?.askId, undefined, undefined, undefined, askedIntent(text))
+    return null
   })
   return {
     steps,

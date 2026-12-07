@@ -1,4 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../providers/accounts/automatic-switch-adapter'
+
+export type UsageLimitAccountSwitching = {
+  automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
+}
 
 export type UsageLimitAccountUsage = {
   key: string
@@ -19,4 +27,6 @@ export type UsageLimitAccountVerdict = {
   awaitingRoom: boolean
   /** A room reading, rather than a reset time, made this cut eligible. */
   releasedByRoom: boolean
+  /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
+  limitedAccount?: string
 }

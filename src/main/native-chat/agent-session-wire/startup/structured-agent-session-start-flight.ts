@@ -10,12 +10,18 @@ import type { StructuredAgentSessionEndedEvent } from '../providers/structured-a
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+/** A child the start published, with the account home it launched under when its adapter told. */
+export type StructuredAgentSessionStartFlightChild = StructuredAgentSessionProviderChildIdentity & {
+  accountHome?: AgentSessionAccountHome
+}
 
 export type StructuredAgentSessionStartFlight = {
   readonly abort: () => void
   readonly attemptId: string
   signal?: AbortSignal
-  children?: StructuredAgentSessionProviderChildIdentity[]
+  children?: StructuredAgentSessionStartFlightChild[]
   /** Settles once the logical start is ready, refused, or aborted. */
   readonly outcome: Promise<StructuredAgentSessionResumeOutcome>
 }
@@ -61,6 +67,10 @@ export class StructuredAgentSessionStartFlights {
     return this.flying.has(sessionId)
   }
 
+  startingSessionIds(): string[] {
+    return [...this.flying.keys()]
+  }
+
   /** Distinct sessions among `loaded` and those still starting, which have no indexed child yet. */
   countWith(loaded: readonly string[]): number {
     return new Set([...loaded, ...this.flying.keys()]).size
@@ -75,10 +85,11 @@ export class StructuredAgentSessionStartFlights {
     this.workChanged?.(sessionId)
   }
 
-  published(sessionId: string, child: StructuredAgentSessionProviderChildIdentity): void {
+  published(sessionId: string, child: StructuredAgentSessionStartFlightChild): void {
     const flight = this.get(sessionId)
     if (flight && !this.ownsChild(sessionId, child)) {
-      ;(flight.children ??= []).push({ generation: child.generation, fence: child.fence })
+      const { generation, fence, accountHome } = child
+      ;(flight.children ??= []).push({ generation, fence, ...(accountHome ? { accountHome } : {}) })
     }
   }
 

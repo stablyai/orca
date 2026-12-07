@@ -7,8 +7,7 @@ import { isFloatingWorkspaceId } from '../workspace/identity/floating-workspace-
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
 
-// Host advertises mcpServers.* only while its MCP servers switch is on; clients hide the feature otherwise.
-export const MCP_SERVERS_RUNTIME_CAPABILITY = 'mcp-servers.v1' as const
+export { MCP_SERVERS_RUNTIME_CAPABILITY } from './mcp-servers-capability'
 
 /** An agent's id as the host names it (claude, codex…); loose, so a newer client's agents pass. */
 export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -52,11 +51,41 @@ export type McpServerWorkspaces = z.infer<typeof McpServerWorkspacesSchema>
 
 export const ALL_MCP_SERVER_WORKSPACES: McpServerWorkspaces = { later: true, on: [], off: [] }
 
+/** The agents Orca delivers MCP servers to, in the order Settings lists them. */
+export const MCP_SERVER_AGENTS = [
+  'claude',
+  'codex',
+  'opencode',
+  'copilot',
+  'pi',
+  'amp',
+  'grok',
+  'cursor',
+  'droid',
+  'antigravity'
+] as const
+export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
+
+/** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
+export function normalizeMcpAgentId(agent: string): string {
+  return agent === 'opencode2' ? 'opencode' : agent
+}
+
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
-export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid'] as const
+export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
 /** Per agent, whether the user let Orca keep its servers in that agent's file. */
 export type McpAgentFiles = Record<McpFileAgent, boolean>
+
+/** Every file agent's answer from `allowed`. */
+export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {
+  return {
+    grok: allowed('grok'),
+    cursor: allowed('cursor'),
+    droid: allowed('droid'),
+    antigravity: allowed('antigravity')
+  }
+}
 
 /** Why no server from Orca reaches an agent's sessions, whichever server it is. */
 export type McpAgentProblem = {
@@ -72,6 +101,8 @@ export type McpHostList = {
   agentFiles: McpAgentFiles
   /** By agent id; an agent with no problem is absent. */
   agentProblems?: Record<string, McpAgentProblem>
+  /** Home folder keys (`folder:<id>`) of bots whose host MCP servers are controlled by a bound project repo. */
+  projectBoundBotHomeKeys?: string[]
 }
 
 /** One server in a host's list, as a client shows it. */
@@ -134,24 +165,23 @@ export function mcpMoveRemovesFrom(server: {
   return server.removesFrom ?? server.agents
 }
 
-export type McpServerTypedFailureCode =
-  /** The host's MCP servers switch is off. */
-  | 'mcp_servers_off'
-  /** No server with that id on this host. */
-  | 'mcp_server_gone'
-  | 'mcp_server_name_taken'
-  /** Orca doesn't sign in to this server (no saved sign-in to start or end). */
-  | 'mcp_server_no_sign_in'
-  /** The server changed since the editor read it. */
-  | 'mcp_server_stale'
-  /** A shared process is only for a server Orca starts with a command. */
-  | 'mcp_server_not_command'
-  /** A plugin's server: only its switches change here; the plugin owns the rest. */
-  | 'mcp_server_from_plugin'
-  /** The calling session may not use the host's servers (Look around, a bot that hasn't opted in). */
-  | 'mcp_server_not_for_caller'
-  /** Declared by the contract; a later host fills it in. */
-  | 'mcp_servers_not_yet'
+export const MCP_SERVER_TYPED_FAILURE_CODES = [
+  'mcp_server_gone',
+  'mcp_server_name_taken',
+  'mcp_server_no_sign_in',
+  'mcp_server_stale',
+  'mcp_server_not_command',
+  'mcp_server_from_plugin',
+  'mcp_server_not_for_caller',
+  'mcp_servers_off',
+  'mcp_servers_not_yet'
+] as const
+
+export type McpServerTypedFailureCode = (typeof MCP_SERVER_TYPED_FAILURE_CODES)[number]
+
+export function isMcpServerTypedFailureCode(code: string): code is McpServerTypedFailureCode {
+  return MCP_SERVER_TYPED_FAILURE_CODES.some((entry) => entry === code)
+}
 
 /**
  * The key a session's workspace has in a server's Workspaces: the repo of its worktree, or the

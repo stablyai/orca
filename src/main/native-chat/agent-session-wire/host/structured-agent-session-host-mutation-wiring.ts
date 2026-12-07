@@ -7,6 +7,7 @@ import {
 } from '../operations/structured-agent-session-host-mutations'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostDeps,
@@ -18,6 +19,10 @@ import type { StructuredAgentSessionOptionsReader } from '../options/structured-
 import { IN_PROCESS_OPTIONS_READER } from '../options/structured-agent-session-option-observation'
 import { approveStructuredAutoReviewDenial } from '../operations/structured-auto-review-approval'
 import { settleStructuredAgentSessionLateDispatch } from '../operations/structured-agent-session-late-dispatch'
+import {
+  interruptStructuredSessionTurn,
+  structuredSessionSupportsTurnInterrupt
+} from '../operations/structured-agent-session-turn-interrupt'
 import * as agentStart from '../startup/structured-agent-session-agent-start'
 import { joinClosingStructuredAgentSessionChild } from '../termination/structured-agent-session-child-close'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
@@ -29,6 +34,7 @@ import type { StructuredAgentSessionConversations } from './structured-agent-ses
 import type * as conversation from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 type Inputs = {
   deps: StructuredAgentSessionHostDeps
@@ -44,11 +50,16 @@ type Inputs = {
     StructuredAgentSessionMutationContext['trackProviderOperation']
   >
   now: () => number
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
+
+/** What mutation operations read, plus the host-only status removal the delegates expose. */
+type HostMutationContext = StructuredAgentSessionMutationContext &
+  Pick<StructuredAgentSessionClientDelivery, 'removeStatus'>
 
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
-): StructuredAgentSessionMutationContext {
+): HostMutationContext {
   return {
     deps: input.deps,
     sessions: input.sessions,
@@ -72,6 +83,7 @@ export function createStructuredAgentSessionHostMutationContext(
         input.runtimeState.currentEventSink(sessionId)?.sink
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
+    removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
     childWorkOpen: input.clientDelivery.childWorkOpen,
@@ -91,13 +103,16 @@ export function createStructuredAgentSessionHostMutationContext(
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
     acquireAborts: input.runtimeState.acquireAborts,
-    now: input.now
+    now: input.now,
+    ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)
+      ? { rewindCheckpoints: input.rewindCheckpoints ?? input.deps.rewindCheckpoints }
+      : {})
   }
 }
 
 /** Resolve context per call so moved maps/fences cannot become stale closures. */
 export function structuredAgentSessionMutationDelegates(
-  context: () => StructuredAgentSessionMutationContext,
+  context: () => HostMutationContext,
   attachContext: () => StructuredAgentSessionAttachContext
 ) {
   return {
@@ -105,6 +120,26 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof cancelStructuredAgentSessionTurn>[2]
     ) => cancelStructuredAgentSessionTurn(context(), caller, params),
+    supportsTurnInterrupt: (sessionId: string): boolean => {
+      const { deps } = context()
+      return structuredSessionSupportsTurnInterrupt(deps.store, deps.adapter, sessionId)
+    },
+    interruptTurn: (
+      sessionId: string,
+      currentWork: Parameters<typeof interruptStructuredSessionTurn>[0]['currentWork'],
+      turnId?: string,
+      acknowledgedTurnId?: string
+    ) => {
+      const { sessions, deps } = context()
+      return interruptStructuredSessionTurn({
+        sessions,
+        adapter: deps.adapter,
+        currentWork,
+        sessionId,
+        turnId,
+        acknowledgedTurnId
+      })
+    },
     respondToPrompt: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof respondToStructuredAgentSessionPrompt>[2]
@@ -129,6 +164,7 @@ export function structuredAgentSessionMutationDelegates(
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
-      settleStructuredAgentSessionLateDispatch(context(), input)
+      settleStructuredAgentSessionLateDispatch(context(), input),
+    removeStatus: (sessions: readonly RemovedStatusSession[]) => context().removeStatus(sessions)
   }
 }

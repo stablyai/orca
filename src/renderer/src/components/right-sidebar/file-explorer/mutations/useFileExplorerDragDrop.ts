@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   getWorkspaceFileDragRejectionMessage,
-  readWorkspaceFileDragPaths,
-  WORKSPACE_FILE_PATH_MIME
+  hasWorkspaceFileDragType,
+  readWorkspaceFileDragPaths
 } from '@/lib/files/drop/workspace-file-drag'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { useFileExplorerDragEdgeScroll } from './useFileExplorerDragEdgeScroll'
@@ -119,8 +119,7 @@ export function useFileExplorerDragDrop({
     // Capture before the OS-drop owner stops dragover propagation.
     onDragOverCapture: useCallback(
       (e: React.DragEvent) => {
-        const types = e.dataTransfer.types
-        if (types.includes(WORKSPACE_FILE_PATH_MIME) || types.includes('Files')) {
+        if (hasWorkspaceFileDragType(e.dataTransfer) || e.dataTransfer.types.includes('Files')) {
           startDragEdgeScroll(e.clientY)
         }
       },
@@ -128,14 +127,14 @@ export function useFileExplorerDragDrop({
     ),
     // OS file drags never reach here; the explorer's OS-drop owner sets their drop effect.
     onDragOver: useCallback((e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)) {
+      if (!hasWorkspaceFileDragType(e.dataTransfer)) {
         return
       }
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
     }, []),
     onDragEnter: useCallback((e: React.DragEvent) => {
-      const isInternal = e.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)
+      const isInternal = hasWorkspaceFileDragType(e.dataTransfer)
       const isNative = !isInternal && e.dataTransfer.types.includes('Files')
       if (!isInternal && !isNative) {
         return

@@ -14,10 +14,20 @@ import {
 import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
-import { subscribeViaWatcherProcess } from '../watcher-process/parcel-watcher-process'
+import {
+  setSharedWatcherDeliveryStallListener,
+  subscribeViaWatcherProcess
+} from '../watcher-process/parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
-import { isWatcherCrashFuseFailure } from '../watcher-process/parcel-watcher-process-failure'
+import {
+  isWatcherCrashFuseFailure,
+  WATCHER_ROOT_DELETED
+} from '../watcher-process/parcel-watcher-process-failure'
+import {
+  noteLocalWatchErrored,
+  setLocalWatcherDeliveryStalled
+} from './filesystem-watcher-pause-state'
 import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
@@ -30,11 +40,16 @@ import {
   notifyLocalWatcherInterrupted
 } from './local-watcher-event-observers'
 
+// Why at load: this module is the only path that subscribes local roots on the shared watcher child,
+// and the handlers import it lazily, so the stall listener is in place before any stall can occur.
+setSharedWatcherDeliveryStallListener(setLocalWatcherDeliveryStalled)
+
 // All local and WSL roots in main share this budget; watcher children have separate pools.
 const DIRECTORY_STAT_CONCURRENCY = 8
 const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 
-// delete→create retains both for subtree/parent refresh; create→delete cancels within the window.
+// delete→create retains both for subtree/parent refresh; create→delete cancels within the window
+// unless a delete preceded that create, so the path existed before it.
 function coalesceEvents(
   raw: WatcherEvent[]
 ): { type: 'create' | 'update' | 'delete'; path: string }[] {
@@ -50,9 +65,8 @@ function coalesceEvents(
       if (prev.type === 'delete' && evt.type === 'create') {
         deleteBeforeCreate.add(p)
       }
-      if (prev.type === 'create' && evt.type === 'delete') {
+      if (prev.type === 'create' && evt.type === 'delete' && !deleteBeforeCreate.has(p)) {
         lastByPath.delete(p)
-        deleteBeforeCreate.delete(p)
         continue
       }
     }
@@ -257,8 +271,8 @@ export async function createLocalWatcher(
   rootKey: string,
   rootPath: string,
   signal?: AbortSignal,
-  /** Receives the listeners of a root the crash fuse dropped, so they can rewatch after the cooldown. */
-  onCrashFuseFailure?: (listeners: WatchedRoot['listeners']) => void
+  /** Retains installed listeners if the owner can recover from a watch failure. */
+  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
@@ -288,6 +302,9 @@ export async function createLocalWatcher(
     root.subscription = await subscribeViaWatcherProcess(
       rootPath,
       (err, events) => {
+        if (root.batch.cancelled) {
+          return
+        }
         if (err) {
           // Errors invalidate path precision; force a conservative renderer refresh.
           console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
@@ -304,16 +321,13 @@ export async function createLocalWatcher(
           cleanedUpError = err
           const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
           watcherLifecycleState.watchedRoots.delete(rootKey)
-          // Why installed only: an error during subscribe rejects the install, which owns its retry.
-          if (wasInstalled && isWatcherCrashFuseFailure(err)) {
-            onCrashFuseFailure?.(root.listeners)
+          // An error during subscribe rejects the install, which owns its retry.
+          if (wasInstalled && !deferWatchRetry?.(root.listeners, err)) {
+            noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
           }
           return
         }
 
-        if (root.batch.cancelled) {
-          return
-        }
         notifyLocalWatcherEvents(root, events)
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
@@ -331,14 +345,18 @@ export async function createLocalWatcher(
     // subscribe resolved after error cleanup; retire its orphaned native handle.
     if (errorCleanedUp) {
       void trackDetachedLocalUnsubscribe(rootKey, root)
-      // Keep a crash-fuse failure recognizable so the install retries instead of giving up on the root.
-      throw isWatcherCrashFuseFailure(cleanedUpError)
+      // Retryable errors must keep their reason when they arrive before subscription setup finishes.
+      throw isWatcherCrashFuseFailure(cleanedUpError) ||
+        (cleanedUpError instanceof Error && cleanedUpError.message === WATCHER_ROOT_DELETED)
         ? cleanedUpError
         : new Error(`Watcher for ${rootKey} errored during subscribe`)
     }
   } catch (err) {
-    // Surface synchronous subscription failures through the caller rather than crashing main.
-    console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    // Surface synchronous subscription failures through the caller rather than crashing main. A
+    // subscriber that left mid-setup (its workspace removed) cancelled it: nothing failed.
+    if (!signal?.aborted) {
+      console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    }
     throw err
   }
 

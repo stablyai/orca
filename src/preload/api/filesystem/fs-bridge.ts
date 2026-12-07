@@ -1,5 +1,6 @@
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
 import type {
   PrepareDroppedPathsRequest,
@@ -22,7 +23,10 @@ import type {
   AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { SearchResult } from '../../../shared/file-search/code-search-types'
-import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
+import type {
+  FsChangedPayload,
+  FsWatchPausedPayload
+} from '../../../shared/file-watch/filesystem-change-event'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -191,8 +195,14 @@ export const fsApi = {
     connectionId?: string
     access?: LocalFileAccess
     wakeWslDistro?: boolean
-  }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
-    ipcRenderer.invoke('fs:stat', args),
+  }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
+  saveConvertedImage: (args: {
+    name: string
+    bytes: Uint8Array
+    destination: 'chat-store' | 'paste-folder' | 'temp'
+  }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
+  discardConvertedImages: (paths: string[]): Promise<void> =>
+    ipcRenderer.invoke('fs:discardConvertedImages', paths),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string
@@ -279,5 +289,11 @@ export const fsApi = {
       callback(payload)
     ipcRenderer.on('fs:changed', listener)
     return () => ipcRenderer.removeListener('fs:changed', listener)
+  },
+  onWatchPaused: (callback: (payload: FsWatchPausedPayload) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: FsWatchPausedPayload) =>
+      callback(payload)
+    ipcRenderer.on('fs:watchPaused', listener)
+    return () => ipcRenderer.removeListener('fs:watchPaused', listener)
   }
 } satisfies PreloadApi['fs']

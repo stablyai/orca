@@ -7,7 +7,15 @@ import { dirname } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
-import { ADDED_COLUMNS, BOT_WORK_SCHEMA, rowOf, type BotWorkCloseReason } from './bot-work-rows'
+import {
+  ADDED_COLUMNS,
+  BOT_WORK_SCHEMA,
+  integer,
+  isKnownBotWorkSource,
+  rowOf,
+  text,
+  type BotWorkCloseReason
+} from './bot-work-rows'
 
 /** A connector conversation the work came from: a Slack thread, a Linear issue, a GitHub thread. */
 export type BotConversationAddress = { source: ConnectorSource; externalId: string }
@@ -117,6 +125,31 @@ export class BotWorkStore {
     )
   }
 
+  /** Still live, as each ref's generation, aligned with `refs`; one SQL query for any batch size. */
+  isOpenBatch(refs: readonly BotWorkRef[]): boolean[] {
+    if (refs.length === 0) {
+      return []
+    }
+    const open = new Set(
+      this.db
+        .prepare(
+          `SELECT bot_work.id, bot_work.generation, bot_work.source
+             FROM json_each(?) AS wanted
+             JOIN bot_work
+               ON bot_work.id = json_extract(wanted.value, '$.rowId')
+              AND bot_work.generation = json_extract(wanted.value, '$.generation')
+            WHERE bot_work.closed_at IS NULL`
+        )
+        .all(JSON.stringify(refs))
+        .flatMap((row) =>
+          isKnownBotWorkSource(row.source)
+            ? [`${text(row, 'id')}\0${integer(row, 'generation') ?? 0}`]
+            : []
+        )
+    )
+    return refs.map((ref) => open.has(`${ref.rowId}\0${ref.generation}`))
+  }
+
   /** A new generation for this address as its current row, unless one is: storage refuses a second. */
   bind(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
     const { botId, address } = input
@@ -156,6 +189,32 @@ export class BotWorkStore {
         )
         .run(now, reason, ref.rowId, ref.generation).changes > 0
     )
+  }
+
+  /** Compare-and-swap batch close in one transaction; returns how many rows were closed. */
+  closeBatch(
+    entries: readonly { ref: BotWorkRef; reason: BotWorkCloseReason }[],
+    now = Date.now()
+  ): number {
+    if (entries.length === 0) {
+      return 0
+    }
+    const close = this.db.prepare(
+      `UPDATE bot_work SET closed_at = ?, close_reason = ?
+        WHERE id = ? AND generation = ? AND closed_at IS NULL`
+    )
+    let closed = 0
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const { ref, reason } of entries) {
+        closed += Number(close.run(now, reason, ref.rowId, ref.generation).changes)
+      }
+      this.db.exec('COMMIT')
+      return closed
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   /** This Dispatch becomes the address's current row, in one transaction: the current row, unless it
@@ -200,6 +259,16 @@ export class BotWorkStore {
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
+    }
+  }
+
+  shrinkMemory(): void {
+    if (!this.db.isTransaction) {
+      try {
+        this.db.pragma('shrink_memory')
+      } catch {
+        // Best-effort release of idle SQLite page cache.
+      }
     }
   }
 }

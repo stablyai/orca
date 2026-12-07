@@ -34,6 +34,7 @@ const { assertNodePtyJobOwnership, nodePtyAddonPath } = require('./node-pty-job-
 const {
   assertWindowsProcessTreeCreationTime
 } = require('../windows/windows-process-tree-creation-time.cjs')
+const { probeWindowsRegistryModule } = require('../windows/windows-registry-contract.cjs')
 const scriptPath = import.meta.filename
 const projectDir = resolve(import.meta.dirname, '../../../..')
 const runtime = readRuntimeArg()
@@ -316,7 +317,11 @@ function loadNativeModule(moduleName) {
     const windowsProcessTree = require(moduleName)
     assertWindowsProcessTreeCreationTime({ module: windowsProcessTree })
     // A stale build that still loads lacks the job exports shared Codex servers use.
-    if (typeof windowsProcessTree.createKillOnCloseJob !== 'function') {
+    if (
+      typeof windowsProcessTree.createKillOnCloseJob !== 'function' ||
+      typeof windowsProcessTree.releaseJob !== 'function' ||
+      typeof windowsProcessTree.spawnSuspendedInJob !== 'function'
+    ) {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }
     if (inspectWindowsProcessTreeAddon(windowsProcessTreeAddonPath()) === 'unpatched') {
@@ -332,15 +337,17 @@ function loadNativeModule(moduleName) {
     return
   }
   if (moduleName === '@orca/windows-registry') {
-    const registry = require(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
+    probeWindowsRegistryModule(require, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
     const security = require(moduleName)
     // currentUserSid loads the addon; a stale build that still loads lacks the newest export.
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync')) {
+    if (
+      !security.currentUserSid() ||
+      !security.hasNativeExport('tcpClientOwnerAsync') ||
+      !security.hasNativeExport('compareAndWriteGenericCredential')
+    ) {
       throw new Error('stale build without the newest export; rebuild it')
     }
     return

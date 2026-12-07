@@ -1,9 +1,14 @@
-import type { Ref } from 'react'
-import { AlertCircle, ChevronDown, ChevronUp, Play, Trash2 } from 'lucide-react'
+import { useId, type Ref } from 'react'
+import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { QueuedMessagesPendingAction } from './use-structured-agent-session-queued-messages'
 import { NativeChatPendingIcon } from './NativeChatPendingIcon'
+import {
+  queueBatchBlockText,
+  type AgentSessionQueueBatchBlock
+} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function NativeChatQueueHeader({
   foldRef,
@@ -16,7 +21,8 @@ export function NativeChatQueueHeader({
   listId,
   onToggle,
   onClearAll,
-  onResume
+  onResume,
+  sendAll
 }: {
   foldRef: Ref<HTMLButtonElement>
   count: number
@@ -29,8 +35,14 @@ export function NativeChatQueueHeader({
   onToggle: () => void
   onClearAll: () => void
   onResume: () => void
+  sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
+  const reasonId = useId()
+  const hasBatchAndPause = Boolean(sendAll && pause)
+  const batchPending = queuePending === 'sendAll'
+  const batchReason =
+    sendAll?.block && !batchPending ? queueBatchBlockText(sendAll.block, t) : undefined
   const state = pause
     ? t('components.native-chat.queuedMessages.paused', 'Paused')
     : t('components.native-chat.queuedMessages.queued', 'Queued')
@@ -40,7 +52,10 @@ export function NativeChatQueueHeader({
     defaultValue_one: '{{count}} queued'
   })
   return (
-    <div data-native-chat-dock-pinned className="flex h-8 items-center gap-1 px-1.5">
+    <div
+      data-native-chat-dock-pinned
+      className={cn('flex items-center gap-1 px-1.5', sendAll ? 'min-h-8 flex-wrap' : 'h-8')}
+    >
       {count === 0 ? (
         // Only agent mail is waiting, drawn in the transcript: nothing to fold here.
         <span className="flex h-6 min-w-0 flex-1 items-center px-1.5 font-medium text-foreground">
@@ -50,7 +65,10 @@ export function NativeChatQueueHeader({
         <button
           ref={foldRef}
           type="button"
-          className="group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            'group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            hasBatchAndPause && 'max-w-full min-w-36 @max-xs:basis-full'
+          )}
           aria-expanded={expanded}
           aria-controls={listId}
           onClick={onToggle}
@@ -74,6 +92,22 @@ export function NativeChatQueueHeader({
           ) : null}
         </button>
       )}
+      {sendAll ? (
+        <Button
+          type="button"
+          variant="chat-tool"
+          size="xs"
+          className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
+          disabled={Boolean(batchReason) || queuePending !== null}
+          aria-describedby={batchReason ? reasonId : undefined}
+          onClick={sendAll.onPress}
+        >
+          <NativeChatPendingIcon pending={batchPending} className="size-3">
+            <Send className="size-3" />
+          </NativeChatPendingIcon>
+          {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
+        </Button>
+      ) : null}
       {pause ? (
         <>
           {/* Each greys during the other: a Resume would send the cards a Clear is deleting. */}
@@ -102,6 +136,11 @@ export function NativeChatQueueHeader({
             {t('components.native-chat.queuedMessages.resume', 'Resume')}
           </Button>
         </>
+      ) : null}
+      {batchReason ? (
+        <div id={reasonId} className="basis-full px-1.5 pb-1.5 text-xs text-muted-foreground">
+          {batchReason}
+        </div>
       ) : null}
     </div>
   )

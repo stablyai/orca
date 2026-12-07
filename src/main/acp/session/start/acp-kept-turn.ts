@@ -1,13 +1,19 @@
 import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-prompt-turns'
-import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import { isStructuredAgentSessionCommandTurnId } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import {
+  isStructuredAgentSessionCommandTurnId,
+  structuredAgentSessionCommandTurn
+} from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { PromptResponse } from '../../generated/acp-protocol.generated'
 import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
 } from '../acp-structured-session-adapter-deps'
-import { applyAcpLivePermissionMode } from '../../options/acp-live-permission-mode'
+import {
+  acpDeferredPermissionHooks,
+  applyAcpPermissionModeWithDeferral
+} from '../../options/acp-deferred-permission-mode'
 import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
@@ -63,7 +69,7 @@ export async function carryOnKeptAcpAgent<Opened>(
   child: AcpStructuredChild,
   deps: Pick<
     AcpStructuredSessionAdapterDeps,
-    'keptWork' | 'spec' | 'optionWriteTimeoutMs' | 'logger'
+    'keptWork' | 'spec' | 'optionWriteTimeoutMs' | 'logger' | 'onEvent'
   >,
   signal: AbortSignal
 ): Promise<Opened> {
@@ -81,13 +87,17 @@ export async function carryOnKeptAcpAgent<Opened>(
   // written live as a pick on a running chat is, without holding the reattach.
   if (child.spec.permissionModeConfig && child.permission !== 'own' && !kept.agentExited) {
     const timeoutMs = deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS
-    void applyAcpLivePermissionMode(child, child.permission, { timeoutMs }).catch(
-      (error: unknown) =>
-        deps.logger?.warn('writing the chat\u2019s mode to a kept agent failed', {
-          scope: 'kept-permission',
-          sessionId: child.sessionId,
-          error
-        })
+    void applyAcpPermissionModeWithDeferral(
+      child,
+      child.permission,
+      { timeoutMs },
+      acpDeferredPermissionHooks(child, deps)
+    ).catch((error: unknown) =>
+      deps.logger?.warn('writing the chat\u2019s mode to a kept agent failed', {
+        scope: 'kept-permission',
+        sessionId: child.sessionId,
+        error
+      })
     )
   }
   const command =
@@ -107,9 +117,23 @@ export async function carryOnKeptAcpAgent<Opened>(
     // Output is acked only past an open message's or call's start, so the replay rewrites each row
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
     const renumber = journaled && !kept.promptReplayedWhole ? kept.replayKey : undefined
-    const answered = () =>
-      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ?? kept.earlierPrompt()
+    const steerId = work?.unansweredSendIds?.find((id) => id !== clientMessageId)
+    const multi = kept.earlierPrompts?.(steerId ? 2 : 1)
+    const answered = (
+      received?: (response: PromptResponse) => void,
+      rejected?: (error: unknown) => void
+    ) =>
+      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
+      multi?.[0]?.answered(received, rejected) ??
+      kept.earlierPrompt()
     child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
+    // A prompt-steered dialect can have an overlapping steer already on the wire behind the active prompt.
+    const steerPrompt = multi?.[1]
+    if (steerPrompt && steerId) {
+      child.turns.adoptEarlier(steerId, (received, rejected) =>
+        steerPrompt.answered(received, rejected)
+      )
+    }
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open
     // app ends one when the agent goes quiet, and the agent's further work opens a turn of its own.

@@ -60,8 +60,6 @@ function Conversation({ loaded = false }: { loaded?: boolean }): React.JSX.Eleme
           detailsLoaded={loaded}
           checks={[]}
           participants={[]}
-          localState="open"
-          onStateChange={() => {}}
           projectOrigin={undefined}
           onMutated={() => {}}
           onChecksUpdated={() => {}}

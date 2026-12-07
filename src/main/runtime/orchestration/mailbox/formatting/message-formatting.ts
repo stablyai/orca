@@ -11,6 +11,7 @@ import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { isBackgroundWakeSender } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
@@ -50,7 +51,7 @@ function recordedPairedSender(
   }
   const parsed = RecordedPairedSender.safeParse(record)
   const paired = parsed.success ? savedPairedSender(parsed.data) : null
-  return paired ? pairedSenderName(paired) : null
+  return paired ? pairedSenderName(paired, msg.from_handle) : null
 }
 
 function pairedSenderOf(
@@ -67,10 +68,10 @@ function pairedSenderOf(
   }
   const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
   const sender = saved?.party.address === msg.from_handle ? saved : undefined
-  return pairedSenderName({
-    computer: sender?.host ?? computer,
-    botName: sender?.bot ? sender.name : null
-  })
+  return pairedSenderName(
+    { computer: sender?.host ?? computer, botName: sender?.bot ? sender.name : null },
+    msg.from_handle
+  )
 }
 
 const BANNER_WIDTH = 60
@@ -179,13 +180,17 @@ export function formatMessageBannerWithContent(
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
-  } else if (authority === 'current' && msg.from_handle !== BOT_ITEM_MAIL_SENDER) {
+  } else if (
+    authority === 'current' &&
+    msg.from_handle !== BOT_ITEM_MAIL_SENDER &&
+    !isBackgroundWakeSender(msg.from_handle)
+  ) {
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
         ? ''
         : ` --from ${msg.to_handle}`
     lines.push(
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body "..."]`
+      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
     )
   }
   if (authority === 'current' && options.reportItem) {

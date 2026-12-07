@@ -1,8 +1,15 @@
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { createMobileChatAttachmentReader } from './mobile-chat-attachment-read'
+import {
+  createMobileChatAttachmentReader,
+  TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+} from './mobile-chat-attachment-read'
 import { useMemo, useState, useEffect, useCallback } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { ChevronLeft } from 'lucide-react-native'
+import { NavBar } from '../../components/nav-bar/NavBar'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
@@ -82,28 +89,31 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
   return (
     <SafeAreaView edges={['bottom']} style={styles.container}>
+      {/* The file preview's bar: back, then the attachment's name with its size under it. */}
       <SafeAreaView edges={['top']} style={styles.header}>
-        <View style={styles.topBar}>
-          {action(t('common.back', 'Back'), false, () => {
-            source.dispose()
-            router.back()
-          })}
-          <View style={styles.titleBlock}>
-            <Text numberOfLines={1} style={styles.title}>
-              {chatTextAttachmentName(
-                path,
-                t('chat.textAttachmentPreview.pastedText', 'Pasted text')
-              )}
-            </Text>
-            <Text style={styles.meta}>
-              {source.size === null
-                ? t('chat.textAttachmentPreview.textAttachment', 'Text attachment')
-                : t('chat.textAttachmentPreview.byteSize', '{{size}} bytes', {
-                    size: source.size.toLocaleString(locale)
-                  })}
-            </Text>
-          </View>
-        </View>
+        <NavBar
+          leading={
+            <NavBarButton
+              icon={ChevronLeft}
+              accessibilityLabel={t('common.back', 'Back')}
+              onPress={() => {
+                source.dispose()
+                router.back()
+              }}
+            />
+          }
+          title={chatTextAttachmentName(
+            path,
+            t('chat.textAttachmentPreview.pastedText', 'Pasted text')
+          )}
+          subtitle={
+            source.size === null
+              ? t('chat.textAttachmentPreview.textAttachment', 'Text attachment')
+              : t('chat.textAttachmentPreview.byteSize', '{{size}} bytes', {
+                  size: source.size.toLocaleString(locale)
+                })
+          }
+        />
       </SafeAreaView>
       <View style={styles.topBar}>
         {action(t('common.copy', 'Copy'), busy || !smallCopy, () => void copy())}
@@ -118,7 +128,19 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
               'Full Copy and Save for this attachment will be available in a phone update.'
             )}
       </Text>
-      {error ? (
+      {error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ? (
+        // Announced as the error line was, so a screen reader hears why the attachment stayed empty.
+        <View accessibilityRole="alert">
+          <HostUpdateNotice
+            variant="row"
+            hostId={params.hostId}
+            feature={t(
+              'chat.textAttachmentPreview.hostUpdateFeature',
+              'Text attachments need a newer version.'
+            )}
+          />
+        </View>
+      ) : error ? (
         <Text accessibilityRole="alert" style={styles.errorText}>
           {formatAttachmentPreviewError(error, t)}
         </Text>
@@ -128,7 +150,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
 }
 
-function formatAttachmentPreviewError(message: string, t: Translate): string {
+export function formatAttachmentPreviewError(message: string, t: Translate): string {
   switch (message) {
     case 'Unreadable attachment reply. Try again.':
       return t(
@@ -147,11 +169,6 @@ function formatAttachmentPreviewError(message: string, t: Translate): string {
       )
     case 'Unable to open attachment. Try again.':
       return t('chat.textAttachmentPreview.openFailed', 'Unable to open attachment. Try again.')
-    case 'This host cannot open text attachments yet. Update Orca on that host, then retry.':
-      return t(
-        'chat.textAttachmentPreview.hostUpdate',
-        'This host cannot open text attachments yet. Update Orca on that host, then retry.'
-      )
     case 'This file is too large to copy. Save it instead.':
       return t(
         'chat.textAttachmentPreview.copyTooLarge',

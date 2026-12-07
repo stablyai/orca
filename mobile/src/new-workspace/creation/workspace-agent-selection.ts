@@ -31,7 +31,7 @@ type ResolveWorkspaceAgentSelectionArgs = WorkspaceAgentSelectionState & {
 
 export function workspaceAgentLabel(t: Translate, agent: WorkspaceAgentChoice): string {
   return agent === 'blank'
-    ? t('tasks.workspaceAgentSelection.blankTerminal', 'Blank Terminal')
+    ? t('tasks.workspaceAgentSelection.blankTerminal', 'Blank terminal')
     : MOBILE_TUI_AGENT_LABELS[agent]
 }
 

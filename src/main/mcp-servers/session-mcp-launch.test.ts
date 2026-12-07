@@ -2,11 +2,22 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import {
+  diffProjectBoundBotMcpScopes,
+  listProjectBoundBotHomeKeys,
+  resolveBotMcpWorkspaceKey,
+  snapshotProjectBoundBotMcpScopes
+} from '../bots/bot-project-session-context'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
 import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
 import { setMcpServerAgentEnabled } from './mcp-host-list'
+import { mcpServerConnection } from './mcp-server-connection'
+import { deliverHostMcpServers, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 import {
+  createSessionLaunchedToolsStore,
+  sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
   sessionMcpLaunchTools
@@ -30,7 +41,6 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  delete process.env.ORCA_MCP_SERVERS
   useBotToolCredentialsRoot(null)
   _resetSecretStoreForTests()
   for (const dir of dirs.splice(0)) {
@@ -64,34 +74,7 @@ const session = (provider: string, workspaceId: string) => ({
 })
 
 describe('the MCP servers a chat launches with', () => {
-  it('adds nothing from the host list while the switch is off, even to a bot that opted in', async () => {
-    const hostFolder = await hostList()
-    const botFolder = tempDir('bot-home-')
-    await writeBotToolServers(botFolder, [{ name: 'notion', command: 'npx', args: ['bot-notion'] }])
-    const chat = await sessionMcpLaunchTools(null, session('claude', 'repo-1::/r'), '/r', {
-      relay,
-      hostFolder
-    })
-    expect(chat.tools.servers).toEqual([])
-    expect(chat.tools.env).toEqual({})
-    expect(chat.launched).toBeNull()
-
-    const bot = await sessionMcpLaunchTools(
-      { id: 'scout', hostMcpServers: true },
-      session('claude', 'folder:h'),
-      botFolder,
-      {
-        relay,
-        hostFolder
-      }
-    )
-    expect(bot.tools.servers).toEqual([{ name: 'notion', command: 'npx', args: ['bot-notion'] }])
-    expect(bot.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
-    expect(bot.launched?.host).toBeNull()
-  })
-
   it('gives each session the servers on for its agent and workspace, and a bot its own first', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
     const hostFolder = await hostList()
     const names = async (provider: string, workspaceId: string) =>
       (
@@ -144,19 +127,284 @@ describe('the MCP servers a chat launches with', () => {
     expect((await launchBot(false)).tools.servers).toEqual([own])
 
     const opted = await launchBot(true)
-    // Its home isn't a user workspace, so postgres comes too; its own notion wins the name.
-    expect(opted.tools.servers.map((server) => server.name)).toEqual([
-      'notion',
-      'linear',
-      'postgres',
-      'sentry'
-    ])
+    // The bot's folder is named nowhere, so it follows `later`: repo-1-only postgres is excluded; its own notion wins.
+    expect(opted.tools.servers.map((server) => server.name)).toEqual(['notion', 'linear', 'sentry'])
     expect(opted.tools.servers[0]).toEqual(own)
     expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
   })
 
+  it('scopes host servers to each bot’s home folder and ignores spoofed workspace claims', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    const onlyBotA = { name: 'only-a', command: 'npx', args: ['only-a-mcp'] }
+    const onlyBotB = { name: 'only-b', command: 'npx', args: ['only-b-mcp'] }
+    const notBotA = { name: 'not-a', command: 'npx', args: ['not-a-mcp'] }
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: onlyBotA,
+        extras: { id: 'id-only-a', workspaces: { later: false, on: ['folder:a'], off: [] } }
+      },
+      {
+        server: onlyBotB,
+        extras: { id: 'id-only-b', workspaces: { later: false, on: ['folder:b'], off: [] } }
+      },
+      {
+        server: notBotA,
+        extras: { id: 'id-not-a', workspaces: { later: true, on: [], off: ['folder:a'] } }
+      }
+    ])
+
+    const launchA = await sessionMcpLaunchTools(
+      { id: 'bot-a', hostMcpServers: true },
+      session('claude', 'folder:a'),
+      tempDir('bot-a-home-'),
+      { relay, hostFolder }
+    )
+    expect(launchA.tools.servers.map((server) => server.name)).toEqual(['only-a'])
+
+    const launchB = await sessionMcpLaunchTools(
+      { id: 'bot-b', hostMcpServers: true },
+      session('claude', 'folder:b'),
+      tempDir('bot-b-home-'),
+      { relay, hostFolder }
+    )
+    expect(launchB.tools.servers.map((server) => server.name)).toEqual(['only-b', 'not-a'])
+
+    const botA = makeTestBot({
+      id: 'bot-a',
+      name: 'Alpha',
+      folder: 'alpha',
+      folderWorkspaceId: 'a',
+      hostMcpServers: true
+    })
+    const botB = makeTestBot({
+      id: 'bot-b',
+      name: 'Beta',
+      folder: 'beta',
+      folderWorkspaceId: 'b',
+      hostMcpServers: true
+    })
+    const runtime = {
+      bots: { enabled: () => true, list: () => [botA, botB] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }
+    const tokenRelay = {
+      ...relay,
+      botOf: (token: string) => (token === 'token-a' ? 'bot-a' : null)
+    }
+
+    // Security invariant: a caller with bot A's token claiming bot B's workspace still gets bot A's scope.
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-only-b', agent: 'claude', workspaceId: 'folder:b', botToken: 'token-a' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: false })
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-not-a', agent: 'claude', workspaceId: 'folder:b', botToken: 'token-a' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: false })
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-only-a', agent: 'claude', workspaceId: 'folder:b', botToken: 'token-a' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: true, command: 'npx', args: ['only-a-mcp'], env: {} })
+  })
+
+  it('scopes project-bound bots to local project repos and falls back to home for standalone or SSH-only projects', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: { name: 'repo-only', command: 'npx', args: ['repo-only-mcp'] },
+        extras: { id: 'id-repo-only', workspaces: { later: false, on: ['repo-1'], off: [] } }
+      }
+    ])
+
+    const projectBot = makeTestBot({
+      id: 'bot-proj',
+      name: 'ProjectBot',
+      folder: 'proj',
+      folderWorkspaceId: 'p',
+      projectId: 'proj-1',
+      hostMcpServers: true
+    })
+    const sshProjectBot = makeTestBot({
+      id: 'bot-ssh-proj',
+      name: 'SshProjectBot',
+      folder: 'ssh-proj',
+      folderWorkspaceId: 'r',
+      projectId: 'proj-ssh',
+      hostMcpServers: true
+    })
+    const standaloneBot = makeTestBot({
+      id: 'bot-solo',
+      name: 'SoloBot',
+      folder: 'solo',
+      folderWorkspaceId: 's',
+      hostMcpServers: true
+    })
+    const runtime = {
+      bots: { enabled: () => true, list: () => [projectBot, sshProjectBot, standaloneBot] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      listRepos: () => [
+        {
+          id: 'repo-1',
+          displayName: 'Orca',
+          path: '/work/orca',
+          badgeColor: '#000000',
+          addedAt: 0
+        },
+        {
+          id: 'ssh-repo',
+          displayName: 'Remote',
+          path: '/remote/orca',
+          badgeColor: '#000000',
+          addedAt: 0,
+          connectionId: 'ssh-host'
+        }
+      ],
+      listProjects: () => [
+        {
+          id: 'proj-1',
+          displayName: 'Orca Project',
+          badgeColor: '#000000',
+          sourceRepoIds: ['repo-1'],
+          createdAt: 0,
+          updatedAt: 0
+        },
+        {
+          id: 'proj-ssh',
+          displayName: 'SSH Project',
+          badgeColor: '#000000',
+          sourceRepoIds: ['ssh-repo'],
+          createdAt: 0,
+          updatedAt: 0
+        }
+      ],
+      listVisibleProjectHostSetups: () => []
+    }
+    const tokenRelay = {
+      ...relay,
+      botOf: (token: string) => (token === 'token-proj' ? 'bot-proj' : null)
+    }
+
+    expect(resolveBotMcpWorkspaceKey(projectBot, runtime)).toBe('repo-1')
+    expect(resolveBotMcpWorkspaceKey(standaloneBot, runtime)).toBe('folder:s')
+    expect(resolveBotMcpWorkspaceKey(sshProjectBot, runtime)).toBe('folder:r')
+    // Only project-bound bots resolving to a local project repo have their home hidden from the checklist.
+    expect(listProjectBoundBotHomeKeys(runtime)).toEqual(['folder:p'])
+
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-repo-only', agent: 'claude', workspaceId: 'folder:s', botToken: 'token-proj' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: true, command: 'npx', args: ['repo-only-mcp'], env: {} })
+  })
+
+  it('diffs project-bound bot MCP scope snapshots across repo removal, re-add, and primary repo changes', () => {
+    const projectBot = makeTestBot({ id: 'bot-proj', folderWorkspaceId: 'p', projectId: 'proj-1' })
+    const repoA = {
+      id: 'repo-a',
+      displayName: 'A',
+      path: '/work/a',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    const repoB = {
+      id: 'repo-b',
+      displayName: 'B',
+      path: '/work/b',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    const storeOf = (repoIds: string[]) => {
+      const repos = [repoA, repoB].filter((repo) => repoIds.includes(repo.id))
+      return {
+        getRepo: (id: string) => repos.find((repo) => repo.id === id),
+        getProjects: () => [
+          {
+            id: 'proj-1',
+            displayName: 'Project',
+            badgeColor: '#000000',
+            sourceRepoIds: repoIds,
+            createdAt: 0,
+            updatedAt: 0
+          }
+        ],
+        getProjectHostSetups: () => []
+      }
+    }
+
+    // Cold-start after removing the last local repo still invalidates both exclusions and bot tools.
+    const noLocal = snapshotProjectBoundBotMcpScopes([projectBot], storeOf([]))
+    expect(diffProjectBoundBotMcpScopes(null, noLocal)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: true
+    })
+
+    // Unrelated catalog change with no scope shift emits neither notice.
+    expect(diffProjectBoundBotMcpScopes(noLocal, noLocal)).toEqual({
+      changedBotIds: [],
+      homeKeysChanged: false
+    })
+
+    // Adding local repo A hides the bot home folder again and updates the bot's workspace key.
+    const withA = snapshotProjectBoundBotMcpScopes([projectBot], storeOf(['repo-a']))
+    expect(diffProjectBoundBotMcpScopes(noLocal, withA)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: true
+    })
+
+    // Switching primary local repo A -> B updates the bot's workspace key without changing home exclusions.
+    const withB = snapshotProjectBoundBotMcpScopes([projectBot], storeOf(['repo-b', 'repo-a']))
+    expect(diffProjectBoundBotMcpScopes(withA, withB)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: false
+    })
+
+    // Removing the last local repo un-hides the bot home folder and resets the bot to folder:<home>.
+    expect(diffProjectBoundBotMcpScopes(withB, noLocal)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: true
+    })
+  })
+
+  it('tracks bridged host servers as delivered so edits restart running chats and surface changes', async () => {
+    const hostFolder = await hostList()
+    const { tools, launched } = await sessionMcpLaunchTools(
+      null,
+      session('grok', 'repo-2::/d'),
+      '/d',
+      { relay, hostFolder }
+    )
+    if (!launched) {
+      throw new Error('expected host launch tools')
+    }
+    const kept = await deliverHostMcpServers('grok-session-1', 'grok', tools, async () => ({
+      own: ['notion', 'linear-orca-abc123'],
+      bridged: ['linear']
+    }))
+    // Bridged `linear` is excluded from direct launch args so Grok doesn't load it twice.
+    expect(kept.servers.map((server) => server.name)).toEqual(['sentry'])
+    const delivered = sessionHostMcpDelivered('grok-session-1')
+    expect(delivered instanceof Set && delivered.has('linear')).toBe(true)
+    expect(delivered instanceof Set && delivered.has('notion')).toBe(false)
+
+    await setMcpServerAgentEnabled('id-linear-1', 'grok', false, hostFolder)
+    expect(await sessionHostMcpChanges(launched, delivered)).toEqual(
+      new Map([['linear', 'removed']])
+    )
+    expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
+  })
+
   it('restarts a running chat only when a server it got, or would get now, changes', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
     const hostFolder = await hostList()
     const { launched } = await sessionMcpLaunchTools(null, session('claude', 'repo-2::/d'), '/d', {
       relay,
@@ -180,5 +428,42 @@ describe('the MCP servers a chat launches with', () => {
     expect(await sessionLaunchToolsChanged(ignoring, 'ignored')).toBe(false)
 
     expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
+  })
+
+  it('isolates empty regular-chat launches so they cannot evict warm chats with MCP servers', async () => {
+    const hostFolder = await hostList()
+    const emptyFolder = tempDir('mcp-host-list-empty-')
+    const store = createSessionLaunchedToolsStore(3)
+
+    const warm = await sessionMcpLaunchTools(null, session('claude', 'repo-1::/w'), '/w', {
+      relay,
+      hostFolder
+    })
+    expect(warm.launched).not.toBeNull()
+    store.set('warm-chat', warm.launched)
+
+    for (let i = 0; i < 6; i += 1) {
+      const empty = await sessionMcpLaunchTools(
+        null,
+        session('claude', `repo-empty-${i}::/w`),
+        '/w',
+        {
+          relay,
+          hostFolder: emptyFolder
+        }
+      )
+      store.set(`empty-chat-${i}`, empty.launched)
+    }
+
+    // Warm chat with actual MCP servers survives unbounded empty regular-chat churn.
+    expect(store.get('warm-chat')).toBe(warm.launched)
+    expect(store.getWithServers('warm-chat')).toBe(warm.launched)
+    // Recent empty launches are still tracked so enabling a server reaches their next turn.
+    const recentEmpty = store.get('empty-chat-5')
+    expect(recentEmpty).toBeDefined()
+    expect(store.getWithServers('empty-chat-5')).toBeUndefined()
+    await changeBotToolEntries(emptyFolder, () => [{ server: linear, extras: { id: 'id-new-1' } }])
+    expect(sessionLaunchToolsOutdated(recentEmpty!)).toBe(true)
+    expect(await sessionLaunchToolsChanged(recentEmpty!, undefined)).toBe(true)
   })
 })

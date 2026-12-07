@@ -1,54 +1,109 @@
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
 import type { OrchestrationDb } from '../orchestration-db'
-import { pruneSettledChatOutputCopies } from './settled-chat-output-copy-prune'
-import { checkpointOffMainThread } from './orchestration-checkpoint-thread'
 import {
-  deleteExpiredOrchestrationRows,
-  EXPIRED_ROW_SWEEPS,
-  listRetiredRunCandidates
-} from './settled-run-retention'
-import { retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
-import type { OrchestrationDbCompaction } from './orchestration-db-compaction'
+  checkpointOffMainThread,
+  type OrchestrationCheckpointThread
+} from './orchestration-checkpoint-thread'
+import type { RunPartyLiveness } from './settled-run-retirement'
+import { removeConversionLeftovers } from './orchestration-db-incremental-conversion'
 
 const MINUTE = 60_000
+const STARTUP_SHRINK_DELAY_MS = 10_000
 const PRUNE_INTERVAL_MS = 60 * MINUTE
 // Runs examined per page, kept or not.
 const RUNS_PER_PAGE = 64
 const EXPIRED_ROWS_PER_STEP = 256
-// Bound each minute's reclaim, as the chat journal does.
-const RECLAIM_PAGES_PER_PASS = 1024
-const RECLAIM_PAGES_PER_STEP = 16
+// 4 MiB of 4 KiB pages: below this, the quit doesn't wait to return them.
+const RECLAIM_MIN_FREE_PAGES = 1024
 
-/** Prunes settled internal history every hour and returns free pages, at a tenth of the thread. */
+/** At the end of a clean quit: the checkpoint thread returns free pages of an incremental file. */
+export async function reclaimOrchestrationFreePagesAtQuit(
+  orchestrationDb: OrchestrationDb,
+  checkpoints: OrchestrationCheckpointThread | undefined
+): Promise<{ pages: number; ms: number } | null> {
+  const { db } = orchestrationDb
+  const free = (): number => Number(db.pragma('freelist_count', { simple: true }))
+  if (
+    !checkpoints ||
+    db.isTransaction ||
+    Number(db.pragma('auto_vacuum', { simple: true })) !== 2
+  ) {
+    return null
+  }
+  const before = free()
+  if (before < RECLAIM_MIN_FREE_PAGES) {
+    return null
+  }
+  const started = performance.now()
+  await checkpoints.reclaimFreePages()
+  return { pages: before - free(), ms: Math.round(performance.now() - started) }
+}
+
+/** Prunes settled internal history every hour, at a tenth of the thread; free pages return at quit. */
 export class OrchestrationDbMaintenance {
   private readonly stopped = new AbortController()
   private timer: NodeJS.Timeout | undefined
+  private startupShrinkTimer: NodeJS.Timeout | undefined
   private work = 0
-  // This session's last prune, which a bookkeeping write skipped for a waiting copy doesn't persist.
+  private checkpoints: OrchestrationCheckpointThread | undefined
+  private ownsCheckpoints = true
+  private leftoversRemoved = false
+  // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
-  private restoreCheckpoints: (() => Promise<void>) | undefined
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
-    private readonly compaction?: OrchestrationDbCompaction
-  ) {}
+    private readonly filename?: string,
+    sharedCheckpoints?: OrchestrationCheckpointThread
+  ) {
+    if (sharedCheckpoints) {
+      this.checkpoints = sharedCheckpoints
+      this.ownsCheckpoints = false
+    }
+  }
 
   start(): void {
-    this.restoreCheckpoints ??= checkpointOffMainThread(this.orchestrationDb)
+    if (this.checkpoints) {
+      this.checkpoints.enableIdleWatch()
+    } else {
+      this.checkpoints = checkpointOffMainThread(this.orchestrationDb)
+      this.ownsCheckpoints = true
+    }
+    if (!this.startupShrinkTimer && !this.stopped.signal.aborted) {
+      this.startupShrinkTimer = setTimeout(() => {
+        this.startupShrinkTimer = undefined
+        if (!this.stopped.signal.aborted) {
+          this.shrinkMemory()
+        }
+      }, STARTUP_SHRINK_DELAY_MS)
+      this.startupShrinkTimer.unref()
+    }
     this.arm()
   }
 
   /** Resolves once the checkpoint thread, and its connection, are gone. */
   stop(): Promise<void> {
-    const exited = this.restoreCheckpoints?.() ?? Promise.resolve()
-    this.restoreCheckpoints = undefined
+    const exited = this.ownsCheckpoints
+      ? (this.checkpoints?.stop() ?? Promise.resolve())
+      : Promise.resolve()
+    this.checkpoints = undefined
     this.stopped.abort()
-    this.compaction?.stop()
+    clearTimeout(this.startupShrinkTimer)
+    this.startupShrinkTimer = undefined
     clearTimeout(this.timer)
     this.timer = undefined
     return exited
+  }
+
+  /** At the end of a clean quit: the checkpoint thread returns free pages of an incremental file. */
+  async reclaimFreePagesAtQuit(): Promise<{ pages: number; ms: number } | null> {
+    // No prune step or timer may write from main while the thread reclaims; a paused prune ends at its next slice.
+    this.stopped.abort()
+    clearTimeout(this.startupShrinkTimer)
+    clearTimeout(this.timer)
+    return reclaimOrchestrationFreePagesAtQuit(this.orchestrationDb, this.checkpoints)
   }
 
   private arm(): void {
@@ -69,25 +124,37 @@ export class OrchestrationDbMaintenance {
   }
 
   private async pass(): Promise<void> {
-    // A copy waiting for quit would go stale on the prune's writes, so retention waits for it, for a day at most.
-    if (!this.compaction?.defersPrune && this.pruneIsDue() && !(await this.prune())) {
+    const pruned = this.pruneIsDue()
+    if (pruned && !(await this.prune())) {
       return
     }
-    // Converts a file made before incremental auto-vacuum, and clears what a past conversion left.
-    await this.compaction?.tick()
-    // Only incremental files can return pages; others reuse them as they are freed.
-    if (Number(this.orchestrationDb.db.pragma('auto_vacuum', { simple: true })) === 2) {
-      for (let page = 0; page < RECLAIM_PAGES_PER_PASS; page += RECLAIM_PAGES_PER_STEP) {
-        if (!(await this.slice(() => this.reclaimFreePages()))) {
-          return
-        }
+    if (this.filename && !this.leftoversRemoved) {
+      this.leftoversRemoved = true
+      await removeConversionLeftovers(this.filename)
+    }
+    // Only shrink SQLite's page cache after an hourly prune sweep, not every 60s during active use.
+    if (pruned) {
+      this.shrinkMemory()
+    }
+  }
+
+  private shrinkMemory(): void {
+    try {
+      if (this.orchestrationDb.db.isTransaction) {
+        return
       }
+      this.orchestrationDb.db.pragma('shrink_memory')
+    } catch {
+      // Best-effort release of SQLite page cache.
     }
   }
 
   /** False when stopped mid-way. */
   private async prune(): Promise<boolean> {
-    const changesBefore = this.totalChanges()
+    const { pruneSettledChatOutputCopies } = await import('./settled-chat-output-copy-prune')
+    if (this.stopped.signal.aborted) {
+      return false
+    }
     const settledRuns = new Map<string, boolean>()
     for (let after: string | null = ''; after !== null;) {
       const page = await this.slice(() =>
@@ -106,21 +173,24 @@ export class OrchestrationDbMaintenance {
       // Recorded anyway, so a lasting failure is retried hourly, not every minute.
       console.warn('[orchestration] settled Run retention failed', error)
     }
-    this.prunedAt = Date.now()
-    // Persisted so a restart does not rescan before the interval, unless the prune changed nothing and the
-    // write alone would make a copy waiting for quit stale.
-    if (!this.compaction?.hasCopy || this.totalChanges() !== changesBefore) {
-      this.recordPrune()
+    if (this.stopped.signal.aborted) {
+      return false
     }
+    this.prunedAt = Date.now()
+    // Persisted so a restart does not rescan before the interval.
+    this.recordPrune()
     return true
-  }
-
-  private totalChanges(): number {
-    return Number(this.orchestrationDb.db.prepare('SELECT total_changes() AS n').get()?.n)
   }
 
   /** False when stopped mid-way. */
   private async retireSettledRuns(): Promise<boolean> {
+    const [
+      { deleteExpiredOrchestrationRows, EXPIRED_ROW_SWEEPS, listRetiredRunCandidates },
+      { retireSettledRun }
+    ] = await Promise.all([import('./settled-run-retention'), import('./settled-run-retirement')])
+    if (this.stopped.signal.aborted) {
+      return false
+    }
     const db = this.orchestrationDb
     for (let after: string | null = ''; after !== null;) {
       const from: string = after
@@ -186,15 +256,6 @@ export class OrchestrationDbMaintenance {
          ON CONFLICT(id) DO UPDATE SET pruned_at = excluded.pruned_at`
       )
       .run(Date.now())
-  }
-
-  /** True while free pages remain. */
-  private reclaimFreePages(): boolean {
-    const free = Number(this.orchestrationDb.db.pragma('freelist_count', { simple: true }))
-    if (free > 0) {
-      this.orchestrationDb.db.exec(`PRAGMA incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`)
-    }
-    return free > RECLAIM_PAGES_PER_STEP
   }
 
   /** Runs one bounded step, then rests nine times its work once 25 ms accumulates. */

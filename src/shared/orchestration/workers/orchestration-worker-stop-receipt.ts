@@ -37,4 +37,6 @@ export type WorkerStopReceipt = {
   helpers?: HelperStopOutcome[]
   /** Why helpers on the worker's host could not be stopped or listed. */
   helperStopError?: string
+  /** The worker's host runs an older Orca that leaves its helpers running; the worker's stop still counts. */
+  helperWarning?: string
 }

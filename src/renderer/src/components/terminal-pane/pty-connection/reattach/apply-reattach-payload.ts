@@ -18,8 +18,13 @@ import {
 
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
+import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
 import { mainStartsPane } from '../spawn/main-starts-pane'
-import { fitReattachedPaneToGrid, noteReattachAltFrameSkip } from './reattach-grid-fit'
+import {
+  fitReattachedPaneToGrid,
+  noteReattachAltFrameSkip,
+  readColdRestoreDestinationRows
+} from './reattach-grid-fit'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
@@ -178,6 +183,8 @@ export function createReattachPayloadHandlers(
             modelSnapshot.lastTitle
           )
         )
+        // Parking discarded this xterm's palette mutations; the image cannot carry them.
+        writeTerminalColorState(session.pane.terminal, modelSnapshot.colorState)
         if (modelSnapshot.pendingEscapeTailAnsi) {
           // Why last: re-arm the dangling mid-escape after the reset so the live continuation completes it (#7329).
           session.writeReplayData(modelSnapshot.pendingEscapeTailAnsi)
@@ -226,19 +233,7 @@ export function createReattachPayloadHandlers(
         }
       }
     } else if (ctx.connectResult?.coldRestore) {
-      let destinationRows = session.pane.terminal.rows
-      try {
-        const proposedDestination = session.pane.fitAddon.proposeDimensions()
-        if (
-          proposedDestination &&
-          Number.isFinite(proposedDestination.rows) &&
-          proposedDestination.rows > 0
-        ) {
-          destinationRows = Math.max(destinationRows, proposedDestination.rows)
-        }
-      } catch {
-        // The current xterm grid remains a safe lower bound for blanking.
-      }
+      const destinationRows = readColdRestoreDestinationRows(session.pane)
       // Why: shrinking first would promote clipped stale viewport rows into scrollback, beyond the reach of a later viewport-only clear.
       session.writeReplayData(
         `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`
@@ -304,8 +299,13 @@ export function createReattachPayloadHandlers(
       // Why: cold-restore spawned a fresh shell; reset mode bytes a crashed TUI (e.g. Claude's \e[?1004h) left in scrollback that no live TUI now consumes.
       session.writeInputModeGround(POST_REPLAY_MODE_RESET)
       session.consumeRestoredViewportBlankingMarker()
-      // Why: under ConPTY a taller destination fit must not pull recovered rows back into the fresh shell's viewport.
-      session.writeFreshShellViewport(Math.max(destinationRows, session.pane.terminal.rows))
+      const shellPosition = ctx.connectResult.coldRestore.shellPositionAnsi
+      if (shellPosition !== undefined) {
+        session.writeReplayData(shellPosition)
+      } else {
+        // ConPTY needs a blank viewport even when the destination fit is taller.
+        session.writeFreshShellViewport(Math.max(destinationRows, session.pane.terminal.rows))
+      }
       ackPaintedColdRestore(session, ctx.ptyId)
       if (didPrepareResume && !ctx.coldRestoreStartup) {
         session.schedulePendingStartupCommandDelivery()

@@ -39,18 +39,11 @@ export function PRFilesLoading(): React.JSX.Element {
       aria-hidden="true"
       className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden', fade)}
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 py-1.5">
-        <div className="flex h-6 min-w-0 items-center">
-          <span className={cn(bar, 'h-2 w-28')} />
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex h-6 w-20 items-center">
-            <span className={cn(bar, 'h-2 w-14')} />
-          </div>
-          <div className="flex h-6 w-24 items-center justify-center rounded-md border border-border">
-            <span className={cn(bar, 'h-2 w-14')} />
-          </div>
-        </div>
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-background px-6">
+        <span className={cn(bar, 'size-4')} />
+        <span className={cn(bar, 'h-2 w-28')} />
+        <span className="min-w-0 flex-1" />
+        <span className={cn(bar, 'h-2 w-24')} />
       </div>
       <div className="flex min-h-0 flex-1">
         <aside

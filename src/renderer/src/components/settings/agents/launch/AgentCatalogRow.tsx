@@ -10,7 +10,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
@@ -38,6 +37,7 @@ import type { AgentOpensAs } from '../../../../lib/agent-session/launch/native-c
 import { useAgentCatalogRowExpansion } from './agent-catalog-row-expansion'
 import { AgentOpensAsControl } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
+import { acpChatCommandIgnoringTerminal } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
 
@@ -50,15 +50,9 @@ export type AgentCatalogRowProps = {
   defaultEnv: Record<string, string>
   isDetected: boolean
   isEnabled: boolean
-  /** 'chosen' when saved as the default; 'auto' when Auto resolves to this agent. */
-  defaultMark: 'chosen' | 'auto' | null
-  /** Saved as the default, even when not installed now, so it can still be cleared. */
-  isSavedDefault: boolean
   cmdOverride: string | undefined
   argsOverride: string
   envOverride: Record<string, string>
-  /** True saves this agent as the default; false goes back to Auto. */
-  onSetDefault: (isDefault: boolean) => void
   onSetEnabled: (enabled: boolean) => void
   onSaveOverride: (value: string) => void | Promise<void>
   onSaveArgs: (value: string) => void | Promise<void>
@@ -97,12 +91,9 @@ export function AgentCatalogRow({
   defaultEnv,
   isDetected,
   isEnabled,
-  defaultMark,
-  isSavedDefault,
   cmdOverride,
   argsOverride,
   envOverride,
-  onSetDefault,
   onSetEnabled,
   onSaveOverride,
   onSaveArgs,
@@ -126,6 +117,15 @@ export function AgentCatalogRow({
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
+  const chatCommand =
+    opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
+  const chatCommandNote = chatCommand
+    ? t(
+        'settings.agents.chatCommandTerminalOnly',
+        'The Command setting only applies when {{agent}} opens in the CLI. Chats launch {{agent}} with {{command}}.',
+        { agent: label, command: chatCommand }
+      )
+    : undefined
   return (
     <div
       ref={rowRef}
@@ -158,7 +158,7 @@ export function AgentCatalogRow({
         {/* A narrow row moves its controls to a second line rather than squeezing the name and command. */}
         <div className="min-w-32 flex-1 sm:min-w-48">
           {/* Badges overhang the name line so rows with one stay the same height; they truncate, never wrap. */}
-          <div className="flex min-w-0 items-center gap-2 [&>*+*]:-my-1 [&>*+*]:min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={toggleOpen}
@@ -171,20 +171,11 @@ export function AgentCatalogRow({
             >
               {label}
             </button>
-            {defaultMark && (
-              <SettingsBadge className="max-w-full border-foreground/30 text-foreground">
-                <span className="truncate">
-                  {defaultMark === 'auto'
-                    ? t('settings.agents.defaultAutoBadge', 'Default · Auto')
-                    : t('auto.components.settings.AgentsPane.24e032fa34', 'Default')}
-                </span>
-              </SettingsBadge>
-            )}
             {permissionChoice?.source === 'agent' && (
               <button
                 type="button"
                 onClick={openPermission}
-                className="flex rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="-my-1 flex min-w-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <SettingsBadge tone="accent" className="max-w-full">
                   <span className="truncate">
@@ -198,24 +189,31 @@ export function AgentCatalogRow({
                 label={label}
                 permission={permission}
                 onSelect={openPermission}
+                className="-my-1 min-w-0"
               />
             )}
           </div>
           <div
             className={cn(
-              'mt-1 truncate font-mono text-[11px] text-muted-foreground',
+              'mt-1 truncate font-mono text-2xs text-muted-foreground',
               !isEnabled && 'opacity-45'
             )}
           >
-            {cmdOverride ? (
-              <span>
-                <span className="text-muted-foreground/60 line-through">{defaultCmd}</span>
-                <span className="ml-1.5 text-foreground/80">{cmdOverride}</span>
-              </span>
+            {chatCommand ? (
+              chatCommand
             ) : (
-              defaultCmd
+              <>
+                {cmdOverride ? (
+                  <span>
+                    <span className="text-muted-foreground/60 line-through">{defaultCmd}</span>
+                    <span className="ml-1.5 text-foreground/80">{cmdOverride}</span>
+                  </span>
+                ) : (
+                  defaultCmd
+                )}
+                {launchArgs && <span className="ml-1.5 text-foreground/70">{launchArgs}</span>}
+              </>
             )}
-            {launchArgs && <span className="ml-1.5 text-foreground/70">{launchArgs}</span>}
             {envSummary && <span className="ml-1.5 text-foreground/60">{envSummary}</span>}
           </div>
         </div>
@@ -260,15 +258,6 @@ export function AgentCatalogRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
-              <DropdownMenuItem
-                disabled={!isSavedDefault && !(isDetected && isEnabled)}
-                onSelect={() => onSetDefault(!isSavedDefault)}
-              >
-                {isSavedDefault
-                  ? t('settings.agents.clearDefault', 'Clear default agent')
-                  : t('auto.components.settings.AgentsPane.5f986a9b92', 'Set as default')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <a
                   href={homepageUrl}
@@ -315,8 +304,9 @@ export function AgentCatalogRow({
                 defaultCmd={defaultCmd}
                 cmdOverride={cmdOverride}
                 onSaveOverride={onSaveOverride}
+                note={chatCommandNote}
               />
-              <p className="mt-2 text-[11px] text-muted-foreground">
+              <p className="mt-2 text-2xs text-muted-foreground">
                 {t(
                   'settings.agents.undetectedCommandHint',
                   'If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.',
@@ -332,6 +322,8 @@ export function AgentCatalogRow({
                 defaultCmd={defaultCmd}
                 cmdOverride={cmdOverride}
                 onSaveOverride={onSaveOverride}
+                disabled={chatCommand !== undefined}
+                note={chatCommandNote}
               />
               <div className="mt-2">
                 {launchChoiceEditor?.(permissionRef) ?? (
@@ -388,7 +380,7 @@ export function AgentCatalogRow({
                   />
                 </div>
               )}
-              <p className="mt-2 text-[11px] text-muted-foreground">
+              <p className="mt-2 text-2xs text-muted-foreground">
                 {t(
                   'auto.components.settings.AgentsPane.f9f127d664',
                   'Override the binary path or name, and edit the default launch arguments or environment for this agent.'

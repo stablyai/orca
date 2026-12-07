@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { agentCliManualUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import { agentCliUpdateStartable } from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import {
-  agentCliUpdateStartable,
   runAgentCliUpdateRow,
   type AgentCliUpdateRow
 } from '../status-bar/updates/AgentCliUpdateList'
@@ -168,7 +169,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
                   from: row.update.installedVersion,
                   to: row.update.latestVersion,
                   status: row.run?.phase ?? 'idle',
-                  manualCommand: row.update.runnable ? null : row.update.command,
+                  manual: agentCliManualUpdate(row.update),
                   onOpenFailure: failure(row.hostKey, row.agent, () => runAgentCliUpdateRow(row))
                 }
               ]
@@ -181,7 +182,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
           from: target.from,
           to: target.to,
           status: phases[index] ?? 'done',
-          manualCommand: null,
+          manual: null,
           onOpenFailure: failure(target.hostKey, target.agent, () => retry(target))
         }))
   const closeShown = (): void => close(session?.shownKeys ?? offerKeys)

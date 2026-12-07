@@ -1,5 +1,5 @@
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
-import type { AgentSessionUnavailable } from './failures/agent-session-availability'
+import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
 import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionCurrentWorkFields } from './requests/agent-session-current-work-wire'
@@ -32,7 +32,12 @@ import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
-export type AgentSessionTurnActivity = { turnId: string; text: string }
+import type {
+  AgentSessionTurnActivity,
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryKind
+} from './agent-session-turn-activity-wire'
+export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
 export type AgentSessionPromptSuggestion = {
@@ -53,6 +58,8 @@ export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
 /** Use 40 rows to match mobile's rendered page without visible fill-in. */
 export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
+/** Initial desktop chat open window; older history pages in on scroll. */
+export const AGENT_SESSION_INITIAL_HISTORY_LIMIT = 75
 export const AGENT_SESSION_HISTORY_MAX_LIMIT = 200
 
 export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
@@ -65,6 +72,8 @@ export type AgentSessionHistoryRequest = {
   /** Required for `before` and `after`; ignored for `tail`. */
   cursor?: AgentJournalCursor
   limit?: number
+  /** Inclusive lower sequence for a `before` page. The cursor remains exclusive. */
+  fromSequence?: number
 }
 
 /** A subagent named by a roster row the page does not carry, while its own rows are on it. */
@@ -172,6 +181,8 @@ export type AgentSessionSubscribeEvent =
       activity?: AgentSessionTurnActivity | null
       /** Sent only to subscribers that asked for suggestions; null clears, absent keeps. */
       promptSuggestion?: AgentSessionPromptSuggestion | null
+      /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
+      contextUsage?: AgentSessionContextUsage | null
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null
@@ -320,6 +331,9 @@ export type AgentSessionStatusEvent =
       conversationNames?: AgentSessionConversationName[]
     }
   | { type: 'status'; session: AgentSessionStatusSummary }
+  /** Deleted chats' sessions: readers drop their rows. Older hosts never send it; older readers
+   *  ignore the unknown type and keep the rows until they reload. */
+  | { type: 'removed'; sessionIds: string[] }
   | { type: 'end' }
 
 // ─── Mutation envelope ──────────────────────────────────────────────────────
@@ -402,47 +416,11 @@ export type AgentSessionOptionChoice = {
   description?: string
 }
 
-import type { AgentSessionModelOption } from './options/model-catalog/agent-session-model-option'
-
-export type AgentSessionFastModeState = 'off' | 'cooldown' | 'on'
-
-export type AgentSessionFastModeSupport = {
-  supported: boolean
-  /** Provider-authored or host-normalized reason code; presentation may ignore unknown values. */
-  reason?: string
-}
-
-/** Read the host catalog store outside session queues. unknown keeps the static seed; older hosts lack this additive read method. */
-export type AgentSessionModelCatalogResult = {
-  /** The host is running the listing this answer is waiting on (its first for the account, or
-   *  the probe re-checking `unavailable`); a `waitForListing` read answers when it lands. Absent
-   *  from a host that predates it; such a host sends it only with `unknown`. */
-  listingInProgress?: true
-  /** A `waitForListing` read ran out of budget while its listing still ran. The answer remains
-   *  provisional with `listingInProgress`; a reader still showing the picker may wait again. */
-  waitExpired?: true
-  /** Why no chat can start under the account, as the host's probe last found it. Absent is
-   *  unknown, which shows nothing; an older host never sends it. */
-  unavailable?: AgentSessionUnavailable
-} & (
-  | { origin: 'unknown' }
-  | {
-      /** What produced the listing; any age is served, `fetchedAt` carries it. */
-      origin: 'live-session' | 'probe'
-      models: AgentSessionModelOption[]
-      fastModeSupport?: AgentSessionFastModeSupport
-      fetchedAt: number
-      /** The listed default is the model a new chat here launches with: the agent's listing names
-       *  its configured model and no workspace config can replace it. Absent from an older host. */
-      listingNamesConfiguredModel?: boolean
-      /** The named default holds in every workspace: the agent reads no project config for its
-       *  model, so an answer naming no workspace serves any new chat. Absent from an older host. */
-      defaultHoldsInEveryWorkspace?: true
-      /** The models are this workspace's: its own config adds or removes some, so the answer serves
-       *  no other workspace. Absent from an older host. */
-      modelsDifferByWorkspace?: true
-    }
-)
+export type {
+  AgentSessionFastModeState,
+  AgentSessionFastModeSupport,
+  AgentSessionModelCatalogResult
+} from './agent-session-model-catalog-wire'
 
 /** Provider slash menu excludes terminal-only commands; skill names came from loaded skills rather than built-ins. */
 export type AgentSessionSlashCommand = {
@@ -467,5 +445,5 @@ export type AgentSessionCommandsResult = {
 }
 
 export type AgentSessionContinuationContext =
-  | { status: 'current'; capturedText?: string; transcriptPath?: string }
+  | { status: 'current'; capturedText?: string; transcriptPath?: string; truncated?: boolean }
   | { status: 'superseded' }

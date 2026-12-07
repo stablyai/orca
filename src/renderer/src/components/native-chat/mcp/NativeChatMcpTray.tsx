@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -6,7 +6,9 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionMcpOperation,
@@ -30,11 +32,21 @@ import {
   McpServerSignInDialog,
   type McpSignInServer
 } from '@/components/settings/mcp-servers/McpServerSignInDialog'
+import { useStableMcpTarget } from '@/components/settings/mcp-servers/use-mcp-servers'
 import { useSettingsHostLabel } from '@/components/settings/host-scope/use-host-setting'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import { useStructuredAgentSessionHostExecutionPhase } from '../session/status/structured-agent-session-status-hooks'
-import { mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
-import { NativeChatMcpServerRow, type McpServerAction } from './NativeChatMcpServerRow'
+import { isTrayAtRest, mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
+import {
+  NativeChatMcpTrayFailure,
+  McpTrayFailureStatus,
+  McpTrayLiveStatus
+} from './NativeChatMcpTrayFailure'
+import {
+  NativeChatMcpServerRow,
+  PendingLabel,
+  type McpServerAction
+} from './NativeChatMcpServerRow'
 import { useDeferredPending } from './use-deferred-pending'
 import { useOrcaMcpProblems } from './use-orca-mcp-problems'
 
@@ -66,36 +78,52 @@ export function NativeChatMcpTray({
   opens: number
   onClose: () => void
 }): React.JSX.Element {
+  const host = useStableMcpTarget(target)
+  const hostId = getRuntimeTargetHostId(host)
   const call = useCallback(
     (operation: AgentSessionMcpOperation) =>
-      callStructuredAgentSession<AgentSessionMcpResult>(target, 'agentSession.mcp', {
+      callStructuredAgentSession<AgentSessionMcpResult>(host, 'agentSession.mcp', {
         sessionId,
         operation
       }),
-    [sessionId, target]
+    [sessionId, host]
   )
   // An agent at rest has no servers to list; re-read once it starts or stops.
-  const phase = useStructuredAgentSessionHostExecutionPhase(sessionId, target)
-  const panel = useAgentSessionMcpPanel(call, openSignInPage, `${opens}:${phase}`)
+  const phase = useStructuredAgentSessionHostExecutionPhase(sessionId, host)
+  // Only a host whose MCP servers are on has a settings page for them.
+  const managed = useStructuredAgentSessionHostCapability(host, MCP_SERVERS_RUNTIME_CAPABILITY)
+  const [listChanges, setListChanges] = useState(0)
+  useEffect(() => {
+    if (!managed) {
+      return
+    }
+    return onMcpServersChanged(() => {
+      setListChanges((count) => count + 1)
+    }, hostId)
+  }, [hostId, managed])
+  const panel = useAgentSessionMcpPanel(call, openSignInPage, `${opens}:${phase}:${listChanges}`, {
+    reconnectFeedback: managed
+  })
   const readAgain = panel.retry
   const [retrying, setRetrying] = useState(false)
-  // Only a host whose MCP servers are on has a settings page for them.
-  const managed = useStructuredAgentSessionHostCapability(target, MCP_SERVERS_RUNTIME_CAPABILITY)
+  const [retries, setRetries] = useState(0)
   const retry = useCallback(() => {
     setRetrying(true)
+    setRetries((count) => count + 1)
     void readAgain().finally(() => setRetrying(false))
   }, [readAgain])
   // Before the agent starts, Orca checks its own servers and signs in to them itself.
-  const problems = useOrcaMcpProblems(
-    target,
+  const { problems, checking } = useOrcaMcpProblems(
+    host,
     agent,
-    managed ? uncheckedOrcaMcpServerIds(panel.servers) : ''
+    managed ? uncheckedOrcaMcpServerIds(panel.servers) : '',
+    `${opens}:${retries}:${listChanges}`
   )
   const servers = useMemo(
     () => withOrcaMcpProblems(panel.servers, problems, agent),
     [agent, panel.servers, problems]
   )
-  const hostName = useSettingsHostLabel(target)
+  const hostName = useSettingsHostLabel(host)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const signInWithOrca = useCallback((server: AgentSessionMcpServer) => {
     if (server.orca?.url) {
@@ -109,17 +137,18 @@ export function NativeChatMcpTray({
         hostName={hostName}
         signInWithOrca={signInWithOrca}
         agentLabel={agentLabel}
-        runtime={target.kind === 'local' ? 'local' : 'remote'}
+        runtime={host.kind === 'local' ? 'local' : 'remote'}
         run={(operation) => void panel.run(operation)}
         retry={retry}
         retrying={retrying}
+        checking={checking}
         dismissSignIn={panel.dismissSignIn}
         openUrl={openSignInPage}
         onClose={onClose}
-        {...(managed ? { manageServers: () => openMcpServersSettings(target) } : {})}
+        {...(managed ? { manageServers: () => openMcpServersSettings(host) } : {})}
       />
       <McpServerSignInDialog
-        target={target}
+        target={host}
         hostName={hostName}
         server={signingIn}
         onClose={() => {
@@ -142,6 +171,8 @@ type McpTrayViewProps = {
   run: (operation: McpServerAction) => void
   retry: () => void
   retrying: boolean
+  /** At-rest pre-send problems check is running. */
+  checking?: boolean
   dismissSignIn: () => void
   openUrl: (url: string) => void
   onClose: () => void
@@ -153,6 +184,11 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
   const t = useTranslate()
   const title = t('components.native-chat.mcp.title', 'MCP servers')
   const closeLabel = t('components.native-chat.mcp.close', 'Close')
+  const [openFailure, setOpenFailure] = useState<AgentSessionMcpPanelState['result']>(null)
+  const failureOpen = openFailure !== null && openFailure === props.state.result
+  const failureId = useId()
+  const failureMessage = props.state.result?.status === 'failed' ? props.state.result.message : null
+  const hasDetails = Boolean(failureMessage?.trim())
   // An agent at rest lists what its next start gets under the line saying it isn't running.
   const listed = props.state.result !== null && props.state.servers.length > 0
   return (
@@ -168,28 +204,62 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
           props.onClose()
         }}
       >
-        <div className="flex h-8 items-center gap-2 pr-1 pl-3">
-          <p className="min-w-0 flex-1 truncate" aria-live="polite">
+        <div
+          className={cn(
+            'flex min-h-8 gap-2 pr-1 pl-3',
+            props.state.result?.status === 'failed' ? 'items-start py-1' : 'items-center'
+          )}
+        >
+          <div
+            className={cn(
+              'min-w-0 flex-1 break-words',
+              props.state.result?.status !== 'failed' && 'truncate'
+            )}
+          >
             <span className="font-medium text-foreground">{title}</span>
-            <McpTrayStatus {...props} />
-          </p>
-          {props.state.result?.status === 'failed' ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={props.retrying}
-              onClick={props.retry}
+            {props.state.result?.status === 'failed' ? (
+              <span className="text-muted-foreground">{SEPARATOR}</span>
+            ) : null}
+            <McpTrayLiveStatus
+              failed={props.state.result?.status === 'failed'}
+              hasDetails={hasDetails}
+              title={title}
             >
-              {t('components.native-chat.mcp.retry', 'Retry')}
-            </Button>
-          ) : null}
+              {props.state.result?.status !== 'failed' ? <McpTrayStatus {...props} /> : null}
+            </McpTrayLiveStatus>
+            {props.state.result?.status === 'failed' && hasDetails ? (
+              <McpTrayFailureStatus
+                hasDetails={hasDetails}
+                open={failureOpen}
+                detailsId={failureId}
+                onToggle={() => setOpenFailure(failureOpen ? null : props.state.result)}
+              />
+            ) : null}
+            {props.state.result?.status === 'failed' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="align-middle"
+                disabled={props.retrying}
+                onClick={() => {
+                  setOpenFailure(null)
+                  props.retry()
+                }}
+              >
+                <PendingLabel pending={props.retrying}>
+                  {t('components.native-chat.mcp.retry', 'Retry')}
+                </PendingLabel>
+              </Button>
+            ) : null}
+          </div>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                className="shrink-0"
                 aria-label={closeLabel}
                 onClick={props.onClose}
               >
@@ -201,6 +271,11 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             </TooltipContent>
           </Tooltip>
         </div>
+        {props.state.result?.status === 'failed' && hasDetails ? (
+          <div id={failureId} hidden={!failureOpen}>
+            {failureOpen ? <NativeChatMcpTrayFailure message={failureMessage!} /> : null}
+          </div>
+        ) : null}
         {listed && props.state.servers.some((server) => server.status === 'unreported') ? (
           <p className="border-t border-border px-3 py-1.5 text-muted-foreground">
             {t(
@@ -231,9 +306,10 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
 const SEPARATOR = ' · '
 
 /** The header's words after the title: the counts, or the one line a panel-level state needs. */
-function McpTrayStatus({ state }: McpTrayViewProps): React.JSX.Element | null {
+function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element | null {
   const t = useTranslate()
   const loading = useDeferredPending(state.result === null)
+  const probing = useDeferredPending(checking === true && state.result?.status !== 'failed')
   if (state.result === null) {
     return loading ? (
       <span aria-busy="true">
@@ -243,25 +319,29 @@ function McpTrayStatus({ state }: McpTrayViewProps): React.JSX.Element | null {
       </span>
     ) : null
   }
-  const line =
-    state.result.status === 'not-running'
-      ? t('components.native-chat.mcp.notRunning', 'Connect when you send your next message')
-      : state.result.status === 'unsupported'
-        ? t(
-            'components.native-chat.mcp.unsupported',
-            'Update Orca on this chat’s host to manage them here'
-          )
-        : state.result.status === 'failed'
-          ? (state.result.message ?? t('components.native-chat.mcp.readFailed', 'Couldn’t load'))
-          : state.servers.length === 0
-            ? t('components.native-chat.mcp.empty', 'None set up for this chat')
-            : null
+  const checkingBadge = probing ? (
+    <span className="text-muted-foreground" aria-busy="true">
+      {SEPARATOR}
+      <LoadingSpinner className="mr-1 inline-block size-3 align-[-0.125em]" />
+      {t('components.native-chat.mcp.checking', 'Checking…')}
+    </span>
+  ) : null
+  const line = isTrayAtRest(state)
+    ? t('components.native-chat.mcp.notRunning', 'Connect when you send your next message')
+    : state.result.status === 'unsupported'
+      ? t('components.native-chat.mcp.notAvailable', 'Not available for this chat')
+      : state.servers.length === 0
+        ? t('components.native-chat.mcp.empty', 'None set up for this chat')
+        : null
   if (line !== null) {
     return (
-      <span title={line}>
-        {SEPARATOR}
-        {line}
-      </span>
+      <>
+        <span title={line}>
+          {SEPARATOR}
+          {line}
+        </span>
+        {checkingBadge}
+      </>
     )
   }
   return (
@@ -272,6 +352,7 @@ function McpTrayStatus({ state }: McpTrayViewProps): React.JSX.Element | null {
           {part.text}
         </span>
       ))}
+      {checkingBadge}
     </>
   )
 }
@@ -288,6 +369,7 @@ function McpTrayList({
 }: McpTrayViewProps): React.JSX.Element {
   const t = useTranslate()
   const pending = state.pending
+  const atRest = isTrayAtRest(state)
   const groups = groupAgentSessionMcpServers(state.servers)
   // Orca's group sits above the agent's own, so the list grows to keep them in view.
   const tall = groups.some((group) => group.source === ORCA_MCP_SOURCE)
@@ -316,7 +398,7 @@ function McpTrayList({
                   server={server}
                   runtime={runtime}
                   hostName={hostName}
-                  {...(signInWithOrca && server.orca?.signsIn
+                  {...(signInWithOrca && server.orca?.signsIn && server.orca.url !== null
                     ? { signInWithOrca: () => signInWithOrca(server) }
                     : {})}
                   signIn={state.signIn?.server === server.name ? state.signIn : null}
@@ -326,7 +408,7 @@ function McpTrayList({
                   run={run}
                   dismissSignIn={dismissSignIn}
                   openUrl={openUrl}
-                  atRest={state.result?.status === 'not-running'}
+                  atRest={atRest}
                 />
               ))}
             </ul>

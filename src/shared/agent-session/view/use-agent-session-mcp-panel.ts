@@ -21,7 +21,37 @@ export type AgentSessionMcpPanelState = {
   pending: Exclude<AgentSessionMcpOperation, { action: 'status' }> | null
   signIn: AgentSessionMcpSignIn | null
   /** The last action's refusal, as the agent worded it; null message means no detail. */
-  failure: { server: string; message: string | null } | null
+  failure: AgentSessionMcpFailure | null
+}
+
+export type AgentSessionMcpFailure = {
+  server: string
+  message: string | null
+  /** A reconnect that left the server failed: the row says so even when the reason is unchanged. */
+  stillFailing?: true
+}
+
+/** A reconnect the agent ran that left the server failed, or that it refused with a reason. */
+function reconnectStillFailing(
+  operation: AgentSessionMcpOperation,
+  reply: AgentSessionMcpResult
+): AgentSessionMcpFailure | null {
+  if (operation.action !== 'reconnect') {
+    return null
+  }
+  if (reply.status === 'failed') {
+    return reply.message === null
+      ? null
+      : { server: operation.server, message: reply.message, stillFailing: true }
+  }
+  const row =
+    reply.status === 'ok'
+      ? reply.servers.find((server) => server.name === operation.server)
+      : undefined
+  // The status line gives the reason, which may change while the note stands.
+  return row?.status === 'failed'
+    ? { server: operation.server, message: null, stillFailing: true }
+    : null
 }
 
 const POLL_MS = 2_000
@@ -40,7 +70,9 @@ export function createAgentSessionMcpPanelHook({
   return function useAgentSessionMcpPanel(
     request: AgentSessionMcpRequest,
     openUrl: (url: string) => void,
-    refreshKey?: unknown
+    refreshKey?: unknown,
+    /** `reconnectFeedback`: a reconnect that leaves the server failed says so (hosts with MCP servers on). */
+    { reconnectFeedback = false }: { reconnectFeedback?: boolean } = {}
   ) {
     const [state, setState] = useState<AgentSessionMcpPanelState>({
       result: null,
@@ -56,6 +88,10 @@ export function createAgentSessionMcpPanelHook({
     // Bumped as each action starts and ends, so a read that overlapped one can't show older state.
     const actions = useRef(0)
     const mounted = useRef(true)
+    const feedback = useRef(reconnectFeedback)
+    feedback.current = reconnectFeedback
+    const stillFailing = (operation: AgentSessionMcpOperation, reply: AgentSessionMcpResult) =>
+      feedback.current ? reconnectStillFailing(operation, reply) : null
     useEffect(() => {
       mounted.current = true
       return () => {
@@ -74,18 +110,29 @@ export function createAgentSessionMcpPanelHook({
           if (reply.status !== 'ok') {
             const server = 'server' in operation ? operation.server : null
             // A failed sign-in poll keeps the list and the sign-in it watches.
-            if (!server && reply.status === 'failed' && current.result?.status === 'ok') {
+            if (!server && reply.status === 'failed' && current.signIn !== null) {
               return current
             }
-            // A failed action keeps the list; a failed first read replaces it. An agent at rest
-            // lists what its host knows its next start gets.
+            // A failed action keeps the list; a failed refresh keeps any loaded rows under the error header.
             return server && reply.status === 'failed'
-              ? { ...current, pending, failure: { server, message: reply.message } }
+              ? {
+                  ...current,
+                  pending,
+                  failure: stillFailing(operation, reply) ?? {
+                    server,
+                    message: reply.message
+                  }
+                }
               : {
                   ...current,
                   pending,
                   result: reply.status === 'not-running' ? { status: 'not-running' } : reply,
-                  servers: (reply.status === 'not-running' && reply.servers) || [],
+                  servers:
+                    reply.status === 'not-running'
+                      ? (reply.servers ?? [])
+                      : reply.status === 'failed'
+                        ? current.servers
+                        : [],
                   signIn: null
                 }
           }
@@ -102,7 +149,8 @@ export function createAgentSessionMcpPanelHook({
             servers: reply.servers,
             pending,
             signIn,
-            failure: operation.action === 'status' ? current.failure : null
+            failure:
+              operation.action === 'status' ? current.failure : stillFailing(operation, reply)
           }
         })
       },

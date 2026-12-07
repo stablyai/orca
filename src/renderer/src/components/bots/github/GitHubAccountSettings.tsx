@@ -18,12 +18,15 @@ import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-conn
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { awaitGitHubChange, refreshBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { GITHUB_INSTALL_FOLLOW } from '@/lib/bot-github-install-record'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { useBotHostPagesOpen } from '@/lib/bot-host-page'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import {
   type ConnectorGitHubLinkedAccount,
   gitHubLinkedAccounts
 } from '../../../../../shared/connector-bot-github-contract'
 import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 // Select items need a non-empty value.
@@ -102,6 +105,13 @@ function GitHubLoginRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const connect = useConnectorConnect(hostId, 'github')
+  const pagesOpen = useBotHostPagesOpen(hostId)
+  const bots = useHostBots(hostId)
+  const bot = bots.find(({ id }) => id === login.defaultBotId) ?? bots[0]
+  const followInstall = (): void => {
+    awaitGitHubChange(hostId, undefined, GITHUB_INSTALL_FOLLOW)
+  }
+  const finishLabel = t('bots.github.connection.finishSetup', 'Finish setup')
 
   const unlink = async (): Promise<void> => {
     const result = await botGitHubCalls(hostId).unlink({ userId })
@@ -135,23 +145,33 @@ function GitHubLoginRow({
           </p>
         )}
       </div>
-      {installUrl ? (
+      {!installUrl ? (
+        <DefaultBotPicker hostId={hostId} defaultBotId={login.defaultBotId} userId={userId} />
+      ) : bot ? (
+        <ConnectorPageBrowserPicker
+          bot={bot}
+          url={installUrl}
+          service="GitHub"
+          label={finishLabel}
+          choices={connectorBrowserChoices('cloud', { hostId })}
+          size="sm"
+          className="w-auto shrink-0"
+          onOpened={followInstall}
+        />
+      ) : pagesOpen ? (
         <Button
           size="sm"
           variant="outline"
-          onClick={() => {
-            // The row follows GitHub until the install shows, as the setup dialog does.
-            if (openBotHostPageOrSay(hostId, installUrl, { local: 'system' }) !== 'unrouted') {
-              awaitGitHubChange(hostId, undefined, GITHUB_INSTALL_FOLLOW)
+          onClick={async () => {
+            if (await openConnectorPageByDefault('cloud', null, installUrl)) {
+              followInstall()
             }
           }}
         >
-          {t('bots.github.connection.finishSetup', 'Finish setup')}
+          {finishLabel}
         </Button>
-      ) : (
-        <DefaultBotPicker hostId={hostId} defaultBotId={login.defaultBotId} userId={userId} />
-      )}
-      {isPairedWebClientWindow() ? null : (
+      ) : null}
+      {isPairedWebClientWindow() || !pagesOpen ? null : (
         <Button
           size="sm"
           variant="outline"

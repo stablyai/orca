@@ -2,6 +2,11 @@ import { forkProcess, type ForkSpec } from '@orca/process-host/fork-process'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  isBunCompiledExecutable,
+  isBunStandaloneRuntime
+} from '../../../shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import {
@@ -93,13 +98,18 @@ export function spawnDaemonChildProcess(
     fdClosingExec
   } = options
   const scriptArgs = buildDaemonScriptArgs(options)
+  const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
   // Plain Node avoids Electron display initialization interfering with node-pty spawn-helper.
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: '1',
+    ...(isBunCompiledExecutable() ? { BUN_BE_BUN: '1' } : {}),
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath
+  }
+  if (isBunStandaloneRuntime()) {
+    deleteEnvKeys(daemonEnv, ['BUN_OPTIONS'])
   }
   // Every PTY inherits this environment (#21119).
   removeChromiumDisabledSessionBus(daemonEnv)
@@ -118,7 +128,7 @@ export function spawnDaemonChildProcess(
       args: scriptArgs,
       // Keep the byte-identical Orca.exe outside the updater's kill zone.
       ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
-      execArgv: [...process.execArgv, ...DAEMON_V8_FLAGS],
+      execArgv: [...process.execArgv, ...daemonV8Flags],
       env: daemonEnv
     })
   }
@@ -138,7 +148,7 @@ export function spawnDaemonChildProcess(
           args: [
             // The fork this replaces passed main's execArgv.
             ...(unwrapped ? process.execArgv : []),
-            ...DAEMON_V8_FLAGS,
+            ...daemonV8Flags,
             forkEntryPath,
             ...scriptArgs,
             ...scopeArgs

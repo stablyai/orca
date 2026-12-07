@@ -1,5 +1,6 @@
 // Each paired computer's one kept record for Home: its device copy read once, each live read folded in,
 // and dropped whenever the computer's generation moves (unpaired, revoked, accepted again).
+import { replaceEqualDeep } from '@tanstack/react-query'
 import {
   keepComputerBots,
   readKeptComputerBots,
@@ -109,9 +110,15 @@ export function foldKeptHomeComputer(
     return
   }
   const folded = foldComputerRead(hostId, record.kept ?? undefined, read)
-  const kept = { answers: folded.answers, groups: folded.groups, lastActivity }
+  const kept = { answers: folded.answers, groupsByKey: folded.groupsByKey, lastActivity }
+  // Before the skip below: an equal record whose last device write failed is written again here.
   if (record.hydration === 'done') {
     keepComputerBots(hostId, kept)
+  }
+  // A read rebuilt with the same answers must not redraw Home: a redraw that rebuilds it again never settles.
+  if (record.kept && replaceEqualDeep(record.kept, kept) === record.kept) {
+    record.folded = read
+    return
   }
   publish(new Map(records).set(hostId, { ...record, kept, folded: read }))
 }

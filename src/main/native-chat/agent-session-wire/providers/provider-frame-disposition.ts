@@ -82,7 +82,7 @@ export const PROVIDER_FRAME_CLASSIFICATIONS = {
     'item/reasoning/summaryPartAdded': 'stream-into-item',
     'item/reasoning/textDelta': 'stream-into-item',
     'thread/compacted': 'timeline-substantive',
-    'model/rerouted': 'status-chrome',
+    'model/rerouted': 'timeline-substantive',
     'model/verification': 'status-chrome',
     'modelProvider/authRecoveryStarted': 'status-chrome',
     'modelProvider/authRecoveryCompleted': 'status-chrome',
@@ -195,6 +195,13 @@ export function isUnmodeledClaudeSystemFrame(kind: string): boolean {
 export function isDeltaProviderFrameKind(kind: string): boolean {
   return notificationKind(kind).toLowerCase().endsWith('delta')
 }
+
+/** Codex notifications whose class the payload can change (a failure surfaces as an error). */
+export const CODEX_PAYLOAD_CLASSIFIED_METHODS: ReadonlySet<string> = new Set([
+  'item/autoApprovalReview/completed',
+  'guardianWarning',
+  'hook/completed'
+])
 
 const CODEX_NOTIFICATION_CLASSIFICATIONS: Readonly<Record<string, ProviderFrameClassification>> =
   PROVIDER_FRAME_CLASSIFICATIONS.codex

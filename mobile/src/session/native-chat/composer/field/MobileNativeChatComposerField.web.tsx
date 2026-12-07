@@ -1,5 +1,5 @@
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
   StyleSheet,
   TextInput,
@@ -56,8 +56,11 @@ export function MobileNativeChatComposerField({
   ref,
   onKeyboardSubmit,
   dictating = false,
+  onAcceptSuggestion,
   onKeyPress,
   onWebPaste,
+  minHeight,
+  maxHeight,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   const colors = useMobileColors()
@@ -124,6 +127,18 @@ export function MobileNativeChatComposerField({
       field.removeEventListener('orca-chat-hardware-return', returnListener)
     }
   }, [input])
+  const hasSuggestion = onAcceptSuggestion !== undefined
+  // Scroll containers reset inherited touch-action in Blink/WebKit; set it on the textarea so rightward swipes don't pointercancel.
+  useLayoutEffect(() => {
+    const field: unknown = input.current
+    if (!(field instanceof HTMLElement)) {
+      return
+    }
+    field.style.touchAction = hasSuggestion ? 'pan-y' : ''
+    return () => {
+      field.style.touchAction = ''
+    }
+  }, [hasSuggestion, input])
   const shown = dictationPreview
     ? `${dictationPreview.before}${dictationPreview.text}${dictationPreview.after}`
     : value || placeholder || ''
@@ -135,9 +150,18 @@ export function MobileNativeChatComposerField({
   // RN Web already shrinks browser dimensions; shell WebViews report the keyboard separately.
   const visibleHeight = Math.min(windowHeight, window.innerHeight - keyboardHeight)
   const shareMaxHeight = Math.max(MESSAGE_MIN_HEIGHT, Math.round(visibleHeight * MAX_HEIGHT_SHARE))
+  const resolvedMaxHeight = Math.min(
+    shareMaxHeight,
+    allocation?.fieldMaxHeight ?? shareMaxHeight,
+    maxHeight ?? shareMaxHeight
+  )
   const sizing = {
-    height: Math.max(contentHeight ?? 0, placeholderHeight ?? 0) || undefined,
-    maxHeight: Math.min(shareMaxHeight, allocation?.fieldMaxHeight ?? shareMaxHeight)
+    height:
+      Math.min(
+        resolvedMaxHeight,
+        Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
+      ) || undefined,
+    maxHeight: resolvedMaxHeight
   }
   const copied = Boolean(skillToken || dictationPreview)
   // Keep one tree so adding/removing a skill or dictation cannot remount the field and drop focus.
@@ -165,7 +189,33 @@ export function MobileNativeChatComposerField({
         onKeyPress={(event) => {
           onKeyPress?.(event)
           const key = event.nativeEvent
-          if (!event.defaultPrevented && onKeyboardSubmit && key instanceof KeyboardEvent) {
+          if (
+            event.defaultPrevented ||
+            !(key instanceof KeyboardEvent) ||
+            composing.current ||
+            key.isComposing ||
+            key.keyCode === 229
+          ) {
+            return
+          }
+          if (
+            onAcceptSuggestion &&
+            !dictating &&
+            !dictationPreview &&
+            value === '' &&
+            !key.shiftKey &&
+            !key.altKey &&
+            !key.metaKey &&
+            !key.ctrlKey &&
+            (key.key === 'Tab' || key.key === 'ArrowRight')
+          ) {
+            event.preventDefault()
+            if (!key.repeat) {
+              onAcceptSuggestion()
+            }
+            return
+          }
+          if (onKeyboardSubmit) {
             submitMobileChatKeyboardEvent(key, {
               enterToSend,
               requiresNativeHardwareReturn: hostOs() === 'ios',

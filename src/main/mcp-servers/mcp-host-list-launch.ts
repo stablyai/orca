@@ -7,6 +7,7 @@ import {
   isMcpServerOnInWorkspace,
   MCP_SERVER_AGENT_PATTERN,
   McpServerWorkspacesSchema,
+  normalizeMcpAgentId,
   type McpServer,
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
@@ -46,7 +47,9 @@ function isOnForLaunch(
   workspace: LaunchWorkspace
 ): boolean {
   const settings = mcpServerSettingsOf(extras)
+  const normalized = normalizeMcpAgentId(agent)
   return (
+    !settings.agentsOff.includes(normalized) &&
     !settings.agentsOff.includes(agent) &&
     (workspace === 'any' || isMcpServerOnInWorkspace(settings.workspaces, workspace.key))
   )
@@ -74,10 +77,7 @@ export function mcpHostListAtEpoch(folder: string, epoch: number): Promise<BotTo
   return read.snapshot
 }
 
-/**
- * The servers a new session of `agent` gets: those on for the agent and on in the workspace with
- * `key` (null for none). A bot's session (`'any'`) takes them whichever workspaces they're on in.
- */
+/** Servers `agent` gets in `workspace` (`'any'` skips workspace scoping, e.g. health-check probes). */
 export async function mcpServersForLaunch(
   agent: string,
   workspace: LaunchWorkspace,
@@ -200,4 +200,25 @@ export async function mcpServerEntriesForLaunch(
     entries,
     sharedProcesses: new Map([...sharedIds(all)].filter(([name]) => names.has(name)))
   }
+}
+
+/** The ids-by-name map and enabled server names for a health-check probe of `agent`. */
+export async function mcpServerProblemTargets(
+  agent: string,
+  only: ReadonlySet<string> | null,
+  folder = mcpHostListFolder()
+): Promise<{ ids: Map<string, string>; names: Set<string> }> {
+  const { entries } = await mcpServerEntriesForLaunch(agent, 'any', folder)
+  const ids = new Map<string, string>()
+  const names = new Set<string>()
+  for (const { id, server } of entries) {
+    if (!id) {
+      continue
+    }
+    ids.set(server.name, id)
+    if (!only || only.has(id)) {
+      names.add(server.name)
+    }
+  }
+  return { ids, names }
 }

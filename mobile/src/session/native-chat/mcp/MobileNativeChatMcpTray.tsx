@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowDimensions } from 'react-native'
 import type { AgentSessionMcpServer } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
 import type { BotToolProblem } from '../../../../../src/shared/bot-tools'
@@ -19,6 +19,7 @@ import {
 } from '../../../mcp-servers/mcp-server-operations'
 import { useMcpHostName } from '../../../mcp-servers/use-mcp-host-name'
 import { openExternalLink } from '../../../platform/external-links/external-link'
+import { WorkspaceServerContext } from '../../../worktree/execution-hosts/workspace-server-context'
 import { useMobileNativeChatLowerGeometry } from '../lower-region/mobile-native-chat-lower-region-context'
 import type { MobileStructuredMcpPanel } from './use-mobile-structured-mcp-panel'
 import { MobileNativeChatMcpPanel } from './MobileNativeChatMcpPanel'
@@ -54,13 +55,18 @@ export function MobileNativeChatMcpTray({
  */
 function useOrcaMcpProblems(
   orca: MobileStructuredMcpPanel['orca'],
-  ids: string
+  ids: string,
+  refreshKey: string
 ): Readonly<Record<string, BotToolProblem>> {
-  const [problems, setProblems] = useState(NO_PROBLEMS)
+  const [loaded, setLoaded] = useState<{
+    runKey: string
+    problems: Readonly<Record<string, BotToolProblem>>
+  }>({ runKey: '', problems: NO_PROBLEMS })
   const client = orca?.client
   const agent = orca?.agent
+  const runKey = client && ids ? `${ids}\0${refreshKey}` : ''
   useEffect(() => {
-    if (!client || !ids) {
+    if (!client || !ids || !runKey) {
       return undefined
     }
     let live = true
@@ -75,7 +81,7 @@ function useOrcaMcpProblems(
       )
       .then((reply) => {
         if (live) {
-          setProblems(mcpServerProblemsRead.interpret(reply).problems)
+          setLoaded({ runKey, problems: mcpServerProblemsRead.interpret(reply).problems })
         }
       })
       // A check that can't run leaves the rows as the host listed them.
@@ -84,24 +90,32 @@ function useOrcaMcpProblems(
       live = false
       void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
     }
-  }, [agent, client, ids])
-  return problems
+  }, [agent, client, ids, runKey])
+  return runKey && loaded.runKey === runKey ? loaded.problems : NO_PROBLEMS
 }
 
 function McpTrayContent({ panel }: { panel: MobileStructuredMcpPanel }) {
-  const state = useAgentSessionMcpPanel(panel.request, openExternalLink, panel.refreshKey)
+  // Only a host whose MCP servers are on (it has their page) says a reconnect is still failing.
+  const state = useAgentSessionMcpPanel(panel.request, openExternalLink, panel.refreshKey, {
+    reconnectFeedback: panel.manage !== null
+  })
+  const [recheck, setRecheck] = useState(0)
   // Before the agent starts, Orca checks its own servers and signs in to them itself.
   const problems = useOrcaMcpProblems(
     panel.orca,
-    panel.orca ? uncheckedOrcaMcpServerIds(state.servers) : ''
+    panel.orca ? uncheckedOrcaMcpServerIds(state.servers) : '',
+    `${panel.refreshKey}:${recheck}`
   )
   const servers = useMemo(
     () => withOrcaMcpProblems(state.servers, problems, panel.orca?.agent ?? ''),
     [panel.orca?.agent, state.servers, problems]
   )
   const [signingIn, setSigningIn] = useState<McpSignInTarget | null>(null)
-  // Only the sign-in sheet names the host.
-  const hostName = useMcpHostName(signingIn ? (panel.orca?.hostId ?? '') : '')
+  // On a remote workspace server, name that server in the sign-in sheet instead of the paired desktop.
+  const workspaceServer = useContext(WorkspaceServerContext)
+  const serverName = workspaceServer?.name?.trim() ?? ''
+  const pairedHostName = useMcpHostName(signingIn && !serverName ? (panel.orca?.hostId ?? '') : '')
+  const hostName = serverName || pairedHostName
   const readAgain = state.retry
   const signInWithOrca = useCallback((server: AgentSessionMcpServer) => {
     if (server.orca?.url) {
@@ -138,6 +152,7 @@ function McpTrayContent({ panel }: { panel: MobileStructuredMcpPanel }) {
         onClose={() => setSigningIn(null)}
         onSignedIn={() => {
           setSigningIn(null)
+          setRecheck((count) => count + 1)
           void readAgain()
         }}
       />

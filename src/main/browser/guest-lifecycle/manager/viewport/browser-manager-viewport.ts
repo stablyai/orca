@@ -1,3 +1,4 @@
+import { changeOffscreenPageViewport } from '../../../backends/offscreen-page-viewport-capture-gate'
 import { webContents } from 'electron'
 import {
   BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID,
@@ -6,7 +7,10 @@ import {
 import type { BrowserAnnotationViewportBridgeOptions } from '../../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
-import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
+import {
+  bumpGuestDeviceMetricsEpoch,
+  sendGuestCdpCommand
+} from '../../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
 
@@ -161,7 +165,12 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
             deviceScaleFactor: override.deviceScaleFactor,
             mobile: override.mobile
           })
-        : dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+        : (() => {
+            bumpGuestDeviceMetricsEpoch(guest)
+            return changeOffscreenPageViewport(guest, () =>
+              dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+            )
+          })()
     )
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     if (metricsApplied) {

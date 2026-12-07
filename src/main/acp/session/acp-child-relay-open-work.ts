@@ -1,3 +1,4 @@
+import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
@@ -31,6 +32,31 @@ export function acpChildRelayOpenWork(
   return droidUnknown ? { ...work, [ACP_UNKNOWN_WORK]: [['subagent']] } : work
 }
 
+/** See `StructuredAgentSessionAdapter.confirmIdle`. */
+export function acpChildConfirmIdle(
+  session: AcpStructuredChild | undefined
+): Promise<AgentSessionIdleConfirmation> | undefined {
+  if (
+    !session ||
+    session.ended ||
+    session.journalClosed !== null ||
+    session.connection.exited ||
+    session.connection.closed
+  ) {
+    return undefined
+  }
+  // OMP cannot prove that a finished parent has no background work or pending results.
+  if (session.spec.agent === 'omp') {
+    return Promise.resolve('unknown')
+  }
+  // A call that outran its turn is hidden from child work, but stopping the agent can end it.
+  const translator = session.lane?.translator
+  return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+    translator?.agentTurnCalls()?.running
+    ? Promise.resolve('busy')
+    : undefined
+}
+
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; only a ready chat's kept agent answers. */
 export async function acpChildKeptLaunchOutgrown(
   session: AcpStructuredChild | undefined,
@@ -52,4 +78,20 @@ export async function acpChildKeptLaunchOutgrown(
     await kept.replaySettled()
   }
   return kept?.launchOutgrown
+}
+
+/** Account key a running ACP child should match: forces a replacement at idle or next send once
+ *  its shared server has been retired/drained (e.g. after drift repair on the same selected account). */
+export function acpChildLaunchAccountKey(
+  session: AcpStructuredChild | undefined,
+  launchAccount?: { target(): string | null }
+): string | null {
+  const target = launchAccount?.target() ?? null
+  if (target === null) {
+    return null
+  }
+  return isAcpReadySession(session) &&
+    (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
+    ? `${target}\0retired`
+    : target
 }

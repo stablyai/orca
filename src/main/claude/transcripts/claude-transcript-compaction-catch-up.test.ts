@@ -4,7 +4,10 @@ import type { AgentJournalItemBody } from '../../../shared/agent-session/journal
 import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/journal-history-items'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
-import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
+import {
+  claudeRestoredItemBody,
+  createClaudeTranscriptItemReader
+} from './claude-transcript-item-reader'
 
 const SESSION = 'orca-chat'
 const PROVIDER = '2abbdce5-4589-40ed-b849-0cec8fcfda83'
@@ -63,7 +66,7 @@ async function catchUp(rows: Record<string, unknown>[], saved: JournalHistoryIte
   }
   const result = await plan.finish()
   plan.dispose()
-  const mutations = result?.mutations ?? []
+  const mutations = result?.flatMap((entry) => entry.mutations) ?? []
   return {
     compactions: mutations.filter(
       (row) =>
@@ -161,5 +164,52 @@ describe('Claude compaction rows on transcript catch-up', () => {
     // Orca's /compact wrote its own row live, which catch-up cannot see before the command row.
     const manual = await catchUp([prompt('u1', null, 1), ...manualCompact('u1')], [])
     expect(manual.compactions).toEqual([])
+  })
+
+  it("adds nothing for Orca's own /compact, including what its hooks printed", async () => {
+    const userRow = (text: string): AgentJournalItemBody => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }]
+    })
+    // A PostCompact hook's output lands in the command's stdout row.
+    const rows = manualCompact('u1').map((row) =>
+      row.uuid === 'o1'
+        ? {
+            ...row,
+            message: {
+              role: 'user',
+              content: '<local-command-stdout>Compacted PostCompact hook ran</local-command-stdout>'
+            }
+          }
+        : row
+    )
+    const resumed = await catchUp(
+      [prompt('u1', null, 1), ...rows],
+      [
+        savedRow(promptKey('u1'), userRow('Synthetic turn u1')),
+        savedRow(promptKey('c1'), userRow('/compact'))
+      ]
+    )
+    expect(resumed.keys).toEqual([])
+  })
+})
+
+describe('a saved compaction row on catch-up', () => {
+  // The live stream reported the size after; Claude saved only the size before.
+  it('keeps the sizes live delivery recorded', () => {
+    const live: AgentJournalItemBody = {
+      kind: 'status',
+      text: 'Context compacted',
+      presentation: 'compaction',
+      compaction: { tokensBefore: 39559, tokensAfter: 10108 }
+    }
+    const transcript: AgentJournalItemBody = {
+      kind: 'status',
+      text: 'Context compacted',
+      presentation: 'compaction',
+      compaction: { tokensBefore: 39559 }
+    }
+    expect(claudeRestoredItemBody(transcript, live)).toEqual(live)
   })
 })

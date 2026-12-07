@@ -4,10 +4,17 @@ import type {
 } from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import {
   agentSessionMcpServerDisplayName,
-  ORCA_MCP_SOURCE
+  agentSessionMcpShownStatus
 } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { urlHost } from '@/components/settings/mcp-servers/mcp-server-words'
 import type { Translate } from '@/i18n/use-translate'
+import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+
+export const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
+  state.result?.status === 'not-running' ||
+  (state.result?.status === 'ok' &&
+    state.servers.length > 0 &&
+    state.servers.every((server) => server.status === 'not-started'))
 
 export function mcpSourceLabel(source: string, t: Translate): string {
   switch (source) {
@@ -37,6 +44,13 @@ export function mcpServerStatusLine(
   t: Translate,
   hostName?: string
 ): string {
+  // The chat keeps its launch copy of a server Orca changed until the next message restarts it.
+  if (server.orcaChange === 'removed') {
+    return t('components.native-chat.mcp.status.orcaRemoved', 'Removed: restarts on next message')
+  }
+  if (server.orcaChange === 'changed' && server.status !== 'connected') {
+    return t('components.native-chat.mcp.status.orcaChanged', 'Changed: restarts on next message')
+  }
   switch (server.status) {
     case 'connected':
       return server.toolCount === null
@@ -48,8 +62,7 @@ export function mcpServerStatusLine(
     case 'pending':
       return t('components.native-chat.mcp.status.pending', 'Connecting…')
     case 'needs-auth':
-      // Orca signs in to its own servers, from its MCP servers page.
-      return server.canSignIn || server.source === ORCA_MCP_SOURCE
+      return server.canSignIn || server.orca?.signsIn
         ? t('components.native-chat.mcp.status.needsAuth', 'Needs sign-in')
         : t(
             'components.native-chat.mcp.status.needsAuthAfterSend',
@@ -101,7 +114,7 @@ export function mcpTraySummary(
     ]
   }
   const count = (status: AgentSessionMcpServer['status']): number =>
-    servers.filter((server) => server.status === status).length
+    servers.filter((server) => agentSessionMcpShownStatus(server) === status).length
   const connected = count('connected')
   const needsAuth = count('needs-auth')
   const failed = count('failed')

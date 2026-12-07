@@ -134,8 +134,10 @@ export type EditorFilesSlice = {
       targetGroupId?: string
       sourceFileId?: string
       placementWorkspaceId?: string
+      /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
+      linkIntent?: EditorOpenLinkIntent | null
     }
-  ) => void
+  ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
   pinFile: (fileId: string, tabId?: string) => void
   /**

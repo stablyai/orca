@@ -18,7 +18,7 @@ import {
   botItemRideAlongText
 } from './bot-item-answer-lines'
 import { botItemCommentFiles } from './bot-item-comment-files'
-import type { BotItemCommentSkill } from './bot-items'
+import { BOT_ITEM_LIMITS, type BotItemCommentSkill } from './bot-items'
 import type { BotItemPendingIntent } from './bot-item-pending-comments'
 
 /** One line's answer as the comment box sent it: `words` name its own `images` [Image #1]…, and a
@@ -188,19 +188,39 @@ export function botItemHeldAnswersComment(
   }
 }
 
-/** A limit of one comment that held answers would pass together, though each line alone fits. */
-export type BotItemHeldAnswersLimit = { kind: 'images' | 'skills'; max: number }
+/** A limit of one comment that held answers would pass together, though each line alone fits.
+ *  `alone`: a comment of its own passed it, with no held answers beside it. */
+export type BotItemHeldAnswersLimit = {
+  kind: 'images' | 'skills' | 'text'
+  max: number
+  alone?: true
+}
 
-export function botItemHeldAnswersOverLimit(
-  answers: readonly (BotItemHeldAnswer | null | undefined)[]
-): BotItemHeldAnswersLimit | null {
-  const held = answers.filter((answer): answer is BotItemHeldAnswer => Boolean(answer))
-  const images = held.reduce((count, answer) => count + answer.images.length, 0)
-  if (images > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
+/** One comment as it posts, its "Question →" lines too, against what the host takes. */
+export function botItemCommentOverLimit(comment: {
+  text: string
+  paths: readonly string[]
+  skills: readonly BotItemCommentSkill[]
+}): BotItemHeldAnswersLimit | null {
+  if (comment.paths.length > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
     return { kind: 'images', max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
   }
-  const skills = new Set(held.flatMap((answer) => answer.skills.map(({ path }) => path)))
-  return skills.size > MAX_SKILL_REFS ? { kind: 'skills', max: MAX_SKILL_REFS } : null
+  if (comment.skills.length > MAX_SKILL_REFS) {
+    return { kind: 'skills', max: MAX_SKILL_REFS }
+  }
+  return comment.text.length > BOT_ITEM_LIMITS.text
+    ? { kind: 'text', max: BOT_ITEM_LIMITS.text }
+    : null
+}
+
+/** The box's words sent as they are, with nothing held: measured as sent, never as quoted lines. */
+export function botItemLoneCommentOverLimit(
+  text: string,
+  paths: readonly string[] = [],
+  skills: readonly BotItemCommentSkill[] = []
+): BotItemHeldAnswersLimit | null {
+  const over = botItemCommentOverLimit({ text, paths, skills })
+  return over && { ...over, alone: true }
 }
 
 /** A held answer as its folded line reads: the words without its image marks or file pills, which

@@ -47,4 +47,40 @@ describe('resolveUnlaunchedIntent', () => {
     await expect(resolved).rejects.toThrow('workspace_resolved')
     expect(showTerminalWorkspaceLaunchScope).toHaveBeenCalledOnce()
   })
+
+  describe('reusing a terminal that shows no agent yet', () => {
+    function resolveReuse(launchStarting: boolean) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse resolution reads only these members.
+      const runtime = {
+        showTerminalWorkspaceLaunchScope: async () => ({
+          id: 'wt',
+          path: '/wt',
+          connectionId: null
+        }),
+        showTerminal: async () => ({ worktreeId: 'wt' }),
+        isTerminalLaunchStarting: (handle: string, agent: string) =>
+          launchStarting && handle === 'term-1' && agent === 'antigravity',
+        isTerminalRunningAgent: async () => false
+      } as unknown as OrcaRuntimeService
+      return resolveUnlaunchedIntent(
+        {
+          agent: 'antigravity',
+          target: { kind: 'existing', worktree: 'id:wt' },
+          reuseTerminal: { handle: 'term-1' }
+        },
+        runtime,
+        null
+      )
+    }
+
+    it("passes while Orca's launch of the agent is still starting", async () => {
+      await expect(resolveReuse(true)).resolves.toMatchObject({
+        intent: { reuseTerminal: { handle: 'term-1' } }
+      })
+    })
+
+    it('refuses once no launch is starting', async () => {
+      await expect(resolveReuse(false)).rejects.toThrow('agent_launch_terminal_not_running_agent')
+    })
+  })
 })

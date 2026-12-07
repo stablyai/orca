@@ -5,8 +5,11 @@ import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { NEW_IPYNB_CONTENT } from '../../../shared/editor/notebooks/new-ipynb-content'
 import { isENOENT } from './filesystem-path-containment'
+import { tryLinkInsideWslDistro } from '../../wsl/filesystem/wsl-unc-hard-link'
+import { assertWindowsUsableNewPath } from '../windows-entry-name'
 
 export async function createLocalFile(filePath: string): Promise<void> {
+  await assertWindowsUsableNewPath(filePath)
   const name = basename(filePath)
   const content = name.toLowerCase().endsWith('.ipynb') ? NEW_IPYNB_CONTENT : ''
   await mkdir(dirname(filePath), { recursive: true })
@@ -14,6 +17,16 @@ export async function createLocalFile(filePath: string): Promise<void> {
     await writeFile(filePath, content, { encoding: 'utf-8', flag: 'wx' })
   } catch (error) {
     throw createPathError(error, name)
+  }
+}
+
+export async function createLocalDir(dirPath: string): Promise<void> {
+  await assertWindowsUsableNewPath(dirPath)
+  await mkdir(dirname(dirPath), { recursive: true })
+  try {
+    await mkdir(dirPath)
+  } catch (error) {
+    throw createPathError(error, basename(dirPath))
   }
 }
 
@@ -49,7 +62,7 @@ const NO_HARD_LINKS = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM', 'EXDE
 
 // A hard link is the one portable create that is atomic and fails on a taken name. A volume
 // without them (exFAT, some network shares) refuses: a check-then-rename could replace a file
-// another program creates in between.
+// another program creates in between. WSL's share is the exception: the distro links it.
 async function publishNoClobber(tempPath: string, filePath: string): Promise<void> {
   try {
     await link(tempPath, filePath)
@@ -57,6 +70,9 @@ async function publishNoClobber(tempPath: string, filePath: string): Promise<voi
     const code = error instanceof Error && 'code' in error ? String(error.code) : ''
     if (!NO_HARD_LINKS.has(code)) {
       throw error
+    }
+    if (process.platform === 'win32' && (await tryLinkInsideWslDistro(tempPath, filePath))) {
+      return
     }
     throw new Error(
       `Can't add '${basename(filePath)}' here: this drive can't create files safely`,
@@ -79,7 +95,7 @@ function createPathError(error: unknown, name: string): unknown {
   return error
 }
 
-/** Non-atomic existence check for directory creation. */
+/** Non-atomic existence check; the exclusive create that follows is what refuses a taken name. */
 export async function assertNotExists(targetPath: string): Promise<void> {
   try {
     await lstat(targetPath)

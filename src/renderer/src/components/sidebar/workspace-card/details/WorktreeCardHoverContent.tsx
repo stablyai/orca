@@ -43,6 +43,7 @@ export type WorktreeCardHoverContentProps = Omit<
   detailsHoverControl: WorktreeCardDetailsHoverControl
   showIdentityHeader: boolean
   showAttachmentCollection: boolean
+  linkedItemsFilter?: 'reviews' | 'tasks'
   onWorkspaceTitleEditingChange: (editing: boolean) => void
 }
 
@@ -77,7 +78,8 @@ export function WorktreeCardHoverContent({
   onOpenAutomationRun,
   detailsHoverControl,
   showIdentityHeader,
-  showAttachmentCollection
+  showAttachmentCollection,
+  linkedItemsFilter
 }: WorktreeCardHoverContentProps): React.JSX.Element {
   const t = useTranslate()
   const { reviewMenuOpen, handleIssueMenuOpenChange, handleReviewMenuOpenChange, closeHover } =
@@ -114,6 +116,7 @@ export function WorktreeCardHoverContent({
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onAuxClickCapture={onAuxClickCapture}
+        onWheel={(event) => event.stopPropagation()}
       >
         <SelectedTextCopyMenu className="space-y-3">
           {showIdentityHeader && (
@@ -165,16 +168,19 @@ export function WorktreeCardHoverContent({
             linearIssue={linearIssue}
             jiraIssue={jiraIssue}
             showItems={showAttachmentCollection}
+            filter={linkedItemsFilter}
             onManage={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
             onOpen={onOpenLink}
             taskMenu={{ actions: taskActions, onOpenChange: handleIssueMenuOpenChange }}
-            renderReviewActions={(item, live) => (
+            renderReviewActions={({ item, storedItem, live }) => (
               <WorktreeCardLinkedReviewActions
                 item={item}
                 review={live}
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
-                onUnlink={onUnlinkReview}
+                onUnlink={
+                  onUnlinkReview && storedItem ? () => onUnlinkReview(storedItem) : undefined
+                }
                 closeHover={closeHover}
               />
             )}
