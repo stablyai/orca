@@ -20,12 +20,13 @@ import type { HostBotListing, ListedHostBots } from './host-bot-listing'
 import {
   drawHostBotEntries,
   type BotHostNames,
-  type DrawnBotEntry,
   type HostBotSectionInputs
 } from './host-bot-entries'
+import type { DrawnBotEntry } from './host-bot-drawn-entry'
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
+import { foldHostBotGroups } from './host-bot-group-fold'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -188,9 +189,11 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           : []),
         ...endLines
       ]
+  // A search lists every match flat; otherwise a group folds its members under it, as on the desktop.
+  const listed = searching ? arranged : foldHostBotGroups(arranged, inputs.collapsedGroups)
   const entryRows = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
     ? []
-    : arranged.map((entry, index) => ({
+    : listed.map((entry, index) => ({
         entry,
         // Each bot or group after the first draws the divider above it.
         items: entry.items.map((item, at) =>

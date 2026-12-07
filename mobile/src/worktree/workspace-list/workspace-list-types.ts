@@ -61,6 +61,10 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botFacts?: MobileBotRowFacts
   /** Set on a group's hidden home row, which the Bots section draws as the room. */
   botGroupFacts?: MobileBotGroupRowFacts
+  /** A group row with members listed: its row key, whether it is the one open group, how many. */
+  botGroupFold?: { key: string; open: boolean; count: number }
+  /** A bot listed under its open group, one step in. */
+  botGroupMember?: true
   botWorkspace?: true
   /** A bot or group row after the first in the Bots list, which draws its own divider above. */
   botDivider?: true
