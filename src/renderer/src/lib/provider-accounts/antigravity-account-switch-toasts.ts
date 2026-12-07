@@ -4,6 +4,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AntigravityAccountState } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
 
 /** `chats`: the host's own accounts, which its chats follow (a WSL distro's run none). */
 export function announceAntigravityAccountSwitch(
@@ -14,10 +15,12 @@ export function announceAntigravityAccountSwitch(
   const account = state.accounts.find((entry) => entry.id === accountId)
   toast.success(
     translate('accounts.antigravity.switched', 'Switched to {{account}}', {
-      account:
-        account?.email ??
-        account?.subject ??
-        translate('accounts.antigravity.saved', 'Saved Google account')
+      account: account
+        ? getOptionalEmailAccountInlineLabel(
+            account,
+            account.subject ?? translate('accounts.antigravity.saved', 'Saved Google account')
+          )
+        : translate('accounts.antigravity.saved', 'Saved Google account')
     }),
     chats
       ? {

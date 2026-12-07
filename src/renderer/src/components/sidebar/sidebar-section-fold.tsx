@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { SIDEBAR_HEADER_FOLD_REVEAL_CLASS } from './sidebar-header-reveal'
 import './sidebar-section-fold.css'
 
 const WORKSPACES_HEADER_SELECTOR =
@@ -54,17 +55,25 @@ export function animateSidebarSectionFold(control: HTMLElement, toggle: () => vo
   })
 }
 
-/** The fold arrow of a top-level sidebar section header; it lights up with the header's `peer` fold button. */
+/** The fold arrow of a top-level sidebar section header; it lights up with the header's `peer` fold button and shows with collapse-all. */
 export function SidebarSectionFoldChevron({
   collapsed
 }: {
   collapsed: boolean
 }): React.JSX.Element {
   return (
-    <span className="pointer-events-none flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors peer-hover:bg-accent/70 peer-hover:text-foreground">
+    <span
+      className={cn(
+        'pointer-events-none flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground/80 transition-[color,background-color,opacity] peer-hover:bg-accent/50 peer-hover:text-foreground',
+        // Why: an expanded section needs no fold hint at rest; collapsed keeps it so hidden content stays discoverable.
+        !collapsed && SIDEBAR_HEADER_FOLD_REVEAL_CLASS,
+        // Bot panel section headers have no sidebar-header group; their own fold button reveals it.
+        !collapsed && 'can-hover:peer-hover:opacity-100 can-hover:peer-focus-visible:opacity-100'
+      )}
+    >
       <ChevronDown
         className={cn(
-          'size-3.5 transition-transform motion-reduce:transition-none',
+          'size-3 transition-transform motion-reduce:transition-none',
           collapsed && '-rotate-90'
         )}
       />

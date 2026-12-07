@@ -78,6 +78,7 @@ export async function buildRuntimePtySpawnOptions(
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
+    gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.spawnIdentityPaneKey,
     sessionId: ctx.sessionId,
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,

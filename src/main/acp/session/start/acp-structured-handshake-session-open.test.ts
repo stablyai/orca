@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import { noteAgyLoginChanged } from '../../../antigravity/antigravity-chat-route'
@@ -104,7 +104,7 @@ async function openCursorChat(
     launch,
     connection,
     options: new AcpStructuredOptions(),
-    prompts: { withdrawAll: () => {} },
+    prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
     child: {
       ended: false,
       closeRequested: false,
@@ -172,6 +172,8 @@ async function openAntigravityChat(
     currentModelId?: string
     lossKeys?: readonly { key: string; reason: string }[]
     cursor?: string
+    mcpServers?: { name: string; command: string; args: string[]; env: [] }[]
+    botScopedMcp?: true
   } = {}
 ) {
   const spec = ANTIGRAVITY_LAUNCH_SPEC
@@ -222,10 +224,12 @@ async function openAntigravityChat(
       spec,
       cwd,
       env: {},
+      ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
+      ...(input.botScopedMcp ? { botScopedMcp: true as const } : {}),
       resume: {
         sessionId: nativeId,
         key: 'earlier-key',
-        cursor: input.cursor ?? '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
+        cursor: input.cursor ?? '{"v":1,"auth":"agy-login","model":"gemini-4-carbon","mcp":[]}',
         ...(input.durablePoisoned ? { poisoned: true } : {}),
         mayBeUnsaved: async () => false,
         lossKeys: input.lossKeys ?? []
@@ -233,7 +237,7 @@ async function openAntigravityChat(
     },
     connection,
     options,
-    prompts: { withdrawAll: () => {} },
+    prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
     child,
     abandoned: () => false,
     lanes: {
@@ -285,7 +289,7 @@ async function openAntigravityChat(
 describe('an Antigravity chat open', () => {
   it('abandons a resume whose catalog lost the recorded model even when currentModelId is offered', async () => {
     const { link, frames } = await openAntigravityChat({
-      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium"}',
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium","mcp":[]}',
       currentModelId: 'gemini-4-neon-high'
     })
     expect(frames.map(({ method }) => method)).toEqual([
@@ -298,7 +302,7 @@ describe('an Antigravity chat open', () => {
     expect(link).toMatchObject({
       handle: {
         nativeId: 'replacement-session',
-        resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high"}'
+        resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}'
       },
       replaces: { key: 'earlier-key', reason: 'backend-changed' }
     })
@@ -427,7 +431,7 @@ describe('an Antigravity chat open', () => {
   it('preserves replacedBackend across reopen so a stale unavailable model stays skipped', async () => {
     const { options } = await openAntigravityChat({
       currentModelId: 'gemini-4-neon-high',
-      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high"}',
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
       lossKeys: [{ key: 'prior-key', reason: 'backend-changed' }]
     })
     expect(options.replacedBackend).toBe(true)
@@ -444,6 +448,58 @@ describe('an Antigravity chat open', () => {
     ).resolves.toBe(true)
     expect(writes).toEqual([])
   })
+
+  it('replaces a resumed session with mcp-servers-changed, preserves listed models, and drops models absent from the replacement catalog', async () => {
+    const listed = await openAntigravityChat({
+      modelOffered: true,
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
+      botScopedMcp: true,
+      mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
+    })
+    expect(listed.frames.map(({ method }) => method)).toEqual([
+      'initialize',
+      'session/new',
+      'session/prompt'
+    ])
+    expect(listed.link?.replaces).toMatchObject({
+      key: 'earlier-key',
+      reason: 'mcp-servers-changed'
+    })
+    expect(JSON.parse(listed.link?.handle.resumeCursor ?? '{}')).toMatchObject({
+      v: 1,
+      auth: 'agy-login',
+      mcp: [expect.stringMatching(/^[0-9a-f]{12}$/)]
+    })
+    // A saved model that is still offered on the replacement catalog stays applied; one that left is dropped.
+    const listedWrites: string[] = []
+    await applyAcpMessageOptions(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
+      { spec: ANTIGRAVITY_LAUNCH_SPEC, options: listed.options } as unknown as AcpStructuredSession,
+      { model: 'gemini-4-carbon' },
+      async (k, v) => void listedWrites.push(`${k}=${v}`),
+      () => true
+    )
+    expect(listedWrites).toEqual(['model=gemini-4-carbon'])
+
+    const unavailable = await openAntigravityChat({
+      modelOffered: false,
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
+      botScopedMcp: true,
+      mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
+    })
+    const unavailableWrites: string[] = []
+    await applyAcpMessageOptions(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
+      {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        options: unavailable.options
+      } as unknown as AcpStructuredSession,
+      { model: 'gemini-4-carbon' },
+      async (k, v) => void unavailableWrites.push(`${k}=${v}`),
+      () => true
+    )
+    expect(unavailableWrites).toEqual([])
+  })
 })
 
 describe('pre-session authenticate failure on reopen', () => {
@@ -452,6 +508,11 @@ describe('pre-session authenticate failure on reopen', () => {
     antigravityChatAuth?: AntigravityChatAuthConfig
     kept?: boolean
     cursor?: string
+    commitSessionMigration?: () => Promise<void>
+    discardSessionMigration?: () => Promise<void>
+    poisoned?: Set<string>
+    abandoned?: () => boolean
+    mayBeUnsaved?: () => Promise<boolean>
     request: (method: string, params: unknown) => Promise<unknown>
   }) {
     const initialized: InitializeResponse = {
@@ -494,11 +555,17 @@ describe('pre-session authenticate failure on reopen', () => {
       cwd: tmpdir(),
       env: {},
       antigravityChatAuth: options.antigravityChatAuth ?? { method: 'gemini-api-key' as const },
+      ...(options.commitSessionMigration
+        ? { commitSessionMigration: options.commitSessionMigration }
+        : {}),
+      ...(options.discardSessionMigration
+        ? { discardSessionMigration: options.discardSessionMigration }
+        : {}),
       resume: {
         sessionId: 'saved-conv-1',
         key: 'k',
         ...(options.cursor ? { cursor: options.cursor } : {}),
-        mayBeUnsaved: async () => false,
+        mayBeUnsaved: options.mayBeUnsaved ?? (async () => false),
         lossKeys: []
       }
     }
@@ -517,7 +584,7 @@ describe('pre-session authenticate failure on reopen', () => {
       launch,
       connection,
       options: new AcpStructuredOptions(),
-      prompts: { withdrawAll: () => {} },
+      prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
       child: {
         ended: false,
         closeRequested: false,
@@ -526,7 +593,8 @@ describe('pre-session authenticate failure on reopen', () => {
         spec: launch.spec,
         permissionModes: launch.spec.permissionModeConfig?.values
       },
-      abandoned: () => false,
+      abandoned: options.abandoned ?? (() => false),
+      ...(options.poisoned ? { poisoned: options.poisoned } : {}),
       lanes: { create: () => lane, clear: () => {}, finishLoad: () => null },
       onSettled: () => {},
       onSessionLost: () => {}
@@ -639,5 +707,90 @@ describe('pre-session authenticate failure on reopen', () => {
       noteAgyLoginChanged()
       antigravityChatSignIn.set({ auth: 'unknown', flow: null })
     }
+  })
+
+  it('commits staged session migration only after session/resume succeeds, and discards on replacement takeovers', async () => {
+    const commitFailed = vi.fn(async () => undefined)
+    const discardFailed = vi.fn(async () => undefined)
+    const failed = await reopenAntigravityWithApiKey({
+      commitSessionMigration: commitFailed,
+      discardSessionMigration: discardFailed,
+      request: async (method) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(-32002, 'Conversation not found')
+        }
+        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+      }
+    })
+    await failed.result
+    expect(commitFailed).not.toHaveBeenCalled()
+    expect(discardFailed).toHaveBeenCalledOnce()
+
+    const commitMcp = vi.fn(async () => undefined)
+    const discardMcp = vi.fn(async () => undefined)
+    const preResumeReplace = await reopenAntigravityWithApiKey({
+      cursor: '{"v":1,"auth":"gemini-api-key"}',
+      commitSessionMigration: commitMcp,
+      discardSessionMigration: discardMcp,
+      request: async (method) => (method === 'session/new' ? { sessionId: 'replacement-conv' } : {})
+    })
+    await preResumeReplace.result
+    expect(commitMcp).not.toHaveBeenCalled()
+    expect(discardMcp).toHaveBeenCalledOnce()
+
+    const commitPoisoned = vi.fn(async () => undefined)
+    const discardPoisoned = vi.fn(async () => undefined)
+    const poisonedReplace = await reopenAntigravityWithApiKey({
+      poisoned: new Set(['saved-conv-1']),
+      commitSessionMigration: commitPoisoned,
+      discardSessionMigration: discardPoisoned,
+      request: async (method) => (method === 'session/new' ? { sessionId: 'replacement-conv' } : {})
+    })
+    await poisonedReplace.result
+    expect(commitPoisoned).not.toHaveBeenCalled()
+    expect(discardPoisoned).toHaveBeenCalledOnce()
+
+    const commitOk = vi.fn(async () => undefined)
+    const discardOk = vi.fn(async () => undefined)
+    const ok = await reopenAntigravityWithApiKey({
+      commitSessionMigration: commitOk,
+      discardSessionMigration: discardOk,
+      request: async () => ({})
+    })
+    await ok.result
+    expect(commitOk).toHaveBeenCalledOnce()
+    expect(discardOk).not.toHaveBeenCalled()
+
+    const commitKept = vi.fn(async () => undefined)
+    const discardKept = vi.fn(async () => undefined)
+    const kept = await reopenAntigravityWithApiKey({
+      kept: true,
+      commitSessionMigration: commitKept,
+      discardSessionMigration: discardKept,
+      request: async () => ({})
+    })
+    await kept.result
+    expect(commitKept).not.toHaveBeenCalled()
+    expect(discardKept).not.toHaveBeenCalled()
+
+    // Cancellation during acpReopenTakeover's awaited mayBeUnsaved() must not discard staged files.
+    let cancelled = false
+    const discardCancelled = vi.fn(async () => undefined)
+    const cancelledTakeover = await reopenAntigravityWithApiKey({
+      discardSessionMigration: discardCancelled,
+      abandoned: () => cancelled,
+      mayBeUnsaved: async () => {
+        cancelled = true
+        return false
+      },
+      request: async (method) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(-32002, 'Conversation not found')
+        }
+        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+      }
+    })
+    await expect(cancelledTakeover.result).rejects.toThrow()
+    expect(discardCancelled).not.toHaveBeenCalled()
   })
 })

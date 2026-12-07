@@ -1,4 +1,5 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
   DropdownMenuItem,
@@ -28,6 +29,7 @@ import {
 } from '../../workspace-card/surface/worktree-card-option-items'
 import {
   getShownWorkspaceViewSections,
+  resolveWorkspaceGroupBy,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../../../shared/workspace-view/workspace-view-options'
@@ -110,7 +112,7 @@ function HostsOptionItem({
 }
 
 function GroupByOptionItem(): JSX.Element {
-  const groupBy = useAppStore((s) => s.groupBy)
+  const groupBy = useAppStore(resolveWorkspaceGroupBy)
   const { setGroupBy } = getAppStoreState()
   return (
     <div className="px-2 pt-0.5 pb-1">
@@ -215,8 +217,8 @@ export function WorkspaceOptionsMenuItems({
   showClearProjectFilter: boolean
 }): JSX.Element {
   const t = useTranslate()
-  const repoCount = useAppStore((s) => s.repos.length)
-  const groupBy = useAppStore((s) => s.groupBy)
+  const repoCount = useUserManagedRepos().length
+  const groupBy = useAppStore(resolveWorkspaceGroupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -11,6 +12,15 @@ import type { AntigravityNativeCredential } from './native-credential-codec'
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
   rateLimits: ProviderRateLimits
+}
+
+export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
+  if (!['consumer', 'oauth-personal'].includes(credential.authMethod) || !credential.refreshToken) {
+    return undefined
+  }
+  return createHash('sha256')
+    .update(`${credential.authMethod}\n${credential.refreshToken}`)
+    .digest('hex')
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -39,6 +49,7 @@ function isBucket(value: unknown): value is RateLimitBucket {
   }
   const record: Record<string, unknown> = value
   return (
+    (record.id === undefined || typeof record.id === 'string') &&
     typeof record.name === 'string' &&
     (record.group === undefined || typeof record.group === 'string') &&
     (record.windowName === undefined || typeof record.windowName === 'string')
@@ -200,6 +211,7 @@ export function buildAntigravityAccountUsageList(
   return vault.accounts.map((account) => ({
     accountId: account.id,
     email: account.email,
+    ...(account.displayName ? { displayName: account.displayName } : {}),
     active: activeAccountId === account.id,
     ...(vault.selectedAccountId === account.id ? { selected: true as const } : {}),
     rateLimits: storedAntigravityReading(account, target)

@@ -31,12 +31,21 @@ export async function listAgentConversations(
       limit: number,
       sourceDefaultsSupported: boolean,
       includeAgentWait: boolean,
-      worktreeId?: string
+      worktreeId?: string,
+      options?: { includeSidebarHidden?: boolean }
     ): Promise<RuntimeWorktreePsResult>
   },
   filter: { worktreeId?: string; state?: AgentStatusState } = {}
 ): Promise<AgentListResult> {
-  const ps = await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, filter.worktreeId)
+  const ps = await runtime.getWorktreePs(
+    AGENT_LIST_WORKTREE_LIMIT,
+    true,
+    false,
+    filter.worktreeId,
+    {
+      includeSidebarHidden: true
+    }
+  )
   const agents: AgentConversationRow[] = []
   for (const worktree of ps.worktrees) {
     if (filter.worktreeId && worktree.worktreeId !== filter.worktreeId) {

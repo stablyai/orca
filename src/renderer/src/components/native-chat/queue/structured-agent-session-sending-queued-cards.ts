@@ -83,6 +83,7 @@ export function steeringQueuedMessageEchoes(
       clientMessageId: message.messageId,
       body: message.body,
       queuedAt: sentAt.get(message.messageId) ?? null,
-      phase: 'recorded'
+      phase: 'recorded',
+      steers: true
     }))
 }

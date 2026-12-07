@@ -279,14 +279,32 @@ it('drops an Antigravity reading when the native login switches to another accou
   rateLimits.setAntigravityAccountUsageRecorder(recorderFor(accountService))
 
   try {
+    const publishedStatuses: (string | null)[] = []
+    const unsubscribe = rateLimits.onStateChange((state) => {
+      publishedStatuses.push(state.rateLimits.antigravity?.status ?? null)
+    })
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
     vi.mocked(fetchAntigravityRateLimits)
       .mockImplementationOnce(async () => {
         // Simulate an external `agy` login change happening while `agy -p /usage` is running.
+        publishedStatuses.length = 0
         activeContents = bobCred
         return antigravityOk(95)
       })
-      .mockResolvedValueOnce(antigravityOk(33))
-    const state = await rateLimits.refreshAntigravity()
+      .mockImplementationOnce(() => followUp.promise)
+    const pendingRefresh = rateLimits.refreshAntigravity()
+    await vi.waitFor(() => {
+      expect(vi.mocked(fetchAntigravityRateLimits)).toHaveBeenCalledTimes(2)
+    })
+    // Between dropping the stale reading and the follow-up landing, Antigravity stays fetching rather than null.
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.weekly).toBeNull()
+    expect(publishedStatuses).not.toContain(null)
+    followUp.resolve(antigravityOk(33))
+    const state = await pendingRefresh
+    unsubscribe()
+    expect(publishedStatuses).not.toContain(null)
     // The stale 95% reading is dropped, Alice stays uncached, and the queued follow-up reads Bob's 33%.
     expect(state.antigravity?.weekly?.usedPercent).toBe(33)
     expect(state.antigravity?.usageMetadata?.account).toEqual({
@@ -338,6 +356,124 @@ it('clears live bars synchronously before cache I/O and never seeds an unattribu
     expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(20)
   } finally {
     seedGate.resolve()
+    rateLimits.stop()
+  }
+})
+
+it('does not fall back to seeding a B-stamped reading when outgoingAccountId is explicitly null', async () => {
+  const seedSpy = vi.fn(async () => [])
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder({
+    readSnapshot: async () => ({
+      accounts: [],
+      login: {
+        kind: 'keychain',
+        fingerprint: 'fp-bob',
+        accountId: 'acc-bob',
+        email: 'bob@example.com'
+      }
+    }),
+    finish: async () => ({
+      switched: false,
+      account: { id: 'acc-bob', email: 'bob@example.com' },
+      accounts: []
+    }),
+    seedCachedUsage: seedSpy
+  })
+  try {
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(40))
+    await rateLimits.refreshAntigravity()
+    expect((await rateLimits.getState()).antigravity?.usageMetadata?.account?.id).toBe('acc-bob')
+
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(12))
+    await rateLimits.refreshForAntigravityAccountChange(HOST, {
+      outgoingAccountId: null,
+      awaitFetch: true
+    })
+    expect(seedSpy).not.toHaveBeenCalled()
+    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(12)
+  } finally {
+    rateLimits.stop()
+  }
+})
+
+it('skips rewriting the Antigravity vault when seeding an identical or older usage reading', async () => {
+  const aliceCred = fakeCredential('alice@example.com', 'sub-alice', 'ref-alice')
+  let vault: AntigravityAccountVault = {
+    selectedAccountId: 'acc-alice',
+    accounts: [
+      {
+        id: 'acc-alice',
+        email: 'alice@example.com',
+        subject: 'sub-alice',
+        authMethod: 'oauth-personal',
+        credentials: aliceCred,
+        createdAt: START,
+        updatedAt: START
+      }
+    ]
+  }
+  const writeSpy = vi.fn(async (next: AntigravityAccountVault) => {
+    vault = structuredClone(next)
+  })
+  const store: AntigravityAccountStore = {
+    read: async () => structuredClone(vault),
+    write: writeSpy
+  }
+  const backend: AntigravityCredentialBackend = {
+    read: async () => parseAntigravityNativeCredential(aliceCred),
+    write: async () => {}
+  }
+  const accountService = new AntigravityAccountService(store, backend, () => Date.now())
+  const recorder = recorderFor(accountService)
+
+  const initial = { ...antigravityOk(40), updatedAt: START + 10_000 }
+  await recorder.seedCachedUsage(HOST, 'acc-alice', initial)
+  expect(writeSpy).toHaveBeenCalledTimes(1)
+
+  // Identical and older readings must not rewrite the vault.
+  await recorder.seedCachedUsage(HOST, 'acc-alice', initial)
+  await recorder.seedCachedUsage(HOST, 'acc-alice', {
+    ...antigravityOk(30),
+    updatedAt: START + 5_000
+  })
+  expect(writeSpy).toHaveBeenCalledTimes(1)
+
+  // A newer reading writes once.
+  await recorder.seedCachedUsage(HOST, 'acc-alice', {
+    ...antigravityOk(55),
+    updatedAt: START + 20_000
+  })
+  expect(writeSpy).toHaveBeenCalledTimes(2)
+})
+
+it('preserves missing-credentials provenance on the fetching snapshot across account-change refresh', async () => {
+  const rateLimits = new RateLimitService()
+  try {
+    const signedOut: ProviderRateLimits = {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: 'Sign in with agy',
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials' }
+    }
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockResolvedValueOnce(signedOut)
+      .mockImplementationOnce(() => followUp.promise)
+    await rateLimits.refreshAntigravity()
+
+    const switchRefresh = rateLimits.refreshForAntigravityAccountChange(undefined, {
+      awaitFetch: true
+    })
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.usageMetadata?.failureKind).toBe('missing-credentials')
+    followUp.resolve(signedOut)
+    await switchRefresh
+  } finally {
     rateLimits.stop()
   }
 })

@@ -38,6 +38,7 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.effectiveShellOverride,
+    gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.reservationPaneKey,
     sessionId: ctx.effectiveSessionId,
     // Window callers may declare restore intents only; other intents belong to the host.

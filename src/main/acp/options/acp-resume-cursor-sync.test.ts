@@ -180,9 +180,10 @@ describe('mid-session ACP resumeCursor sync', () => {
       spec: ANTIGRAVITY_LAUNCH_SPEC,
       options,
       lane: { translator: { providerSessionId: 'native-colon' } },
-      resumeCursor: '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low"}',
+      resumeCursor:
+        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low","mcp":[]}',
       persistedResumeCursor:
-        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low"}',
+        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low","mcp":[]}',
       connection: {
         setConfigOption: async (_configId, value) => ({ configOptions: configOptionsFor(value) }),
         setModel: async () => ({})
@@ -210,7 +211,7 @@ describe('mid-session ACP resumeCursor sync', () => {
     await session.resumeCursorWrite
 
     expect(persisted).toEqual([
-      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high"}'
+      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
     ])
 
     // Cold resume against the same config-only response keeps the provider conversation.
@@ -291,7 +292,7 @@ describe('mid-session ACP resumeCursor sync', () => {
         },
         connection: coldConnection,
         options: coldOptions,
-        prompts: { withdrawAll: () => {} },
+        prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
         child: {
           sessionId: 'chat-colon-config-only',
           fence: 2,
@@ -311,7 +312,7 @@ describe('mid-session ACP resumeCursor sync', () => {
     expect(opened.link?.handle.nativeId).toBe('native-colon')
     expect(opened.link?.origin).toBe('resumed')
     expect(opened.link?.handle.resumeCursor).toBe(
-      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high"}'
+      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
     )
   })
 
@@ -544,7 +545,7 @@ describe('mid-session ACP resumeCursor sync', () => {
           launch,
           connection,
           options,
-          prompts: { withdrawAll: () => {} },
+          prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
           child: {
             sessionId: 'chat-kept',
             fence: 2,

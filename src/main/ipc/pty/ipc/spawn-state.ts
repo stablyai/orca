@@ -18,6 +18,7 @@ import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { localProvider } from '../provider/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
+import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
 
 export type PtyIpcSpawnState = {
   deps: PtySpawnIpcDeps
@@ -51,6 +52,7 @@ export type PtyIpcSpawnState = {
   provider: IPtyProvider
   preAdoptedStablePane: AdoptStablePaneResult | null
   paneAgentLaunch: PaneAgentLaunch | null
+  startupFollowup?: TerminalCreateOptions['startupFollowup']
   isClaudeLaunch: boolean
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   terminalRuntimeOptions: {
@@ -62,6 +64,7 @@ export type PtyIpcSpawnState = {
   effectiveSessionId: string | undefined
   effectiveSessionAppId: string | undefined
   expectedWslDistro: string | null
+  gitBashAvailable?: boolean
   wslHoldReadAnchor: number | undefined
   baseEnv: Record<string, string> | undefined
   effectiveLaunchConfig: SleepingAgentLaunchConfig | undefined

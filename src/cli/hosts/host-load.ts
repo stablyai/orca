@@ -25,8 +25,6 @@ export type HostLoadRow =
 type HostLoadTarget = {
   host: HostLoadHost
   client: Pick<RuntimeClient, 'call'>
-  /** One of many servers in --all: not a use of that server. */
-  sweep?: true
 }
 
 const LOCAL_HOST: HostLoadHost = {
@@ -84,8 +82,7 @@ async function sweepTargets(
   const local = new RuntimeClient(client.userDataPath, SWEEP_TIMEOUT_MS, null, null)
   const servers = (await listEnvironments(client.userDataPath)).map((server): HostLoadTarget => ({
     host: environmentHost(server),
-    client: new RuntimeClient(client.userDataPath, SWEEP_TIMEOUT_MS, null, server.id),
-    sweep: true
+    client: new RuntimeClient(client.userDataPath, SWEEP_TIMEOUT_MS, null, server.id)
   }))
   return [{ host: LOCAL_HOST, client: local }, ...servers]
 }
@@ -99,12 +96,10 @@ function environmentHost(environment: { id: string; name: string }): HostLoadHos
   }
 }
 
-async function readHostLoad({ host, client, sweep }: HostLoadTarget): Promise<HostLoadRow> {
+async function readHostLoad({ host, client }: HostLoadTarget): Promise<HostLoadRow> {
   let reply: unknown
   try {
-    reply = (
-      await client.call<unknown>('host.load', undefined, sweep ? { recordUsage: false } : undefined)
-    ).result
+    reply = (await client.call<unknown>('host.load')).result
   } catch (error) {
     const code = error instanceof RuntimeClientError ? error.code : ''
     // A bad flag value is the caller's to fix, not a state of that machine.

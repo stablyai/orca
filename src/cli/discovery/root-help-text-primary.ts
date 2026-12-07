@@ -199,6 +199,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  orchestration task-update Update a task status or passive worker note',
   '  orchestration dispatch    Dispatch a task to a terminal',
   '  orchestration dispatch-show Show dispatch context for a task',
+  '  orchestration brief       Print the full dispatch brief for a Dispatch',
   '  orchestration worker-start Start a supervised worker locally or on a connected Orca server',
   '  orchestration worker-show Inspect one supervised worker',
   '  orchestration worker-read Read bounded output from one supervised worker',

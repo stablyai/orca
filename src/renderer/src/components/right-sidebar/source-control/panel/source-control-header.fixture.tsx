@@ -229,7 +229,7 @@ function Panel(scenario: Scenario) {
       {hasGit ? (
         <div className="pt-1">
           <FixtureCommitComposer hasChanges={files.length > 0} />
-          <div className="border-t border-border">
+          <div>
             <SourceControlChangeScopeBar
               {...props}
               graphSupported={graphSupport.support === true}

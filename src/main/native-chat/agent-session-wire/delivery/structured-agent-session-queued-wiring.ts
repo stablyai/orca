@@ -6,8 +6,7 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
-import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
-import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
+import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
@@ -54,11 +53,18 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
+    // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
+    owedWork: async (sessionId) => {
+      const session = sessions.get(sessionId)
+      return !!session && (await sessionOwesWorkForProviderSwitch(context(), sessionId, session))
+    },
     captureSelection: async (sessionId, journal) => {
       const ctx = context()
       const stopping = await ctx.readStopping(sessionId)
       const child = sessions.get(sessionId)?.child
       const record = ctx.deps.store.getRecord(sessionId)
+      const released =
+        ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       return {
         authority: captureHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions },
@@ -89,25 +95,18 @@ export function wireStructuredAgentSessionQueuedMessages(
           !record ||
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
-        ...(record?.providerSwitchedAt
-          ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
-          : {})
+        ...(record ? { provider: record.provider } : {}),
+        ...(record?.providerSwitchedAtFence !== undefined
+          ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
+          : {}),
+        ...(released ? { cardPicksApply: true as const } : {}),
+        ...(released && record ? { picks: { owner: record.provider } } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
-    commitPendingProviderSwitch: (sessionId) =>
-      commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
-    stageTargetSelection: (sessionId, target, clientMessageId, closed) =>
-      stageQueuedStructuredAgentSessionTarget(
-        context(),
-        sessionId,
-        target,
-        clientMessageId,
-        closed
-      ),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)

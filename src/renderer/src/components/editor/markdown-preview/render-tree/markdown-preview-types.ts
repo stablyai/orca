@@ -37,6 +37,7 @@ export type MarkdownPreviewSourceOpenFile = {
   worktreeId: string
   runtimeEnvironmentId?: string | null
   externalSshTargetId?: string
+  terminalArtifactGrantId?: string
   operationProvenance?: EditorFileOperationProvenance
   mode: string
   markdownPreviewSourceFileId?: string

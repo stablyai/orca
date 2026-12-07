@@ -8,6 +8,7 @@ export const HOST_LOAD_METHODS = [
   defineMethod({
     name: 'host.load',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }): Promise<HostLoadSummary> =>
       collectHostLoadSummary(async () => {

@@ -21,7 +21,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
-  readAntigravityChatAuthVersion,
+  readAntigravityChatCatalogVersion,
   subscribeAntigravityChatSignIns
 } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import {
@@ -93,21 +93,21 @@ export function useHostModelCatalogUpgrade(args: {
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
   const waitKey = `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${sessionId}`
   // Re-read Antigravity's catalog and drop stale signed-out verdicts on sign-in or auth changes across threads.
-  const antigravityAuthVersion = useSyncExternalStore(
+  const antigravityCatalogVersion = useSyncExternalStore(
     agent === 'antigravity' && enabled ? subscribeAntigravityChatSignIns : subscribeToNothing,
-    () => (agent === 'antigravity' ? readAntigravityChatAuthVersion(target) : 0),
+    () => (agent === 'antigravity' ? readAntigravityChatCatalogVersion(target) : 0),
     () => 0
   )
   const [verdict, setVerdict] = useState<{
     key: string
     unavailable: AgentSessionUnavailable | null
-    authVersion: number
+    catalogVersion: number
   } | null>(null)
   const unavailable =
     verdict?.key === waitKey &&
     !(
       verdict.unavailable?.reason === 'notSignedIn' &&
-      verdict.authVersion !== antigravityAuthVersion
+      verdict.catalogVersion !== antigravityCatalogVersion
     )
       ? verdict.unavailable
       : null
@@ -169,16 +169,16 @@ export function useHostModelCatalogUpgrade(args: {
           current?.key === waitKey &&
           !(
             current.unavailable?.reason === 'notSignedIn' &&
-            current.authVersion !== antigravityAuthVersion
+            current.catalogVersion !== antigravityCatalogVersion
           )
             ? current.unavailable
             : null
         // Retain existing reasons during listing but never newly show stale ones; the shared wait’s reply decides.
         return (JSON.stringify(shown) === JSON.stringify(next) &&
-          current?.authVersion === antigravityAuthVersion) ||
+          current?.catalogVersion === antigravityCatalogVersion) ||
           (catalog?.listingInProgress === true && next !== null)
           ? current
-          : { key: waitKey, unavailable: next, authVersion: antigravityAuthVersion }
+          : { key: waitKey, unavailable: next, catalogVersion: antigravityCatalogVersion }
       })
       // A new chat's answer is the account's a new chat pins, so the next chat starts from it.
       if (catalog && records) {
@@ -244,7 +244,7 @@ export function useHostModelCatalogUpgrade(args: {
   }, [
     activeOptionRecordRef,
     agent,
-    antigravityAuthVersion,
+    antigravityCatalogVersion,
     enabled,
     fence,
     newLaunch,

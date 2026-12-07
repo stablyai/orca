@@ -29,7 +29,15 @@ export type AttemptStageFiles = {
   temp: string
   probe: string
   held: string
-  rollback: string
+}
+
+export type ClassifiedStageEntries = {
+  prePublishHolds: { entry: string; tempEntry: string | null }[]
+  postPublishHolds: string[]
+  rollbackEntries: string[]
+  probeEntries: string[]
+  orphanTempEntries: string[]
+  lockStagingEntries: { entry: string; nonce: string }[]
 }
 
 export function antigravityCredentialStageDir(path: string): string {
@@ -54,8 +62,7 @@ export function newAttemptStageFiles(paths: CredentialStagePaths): AttemptStageF
   return {
     temp: `${prefix}.tmp`,
     probe: `${prefix}.probe`,
-    held: `${prefix}.held`,
-    rollback: `${prefix}.rollback`
+    held: `${prefix}.held`
   }
 }
 
@@ -118,9 +125,19 @@ export async function lstatBigIntOrNull(filePath: string) {
   }
 }
 
-export function isAttemptTempEntry(base: string, entry: string): boolean {
+function attemptEntryId(base: string, entry: string, suffix: string): string | null {
   const prefix = `${base}.`
-  return entry.startsWith(prefix) && /^[0-9a-f]+\.(tmp|probe)$/.test(entry.slice(prefix.length))
+  if (!entry.startsWith(prefix) || !entry.endsWith(suffix)) {
+    return null
+  }
+  const id = entry.slice(prefix.length, entry.length - suffix.length)
+  return /^[0-9a-f]+$/.test(id) ? id : null
+}
+
+export function isAttemptTempEntry(base: string, entry: string): boolean {
+  return (
+    attemptEntryId(base, entry, '.tmp') !== null || attemptEntryId(base, entry, '.probe') !== null
+  )
 }
 
 export function lockStagingNonce(base: string, entry: string): string | null {
@@ -133,19 +150,72 @@ export function lockStagingNonce(base: string, entry: string): string | null {
 }
 
 export function isHeldStageEntry(base: string, entry: string): boolean {
-  const prefix = `${base}.`
-  return (
-    entry === `${base}.held` ||
-    (entry.startsWith(prefix) && /^[0-9a-f]+\.held$/.test(entry.slice(prefix.length)))
-  )
+  return entry === `${base}.held` || attemptEntryId(base, entry, '.held') !== null
 }
 
 export function isRollbackStageEntry(base: string, entry: string): boolean {
-  const prefix = `${base}.`
-  return (
-    entry === `${base}.rollback` ||
-    (entry.startsWith(prefix) && /^[0-9a-f]+\.rollback$/.test(entry.slice(prefix.length)))
-  )
+  return entry === `${base}.rollback` || attemptEntryId(base, entry, '.rollback') !== null
+}
+
+export function classifyStageEntries(
+  base: string,
+  entries: readonly string[]
+): ClassifiedStageEntries {
+  const tempById = new Map<string, string>()
+  const probeEntries: string[] = []
+  const rollbackEntries: string[] = []
+  const lockStagingEntries: { entry: string; nonce: string }[] = []
+  const rawHolds: { entry: string; id: string | null }[] = []
+  for (const entry of entries) {
+    const tempId = attemptEntryId(base, entry, '.tmp')
+    if (tempId !== null) {
+      tempById.set(tempId, entry)
+    } else if (attemptEntryId(base, entry, '.probe') !== null) {
+      probeEntries.push(entry)
+    } else if (entry === `${base}.held`) {
+      rawHolds.push({ entry, id: null })
+    } else {
+      const heldId = attemptEntryId(base, entry, '.held')
+      if (heldId !== null) {
+        rawHolds.push({ entry, id: heldId })
+      } else if (isRollbackStageEntry(base, entry)) {
+        rollbackEntries.push(entry)
+      } else {
+        const nonce = lockStagingNonce(base, entry)
+        if (nonce) {
+          lockStagingEntries.push({ entry, nonce })
+        }
+      }
+    }
+  }
+  const pairedTempIds = new Set<string>()
+  const prePublishHolds: { entry: string; tempEntry: string | null }[] = []
+  const postPublishHolds: string[] = []
+  for (const { entry, id } of rawHolds) {
+    if (id === null) {
+      prePublishHolds.push({ entry, tempEntry: null })
+    } else if (tempById.has(id)) {
+      pairedTempIds.add(id)
+      prePublishHolds.push({ entry, tempEntry: tempById.get(id)! })
+    } else {
+      postPublishHolds.push(entry)
+    }
+  }
+  const orphanTempEntries = [...tempById.entries()]
+    .filter(([id]) => !pairedTempIds.has(id))
+    .map(([, entry]) => entry)
+  return {
+    prePublishHolds,
+    postPublishHolds,
+    rollbackEntries,
+    probeEntries,
+    orphanTempEntries,
+    lockStagingEntries
+  }
+}
+
+export function hasPrePublishHeldEntry(base: string, entries: readonly string[]): boolean {
+  return classifyStageEntries(base, entries).prePublishHolds.length > 0
 }
 
 export async function hasReadOnlyRollbackEntry(
