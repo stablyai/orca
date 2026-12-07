@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   const state: {
     model: unknown
     capability: 'supported' | 'unsupported' | 'unknown'
+    hostEntry: unknown
     callRuntimeRpc: ReturnType<typeof vi.fn>
     getMultiRepoStatus: ReturnType<typeof vi.fn>
   } = {
     model: null,
     capability: 'supported',
+    hostEntry: undefined,
     callRuntimeRpc: vi.fn(),
     getMultiRepoStatus: vi.fn()
   }
@@ -33,6 +35,13 @@ vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-c
 }))
 vi.mock('@/runtime/hosts/display/execution-host-display-label', () => ({
   selectExecutionHostDisplayLabel: () => 'Ubuntu-22.04'
+}))
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
+  useRuntimeHostStatusViewSelector: (_id: unknown, select: (entry: unknown) => unknown) =>
+    select(mocks.hostEntry)
+}))
+vi.mock('../../../wsl-host-stopped/use-stopped-wsl-host', () => ({
+  useWslHostReadOutage: () => null
 }))
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: unknown) => unknown) => selector({})
@@ -93,6 +102,7 @@ function folderTaskModel(hostId: string) {
 describe('Task Folder Source Control on the workspace host', () => {
   beforeEach(() => {
     mocks.capability = 'supported'
+    mocks.hostEntry = undefined
     mocks.callRuntimeRpc.mockResolvedValue(SNAPSHOT)
     mocks.getMultiRepoStatus.mockResolvedValue(SNAPSHOT)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the projects bridge is read.
@@ -144,6 +154,49 @@ describe('Task Folder Source Control on the workspace host', () => {
     expect(mocks.getMultiRepoStatus).not.toHaveBeenCalled()
     expect(screen.queryByText('All repos')).toBeNull()
     expect(screen.queryByText('Source Control is only available for Git repositories')).toBeNull()
+  })
+
+  it('asks an unreachable host anyway so its failure shows, rather than waiting on it', async () => {
+    mocks.capability = 'unknown'
+    mocks.hostEntry = { status: null, checkedAt: 1 }
+    mocks.callRuntimeRpc.mockRejectedValue(new Error('runtime_unavailable'))
+    mocks.model = folderTaskModel('runtime:wsl-env')
+    renderPanel()
+
+    await screen.findByText('runtime_unavailable')
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the last repositories but blocks commit after a refresh fails', async () => {
+    mocks.callRuntimeRpc.mockResolvedValueOnce({
+      ...SNAPSHOT,
+      repositories: [
+        {
+          ...SNAPSHOT.repositories[0],
+          changes: [
+            {
+              path: 'a.txt',
+              indexStatus: ' ',
+              worktreeStatus: 'M',
+              staged: false,
+              unstaged: true,
+              untracked: false
+            }
+          ]
+        }
+      ]
+    })
+    mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('request timed out'))
+    mocks.model = folderTaskModel('runtime:wsl-env')
+    renderPanel()
+    const input = await screen.findByRole('textbox')
+    await waitFor(() => expect(input).toHaveProperty('disabled', false))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh repositories' }))
+
+    await screen.findByText('request timed out')
+    expect(screen.getAllByText('api').length).toBeGreaterThan(0)
+    expect(input).toHaveProperty('disabled', true)
   })
 
   it('has no unified panel for a Task Folder on a direct SSH host', async () => {

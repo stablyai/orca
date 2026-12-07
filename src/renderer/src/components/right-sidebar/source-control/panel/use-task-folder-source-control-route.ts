@@ -7,6 +7,8 @@ import {
   taskFolderSourceControlTarget,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { GIT_TASK_FOLDER_SOURCE_CONTROL_CAPABILITY } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
@@ -17,6 +19,7 @@ export type TaskFolderSourceControlRouteState = {
   updateHostMessage: string | null
   /** The host's support is not known yet, so neither the panel nor a fallback message shows. */
   pending: boolean
+  hostLabel: string | null
 }
 
 /** Route a Task Folder's unified Source Control to the host that owns its checkouts; `null` is no Task Folder. */
@@ -30,31 +33,35 @@ export function useTaskFolderSourceControlRoute(
     () => (worktreeId === null ? null : taskFolderSourceControlTarget(hostId)),
     [hostId, worktreeId]
   )
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
   // Local Task Folders use this app's IPC, so only a server's runtime is asked about support.
   const capability = useStructuredAgentSessionHostCapabilityState(
-    target?.kind === 'environment' ? target : null,
+    environmentId === null ? null : target,
     GIT_TASK_FOLDER_SOURCE_CONTROL_CAPABILITY
   )
+  // A host that was checked and did not answer can't prove support; its calls then fail visibly.
+  const hostUnreachable = useRuntimeHostStatusViewSelector(
+    environmentId,
+    (entry) => entry !== undefined && lastVerifiedRuntimeStatus(entry) === null
+  )
   const hostLabel = useAppStore((state) =>
-    target?.kind === 'environment' && hostId
-      ? selectExecutionHostDisplayLabel(state, hostId, { t })
-      : null
+    environmentId !== null && hostId ? selectExecutionHostDisplayLabel(state, hostId, { t }) : null
   )
   const route = useMemo(
     () => (target && worktreeId !== null ? { target, worktreeId } : null),
     [target, worktreeId]
   )
+  const none = { route: null, updateHostMessage: null, pending: false, hostLabel }
   if (!route) {
-    return { route: null, updateHostMessage: null, pending: false }
+    return none
   }
   // Hold calls until support is proven: an older host would answer them with method-not-found.
-  if (route.target.kind === 'environment' && capability === 'unknown') {
-    return { route: null, updateHostMessage: null, pending: true }
+  if (environmentId !== null && capability === 'unknown' && !hostUnreachable) {
+    return { ...none, pending: true }
   }
-  if (route.target.kind === 'environment' && capability === 'unsupported') {
+  if (environmentId !== null && capability === 'unsupported') {
     return {
-      route: null,
-      pending: false,
+      ...none,
       updateHostMessage: t(
         'sourceControl.multiRepo.updateHost',
         "Update Orca on {{host}} to see this Task Folder's repositories here",
@@ -62,5 +69,5 @@ export function useTaskFolderSourceControlRoute(
       )
     }
   }
-  return { route, updateHostMessage: null, pending: false }
+  return { ...none, route }
 }

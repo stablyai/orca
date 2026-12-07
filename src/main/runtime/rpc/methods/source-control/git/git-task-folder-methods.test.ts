@@ -109,6 +109,52 @@ describe('Task Folder Source Control RPCs', () => {
     expect(stdout.trim()).toBe('add new')
   })
 
+  it('pushes a member checkout to its remote', async () => {
+    const { runtime, memberPath } = await setup('local')
+    const origin = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-tf-origin-'))
+    tempDirs.push(origin)
+    await execFileAsync('git', ['init', '--bare'], { cwd: origin })
+    await execFileAsync('git', ['remote', 'add', 'origin', origin], { cwd: memberPath })
+
+    const result = await callMethod(
+      'git.taskFolderPushMember',
+      { worktree: 'id:folder::task', memberRootPath: memberPath },
+      runtime
+    )
+
+    expect(result).toMatchObject({ branch: 'task', remote: 'origin' })
+    const { stdout } = await execFileAsync('git', ['rev-parse', 'refs/heads/task'], { cwd: origin })
+    expect(stdout.trim()).toMatch(/^[0-9a-f]{40}$/)
+  })
+
+  it("diffs a member's tracked file", async () => {
+    const { runtime, memberPath } = await setup('local')
+    await fs.writeFile(path.join(memberPath, 'a.txt'), 'changed\n', 'utf8')
+
+    const result = await callMethod(
+      'git.taskFolderMemberDiff',
+      { worktree: 'id:folder::task', memberRootPath: memberPath, filePath: 'a.txt' },
+      runtime
+    )
+
+    expect(result).toMatchObject({ diff: expect.stringContaining('+changed') })
+  })
+
+  it("refuses to commit or push a path that is not one of the Task Folder's members", async () => {
+    const { runtime } = await setup('local')
+    const outsider = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-tf-outsider-'))
+    tempDirs.push(outsider)
+    await initGitRepo(outsider)
+    const target = { worktree: 'id:folder::task', memberRootPath: outsider }
+
+    await expect(
+      callMethod('git.taskFolderCommitMember', { ...target, message: 'x' }, runtime)
+    ).rejects.toThrow('not found in this workspace')
+    await expect(callMethod('git.taskFolderPushMember', target, runtime)).rejects.toThrow(
+      'not found in this workspace'
+    )
+  })
+
   it('refuses a workspace this host only relays over SSH', async () => {
     const { runtime } = await setup('ssh:box')
 

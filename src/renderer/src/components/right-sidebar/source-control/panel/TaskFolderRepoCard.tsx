@@ -21,7 +21,7 @@ type TaskFolderRepoCardProps = {
   included: boolean
   onToggleInclude: () => void
   defaultExpanded: boolean
-  isPushing: boolean
+  pushDisabled: boolean
   onPushAndPr: () => void
 }
 
@@ -61,7 +61,7 @@ export function TaskFolderRepoCard({
   included,
   onToggleInclude,
   defaultExpanded,
-  isPushing,
+  pushDisabled,
   onPushAndPr
 }: TaskFolderRepoCardProps): React.JSX.Element {
   const t = useTranslate()
@@ -150,7 +150,7 @@ export function TaskFolderRepoCard({
               type="button"
               variant="ghost"
               size="icon-xs"
-              disabled={isPushing}
+              disabled={pushDisabled}
               onClick={onPushAndPr}
               aria-label={t('sourceControl.multiRepo.pushPr', 'Push & PR')}
             >

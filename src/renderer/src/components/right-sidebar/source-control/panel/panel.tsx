@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SourceControlPanelReady } from './panel-ready'
+import { TaskFolderHostPending } from './TaskFolderHostPending'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 import { useSourceControlPanelModel } from './use-panel-model'
 import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
@@ -47,7 +48,9 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
       )
     }
     if (taskFolder.pending) {
-      return <div className="h-full" />
+      return (
+        <TaskFolderHostPending worktreeId={activeWorktree.id} hostLabel={taskFolder.hostLabel} />
+      )
     }
     return (
       <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
