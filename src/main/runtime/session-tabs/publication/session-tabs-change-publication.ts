@@ -1,3 +1,4 @@
+import { collectSlicedMobileSessionTabsFrames } from './collect-session-tabs-frames'
 import { createMobileSessionTabsDelivery } from './mobile-session-tabs-delivery'
 import { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab } from '../restoration/mobile-session-publication-preservation'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -121,36 +122,40 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   }
 
   protected async collectMobileSessionTabsFrames(
-    snapshots: Iterable<RuntimeMobileSessionTabsSnapshot>,
+    readSnapshots: () => Iterable<RuntimeMobileSessionTabsSnapshot>,
     includeAgentSenders = true,
-    clientNavigationId?: string
+    clientNavigationId?: string,
+    options?: { signal?: AbortSignal; redoOnChange?: boolean }
   ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
-    const consume = () => {
-      let senderScope:
-        | ReturnType<typeof this.agentProjections.senders.buildForFramePass>
-        | undefined
-      try {
-        const frames = [...snapshots].map((snapshot) => {
-          const result = this.toMobileSessionTabsResult(snapshot)
-          if (!includeAgentSenders) {
-            return result
+    return await collectSlicedMobileSessionTabsFrames({
+      readSnapshots,
+      readChangeSequence: () => this.mobileSessionTabsChangeSequence,
+      projectFrame: (snapshot) => this.toMobileSessionTabsResult(snapshot),
+      finalize: (baseFrames) => {
+        let senderScope:
+          | ReturnType<typeof this.agentProjections.senders.buildForFramePass>
+          | undefined
+        try {
+          const frames = includeAgentSenders
+            ? baseFrames.map((result) => {
+                senderScope ??= this.agentProjections.senders.buildForFramePass()
+                return { ...result, agentSenderAssociations: senderScope(result.worktree) }
+              })
+            : baseFrames
+          return this.projectSessionTabsCensus(frames, clientNavigationId, includeAgentSenders)
+        } finally {
+          if (senderScope) {
+            this.releaseAgentSenderHistoryIfUnobserved()
           }
-          senderScope ??= this.agentProjections.senders.buildForFramePass()
-          return { ...result, agentSenderAssociations: senderScope(snapshot.worktree) }
-        })
-        return {
-          snapshots: this.projectSessionTabsCensus(frames, clientNavigationId, includeAgentSenders),
-          changeSequence: this.mobileSessionTabsChangeSequence
         }
-      } finally {
-        if (senderScope) {
-          this.releaseAgentSenderHistoryIfUnobserved()
-        }
-      }
-    }
-    return includeAgentSenders
-      ? this.agentProjections.senders.withPreparedPublication(consume)
-      : consume()
+      },
+      withSyncTail: (consume) =>
+        includeAgentSenders
+          ? this.agentProjections.senders.withPreparedPublication(consume)
+          : consume(),
+      signal: options?.signal,
+      redoOnChange: options?.redoOnChange
+    })
   }
 
   protected async getMobileSessionTabsForWorktree(
