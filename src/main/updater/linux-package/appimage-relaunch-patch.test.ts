@@ -1,9 +1,27 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../../..')
+const tempRoots: string[] = []
+
+afterEach(() => {
+  for (const root of tempRoots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 function extractWaitForOldProcessScript(): string {
   const patch = readFileSync(
@@ -26,37 +44,72 @@ function extractWaitForOldProcessScript(): string {
 }
 
 describe('Linux AppImage relaunch helper patch', () => {
-  it('passes POSIX sh syntax check and relaunches instead of exiting 1 on missing /proc/self/stat', () => {
-    const script = extractWaitForOldProcessScript()
-    execFileSync('/bin/sh', ['-n', '-c', script], { encoding: 'utf8' })
-    expect(script).not.toContain('exit 1')
-    expect(script).toContain('sleep 1')
-
-    // On macOS (or procfs-less containers), /proc/self/stat is absent; the helper must still exec "$@".
+  it('relaunches once the old process is gone, including without procfs', () => {
+    // The outer shell plays the old Orca process: it starts the helper with its own pid and exits,
+    // so Linux reparents the helper; macOS has no /proc and must relaunch straight away.
     const output = execFileSync(
       '/bin/sh',
-      ['-c', script, 'orca-appimage-update', String(process.pid), '/bin/echo', 'relaunched'],
-      { encoding: 'utf8' }
+      ['-c', '/bin/sh -c "$HELPER" orca-appimage-update "$$" /bin/echo relaunched &'],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, HELPER: extractWaitForOldProcessScript() },
+        timeout: 20_000
+      }
     )
     expect(output.trim()).toBe('relaunched')
   })
 })
 
+// The script hardcodes /opt and /usr/bin; rebase them so it runs unprivileged against a scratch tree.
+function runAfterInstall(root: string): void {
+  const script = readFileSync(
+    resolve(REPO_ROOT, 'resources/linux/packaging/after-install.sh'),
+    'utf8'
+  )
+    .replaceAll('/opt/', `${root}/opt/`)
+    .replaceAll('/usr/bin/orca-ide', `${root}/usr/bin/orca-ide`)
+  execFileSync('bash', ['-c', script], { encoding: 'utf8', stdio: 'pipe' })
+}
+
+function installTree(directory: string): void {
+  mkdirSync(join(directory, 'resources', 'bin'), { recursive: true })
+  writeFileSync(join(directory, 'chrome-sandbox'), '')
+  chmodSync(join(directory, 'chrome-sandbox'), 0o755)
+  writeFileSync(join(directory, 'resources', 'bin', 'orca-ide'), '#!/bin/sh\n')
+  chmodSync(join(directory, 'resources', 'bin', 'orca-ide'), 0o755)
+}
+
+function scratchRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'orca-after-install-'))
+  tempRoots.push(root)
+  mkdirSync(join(root, 'opt'), { recursive: true })
+  mkdirSync(join(root, 'usr', 'bin'), { recursive: true })
+  return root
+}
+
 describe('Linux after-install.sh packaging script', () => {
-  it('passes bash syntax check and guards chrome-sandbox and orca-ide shim under symlink check', () => {
-    const scriptPath = resolve(REPO_ROOT, 'resources/linux/packaging/after-install.sh')
-    execFileSync('bash', ['-n', scriptPath], { encoding: 'utf8' })
+  it('never sets setuid or registers the CLI through a symlinked install root', () => {
+    const root = scratchRoot()
+    const outside = join(root, 'outside')
+    installTree(outside)
+    symlinkSync(outside, join(root, 'opt', 'Orca'))
 
-    const content = readFileSync(scriptPath, 'utf8')
-    const guardStart = content.indexOf('if [ -d "$dir" ] && [ ! -L "$dir" ]; then')
-    const guardEnd = content.lastIndexOf('\n  fi\ndone')
-    expect(guardStart).toBeGreaterThan(-1)
-    expect(guardEnd).toBeGreaterThan(guardStart)
+    runAfterInstall(root)
 
-    const guardedBody = content.slice(guardStart, guardEnd)
-    expect(guardedBody).toContain('chmod 4755 "$sandbox"')
-    expect(guardedBody).toContain('[ -d "$dir/resources" ] && [ ! -L "$dir/resources" ]')
-    expect(guardedBody).toContain('[ -d "$dir/resources/bin" ] && [ ! -L "$dir/resources/bin" ]')
-    expect(guardedBody).toContain('[ -f "$shim" ] && [ ! -L "$shim" ] && [ -x "$shim" ]')
+    expect(statSync(join(outside, 'chrome-sandbox')).mode & 0o7777).toBe(0o755)
+    expect(existsSync(join(root, 'usr', 'bin', 'orca-ide'))).toBe(false)
+  })
+
+  it('never registers the CLI through a symlinked resources directory', () => {
+    const root = scratchRoot()
+    const outside = join(root, 'outside')
+    installTree(outside)
+    const install = join(root, 'opt', 'Orca')
+    mkdirSync(install)
+    symlinkSync(join(outside, 'resources'), join(install, 'resources'))
+
+    runAfterInstall(root)
+
+    expect(existsSync(join(root, 'usr', 'bin', 'orca-ide'))).toBe(false)
   })
 })

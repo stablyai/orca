@@ -52,9 +52,12 @@ function normalizeWindowsPath(path: string): string {
 
 function isPathWithinRoot(normalizedPath: string, root: string): boolean {
   const normalizedRoot = normalizeWindowsPath(root)
-  // Never treat an empty path or drive root (e.g. "c:") as a Temp directory.
-  if (!normalizedRoot || /^[a-z]:$/i.test(normalizedRoot)) {
+  if (!normalizedRoot) {
     return false
+  }
+  // A drive-root Temp (RAM disk) owns only the ns*.tmp folders NSIS creates directly in it, not the whole drive.
+  if (/^[a-z]:$/.test(normalizedRoot)) {
+    return normalizeWindowsPath(win32.dirname(win32.dirname(normalizedPath))) === normalizedRoot
   }
   return normalizedPath.startsWith(`${normalizedRoot}\\`)
 }

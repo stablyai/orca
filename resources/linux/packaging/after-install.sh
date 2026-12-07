@@ -52,6 +52,8 @@ for dir in /opt/Orca /opt/orca-ide /opt/orca; do
       fi
       break
     fi
+  elif [ -L "$dir" ]; then
+    echo "orca-ide: $dir is a symlink; skipping sandbox and CLI setup" >&2
   fi
 done
 

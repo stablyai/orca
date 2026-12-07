@@ -168,36 +168,34 @@ jobs:
           python3 - <<'PY'
           import os, pathlib, re
 
-          def parse_version(v: str) -> tuple[int, int, int, int, int]:
+          def parse_version(v: str) -> tuple[int, int, int, int, int] | None:
               m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?", v)
               if not m:
-                  raise SystemExit(f"Unsupported desktop version format: {v}")
+                  return None
               major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
               rc = m.group(4)
               return (major, minor, patch, 0, int(rc)) if rc is not None else (major, minor, patch, 1, 0)
 
-          cask_path = pathlib.Path("tap") / os.environ["CASK_PATH"]
+          cask = os.environ["CASK_PATH"]
+          cask_path = pathlib.Path("tap") / cask
           requested = os.environ["VERSION"]
           allow_downgrade = os.environ.get("ALLOW_DOWNGRADE", "").lower() == "true"
 
+          # An unreadable tap version cannot be ordered, so it blocks the same way a downgrade does.
+          problem = None
           if cask_path.exists():
               matches = re.findall(r'(?m)^[ \t]*version "([^"]+)"$', cask_path.read_text())
-              if len(matches) != 1:
-                  if not allow_downgrade:
-                      raise SystemExit(
-                          f"Expected one version declaration in {cask_path}; pass allow_downgrade=true to override"
-                      )
-              else:
-                  current = matches[0]
-                  if parse_version(requested) < parse_version(current):
-                      if not allow_downgrade:
-                          print(
-                              f"::error::Refusing to downgrade {os.environ['CASK_PATH']} from {current} to {requested} (pass allow_downgrade=true to override)"
-                          )
-                          raise SystemExit(1)
-                      print(
-                          f"::warning::Downgrading {os.environ['CASK_PATH']} from {current} to {requested} because allow_downgrade=true"
-                      )
+              current = parse_version(matches[0]) if len(matches) == 1 else None
+              wanted = parse_version(requested)
+              if current is None or wanted is None:
+                  problem = f"Cannot order {requested} against the version in the tap's {cask}"
+              elif wanted < current:
+                  problem = f"{cask} would downgrade from {matches[0]} to {requested}"
+          if problem and not allow_downgrade:
+              print(f"::error::{problem} (pass allow_downgrade=true to override)")
+              raise SystemExit(1)
+          if problem:
+              print(f"::warning::{problem}; continuing because allow_downgrade=true")
           PY
           mkdir -p "tap/$(dirname "$CASK_PATH")"
           cp "$CASK_PATH" "tap/$CASK_PATH"
