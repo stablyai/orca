@@ -72,6 +72,8 @@ export type StructuredAgentAccountHomeServices = {
   stateDirectory: string
   /** The environment a chat start of `agent` on this host would launch from. */
   hostLaunchEnvironment: (agent: string) => Promise<Record<string, string>>
+  /** The Arguments a chat start of `agent` on this host would launch with. */
+  launchArgs: (agent: string) => readonly string[]
   /** This host's saved settings, read per launch. */
   hostSettings: () => AcpHostBackendSettings
 }

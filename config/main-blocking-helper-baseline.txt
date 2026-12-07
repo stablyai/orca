@@ -147,14 +147,9 @@
 7 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
-1 src/main/browser/routing/local-host-partitions/local-ssh-browser-partition-bindings.ts # moved with the jar binding code from local-ssh-browser-partitions.ts
-1 src/main/browser/routing/local-host-partitions/local-ssh-browser-partitions.ts
-1 src/main/browser/routing/local-host-partitions/wsl-host-browser-route-partition.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
-2 src/main/browser/routing/partitions/browser-route-partition-storage-dependencies.ts
-3 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
-1 src/main/browser/routing/sessions/browser-route-session-runtime.ts
+1 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
 1 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 1 src/main/browser/sessions/profiles/browser-session-profile-retirement.ts
@@ -525,9 +520,9 @@
 4 src/main/hang-watchdog/renderer-hang-records.ts
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
-11 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
+9 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
 2 src/main/hermes/hermes-transcript-import.ts
-28 src/main/hermes/hook-service.ts # install-time active-profile lookup (startup/toggle only)
+29 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
@@ -967,7 +962,7 @@
 8 src/main/persistence/profile-state/legacy-json/profile-state-recovery.ts
 5 src/main/persistence/profile-state/legacy-json/profile-state-versioned-export.ts
 18 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
-17 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
+15 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
 2 src/main/persistence/profile-state/profile-state-worker-authority.ts
 5 src/main/persistence/profile-state/recovery/profile-state-database-quarantine.ts
 16 src/main/persistence/profile-state/recovery/profile-state-database-recovery.ts
@@ -976,7 +971,7 @@
 7 src/main/persistence/profile-state/recovery/profile-state-recovery-required.ts
 16 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
 13 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
-3 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts # +2: pre-repair profile copy once per startup, switch-on only; the copy runs in the backup worker (the only sync call is the worker-entry existsSync)
+4 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts # +2: pre-repair profile copy once per startup, switch-on only; +1: fatal pre-ready worker-crash fallback verifies integrity before exit so corrupt DBs keep recovery guidance
 9 src/main/persistence/profile-state/startup/profile-state-migration.ts
 5 src/main/persistence/profile-state/startup/profile-state-runtime-preflight.ts
 1 src/main/persistence/profile-state/startup/profile-state-startup-authority.ts # createLiveProfileStateStore: the switch-on pre-repair profile copy resolves the backup worker entry once per startup
@@ -1234,10 +1229,6 @@
 1 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
-2 src/main/runtime/workspaces/catalog/repo-worktree-row-resolution.ts
-1 src/main/runtime/workspaces/catalog/resolved-worktree-scan-join.ts
-2 src/main/runtime/workspaces/catalog/scoped-worktree-row-resolution.ts
-2 src/main/runtime/workspaces/catalog/workspace-catalog.ts
 1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
 3 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
 1 src/main/runtime/workspaces/creation/runtime-folder-worktree-setup.ts
@@ -1246,7 +1237,7 @@
 1 src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts
 4 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 4 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts
-2 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
+1 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts
@@ -1424,7 +1415,7 @@
 1 src/main/workspaces/removal/worktree-removal-process-cleanup.ts
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts
 2 src/main/workspaces/space-analysis/workspace-space-repo-scan.ts
-2 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
+1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
 9 src/main/wsl/discovery/distro-catalog.ts
 3 src/main/wsl/discovery/wsl-availability.ts
 2 src/main/wsl/discovery/wsl-console-running-distros.ts

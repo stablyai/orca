@@ -11,6 +11,7 @@ import {
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
+import { getSettingsGroupSectionId } from '@/components/settings/navigation/settings-project-tree'
 import {
   getSettingsCheckoutsSearchEntry,
   groupSettingsCheckoutsByHost
@@ -184,7 +185,7 @@ export function buildProjectSettingsSections(
       return owner
         ? [
             {
-              id: `group-${encodeURIComponent(owner.id)}`,
+              id: getSettingsGroupSectionId(owner.id),
               title: group.settingsLabel ?? group.name,
               description: owner.path,
               icon: SlidersHorizontal,

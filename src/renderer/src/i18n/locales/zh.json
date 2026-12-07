@@ -3342,8 +3342,7 @@
         "workspaceSection": "工作区",
         "noWorkspaceYet": "暂无",
         "issueDescriptionLabel": "议题描述",
-        "namedUserUpdatedIssue": "{{name}} 更新了议题 · {{time}}",
-        "someoneUpdatedIssue": "有人更新了议题 · {{time}}"
+        "issueUpdated": "更新于 {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "启动工作区",
@@ -7455,6 +7454,8 @@
               "lockedReason": "此工作区被 Git 锁定，Git 报告：{{value0}}，请在其仓库中运行 git worktree unlock <worktree-path>，然后重试删除",
               "unstoppedPty": "Orca 无法确认此工作区中的每个终端都已退出，因此在删除任何文件前已停止，可使用强制删除仍然移除",
               "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
+              "runningAgentSession": "Orca 无法确认此工作区中的代理会话是否已全部关闭。如仍要删除此工作区，请选择“强制删除”。",
+              "runningAgentSessionLive": "此工作区仍有正在运行且 Orca 无法关闭的代理会话。“强制删除”会丢弃这些会话持有的所有工作。",
               "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏"
             },
             "failure": {
@@ -14450,6 +14451,7 @@
           "ghMismatch": "GitHub CLI 已以 @{{ghLogin}} 身份登录；当前使用 @{{copilotLogin}} 的 Copilot CLI 缓存",
           "signedOut": "在此电脑上未找到 GitHub Copilot CLI 登录信息",
           "signedOutHelp": "请在终端中运行 copilot login，然后点击此处的“刷新用量”",
+          "statusLoadFailed": "无法读取 Copilot CLI 登录信息",
           "refreshUsage": "刷新用量",
           "usageTitle": "AI 额度",
           "usageDescription": "状态栏显示你剩余的 AI 额度。Chat 和 Completions 会显示在用量详情中",
@@ -20498,6 +20500,7 @@
         "shortenMessage": "请缩短或拆分后再发送",
         "optionRejected": "智能体未接受此设置",
         "goalsUnsupported": "此智能体不支持目标",
+        "goalsDisabled": "此智能体的配置中已关闭目标功能，因此未更改目标",
         "agentRefused": "智能体拒绝了此请求",
         "ownerUnproven": "此聊天之前的智能体可能仍在运行",
         "reopenChat": "请重新打开聊天以再次检查",
@@ -20987,6 +20990,7 @@
         "autoReviewApproveHint": "{{agent}} 可以将这个操作原样重试一次，重试仍会经过其审查",
         "truncatedResponse": "提供方响应已截断（原始大小：{{bytes}} 字节）",
         "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
+        "antigravityNativeAccountChanged": "本机 Antigravity 账户已更改。请在“AI 提供商账户”中重新选择账户，再启动 agy。",
         "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
@@ -22240,9 +22244,7 @@
         "stepBlocked": "关闭或清除备注后才能切换图片",
         "title": "备注",
         "undo": "撤销",
-        "zoom": "缩放",
         "zoomIn": "放大",
-        "zoomOut": "缩小",
         "annotateTooLarge": "这张图片太大，无法绘制备注（超过 3300 万像素）。",
         "imageNotReady": "图片尚未准备好。",
         "closeNoMessageBox": "没有可添加备注的消息框。",
@@ -23667,6 +23669,7 @@
       "markdownOpenFailed": "打开 Markdown 文件失败",
       "fileDuplicateFailed": "复制“{{name}}”失败",
       "fileCreateFailed": "创建“{{name}}”失败",
+      "undoCreateKeptContent": "“{{name}}”创建后添加了内容，因此撤销时已将其保留",
       "fileMoveFailed": "移动“{{name}}”失败",
       "fileRenameFailed": "重命名“{{name}}”失败",
       "worktreeCreateFailed": "创建工作树失败",
@@ -25918,6 +25921,7 @@
       "keepChildren": "保留子工作区",
       "forceReason": {
         "runningAgentSession": "仍有代理会话在运行，无法删除。",
+        "runningAgentSessionUnconfirmed": "无法确认所有代理会话都已关闭。",
         "unstoppedPty": "仍有终端进程在运行，无法删除。",
         "submodules": "包含子模块。强制删除将永久移除其中未推送的提交、本地分支和贮藏。",
         "orphanDirectory": "工作区文件夹仍留在磁盘上，但未在 Git 中注册。",
@@ -27420,7 +27424,10 @@
         "linearTeam": "{{count}} 个 Linear 团队",
         "people": "{{count}} 人",
         "linearProject_one": "一个 Linear 项目",
-        "linearProject_other": "{{count}} 个 Linear 项目"
+        "linearProject_other": "{{count}} 个 Linear 项目",
+        "githubAccount_other": "{{count}} 个 GitHub 账户",
+        "slackWorkspace_other": "{{count}} 个 Slack 工作区",
+        "linearWorkspace_other": "{{count}} 个 Linear 工作区"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
@@ -31539,5 +31546,10 @@
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办",
     "rowCount_other": "{{count}} 项"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
+    }
   }
 }

@@ -1,7 +1,12 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { composeWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
+import {
+  composeWorktreeId,
+  splitWorktreeId,
+  worktreeIdentityKey
+} from '../../../shared/worktree/id'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForRepo,
@@ -28,8 +33,11 @@ type TurnBudget = {
 }
 
 type AdoptionProgress = {
-  // Repos with nothing adoptable left; later listings skip them.
+  // Repos with nothing adoptable left during full listings; later full listings skip them.
   checkedRepoIds: Set<string>
+  pendingSepByRepo: Map<string, Set<string>>
+  // Pre-existing non-ASCII stored metadata IDs per repo, keyed by identity key. Only shrinks as targets settle.
+  pendingNonAsciiMetaByRepo: Map<string, Map<string, string[]>>
   // Stale ids the store refused to move, so refusals cannot starve later batches.
   refusedIds: Set<string>
   turn: TurnBudget | null
@@ -44,7 +52,13 @@ const progressByStore = new WeakMap<AdoptStore, AdoptionProgress>()
 function adoptionProgress(store: AdoptStore): AdoptionProgress {
   let progress = progressByStore.get(store)
   if (!progress) {
-    progress = { checkedRepoIds: new Set(), refusedIds: new Set(), turn: null }
+    progress = {
+      checkedRepoIds: new Set(),
+      pendingSepByRepo: new Map(),
+      pendingNonAsciiMetaByRepo: new Map(),
+      refusedIds: new Set(),
+      turn: null
+    }
     progressByStore.set(store, progress)
   }
   return progress
@@ -61,15 +75,123 @@ function turnBudget(progress: AdoptionProgress, now: number): TurnBudget {
   return progress.turn
 }
 
+function pendingNonAsciiMetaForRepo(
+  progress: AdoptionProgress,
+  store: AdoptStore,
+  repo: Repo
+): Map<string, string[]> {
+  let pending = progress.pendingNonAsciiMetaByRepo.get(repo.id)
+  if (!pending) {
+    pending = new Map()
+    for (const id of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
+      if (!isAscii(id)) {
+        const key = worktreeIdentityKey(id)
+        const ids = pending.get(key) ?? []
+        ids.push(id)
+        pending.set(key, ids)
+      }
+    }
+    progress.pendingNonAsciiMetaByRepo.set(repo.id, pending)
+  }
+  return pending
+}
+
+function adoptOneTargetUnicodeVariantWorktreeMeta(
+  store: AdoptStore,
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  progress: AdoptionProgress
+): boolean {
+  if (gitWorktrees.every((row) => isAscii(row.path))) {
+    return false
+  }
+  const pending = pendingNonAsciiMetaForRepo(progress, store, repo)
+  if (pending.size === 0) {
+    return false
+  }
+  const listedIdByKey = new Map<string, string | null>()
+  for (const row of gitWorktrees) {
+    if (!isAscii(row.path)) {
+      const listedId = composeWorktreeId(repo.id, row.path)
+      const key = worktreeIdentityKey(listedId)
+      listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
+    }
+  }
+  let adopted = false
+  for (const [key, listedId] of listedIdByKey) {
+    const storedIds = listedId ? pending.get(key) : undefined
+    if (!storedIds) {
+      continue
+    }
+    const staleIds = storedIds.filter((id) => id !== listedId)
+    if (staleIds.length === 1 && !progress.refusedIds.has(staleIds[0])) {
+      if (store.adoptWorktreeIdentity!(hostWorktreeTargetForRepo(staleIds[0], repo), listedId!)) {
+        adopted = true
+      } else {
+        progress.refusedIds.add(staleIds[0])
+      }
+    }
+    pending.delete(key)
+  }
+  return adopted
+}
+
+function adoptOneTargetWindowsSeparators(
+  progress: AdoptionProgress,
+  store: AdoptStore,
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+): boolean {
+  const isDrive = (p: string): boolean => /^[A-Za-z]:[\\/]/.test(p)
+  if (
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+    isFolderRepo(repo) ||
+    !gitWorktrees.some((row) => isDrive(row.path))
+  ) {
+    return false
+  }
+  let pending = progress.pendingSepByRepo.get(repo.id)
+  if (!pending) {
+    const kept = repo.folderUpgradeGitRootPath ? composeWorktreeId(repo.id, repo.path) : null
+    pending = new Set(
+      Object.keys(readAllWorktreeMetaForRepo(store, repo))
+        .filter((id) => {
+          const p = splitWorktreeId(id)?.worktreePath ?? ''
+          return id !== kept && isDrive(p) && p.includes('\\')
+        })
+        .map(windowsDriveSeparatorKey)
+    )
+    progress.pendingSepByRepo.set(repo.id, pending)
+  }
+  if (pending.size === 0) {
+    return false
+  }
+  const keyOf = (p: string): string => windowsDriveSeparatorKey(composeWorktreeId(repo.id, p))
+  const hitKeys = new Set(gitWorktrees.map((r) => keyOf(r.path)).filter((k) => pending.has(k)))
+  if (hitKeys.size === 0) {
+    return false
+  }
+  const matched = gitWorktrees.filter((r) => hitKeys.has(keyOf(r.path)))
+  hitKeys.forEach((key) => pending.delete(key))
+  return adoptWindowsSeparatorWorktreeMeta(store, repo, matched, false)
+}
+
 /** Re-key metadata saved under another spelling of a listed path: Unicode variants on macOS and
  *  backslash drive paths from WSL Git listings on Windows. Returns whether anything moved. */
 export function adoptUnicodeVariantWorktreeMeta(
   store: AdoptStore,
   repo: Repo,
-  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  options: { oneTarget?: true } = {}
 ): boolean {
-  const separators = adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
-  return adoptUnicodeSpellings(store, repo, gitWorktrees) || separators
+  const progress = adoptionProgress(store)
+  const separators = options.oneTarget
+    ? adoptOneTargetWindowsSeparators(progress, store, repo, gitWorktrees)
+    : adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
+  if (!options.oneTarget && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+    progress.pendingSepByRepo.set(repo.id, new Set())
+  }
+  return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators
 }
 
 /** Pre-#51828 NFD keys (#51798). Adopts a time-bounded batch per turn across all repos listed in
@@ -77,7 +199,8 @@ export function adoptUnicodeVariantWorktreeMeta(
 function adoptUnicodeSpellings(
   store: AdoptStore,
   repo: Repo,
-  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  options: { oneTarget?: true } = {}
 ): boolean {
   // Unicode spellings are one folder only on local macOS; never apply that to remote hosts.
   if (
@@ -89,13 +212,15 @@ function adoptUnicodeSpellings(
     return false
   }
   const progress = adoptionProgress(store)
-  const { checkedRepoIds, refusedIds } = progress
-  if (checkedRepoIds.has(repo.id)) {
+  if (options.oneTarget) {
+    return adoptOneTargetUnicodeVariantWorktreeMeta(store, repo, gitWorktrees, progress)
+  }
+  if (progress.checkedRepoIds.has(repo.id)) {
     return false
   }
   // An ASCII path has no other Unicode spelling.
   if (gitWorktrees.every((row) => isAscii(row.path))) {
-    checkedRepoIds.add(repo.id)
+    progress.checkedRepoIds.add(repo.id)
     return false
   }
   const start = performance.now()
@@ -119,9 +244,10 @@ function adoptUnicodeSpellings(
       staleIdByListedId.set(listedId, staleIdByListedId.has(listedId) ? null : id)
     }
   }
+  const pending = progress.pendingNonAsciiMetaByRepo.get(repo.id)
   let adopted = false
   for (const [listedId, staleId] of staleIdByListedId) {
-    if (!staleId || refusedIds.has(staleId)) {
+    if (!staleId || progress.refusedIds.has(staleId)) {
       continue
     }
     const attemptStart = performance.now()
@@ -132,11 +258,12 @@ function adoptUnicodeSpellings(
     turn.attempted = true
     if (store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId)) {
       adopted = true
+      pending?.delete(worktreeIdentityKey(listedId))
     } else {
-      refusedIds.add(staleId)
+      progress.refusedIds.add(staleId)
     }
     turn.slowestMs = Math.max(turn.slowestMs, performance.now() - attemptStart)
   }
-  checkedRepoIds.add(repo.id)
+  progress.checkedRepoIds.add(repo.id)
   return adopted
 }

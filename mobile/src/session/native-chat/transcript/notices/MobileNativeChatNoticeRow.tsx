@@ -1,4 +1,5 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
@@ -248,7 +249,13 @@ export function MobileNativeChatNoticeRow({
         'reason' in look
           ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
               to: look.to,
-              reason: look.reason
+              reason:
+                look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                  ? t(
+                      'chat.notice.antigravityNativeAccountChanged',
+                      ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                    )
+                  : look.reason
             })
           : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
               from: look.from,
