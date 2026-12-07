@@ -125,13 +125,12 @@ export function AgentInstallOffers({
               <DropdownMenuItem
                 variant={variant}
                 disabled={disabled}
-                className="h-auto py-1.5"
                 onSelect={(event) => {
                   event.preventDefault()
-                  if (disabled) {
+                  if (disabled || !(event.currentTarget instanceof HTMLElement)) {
                     return
                   }
-                  ;(event.currentTarget as HTMLElement)
+                  event.currentTarget
                     .querySelector<HTMLButtonElement>('button:not(:disabled)')
                     ?.click()
                 }}
@@ -146,7 +145,7 @@ export function AgentInstallOffers({
                       <div
                         className="mt-0.5"
                         onClick={(event) => {
-                          if ((event.target as HTMLElement).closest('button')) {
+                          if (event.target instanceof Element && event.target.closest('button')) {
                             event.stopPropagation()
                           }
                         }}

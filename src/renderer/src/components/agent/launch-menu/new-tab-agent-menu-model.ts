@@ -71,6 +71,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       x?.settings?.agentPermissionOverrides,
       x?.settings?.nativeChatSessionOptions,
       x?.settings?.nativeChatPermissionMode,
+      a.detection.detectionFailed,
+      a.detection.needsServerUpdate,
       ...(a.detection.detectedIds ?? []),
       ...a.rows.flatMap((row) => [
         row.agent,
@@ -100,6 +102,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       y?.settings?.agentPermissionOverrides,
       y?.settings?.nativeChatSessionOptions,
       y?.settings?.nativeChatPermissionMode,
+      b.detection.detectionFailed,
+      b.detection.needsServerUpdate,
       ...(b.detection.detectedIds ?? []),
       ...b.rows.flatMap((row) => [
         row.agent,

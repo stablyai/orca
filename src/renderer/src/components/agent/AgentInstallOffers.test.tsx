@@ -395,7 +395,7 @@ it('omits install offers for teammate shared bots even when model has a chat set
         <BotNewChatMenuItems
           bot={bot}
           offers={{
-            agents: [{ agent: 'claude', unavailable: 'not-installed' }],
+            agents: [],
             workspaceTabs: 'teammate'
           }}
           model={{

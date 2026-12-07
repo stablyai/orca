@@ -39,9 +39,7 @@ export function BotNewChatMenuItems({
 
   const entries = offers.agents
   const isTeammate = offers.workspaceTabs === 'teammate'
-  const hasReady =
-    !(isTeammate ? false : isAgentMenuZeroReady(model)) &&
-    entries.some((entry) => !entry.unavailable)
+  const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   return (
     <>
       <DropdownMenuItem variant="create" onSelect={() => void newHomeChat()}>
