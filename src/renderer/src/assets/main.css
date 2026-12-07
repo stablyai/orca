@@ -3396,7 +3396,9 @@ html.native-shell .app-layout {
 }
 
 /* Offload every Tailwind .animate-spin / .motion-safe:animate-spin loader (Loader2, LoaderCircle,
-   RefreshCw, ring spans) to the OS compositor on Stably Electron without wrapping each call site. */
+   RefreshCw, ring spans) and .animate-pulse / .motion-safe:animate-pulse badge/skeleton (including
+   the Minimal card agent working dot) to the OS compositor on Stably Electron without wrapping each
+   call site. */
 @media (prefers-reduced-motion: no-preference) {
   html[data-native-loaders='1'] :is(.animate-spin, .motion-safe\:animate-spin) {
     animation: none;
@@ -3405,11 +3407,45 @@ html.native-shell .app-layout {
     transform: scale(0.999, 0.997);
     opacity: 0.9962;
   }
+
+  html[data-native-loaders='1'] :is(.animate-pulse, .motion-safe\:animate-pulse) {
+    animation: none;
+    will-change: transform, opacity;
+    transform: scale(0.999, 0.997);
+    opacity: 0.991;
+  }
+  /* Translucent ancestors (disabled buttons at opacity-50, Radix disabled items, dimmed send-target rows)
+     multiply effective layer opacity away from the compositor sentinels; fall back to CSS animations so
+     those transient loaders never freeze. */
+  html[data-native-loaders='1']
+    :is(
+      button:disabled,
+      [aria-disabled='true'],
+      [data-disabled],
+      [data-agent-send-target='sending'],
+      [data-agent-send-target='disabled']
+    )
+    :is(.animate-spin, .motion-safe\:animate-spin):not([data-animation-offscreen]) {
+    transform: none;
+    opacity: 1;
+    animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
+  }
+
+  html[data-native-loaders='1']
+    :is(
+      button:disabled,
+      [aria-disabled='true'],
+      [data-disabled],
+      [data-agent-send-target='sending'],
+      [data-agent-send-target='disabled']
+    )
+    :is(.animate-pulse, .motion-safe\:animate-pulse):not([data-animation-offscreen]) {
+    transform: none;
+    opacity: 1;
+    animation: var(--animate-pulse, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite);
+  }
 }
 
-/* Translucent ancestors (disabled buttons at opacity-50, Radix disabled items, dimmed send-target rows)
-   multiply effective layer opacity away from the 0.9962 compositor sentinel; fall back to the stepped
-   CSS spin so those transient spinners never freeze. */
 :is(
     button:disabled,
     [aria-disabled='true'],
@@ -3417,16 +3453,7 @@ html.native-shell .app-layout {
     [data-agent-send-target='sending'],
     [data-agent-send-target='disabled']
   )
-  .native-loader-spin:not([data-animation-offscreen]),
-html[data-native-loaders='1']
-  :is(
-    button:disabled,
-    [aria-disabled='true'],
-    [data-disabled],
-    [data-agent-send-target='sending'],
-    [data-agent-send-target='disabled']
-  )
-  :is(.animate-spin, .motion-safe\:animate-spin):not([data-animation-offscreen]) {
+  .native-loader-spin:not([data-animation-offscreen]) {
   transform: none;
   opacity: 1;
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
@@ -3435,9 +3462,20 @@ html[data-native-loaders='1']
 .native-loader-spin[data-animation-offscreen],
 html[data-native-loaders='1']
   :is([data-animation-offscreen], [data-row-offscreen])
-  :is(.native-loader-spin, .animate-spin, .motion-safe\:animate-spin),
+  :is(
+    .native-loader-spin,
+    .animate-spin,
+    .motion-safe\:animate-spin,
+    .animate-pulse,
+    .motion-safe\:animate-pulse
+  ),
 html[data-native-loaders='1']
-  :is(.animate-spin, .motion-safe\:animate-spin)[data-animation-offscreen] {
+  :is(
+    .animate-spin,
+    .motion-safe\:animate-spin,
+    .animate-pulse,
+    .motion-safe\:animate-pulse
+  )[data-animation-offscreen] {
   animation: none;
   transform: none;
   opacity: 1;
