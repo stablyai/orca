@@ -7,6 +7,7 @@ import {
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
+import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '@/components/sidebar/sidebar-header-reveal'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
@@ -82,6 +83,7 @@ export function SidebarBotsSection({
   const deleteGroup = useBotGroupDelete()
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
+  const [optionsMenuOpen, setOptionsMenuOpen] = useState(false)
   const openNewBot = (): void => {
     setNewMenuOpen(false)
     setNewBotOpen(true)
@@ -284,13 +286,25 @@ export function SidebarBotsSection({
           collapsed ? null : (
             <>
               {hasEntries ? (
-                <BotSidebarSearchButton
-                  open={searchOpen}
-                  buttonRef={search.buttonRef}
-                  onToggle={search.toggleOpen}
-                />
+                // Search and options show on header hover; New stays put, as in Projects.
+                <div
+                  className={cn(
+                    'flex shrink-0 items-center gap-1',
+                    SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                    (searchOpen || optionsMenuOpen) && 'can-hover:opacity-100'
+                  )}
+                >
+                  <BotSidebarSearchButton
+                    open={searchOpen}
+                    buttonRef={search.buttonRef}
+                    onToggle={search.toggleOpen}
+                  />
+                  <BotSidebarOptionsMenu
+                    entries={savedEntries}
+                    onMenuOpenChange={setOptionsMenuOpen}
+                  />
+                </div>
               ) : null}
-              {hasEntries ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}
