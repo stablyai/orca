@@ -38,6 +38,19 @@ vi.mock('../../../settings/settings-screen-frame', () => ({
 vi.mock('../../../platform/external-links/external-link', () => ({
   openExternalLink: vi.fn()
 }))
+// The list screen's other surfaces are out of scope here and pull in native animation modules.
+vi.mock('../../../components/icons/TaskProviderLogo', () => ({ TaskProviderLogo: () => null }))
+vi.mock('../../project-board/mobile-tasks-github-project-list', () => ({
+  renderMobileTasksGitHubProjectList: () => null
+}))
+vi.mock('../linear/mobile-tasks-linear-list', () => ({ renderMobileTasksLinearList: () => null }))
+vi.mock('../../task-list/mobile-tasks-provider-item-list', () => ({
+  renderMobileTasksProviderItemList: () => null
+}))
+vi.mock('../JiraConnectPrompt', () => ({ JiraConnectPrompt: () => null }))
+vi.mock('../../task-list/mobile-tasks-list-state', () => ({
+  renderMobileTasksSupportState: () => null
+}))
 
 type Setup = ReturnType<typeof useMobileJiraSetup>
 const destination = {
@@ -80,19 +93,24 @@ afterEach(() => {
   }
 })
 
+// The mocked primitives render as host elements named after the component.
+function byType(root: ReactTestInstance, type: string): ReactTestInstance[] {
+  return root.findAll((node) => node.type === type)
+}
+
 function render(jiraSetup: Setup, refreshJiraConnection = vi.fn(async () => {})) {
   act(() => {
     tree = create(renderMobileTasksJiraConnectDrawer({ jiraSetup, refreshJiraConnection }))
   })
   const root = tree!.root
-  const notes = root.findAllByType('SettingsNote' as never) as ReactTestInstance[]
+  const notes = byType(root, 'SettingsNote')
   return {
     notes: notes.map((note) => ({
       text: [note.props.children].flat().join(''),
       error: Boolean(note.props.error)
     })),
-    rows: (root.findAllByType('ListRow' as never) as ReactTestInstance[]).map((row) => row.props),
-    header: (root.findByType('SheetHeader' as never) as ReactTestInstance).props,
+    rows: byType(root, 'ListRow').map((row) => row.props),
+    header: byType(root, 'SheetHeader')[0].props,
     refreshJiraConnection
   }
 }
@@ -214,16 +232,14 @@ describe('Jira list screen for an unconfirmed attempt', () => {
     const jiraSetup = setup({ unresolved: attempt('unknown') })
     const t = (_key: string, fallback: string, options?: Record<string, unknown>) =>
       fallback.replace('{{computer}}', String(options?.computer ?? ''))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unconfirmed-attempt branch reads only t, provider and jiraSetup from the model.
+    const model = { t, provider: 'jira', jiraSetup } as unknown as Parameters<
+      typeof renderMobileTasksListSurface
+    >[0]
     act(() => {
-      tree = create(
-        renderMobileTasksListSurface(
-          { t, provider: 'jira', jiraSetup } as never,
-          'dark',
-          0
-        ) as never
-      )
+      tree = create(renderMobileTasksListSurface(model, 'dark', 0))
     })
-    const state = (tree!.root.findByType('MobileStateView' as never) as ReactTestInstance).props
+    const state = byType(tree!.root, 'MobileStateView')[0].props
     expect(state.title).toBe('Jira setup unconfirmed')
     expect(state.message).toBe('Couldn’t confirm Jira on Fixture build box.')
     expect(state.action.label).toBe('Review Jira setup')

@@ -325,7 +325,8 @@ function StatusNote({
           )}
         </SettingsNote>
       )
-    default:
+    case 'idle':
+    case 'checking':
       return null
   }
 }
