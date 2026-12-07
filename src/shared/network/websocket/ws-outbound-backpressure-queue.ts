@@ -170,6 +170,18 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     stopTimer()
   }
 
+  const compactQueue = (): void => {
+    let retained = 0
+    for (let index = queueHead; index < queue.length; index += 1) {
+      const entry = queue[index]
+      if (entry?.retained) {
+        queue[retained++] = entry
+      }
+    }
+    queue.length = retained
+    queueHead = 0
+  }
+
   const releaseEntry = (entry: QueueEntry): boolean => {
     if (!entry.retained) {
       return false
@@ -193,6 +205,11 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     advanceQueueHead()
     if (queuedFrames === 0) {
       resetDrainedQueue()
+    } else if (
+      queue.length - queuedFrames >= QUEUE_COMPACTION_HEAD_THRESHOLD &&
+      queue.length > queuedFrames * 2
+    ) {
+      compactQueue()
     }
     return true
   }
