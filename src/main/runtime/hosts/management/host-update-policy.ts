@@ -60,8 +60,14 @@ async function fetchReleasePublishedAtMs(
     if (!response.ok) {
       return null
     }
-    const body = (await response.json()) as { draft?: unknown; published_at?: unknown } | null
-    if (!body || body.draft === true || typeof body.published_at !== 'string') {
+    const body: unknown = await response.json()
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      ('draft' in body && body.draft === true) ||
+      !('published_at' in body) ||
+      typeof body.published_at !== 'string'
+    ) {
       return null
     }
     const publishedAtMs = Date.parse(body.published_at)
