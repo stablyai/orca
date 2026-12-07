@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { buildUsageFormatValues, renderUsageFormatTemplate } from './usage-format-template'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Clock } from 'lucide-react'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
 import type {
@@ -27,7 +27,7 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
+import { getTightestUsageSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { translate } from '@/i18n/i18n'
@@ -267,11 +267,7 @@ export function ProviderSegment({
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const tightest = p
-    ? mode === 'compact'
-      ? getUsageHeadlineSection(p, t, 'all')
-      : getTightestUsageSection(p, t, 'all')
-    : null
+  const tightest = p && mode === 'verbose' ? getTightestUsageSection(p, t, 'all') : null
   const sections = getStatusBarUsageSections(p, mode, t)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
   const showLabels = mode === 'verbose' || !compact
@@ -285,7 +281,9 @@ export function ProviderSegment({
           ? groupedBuckets
               .filter((bucket) => clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT)
               .map((bucket) => bucket.resetsAt)
-          : []
+          : sections
+              .filter((s) => s.compactUnit === 'H' && s.window.usedPercent >= 100)
+              .map((s) => s.window.resetsAt)
   )
 
   const compactBar = barMode === 'compact'
@@ -361,13 +359,13 @@ export function ProviderSegment({
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && (tightest || p.prepaidBalance) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
+    mode === 'compact' && (sections.length || p.prepaidBalance) && !measuring
+      ? [formatUsageChipTitle(p, sections, display, t), hostLabel].filter(Boolean).join('\n')
       : undefined
 
   return (
     <span className={chipClass} title={compactTitle}>
-      <ProviderIcon provider={provider} size={12} />
+      <ProviderIcon provider={(!template && sections[0]?.icon) || provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
       ) : null}
@@ -385,23 +383,46 @@ export function ProviderSegment({
           {formatPrepaidBalanceSummary(p.prepaidBalance)}
         </span>
       ) : (
-        sections.map((section, index) => (
-          <React.Fragment key={section.key}>
-            {index > 0 ? <span className="text-muted-foreground">·</span> : null}
-            <WindowLabel
-              w={section.window}
-              label={
-                mode === 'compact'
-                  ? section.label
-                  : formatStatusBarSectionLabel(p, section, now, t, sectionPoolLabels)
-              }
-              display={display}
-              showLabel={showLabels && section.label !== '' && !(compactBar && section.labelFirst)}
-              labelFirst={section.labelFirst}
-              compact={compactBar}
-            />
-          </React.Fragment>
-        ))
+        sections.map((section, index) => {
+          const resetAt = section.window.resetsAt
+          if (
+            section.compactUnit === 'H' &&
+            section.window.usedPercent >= 100 &&
+            resetAt != null &&
+            resetAt > now
+          ) {
+            const minutes = Math.floor((resetAt - now) / 60_000)
+            return (
+              <span key={section.key} className="inline-flex items-center gap-1 tabular-nums">
+                <span className="text-muted-foreground">H</span>
+                <Clock size={11} aria-hidden="true" />
+                {minutes >= 60 ? `${Math.floor(minutes / 60)}h` : `${Math.max(1, minutes)}m`}
+              </span>
+            )
+          }
+          return (
+            <React.Fragment key={section.key}>
+              {index > 0 && !section.compactUnit ? (
+                <span className="text-muted-foreground">·</span>
+              ) : null}
+              <WindowLabel
+                w={section.window}
+                label={
+                  mode === 'compact'
+                    ? (section.compactUnit ?? section.label)
+                    : formatStatusBarSectionLabel(p, section, now, t, sectionPoolLabels)
+                }
+                display={display}
+                showLabel={
+                  !!section.compactUnit ||
+                  (showLabels && section.label !== '' && !(compactBar && section.labelFirst))
+                }
+                labelFirst={!!section.compactUnit || section.labelFirst}
+                compact={compactBar}
+              />
+            </React.Fragment>
+          )
+        })
       )}
       {!template && showBalance && p.extraUsage ? (
         <>

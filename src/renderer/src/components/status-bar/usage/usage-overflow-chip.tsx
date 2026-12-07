@@ -19,7 +19,7 @@ export function UsageOverflowChip({
 }): React.JSX.Element {
   const t = useTranslate()
   const names = hidden
-    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t))
+    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t), display, t))
     .join(', ')
   return (
     <span

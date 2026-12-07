@@ -9,35 +9,70 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatWindowLabel } from '../usage/rate-limit-window-localized-label'
+import { formatPoolCardLabel } from '../usage/usage-pool-label'
 
 export type StatusBarUsageSection = {
   key: string
   window: RateLimitWindow
   label: string
+  compactUnit?: 'H' | 'W'
+  icon?: 'gemini'
   labelFirst?: boolean
 }
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
-  // Why 'all': the status bar keeps its original headline, Fable included.
-  const headline = getUsageHeadlineSection(p, t, 'all')
+  const headline = getUsageHeadlineSection(p, t, 'primary') ?? getUsageHeadlineSection(p, t, 'all')
   if (!headline) {
     return []
   }
-  // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
-  const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
-  // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
+  const selected = headline.window
+  const geminiGroup =
+    p.provider === 'antigravity' &&
+    isGroupedUsagePool(selected) &&
+    (/^gemini(?: models)?$/i.test(selected.group) || selected.id?.startsWith('gemini-'))
+      ? selected.group
+      : undefined
+  const windows = geminiGroup
+    ? (p.buckets?.filter((bucket) => bucket.group === geminiGroup) ?? [])
+    : p.provider === 'gemini' && !p.buckets?.length
+      ? [p.weekly, p.session].filter((w): w is RateLimitWindow => w != null)
+      : [selected]
+  const timed = windows.filter(
+    (w) => w.windowMinutes === 300 || w.windowMinutes === WEEKLY_WINDOW_MINUTES
+  )
+  const named = p.buckets?.some((bucket) => bucket === selected) ?? false
+  if (
+    timed.includes(selected) &&
+    (!named || isGroupedUsagePool(selected)) &&
+    !isScopedUsageWindow(p, selected)
+  ) {
+    return timed
+      .sort((a, b) => b.windowMinutes - a.windowMinutes)
+      .map((window, index) => ({
+        key: `window-${index}`,
+        window,
+        label: isGroupedUsagePool(window)
+          ? formatPoolCardLabel(window, p.buckets ?? [], t)
+          : formatWindowLabel(window.windowMinutes),
+        compactUnit: window.windowMinutes === 300 ? 'H' : 'W',
+        icon: geminiGroup ? 'gemini' : undefined
+      }))
+  }
   const isTimeWindow =
-    !isNamedBucket &&
-    !isScopedUsageWindow(p, headline.window) &&
-    [p.session, p.weekly, p.monthly].includes(headline.window)
+    !named &&
+    !isScopedUsageWindow(p, selected) &&
+    [p.session, p.weekly, p.monthly].includes(selected)
   return [
     {
       key: 'headline',
       ...headline,
       label: isTimeWindow ? '' : headline.label,
-      labelFirst: isNamedBucket
+      labelFirst: named
     }
   ]
 }

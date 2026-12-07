@@ -119,3 +119,35 @@ function barFixture(uiLanguage: 'en' | 'zh', width: number) {
 export const barEnglish = barFixture('en', 360)
 export const barChinese = barFixture('zh', 360)
 export const barChineseNarrow = barFixture('zh', 200)
+
+export const compactWindows = defineFixture({
+  width: 300,
+  render: () => (
+    <div className="flex flex-col gap-2 bg-background p-2">
+      {[win(4, 300, 0), win(100, 300, 75 * 60_000), win(100, 300, 42.5 * 60_000)].map((hourly) => {
+        const gemini = provider('antigravity', {
+          buckets: [
+            { ...win(100, 10_080, DAY), name: 'Claude/GPT Weekly', group: 'Claude and GPT models' },
+            { ...win(19, 10_080, DAY), name: 'Gemini Weekly', group: 'Gemini models' },
+            { ...hourly, name: 'Gemini 5h', group: 'Gemini models' }
+          ]
+        })
+        return (
+          <div
+            key={hourly.resetsAt}
+            data-orca-status-bar=""
+            className="flex h-6 items-center justify-end gap-3.5 text-xs"
+          >
+            <UsageUnitLabel display="used" />
+            <ProviderSegment
+              p={provider('claude', { session: win(99, 300, HOUR), weekly: win(19, 10_080, DAY) })}
+              mode="compact"
+              display="used"
+            />
+            <ProviderSegment p={gemini} mode="compact" display="used" />
+          </div>
+        )
+      })}
+    </div>
+  )
+})
