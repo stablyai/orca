@@ -34,6 +34,7 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
 
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
     useAppStore.setState({
       settings: originalSettings,
       updateSettingsOrThrow: originalUpdateSettingsOrThrow
@@ -160,6 +161,42 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
     await waitFor(() => expect(screen.getByText(/Update Orca on this host/i)).toBeTruthy())
     expect(screen.getByLabelText<HTMLInputElement>('Gitea server URL').disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true)
+  })
+
+  it('re-reads the host when Retry is pressed after a failed settings.get', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.readHostSettings
+      .mockReturnValueOnce({
+        result: Promise.reject(new Error('settings.get timed out')),
+        release: vi.fn()
+      })
+      .mockReturnValue({
+        result: Promise.resolve({
+          settings: {
+            giteaApiBaseUrl: 'https://remote.example.com',
+            hostSettingWrites: ['giteaApiBaseUrl']
+          }
+        }),
+        release: vi.fn()
+      })
+
+    render(
+      <GiteaServerUrlForm
+        target={{ kind: 'environment', environmentId: 'env-1' }}
+        onSaved={vi.fn()}
+      />
+    )
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('Could not load the saved Gitea')
+    )
+    expect(screen.getByLabelText<HTMLInputElement>('Gitea server URL').disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    const input = await screen.findByDisplayValue<HTMLInputElement>('https://remote.example.com')
+    expect(input.disabled).toBe(false)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('shows an override indicator when ORCA_GITEA_API_BASE_URL takes precedence', () => {

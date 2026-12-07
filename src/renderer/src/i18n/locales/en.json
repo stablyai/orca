@@ -2638,7 +2638,8 @@
         "saveFailed": "Failed to save Gitea server URL.",
         "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> is set in this environment and overrides the URL saved in Settings.",
         "remoteHostUnsupported": "Update Orca on this host or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> to configure the Gitea server URL.",
-        "loadFailed": "Could not load the saved Gitea server URL for this host."
+        "loadFailed": "Could not load the saved Gitea server URL for this host.",
+        "retryLoad": "Retry"
       }
     },
     "deleteAccount": {

@@ -1634,7 +1634,8 @@
         "saveFailed": "保存 Gitea 服务器 URL 失败。",
         "envOverrideNotice": "当前环境已设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>，将覆盖“设置”中保存的 URL。",
         "remoteHostUnsupported": "请更新此主机上的 Orca 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
-        "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。"
+        "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
+        "retryLoad": "重试"
       }
     }
   },

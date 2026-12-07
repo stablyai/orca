@@ -200,12 +200,18 @@ export function GiteaServerUrlForm({
         </p>
       ) : null}
       {remoteLoadError ? (
-        <p role="alert" className="text-xs text-destructive">
-          {t(
-            'settings.integrations.gitea.loadFailed',
-            'Could not load the saved Gitea server URL for this host.'
-          )}
-        </p>
+        <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
+          <span>
+            {t(
+              'settings.integrations.gitea.loadFailed',
+              'Could not load the saved Gitea server URL for this host.'
+            )}
+          </span>
+          {/* Why here: a configured card has no Re-check, so nothing else would re-read the host. */}
+          <Button type="button" variant="ghost" size="sm" onClick={remote.retry}>
+            {t('settings.integrations.gitea.retryLoad', 'Retry')}
+          </Button>
+        </div>
       ) : null}
       {error ? (
         <p role="alert" className="text-xs text-destructive">

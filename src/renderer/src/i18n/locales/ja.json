@@ -1625,7 +1625,8 @@
         "saveFailed": "Gitea サーバー URL の保存に失敗しました。",
         "envOverrideNotice": "この環境では <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> が設定されており、設定に保存された URL より優先されます。",
         "remoteHostUnsupported": "このホストの Orca を更新するか、<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定して Gitea サーバー URL を構成してください。",
-        "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。"
+        "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
+        "retryLoad": "再試行"
       }
     }
   },

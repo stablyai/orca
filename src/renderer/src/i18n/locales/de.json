@@ -2406,7 +2406,8 @@
         "saveFailed": "Die Gitea-Server-URL konnte nicht gespeichert werden.",
         "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> ist in dieser Umgebung gesetzt und überschreibt die in den Einstellungen gespeicherte URL.",
         "remoteHostUnsupported": "Aktualisiere Orca auf diesem Host oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, um die Gitea-Server-URL zu konfigurieren.",
-        "loadFailed": "Die gespeicherte Gitea-Server-URL für diesen Host konnte nicht geladen werden."
+        "loadFailed": "Die gespeicherte Gitea-Server-URL für diesen Host konnte nicht geladen werden.",
+        "retryLoad": "Erneut versuchen"
       }
     }
   },
