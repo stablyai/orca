@@ -704,7 +704,9 @@
       "discardDrawingTitle": "Scarta disegno (Esc)",
       "positionCenter": "Centro",
       "annotateHint": "Fai clic su un elemento · Shift+clic per più di uno · ↑↓ naviga nel DOM",
-      "grabHint": "Clic o sorvola · Shift+clic per più di uno · ↑↓ naviga · C copia · S screenshot"
+      "annotateHintNoNav": "Fai clic su un elemento · Shift+clic per più di uno",
+      "grabHint": "Clic o sorvola · Shift+clic per più di uno · ↑↓ naviga · C copia · S screenshot",
+      "grabHintNoNav": "Clic o passa sopra · Shift+clic per più di uno · C copia · S screenshot"
     },
     "profileCookieClear": {
       "label": "Cookie",
@@ -733,6 +735,7 @@
       "copiedElements_one": "Copiato",
       "copiedElements_other": "Copiati {{count}} elementi",
       "copiedElements_many": "Copiati {{count}} elementi",
+      "cutElements_one": "Elemento tagliato",
       "cutElements_other": "Tagliati {{count}} elementi",
       "cutElements_many": "Tagliati {{count}} elementi",
       "selectedElements_one": "1 elemento selezionato",
@@ -937,7 +940,8 @@
         "portuguese": "Português (Brasil)",
         "russian": "Русский",
         "turkish": "Türkçe",
-        "german": "Deutsch"
+        "german": "Deutsch",
+        "italian": "Italiano"
       },
       "statusBar": {
         "claudeToggleDescription": "Mostra l’utilizzo di token e i costi di Claude per l’area di lavoro attiva.",
@@ -2044,11 +2048,11 @@
         "notConnectedRetry": "Non connesso. Connetti questo host, poi Riprova."
       },
       "summary": {
-        "hooksIn": "hook in {{targets}}",
+        "hooksIn": "gli hook in {{targets}}",
         "cliCommand": "la CLI <cmd>{{name}}</cmd>",
         "service": "il server <cmd>orca serve</cmd>",
         "terminalDaemon": "il processo in background del terminale",
-        "hookScripts": "script degli hook",
+        "hookScripts": "gli script degli hook",
         "nothing": "Nulla da rimuovere al di fuori dell’app.",
         "loading": "Verifica di cosa ha installato Orca…",
         "done": "Rimosso. Elimina l’app per finire.",
@@ -2403,7 +2407,12 @@
         "serverUrlLabel": "URL del server Gitea",
         "saveServerUrl": "Salva",
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> è impostato. Inserisci sotto l’URL del server Gitea (oppure imposta <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), così Orca invia il token solo al tuo host Gitea.",
-        "configureServerUrlMessage": "I repository pubblici si rilevano dal remote git. Imposta <tokenEnv>{{tokenEnv}}</tokenEnv> e inserisci sotto l’URL del server Gitea (oppure imposta <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) per i repository privati."
+        "configureServerUrlMessage": "I repository pubblici si rilevano dal remote git. Imposta <tokenEnv>{{tokenEnv}}</tokenEnv> e inserisci sotto l’URL del server Gitea (oppure imposta <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) per i repository privati.",
+        "saveFailed": "Impossibile salvare l’URL del server Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> è impostata in questo ambiente e sostituisce l’URL salvato nelle Impostazioni.",
+        "remoteHostUnsupported": "Aggiorna Orca su questo host o imposta <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> per configurare l’URL del server Gitea.",
+        "loadFailed": "Impossibile caricare l’URL del server Gitea salvato per questo host.",
+        "retryLoad": "Riprova"
       }
     },
     "deleteAccount": {
@@ -2420,7 +2429,9 @@
       }
     },
     "projects": {
-      "showCheckouts": "Mostra i checkout di {{name}}"
+      "showCheckouts": "Mostra i checkout di {{name}}",
+      "scripts": "Script",
+      "overviewDescription": "Scegli un progetto per configurarne repository, segreti, hook e impostazioni predefinite delle aree di lavoro."
     },
     "project": {
       "header": {
@@ -3016,7 +3027,8 @@
             "7d4bc516ee": "Impossibile cambiare profilo",
             "f518e89aa5": "Il progetto esiste già in quel profilo",
             "f03ae7f27b": "Impossibile trasferire il progetto",
-            "signInTimedOut": "Tempo scaduto per l’accesso"
+            "signInTimedOut": "Tempo scaduto per l’accesso",
+            "authStatusFailed": "Impossibile verificare lo stato di accesso della tua organizzazione."
           }
         },
         "runtime": {
@@ -4379,7 +4391,8 @@
         "startNewWorkspace": "Avvia nuova area di lavoro",
         "workspaceSection": "Area di lavoro",
         "noWorkspaceYet": "Ancora nessuna",
-        "issueDescriptionLabel": "Descrizione della issue"
+        "issueDescriptionLabel": "Descrizione della issue",
+        "issueUpdated": "Aggiornato {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Avvia area di lavoro",
@@ -4859,7 +4872,7 @@
         "1a06219d5c": "Chiudi Attività",
         "3f594861a5": "Impossibile salvare la selezione dei team.",
         "d0d570b306": "Impossibile cambiare area di lavoro Linear.",
-        "cb98f0350c": "Hai creato {{value0}}",
+        "cb98f0350c": "Creata {{value0}}",
         "1e1b2ad8f2": "Seleziona un team dall’area di lavoro del progetto prima di creare questa issue.",
         "3ca9b424a3": "Impossibile creare il progetto.",
         "3f9604efc7": "Issue #{{value0}} aperta",
@@ -5418,18 +5431,18 @@
           "rate": {
             "limit": {
               "display": {
-                "5509443543": "Caricamento della quota API di GitHub…",
-                "34973d4695": "Quota API di GitHub non disponibile.",
-                "d12d3d6f33": "Aggiorna quota API di GitHub",
+                "5509443543": "Caricamento del budget API di GitHub…",
+                "34973d4695": "Il budget API di GitHub non è disponibile.",
+                "d12d3d6f33": "Aggiorna il budget API di GitHub",
                 "d5e5de9070": "Orca usa REST, Search e GraphQL tramite la CLI di GitHub.",
-                "58c5f88216": "Quota API di GitHub",
+                "58c5f88216": "Budget API di GitHub",
                 "01f7323e58": "API GraphQL",
                 "1daf0f22a9": "GraphQL",
                 "1f2f28a4de": "API Search",
                 "c377a4f06a": "Search",
                 "c392c749a6": "API REST",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Ambito della quota",
+                "budget_scope_prefix": "Ambito del budget",
                 "remainingOfLimitResetsIn": "{{remaining}} di {{limit}} rimanenti · si azzera tra {{reset}}"
               }
             }
@@ -6256,7 +6269,7 @@
                   "bbaf4f85a4": "emulatore mobile",
                   "3784b83bd4": "emulatore",
                   "a63847a742": "simulatore",
-                  "1baeb07c17": "simulatore ios",
+                  "1baeb07c17": "simulatore iOS",
                   "8a580f88cf": "iphone",
                   "7ecdc5ef08": "ipad",
                   "14965cc123": "mobile"
@@ -6435,6 +6448,11 @@
             "6cd6650b4c": "Riavvia sessione",
             "25d8bbde69": "Azzeramento in corso…",
             "e159fc1fd7": "Usa un ripristino",
+            "retryReset": "Riprova",
+            "retryResetTooltip": "Il reset non è stato completato. Riprova non userà un secondo credito",
+            "useResetTooltip_one": "Usa 1 di {{count}} credito di reset",
+            "useResetTooltip_other": "Usa 1 di {{count}} crediti di reset",
+            "useResetTooltip_many": "Usa 1 di {{count}} crediti di reset",
             "972a1ff497": "Vuoi ripristinare il limite di Codex?",
             "6d1042aa6f": "Userai un credito di ripristino dell’account attivo per azzerare subito il suo limite di utilizzo di Codex.",
             "confirmHostReset": "Userai un credito di ripristino di {{account}} su {{host}} per azzerare subito il suo limite di utilizzo di Codex.",
@@ -6458,6 +6476,43 @@
             "rateLimitResetsAvailable_one": "{{count}} azzeramento del limite di richieste disponibile",
             "rateLimitResetsAvailable_other": "{{count}} azzeramenti del limite di richieste disponibili",
             "rateLimitResetsAvailable_many": "{{count}} azzeramenti del limite di richieste disponibili",
+            "resetClaudeLimitTitle": "Azzerare il limite di Claude?",
+            "claudeRetryResetTooltip": "Il reset non è stato completato. Riprova usa la stessa richiesta",
+            "claudeUseSingleKindTooltip": "Usa 1 di {{count}} {{kind}}",
+            "claudeUseMultiKindTooltip_one": "Usa 1 di {{count}} reset del limite",
+            "claudeUseMultiKindTooltip_other": "Usa 1 di {{count}} reset del limite",
+            "claudeUseMultiKindTooltip_many": "Usa 1 di {{count}} reset del limite",
+            "claudeLimitResetsAvailable_one": "{{count}} reset del limite disponibile",
+            "claudeLimitResetsAvailable_other": "{{count}} reset del limite disponibili",
+            "claudeLimitResetsAvailable_many": "{{count}} reset del limite disponibili",
+            "claudeResetKindSessionTitle": "Reset di 5 ore",
+            "claudeResetKindWeeklyTitle": "Reset settimanale",
+            "claudeResetKindFableTitle": "Reset Fable",
+            "claudeResetKindFullTitle": "Reset completo",
+            "claudeResetKindSession_one": "reset di 5 ore",
+            "claudeResetKindSession_other": "reset di 5 ore",
+            "claudeResetKindSession_many": "reset di 5 ore",
+            "claudeResetKindWeekly_one": "reset settimanale",
+            "claudeResetKindWeekly_other": "reset settimanali",
+            "claudeResetKindWeekly_many": "reset settimanali",
+            "claudeResetKindFable_one": "reset Fable",
+            "claudeResetKindFable_other": "reset Fable",
+            "claudeResetKindFable_many": "reset Fable",
+            "claudeResetKindFull_one": "reset completo",
+            "claudeResetKindFull_other": "reset completi",
+            "claudeResetKindFull_many": "reset completi",
+            "claudeResetEffectSession": "ricarica subito il limite di 5 ore",
+            "claudeResetEffectWeekly": "ricarica subito il limite settimanale",
+            "claudeResetEffectFable": "restituisce al limite settimanale quanto usato da Fable",
+            "claudeResetEffectFull": "ricarica subito il limite di 5 ore e quello settimanale",
+            "claudeResetOptionLeft": "Rimasti: {{count}}",
+            "claudeResetOptionLeftUntil": "Rimasti: {{count}} · da usare entro il {{date}}",
+            "claudeConfirmHostReset": "Questa operazione usa un {{kind}} per {{account}} su {{host}} e {{effect}}.",
+            "claudeConfirmHostResetCount": "Questa operazione usa uno dei {{count}} {{kind}} per {{account}} su {{host}} e {{effect}}.",
+            "claudeConfirmAccountReset": "Questa operazione usa un {{kind}} per {{account}} e {{effect}}.",
+            "claudeConfirmAccountResetCount": "Questa operazione usa uno dei {{count}} {{kind}} per {{account}} e {{effect}}.",
+            "claudeConfirmActiveReset": "Questa operazione usa un {{kind}} per l’account attivo e {{effect}}.",
+            "claudeConfirmActiveResetCount": "Questa operazione usa uno dei {{count}} {{kind}} per l’account attivo e {{effect}}.",
             "signedOutAccounts": "Disconnessi",
             "addAnotherAccount": "Aggiungi un altro account…",
             "staleCodexSessions_one": "{{count}} sessione Codex usa ancora il vecchio account.",
@@ -6739,7 +6794,9 @@
             "notChecked": "Non controllato",
             "modelWeeklyLimit": "Limite settimanale di {{model}}: {{usage}}",
             "resetsIn": "Si azzera tra {{duration}}",
-            "resetsNow": "Si azzera ora"
+            "resetsNow": "Si azzera ora",
+            "refreshProvider": "Aggiorna l’utilizzo di {{provider}}",
+            "refreshing": "Aggiornamento…"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Aggiornamento {{value0}}/{{value1}}",
@@ -7895,7 +7952,7 @@
           "32a7256d85": "Clona",
           "69f5b5380d": "Clonazione...",
           "cloneOnHostDescription": "Inserisci l’URL Git e scegli dove clonarlo su {{value0}}.",
-          "cloneParentFolder": "Cartella principale",
+          "cloneParentFolder": "Cartella superiore",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Nome cartella",
           "cloneFolderTakenByRepo": "\"{{value0}}\" in questa cartella è già un altro repository, quindi questo clone ha bisogno di una cartella propria.",
@@ -10490,9 +10547,9 @@
           "323debba71": "Tipo:",
           "hostSetupBlockedVersion": "La versione del server Orca non è compatibile",
           "hostSetupMissingCapability": "Aggiorna Orca su questo host per configurare i progetti",
-          "setupExistingFolderPathPlaceholder": "/percorso/del/progetto/sull/host",
+          "setupExistingFolderPathPlaceholder": "/percorso/del/progetto/su/host",
           "cloneUrlPlaceholder": "URL del repository",
-          "cloneDestinationPlaceholder": "/destinazione/sull/host",
+          "cloneDestinationPlaceholder": "/destinazione/su/host",
           "setupKindGit": "Repo Git",
           "setupKindFolder": "Cartella",
           "settingUpHost": "Importazione...",
@@ -13276,7 +13333,9 @@
           "remoteServerRateLimit": "Il budget API di {{value0}} viene letto dalla CLI su questo server remoto. Scegli un altro host nel menu Host in cima alle Impostazioni per vederne il budget.",
           "localRateLimit": "Il budget API di {{value0}} viene letto dalla CLI su questo client desktop. Scegli un server nel menu Host in cima alle Impostazioni per vederne il budget.",
           "remoteServerCredentialsDefaultHost": "Le credenziali e le verifiche dell’account di questo provider appartengono a questo server remoto. Per usare un altro host, cambia l’host predefinito in Impostazioni > Server Orca remoti.",
-          "localCredentialsDefaultHost": "Le credenziali e le verifiche dell’account di questo provider appartengono a questo client desktop. Per usare un server, cambia l’host predefinito in Impostazioni > Server Orca remoti."
+          "localCredentialsDefaultHost": "Le credenziali e le verifiche dell’account di questo provider appartengono a questo client desktop. Per usare un server, cambia l’host predefinito in Impostazioni > Server Orca remoti.",
+          "remoteServerIntegration": "Questo account è salvato su questo server remoto e le modifiche fatte qui vengono applicate lì. Scegli un altro host nel menu Host in cima alle Impostazioni.",
+          "localIntegration": "Questo account è salvato su questo client desktop. Per vedere l’account di un server, sceglilo nel menu Host in cima alle Impostazioni."
         },
         "settingOwnership": {
           "clientDefault": "Predefinito del client",
@@ -14820,12 +14879,15 @@
           "keyStored": "Chiave API salvata",
           "keyStoredHelp": "Salvata in locale e inviata solo a api.deepseek.com per i controlli del saldo. Ha la priorità su DEEPSEEK_API_KEY.",
           "keyStoredOnHostHelp": "Salvata su {{host}} e inviata da lì solo a api.deepseek.com per i controlli del saldo. Ha la priorità su DEEPSEEK_API_KEY.",
+          "keyStoredOnHostHelpNoName": "Salvata sul server remoto e inviata da lì solo a api.deepseek.com per controllare il saldo. Ha la priorità su DEEPSEEK_API_KEY.",
           "usingEnv": "In uso DEEPSEEK_API_KEY dall’ambiente",
           "usingEnvHelp": "Orca legge DEEPSEEK_API_KEY dall’ambiente di questo computer. Salva una chiave sotto per sostituirla.",
           "usingEnvOnHostHelp": "Orca legge DEEPSEEK_API_KEY dall’ambiente di {{host}}. Salva una chiave sotto per sostituirla.",
+          "usingEnvOnHostHelpNoName": "Orca legge DEEPSEEK_API_KEY dall’ambiente del server remoto. Salva qui sotto una chiave per sostituirla.",
           "notConfigured": "Nessuna chiave API DeepSeek collegata",
           "notConfiguredHelp": "Salva una chiave API DeepSeek qui sotto, oppure imposta DEEPSEEK_API_KEY nel tuo ambiente.",
           "notConfiguredOnHostHelp": "Salva una chiave API DeepSeek qui sotto, oppure imposta DEEPSEEK_API_KEY su {{host}}.",
+          "notConfiguredOnHostHelpNoName": "Salva qui sotto una chiave API di DeepSeek, oppure imposta DEEPSEEK_API_KEY sul server remoto.",
           "refreshBalance": "Aggiorna saldo",
           "hostOnly": "Cambia la chiave API DeepSeek nell’app desktop sul computer su cui gira Orca.",
           "keyTitle": "Chiave API",
@@ -14892,7 +14954,7 @@
             "abf59262fb": "Rivedi e modifica l’input completo del comando prima di avviare un agente.",
             "4ede779461": "Risolvi i conflitti della revisione con l’IA",
             "3b203c62f8": "Il commento verrà rimosso definitivamente dalla PR.",
-            "5788d1059d": "Impossibile aggiornare il thread di revisione. Controlla la quota API di GitHub.",
+            "5788d1059d": "Impossibile aggiornare il thread di revisione. Controlla il budget API di GitHub.",
             "07871c0589": "Collega un’altra PR",
             "7f4489f370": "Aggiorna",
             "5c88c6db07": "Apri su {{value0}}",
@@ -15151,7 +15213,7 @@
             "318e2a7f88": "Attendi la fine della generazione IA.",
             "f76307c1f7": "Scegli un branch di base.",
             "4f76c0a9de": "Il branch di base deve essere diverso dal branch head.",
-            "c5e4175139": "Altre azioni sulla {{value0}} e sul remote",
+            "c5e4175139": "Altre azioni su {{value0}} e sul remote",
             "78ddfd0bb4": "Crea come bozza",
             "e64a632456": "main",
             "6055949c50": "{{value0}}: branch di base",
@@ -16703,7 +16765,8 @@
           "manageSettings": {
             "discardTitle": "Scartare le modifiche non salvate?",
             "discardForProjectsDescription": "Aprendo le impostazioni del progetto chiuderai questo modulo e scarterai le modifiche non salvate.",
-            "discardForHostsDescription": "Aprendo le impostazioni dell’host chiuderai questo modulo e scarterai le modifiche non salvate."
+            "discardForHostsDescription": "Aprendo le impostazioni dell’host chiuderai questo modulo e scarterai le modifiche non salvate.",
+            "discardGenericDescription": "Se lasci questo modulo, le modifiche non salvate andranno perse."
           },
           "SetProjectLocationDialog": {
             "title": "Imposta posizione del progetto",
@@ -20561,9 +20624,9 @@
         "resumedMany_one": "{{count}} agente ripreso",
         "resumedMany_other": "{{count}} agenti ripresi",
         "resumedMany_many": "{{count}} agenti ripresi",
-        "needYou_one": "{{count}} richiede il tuo intervento",
-        "needYou_other": "{{count}} richiedono il tuo intervento",
-        "needYou_many": "{{count}} richiedono il tuo intervento",
+        "needYou_one": "{{count}} in attesa di te",
+        "needYou_other": "{{count}} in attesa di te",
+        "needYou_many": "{{count}} in attesa di te",
         "resumedCount_one": "Ripreso {{count}}",
         "resumedCount_other": "Ripresi {{count}}",
         "resumedCount_many": "Ripresi {{count}}"
@@ -20989,7 +21052,8 @@
         "thenSendAgain": "Poi invia di nuovo il messaggio.",
         "runCommandWhenDone": "Esegui /{{command}} quando ha finito.",
         "commandAfterAnswer": "Rispondi alla domanda o alla richiesta di approvazione dell’agente, poi esegui /{{command}}.",
-        "attachmentsExpired": "Allegati scaduti: {{names}}."
+        "attachmentsExpired": "Allegati scaduti: {{names}}.",
+        "permissionCheckUnavailable": "{{agent}}: impossibile verificare le autorizzazioni degli strumenti. Alcune azioni non sono state eseguite. Puoi continuare in questa chat."
       },
       "writeNotice": {
         "notDoneReadHistory": "Impossibile caricare la cronologia di questa chat.",
@@ -21150,6 +21214,7 @@
         "autoReviewApproveHint": "{{agent}} può ritentare questa stessa azione una volta. La sua revisione controlla comunque il nuovo tentativo.",
         "truncatedResponse": "Risposta del provider troncata (dimensione originale: {{bytes}} byte).",
         "accountSwitch": "Completamento di questo turno su {{from}}. Il tuo prossimo messaggio usa {{to}}.",
+        "antigravityNativeAccountChanged": "L’account Antigravity nativo è cambiato. Seleziona di nuovo l’account in Account prima di avviare agy.",
         "accountNotMoved": "Impossibile spostare questa chat su {{to}}: {{reason}}",
         "permissionNextMessage": "{{mode}} vale dal tuo prossimo messaggio. Interrompi questa risposta per applicarlo subito.",
         "permissionOwnNextMessage": "Le impostazioni di {{agent}} valgono dal tuo prossimo messaggio. Interrompi questa risposta per applicarle subito.",
@@ -21447,6 +21512,7 @@
         "working": "Al lavoro…",
         "stopping": "Interruzione…",
         "waitingFor": "In attesa di {{agent}}…",
+        "sendingTo": "Invio a {{agent}}…",
         "queueAfterStop": "Metti in coda un messaggio da eseguire dopo l’interruzione",
         "sendAfterStop": "Invia un messaggio da eseguire dopo l’interruzione",
         "thinking": "Ragionamento",
@@ -22915,6 +22981,7 @@
         "clear": "Cancella",
         "close": "Chiudi",
         "closeEditor": "Chiudi editor",
+        "controls": "Controlli dell’immagine",
         "copied": "Copiata come PNG",
         "copy": "Copia immagine",
         "discard": "Scarta",
@@ -22953,6 +23020,7 @@
         "title": "Note",
         "undo": "Annulla",
         "zoomIn": "Aumenta zoom",
+        "zoomToggleLabel": "{{current}} — {{action}}",
         "annotateTooLarge": "Questa immagine è troppo grande per disegnarci note (oltre 33 megapixel).",
         "imageNotReady": "L’immagine non è ancora pronta.",
         "closeNoMessageBox": "Nessuna casella di messaggio a cui aggiungere note.",
@@ -23673,6 +23741,10 @@
       "advanced": {
         "localOnlyNotice": "Impostazioni di compatibilità di basso livello per la risoluzione dei problemi. Queste impostazioni sono salvate su questo computer, non su {{host}}."
       },
+      "mobile": {
+        "localOnlyNotice": "Controlla terminali e agenti dal telefono. Queste impostazioni valgono per questo computer, non per {{host}}.",
+        "pairingLocalOnlyNotice": "Questo codice QR è per questo computer, non per {{host}}."
+      },
       "repositoryHooks": {
         "availableEnvVars": "Variabili d’ambiente disponibili"
       },
@@ -24204,6 +24276,19 @@
         "sentNotesStillListed": "Note inviate, ma sono ancora nell’elenco.",
         "removeSentNotes": "Rimuovi"
       }
+    },
+    "integrations": {
+      "linear": {
+        "disconnectFailed": "Impossibile disconnettere Linear.",
+        "updateHostToChange": "Aggiorna Orca su {{host}} per cambiarne l’accesso a Linear da qui.",
+        "hostUnreachable": "Impossibile leggere l’accesso a Linear da {{host}}. Al suo posto non viene mostrato nulla di questo computer."
+      },
+      "jira": {
+        "disconnectFailed": "Impossibile disconnettere Jira.",
+        "updateHostToChange": "Aggiorna Orca su {{host}} per cambiarne l’accesso a Jira da qui.",
+        "hostUnreachable": "Impossibile leggere l’accesso a Jira da {{host}}. Al suo posto non viene mostrato nulla di questo computer."
+      },
+      "statusUnavailable": "Non disponibile"
     }
   },
   "dashboardPopout": {
@@ -25504,6 +25589,10 @@
     "automaticSwitch": {
       "saveFailed": "Impossibile salvare il cambio automatico di account",
       "title": "Cambia account automaticamente"
+    },
+    "pause": {
+      "pause": "Escludi l’account dal cambio automatico",
+      "resume": "Riammetti l’account al cambio automatico"
     }
   },
   "fileSearch": {
@@ -25527,6 +25616,22 @@
       "changedAgain": "Setup non eseguito: il file orca.yaml di questa area di lavoro è cambiato di nuovo dopo la tua revisione.",
       "hostUnsupported": "Approvato. Aggiorna Orca sull’host dell’area di lavoro per eseguire il setup di un’area di lavoro esistente.",
       "reviewAction": "Rivedi setup"
+    },
+    "archiveWarning": {
+      "failedExited": "Lo script di archiviazione non è riuscito (uscita {{exitCode}}) prima dell’eliminazione.",
+      "failedHowToRun": "L’eliminazione è proseguita comunque. Esegui manualmente lo script di archiviazione dal repository, oppure controlla Impostazioni progetto › Hook.",
+      "failedToStart": "Lo script di archiviazione non è stato eseguito: non è riuscito ad avviarsi o a terminare prima dell’eliminazione.",
+      "manualHowToRun": "Esegui manualmente lo script di archiviazione dal repository, oppure controlla Impostazioni progetto › Hook.",
+      "checkoutMissing": "Lo script di archiviazione non è stato eseguito: il checkout del worktree mancava già.",
+      "checkoutMissingHowToRun": "Se serve ancora la pulizia, esegui manualmente lo script di archiviazione dal repository.",
+      "hostUnsupported": "Lo script di archiviazione non è stato eseguito: l’host dell’area di lavoro deve essere aggiornato per eseguire gli script di archiviazione.",
+      "hostUnsupportedHowToRun": "Aggiorna Orca sull’host dell’area di lavoro, oppure esegui manualmente lo script di archiviazione dal repository.",
+      "unapproved": "Lo script di archiviazione non è stato eseguito: orca.yaml non è stato approvato.",
+      "reviewHowToRun": "Controllalo in Impostazioni progetto › Hook, oppure esegui manualmente lo script di archiviazione dal repository.",
+      "trustCheckFailed": "Lo script di archiviazione non è stato eseguito: Orca non è riuscita a verificare l’attendibilità di orca.yaml prima dell’eliminazione.",
+      "undecided": "Lo script di archiviazione non è stato eseguito: l’approvazione degli hook non era stata completata prima dell’eliminazione.",
+      "notAttempted": "Lo script di archiviazione non è stato eseguito: non è stato tentato durante l’eliminazione.",
+      "openSettings": "Impostazioni progetto"
     },
     "nestedRemoval": {
       "preservedBranches": "Alcuni branch dei worktree annidati sono stati mantenuti"
@@ -26306,7 +26411,8 @@
         "other": "altri caratteri invisibili"
       },
       "removedOne": "1 carattere nascosto rimosso ({{kinds}}). I caratteri nascosti possono contenere istruzioni che non vedi.",
-      "removedMany": "{{count}} caratteri nascosti rimossi ({{kinds}}). I caratteri nascosti possono contenere istruzioni che non vedi."
+      "removedMany": "{{count}} caratteri nascosti rimossi ({{kinds}}). I caratteri nascosti possono contenere istruzioni che non vedi.",
+      "listSeparator": ", "
     }
   },
   "quitAndStopAllSessions": {
@@ -26629,9 +26735,11 @@
         "issues_one": "Mostrata solo {{count}} issue. Cerca o apri Linear per l’elenco completo.",
         "issues_other": "Mostrate solo le prime {{count}} issue. Cerca o apri Linear per l’elenco completo.",
         "issues_many": "Mostrate solo le prime {{count}} issue. Cerca o apri Linear per l’elenco completo."
-      }
+      },
+      "hostKeyStorage": "Questa chiave è salvata su {{host}}."
     },
     "jira": {
+      "hostTokenStorage": "Questo token è salvato su {{host}}.",
       "remoteTokenStorage": "Il token viene inviato al runtime remoto selezionato e salvato lì con la crittografia supportata dal runtime.",
       "localTokenStorage": "Il token viene salvato localmente e crittografato quando l’archiviazione del runtime locale lo supporta.",
       "connectionFailed": "Connessione non riuscita"
@@ -26759,7 +26867,10 @@
     "composedChoicesNote": "Le scelte di impegno e velocità di {{agent}} sono incluse nell’argomento del modello.",
     "searchAgentModels": "Cerca modelli di {{agent}}…",
     "searchAllModelsAndAgents": "Cerca tra tutti i modelli e gli agenti",
+    "searchAllModelsAndAgentsEllipsis": "Cerca tra tutti i modelli e gli agenti…",
     "searchAllModelsAndAgentsPlaceholder": "Cerca tra tutti gli agenti e i modelli…",
+    "clearSearch": "Cancella ricerca",
+    "legacyTag": "Precedente",
     "moreModelsWithCount": "Altri modelli ({{total}})",
     "select": "Seleziona agente",
     "promptPlaceholder": "Aggiungi un prompt (facoltativo): / per le skill, @ per i file",
@@ -26952,9 +27063,9 @@
       "project": "nel progetto {{projects}}"
     },
     "wontFire": "Non verrà eseguita: serve il connettore {{connectors}}",
-    "eventsWontFire": "Si esegue solo in base alla pianificazione: serve il connettore {{connectors}}",
+    "eventsWontFire": "Viene eseguita solo secondo la pianificazione: serve il connettore {{connectors}}",
     "webhooksOff": "Non verrà eseguita: Orca Cloud non supporta ancora i webhook",
-    "webhooksOffScheduled": "Si esegue solo in base alla pianificazione: Orca Cloud non supporta ancora i webhook",
+    "webhooksOffScheduled": "Viene eseguita solo secondo la pianificazione: Orca Cloud non supporta ancora i webhook",
     "openConnectors": "Apri connettori",
     "hostUnreachable": "Impossibile raggiungere {{host}}. Riprova quando torna disponibile."
   },
@@ -27331,6 +27442,13 @@
       "hostReconnecting": "Riconnessione…",
       "hostUpdateAction": "Aggiorna",
       "namePlaceholder": "Dai un nome al bot",
+      "linkProject": "Collega a un progetto",
+      "removeProject": "Rimuovi progetto",
+      "searchProjects": "Cerca progetti…",
+      "noProjectsMatch": "Nessun progetto corrispondente",
+      "projectStandalone": "Nessuno (autonomo)",
+      "addProject": "Aggiungi progetto…",
+      "manageProjects": "Gestisci progetti",
       "picture": "Immagine",
       "previousPicture": "Immagine precedente",
       "nextPicture": "Immagine successiva",
@@ -27947,6 +28065,7 @@
       "resultsToThread": "risultati nel thread dell’evento",
       "resultsNowhere": "risultati non inviati",
       "resultsToPlace": "risultati in {{place}}",
+      "startsAutomation": "“{{automation}}” · {{results}}",
       "hostOffline": "Il computer di {{bot}} è offline",
       "hostNeedsUpdate": "Il tuo Orca va aggiornato prima che {{bot}} possa farlo.",
       "errors": {
@@ -28449,7 +28568,7 @@
       "connecting": "In attesa che tu completi l’accesso nel browser",
       "openAgain": "Apri di nuovo",
       "cancel": "Annulla",
-      "custody": "I tuoi accessi alle app li conserva Composio.",
+      "custody": "I tuoi accessi alle app sono custoditi da Composio.",
       "signInAgainAs": "Devi accedere di nuovo · {{label}}",
       "signInAgain": "Devi accedere di nuovo",
       "reconnect": "Riconnetti",
@@ -29028,7 +29147,7 @@
       "outsideSkillWith": "Esterna a {{project}} · {{description}}",
       "tooLargeNotShared": "Troppo grande · non condiviso",
       "unreadableNotShared": "Illeggibile · non condiviso",
-      "overLimitNotShared": "Oltre il limite della skill · non condiviso",
+      "overLimitNotShared": "Oltre il limite delle skill · non condivisa",
       "notShared": "Non condiviso",
       "includeMemory": "Includi memoria",
       "countOf": "{{picked}} di {{all}}",
@@ -29243,6 +29362,22 @@
     "panel": {
       "idle": "Inattivo",
       "more": "Altro",
+      "projectRepoCount": "{{count}} repo",
+      "linkedProjectSubtitle": "Contesto del progetto collegato",
+      "contextRepos": "Repository",
+      "contextNoRepos": "Progetto autonomo (ancora nessun repo)",
+      "contextEnvVars": "Variabili d’ambiente",
+      "contextEnvCount": "{{count}} ereditate",
+      "contextNone": "Nessuno",
+      "contextSecrets": "Segreti del progetto",
+      "contextSecretsGranted": "{{granted}} di {{total}} concessi",
+      "contextSkills": "Skill del progetto",
+      "contextSkillsLinked": "Collegate",
+      "contextInstructions": "Istruzioni",
+      "contextMcp": "Server MCP del progetto",
+      "contextEnabled": "Attivi",
+      "manageInBotSettings": "Gestisci nelle impostazioni del bot",
+      "openProjectSettings": "Apri Impostazioni progetto",
       "needYou_one": "{{count}} richiede il tuo intervento",
       "needYou_other": "{{count}} richiedono il tuo intervento",
       "needYou_many": "{{count}} richiedono il tuo intervento",
@@ -29408,7 +29543,7 @@
         "notRouted": "La pagina di {{service}} deve aprirsi nel browser di Orca per {{host}}. Riconnetti {{host}}, poi ricomincia."
       },
       "pageUnrouted": "Impossibile raggiungere {{host}} per aprire questa pagina nel suo browser. Riconnetti {{host}}, poi riprova.",
-      "createBotToConnect": "Crea un bot su {{host}} per connettere questo.",
+      "createBotToConnect": "Crea un bot su {{host}} per collegarlo.",
       "botWorkspaceUnavailable": "L’area di lavoro di questo agente al momento non è disponibile qui, quindi la pagina non può aprirsi al suo interno.",
       "signIn": {
         "waitingFirst": "Nel browser di Orca per {{host}}, accedi con l’account Orca che {{host}} deve usare. Verifica che la pagina mostri {{code}}.",
@@ -29623,7 +29758,7 @@
         "snoozeEnded": "Posticipo terminato in anticipo",
         "waitingOn": "In attesa di",
         "setWait": "ha impostato l’attesa {{name}}",
-        "waitWokeOn": "L’attesa {{name}} si è attivata quando {{event}}",
+        "waitWokeOn": "L’attesa {{name}} si è attivata ({{event}})",
         "waitWoke": "L’attesa {{name}} si è attivata",
         "waitWokeAtDeadline": "L’attesa {{name}} si è attivata alla scadenza",
         "waitExpired": "L’attesa {{name}} è scaduta senza attivarsi",
@@ -29665,7 +29800,7 @@
         "openChat": "Apri {{chat}}",
         "byChat": {
           "moved": "{{chat}} ha spostato {{items}} in {{status}}",
-          "askedYou": "{{chat}} ti ha chiesto di {{items}}",
+          "askedYou": "{{chat}} ti ha fatto una domanda su {{items}}",
           "marked": "{{chat}} ha completato {{items}}",
           "canceled": "{{chat}} ha annullato {{items}}",
           "added": "{{chat}} ha aggiunto {{items}}",
@@ -29854,7 +29989,8 @@
         "you": "Tu",
         "pick": "Assegnatario: {{name}}",
         "paused": "In pausa"
-      }
+      },
+      "commentTextLimit": "Un commento può contenere fino a {{max}} caratteri. Accorcialo e riprova."
     },
     "search": {
       "open": "Cerca bot",
@@ -30070,7 +30206,8 @@
         "denied": "L’accesso non è stato consentito.",
         "expired": "L’accesso è scaduto. Riprova.",
         "couldNotSignIn": "Impossibile accedere. Riprova."
-      }
+      },
+      "lostLogin": "Accesso o chiave salvati mancanti"
     },
     "teamShare": {
       "thisComputer": "questo computer",
@@ -30442,7 +30579,10 @@
     "cliOnHost": "{{cli}} su {{host}}",
     "unreadAfterUpdate": "Impossibile leggere la versione di {{location}} dopo l’aggiornamento.",
     "readsVersion": "Orca legge {{agent}} {{version}} da {{location}}.",
-    "readsBehindLatest": "Orca legge {{agent}} {{version}} da {{location}}; l’ultima versione è {{latest}}."
+    "readsBehindLatest": "Orca legge {{agent}} {{version}} da {{location}}; l’ultima versione è {{latest}}.",
+    "openInstructions": "Apri le istruzioni di aggiornamento",
+    "open": "Apri",
+    "updateInstructions": "Istruzioni di aggiornamento:"
   },
   "backgroundWorkerPaused": {
     "title": "Alcune attività in background sono state messe in pausa dopo ripetuti arresti anomali",

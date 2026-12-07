@@ -1,0 +1,7 @@
+{
+  "session": {
+    "failure": {
+      "permissionCheckUnavailable": "{{agent}}: impossibile verificare le autorizzazioni degli strumenti. Alcune azioni non sono state eseguite. Puoi continuare in questa chat."
+    }
+  }
+}
