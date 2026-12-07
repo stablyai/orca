@@ -44,7 +44,7 @@ export async function seedMobileCreatedChatDraft(
 
 export const mobileCreatedChatDraftBlockedMessage = (): string =>
   translate(
-    'chat.fork.draftNotAdded',
+    'chat.newChat.draftNotAdded',
     "The new chat already has input, so the message wasn't added."
   )
 

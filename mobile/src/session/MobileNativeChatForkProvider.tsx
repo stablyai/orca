@@ -51,7 +51,9 @@ async function prepareMessageDraft(
         ? null
         : message.blocks
   if (!rawBlocks) {
-    return report(translate('chat.fork.fullMessageUnavailable', "Couldn't load the full message."))
+    return report(
+      translate('chat.newChat.fullMessageUnavailable', "Couldn't load the full message.")
+    )
   }
   let connId: Promise<string | null> | undefined
   let uncopyableImages = 0
@@ -78,7 +80,7 @@ async function prepareMessageDraft(
   const fallbackText = nativeChatMessageCopyText({ role: message.role, blocks })
   const hasImage = blocks.some((b) => b.type === 'image-ref' && Boolean(b.path))
   if (uncopyableImages > 0 && !hasImage && !fallbackText.trim()) {
-    return report(translate('chat.fork.imageCopyFailed', "Couldn't copy this message's image."))
+    return report(translate('chat.newChat.imageCopyFailed', "Couldn't copy this message's image."))
   }
   return {
     draft: {
@@ -125,7 +127,7 @@ export function MobileNativeChatForkProvider({
       forkMobileStructuredChat(latestController.current, agent, forkFrom),
     []
   )
-  const createFreshChat = useCallback(
+  const createNewChat = useCallback(
     (agent: TuiAgent, msg: NativeChatMessage, onCopy?: (text: string) => void) => {
       const c = latestController.current
       return startMobileChatWithMessage(c, agent, () => prepareMessageDraft(c, msg), onCopy)
@@ -143,7 +145,7 @@ export function MobileNativeChatForkProvider({
     agentWorking: chat.nativeChatTurnActive,
     sessionForkSupport: chat.nativeChatForkSupport,
     createFork,
-    createFreshChat
+    createNewChat
   })
   // A fork and its source share a workspace and host.
   const openSource = useMemo(

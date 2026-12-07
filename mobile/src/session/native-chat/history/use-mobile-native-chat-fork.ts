@@ -35,7 +35,7 @@ export type MobileNativeChatFork = {
   subscribe: (listener: () => void) => () => void
   offerFor: (message: NativeChatMessage) => MobileNativeChatForkOffer
   fork: (message: NativeChatMessage) => void
-  freshChatOffer: () => 'hidden' | 'disabled' | 'available'
+  newChatOffer: () => 'hidden' | 'disabled' | 'available'
   startNewChatWithMessage: (message: NativeChatMessage, onCopy?: CopyTextCallback) => void
   /** Whether `/fork` is Orca's here: the host and agent confirmed they can fork, as on desktop. */
   commandOffered: () => boolean
@@ -67,9 +67,9 @@ export function useMobileNativeChatFork(input: {
   /** The chat's options read on its installed agent; the host's own discovery owns it. */
   sessionForkSupport: AgentSessionOptionsResult['forkSupport']
   createFork: (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) => Promise<void>
-  createFreshChat: (
+  createNewChat: (
     agent: TuiAgent,
-    draftMessage: NativeChatMessage,
+    message: NativeChatMessage,
     onCopy?: CopyTextCallback
   ) => Promise<void>
 }): MobileNativeChatFork {
@@ -90,7 +90,7 @@ export function useMobileNativeChatFork(input: {
     [host, registered, input.sessionForkSupport, inheritedOriginal]
   )
   const { messages, turnJournal, agentWorking, sessionId, agent, createFork } = input
-  const { client, createFreshChat } = input
+  const { client, createNewChat } = input
   const turns = useMemo(() => {
     const membership = nativeChatTurnMembership(messages, turnJournal)
     const keyById = new Map(
@@ -173,10 +173,10 @@ export function useMobileNativeChatFork(input: {
   const startNewChatWithMessage = useCallback(
     (message: NativeChatMessage, onCopy?: CopyTextCallback) => {
       if (!inFlight.current && client && agent && isTuiAgent(agent)) {
-        runLaunch(() => createFreshChat(agent, message, onCopy))
+        runLaunch(() => createNewChat(agent, message, onCopy))
       }
     },
-    [agent, client, createFreshChat, runLaunch]
+    [agent, client, createNewChat, runLaunch]
   )
   const commandOffered = useCallback(
     () => support.kind === 'known' && !!sessionId && isTuiAgent(agent ?? ''),
@@ -199,7 +199,7 @@ export function useMobileNativeChatFork(input: {
     () => ({
       offerFor,
       fork,
-      freshChatOffer: (): 'hidden' | 'disabled' | 'available' =>
+      newChatOffer: (): 'hidden' | 'disabled' | 'available' =>
         !client || !agent || !isTuiAgent(agent) ? 'hidden' : pending ? 'disabled' : 'available',
       startNewChatWithMessage,
       commandOffered,
@@ -223,7 +223,7 @@ export function useMobileNativeChatFork(input: {
       },
       offerFor: (message) => latest.current.offerFor(message),
       fork: (message) => latest.current.fork(message),
-      freshChatOffer: () => latest.current.freshChatOffer(),
+      newChatOffer: () => latest.current.newChatOffer(),
       startNewChatWithMessage: (m, onCopy) => latest.current.startNewChatWithMessage(m, onCopy),
       commandOffered: () => latest.current.commandOffered(),
       forkLatest: () => latest.current.forkLatest()

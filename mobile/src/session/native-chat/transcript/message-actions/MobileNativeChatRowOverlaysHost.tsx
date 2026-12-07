@@ -25,7 +25,7 @@ import {
 } from './mobile-native-chat-rewind-context'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { sayMobileNativeChatRewindUnavailable } from '../../history/mobile-native-chat-rewind-copy'
+import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
 
@@ -53,7 +53,7 @@ export function MobileNativeChatRowOverlaysHost({
   const unavailableLine =
     rewindUnavailable?.kind === 'host-update'
       ? hostUpdateLine
-      : sayMobileNativeChatRewindUnavailable(
+      : sayMobileNativeChatRewind(
           rewindUnavailable?.kind === 'notice' ? rewindUnavailable.notice : 'unsupported',
           t
         )

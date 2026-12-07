@@ -4181,14 +4181,18 @@
       "busy": "Another chat or terminal is opening. Wait, then fork the {{agent}} chat again.",
       "unconfirmed": "{{agent}} couldn't confirm the fork. It may have opened anyway; check Session History before forking again.",
       "failed": "{{agent}} couldn't fork this chat. {{detail}}",
+      "mark": "Fork ·",
+      "markedName": "{{mark}} {{name}}",
+      "accessibleName": "Fork: {{name}}"
+    },
+    "newChat": {
+      "busy": "Another chat or terminal is opening. Wait, then try starting the {{agent}} chat again.",
       "fullMessageUnavailable": "Couldn't load the full message.",
       "imageCopyFailed": "Couldn't copy this message's image.",
       "imagesNotCopied": "Some images couldn't be copied to the new chat.",
       "terminalImagesNotCopied": "Images couldn't be copied to the terminal.",
-      "draftNotAdded": "The new chat already has input, so the message wasn't added.",
-      "mark": "Fork ·",
-      "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Fork: {{name}}"
+      "draftAdded": "Message added to the new chat.",
+      "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} is offline · as of {{time}}",
