@@ -174,7 +174,7 @@ export function MobileNativeChatEventRow({
                 aria-hidden
                 pointerEvents="none"
                 numberOfLines={1}
-                style={[styles.words, styles.after, type]}
+                style={[styles.words, styles.splitAfter, type]}
               >
                 {words.after}
               </Text>
@@ -263,13 +263,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     flexDirection: 'row',
     gap: spacing.xs,
-    marginRight: spacing.sm + spacing.xsm,
-    overflow: 'hidden'
+    marginRight: spacing.sm + spacing.xsm
   },
   before: { flexShrink: 0 },
-  // Fixed at its width up to half the row: the subject gives way first.
-  splitName: { flexShrink: 0, maxWidth: '50%' },
+  // At most half the row; the subject's far larger shrink has it give way first, the name once it's gone.
+  splitName: { flexShrink: 1, minWidth: 0, maxWidth: '50%' },
   after: { flexShrink: 1, minWidth: 0 },
+  splitAfter: { flexShrink: 1000, minWidth: 0 },
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
