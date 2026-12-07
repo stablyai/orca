@@ -387,13 +387,15 @@ describe('lock fd opens', () => {
   })
 
   // The holder resolves through /proc/self/fd/2, so it opens only where stderr is open: a probe of
-  // the open in a quiet subshell would pass, and a later `exec` of the same path, with this shell's
-  // stderr closed, would fail and exit dash or bash --posix with a generic status.
+  // the open in a quiet subshell passes, and a later `exec` of the same path, with this shell's
+  // stderr closed, fails and exits dash or bash --posix with a generic status. The brace group
+  // silences stderr before its own open, so there the path resolves to /dev/null and opens: the 75
+  // comes from the owner check, and the open fallback is held by the missing-holder case below.
   const posixShells = [['dash'], ['bash', '--posix'], ['busybox', 'sh']].filter(
     ([shell]) => spawnSync('/bin/sh', ['-c', `command -v ${shell}`]).status === 0
   )
   it.runIf(hasFlock && existsSync('/proc/self/fd/2') && posixShells.length > 0)(
-    'gives a displaced fence 75 when the open that keeps the fd fails after a probe would pass',
+    'gives a displaced fence 75 where a quiet probe of the holder passes and a later exec would fail',
     () => {
       const lock = lockOwnedBy(second.token)
       symlinkSync('/proc/self/fd/2', join(lock, INSTALL_LOCK_HOLDER_FILENAME))
@@ -402,6 +404,23 @@ describe('lock fd opens', () => {
         const result = spawnSync(shell, [...args, '-c', `exec 2>&-; ${fenced}`], {
           encoding: 'utf8'
         })
+        expect({ shell, code: result.status, stdout: result.stdout.trim() }).toEqual({
+          shell,
+          code: 75,
+          stdout: ''
+        })
+      }
+    }
+  )
+
+  // The owner matches, so only the failed open of the missing holder can give the 75.
+  it.runIf(hasFlock && posixShells.length > 0)(
+    'gives the fence 75 and runs nothing when the holder file cannot be opened',
+    () => {
+      const lock = lockOwnedBy(first.token)
+      for (const [shell, ...args] of posixShells) {
+        const fenced = `${installLockFenceStatement(lock, first)} echo RAN`
+        const result = spawnSync(shell, [...args, '-c', fenced], { encoding: 'utf8' })
         expect({ shell, code: result.status, stdout: result.stdout.trim() }).toEqual({
           shell,
           code: 75,
