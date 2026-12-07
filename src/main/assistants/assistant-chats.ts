@@ -42,16 +42,18 @@ export async function listAssistantChats(
     if (!open && !record.lastTurn && !record.conversationName) {
       continue
     }
+    // Listed once per /clear lineage, under the live session a click should reveal.
+    const lineage = rootOf(record.sessionId)
     const row: AssistantChatRow = {
-      sessionId: rootOf(record.sessionId),
+      sessionId: record.sessionId,
       title: record.conversationName ?? null,
       lastActivityAt: record.lastTurn?.at ?? record.updatedAt,
       lastAsked: record.lastTurn?.prompt ?? null,
       open
     }
-    const kept = rows.get(row.sessionId)
+    const kept = rows.get(lineage)
     if (!kept || kept.lastActivityAt < row.lastActivityAt) {
-      rows.set(row.sessionId, row)
+      rows.set(lineage, row)
     }
   }
   return [...rows.values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
