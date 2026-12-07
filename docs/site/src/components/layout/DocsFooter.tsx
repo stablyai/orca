@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
+import { FooterPixelKelp } from './FooterPixelKelp'
 
 const SITE_ORIGIN = 'https://orca.dev'
 const currentYear = new Date().getFullYear()
@@ -42,8 +43,9 @@ const columns: { title: string; links: FooterLink[] }[] = [
 
 export function DocsFooter() {
   return (
-    <footer className="border-t border-white/[0.06] bg-background">
-      <div className="site-container py-16 md:py-20">
+    <footer className="relative overflow-hidden border-t border-white/[0.06] bg-background">
+      <FooterPixelKelp />
+      <div className="site-container relative z-10 py-16 md:py-20">
         <div className="grid gap-12 md:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div>
             <a href={SITE_ORIGIN} className="inline-flex items-center gap-2.5 text-white">
