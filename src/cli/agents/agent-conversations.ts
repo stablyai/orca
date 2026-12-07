@@ -5,6 +5,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { RuntimeClient } from '../runtime/client'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
@@ -66,7 +67,8 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     const shown = await callAgentMethod<AgentShowResult>(client, 'agent.show', { id })
     const { kind, orcaSessionId, places } = shown.result
     if (kind === 'chat') {
-      // Reveal also reopens a chat whose tab was closed, then the window follows it.
+      // Reveal reopens a closed chat tab too; `focused` says whether the host window followed (a
+      // paired caller gets the chat on its own view, and the host window stays put).
       const revealed = await callAgentMethod<AgentFocusChatReveal>(client, 'agentSession.reveal', {
         sessionId: orcaSessionId,
         focus: true
@@ -75,7 +77,14 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         throw new RuntimeClientError('agent_not_focusable', revealed.result.refusal.message)
       }
       printResult(
-        { ...revealed, result: { id: address({ orcaSessionId }), kind } },
+        {
+          ...revealed,
+          result: {
+            id: address({ orcaSessionId }),
+            kind,
+            focused: revealed.result.focused ?? true
+          }
+        },
         json,
         formatAgentFocus
       )
@@ -88,21 +97,29 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         'That terminal agent is not open in any pane, so there is nothing to bring forward.'
       )
     }
-    const listed = await client.call<{
-      terminals: { handle: string; tabId: string; leafId: string }[]
-    }>('terminal.list', { includeVisualLayouts: false })
-    const terminal = listed.result.terminals.find(
-      (item) => `${item.tabId}:${item.leafId}` === place.paneKey
-    )
-    if (!terminal) {
+    // Resolve the pane by its stable key instead of scanning the capped terminal list, so a live
+    // pane is never misread as asleep just because it sits past the listing limit.
+    let resolved: RuntimeRpcSuccess<{ terminal: { handle: string } }> | null = null
+    try {
+      resolved = await client.call<{ terminal: { handle: string } }>('terminal.resolvePane', {
+        paneKey: place.paneKey,
+        worktreeId: place.worktreeId
+      })
+    } catch (error) {
+      if (!String(error instanceof Error ? error.message : error).includes('terminal_not_found')) {
+        throw error
+      }
       throw new RuntimeClientError(
         'agent_not_open',
         'That terminal agent is asleep, so it has no live terminal to bring forward. Reopen its workspace first.'
       )
     }
-    await client.call('terminal.focus', { terminal: terminal.handle, navigation: 'host' })
+    await client.call('terminal.focus', {
+      terminal: resolved.result.terminal.handle,
+      navigation: 'host'
+    })
     printResult(
-      { ...listed, result: { id: address({ orcaSessionId }), kind } },
+      { ...resolved, result: { id: address({ orcaSessionId }), kind, focused: true } },
       json,
       formatAgentFocus
     )
@@ -124,10 +141,13 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
 }
 
 type AgentFocusChatReveal =
-  | { ok: true; sessionId: string; workspaceId: string }
+  | { ok: true; sessionId: string; workspaceId: string; focused?: boolean }
   | { ok: false; refusal: { code: string; message: string } }
 
-function formatAgentFocus(result: { id: string; kind: string }): string {
+function formatAgentFocus(result: { id: string; kind: string; focused?: boolean }): string {
+  if (result.focused === false) {
+    return `Opened the ${result.kind} ${result.id} on your view; the Orca window was not switched to it.`
+  }
   return `Asked Orca to bring the ${result.kind} ${result.id} to the front.`
 }
 async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {

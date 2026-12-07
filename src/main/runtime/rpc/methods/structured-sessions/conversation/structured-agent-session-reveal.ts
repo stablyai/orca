@@ -15,7 +15,7 @@ import {
 import type { StructuredAgentSessionReveal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-admission'
 import { refuseAgentSessionMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
-import { agentLaunchMovesHostWindow } from '../../agent-launch/agent-launch-tab-publication'
+import { agentLaunchTabViewerRule } from '../../agent-launch/agent-launch-tab-publication'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
@@ -174,9 +174,11 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           throw new Error('Could not publish the chat to its caller.')
         }
         check()
-        // Publishing the tab only lists it; a listed chat never moves the window on its own
-        // (#5435), so a focus request names it the way a focused launch does.
-        if (params.focus === true && agentLaunchMovesHostWindow(ctx)) {
+        // A listed chat never moves the window on its own (#5435); a focus request names it the
+        // way a focused launch does, which for a paired caller still leaves the host window put.
+        const focused =
+          params.focus === true && agentLaunchTabViewerRule(ctx, 'focused') === 'focus-window'
+        if (focused) {
           ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
         }
         // A thread is no longer new once its owner opens it anywhere.
@@ -185,7 +187,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         }
         // Return named fields only; private journal-open reasons stay on the host.
         const { sessionId, workspaceId, agent, readable } = revealed
-        return { ok: true as const, sessionId, workspaceId, agent, readable }
+        return { ok: true as const, sessionId, workspaceId, agent, readable, focused }
       } catch (error) {
         if (!effects && !(error instanceof StructuredWorkspaceUnavailable)) {
           throw error
