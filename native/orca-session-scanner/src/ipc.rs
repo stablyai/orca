@@ -112,6 +112,7 @@ fn serve(
         "generation": 0
     })));
     let mut search_configured = false;
+    let mut search_epoch = 0;
     while let Ok(line) = incoming.recv() {
         let message = line?;
         let mut start_search_init: Option<Value> = None;
@@ -272,6 +273,8 @@ fn serve(
             send(&writer, &reply)?;
         }
         if let Some(init_val) = start_search_init {
+            search_epoch = init_val["epoch"].as_u64().unwrap_or(search_epoch + 1);
+            let epoch = search_epoch;
             let mut idx = open(&init_val)?;
             let ro = open(&init_val)?.db;
             read_db = Some(ro);
@@ -281,6 +284,7 @@ fn serve(
             if let Ok(s) = idx.status() {
                 *status_ref.lock().expect("status") = s;
             }
+            publish_search_state(&writer, &status_ref, epoch, false);
             let roots_in = Arc::clone(&roots_in);
             let writer = Arc::clone(&writer);
             let scan_in_progress = Arc::clone(&scan_in_progress);
@@ -299,11 +303,13 @@ fn serve(
                                     obj.insert("phase".to_string(), json!("indexing"));
                                 }
                             }
+                            publish_search_state(&writer, &status_ref, epoch, false);
                             let _ = refresh_roots(&writer, &mut idx, &roots_in);
                             let _ = idx.reconcile();
                             if let Ok(s) = idx.status() {
                                 *status_ref.lock().expect("status") = s;
                             }
+                            publish_search_state(&writer, &status_ref, epoch, true);
                         }
                         Ok(IndexCmd::ReconcileSync(done)) => {
                             {
@@ -312,11 +318,13 @@ fn serve(
                                     obj.insert("phase".to_string(), json!("indexing"));
                                 }
                             }
+                            publish_search_state(&writer, &status_ref, epoch, false);
                             let _ = refresh_roots(&writer, &mut idx, &roots_in);
                             let res = idx.reconcile().map_err(|e| e.to_string());
                             if let Ok(s) = idx.status() {
                                 *status_ref.lock().expect("status") = s;
                             }
+                            publish_search_state(&writer, &status_ref, epoch, true);
                             let _ = done.send(res);
                         }
                         Ok(IndexCmd::Clear(done)) => {
@@ -324,6 +332,7 @@ fn serve(
                             if let Ok(s) = idx.status() {
                                 *status_ref.lock().expect("status") = s;
                             }
+                            publish_search_state(&writer, &status_ref, epoch, true);
                             let _ = done.send(res);
                         }
                         Ok(IndexCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
@@ -370,6 +379,17 @@ fn search_reply(id: i64, operation: &Value, value: SearchResult<Value>) -> Value
         Ok(value) => result(id, operation, value),
         Err(_) => error(id, "Could not search sessions"),
     }
+}
+
+fn publish_search_state(writer: &Mutex<impl Write>, status: &Mutex<Value>, epoch: u64, idle: bool) {
+    let mut status = status.lock().expect("status").clone();
+    if !idle {
+        status["phase"] = json!("indexing");
+    }
+    let _ = send(
+        writer,
+        &json!({"type":"searchState","idle":idle,"status":status,"epoch":epoch}),
+    );
 }
 
 fn send(writer: &Mutex<impl Write>, message: &Value) -> Result<(), Box<dyn std::error::Error>> {

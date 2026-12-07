@@ -213,7 +213,10 @@ pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Ve
          JOIN journal_chat_state AS c ON c.session_id = r.session_id
          WHERE c.epoch IS NOT NULL AND c.last_sequence > 0 {forgotten}
          AND EXISTS (SELECT 1 FROM journal_items AS i WHERE i.session_id = r.session_id AND i.epoch = c.epoch
-           AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant'))"
+           AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant')
+           AND i.sequence > COALESCE((SELECT MAX(cc.sequence) FROM journal_items AS cc
+             WHERE cc.session_id = r.session_id AND cc.epoch = c.epoch AND cc.hidden = 0
+               AND cc.context_clear = 1), -1))"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
@@ -297,11 +300,22 @@ pub fn read_session(
         .ok()?;
     let parsed: Value = serde_json::from_str(&record_json).ok()?;
     let provider = parsed["provider"].as_str().and_then(ai_vault_agent)?;
-    let count_sql = format!("SELECT COUNT(*) FROM journal_items WHERE {VISIBLE_MESSAGE_WHERE}");
+    let context_floor: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(sequence), -1) FROM journal_items
+             WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1",
+            params![orca_session_id, &epoch],
+            |row| row.get(0),
+        )
+        .ok()?;
+    let visible = format!("{VISIBLE_MESSAGE_WHERE} AND sequence > ?");
+    let count_sql = format!("SELECT COUNT(*) FROM journal_items WHERE {visible}");
     let message_count: usize = conn
-        .query_row(&count_sql, params![orca_session_id, &epoch], |r| {
-            r.get::<_, i64>(0)
-        })
+        .query_row(
+            &count_sql,
+            params![orca_session_id, &epoch, context_floor],
+            |r| r.get::<_, i64>(0),
+        )
         .ok()?
         .max(0) as usize;
     if message_count == 0 {
@@ -341,7 +355,7 @@ pub fn read_session(
 
     if include_all_messages {
         let q = format!(
-            "SELECT payload_json FROM journal_items WHERE {VISIBLE_MESSAGE_WHERE}
+            "SELECT payload_json FROM journal_items WHERE {visible}
              ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT ?"
         );
         let mut stmt = conn.prepare(&q).ok()?;
@@ -350,6 +364,7 @@ pub fn read_session(
                 params![
                     orca_session_id,
                     &epoch,
+                    context_floor,
                     (OPENCODE_CAPTURE_RECORD_LIMIT + 1) as i64
                 ],
                 |r| r.get::<_, String>(0),
@@ -370,12 +385,14 @@ pub fn read_session(
                 .prepare(
                     "SELECT payload_json FROM journal_items
                      WHERE session_id = ? AND epoch = ? AND hidden = 0 AND root = 1
-                       AND kind = 'message' AND message_role = 'user'
+                       AND kind = 'message' AND message_role = 'user' AND sequence > ?
                      ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 5",
                 )
                 .ok()?;
             let rows = stmt
-                .query_map(params![orca_session_id, &epoch], |r| r.get::<_, String>(0))
+                .query_map(params![orca_session_id, &epoch, context_floor], |r| {
+                    r.get::<_, String>(0)
+                })
                 .ok()?;
             for raw in rows.filter_map(Result::ok) {
                 if let Some(msg) =
@@ -394,13 +411,13 @@ pub fn read_session(
             }
         }
         let q = format!(
-            "SELECT payload_json FROM journal_items WHERE {VISIBLE_MESSAGE_WHERE}
+            "SELECT payload_json FROM journal_items WHERE {visible}
              ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT ?"
         );
         let mut stmt = conn.prepare(&q).ok()?;
         let mut tail: Vec<JournalMessage> = stmt
             .query_map(
-                params![orca_session_id, &epoch, PREVIEW_TURNS as i64],
+                params![orca_session_id, &epoch, context_floor, PREVIEW_TURNS as i64],
                 |r| r.get::<_, String>(0),
             )
             .ok()?

@@ -165,9 +165,12 @@ async function run(binary, native, existingDatabase) {
   // The active exchange also observes spawn errors.
   void exit.catch(() => {})
   let pending
+  const searchStates = []
   child.on('message', (message) => {
     if (message.type === 'sessionSearchRoots') {
       child.send({ type: 'sessionSearchRoots', id: message.id, roots })
+    } else if (message.type === 'searchState') {
+      searchStates.push(message)
     } else {
       pending?.(message)
     }
@@ -224,6 +227,9 @@ async function run(binary, native, existingDatabase) {
           roots
         }
       : null
+    // Upstream starts indexing immediately and can warm the shared parse cache before a scan.
+    // Compare cold scan work exactly, then enable indexing for the search protocol checks.
+    const indexAfterScan = indexed && !providers && !existingDatabase
     const [ready] = await exchange(
       {
         type: 'init',
@@ -234,7 +240,7 @@ async function run(binary, native, existingDatabase) {
               appVersion: 'synthetic-parity'
             }
           : null,
-        sessionSearch
+        sessionSearch: indexAfterScan ? null : sessionSearch
       },
       (message) => message.type === 'ready'
     )
@@ -342,6 +348,9 @@ async function run(binary, native, existingDatabase) {
         assert.equal(answers.opencode2Prompt.at(-1).value?.prompt, 'Prompt for opencode2')
       }
     }
+    if (indexAfterScan) {
+      child.send({ type: 'sessionSearch', init: sessionSearch })
+    }
     answers.searchReconcile = await request('searchReconcile')
     answers.searchSessions = await request('searchSessions', { request: { query: 'parity' } })
     answers.searchStatus = await request('searchStatus')
@@ -349,6 +358,7 @@ async function run(binary, native, existingDatabase) {
       delete answers.searchSessions.at(-1).value?.durationMs
       delete answers.searchStatus.at(-1).value?.lastReconcileAt
       delete answers.searchStatus.at(-1).value?.lastSweepCompletedAt
+      assert.ok(searchStates.some(({ idle, epoch, status }) => idle && epoch === 1 && status.enabled))
       const ranked = { query: 'phaseword', limit: 1, filters: { agents: ['claude'] } }
       async function query(request) {
         const answer = (await requestSearch(request)).at(-1)

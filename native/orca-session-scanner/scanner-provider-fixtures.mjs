@@ -251,7 +251,7 @@ export function seedJournalFixtures(path, workspace, time) {
     CREATE TABLE agent_session_records(session_id TEXT, record_json TEXT, adopted_native_id TEXT);
     CREATE TABLE journal_chat_state(session_id TEXT, epoch TEXT, last_sequence INTEGER, last_activity_at INTEGER);
     CREATE TABLE journal_items(session_id TEXT, epoch TEXT, hidden INTEGER, root INTEGER, kind TEXT,
-      message_role TEXT, sequence INTEGER, sequence_index INTEGER, ordinal INTEGER, payload_json TEXT);
+      message_role TEXT, sequence INTEGER, sequence_index INTEGER, ordinal INTEGER, payload_json TEXT, context_clear INTEGER NOT NULL DEFAULT 0);
   `)
   const stamp = time.getTime() - 7000
   const msg = JSON.stringify({
@@ -282,7 +282,7 @@ export function seedJournalFixtures(path, workspace, time) {
     )
     db.prepare("INSERT INTO journal_chat_state VALUES (?, 'fixture', 1, ?)").run(id, stamp)
     db.prepare(
-      "INSERT INTO journal_items VALUES (?, 'fixture', 0, 1, 'message', 'user', 1, 0, 0, ?)"
+      "INSERT INTO journal_items VALUES (?, 'fixture', 0, 1, 'message', 'user', 1, 0, 0, ?, 0)"
     ).run(id, msg)
   }
   db.close()
