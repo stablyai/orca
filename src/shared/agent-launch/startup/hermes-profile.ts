@@ -21,3 +21,34 @@ export function hermesProfileRoot(home: string): string {
   const match = home.match(/^(.*)[\\/]profiles[\\/][^\\/]+[\\/]?$/)
   return match?.[1] || home
 }
+
+/** The profile `hermes <args>` runs, after Hermes' `scan_profile_flag` (without its value-flag
+ *  skipping): the first `-p`/`--profile` before `--`, lowercased. Throws on a name Hermes refuses. */
+export function parseHermesProfileFlag(args: readonly string[]): string | null {
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]
+    if (token === '--') {
+      return null
+    }
+    const joined = token.startsWith('--profile=')
+    const value =
+      token === '-p' || token === '--profile'
+        ? args[index + 1]
+        : joined
+          ? token.slice('--profile='.length)
+          : undefined
+    if (value === undefined) {
+      continue
+    }
+    const profile = value.trim().toLowerCase()
+    if (HERMES_PROFILE_NAME.test(profile)) {
+      return profile
+    }
+    // Hermes leaves a value that reads as another tool's option (`-p no:xdist`) to that tool.
+    if (!joined && (value.startsWith('-') || value.includes(':'))) {
+      return null
+    }
+    throw new Error(`Hermes profile name '${value}' is invalid`)
+  }
+  return null
+}

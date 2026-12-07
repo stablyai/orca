@@ -141,7 +141,6 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
           title="AI provider accounts"
           description="Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them."
           forceVisible
-          hideHeaderDivider
         >
           <SettingsSectionStack
             sections={[

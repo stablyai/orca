@@ -15,6 +15,8 @@ import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileBrowserProfiles } from '../browser/tab-navigation/use-mobile-browser-profiles'
+import { browserSessionProfileLabel } from '../../../src/shared/browser/profiles/browser-session-profile-label'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
 import {
@@ -57,6 +59,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     canSplitTerminals,
     terminalSplitActive,
     setShowTerminalLayout,
+    activeSessionTab,
     activeSessionTabId,
     sessionTabs,
     connState,
@@ -90,6 +93,23 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     controller.client,
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
   )
+  // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
+  const wantsBrowserProfiles =
+    (activeSessionTab?.type === 'browser' && Boolean(activeSessionTab.browserProfileId)) ||
+    (menu.visible && menuTab?.type === 'browser' && Boolean(menuTab.browserProfileId))
+  const browserProfiles = useMobileBrowserProfiles(controller.client, wantsBrowserProfiles)
+  const browserProfileLabel =
+    menuTab?.type === 'browser' && menuTab.browserProfileId && browserProfiles.length > 0
+      ? browserSessionProfileLabel(
+          browserProfiles.find((profile) => profile.id === menuTab.browserProfileId)?.label,
+          menuTab.browserProfileId,
+          t('session.browserProfile.default', 'Default')
+        )
+      : null
+  const browserProfileFooter =
+    browserProfileLabel !== null
+      ? `${t('session.browserProfile.title', 'Profile')} · ${browserProfileLabel}`
+      : null
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
     ...(showAgentSessionHistoryAction
@@ -240,7 +260,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         ]
       }
       case 'browser':
-        // Back, forward, reload, Copy link and the system browser are on the page's own bar.
+        // Back, forward, reload, Copy link and the system browser are on the page's own bar or placeholder.
         return controller.browserHostSupport.hardReload
           ? [
               {
@@ -258,6 +278,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       visible={menu.visible}
       anchorRef={anchorRef}
       align={align}
+      footer={browserProfileFooter}
       // A builder, so a closed menu scans no tabs on the header's renders.
       groups={() => [
         [...tabRows(), ...workerActions],

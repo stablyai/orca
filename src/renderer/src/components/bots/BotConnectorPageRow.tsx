@@ -100,7 +100,9 @@ export function BotConnectorPageRow({
               <h2 className="line-clamp-2 text-base leading-5 font-semibold break-words">
                 {nameText}
               </h2>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{props.description}</p>
+              {props.wrapDescription ? null : (
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{props.description}</p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
               {props.notice}
@@ -119,6 +121,10 @@ export function BotConnectorPageRow({
               ) : null}
             </div>
           </div>
+          {/* Full width, so a narrow panel's fix doesn't squeeze it into a column. */}
+          {props.wrapDescription ? (
+            <p className="pb-1 text-xs break-words text-muted-foreground">{props.description}</p>
+          ) : null}
         </>
       ) : (
         <div

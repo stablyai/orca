@@ -55,10 +55,6 @@ async function readEntries(): Promise<Entry[]> {
   }
 }
 
-export async function rememberPushDismissal(payload: OrcaPushPayload): Promise<void> {
-  return rememberPushDismissals([payload])
-}
-
 export async function rememberPushDismissals(payloads: readonly OrcaPushPayload[]): Promise<void> {
   const valid = payloads.flatMap((payload) => {
     const key = eventKey(payload)
