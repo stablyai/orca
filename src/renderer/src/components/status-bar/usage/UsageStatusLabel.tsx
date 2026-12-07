@@ -8,8 +8,8 @@ const LABEL_CLASS = 'min-w-0 flex-1 truncate text-2xs text-muted-foreground'
 const isTruncated = (label: HTMLElement): boolean => label.scrollWidth > label.clientWidth
 
 /**
- * One-line row status. With an info note, the label shares the note's tooltip (hovering either
- * opens it). Without one, a cut-off label shows its full text on hover and on keyboard highlight.
+ * One-line row status. With an info note, the icon is the only reader (the note names the host).
+ * Without one, a cut-off label shows its full text on hover and on keyboard highlight.
  */
 export function UsageStatusLabel({
   label,
@@ -20,9 +20,10 @@ export function UsageStatusLabel({
 }): React.JSX.Element {
   if (note) {
     return (
-      <UsageNoteInfo note={note}>
+      <>
         <span className={LABEL_CLASS}>{label}</span>
-      </UsageNoteInfo>
+        <UsageNoteInfo note={note} />
+      </>
     )
   }
   return <TruncatedLabel label={label} />

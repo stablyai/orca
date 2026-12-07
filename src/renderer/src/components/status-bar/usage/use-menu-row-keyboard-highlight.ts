@@ -41,18 +41,21 @@ export function useMenuRowKeyboardHighlight(
     evaluate()
     row.addEventListener('focus', onFocus)
     row.addEventListener('blur', onBlur)
-    // Why: a narrower menu can cut off a label that fit when the row gained focus.
-    const resize = new ResizeObserver(() => {
-      if (document.activeElement === row) {
-        evaluate()
-      }
-    })
-    resize.observe(anchor)
+    // Why: a narrower menu can cut off a label that fit when the row gained focus. Only a
+    // size-dependent reveal needs it; an unconditional one (the note) does not.
+    const resize = shouldReveal
+      ? new ResizeObserver(() => {
+          if (document.activeElement === row) {
+            evaluate()
+          }
+        })
+      : null
+    resize?.observe(anchor)
     return () => {
       evaluateRef.current = () => {}
       row.removeEventListener('focus', onFocus)
       row.removeEventListener('blur', onBlur)
-      resize.disconnect()
+      resize?.disconnect()
     }
   }, [ref, shouldReveal])
 
