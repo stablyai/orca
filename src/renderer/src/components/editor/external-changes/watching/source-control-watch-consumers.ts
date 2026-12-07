@@ -30,6 +30,18 @@ function publish() {
 export function useSourceControlWatchConsumers() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
+export function registerEditorWatchConsumer(
+  key: string,
+  target: EditorExternalWatchTarget
+): () => void {
+  consumers.set(key, target)
+  publish()
+  return () => {
+    consumers.delete(key)
+    publish()
+  }
+}
+
 export function useSourceControlWatchConsumer(
   key: string,
   target: EditorExternalWatchTarget | null
@@ -42,16 +54,11 @@ export function useSourceControlWatchConsumer(
     if (!id || !path) {
       return
     }
-    consumers.set(key, {
+    return registerEditorWatchConsumer(key, {
       worktreeId: id,
       worktreePath: path,
       connectionId: connection,
       runtimeEnvironmentId: runtime ?? null
     })
-    publish()
-    return () => {
-      consumers.delete(key)
-      publish()
-    }
   }, [key, id, path, connection, runtime])
 }

@@ -1,6 +1,7 @@
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../workspace/ownership/worktree-runtime-owner'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { showSelectedBotChatNote } from '@/store/bots/bot-chat-document-tabs'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -51,6 +52,7 @@ export function activateStructuredAgentSessionTab(args: {
   state.focusGroup(args.worktreeId, tab.groupId)
   state.activateTab(tab.id, { worktreeId: args.worktreeId })
   state.setActiveTabType('agent-session', args.worktreeId)
+  showSelectedBotChatNote(useAppStore, tab)
   requestNativeChatComposerFocus(tab.id)
   activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target)
   if (args.flashPane) {

@@ -1,3 +1,4 @@
+import { BOT_CHAT_DOCUMENTS_METHOD } from './bots-chat-documents'
 import { BOT_GROUP_METHODS } from './bot-groups'
 import { BOT_METHODS } from './bots'
 import { BOT_TAKE_OVER_METHOD } from './bots-take-over'
@@ -39,6 +40,7 @@ import { WEBHOOK_METHODS } from './webhooks'
 
 export const BOT_RPC_METHODS = [
   ...BOT_METHODS,
+  BOT_CHAT_DOCUMENTS_METHOD,
   BOT_TAKE_OVER_METHOD,
   BOT_RUN_SEND_AGAIN_METHOD,
   ...BOT_GROUP_METHODS,

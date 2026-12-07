@@ -261,6 +261,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatDocumentsRead,
   BotChatOpen,
   BotChatReset,
   BotChatSearch,
@@ -1399,6 +1400,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.avatar.upload': BotAvatarUpload,
   'bots.chat.open': BotChat,
   'bots.chat.reset': BotChatReset,
+  'bots.chatDocuments': BotChatDocumentsRead,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
   'bots.chats.open': BotChatOpen,

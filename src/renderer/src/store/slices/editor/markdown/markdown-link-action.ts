@@ -1,3 +1,4 @@
+import { botChatResultPlacement } from '@/store/bots/bot-chat-document-tabs'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -10,6 +11,7 @@ import {
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { resolveMarkdownPreviewHref } from '@/components/editor/markdown/link-routing/markdown-preview-links'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -83,6 +85,28 @@ export function createMarkdownLinkAction(
           worktreeId: ctx.worktreeId,
           sourceOwner
         })
+        return
+      }
+
+      const resultPlacement =
+        sourceOwner.kind === 'local'
+          ? botChatResultPlacement(ctx.worktreeId, ctx.sourceFilePath)
+          : null
+      if (resultPlacement) {
+        const { openBotChatResultFile } =
+          await import('@/components/editor/markdown-preview/links/markdown-preview-link-open')
+        if (resultPlacement.isCurrent()) {
+          await openBotChatResultFile({
+            workspaceId: ctx.worktreeId,
+            sourceOwner,
+            absolutePath: target.absolutePath,
+            anchor:
+              resolveMarkdownPreviewHref(rawHref ?? '', ctx.sourceFilePath)?.hash.slice(1) || null,
+            lineTarget:
+              target.line !== undefined ? { line: target.line, column: target.column } : null,
+            placement: resultPlacement
+          })
+        }
         return
       }
 

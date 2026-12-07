@@ -1,3 +1,4 @@
+import { botChatResultPlacement } from '@/store/bots/bot-chat-document-tabs'
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import {
@@ -22,6 +23,7 @@ import {
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
 import {
+  openBotChatResultFile,
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
 } from './markdown-preview-link-open'
@@ -115,7 +117,12 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context })) {
+  const resultPlacement =
+    sourceOwner.kind === 'local' ? botChatResultPlacement(sourceRoutingWorktreeId, filePath) : null
+  if (
+    !resultPlacement &&
+    handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context })
+  ) {
     return
   }
 
@@ -156,6 +163,17 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
+  if (resultPlacement && sourceRoutingWorktreeId) {
+    await openBotChatResultFile({
+      workspaceId: sourceRoutingWorktreeId,
+      sourceOwner,
+      absolutePath,
+      anchor,
+      lineTarget,
+      placement: resultPlacement
+    })
+    return
+  }
   const isCurrent = beginLinkOpenRequest()
   if (sourceOwner.kind === 'ssh') {
     // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
