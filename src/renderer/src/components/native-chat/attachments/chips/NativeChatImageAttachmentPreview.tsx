@@ -74,14 +74,20 @@ export function NativeChatImageAttachmentPreview({
   )
 }
 
-function ImageNumberBadge({ number }: { number?: number }): React.JSX.Element | null {
+function ImageNumberBadge({
+  number,
+  raised = false
+}: {
+  number?: number
+  raised?: boolean
+}): React.JSX.Element | null {
   if (number === undefined) {
     return null
   }
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute bottom-0.5 left-0.5 rounded-full bg-background/85 px-1 text-3xs font-medium text-foreground tabular-nums"
+      className={`pointer-events-none absolute left-0.5 rounded-full bg-background/85 px-1 text-3xs font-medium text-foreground tabular-nums ${raised ? 'bottom-2' : 'bottom-0.5'}`}
     >
       #{number}
     </span>
@@ -324,7 +330,9 @@ function NativeChatImageThumbnail({
             className="pointer-events-none absolute left-0.5 top-0.5 size-3.5 rounded-full bg-background/85 p-0.5 text-destructive"
           />
         ) : null}
-        <ImageNumberBadge number={number} />
+        {!uploadFailed ? (
+          <ImageNumberBadge number={number} raised={uploadProgress !== undefined} />
+        ) : null}
         {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
       </div>
       <NativeChatMediaViewer

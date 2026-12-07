@@ -27,6 +27,7 @@ import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-ch
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 import { readNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionIdOfDraftScope } from '../drafts/native-chat-draft-scope'
 import { nativeChatImageRowIds } from '../composer/editor/native-chat-composer-image-references'
 import {
   resolveNativeChatPastedText,
@@ -124,7 +125,10 @@ export function useNativeChatPastedTextFile(args: {
         }
       }
       const remoteStaged =
-        owner.kind === 'runtime-session' && target !== null && !isWebClientLocation()
+        owner.kind === 'runtime-session' &&
+        target !== null &&
+        !isWebClientLocation() &&
+        structuredAgentSessionIdOfDraftScope(scopeKey) !== null
       void window.api.ui
         .savePastedTextAsFile({
           text,

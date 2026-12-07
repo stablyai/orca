@@ -126,10 +126,17 @@ export function useNativeChatClipboardImagePaste({
       eventImage?: Blob,
       png?: Uint8Array
     ): Promise<boolean> => {
+      const initialScope = pendingId ? chipScopes.get(pendingId) : attachmentScopeKey
+      const remoteStaged =
+        owner.kind === 'runtime-session' &&
+        !isWebClientLocation() &&
+        initialScope !== undefined &&
+        structuredAgentSessionIdOfDraftScope(currentDraftScope(initialScope)) !== null
       const saved = await saveNativeChatPastedClipboardImage(owner, {
         besideText,
         ready,
         eventImage,
+        stageLocally: remoteStaged,
         // A notes image's failure is reported by its viewer alone.
         canNotify: () =>
           !png &&
@@ -151,7 +158,6 @@ export function useNativeChatClipboardImagePaste({
           ? undefined
           : currentDraftScope(composer.attachmentScopeKey)
       const composerVisible = composer.mounted && !composer.disabled
-      const remoteStaged = owner.kind === 'runtime-session' && !isWebClientLocation()
       const staged = (owner.kind === 'local' && owner.stagingScope !== undefined) || remoteStaged
       let reason = 'destination-lost'
       if (pendingId && pendingClipboardImages.get(pendingId) === 'removed') {

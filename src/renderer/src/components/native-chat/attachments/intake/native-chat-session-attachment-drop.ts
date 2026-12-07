@@ -9,8 +9,13 @@ import {
   nativeChatWorktreeNotReadyNotice
 } from './native-chat-attachment-notices'
 import {
+  prepareNativeChatSessionAttachmentUpload,
+  uploadNativeChatSessionAttachmentPaths
+} from '../uploads/native-chat-session-attachment-upload'
+import {
   resolveNativeChatAgentStagingTarget,
-  type NativeChatAttachmentStagingOwner
+  type NativeChatAttachmentStagingOwner,
+  type NativeChatRuntimeSessionAttachmentOwner
 } from '../uploads/native-chat-attachment-owner'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 
@@ -69,6 +74,28 @@ function pushQueuedOutcome(
   } else {
     queues.set(sourcePath, [outcome])
   }
+}
+
+/** Upload paired-server files behind pending chips for non-composer surfaces (questions, item comments). */
+export function attachNativeChatSessionAttachmentPaths(args: {
+  pending: NativeChatReservedAttachment[]
+  owner: NativeChatRuntimeSessionAttachmentOwner
+  chips: NativeChatPendingAttachmentChips
+  options?: NativeChatAttachmentFocusOptions
+  isAbandoned: () => boolean
+  ownerStillCurrent: () => boolean
+  setNotice: (notice: string | null) => void
+}): Promise<void> {
+  const { owner, ...rest } = args
+  return attachNativeChatUploadedPaths({
+    ...rest,
+    upload: async (paths) => {
+      const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
+      return prepared.ok
+        ? { ok: true, ...(await uploadNativeChatSessionAttachmentPaths(paths, prepared.target)) }
+        : prepared
+    }
+  })
 }
 
 /** Stage client files where a terminal-backed remote chat's agent runs, as a terminal drop does. */

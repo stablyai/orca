@@ -1,19 +1,15 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  isAgentSessionAttachmentStorePath,
-  type AgentSessionAttachmentUploadProgressEvent,
-  type AgentSessionAttachmentUploadTarget
+import type {
+  AgentSessionAttachmentUploadProgressEvent,
+  AgentSessionAttachmentUploadTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
-import {
-  isAbsoluteChatPath,
-  nativeChatTextAttachmentParts
-} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { runWithUploadSlot } from './native-chat-staged-upload-queue'
 
 export type NativeChatStagedUploadState =
   | { status: 'uploading'; sentBytes: number; totalBytes: number; requestId: string }
@@ -85,8 +81,8 @@ function ensureProgressSubscription(): void {
 export function useNativeChatStagedUploadState(
   path: string | undefined
 ): NativeChatStagedUploadState | undefined {
-  return useSyncExternalStore(
-    (listener) => {
+  const subscribe = useCallback(
+    (listener: () => void) => {
       if (!path) {
         return () => {}
       }
@@ -100,9 +96,10 @@ export function useNativeChatStagedUploadState(
         }
       }
     },
-    () => (path ? uploadStates.get(path) : undefined),
-    () => undefined
+    [path]
   )
+  const getSnapshot = useCallback(() => (path ? uploadStates.get(path) : undefined), [path])
+  return useSyncExternalStore(subscribe, getSnapshot, () => undefined)
 }
 
 export function retryNativeChatStagedUpload(sourcePath: string): void {
@@ -118,50 +115,6 @@ export const uploadProgressPercent = (state?: NativeChatStagedUploadState): numb
     : state.totalBytes > 0
       ? Math.min(100, Math.round((state.sentBytes / state.totalBytes) * 100))
       : 0
-
-function isInsideWorktree(filePath: string, worktreeId?: string): boolean {
-  const root = worktreeId
-    ? Object.values(useAppStore.getState().worktreesByRepo)
-        .flat()
-        .find((w) => w.id === worktreeId)?.path
-    : undefined
-  const dir = root?.replace(/\\/g, '/').replace(/\/+$/, '') ?? ''
-  return Boolean(dir && `${filePath.replace(/\\/g, '/')}/`.startsWith(`${dir}/`))
-}
-
-/** Candidate client-local paths left in a remote draft after a reload (not in the host store or worktree). */
-export function unstagedRemoteClientPaths(
-  input: { text: string; attachments?: readonly { path: string; connectionId?: string | null }[] },
-  worktreeId?: string
-): string[] {
-  const isCandidate = (path: string): boolean =>
-    isAbsoluteChatPath(path) &&
-    !isAgentSessionAttachmentStorePath(path) &&
-    !isInsideWorktree(path, worktreeId)
-  return [
-    ...new Set([
-      ...(input.attachments ?? [])
-        .filter((image) => image.path && !image.connectionId && isCandidate(image.path))
-        .map((image) => image.path),
-      ...nativeChatTextAttachmentParts(input.text, true, isCandidate).flatMap((part) =>
-        part.path ? [part.path] : []
-      )
-    ])
-  ]
-}
-
-export async function existingClientPaths(paths: readonly string[]): Promise<string[]> {
-  const pathExists = typeof window === 'undefined' ? undefined : window.api?.fs?.pathExists
-  if (!paths.length || !pathExists) {
-    return []
-  }
-  const checked = await Promise.all(
-    paths.map(async (filePath) =>
-      (await pathExists({ filePath }).catch(() => false)) ? filePath : null
-    )
-  )
-  return checked.filter((path): path is string => path !== null)
-}
 
 async function prepareUploadSession(owner: NativeChatRuntimeSessionAttachmentOwner) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
@@ -202,7 +155,9 @@ function startUploadsForTarget(
         current().activeRequests.delete(source)
       }
     }
-    const saved = uploadPaths([source], target, requestId).then((result) => {
+    const saved = runWithUploadSlot(target.environmentId, requestId, () =>
+      uploadPaths([source], target, requestId)
+    ).then((result) => {
       clearRequest()
       const uploaded = result.uploaded.find((file) => file.sourcePath === source)
       if (uploaded) {
@@ -213,11 +168,12 @@ function startUploadsForTarget(
         return uploaded.path
       }
       const skipped = result.skipped.find((file) => file.sourcePath === source)
-      const reason = skipped
-        ? (describeDropSkipReason(skipped.reason) ?? skipped.reason)
-        : result.failed.find((file) => file.sourcePath === source)?.reason ||
-          'Some attachments could not be uploaded.'
-      throw new Error(reason)
+      throw new Error(
+        skipped
+          ? (describeDropSkipReason(skipped.reason) ?? skipped.reason)
+          : result.failed.find((file) => file.sourcePath === source)?.reason ||
+              'Some attachments could not be uploaded.'
+      )
     })
     uploads.set(source, saved)
     void saved.catch((error) => {
@@ -300,14 +256,13 @@ export async function prepareStagedInputUploads<
   const uploaded = new Map(
     await Promise.all(paths.map(async (path) => [path, await uploads.get(path)!] as const))
   )
-  const text = nativeChatTextAttachmentParts(input.text, true, (path) => uploaded.has(path))
-    .map((part) =>
-      part.path ? formatNativeChatFileReference(uploaded.get(part.path)!) : part.text
-    )
-    .join('')
   return {
     ...input,
-    text,
+    text: nativeChatTextAttachmentParts(input.text, true, (path) => uploaded.has(path))
+      .map((part) =>
+        part.path ? formatNativeChatFileReference(uploaded.get(part.path)!) : part.text
+      )
+      .join(''),
     attachments: input.attachments?.map((image) => ({
       ...image,
       path: uploaded.get(image.path) ?? image.path

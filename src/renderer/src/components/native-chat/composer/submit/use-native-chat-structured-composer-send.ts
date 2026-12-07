@@ -9,9 +9,9 @@ import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import {
   hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths,
   captureNativeChatStagedInput
 } from '../../drafts/native-chat-draft-attachment-staging'
-import { unstagedRemoteClientPaths } from '../../drafts/native-chat-staged-uploads'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -176,8 +176,7 @@ export function useNativeChatStructuredComposerSend({
         !structuredTransport.attachmentStagingScope &&
         (hasNativeChatStagedFiles(draftScopeKey) ||
           (structuredTransport.runtimeEnvironmentId !== null &&
-            unstagedRemoteClientPaths({ text, attachments }, structuredTransport.worktreeId)
-              .length > 0))
+            hasRestoredNativeChatDraftPaths(draftScopeKey)))
           ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
           : undefined
       let transferred = false

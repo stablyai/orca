@@ -5,6 +5,8 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
   captureNativeChatStagedInput,
+  isNativeChatStagedUploadPath,
+  noteRestoredNativeChatDraft,
   reconcileNativeChatStagedDraft,
   releaseNativeChatStagedFiles,
   stageNativeChatDraftFile,
@@ -67,7 +69,7 @@ describe('native-chat staged remote uploads', () => {
     ;(globalThis as unknown as { window?: unknown }).window = {
       api: {
         fs: {
-          pathExists: vi.fn().mockResolvedValue(true),
+          stat: vi.fn().mockResolvedValue({ isDirectory: false }),
           onAgentSessionAttachmentUploadProgress: (
             cb: (event: AgentSessionAttachmentUploadProgressEvent) => void
           ) => {
@@ -147,6 +149,8 @@ describe('native-chat staged remote uploads', () => {
 
     reconcileNativeChatStagedDraft(scope, { text: '', images: [] })
     await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(requestId))
+    pending.reject(new Error('Aborted'))
+    await Promise.resolve()
     expect(getNativeChatStagedUploadState('/tmp/drop.mov')).toBeUndefined()
   })
 
@@ -184,23 +188,63 @@ describe('native-chat staged remote uploads', () => {
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
   })
 
-  it('re-uploads client paths left in a persisted draft after reload', async () => {
-    uploadMocks.upload.mockResolvedValueOnce({
-      uploaded: [
-        { sourcePath: '/tmp/reloaded.mov', path: '/host/agent-session-attachments/u3/reloaded.mov' }
-      ],
+  it('re-uploads restored draft files alongside newly attached files, ignoring typed paths', async () => {
+    uploadMocks.upload.mockImplementation(async (paths: string[]) => ({
+      uploaded: paths.map((sourcePath) => ({
+        sourcePath,
+        path: `/host/agent-session-attachments/u/${sourcePath.split('/').pop()}`
+      })),
       skipped: [],
       failed: []
-    })
+    }))
+    noteRestoredNativeChatDraft(scope, { text: '@/tmp/old.mov', images: [] })
+    stageNativeChatDraftFile(scope, '/tmp/new.mov')
+    expect(isNativeChatStagedUploadPath('/tmp/new.mov')).toBe(true)
+
     const captured = captureNativeChatStagedInput(scope, {
-      text: '@/tmp/reloaded.mov',
+      text: '@/tmp/old.mov @/tmp/new.mov @/etc/hosts',
       attachments: []
     })
     const result = await captured.prepare(
-      { text: '@/tmp/reloaded.mov', attachments: [] },
+      { text: '@/tmp/old.mov @/tmp/new.mov @/etc/hosts', attachments: [] },
       { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
     )
-    expect(result.text).toBe('@/host/agent-session-attachments/u3/reloaded.mov')
+    expect(result.text).toBe(
+      '@/host/agent-session-attachments/u/old.mov @/host/agent-session-attachments/u/new.mov @/etc/hosts'
+    )
     captured.release()
+    releaseNativeChatStagedFiles(scope)
+    expect(isNativeChatStagedUploadPath('/tmp/new.mov')).toBe(false)
+  })
+
+  it('caps concurrent per-environment uploads at 3 and cancels queued chips without dispatching', async () => {
+    const inflight: ReturnType<typeof deferred<AgentSessionAttachmentPathUploadResult>>[] = []
+    uploadMocks.upload.mockImplementation(() => {
+      const d = deferred<AgentSessionAttachmentPathUploadResult>()
+      inflight.push(d)
+      return d.promise
+    })
+    const paths = ['/tmp/f1.bin', '/tmp/f2.bin', '/tmp/f3.bin', '/tmp/f4.bin', '/tmp/f5.bin']
+    paths.forEach((p) => stageNativeChatDraftFile(scope, p))
+    await startNativeChatStagedUploads(scope, OWNER, paths)
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(3)
+
+    // Remove queued f5 before its slot opens: never dispatched and no IPC abort needed.
+    reconcileNativeChatStagedDraft(scope, {
+      text: paths
+        .slice(0, 4)
+        .map((p) => `@${p}`)
+        .join(' '),
+      images: []
+    })
+    expect(getNativeChatStagedUploadState('/tmp/f5.bin')).toBeUndefined()
+
+    inflight[0]!.resolve({
+      uploaded: [{ sourcePath: '/tmp/f1.bin', path: '/host/agent-session-attachments/u1/f1.bin' }],
+      skipped: [],
+      failed: []
+    })
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(4))
+    expect(uploadMocks.upload.mock.calls[3]![0]).toEqual(['/tmp/f4.bin'])
   })
 })

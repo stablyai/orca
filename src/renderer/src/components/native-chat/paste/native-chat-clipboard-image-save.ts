@@ -28,7 +28,8 @@ export function ownerAcceptsClipboardImage(
 
 /** Save locally or in the paired chat store after checking server support. */
 async function clipboardImageSaveArgs(
-  owner: ClipboardImageOwner
+  owner: ClipboardImageOwner,
+  stageLocally?: boolean
 ): Promise<
   | { ok: true; args: Parameters<typeof window.api.ui.saveClipboardImageAsTempFile>[0] }
   | { ok: false; notice: string; cause: NativeChatClipboardImageFailureCause }
@@ -50,8 +51,8 @@ async function clipboardImageSaveArgs(
   if (!prepared.ok) {
     return { ...prepared, cause: 'serverTooOld' }
   }
-  if (!isWebClientLocation()) {
-    // Desktop saves locally first so the chip resolves at once and uploads in the background.
+  if (stageLocally && !isWebClientLocation()) {
+    // Desktop structured composers save locally first so the chip resolves at once and uploads in the background.
     return { ok: true, args: { forNativeChatDraft: true } }
   }
   const { environmentId, ...agentSessionAttachment } = prepared.target
@@ -77,6 +78,8 @@ export async function saveNativeChatClipboardImage(
     eventImage?: Blob
     /** Bytes Orca drew (a notes image), saved in place of any clipboard picture. */
     png?: Uint8Array
+    /** Save locally on desktop so the structured composer can upload in the background. */
+    stageLocally?: boolean
   }
 ): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
@@ -84,7 +87,7 @@ export async function saveNativeChatClipboardImage(
     return { status: 'failed' }
   }
   try {
-    const target = await clipboardImageSaveArgs(owner)
+    const target = await clipboardImageSaveArgs(owner, report.stageLocally)
     if (!target.ok) {
       report.setNotice(target.notice, target.cause)
       return { status: 'failed' }
@@ -110,7 +113,7 @@ export async function saveNativeChatClipboardImage(
     }
     if (tempPath) {
       // Seed exact drawn-notes PNG bytes uploaded from desktop (web pastes seed normalized PNG bytes directly).
-      if (!web && owner.kind === 'runtime-session' && report.png) {
+      if (!web && !report.stageLocally && owner.kind === 'runtime-session' && report.png) {
         seedCommittedAttachmentImageBlob({
           storedPath: tempPath,
           blob: new Blob([new Uint8Array(report.png)], { type: 'image/png' }),
@@ -148,12 +151,14 @@ export function saveNativeChatPastedClipboardImage(
     ready?: () => void
     eventImage?: Blob
     png?: Uint8Array
+    stageLocally?: boolean
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
     ...(paste.png ? { png: paste.png } : {}),
+    ...(paste.stageLocally ? { stageLocally: true } : {}),
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {
         return
