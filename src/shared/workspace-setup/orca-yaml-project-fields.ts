@@ -88,42 +88,58 @@ export function normalizeProjectCommands(value: unknown): OrcaProjectCommand[] {
   return commands
 }
 
-/** Parse names-only secret declarations from orca.yaml; raw values and vault references are ignored by design. */
-export function normalizeSecretDeclarations(value: unknown): ProjectSecretDeclaration[] {
+function parseSecretDeclarationEntry(entry: unknown): ProjectSecretDeclaration | null {
+  if (typeof entry === 'string') {
+    const name = asTrimmedString(entry)
+    return name ? { name } : null
+  }
+  const record = asRecord(entry)
+  if (!record) {
+    return null
+  }
+  const name = asTrimmedString(record.name)
+  if (!name) {
+    return null
+  }
+  const description = asTrimmedString(record.description)
+  const required = typeof record.required === 'boolean' ? record.required : undefined
+  const rawStage = asTrimmedString(record.stage)
+  const stage: ProjectSecretStage | undefined =
+    rawStage === 'build' || rawStage === 'runtime' || rawStage === 'both' ? rawStage : undefined
+  return {
+    name,
+    ...(description ? { description } : {}),
+    ...(required !== undefined ? { required } : {}),
+    ...(stage ? { stage } : {})
+  }
+}
+
+function collectSecretDeclarations(
+  value: unknown,
+  allowName: (name: string) => boolean
+): ProjectSecretDeclaration[] {
   if (!Array.isArray(value)) {
     return []
   }
   const seen = new Set<string>()
   const declarations: ProjectSecretDeclaration[] = []
   for (const entry of value.slice(0, MAX_SECRET_DECLARATIONS)) {
-    if (typeof entry === 'string') {
-      const name = asTrimmedString(entry)
-      if (name && SECRET_ENV_NAME_RE.test(name) && !seen.has(name)) {
-        seen.add(name)
-        declarations.push({ name })
-      }
+    const parsed = parseSecretDeclarationEntry(entry)
+    if (!parsed || !allowName(parsed.name) || seen.has(parsed.name)) {
       continue
     }
-    const record = asRecord(entry)
-    if (!record) {
-      continue
-    }
-    const name = asTrimmedString(record.name)
-    if (!name || !SECRET_ENV_NAME_RE.test(name) || seen.has(name)) {
-      continue
-    }
-    seen.add(name)
-    const description = asTrimmedString(record.description)
-    const required = typeof record.required === 'boolean' ? record.required : undefined
-    const rawStage = asTrimmedString(record.stage)
-    const stage: ProjectSecretStage | undefined =
-      rawStage === 'build' || rawStage === 'runtime' || rawStage === 'both' ? rawStage : undefined
-    declarations.push({
-      name,
-      ...(description ? { description } : {}),
-      ...(required !== undefined ? { required } : {}),
-      ...(stage ? { stage } : {})
-    })
+    seen.add(parsed.name)
+    declarations.push(parsed)
   }
   return declarations
+}
+
+/** Parse names-only secret declarations from orca.yaml; raw values and vault references are ignored by design. */
+export function normalizeSecretDeclarations(value: unknown): ProjectSecretDeclaration[] {
+  return collectSecretDeclarations(value, (name) => SECRET_ENV_NAME_RE.test(name))
+}
+
+/** Parse disallowed secret entries from orca.yaml so runtime context can fail closed without resolving them. */
+export function normalizeDisallowedSecretDeclarations(value: unknown): ProjectSecretDeclaration[] {
+  return collectSecretDeclarations(value, (name) => !SECRET_ENV_NAME_RE.test(name))
 }

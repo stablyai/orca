@@ -97,7 +97,7 @@ export function scrubDshAcpEnvironment(
     }
   }
   for (const key of Object.keys(inherited)) {
-    if (matchesPermissionKey(key)) {
+    if (!isValidEnvironmentVariableName(key) || matchesPermissionKey(key)) {
       removed.add(key)
     }
   }

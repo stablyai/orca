@@ -3,11 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createAcpModelCatalogProbe } from '../acp/discovery/acp-model-catalog-probe'
 import {
   acpProcessEnvironment,
-  acpStructuredLaunchPart,
-  resolveAcpLaunchInvocation
+  acpStructuredLaunchPart
 } from '../acp/launch/acp-structured-launch-resolution'
+import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
 import { resolveBotProjectRuntimeEnv } from '../bots/bot-project-runtime-env'
 import { ProjectUpdateIpcArgs } from '../ipc/repos/project-group-ipc-arg-schemas'
@@ -69,31 +70,70 @@ describe('DSH ACP environment scrubbing', () => {
     const inheritedEnv: NodeJS.ProcessEnv = {
       DSH_PERMISSION_MODE: 'danger-full-access',
       ...(process.platform === 'win32' ? { dsh_permission_mode: 'danger-full-access' } : {}),
+      'APP LABEL': 'legacy-inherited',
       KEEP_HOST_VAR: '1'
     }
     const accountHome = { variable: 'DSH_HOME' as const, path: dshHome }
     const launchEnv = structuredAgentLaunchEnv('dsh', settings, { DSH_HOME: dshHome })
+    const catalogOnlyLaunchEnv = structuredAgentLaunchEnv(
+      'dsh',
+      { agentDefaultEnv: { dsh: { DSH_TUI_THEME: 'dark' } } },
+      { DSH_HOME: dshHome }
+    )
 
-    const invocation = await resolveAcpLaunchInvocation(DSH_LAUNCH_SPEC, accountHome, {
+    let catalogLaunch: ProviderProcessLaunch | undefined
+    const catalogProbe = createAcpModelCatalogProbe(DSH_LAUNCH_SPEC, {
       resolveEnvironment: async () => ({ HOME: home, USERPROFILE: home }),
-      resolveLaunchEnv: () => launchEnv,
+      resolveLaunchEnv: () => catalogOnlyLaunchEnv,
       resolveCommand: () => join(home, 'dsh'),
+      probeVersion: async () => ({ status: 'supported', version: '0.2.2' }),
+      connectSession: (launch) => {
+        catalogLaunch = launch
+        const exitListeners: (() => void)[] = []
+        return {
+          initialize: async () => ({
+            protocolVersion: 1,
+            agentCapabilities: { sessionCapabilities: { delete: {} } }
+          }),
+          start: async () => ({
+            kind: 'new' as const,
+            sessionId: 'dsh-listing-1',
+            response: {
+              sessionId: 'dsh-listing-1',
+              models: {
+                currentModelId: '["deepseek","deepseek-chat"]',
+                availableModels: [
+                  { modelId: '["deepseek","deepseek-chat"]', name: 'deepseek-chat' }
+                ]
+              }
+            }
+          }),
+          setConfigOption: async () => ({ configOptions: [] }),
+          deleteSession: async () => ({}),
+          onExit: (listener: () => void) => {
+            exitListeners.push(listener)
+          },
+          close: async () => {
+            exitListeners.splice(0).forEach((listener) => listener())
+            return true
+          }
+        }
+      },
       inheritedEnv,
       homePath: home,
       dataDirectory: tempDir('dsh-scrub-state-')
     })
+    await catalogProbe(accountHome)
 
-    expect(invocation.env.DSH_PERMISSION_MODE).toBeUndefined()
-    expect(invocation.env.DSH_TUI_THEME).toBe('dark')
-    expect(invocation.env.DSH_HOME).toBe(dshHome)
-    expect(invocation.envToDelete).toContain('DSH_PERMISSION_MODE')
+    expect(catalogLaunch).toBeDefined()
+    expect(catalogLaunch?.env?.DSH_PERMISSION_MODE).toBeUndefined()
+    expect(catalogLaunch?.envToDelete).toContain('DSH_PERMISSION_MODE')
+    expect(catalogLaunch?.envToDelete).toContain('APP LABEL')
 
-    const spawnedEnv = resolveProviderChildEnv(
-      { env: invocation.env, envToDelete: invocation.envToDelete },
-      inheritedEnv
-    )
+    const spawnedEnv = resolveProviderChildEnv(catalogLaunch ?? {}, inheritedEnv)
     expect(spawnedEnv.DSH_PERMISSION_MODE).toBeUndefined()
     expect(spawnedEnv.dsh_permission_mode).toBeUndefined()
+    expect(spawnedEnv['APP LABEL']).toBeUndefined()
     expect(spawnedEnv.DSH_TUI_THEME).toBe('dark')
     expect(spawnedEnv.DSH_HOME).toBe(dshHome)
     expect(spawnedEnv.KEEP_HOST_VAR).toBe('1')
@@ -532,9 +572,9 @@ describe('DSH ACP environment scrubbing', () => {
       'DSH_PERMISSION_MODE=danger-full-access': 'injected',
       OTHER: 'keep'
     }
-    const removed = scrubDshAcpEnvironment(envWithEquals, {}, 'win32')
+    const removed = scrubDshAcpEnvironment(envWithEquals, { 'APP LABEL': 'inherited' }, 'win32')
     expect(envWithEquals).toEqual({ OTHER: 'keep' })
-    expect(removed).toEqual(['DSH_PERMISSION_MODE'])
+    expect(removed).toEqual(['DSH_PERMISSION_MODE', 'APP LABEL'])
   })
 
   it('handles Windows case-insensitive aliases and POSIX exact-key scrubbing', () => {

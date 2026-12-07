@@ -8,11 +8,14 @@ import type {
   ProjectSecretDeclaration
 } from '../../../shared/project/project-config-types'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
-import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYamlSecretDeclarations } from '../../../shared/workspace-setup/orca-yaml'
 import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
 import {
+  collectDisallowedRequiredSecrets,
   isAllowedProjectSecretEnvName,
-  mergeSecretDeclarations
+  partitionProjectEnvVars,
+  partitionSecretDeclarations,
+  type YamlSecretDeclarationPartition
 } from '../../credentials/project-secrets/project-runtime-secret-env'
 import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
 
@@ -111,7 +114,7 @@ function resolvePrimaryMemberRepoIds(
 async function readLocalOrcaYamlSecrets(
   store: ProjectRuntimeContextStore,
   repoId: string | undefined
-): Promise<ProjectSecretDeclaration[] | undefined> {
+): Promise<YamlSecretDeclarationPartition | undefined> {
   if (!repoId) {
     return undefined
   }
@@ -121,7 +124,7 @@ async function readLocalOrcaYamlSecrets(
   }
   try {
     const raw = await fs.readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
-    return parseOrcaYaml(raw)?.secrets
+    return parseOrcaYamlSecretDeclarations(raw)
   } catch {
     return undefined
   }
@@ -137,7 +140,13 @@ function filterDeclarationsForPrincipal(
   if (!principal.isOwnerTurn) {
     return []
   }
-  const grants = new Set((principal.secretGrants ?? []).map((name) => name.trim()).filter(Boolean))
+  const grants = new Set<string>()
+  for (const raw of principal.secretGrants ?? []) {
+    if (raw.trim()) {
+      grants.add(raw)
+      grants.add(raw.trim())
+    }
+  }
   if (grants.size === 0) {
     return []
   }
@@ -202,17 +211,23 @@ export async function resolveProjectRuntimeContext(
   const primaryMemberRepoIds = resolvePrimaryMemberRepoIds(args.store, project)
   const yamlRepoId = args.repoId ?? primaryMemberRepoIds[0]
   const yamlSecrets = await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
-  const mergedDeclarations = mergeSecretDeclarations(
+  const stage = args.stage ?? 'runtime'
+  const { allowed, disallowed } = partitionSecretDeclarations(
     project.config?.secretDeclarations,
     yamlSecrets
   )
-  const effectiveDeclarations = filterDeclarationsForPrincipal(mergedDeclarations, args.principal)
-
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
-    }
+  const effectiveDeclarations = filterDeclarationsForPrincipal(allowed, args.principal)
+  const disallowedRequiredSecrets = collectDisallowedRequiredSecrets(
+    filterDeclarationsForPrincipal(disallowed, args.principal),
+    stage
+  )
+  const { env, omittedKeys: omittedEnvVars } = partitionProjectEnvVars(project.config?.envVars)
+  if (omittedEnvVars.length > 0) {
+    console.warn('[project-runtime-context] omitted disallowed project envVars', {
+      projectId: project.id,
+      principal: args.principal.kind,
+      keys: omittedEnvVars
+    })
   }
 
   const baseResult = {
@@ -224,16 +239,22 @@ export async function resolveProjectRuntimeContext(
   }
 
   if (effectiveDeclarations.length === 0) {
+    if (disallowedRequiredSecrets.length > 0) {
+      console.warn('[project-runtime-context] unresolved required secrets', {
+        projectId: project.id,
+        principal: args.principal.kind,
+        missingRequiredSecrets: [],
+        failedRequiredSecrets: disallowedRequiredSecrets.map((item) => item.name)
+      })
+    }
     return {
       ...baseResult,
       env,
       missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
+      failedRequiredSecrets: disallowedRequiredSecrets,
       timedOut: false
     }
   }
-
-  const stage = args.stage ?? 'runtime'
   const resolveFn =
     args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
 
@@ -257,7 +278,7 @@ export async function resolveProjectRuntimeContext(
       ...baseResult,
       env,
       missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
+      failedRequiredSecrets: disallowedRequiredSecrets,
       timedOut: true
     }
   }
@@ -270,7 +291,7 @@ export async function resolveProjectRuntimeContext(
   }
 
   const missingRequiredSecrets: string[] = []
-  const failedRequiredSecrets: { name: string; error?: string }[] = []
+  const failedRequiredSecrets: { name: string; error?: string }[] = [...disallowedRequiredSecrets]
   for (const entry of result.entries) {
     if (!entry.required) {
       continue

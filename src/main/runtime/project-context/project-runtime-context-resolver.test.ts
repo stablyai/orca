@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import {
   resolveProjectRuntimeContext,
@@ -145,6 +149,146 @@ describe('resolveProjectRuntimeContext', () => {
       expect(timedOutCtx.env).toEqual({ APP_ENV: 'development' })
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('fails closed on required disallowed secret names and logs omitted invalid envVars', async () => {
+    const legacyProject: Project = {
+      ...sampleProject,
+      id: 'proj_legacy_invalid',
+      config: {
+        envVars: {
+          APP_ENV: 'development',
+          'APP LABEL': 'legacy-value'
+        },
+        secretDeclarations: [{ name: 'BUILD TOKEN', required: true, stage: 'runtime' }]
+      }
+    }
+    const store: ProjectRuntimeContextStore = {
+      getRepo: () => undefined,
+      getProjects: () => [legacyProject],
+      getProjectHostSetups: () => []
+    }
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const owner = await resolveProjectRuntimeContext({
+        store,
+        projectId: 'proj_legacy_invalid',
+        principal: { kind: 'bot', isOwnerTurn: true, secretGrants: ['BUILD TOKEN'] },
+        resolveSecrets: makeSecretResolver()
+      })
+      expect(owner.env).toEqual({ APP_ENV: 'development' })
+      expect(owner.failedRequiredSecrets).toEqual([
+        { name: 'BUILD TOKEN', error: 'Disallowed secret environment variable name: "BUILD TOKEN"' }
+      ])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[project-runtime-context] omitted disallowed project envVars',
+        expect.objectContaining({
+          projectId: 'proj_legacy_invalid',
+          keys: ['APP LABEL']
+        })
+      )
+
+      const omittedRequiredProject: Project = {
+        ...sampleProject,
+        id: 'proj_omitted_required',
+        config: {
+          secretDeclarations: [{ name: 'BUILD TOKEN' }]
+        }
+      }
+      const agentCtx = await resolveProjectRuntimeContext({
+        store: {
+          getRepo: () => undefined,
+          getProjects: () => [omittedRequiredProject],
+          getProjectHostSetups: () => []
+        },
+        projectId: 'proj_omitted_required',
+        principal: { kind: 'agent' },
+        resolveSecrets: makeSecretResolver()
+      })
+      expect(agentCtx.failedRequiredSecrets).toEqual([
+        { name: 'BUILD TOKEN', error: 'Disallowed secret environment variable name: "BUILD TOKEN"' }
+      ])
+
+      const paddedProject: Project = {
+        ...sampleProject,
+        id: 'proj_padded_grant',
+        config: {
+          secretDeclarations: [{ name: ' BUILD_TOKEN ', required: true }]
+        }
+      }
+      const paddedOwner = await resolveProjectRuntimeContext({
+        store: {
+          getRepo: () => undefined,
+          getProjects: () => [paddedProject],
+          getProjectHostSetups: () => []
+        },
+        projectId: 'proj_padded_grant',
+        principal: { kind: 'bot', isOwnerTurn: true, secretGrants: [' BUILD_TOKEN '] },
+        resolveSecrets: makeSecretResolver()
+      })
+      expect(paddedOwner.failedRequiredSecrets).toEqual([
+        {
+          name: ' BUILD_TOKEN ',
+          error: 'Disallowed secret environment variable name: " BUILD_TOKEN "'
+        }
+      ])
+
+      const repoDir = mkdtempSync(join(tmpdir(), 'orca-yaml-disallowed-secret-'))
+      try {
+        writeFileSync(
+          join(repoDir, 'orca.yaml'),
+          'secrets:\n  - name: BUILD TOKEN\n    required: true\n    stage: runtime\n  - invalid-lowercase-name\n'
+        )
+        const yamlProject: Project = {
+          ...sampleProject,
+          id: 'proj_yaml_invalid',
+          members: [{ id: 'm1', displayName: 'api', kind: 'git', repoId: 'repo-yaml' }],
+          config: {}
+        }
+        const yamlRepo: Repo = {
+          id: 'repo-yaml',
+          path: repoDir,
+          displayName: 'api',
+          badgeColor: '#3b82f6',
+          addedAt: 1
+        }
+        let resolveCalled = false
+        const baseResolver = makeSecretResolver()
+        const yamlOwner = await resolveProjectRuntimeContext({
+          store: {
+            getRepo: (id) => (id === 'repo-yaml' ? yamlRepo : undefined),
+            getProjects: () => [yamlProject],
+            getProjectHostSetups: () => []
+          },
+          projectId: 'proj_yaml_invalid',
+          principal: {
+            kind: 'bot',
+            isOwnerTurn: true,
+            secretGrants: ['BUILD TOKEN', 'invalid-lowercase-name']
+          },
+          resolveSecrets: (params) => {
+            resolveCalled = true
+            return baseResolver(params)
+          }
+        })
+        expect(resolveCalled).toBe(false)
+        expect(yamlOwner.env).toEqual({})
+        expect(yamlOwner.failedRequiredSecrets).toEqual([
+          {
+            name: 'BUILD TOKEN',
+            error: 'Disallowed secret environment variable name: "BUILD TOKEN"'
+          },
+          {
+            name: 'invalid-lowercase-name',
+            error: 'Disallowed secret environment variable name: "invalid-lowercase-name"'
+          }
+        ])
+      } finally {
+        rmSync(repoDir, { recursive: true, force: true })
+      }
+    } finally {
+      warnSpy.mockRestore()
     }
   })
 })

@@ -3,6 +3,7 @@ import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
 import type { OrcaHooks, OrcaVmRecipe, OrcaVmRecipeDiagnostic } from './orca-yaml-hook-types'
 import {
   normalizeDefaultTabs,
+  normalizeDisallowedSecretDeclarations,
   normalizeProjectCommands,
   normalizeSecretDeclarations
 } from './orca-yaml-project-fields'
@@ -13,6 +14,7 @@ import {
   MAX_ORCA_YAML_COLLECTION_ENTRIES
 } from './orca-yaml-file-limit'
 import { parseEphemeralVmRecipeTimeoutSeconds } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
+import type { ProjectSecretDeclaration } from '../project/project-config-types'
 import { parseRecipePassEnv } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -187,7 +189,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
   return { recipes, diagnostics }
 }
 
-export function parseOrcaYaml(content: string): OrcaHooks | null {
+function parseOrcaYamlRootRecord(content: string): Record<string, unknown> | null {
   if (!isOrcaYamlTextWithinLimit(content)) {
     return null
   }
@@ -209,7 +211,26 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     return null
   }
 
-  const record = asRecord(root)
+  return asRecord(root)
+}
+
+/** Reads secret declarations from orca.yaml partitioned by YAML name validity so disallowed names fail closed without binding lookup. */
+export function parseOrcaYamlSecretDeclarations(content: string): {
+  allowed: ProjectSecretDeclaration[]
+  disallowed: ProjectSecretDeclaration[]
+} {
+  const record = parseOrcaYamlRootRecord(content)
+  if (!record) {
+    return { allowed: [], disallowed: [] }
+  }
+  return {
+    allowed: normalizeSecretDeclarations(record.secrets),
+    disallowed: normalizeDisallowedSecretDeclarations(record.secrets)
+  }
+}
+
+export function parseOrcaYaml(content: string): OrcaHooks | null {
+  const record = parseOrcaYamlRootRecord(content)
   if (!record) {
     return null
   }
