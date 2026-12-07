@@ -1662,7 +1662,7 @@ jobs:
         uses: nick-fields/retry@v4
         with:
           # Why: backstop only; the smoke's per-phase limits fail a stall in about a minute.
-          timeout_minutes: 8
+          timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
           command: >-
