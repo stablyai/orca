@@ -139,4 +139,36 @@ describe('parseMcpServersPaste', () => {
       )
     ).toEqual([{ name: 'bang', url: 'https://x.dev/mcp', headers: { 'X-Pass': '!secret' } }])
   })
+
+  it('handles --, OAuth flags, unknown flags, and empty inline values in mcp add commands', () => {
+    expect(
+      paste('claude mcp add-json -s user -- weather \'{"type":"stdio","command":"/bin/weather"}\'')
+    ).toEqual([{ name: 'weather', command: '/bin/weather', args: [] }])
+    expect(
+      paste(
+        'claude mcp add-json weather \'{"type":"stdio","command":"/bin/weather"}\' --scope=user'
+      )
+    ).toEqual([{ name: 'weather', command: '/bin/weather', args: [] }])
+    expect(() =>
+      paste('claude mcp add-json --unknown \'{"type":"stdio","command":"/bin/weather"}\'')
+    ).toThrow(/mcp add command/)
+    expect(() =>
+      paste('claude mcp add-json --client-id abc srv \'{"type":"http","url":"https://x.dev/mcp"}\'')
+    ).toThrow(/OAuth/)
+    expect(() =>
+      paste(
+        'claude mcp add-json --callback-port=8080 srv \'{"type":"http","url":"https://x.dev/mcp"}\''
+      )
+    ).toThrow(/OAuth/)
+    expect(() => paste('claude mcp add-json srv \'{"command":"x"}\' --scope=')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('claude mcp add --transport= sentry https://x.dev/mcp')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('claude mcp add --scope= sentry https://x.dev/mcp')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('codex mcp add gh --url=')).toThrow(/mcp add command/)
+  })
 })

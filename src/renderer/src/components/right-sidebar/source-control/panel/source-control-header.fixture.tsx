@@ -188,15 +188,13 @@ function Panel(scenario: Scenario) {
         }
         headDisplay={headDisplay}
         visibleCreatePrHeaderAction={
-          review === 'create' || review === 'creating'
+          review === 'create'
             ? createPrAction(false)
-            : review === 'disabled'
+            : review === 'disabled' || review === 'creating'
               ? createPrAction(true)
               : null
         }
         hostedReview={review === 'open' ? OPEN_REVIEW : null}
-        isCreatePrIntentInFlight={false}
-        isCreatingPr={review === 'creating'}
         onCreatePrHeaderClick={() => {}}
         onOpenHostedReviewInChecks={() => {}}
         suppressedGitHubPRNumber={review === 'unlinked' ? 812 : null}
@@ -231,7 +229,7 @@ function Panel(scenario: Scenario) {
       {hasGit ? (
         <div className="pt-1">
           <FixtureCommitComposer hasChanges={files.length > 0} />
-          <div className="border-t border-border">
+          <div>
             <SourceControlChangeScopeBar
               {...props}
               graphSupported={graphSupport.support === true}

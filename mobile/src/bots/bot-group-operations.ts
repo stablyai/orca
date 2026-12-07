@@ -1,10 +1,12 @@
 import * as z from 'zod'
-import { BotGroupSchema, BotGroupMessageSchema } from '../../../src/shared/bots/bot-group-schema'
-import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { isAdmissibleAgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-schemas'
+import {
+  BotGroupSchema,
+  BotGroupMessageSchema,
+  BotGroupPostedReplySchema
+} from '../../../src/shared/bots/bot-group-schema'
+import { BotGroupReplyPosition } from '../../../src/shared/bots/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
-import { BotGroupTurnDetailCursorSchema } from '../../../src/shared/bots/bot-group-read-schema'
 
 export const groupList = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -26,25 +28,10 @@ export const groupRead = bindDeferredRpcOperation(
       z.object({
         group: BotGroupSchema,
         messages: z.array(BotGroupMessageSchema),
-        updatedPosts: z.array(BotGroupMessageSchema).optional(),
-        deferredPostIds: z.array(z.string()).optional(),
+        replies: z.array(BotGroupPostedReplySchema).optional(),
+        nextReply: BotGroupReplyPosition.optional(),
+        replyCursor: z.number().int().nonnegative().optional(),
         hasEarlier: z.boolean()
-      })
-    )
-  })
-)
-/** One turn's own rows, read once when its reader opens it. */
-export const groupTurnRows = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'bot-groups.turn-rows',
-    method: 'bots.groups.turnRows',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'turn-rows',
-      z.object({
-        items: z.array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem)),
-        before: BotGroupTurnDetailCursorSchema.optional()
       })
     )
   })

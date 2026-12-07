@@ -20,8 +20,11 @@ import {
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
+import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
+import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -33,7 +36,10 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
 }
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
+  void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
+  const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
+  const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
   ipcMain.removeHandler('runtime:syncWindowGraph')
   ipcMain.removeHandler('runtime:getStatus')
@@ -86,7 +92,22 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
         runtime.notifyReposChangedForRemoteClients()
       }
-      return result
+      return senderDeltaEncoder.encodeReply(
+        window.id,
+        graph.rendererGeneration,
+        graph.agentSenderBase,
+        result,
+        () => {
+          const windowId = window.id
+          if (!trackedSenderWindowIds.has(windowId)) {
+            trackedSenderWindowIds.add(windowId)
+            window.once('closed', () => {
+              trackedSenderWindowIds.delete(windowId)
+              senderDeltaEncoder.deleteWindow(windowId)
+            })
+          }
+        }
+      )
     }
   )
 
@@ -103,7 +124,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
     await Promise.all([
       runtime.machineNameReady(),
-      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
+      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
+      ensureBundledMobileWebBundleCheckedAsync()
     ])
     return runtime.getStatus()
   })
@@ -114,6 +136,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     methods: EAGER_RPC_METHODS,
     lazyGroups: DEFAULT_LAZY_RPC_METHOD_GROUPS
   })
+  // The window's views of teammates' workspaces are answered by the same dispatcher.
+  setTeammateViewHost({ runtime, dispatcher })
 
   ipcMain.handle(
     'runtime:call',

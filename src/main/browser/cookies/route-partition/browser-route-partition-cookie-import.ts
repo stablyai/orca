@@ -9,6 +9,10 @@ import {
 import { detectInstalledBrowsers, selectBrowserProfile } from '../sources/browser-cookie-detection'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import {
+  isBrowserRoutePartitionRetiring,
+  waitForBrowserRoutePartitionRetirement
+} from '../../routing/partitions/browser-route-partition-retirement-gate'
 
 export type RouteCookieImportSource = {
   importInto: (partition: string) => Promise<BrowserCookieImportResult>
@@ -43,14 +47,20 @@ export async function importIntoRoutePartition(
   if ('reason' in source) {
     return source
   }
-  let partition: string | null
-  try {
-    partition = destination.bindPartition()
-  } catch (error) {
-    return { ok: false, reason: errorMessage(error) }
-  }
-  if (partition === null) {
-    return destination.routeChanged(null)
+  let partition: string | null = null
+  for (;;) {
+    try {
+      partition = destination.bindPartition()
+    } catch (error) {
+      return { ok: false, reason: errorMessage(error) }
+    }
+    if (partition === null) {
+      return destination.routeChanged(null)
+    }
+    if (!isBrowserRoutePartitionRetiring(partition)) {
+      break
+    }
+    await waitForBrowserRoutePartitionRetirement(partition)
   }
   // Saved session cookies go back first, or the next page's restore would overwrite the import.
   const { restoreBrowserRoutePartitionSessionCookies } =
@@ -72,10 +82,10 @@ export async function importIntoRoutePartition(
   return { ok: true, result, partition, source }
 }
 
-export function browserCookieImportSource(request: {
+export async function browserCookieImportSource(request: {
   browserFamily: string
   browserProfile?: string
-}): RouteCookieImportSource | BrowserCookieImportFailure {
+}): Promise<RouteCookieImportSource | BrowserCookieImportFailure> {
   // Profile names become filesystem path segments.
   if (
     request.browserProfile &&
@@ -83,13 +93,15 @@ export function browserCookieImportSource(request: {
   ) {
     return browserCookieImportFailure('invalidBrowserProfile')
   }
-  const detected = detectInstalledBrowsers().find((entry) => entry.family === request.browserFamily)
+  const detected = (await detectInstalledBrowsers()).find(
+    (entry) => entry.family === request.browserFamily
+  )
   if (!detected) {
     return browserCookieImportFailure('browserNotFound')
   }
   let browser: DetectedBrowser = detected
   if (request.browserProfile && request.browserProfile !== detected.selectedProfile) {
-    const reselected = selectBrowserProfile(detected, request.browserProfile)
+    const reselected = await selectBrowserProfile(detected, request.browserProfile)
     if (!reselected) {
       return browserCookieImportFailure('browserProfileDatabaseMissing', {
         profile: request.browserProfile

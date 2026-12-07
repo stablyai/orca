@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
   BROWSER_GRAB_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -111,8 +112,7 @@ export function RemoteBrowserPagePane({
   const {
     lifecycle,
     streamStatus,
-    frameUrl,
-    frameMetadata,
+    frameState,
     pagePointer,
     pageDriver,
     runtimeWorktree,
@@ -124,13 +124,9 @@ export function RemoteBrowserPagePane({
     mountedRef,
     isActiveRef,
     streamBridgeRef,
-    streamFrameUrlRef,
-    pendingFrameDecodeRef,
     remoteViewportSizeRef,
     remoteCssViewportSizeRef,
-    remoteViewportTimerRef,
-    setFrameUrl,
-    setFrameMetadata
+    remoteViewportTimerRef
   } = useRemoteBrowserPageLifecycle({
     browserTab,
     worktreeId,
@@ -144,6 +140,10 @@ export function RemoteBrowserPagePane({
   const grabSupported = useRuntimeEnvironmentCapability(
     remotePageHandle?.environmentId,
     BROWSER_GRAB_RUNTIME_CAPABILITY
+  )
+  const grabNavigateSupported = useRuntimeEnvironmentCapability(
+    remotePageHandle?.environmentId,
+    BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY
   )
 
   // Stopped streams cannot clear paneBusy with frames; staged pages remain busy until creation. Stream notices outrank consequent RPC failures.
@@ -214,11 +214,11 @@ export function RemoteBrowserPagePane({
     runtimeWorktree,
     runtimeTarget,
     remoteViewportRef,
+    imageRef,
     remoteViewportSizeRef,
     remoteCssViewportSizeRef,
     remoteViewportTimerRef,
-    streamFrameUrlRef,
-    pendingFrameDecodeRef,
+    frameState,
     streamBridgeRef,
     isActiveRef,
     applyTabInfo: applyRemoteTabInfo,
@@ -226,9 +226,7 @@ export function RemoteBrowserPagePane({
     closeMissingRemotePage,
     clearPendingRemoteInput,
     setPaneNotice,
-    setPaneBusy,
-    setFrameUrl,
-    setFrameMetadata
+    setPaneBusy
   })
 
   const { markup, pickerAvailable, annotateTools, annotateOverlays, pagePointerOwned } =
@@ -239,10 +237,11 @@ export function RemoteBrowserPagePane({
       isActive,
       chromeShortcutScope,
       busy,
-      frameUrl,
-      frameCleanMark: frameMetadata?.cleanMark,
+      hasFrame: frameState.hasFrame,
+      subscribeFrames: frameState.subscribeFrames,
       stagedPage,
       grabSupported,
+      grabNavigateSupported,
       imageRef,
       remoteViewportRef,
       markupPortalContainer,
@@ -275,7 +274,7 @@ export function RemoteBrowserPagePane({
     remoteViewportRef,
     remoteCssViewportSizeRef,
     remoteViewportSizeRef,
-    frameMetadata,
+    frameMetadataRef: frameState.frameMetadataRef,
     enqueueRemoteInput,
     scheduleRemoteTabInfoRefresh,
     isActive,
@@ -293,7 +292,7 @@ export function RemoteBrowserPagePane({
   const zoom = useRemoteBrowserPageZoom({
     ...remotePageTarget,
     browserPageId: browserTab.id,
-    streaming: frameUrl !== null,
+    streaming: frameState.hasFrame,
     onZoomed: resyncRemoteViewport
   })
   useRemoteBrowserPageWheel({
@@ -301,7 +300,7 @@ export function RemoteBrowserPagePane({
     busy,
     imageRef,
     remoteViewportRef,
-    frameUrl,
+    hasFrame: frameState.hasFrame,
     getRemoteImagePoint,
     inputQueue,
     scheduleRemoteTabInfoRefresh,
@@ -388,8 +387,9 @@ export function RemoteBrowserPagePane({
         attachKeyboardProxy={attachKeyboardProxy}
         feedbackBadgeRef={zoom.feedbackBadgeRef}
         find={find}
-        frameUrl={frameUrl}
-        frameMetadata={frameMetadata}
+        hasFrame={frameState.hasFrame}
+        streamFrameUrlRef={frameState.streamFrameUrlRef}
+        frameLayoutMetadata={frameState.frameLayoutMetadata}
         pagePointer={pagePointer}
         pageDriver={pageDriver}
         busy={busy}

@@ -6,7 +6,11 @@ import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-projection'
 import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { HiddenProjects } from '../project/catalog/hidden-projects'
+import {
+  NO_HIDDEN_PROJECTS,
+  withoutHiddenFilterRepoIds,
+  type HiddenProjects
+} from '../project/catalog/hidden-projects'
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './sections/group-keys'
 import { appendOrderedGroups, type SectionAppendContext } from './sections/group-sections'
 
@@ -30,6 +34,7 @@ import {
 } from './sections/project-group-sections'
 import { getSidebarLineageChildren } from './lineage/pinned-section-worktrees'
 import { emitPinnedGroup } from './sections/pinned-group-rows'
+import { planHostSections } from './hosts/host-section-occurrences'
 import { appendWorktreeRows, buildPendingCreationRow } from './sections/row-builders'
 import { getRenderableFolderWorkspaces } from './folders/folder-workspace-lanes'
 import {
@@ -44,7 +49,7 @@ import type {
   RepoOfWorktree,
   Row,
   SidebarPRGroupReader,
-  WorktreeGroupBy
+  SectionGroupBy
 } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
@@ -53,7 +58,7 @@ import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
 export type SidebarRowPlanInputs = {
-  groupBy: WorktreeGroupBy
+  groupBy: SectionGroupBy
   sortBy: WorkspaceSortBy
   /** Visible worktrees in the frozen sort order. */
   worktrees: Worktree[]
@@ -82,6 +87,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Group by Host: no Pinned/All headers, no rows for collapsed hosts (hostWorkspaceCounts counts them). */
+  omitLaneHeaders?: boolean
 }
 
 const EMPTY_PENDING_BY_REPO = new Map<string, PendingCreationRef[]>()
@@ -91,34 +98,28 @@ const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
 export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const {
     groupBy,
-    sortBy,
     worktrees,
     repoMap,
-    repoOfWorktree,
-    prGroupOf,
-    repoOrder,
-    workspaceStatuses,
-    projectOrderBy,
-    lineageById,
-    lineageParentIdentities,
-    worktreeMap,
-    nestLineage,
     projectGroups,
-    placeholderRepoIds,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingCreations,
-    projectGrouping,
-    folderWorkspaces,
     hostLabelById,
     defaultHostId,
-    pinnedDisplayPolicy,
     filterRepoIds
   } = inputs
-  const projectIndex = buildProjectGroupingIndex(projectGrouping)
-  const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
+  const hideEmptyGroups =
+    groupBy === 'repo' &&
+    projectGroups.length > 0 &&
+    withoutHiddenFilterRepoIds(filterRepoIds, inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS).length >
+      0
+  const projectIndex = buildProjectGroupingIndex(inputs.projectGrouping)
+  const repoOf = inputs.repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
-  const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
+  const renderableFolderWorkspaces = getRenderableFolderWorkspaces(
+    inputs.folderWorkspaces,
+    projectGroups
+  )
   let pendingByRepo = EMPTY_PENDING_BY_REPO
   if (pendingCreations.length > 0) {
     pendingByRepo = new Map<string, PendingCreationRef[]>()
@@ -135,13 +136,13 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
   const folders = getSidebarFolderOccurrences(renderableFolderWorkspaces, inputs.hiddenProjects)
-  const lineageChildren = nestLineage
+  const lineageChildren = inputs.nestLineage
     ? getSidebarLineageChildren(
         worktrees,
-        lineageById,
-        worktreeMap,
+        inputs.lineageById,
+        inputs.worktreeMap,
         filterRepoIds,
-        lineageParentIdentities,
+        inputs.lineageParentIdentities,
         folders.rows
       )
     : EMPTY_LINEAGE_CHILDREN
@@ -150,29 +151,29 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     identityOf: getWorktreeHostIdentity,
     childrenByParentIdentity: lineageChildren,
     isPinned: (worktree) => worktree.isPinned === true && !folders.isFolder(worktree),
-    duplicatePinned: pinnedDisplayPolicy === 'duplicate-in-groups',
+    duplicatePinned: inputs.pinnedDisplayPolicy === 'duplicate-in-groups',
     owningSectionKeyOf: (worktree) =>
       getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex).key,
     projectIdOf: (worktree) => worktree.repoId,
     sectionsOf: ({ pinned, natural, displayRootByIdentity }) =>
       buildSidebarOccurrenceSections({
         groupBy,
-        sortBy,
+        sortBy: inputs.sortBy,
         pinned,
         natural,
         displayRootByIdentity,
         folders,
         lineageChildren,
         repoMap,
-        prGroupOf,
-        workspaceStatuses,
+        prGroupOf: inputs.prGroupOf,
+        workspaceStatuses: inputs.workspaceStatuses,
         projectIndex,
-        placeholderRepoIds,
+        placeholderRepoIds: inputs.placeholderRepoIds,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         pendingByRepo,
-        repoOrder,
-        projectOrderBy,
+        repoOrder: inputs.repoOrder,
+        projectOrderBy: inputs.projectOrderBy,
         renderableFolderWorkspaces,
         projectGroupPaths
       })
@@ -186,6 +187,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       orderedGroups.push([section.key, section.group])
     }
   }
+  const hostSections = planHostSections(
+    occurrencePlan,
+    repoOf,
+    folders.pairByIdentity,
+    defaultHostId
+  )
   const render = (collapsedGroups: Set<string>): Row[] => {
     const result: Row[] = []
     if (groupBy !== 'repo') {
@@ -219,6 +226,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         hostLabelById
       )
     }
+    const withImportedLines = (rows: Row[]): Row[] =>
+      appendImportedWorktreeLines(rows, { importedWorktreesByRepo, defaultHostId, hostLabelById })
+    if (inputs.omitLaneHeaders) {
+      hostSections.appendRows(result, collapsedGroups, mixedWorktreeHostContextLabels)
+      return withImportedLines(result)
+    }
     emitPinnedGroup(
       pinnedSectionWorktrees,
       repoOf,
@@ -228,8 +241,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       occurrencePlan,
       mixedWorktreeHostContextLabels
     )
-    const withImportedLines = (rows: Row[]): Row[] =>
-      appendImportedWorktreeLines(rows, { importedWorktreesByRepo, defaultHostId, hostLabelById })
     if (groupBy === 'none') {
       const naturalWorktrees =
         orderedGroups.length === 1
@@ -269,7 +280,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       result,
       groupBy,
       collapsedGroups,
-      workspaceStatuses,
+      workspaceStatuses: inputs.workspaceStatuses,
       repoMap,
       repoOf,
       defaultHostId,
@@ -296,11 +307,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       orderedGroups,
       projectGroups,
       folderWorkspaces: renderableFolderWorkspaces,
-      projectOrderBy,
-      repoOrder
+      hideEmptyGroups,
+      projectOrderBy: inputs.projectOrderBy,
+      repoOrder: inputs.repoOrder
     })
 
     return result
   }
-  return { occurrencePlan, render }
+  return { occurrencePlan, render, hostWorkspaceCounts: hostSections.countWorkspaces }
 }

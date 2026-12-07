@@ -1,37 +1,14 @@
-import { useEffect, useEffectEvent, useReducer } from 'react'
+import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
+import { botGroupRoomConcerned } from '../../../../shared/bots/bot-change-scope'
 import {
-  botGroupChangedPosts,
-  botGroupRoomConcerned
-} from '../../../../shared/bots/bot-change-scope'
-import {
-  botGroupReplyBodies,
-  drainBotGroupPostUpdates,
-  pendingBotGroupPosts,
+  earlierBotGroupPage,
+  readBotGroupTranscript,
   reduceBotGroupTranscript,
-  restoreBotGroupReplies,
-  type BotGroupTranscript
+  type ReadRoom
 } from '../../../../shared/bots/bot-group-transcript'
-
-function readPage(
-  group: BotRef,
-  threadId: string | undefined,
-  beforeSequence?: number,
-  knownReplyKeys: readonly string[] = [],
-  updatedPostIds?: readonly string[],
-  updatesOnly?: true
-): Promise<BotGroupTranscript> {
-  return callBotGroupRpc(group, 'bots.groups.read', {
-    groupId: group.id,
-    threadId,
-    beforeSequence,
-    knownReplyKeys,
-    updatedPostIds,
-    updatesOnly
-  })
-}
 
 /** The room's transcript while visible: re-read on each host groups change that names this room (or
  *  names none), older pages on request.
@@ -43,40 +20,34 @@ export function useBotGroupTranscript(
   setError: (message: string | null) => void
 ) {
   const [data, apply] = useReducer(reduceBotGroupTranscript, null)
-  const pendingPosts = useEffectEvent((id: string) => pendingBotGroupPosts(data, id))
+  const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const groupId = group?.id
   const hostId = group?.hostId
+  const sameRoom = data?.group.id === groupId && data?.group.hostId === hostId
+  const active = sameRoom && data?.messages.at(-1)?.threadId === threadId ? data : null
+  const roomData = useEffectEvent(() => active)
   useEffect(() => {
     if (!groupId || !hostId || !isVisible) {
       return
     }
     const ref = { hostId, id: groupId }
     let closed = false
+    const readRoom: ReadRoom = (query) =>
+      callBotGroupRpc(ref, 'bots.groups.read', { groupId, threadId, ...query })
+    earlier.current = earlierBotGroupPage(readRoom, apply, setError, () => !closed)
     let request = 0
-    let replies: ReadonlyMap<string, string> = new Map()
-    let updates: string[] = []
-    const read = (changed: readonly string[] = pendingPosts(groupId)) => {
-      updates = [...new Set([...updates, ...changed])]
+    const read = () => {
       const current = ++request
-      const held = replies
-      const currentRead = () => !closed && request === current
-      void readPage(ref, threadId, undefined, [...held.keys()].slice(-1_280), updates.slice(0, 40))
-        .then(async (page) => {
+      void readBotGroupTranscript(
+        readRoom,
+        roomData(),
+        undefined,
+        () => !closed && request === current
+      )
+        .then((page) => {
           if (!closed && request === current) {
-            const complete = restoreBotGroupReplies(page, held)
-            replies = botGroupReplyBodies(complete)
-            updates = [...(page.deferredPostIds ?? []), ...updates.slice(40)]
-            apply({ kind: 'recent', page: complete })
+            apply({ kind: 'recent', page })
             setError(null)
-            await drainBotGroupPostUpdates(
-              updates,
-              (ids) => readPage(ref, threadId, undefined, [], ids, true),
-              currentRead,
-              (updated, remaining) => {
-                updates = remaining
-                apply({ kind: 'updated', page: updated })
-              }
-            )
           }
         })
         .catch((error: unknown) => !closed && setError(String(error)))
@@ -85,26 +56,18 @@ export function useBotGroupTranscript(
     const stopListening = onBotsChanged(
       (_host, scope) => {
         if (botGroupRoomConcerned(scope, groupId)) {
-          const changed = botGroupChangedPosts(scope, groupId, threadId)
-          if (changed) {
-            read(changed.recover ? [...changed.ids, ...pendingPosts(groupId)] : changed.ids)
-          }
+          read()
         }
       },
       hostId,
-      { kinds: ['groups'], roomPosts: true }
+      { kinds: ['groups'] }
     )
     return () => {
       closed = true
+      earlier.current = null
       stopListening()
     }
   }, [apply, groupId, hostId, threadId, isVisible, setError])
-  const loadEarlier = () => {
-    if (data?.hasEarlier) {
-      void readPage(data.group, threadId, data.messages[0]?.sequence)
-        .then((page) => apply({ kind: 'earlier', page }))
-        .catch((error: unknown) => setError(String(error)))
-    }
-  }
+  const loadEarlier = () => earlier.current?.(active)
   return { data, apply, loadEarlier }
 }

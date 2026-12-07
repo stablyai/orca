@@ -1,0 +1,260 @@
+import { FolderInput, TerminalSquare, Trash2 } from 'lucide-react'
+import {
+  ORCAD_HOST_NEWER_DEFERRAL_CODE,
+  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+  type WslHostConnectIntent,
+  type WslHostPastLiveTerminals,
+  type WslHostStatus
+} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { OrcadWslDeploymentLink } from '../../../../../../shared/remote-runtime/host-catalog/wsl-host-deployment-link'
+import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { LoadingSpinner } from '../../../ui/LoadingSpinner'
+import {
+  getWslHostNotConnectedLabel,
+  getWslHostRowDetail,
+  getWslHostStatusLabel
+} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
+import { wslHostStatusDetailMessage } from '../../../sidebar/host-admission/wsl/wsl-host-failure-text'
+import { Button } from '../../../ui/button'
+import { DropdownMenuItem } from '../../../ui/dropdown-menu'
+import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'
+import { isOrcadUncountedTerminalsDeferral } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
+import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
+import { wslMoveOrchestratorLine } from '../../../wsl-move/wsl-move-orchestrator-copy'
+import {
+  useWslMoveOrchestratorStatus,
+  wslMoveOrchestratorRecordFor
+} from '../../../wsl-move/wsl-move-orchestrator-status'
+import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
+import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
+import {
+  wslHostDeferredUpdateAction,
+  wslHostDeferredUpdateLine,
+  wslHostUpdateAnywayMessage,
+  wslHostUpdateAnywayRequest
+} from './wsl-host-deferred-update-action'
+import { WslHostDeferredUpdateButton } from './WslHostDeferredUpdateButton'
+
+export function getWslHostRowStatus(
+  status: WslHostStatus | undefined,
+  unavailable: boolean,
+  t: Translate = translate
+): ServerRowStatus | null {
+  if (unavailable) {
+    return null
+  }
+  const label = getWslHostStatusLabel(status, t)
+  switch (status?.state) {
+    case 'ready':
+      return {
+        label: t('auto.components.settings.RuntimeEnvironmentsPane.serverConnected', 'Connected'),
+        tone: 'success'
+      }
+    case 'connecting':
+    case 'reconnecting':
+      return label ? { label, tone: 'muted', busy: true } : null
+    case 'failed':
+      return label ? { label, tone: 'destructive' } : null
+    case 'unverifiable':
+      return label ? { label, tone: 'warning' } : null
+    case 'distro-stopped':
+    case 'idle':
+      return label ? { label, tone: 'muted' } : null
+    case 'closed':
+    case undefined:
+      // #54432: nothing connected it yet this run; muted, never an error. Remove explains itself.
+      return status?.removalPending
+        ? null
+        : { label: getWslHostNotConnectedLabel(t), tone: 'muted' }
+  }
+}
+
+export type WslHostRowProps = {
+  environment: PublicKnownRuntimeEnvironment & { orcadDeployment: OrcadWslDeploymentLink }
+  status: WslHostStatus | undefined
+  unavailableLabel: string | null
+  acceptsNewWork: boolean
+  connectingId: string | null
+  confirmingForceId: string | null
+  setConfirmingForceId: (environmentId: string | null) => void
+  connect: (
+    environmentId: string,
+    intent?: WslHostConnectIntent,
+    pastLiveTerminals?: WslHostPastLiveTerminals
+  ) => Promise<void>
+  onRestart: (environment: PublicKnownRuntimeEnvironment) => void
+  onRemove: (environment: PublicKnownRuntimeEnvironment) => void
+  connectOnLaunch: boolean
+  /** Null while the switch can't be saved (an older main). */
+  onConnectOnLaunchChange: ((enabled: boolean) => void) | null
+}
+
+/** One WSL host in Settings → Orca servers. */
+export function WslHostRow({
+  environment,
+  status,
+  unavailableLabel,
+  acceptsNewWork,
+  connectingId,
+  confirmingForceId,
+  setConfirmingForceId,
+  connect,
+  onRestart,
+  onRemove,
+  connectOnLaunch,
+  onConnectOnLaunchChange
+}: WslHostRowProps): React.JSX.Element {
+  const t = useTranslate()
+  const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
+  const ready = status?.state === 'ready'
+  const deferred = unavailableLabel ? null : status?.deferredUpdate
+  // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
+  const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
+  const updateAction = wslHostDeferredUpdateAction(deferred)
+  const connectDisabled =
+    unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
+  const distro = environment.orcadDeployment.distro
+  const moveLine = unavailableLabel
+    ? null
+    : wslMoveOrchestratorLine(wslMoveOrchestratorRecordFor(moveRecords, distro), t)
+  const extraFooter =
+    confirmingForceId === environment.id &&
+    deferred?.forceable &&
+    deferred.incumbentVersion !== undefined ? (
+      <ConfirmStrip
+        message={wslHostUpdateAnywayMessage(deferred, t)}
+        confirmLabel={t(
+          'auto.components.settings.managedServers.row.updateAnyway',
+          'Update anyway'
+        )}
+        keepLabel={t('auto.components.settings.managedServers.row.notNow', 'Not now')}
+        disabled={connectingId !== null}
+        onConfirm={() => {
+          setConfirmingForceId(null)
+          // Update's admission, pinned to the build this deferral was decided over.
+          const { intent, pastLiveTerminals } = wslHostUpdateAnywayRequest(deferred)
+          void connect(environment.id, intent, pastLiveTerminals)
+        }}
+        onKeep={() => setConfirmingForceId(null)}
+      />
+    ) : moveLine ? (
+      <WslMoveOrchestratorStatusLine distro={distro} />
+    ) : undefined
+  return (
+    <ServerListRow
+      sectionId={environment.id}
+      name={environment.name}
+      icon={<TerminalSquare className="size-4" />}
+      chips={<ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>}
+      meta={
+        <span className="truncate">
+          {notWslHost
+            ? t(
+                'auto.components.settings.wslHosts.notStartedAsWslHost',
+                "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this."
+              )
+            : deferred
+              ? wslHostDeferredUpdateLine(deferred, t)
+              : `${unavailableLabel ?? getWslHostRowDetail(status, t)}${
+                  !unavailableLabel && status?.detail
+                    ? ` — ${wslHostStatusDetailMessage(status)}`
+                    : ''
+                }`}
+        </span>
+      }
+      status={getWslHostRowStatus(status, unavailableLabel !== null, t)}
+      footer={
+        <>
+          {unavailableLabel ? null : (
+            <WslHostConnectOnLaunchSwitch
+              checked={connectOnLaunch}
+              disabled={onConnectOnLaunchChange === null}
+              onCheckedChange={(enabled) => onConnectOnLaunchChange?.(enabled)}
+            />
+          )}
+          {extraFooter}
+        </>
+      }
+      stackPrimaryActionOnNarrow={notWslHost}
+      primaryAction={
+        notWslHost ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={connectingId !== null}
+            onClick={() => onRestart(environment)}
+          >
+            {t('auto.components.settings.wslHosts.restartAsWslHost.button', 'Restart as WSL host')}
+          </Button>
+        ) : updateAction ? (
+          <WslHostDeferredUpdateButton
+            deferred={deferred}
+            disabled={connectingId !== null}
+            onUpdate={(r) => void connect(environment.id, r.intent, r.pastLiveTerminals)}
+            onConfirmFirst={() => setConfirmingForceId(environment.id)}
+          />
+        ) : ready && !unavailableLabel ? null : (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={connectDisabled}
+            onClick={() => void connect(environment.id)}
+          >
+            {connectingId === environment.id ? <LoadingSpinner className="size-3" /> : null}
+            {t('auto.components.settings.wslHosts.connect', 'Connect')}
+          </Button>
+        )
+      }
+      menuItems={
+        <>
+          {deferred?.forceable &&
+          updateAction !== 'update-keeping-terminals' &&
+          (!isOrcadUncountedTerminalsDeferral(deferred.code) ||
+            deferred.incumbentVersion !== undefined) ? (
+            <DropdownMenuItem
+              disabled={connectingId !== null}
+              onSelect={() =>
+                isOrcadUncountedTerminalsDeferral(deferred.code)
+                  ? setConfirmingForceId(environment.id)
+                  : void connect(environment.id, 'force')
+              }
+            >
+              {t('auto.components.settings.wslHosts.forceUpdate', 'Force update')}
+            </DropdownMenuItem>
+          ) : null}
+          {deferred &&
+          deferred.code !== ORCAD_HOST_NEWER_DEFERRAL_CODE &&
+          !(ready && !unavailableLabel) ? (
+            <DropdownMenuItem
+              disabled={connectDisabled}
+              onSelect={() => void connect(environment.id)}
+            >
+              {t('auto.components.settings.wslHosts.connect', 'Connect')}
+            </DropdownMenuItem>
+          ) : null}
+          {unavailableLabel || !acceptsNewWork ? null : (
+            <DropdownMenuItem
+              onSelect={() => openWslMoveDialogFor(environment.orcadDeployment.distro)}
+            >
+              <FolderInput />
+              {t('wslMove.entry.hostRow', 'Move projects from this distro…')}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={connectingId !== null}
+            onSelect={() => onRemove(environment)}
+          >
+            <Trash2 />
+            {t('auto.components.settings.serverList.remove', 'Remove…')}
+          </DropdownMenuItem>
+        </>
+      }
+    />
+  )
+}

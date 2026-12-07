@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
+import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
 import type { ShallowWatcherSubscription } from './parcel-watcher-shallow-subscription'
 import { watchFileAcrossReplacement, type RebindingFileWatch } from './rebinding-file-watch'
 
@@ -34,9 +35,9 @@ export function startShallowFileWatcher(
     reportError(error)
   }
 
-  const emitUpdate = (path: string): void => {
+  const emitChange = (type: 'create' | 'update' | 'delete', path: string): void => {
     if (!disposed) {
-      onEvents([{ type: 'update', path }])
+      onEvents([{ type, path }])
     }
   }
 
@@ -62,8 +63,8 @@ export function startShallowFileWatcher(
       path,
       watchFileAcrossReplacement(
         path,
-        () => {
-          emitUpdate(path)
+        (type) => {
+          emitChange(type, path)
           // Git writes sibling metadata together; use the event to discover newly created files.
           refreshAll(true)
         },
@@ -72,14 +73,32 @@ export function startShallowFileWatcher(
     )
   }
 
+  const checkRootExists = (): boolean => {
+    try {
+      if (statSync(rootPath).isDirectory()) {
+        return true
+      }
+      reportError(new Error(WATCHER_ROOT_DELETED))
+      return false
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        reportError(new Error(WATCHER_ROOT_DELETED))
+        return false
+      }
+      return true
+    }
+  }
+
   const sweepTimer = setInterval(() => {
-    if (!disposed) {
+    if (!disposed && checkRootExists()) {
       refreshAll(false)
     }
   }, REBIND_SWEEP_INTERVAL_MS)
   sweepTimer.unref?.()
   const missingFileTimer = setInterval(() => {
-    if (!disposed) {
+    if (!disposed && checkRootExists()) {
       refreshAll(true)
     }
   }, MISSING_FILE_SWEEP_INTERVAL_MS)

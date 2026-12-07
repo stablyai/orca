@@ -61,6 +61,8 @@ export function MobileMcpServerPage(props: {
   const moreRef = useRef<HostInstance>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [editingSecret, setEditingSecret] = useState<{ key: string } | null>(null)
+  const [savingSecret, setSavingSecret] = useState(false)
+  const savingSecretRef = useRef(false)
   const signIn = server.signIn
   const needsSignIn = signIn !== undefined && signIn.state !== 'signed-in'
   const unreadable = botToolSignInUnreadable(signIn)
@@ -92,12 +94,19 @@ export function MobileMcpServerPage(props: {
       : []
   const presetHeader = mcpCatalogEntryOf(server)?.headers?.[0]
   const saveSecret = async (config: BotToolInput) => {
-    if (!details) {
+    if (!details || savingSecretRef.current) {
       return
     }
-    setEditingSecret(null)
-    if (await actions.update(server, details.version, config)) {
-      setDetailsRevision((count) => count + 1)
+    savingSecretRef.current = true
+    setSavingSecret(true)
+    try {
+      if (await actions.update(server, details.version, config)) {
+        setEditingSecret(null)
+        setDetailsRevision((count) => count + 1)
+      }
+    } finally {
+      savingSecretRef.current = false
+      setSavingSecret(false)
     }
   }
   const workspacesRow = (
@@ -182,7 +191,6 @@ export function MobileMcpServerPage(props: {
                   : t('mcpServers.reenterEnv', 'Re-enter environment value')
               }
               leading={<KeyRound size={17} color={colors.textMuted} />}
-              navigates
               disabled={locked}
               onPress={() =>
                 setEditingSecret({
@@ -314,6 +322,7 @@ export function MobileMcpServerPage(props: {
         server={server}
         details={details}
         initialKey={editingSecret?.key ?? null}
+        saving={savingSecret}
         onClose={() => setEditingSecret(null)}
         onSave={(config) => void saveSecret(config)}
       />
