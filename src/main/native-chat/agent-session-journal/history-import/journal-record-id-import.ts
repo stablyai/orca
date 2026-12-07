@@ -21,6 +21,7 @@ export async function prepareRecordIdTranscriptImport(input: {
   ) => { recordId: string; message: NativeChatMessage } | null
   observe?: (line: string) => boolean
   validate?: () => Promise<void>
+  salvageTrailingZstdError?: boolean
   signal?: AbortSignal
   limits: JournalPayloadLimits
   retainedBytes: number
@@ -29,8 +30,14 @@ export async function prepareRecordIdTranscriptImport(input: {
     const retained = createNewestItemWindow(input.retainedBytes)
     let decoded = 0
     let observed = !input.observe
-    const { consumedBytes } = await readLegacyImportTranscript(
-      { filePath: input.filePath, codex: false },
+    const { consumedBytes, salvaged } = await readLegacyImportTranscript(
+      {
+        filePath: input.filePath,
+        codex: false,
+        salvageTrailingZstdError: input.salvageTrailingZstdError
+          ? () => observed && decoded > 0 && !input.signal?.aborted
+          : undefined
+      },
       (line, fallbackId) => {
         input.signal?.throwIfAborted()
         observed ||= input.observe?.(line) ?? true
@@ -54,7 +61,11 @@ export async function prepareRecordIdTranscriptImport(input: {
       }
     )
     await input.validate?.()
-    return { ok: true, items: retained.items(), sourceEmpty: consumedBytes === 0 || decoded === 0 }
+    return {
+      ok: true,
+      items: retained.items(),
+      sourceEmpty: (!salvaged && consumedBytes === 0) || decoded === 0
+    }
   } catch (error) {
     return {
       ok: false,

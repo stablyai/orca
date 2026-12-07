@@ -442,6 +442,26 @@ describe('ProviderRelayHost.close', () => {
     expect(state.treeCloseUnproven).toBe(true)
   })
 
+  it.each([
+    { held: 'its owner never proved the group gone', groupVerdict: 'unverifiable', lost: true },
+    { held: 'a snapshot is still held for the next reap', groupVerdict: 'exited', lost: false }
+  ] as const)(
+    'keeps an unverifiable tree close unproven while $held',
+    async ({ groupVerdict, lost }) => {
+      const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'unverifiable' }))
+      Object.assign(managed.child, { groupVerdict })
+      const state = new ProviderRelayCloseState()
+      const result = await state.close(true, managed, {
+        capture: async () => {},
+        reap: async () => 'unverifiable',
+        treeVerdict: 'unverifiable',
+        treeUnobservable: lost
+      })
+      expect(state.treeCloseUnproven).toBe(true)
+      expect(state.canRemove(true, result)).toBe(false)
+    }
+  )
+
   it.each(['closed admission', 'missed readiness'])(
     'keeps an unproven tree indexed after %s',
     async (reason) => {
