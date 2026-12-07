@@ -4,10 +4,10 @@ import {
   shouldSuppressCursorNativeTitle
 } from '../../../../../../shared/agent-status/title/agent-title-core'
 import {
-  createAgentStatusTracker,
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { createAgentStatusTracker } from '../../../../../../shared/agent-status/title/agent-title-status-tracker'
 import { clearWorkingIndicators } from '../../../../../../shared/agent-status/title/agent-title-working-indicators'
 import { STALE_WORKING_TITLE_TIMEOUT_MS } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import type { IpcPtyTransportOptions } from '../pty-transport-types'
@@ -121,7 +121,7 @@ export function createPtyOutputTitleObserver({
           lastEmittedTitle = cleared
           // Same provenance as main's timer: a paused agent is not a completed task.
           onTitleChange(cleared, cleared, { staleWorkingTitleClear: true })
-          agentTracker?.handleTitle(cleared, true)
+          agentTracker?.handleTitle(cleared, { staleWorkingTitleClear: true })
         }
       }, STALE_WORKING_TITLE_TIMEOUT_MS)
     }

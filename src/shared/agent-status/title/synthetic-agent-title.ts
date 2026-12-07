@@ -111,13 +111,30 @@ export function getSyntheticAgentTitleProfile(
 
 export function getSyntheticAgentTerminalTitle(
   agentType: AgentType | null | undefined,
-  state: AgentStatusState
+  state: AgentStatusState,
+  currentTitle?: string | null
 ): string | null {
   const profile = getSyntheticAgentTitleProfile(agentType)
   if (!profile || profile.synthesizeTerminalTitle === false || state === 'working') {
     return null
   }
+  if (agentType === 'codex' && state === 'done' && currentTitle) {
+    // Codex includes the project alone for unnamed threads and `thread | project` for named ones.
+    const namedTitle = getNamedCodexTerminalTitle(currentTitle)
+    if (namedTitle !== null) {
+      return namedTitle === currentTitle.trim() ? null : namedTitle
+    }
+  }
   return state === 'blocked' || state === 'waiting' ? profile.permissionLabel : profile.idleLabel
+}
+
+export function getNamedCodexTerminalTitle(title: string | null | undefined): string | null {
+  if (!title) {
+    return null
+  }
+  const name = title.trim().replace(/^(?:[\u2800-\u28ff]\s+)+/, '')
+  const separator = name.lastIndexOf(' | ')
+  return separator > 0 && separator < name.length - 3 ? name : null
 }
 
 export function shouldDriveSyntheticAgentTitleFromHook(
