@@ -6,6 +6,7 @@ import {
 // Older hosts return method_not_found (mobile may see forbidden); clients retain static seeds.
 
 import { defineMethod } from '../../../core'
+import { hermesProfileForBotWorkspace } from '../../../../../bots/bot-hermes-profile'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -119,8 +120,19 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             ? undefined
             : ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
         const later = !waits && isFloatingWorkspaceSelector(worktree)
+        const profile =
+          params.sessionId === undefined
+            ? hermesProfileForBotWorkspace(ctx.runtime, params.agent, worktree)
+            : undefined
+        const accountHome =
+          profile === undefined
+            ? undefined
+            : await ctx.runtime.resolveStructuredAgentAccountHome('hermes', 'catalog', {
+                hermesProfile: profile
+              })
         const request = {
           ...params,
+          ...(accountHome ? { accountHome } : {}),
           ...scope,
           progress:
             ctx.clientKind === undefined ||

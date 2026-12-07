@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { HERMES_PROFILE_NAME } from '../agent-launch/startup/hermes-profile'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -138,6 +139,10 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
+export const BotHermesProfileSchema = lazyZodSchema(() =>
+  z.string().trim().toLowerCase().regex(HERMES_PROFILE_NAME, 'Invalid Hermes profile name')
+)
+
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -168,6 +173,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** An existing Hermes profile; `default` pins the root, absent follows host settings. */
+    hermesProfile: z.string().max(64).optional(),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only

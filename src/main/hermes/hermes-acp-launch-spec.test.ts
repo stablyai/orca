@@ -41,14 +41,15 @@ describe('Hermes chat account home', () => {
   const resolvePath = async (
     args: string,
     home = root,
-    launchEnv: NodeJS.ProcessEnv = { HERMES_HOME: home }
+    launchEnv: NodeJS.ProcessEnv = { HERMES_HOME: home },
+    hermesProfile?: string
   ) => {
     const metadata = structuredAgentRuntimeMetadata('hermes')
     if (!metadata) {
       throw new Error('Hermes has no chat runtime')
     }
     const resolved = await metadata.resolveAccountHome(
-      { launchEnv, location: null, purpose: 'launch', workspacePath: null },
+      { launchEnv, location: null, purpose: 'launch', workspacePath: null, hermesProfile },
       {
         getClaudeConfigDirectory: unused,
         prepareCodexLaunchHome: unused,
@@ -86,6 +87,15 @@ describe('Hermes chat account home', () => {
     expect(await resolvePath('-p default')).toBe(sticky)
     await rm(join(root, 'active_profile'))
     expect(await resolvePath('-p default', join(root, 'profiles', 'work'))).toBe(root)
+  })
+
+  it('pins an explicit bot profile instead of the host selection, refusing deleted profiles', async () => {
+    const env = { HERMES_HOME: root }
+    expect(await resolvePath('-p default', root, env, 'work')).toBe(join(root, 'profiles', 'work'))
+    expect(await resolvePath('-p work', root, env, 'default')).toBe(root)
+    await expect(resolvePath('-p work', root, env, 'deleted')).rejects.toThrow(
+      "Hermes profile 'deleted' does not exist on this computer."
+    )
   })
 
   it('finds the Windows install from the host LOCALAPPDATA the settings overlay omits', async () => {

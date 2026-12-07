@@ -7,11 +7,16 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
 export function useBotSettingsModel(
-  { agent, hostId, launch }: Pick<Bot, 'agent' | 'hostId' | 'launch'>,
+  {
+    agent,
+    hostId,
+    launch,
+    hermesProfile
+  }: Pick<Bot, 'agent' | 'hostId' | 'launch' | 'hermesProfile'>,
   worktreeId: string
 ) {
   const target = botHostTarget(hostId)
-  const scope = JSON.stringify([hostId, worktreeId, agent])
+  const scope = JSON.stringify([hostId, worktreeId, agent, hermesProfile])
   const inherited = !launch?.model
   const [answer, setAnswer] = useState<{
     scope: string

@@ -207,7 +207,16 @@ export function BotPanelHeader({
           </BotPictureButton>
         </fieldset>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
+          <div className="truncate text-sm font-semibold leading-5">
+            {bot.name}
+            {bot.agent === 'hermes' && bot.hermesProfile !== undefined ? (
+              <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                {t('bots.panel.hermesProfile', 'New chats: {{profile}}', {
+                  profile: bot.hermesProfile
+                })}
+              </span>
+            ) : null}
+          </div>
           {home ? (
             <BotNowLine
               bot={bot}

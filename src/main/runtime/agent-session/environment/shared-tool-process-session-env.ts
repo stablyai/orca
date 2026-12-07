@@ -1,3 +1,4 @@
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 // What a tool process several chats share gives one session's tools in place of a chat's own seal.
 import {
   CALLER_IDENTITY_ENV,
@@ -17,6 +18,7 @@ export const SHARED_TOOL_PROCESS_SESSION_ENV_NAMES: readonly string[] = [
 export type PublishSharedToolProcessSessionEnv = (input: {
   /** The launch's sealed environment (the agent's home, for one). */
   env: Readonly<Record<string, string>>
+  accountHome?: AgentSessionAccountHome
   providerSessionId: string
   /** `null` unsets a name the shared process inherited. */
   values: Readonly<Record<string, string | null>>

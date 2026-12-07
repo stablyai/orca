@@ -55,6 +55,7 @@ export type StructuredAgentAccountHomeRequest = {
   workspacePath: (() => Promise<string>) | null
   /** The permission mode a new chat starts in, when it names one. */
   permissionMode?: string
+  hermesProfile?: string
 }
 
 /** What resolving an account may ask of the runtime around it. */

@@ -71,11 +71,11 @@ async function readHostChoices(
 export function useBotModelChoices(
   client: RpcClient | null,
   online: boolean,
-  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
+  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch; hermesProfile?: string }
 ): BotModelChoices | null {
   const { agent, folderWorkspaceId } = bot
   const [answer, setAnswer] = useState<{ key: string; host: HostChoices | null } | null>(null)
-  const key = `${agent}\n${folderWorkspaceId}`
+  const key = JSON.stringify([agent, folderWorkspaceId, bot.hermesProfile])
   useEffect(() => {
     if (!client || !online) {
       return

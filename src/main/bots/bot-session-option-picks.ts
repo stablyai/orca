@@ -3,6 +3,8 @@ import { botLaunchWithPicks } from '../../shared/bots/bot-launch'
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat/input/native-chat-session-options'
 import type { BotController } from './bot-controller'
 import { botOfSession } from './bot-session-tabs'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 type SessionLookup = Parameters<typeof botOfSession>[2]
 
@@ -15,7 +17,7 @@ type SessionLookup = Parameters<typeof botOfSession>[2]
 export async function keepSessionPicksOnBot(
   bots: Pick<BotController, 'enabled' | 'list' | 'update'>,
   mutation: NativeChatSessionOptionSettingsMutation,
-  host?: SessionLookup
+  host: SessionLookup | null = getStructuredAgentSessionHost()
 ): Promise<boolean> {
   if (mutation.type !== 'apply-picks' || !mutation.sessionId || !bots.enabled()) {
     return false
@@ -28,12 +30,19 @@ export async function keepSessionPicksOnBot(
   if (bot.agent !== mutation.agent) {
     return true
   }
-  if (sameLaunch(botLaunchWithPicks(bot.launch, mutation.picks), bot.launch)) {
+  const home = host?.deps?.store.getConversation(mutation.sessionId)?.accountHome
+  const pinnedProfile =
+    home && isLegacyAgentSessionAccountHome(home) ? home.hermesProfile : undefined
+  // An older chat keeps its own models; it cannot save one as the new profile's default.
+  if (
+    bot.hermesProfile !== pinnedProfile ||
+    sameLaunch(botLaunchWithPicks(bot.launch, mutation.picks), bot.launch)
+  ) {
     return true
   }
   await bots
     .update(bot.id, (current) =>
-      current.agent === mutation.agent
+      current.agent === mutation.agent && current.hermesProfile === pinnedProfile
         ? { launch: botLaunchWithPicks(current.launch, mutation.picks) ?? null }
         : {}
     )

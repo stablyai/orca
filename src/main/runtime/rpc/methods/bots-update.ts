@@ -21,6 +21,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
   const u = params.updates
+  if (u.hermesProfile !== undefined) {
+    ownerOnly(context, 'Only the owner can change a bot’s Hermes profile.')
+    if (u.hermesProfile !== null) {
+      await context.runtime.resolveStructuredAgentAccountHome('hermes', 'catalog', {
+        hermesProfile: u.hermesProfile
+      })
+    }
+  }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||
@@ -32,6 +40,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   let projectChanged = false
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    if (typeof u.hermesProfile === 'string' && (u.agent ?? current.agent) !== 'hermes') {
+      throw new Error('Only Hermes bots can select a Hermes profile.')
+    }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId

@@ -9,6 +9,7 @@ import {
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot, BotAgent } from '../../shared/bot-types'
+import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
@@ -238,13 +239,21 @@ export async function startBotSession(
   input: BotSessionStart
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
+  const accountHome =
+    bot.agent === 'hermes' && bot.hermesProfile !== undefined
+      ? await runtime.resolveStructuredAgentAccountHome('hermes', 'catalog', {
+          hermesProfile: bot.hermesProfile
+        })
+      : undefined
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
-  const saved = botStartOptions(settings, bot, input.background === true)
+  const saved = accountHome
+    ? (botLaunchSeedOptions(bot.launch) ?? {})
+    : botStartOptions(settings, bot, input.background === true)
   const launch = supportedStructuredSeedOptions(bot.agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
   if (dropped.length) {
@@ -276,14 +285,15 @@ export async function startBotSession(
     },
     worktree: botWorkspaceSelector(bot),
     agent: bot.agent,
+    ...(accountHome ? { accountHome } : {}),
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
-    ...(launch.model || input.background
+    ...(launch.model || input.background || accountHome
       ? { optionsMode: 'replace-model-selection' as const }
       : {}),
-    ...(Object.keys(options).length || input.background ? { options } : {}),
+    ...(Object.keys(options).length || input.background || accountHome ? { options } : {}),
     ...(input.message
       ? {
           firstMessage: {

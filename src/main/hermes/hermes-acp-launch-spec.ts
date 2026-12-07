@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { HERMES_ACP_DIALECT } from '../acp/acp-dialects/hermes-dialect'
 import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
@@ -14,7 +15,12 @@ import {
   resolveHermesActiveProfileHome
 } from './hermes-default-home'
 import { HERMES_TRANSCRIPT_IMPORT } from './hermes-transcript-import'
-import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
+import {
+  HERMES_PROFILE_NAME,
+  hermesProfileRoot,
+  parseHermesProfileFlag
+} from '../../shared/agent-launch/startup/hermes-profile'
+import { hermesProfileIsLive } from '../../shared/hermes/hermes-active-profile-home'
 import {
   hermesArgumentsProfile,
   liveHermesProfileHome,
@@ -60,7 +66,7 @@ async function resolveHermesChatProfileHome(
 }
 
 // Pin the profile Hermes runs now, so a later `hermes profile use` or Arguments edit cannot move a
-// chat to another store. A chat pinned to the root still follows the sticky profile, as Hermes does.
+// chat to another store. Legacy root pins keep the existing Hermes launch behavior.
 function hermesAccountBinding(): AcpAccountBinding {
   const root = directoryAccountBinding('HERMES_HOME', hermesHome)
   return {
@@ -70,10 +76,44 @@ function hermesAccountBinding(): AcpAccountBinding {
       if (!isLegacyAgentSessionAccountHome(home)) {
         return home
       }
-      return {
-        ...home,
-        path: await resolveHermesChatProfileHome(home.path, input.launchArgs ?? (() => []))
+      const profile = input.hermesProfile
+      if (profile === undefined) {
+        return {
+          ...home,
+          path: await resolveHermesChatProfileHome(home.path, input.launchArgs ?? (() => []))
+        }
       }
+      if (!HERMES_PROFILE_NAME.test(profile)) {
+        throw new Error('Invalid Hermes profile name.')
+      }
+      const rootPath = hermesProfileRoot(home.path)
+      const path = profile === 'default' ? rootPath : join(rootPath, 'profiles', profile)
+      const exists =
+        profile === 'default'
+          ? await stat(path).then(
+              (entry) => entry.isDirectory(),
+              () => false
+            )
+          : await hermesProfileIsLive(path)
+      if (!exists) {
+        throw new Error(`Hermes profile '${profile}' does not exist on this computer.`)
+      }
+      return { ...home, path, hermesProfile: profile }
+    },
+    commandPrefix: (home, { command, prefixArgs, explicitCommand }) => {
+      if (!isLegacyAgentSessionAccountHome(home) || home.hermesProfile === undefined) {
+        return prefixArgs
+      }
+      if (explicitCommand && !/^hermes(?:\.exe|\.cmd|\.bat)?$/i.test(basename(command))) {
+        throw new Error('A bot profile requires the Hermes command itself rather than a wrapper.')
+      }
+      const profile = home.hermesProfile
+      const selected = parseHermesProfileFlag(prefixArgs)
+      if (selected !== null && selected !== profile) {
+        throw new Error('The Hermes command selects a different profile than this chat.')
+      }
+      // In particular, a root HERMES_HOME alone follows active_profile.
+      return selected === null ? ['-p', profile, ...prefixArgs] : prefixArgs
     }
   }
 }

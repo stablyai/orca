@@ -172,7 +172,7 @@ async function readAcpLaunchInvocation(
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
     invocation = {
-      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
+      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings, accountHome }),
       ...(kept ? { kept: 'running' } : {})
     }
   } catch (error) {

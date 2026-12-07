@@ -1,5 +1,8 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
+import { useId, useState } from 'react'
 import { Check } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
@@ -69,16 +72,73 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           </p>
         </div>
         <BotAgentLaunchPicker
+          key={JSON.stringify([bot.id, bot.hermesProfile])}
           model={menu.model}
           choices={menu.choices}
           value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
+          showChatDefaultHint={bot.hermesProfile === undefined}
           onChange={(setup) => void setAgentSetup(setup)}
         />
       </div>
+      {bot.agent === 'hermes' ? (
+        <BotHermesProfileSetting
+          key={JSON.stringify([bot.id, bot.hermesProfile])}
+          profile={bot.hermesProfile}
+          update={update}
+        />
+      ) : null}
     </SettingsInsetGroup>
+  )
+}
+
+function BotHermesProfileSetting({ profile, update }: { profile?: string; update: Update }) {
+  const t = useTranslate()
+  const id = useId()
+  const [value, setValue] = useState(profile ?? '')
+  const [saving, setSaving] = useState(false)
+  const next = value.trim().toLowerCase()
+  return (
+    <form
+      className="flex flex-col gap-2 border-t px-3 py-2.5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (saving || next === (profile ?? '')) {
+          return
+        }
+        setSaving(true)
+        void update({ hermesProfile: next || null }).finally(() => setSaving(false))
+      }}
+    >
+      <label className="text-[13px] font-medium" htmlFor={id}>
+        {t('settings.bots.hermesProfile', 'Hermes profile for new chats')}
+      </label>
+      <p className="text-xs leading-4 text-muted-foreground" id={`${id}-description`}>
+        {t(
+          'settings.bots.hermesProfileDescription',
+          'Enter an existing profile name or default. Leave it blank to follow host settings. Existing chats keep their profile.'
+        )}
+      </p>
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          aria-describedby={`${id}-description`}
+          className="min-w-0"
+          value={value}
+          placeholder={t('settings.bots.hermesProfileInherit', 'Follow host settings')}
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={64}
+          disabled={saving}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <Button type="submit" size="sm" disabled={saving || next === (profile ?? '')}>
+          {t('settings.bots.hermesProfileSave', 'Save profile')}
+        </Button>
+      </div>
+    </form>
   )
 }
 

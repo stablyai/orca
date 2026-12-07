@@ -1,3 +1,4 @@
+import { hermesProfileForBotWorkspace } from '../../../../../bots/bot-hermes-profile'
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
@@ -231,5 +232,13 @@ export async function handleStructuredAgentSessionCreateSupport(
   const seedOptions = support.supported
     ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
     : undefined
+  if (
+    seedOptions &&
+    !params.resumeFrom &&
+    hermesProfileForBotWorkspace(ctx.runtime, params.agent, params.worktree) !== undefined
+  ) {
+    const { model: _model, effort: _effort, ...profileSeed } = seedOptions
+    return { ...support, seedOptions: profileSeed }
+  }
   return seedOptions ? { ...support, seedOptions } : support
 }

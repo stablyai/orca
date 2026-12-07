@@ -19,9 +19,14 @@ export type AcpAccountBinding = {
     stateDirectory: string
     /** The agent's configured Arguments, for an agent whose flags select its home. */
     launchArgs?: () => readonly string[]
+    hermesProfile?: string
   }): Promise<AgentSessionAccountHome>
   /** Throws if the pinned account belongs to another kind. */
   environment(home: AgentSessionAccountHome, env: Record<string, string>): Record<string, string>
+  commandPrefix?(
+    home: AgentSessionAccountHome,
+    invocation: { command: string; prefixArgs: string[]; explicitCommand: boolean }
+  ): string[]
   /** Runs before every spawn, never on reads; `listing` for a model listing, not a chat. */
   prepare?(
     env: Readonly<Record<string, string>>,

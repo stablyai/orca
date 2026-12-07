@@ -34,6 +34,7 @@ import {
 } from './bot-activity-host'
 import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
+import { botChatMatchesAgentAndProfile } from './bot-hermes-profile'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -123,7 +124,7 @@ export async function openEmptyBotChat(
     (entry) =>
       entry.empty &&
       (tabbed.has(entry.chatId) || store?.isSessionInBackground?.(entry.chatId) === true) &&
-      store?.getRecord(entry.chatId)?.provider === bot.agent &&
+      botChatMatchesAgentAndProfile(bot, store?.getRecord(entry.chatId)) &&
       reusable(entry.chatId)
   )
   return chat?.chatId ?? null

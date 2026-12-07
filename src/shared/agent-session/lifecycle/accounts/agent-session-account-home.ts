@@ -11,6 +11,8 @@ export type LegacyAgentSessionAccountHome = {
   variable: string
   /** Host-resolved absolute path in the execution host's own path syntax. */
   path: string
+  /** An explicit bot profile also asks Hermes itself to verify the profile at launch. */
+  hermesProfile?: string
 }
 
 export type OpenCodeAccountLocator =
