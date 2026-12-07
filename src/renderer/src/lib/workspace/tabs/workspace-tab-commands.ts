@@ -28,7 +28,7 @@ import { TOGGLE_FLOATING_TERMINAL_EVENT } from '../../../components/floating-ter
 import { closeWorkspaceBrowserTab } from '../../browser/workspace/workspace-browser-tab-close'
 import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-workspace-source-resolution'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
-import { getActiveTabNavOrder } from '@/lib/workspace/tabs/order/group-tab-order'
+import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
@@ -150,11 +150,16 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
   if (!group || !tabId) {
     return false
   }
-  // Step past visible neighbors only, so a stale order entry never swallows the move.
-  const visibleTabIds = getActiveTabNavOrder(state, worktreeId).map((ref) => ref.tabId)
+  // Step past visible neighbors in drawn order, so a stale order entry never swallows the move.
+  const { refs, pinnedHomeTabId } = displayedTabNavOrder(state, worktreeId)
+  // A bot's Home keeps its fixed slot at the left: it does not move, and nothing moves past it.
+  if (tabId === pinnedHomeTabId) {
+    return false
+  }
+  const visibleTabIds = refs.map((ref) => ref.tabId)
   const index = visibleTabIds.indexOf(tabId)
   const neighborId = index === -1 ? undefined : visibleTabIds[index + direction]
-  if (!neighborId || !group.tabOrder.includes(neighborId)) {
+  if (!neighborId || neighborId === pinnedHomeTabId || !group.tabOrder.includes(neighborId)) {
     return false
   }
   const tabOrder = group.tabOrder.filter((id) => id !== tabId)
