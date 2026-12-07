@@ -16,13 +16,13 @@ Decisions in force:
 
 ## What the build contains
 
-| Piece                 | Path                                                                | Role                                                                                                  |
-| --------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Native module         | `mobile/modules/orca-watch-action-spike/ios/`                       | Logs every launch and spike tap natively (works even if JS never runs), holds ~30s of background time |
-| Category, arm, result | `mobile/src/watch-action-spike/watch-action-spike-notifications.ts` | Yes/No/Reply category, local test notification, result notification                                   |
-| Tap handler           | `mobile/src/watch-action-spike/watch-action-spike-response.ts`      | Started from `mobile/index.js`; refuses taps that reach JS more than 30s late (`stale`)               |
-| Round trip            | `mobile/src/watch-action-spike/watch-action-spike-round-trip.ts`    | Keychain read → `openHostLogicalClient` → `status.get`                                                |
-| UI                    | `mobile/src/watch-action-spike/WatchActionSpikeRow.tsx`             | "Watch test" section in Settings → Troubleshoot                                                       |
+| Piece                 | Path                                                                | Role                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native module         | `mobile/modules/orca-watch-action-spike/ios/`                       | Logs every launch and spike tap natively (works even if JS never runs), holds ~30s of background time                                                      |
+| Category, arm, result | `mobile/src/watch-action-spike/watch-action-spike-notifications.ts` | Yes/No/Reply category, local test notification, result notification                                                                                        |
+| Tap handler           | `mobile/src/watch-action-spike/watch-action-spike-response.ts`      | Started from `mobile/index.js`; refuses taps that reach JS more than 30s late (`stale`) when the native tap time is found; a tap of unknown age still runs |
+| Round trip            | `mobile/src/watch-action-spike/watch-action-spike-round-trip.ts`    | Keychain read → `openHostLogicalClient` → `status.get`                                                                                                     |
+| UI                    | `mobile/src/watch-action-spike/WatchActionSpikeRow.tsx`             | "Watch test" section in Settings → Troubleshoot                                                                                                            |
 
 Everything is gated on `ORCA_WATCH_SPIKE=1` at build time (`app.config.js` → `extra.orcaWatchSpike`),
 except the native module, which links unconditionally but only acts on its own notification category.
@@ -109,8 +109,9 @@ The Troubleshoot section has two lists. Tap **Refresh results** after each test.
   `keychain ready|temporarily-unavailable|missing`, `host-answer lan|tailscale|relay`
 - the last connection-log lines when the host step fails
 
-`protected-data false` with `keychain ready` means the token came from the in-memory cache in
-`host-store.ts`, not the keychain. Only a cold launch (test 7) proves a locked keychain read.
+These fields don't say where the token came from: `keychain ready` is also reported when the in-memory
+cache in `host-store.ts` answered. Only a cold launch (test 7) rules out that cache and proves a locked
+keychain read.
 
 **Native timeline** (written by Swift, even when JS never ran):
 

@@ -179,10 +179,10 @@ final class PromptStore: ObservableObject {
     }
   }
 
+  // On a failed refresh, keep its error next to the answer outcome so a stale list is visible.
   private func refreshKeepingStatus() async {
     let kept = status
-    await refresh()
-    status = kept
+    status = await refresh() ? kept : "\(kept) · \(status)"
   }
 }
 

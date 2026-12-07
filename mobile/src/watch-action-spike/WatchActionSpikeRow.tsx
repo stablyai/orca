@@ -92,7 +92,10 @@ export function WatchActionSpikeRow() {
         return
       }
       await armWatchActionSpike(host.id, seconds)
-      const pending = (await Notifications.getAllScheduledNotificationsAsync()).length
+      // The count is diagnostic only; the test is armed even when it can't be read.
+      const pending = await Notifications.getAllScheduledNotificationsAsync()
+        .then((scheduled) => String(scheduled.length))
+        .catch(() => '?')
       setStatus(
         `${t(
           'watchActionSpike.armed',
@@ -110,8 +113,26 @@ export function WatchActionSpikeRow() {
   }
 
   const clear = async () => {
-    await clearWatchActionSpikeResults()
-    await OrcaWatchActionSpike?.clearEvents()
+    const outcomes = await Promise.allSettled([
+      clearWatchActionSpikeResults(),
+      OrcaWatchActionSpike?.clearEvents()
+    ])
+    const failed = outcomes.flatMap((outcome, index) =>
+      outcome.status === 'rejected'
+        ? [
+            index === 0
+              ? t('watchActionSpike.results', 'Results')
+              : t('watchActionSpike.nativeTimeline', 'Native timeline')
+          ]
+        : []
+    )
+    setStatus(
+      failed.length > 0
+        ? t('watchActionSpike.clearFailed', 'Could not clear: {{what}}', {
+            what: failed.join(', ')
+          })
+        : null
+    )
     await refresh()
   }
 

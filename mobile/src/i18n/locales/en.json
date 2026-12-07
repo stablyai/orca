@@ -9239,6 +9239,8 @@
     "arm": "Arm Watch test ({{seconds}}s)",
     "refresh": "Refresh results",
     "clear": "Clear results",
+    "clearFailed": "Could not clear: {{what}}",
+    "results": "Results",
     "nativeTimeline": "Native timeline",
     "yes": "Yes",
     "no": "No",
