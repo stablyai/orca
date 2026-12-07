@@ -20,26 +20,29 @@ describe('Claude chat resume on a desktop-managed WSL host', () => {
     expect((await prepareClaudeLaunchAccount(undefined, {}, savedHome)).home).toBe(savedHome)
   })
 
-  it('resumes shared history and refuses history available only under the previous account', async () => {
-    const input = {
-      router: undefined,
-      leafUuid: 'last-message',
-      providerSessionId: 'existing-chat',
-      claudeConfigDir: systemHome,
-      recordHome: savedHome,
-      followDesktopSelection: true
+  it.each(['last-message', null])(
+    'resumes shared history and refuses history available only under the previous account (leaf %s)',
+    async (leafUuid) => {
+      const input = {
+        router: undefined,
+        leafUuid,
+        providerSessionId: 'existing-chat',
+        claudeConfigDir: systemHome,
+        recordHome: savedHome,
+        followDesktopSelection: true
+      }
+      await expect(
+        claudeLaunchResumesTranscript({
+          ...input,
+          hasTranscript: async ({ claudeConfigDir }) => claudeConfigDir === systemHome
+        })
+      ).resolves.toBe(true)
+      await expect(
+        claudeLaunchResumesTranscript({
+          ...input,
+          hasTranscript: async ({ claudeConfigDir }) => claudeConfigDir === savedHome
+        })
+      ).rejects.toThrow('claude transcript is not in the selected account')
     }
-    await expect(
-      claudeLaunchResumesTranscript({
-        ...input,
-        hasTranscript: async ({ claudeConfigDir }) => claudeConfigDir === systemHome
-      })
-    ).resolves.toBe(true)
-    await expect(
-      claudeLaunchResumesTranscript({
-        ...input,
-        hasTranscript: async ({ claudeConfigDir }) => claudeConfigDir === savedHome
-      })
-    ).rejects.toThrow('claude transcript is not in the selected account')
-  })
+  )
 })
