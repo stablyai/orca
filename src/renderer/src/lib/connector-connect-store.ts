@@ -49,7 +49,7 @@ export function setConnectorTrip(trip: Trip, next: ConnectorConnectView): void {
   listeners.forEach((listener) => listener())
 }
 
-export function readConnectorTrip(
+function readConnectorTrip(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource
 ): Trip | undefined {

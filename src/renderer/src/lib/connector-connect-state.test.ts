@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import {
+  cancelConnectorConnect,
   redeemConnectorLink,
   startConnectorConnect,
   useConnectorConnect
@@ -128,6 +129,24 @@ it.each(['paired', undefined] as const)(
 it('cancels the host trip if the chosen regular browser fails to open', async () => {
   openUrl.mockRejectedValueOnce(new Error('Browser did not open'))
   await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+
+  expect(rpc).toHaveBeenCalledWith(target, 'bots.connect.cancel', { source: 'github' })
+  expect(rpc.mock.calls.some(([, method]) => method === 'bots.connect.wait')).toBe(false)
+})
+
+it('releases a canceled trip before the regular browser opener returns', async () => {
+  const opening = Promise.withResolvers<void>()
+  const opened = Promise.withResolvers<void>()
+  openUrl.mockImplementationOnce(() => {
+    opened.resolve()
+    return opening.promise
+  })
+  const start = startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+
+  await opened.promise
+  cancelConnectorConnect(bot.hostId, 'github')
+  await start
+  opening.resolve()
 
   expect(rpc).toHaveBeenCalledWith(target, 'bots.connect.cancel', { source: 'github' })
   expect(rpc.mock.calls.some(([, method]) => method === 'bots.connect.wait')).toBe(false)

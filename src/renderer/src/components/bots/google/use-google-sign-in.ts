@@ -11,6 +11,9 @@ import type {
 } from '../../../../../shared/google/google-connect-types'
 import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useBotHostPagesOpen } from '@/lib/bot-host-page'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { cancelGoogleSignIn, connectGoogle, type GoogleSignInWay } from './google-connect-client'
 
 export type GoogleSignInState =
@@ -110,4 +113,10 @@ export function useGoogleSignIn(
     setState(IDLE)
   }, [readRun, setRun, setState])
   return { state, connect, cancel }
+}
+
+/** Whether linked-account settings offers sign-in for this host. */
+export function useGoogleSignInOpens(target: RuntimeClientTarget): boolean {
+  const pagesOpen = useBotHostPagesOpen(getRuntimeTargetHostId(target))
+  return pagesOpen || isPairedWebClientWindow()
 }

@@ -18,6 +18,7 @@ import type { HttpLinkDestination } from './browser/navigation/http-link-routing
 import { openConnectorPageIn } from './connector-page-browser-open'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
@@ -195,12 +196,16 @@ export async function startConnectorConnect(
       }
     }
     const unsubscribe = subscribeToConnectorTrips(abortIfReplaced)
-    const didOpen = await openConnectorPageIn(
+    const opening = openConnectorPageIn(
       destination,
       bot,
       started.value.authorizeUrl,
-      controller.signal
-    ).finally(unsubscribe)
+      controller.signal,
+      { keepView: source === 'linear' }
+    )
+    const didOpen = await waitForPromiseWithSignal(opening, controller.signal)
+      .catch(() => false)
+      .finally(unsubscribe)
     if (request !== trip.latest) {
       return
     }

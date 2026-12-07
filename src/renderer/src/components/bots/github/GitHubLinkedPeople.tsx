@@ -1,3 +1,4 @@
+// @protected-copy: used in the GitHub setup dialog.
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotWhoCanAskList } from '../BotWhoCanAskList'
