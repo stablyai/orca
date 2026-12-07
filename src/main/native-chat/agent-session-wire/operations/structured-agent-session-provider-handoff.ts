@@ -203,28 +203,6 @@ export async function appendHarnessSwitchDivider(
   )
 }
 
-/** Heals a divider omitted if the process crashed between committing the switch record and appending the divider. */
-export async function ensureCommittedProviderSwitchDivider(
-  journal: AgentSessionJournal,
-  record: AgentSessionRecord
-): Promise<boolean> {
-  const handoff = record.providerHandoff
-  if (
-    !handoff?.dividerItemId ||
-    (await journal.reads.itemBody(agentJournalSubmissionKey(handoff.dividerItemId)))
-  ) {
-    return false
-  }
-  await appendHarnessSwitchDivider(journal, {
-    dividerItemId: handoff.dividerItemId,
-    fromProvider: handoff.fromProvider,
-    toProvider: record.provider,
-    toModel: record.options?.model,
-    fence: record.lease.runtimeFence
-  })
-  return true
-}
-
 export async function hasConversationHistorySinceClear(
   journal: AgentSessionJournal,
   currentFence: number

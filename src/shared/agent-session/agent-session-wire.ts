@@ -27,11 +27,8 @@ import type {
 } from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
-import type {
-  AgentSessionPendingProviderSwitchSummary,
-  AgentSessionSwitchProviderResult
-} from './lifecycle/provider-switch/agent-session-provider-switch'
-export type { AgentSessionPendingProviderSwitchSummary, AgentSessionSwitchProviderResult }
+import type { AgentSessionPendingProviderSwitchSummary } from './lifecycle/provider-switch/agent-session-provider-switch'
+export type { AgentSessionPendingProviderSwitchSummary }
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
