@@ -96,6 +96,7 @@ export async function startGitCommonPolling(
       options.onRootMissing?.(true)
     }
   }
+  let sweepSlices = initial?.sweepSlices ?? 1
   let timer: ReturnType<typeof setTimeout> | null = null
   let parkedWhileHidden = false
 
@@ -138,7 +139,6 @@ export async function startGitCommonPolling(
       (!poked && tickCount % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
     const timed = !poked && (!forceFullScan || retry) && isReconciliation && shouldForceFullScan
     let failed = false
-    let sweepSlices = 1
     try {
       const next = await read(
         shouldForceFullScan,
@@ -297,6 +297,7 @@ export async function startGitCommonPolling(
     // A full sweep due within 30 s of the first unserved activity covers it; a check now would only precede it.
     const fullSweepDueSoon =
       timer !== null &&
+      sweepSlices <= 1 &&
       onDemand.coversRequest(timerDueAt) &&
       ((isReconciliation && !entryDirGateTrusted) ||
         (tickCount + 1) % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
