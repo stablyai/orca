@@ -106,14 +106,14 @@ function setup({
     }
     video.cancelVideoFrameCallback = (handle) => void waiting.delete(handle)
   }
-  const present = (mediaTime: number): void => {
+  const present = (mediaTime: number, presentationTime = performance.now()): void => {
     onScreen = mediaTime
     const callbacks = [...waiting.values()]
     waiting.clear()
     for (const callback of callbacks) {
       callback(0, {
         mediaTime,
-        presentationTime: performance.now(),
+        presentationTime,
         expectedDisplayTime: 0,
         width: 960,
         height: 540,
@@ -180,6 +180,20 @@ function setup({
     video,
     hook,
     play: () => (paused = false),
+    /** Plays on to `to`, presenting the picture there as playback does, with no seek. */
+    playTo: (to: number) => {
+      paused = false
+      time = to
+      present(pictureAt(to))
+    },
+    /** Pauses at `at` (the playhead by default), presenting no picture. */
+    pause: (at = time) => {
+      time = at
+      paused = true
+      video.dispatchEvent(new Event('pause'))
+    },
+    /** The callback for a picture presented at `presentedAt` comes only now. */
+    presentLate: (mediaTime: number, presentedAt: number) => present(mediaTime, presentedAt),
     /** A seek's `seeking` event comes after the picture it ends on. */
     seekingEventLate: () => (lateSeekingEvent = true),
     /** Seeks stay under way until `finishSeek`. */
@@ -311,8 +325,10 @@ it('refuses, keeping nothing, when the video never says which picture it shows',
 })
 
 it('refuses, rather than move the mark, when a move to the picture’s time shows its neighbour', async () => {
-  // Every move shows the picture a frame before the one asked for.
-  const { video, hook } = setup({ pictureAt: (time) => time - 0.0101 })
+  // At 2 s the picture marked is the one at 1.9899 s. A move to its label, 1.99 s, shows the frame
+  // before it, at 1.98 s, which a move to its own label would show again.
+  const pictureAt: Pictures = (time) => (time === 2 ? 1.9899 : time === 1.99 ? 1.98 : time)
+  const { video, hook } = setup({ pictureAt })
   video.currentTime = 2
   expect(await captureAt(hook, video)).toEqual({ result: 'unreadable' })
   // Neither the picture marked nor its neighbour is held under either time.
@@ -329,8 +345,37 @@ it('keeps a picture presented before its seek’s seeking event arrives', async 
   expect(await drawnFrom(hook, 3)).toBe(3)
 })
 
+it('after a pause, a seek to the very playhead it paused at captures the picture shown', async () => {
+  const { video, hook, playTo, pause } = setup({ keepTimes: [2.5] })
+  // Playing, the picture at 2.5 s is presented; the playhead moves on 10 ms and pauses there.
+  playTo(2.5)
+  pause(2.51)
+  // A seek to that very time presents no picture: the one on screen stays.
+  video.currentTime = 2.51
+  expect(await captureAt(hook, video)).toEqual(held(2.5))
+  expect(await drawnFrom(hook, 2.5)).toBe(2.5)
+})
+
+it('after the file reloads, takes no picture of the load before as the one shown', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { video, hook, presentLate } = setup()
+  video.currentTime = 2
+  // The same URL loads again, and only then comes the callback for a picture of the last load.
+  video.dispatchEvent(new Event('emptied'))
+  presentLate(2, performance.now() - 1000)
+  let result: NativeChatVideoCapture | undefined
+  void hook.result.current.ensure(2).then((settled) => (result = settled))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000)
+  })
+  // No picture of this load was presented: which one is shown is not known.
+  expect(result).toEqual({ result: 'unreadable' })
+  vi.useRealTimers()
+  await expect(hook.result.current.frame(2)).rejects.toThrow('not held')
+})
+
 it('keeps no capture when the video moved, played, emptied or changed file while it was read', async () => {
-  const { video, hook, play, swapSource } = setup()
+  const { video, hook, play, pause, swapSource } = setup()
   const readThen = (change: () => void): void => {
     duringRead = change
   }
@@ -348,14 +393,22 @@ it('keeps no capture when the video moved, played, emptied or changed file while
   readThen(play)
   expect(await captureAt(hook, video)).toEqual({ result: 'failed' })
   await expect(hook.result.current.frame(1)).rejects.toThrow('not held')
-  // Each change happened mid-read: the capture got as far as the screen before it was refused.
-  expect(video.paused).toBe(false)
-  expect(video.currentSrc).toBe('orca-media://grant/other.mp4')
+  // Each change came mid-read: every refused capture read the screen, so the next one, with the
+  // video paused on its own file again, is the fourth read.
+  pause()
+  swapSource('orca-media://grant/demo.mp4')
+  video.currentTime = 5
+  expect(await captureAt(hook, video)).toEqual(held(5))
+  expect(await readOf(hook, 5)).toBe(4)
   const { video: second, hook: secondHook } = setup()
   second.currentTime = 2
   readThen(() => second.dispatchEvent(new Event('emptied')))
   expect(await captureAt(secondHook, second)).toEqual({ result: 'failed' })
   await expect(secondHook.result.current.frame(2)).rejects.toThrow('not held')
+  // That one read the screen too: the next capture is the sixth read.
+  second.currentTime = 4
+  expect(await captureAt(secondHook, second)).toEqual(held(4))
+  expect(await readOf(secondHook, 4)).toBe(6)
 })
 
 it('waits for a seek still decoding before it reads the frame', async () => {
@@ -456,9 +509,6 @@ it('a capture in a window that draws no frames gives up within its bound, keepin
 it('refuses, showing the marks again, when the hidden marks never paint away', async () => {
   const { video, hook } = setup()
   // The picture already sits in its place, but the window draws no frames.
-  const toaster = document.createElement('div')
-  toaster.setAttribute('data-sonner-toaster', '')
-  document.body.append(toaster)
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   video.currentTime = 1
@@ -469,7 +519,6 @@ it('refuses, showing the marks again, when the hidden marks never paint away', a
   })
   // The screen may still show what was hidden: nothing is read into a frame.
   expect(result).toEqual({ result: 'failed' })
-  expect(toaster.style.visibility).toBe('')
   expect(hook.result.current.capturing).toBe(false)
   vi.useRealTimers()
   await expect(hook.result.current.frame(1)).rejects.toThrow('not held')

@@ -18,8 +18,9 @@ export class NativeChatVideoPictures {
   private picture: NativeChatVideoPicture | null = null
   /** Seeks begun, by their `seeking` events. */
   private begun = 0
-  /** When this follower last moved the element: a picture presented before that is not after it. */
-  private movedAt = Number.NEGATIVE_INFINITY
+  /** When this follower last moved the element, or the element last dropped its file: a picture
+   *  presented before that is not one it shows now, however late its callback comes. */
+  private staleBefore = Number.NEGATIVE_INFINITY
   private handle: number | null = null
   private disposed = false
   private readonly waiting = new Set<() => void>()
@@ -27,6 +28,7 @@ export class NativeChatVideoPictures {
   constructor(private readonly video: HTMLVideoElement) {
     video.addEventListener('seeking', this.seeking)
     video.addEventListener('emptied', this.emptied)
+    video.addEventListener('pause', this.paused)
     this.handle = video.requestVideoFrameCallback(this.presented)
   }
 
@@ -49,7 +51,7 @@ export class NativeChatVideoPictures {
   /** Moves the element to `time`; only a picture presented after the move counts. */
   moveTo(time: number): void {
     this.picture = null
-    this.movedAt = performance.now()
+    this.staleBefore = performance.now()
     this.video.currentTime = time
   }
 
@@ -79,6 +81,7 @@ export class NativeChatVideoPictures {
     this.disposed = true
     this.video.removeEventListener('seeking', this.seeking)
     this.video.removeEventListener('emptied', this.emptied)
+    this.video.removeEventListener('pause', this.paused)
     if (this.handle !== null) {
       this.video.cancelVideoFrameCallback(this.handle)
       this.handle = null
@@ -99,12 +102,24 @@ export class NativeChatVideoPictures {
 
   private readonly emptied = (): void => {
     this.picture = null
+    // A reload, even of the same URL, shows none of the pictures presented before it.
+    this.staleBefore = performance.now()
+  }
+
+  /** Pausing presents no picture: the one on screen stays, now at the playhead it paused at, so a
+   *  seek to that very playhead (which presents nothing) still finds it. */
+  private readonly paused = (): void => {
+    const picture = this.picture
+    if (picture && picture.seeks === this.begun) {
+      this.picture = { ...picture, at: this.video.currentTime }
+    }
   }
 
   private readonly presented: VideoFrameRequestCallback = (_now, metadata) => {
     this.handle = this.video.requestVideoFrameCallback(this.presented)
-    // Presented mid-seek, or before this follower's last move: not the picture it ends on.
-    if (!this.video.seeking && metadata.presentationTime >= this.movedAt) {
+    // Presented mid-seek, or before this follower's last move or the last reload: not the picture
+    // on screen.
+    if (!this.video.seeking && metadata.presentationTime >= this.staleBefore) {
       this.picture = {
         src: this.video.currentSrc,
         time: metadata.mediaTime,

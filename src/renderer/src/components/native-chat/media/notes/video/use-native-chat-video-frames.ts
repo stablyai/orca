@@ -80,7 +80,9 @@ async function captureVideoFrame({
         (await nativeChatVideoSeekSettled(element)) &&
         (await nativeChatVideoCurrentFrameReady(element)) &&
         element.currentSrc === source
-      if (!(await settled())) {
+      // Checked again after the wait, with nothing awaited before `follow`: a viewer closed during it
+      // has already stopped what it followed, and a follower started now would outlive it.
+      if (!(await settled()) || !alive.current || video.current !== element) {
         return { result: 'failed' }
       }
       // Followed once its first picture is in, if the player isn't already following it.
