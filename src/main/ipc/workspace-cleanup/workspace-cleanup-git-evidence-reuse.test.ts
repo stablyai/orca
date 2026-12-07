@@ -21,7 +21,10 @@ import { WorkspaceCleanupScanCancelledError } from './workspace-cleanup-scan-pri
 const NOW = 1_800_000_000_000
 const HOUR_MS = 60 * 60 * 1000
 const tempDirs: string[] = []
-const hungStat = vi.hoisted(() => ({ path: '', calls: 0, waiters: [] as (() => void)[] }))
+const hungStat = vi.hoisted(() => {
+  const waiters: (() => void)[] = []
+  return { path: '', calls: 0, waiters }
+})
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
