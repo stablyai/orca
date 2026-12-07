@@ -236,7 +236,7 @@ export function BotItemCommentCard({
       <div ref={body} className={folded ? 'hidden' : undefined}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            <BotItemClampedText text={words} clampClassName="line-clamp-3" variant="underlined" />
           ) : (
             <BotItemMarkdown
               text={words}
