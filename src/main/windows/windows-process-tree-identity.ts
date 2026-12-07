@@ -308,20 +308,20 @@ export function verdictForWindowsProcessTreeRows(
     }
     // A child of a tree process, unless it is older than it or a later holder of its pid started it.
     const holderBorn = listed.get(ppid)
+    const rootBound = ppid === snapshot.root.pid ? rootHandleReleasedAtMs : undefined
     if (
       ppidBorns?.some(
         (parentBorn) =>
           born >= parentBorn &&
           !(holderBorn !== undefined && holderBorn !== parentBorn && born >= holderBorn) &&
-          !(
-            ppid === snapshot.root.pid &&
-            parentBorn === snapshot.root.born &&
-            rootHandleReleasedAtMs !== undefined &&
-            born >= rootHandleReleasedAtMs
-          )
+          !(parentBorn === snapshot.root.born && rootBound !== undefined && born >= rootBound)
       )
     ) {
       return 'live'
+    }
+    if (rootBound !== undefined && born === rootBound && born >= snapshot.root.born) {
+      // Equal milliseconds cannot separate a root child from a reused PID's child.
+      verdict = 'unverifiable'
     }
   }
   return verdict

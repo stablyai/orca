@@ -21,6 +21,7 @@ import {
   verdictForWindowsProcessTreeRows,
   windowsProcessDescendants
 } from './windows-process-tree-identity'
+import { expandWindowsProcessTreeMembers } from './windows-process-tree-expansion'
 
 const ROOT = { pid: 10, born: 1_000 }
 const row = (pid: number, ppid: number, creationTimeMs?: number): WindowsProcessIdentityRow => ({
@@ -128,6 +129,34 @@ describe('verdictForWindowsProcessTreeRows', () => {
       ]
     }
     expect(verdictForWindowsProcessTreeRows(expanded, [row(20, 11, 1_010)])).toBe('live')
+  })
+
+  it('marks equal-timestamp root children unverifiable while excluding strictly later ones', () => {
+    const releaseMs = 2_000
+    expect(
+      verdictForWindowsProcessTreeRows(snapshot, [row(21, ROOT.pid, 1_999)], false, releaseMs)
+    ).toBe('live')
+    expect(
+      verdictForWindowsProcessTreeRows(snapshot, [row(21, ROOT.pid, releaseMs)], false, releaseMs)
+    ).toBe('unverifiable')
+    expect(
+      verdictForWindowsProcessTreeRows(
+        snapshot,
+        [row(21, ROOT.pid, releaseMs), row(11, 77, 1_001)],
+        false,
+        releaseMs
+      )
+    ).toBe('live')
+    expect(
+      verdictForWindowsProcessTreeRows(snapshot, [row(21, ROOT.pid, 2_001)], false, releaseMs)
+    ).toBe('exited')
+
+    const rows = [row(21, ROOT.pid, releaseMs), row(22, ROOT.pid, releaseMs), row(23, 21, 2_005)]
+    const expanded = expandWindowsProcessTreeMembers(snapshot, rows, (pid) => pid === 21, releaseMs)
+    expect(expanded.incomplete).toBe(false)
+    expect(expanded.snapshot.members).toContainEqual({ pid: 21, born: releaseMs })
+    expect(expanded.snapshot.members).toContainEqual({ pid: 23, born: 2_005 })
+    expect(expanded.snapshot.observed).toBeUndefined()
   })
 })
 

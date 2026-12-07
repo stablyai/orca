@@ -97,6 +97,11 @@ export function expandWindowsProcessTreeMembers(
         incomplete = true
         return false
       }
+      const atRootReleaseBound =
+        parent === snapshot.root &&
+        parentPid === snapshot.root.pid &&
+        rootHandleReleasedAtMs !== undefined &&
+        childBorn === rootHandleReleasedAtMs
       if (
         parentBorn === undefined ||
         childBorn < parentBorn ||
@@ -107,7 +112,7 @@ export function expandWindowsProcessTreeMembers(
         (parent === snapshot.root &&
           parentPid === snapshot.root.pid &&
           rootHandleReleasedAtMs !== undefined &&
-          childBorn >= rootHandleReleasedAtMs)
+          childBorn > rootHandleReleasedAtMs)
       ) {
         return false
       }
@@ -120,6 +125,9 @@ export function expandWindowsProcessTreeMembers(
         memberKeys.add(key)
         addedMembers.push(promoted)
         promotedLive.push(promoted)
+        return false
+      }
+      if (atRootReleaseBound) {
         return false
       }
       if (!observedKeys.has(key)) {
