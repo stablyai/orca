@@ -32,6 +32,7 @@ import {
   type CommandHandler,
   type DispatcherOptions,
   failedCommandResult,
+  findOldestRetiredPageBefore,
   type CommandRecord,
   type PageState,
   removeActiveCommandRecord,
@@ -90,6 +91,12 @@ export class BrowserClientHostCommandDispatcher {
           ? this.dispatch(acceptedCommand)
           : failedCommandResult('browser_host_page_retirement_pending')
       )
+    }
+    if (!previousPage && this.pages.size >= this.limits.maxPages) {
+      const oldest = findOldestRetiredPageBefore(this.pages, acceptedCommand.pageHostGeneration)
+      if (oldest) {
+        this.forgetPage(oldest.browserPageId, oldest.generation)
+      }
     }
     const admission = selectCommandPage(
       this.pages,

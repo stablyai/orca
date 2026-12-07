@@ -4,6 +4,7 @@
  * any session loads. The session's data is already cleared through Chromium when it is queued.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import {
   normalizeRuntimePathForComparison,
@@ -52,6 +53,38 @@ function writePending(filePath: string, directories: readonly string[]): void {
   const temp = `${filePath}.${process.pid}.tmp`
   writeFileSync(temp, `${JSON.stringify([...new Set(directories)])}\n`)
   renameSync(temp, filePath)
+}
+
+const asyncWriteQueues = new Map<string, Promise<void>>()
+
+async function readPendingAsync(filePath: string): Promise<string[]> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+    return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function queueBrowserRoutePartitionDirectoryDeleteAsync(
+  filePath: string,
+  directory: string
+): Promise<void> {
+  const previous = asyncWriteQueues.get(filePath) ?? Promise.resolve()
+  const next = previous
+    .catch(() => {})
+    .then(async () => {
+      const directories = [...new Set([...(await readPendingAsync(filePath)), directory])]
+      const temp = `${filePath}.${process.pid}.tmp`
+      await writeFile(temp, `${JSON.stringify(directories)}\n`)
+      await rename(temp, filePath)
+    })
+  asyncWriteQueues.set(filePath, next)
+  return next.finally(() => {
+    if (asyncWriteQueues.get(filePath) === next) {
+      asyncWriteQueues.delete(filePath)
+    }
+  })
 }
 
 export function queueBrowserRoutePartitionDirectoryDelete(

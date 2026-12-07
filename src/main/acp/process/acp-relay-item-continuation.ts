@@ -105,12 +105,15 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
     const start = this.cutKeys
       ? !this.cutKeys.has(key) && !this.cutKeys.has(RELAY_CUT_KEYS_OVERFLOW)
       : this.started.has(update.sessionId)
-    const full = this.seen.size >= MAX_SEEN_MESSAGES
-    if (!full) {
-      this.seen.add(key)
-      this.started.add(update.sessionId)
+    if (this.seen.size >= MAX_SEEN_MESSAGES) {
+      const oldest = this.seen.values().next().value
+      if (oldest !== undefined) {
+        this.seen.delete(oldest)
+      }
     }
-    return { key, start: start || full, end: false }
+    this.seen.add(key)
+    this.started.add(update.sessionId)
+    return { key, start, end: false }
   }
 
   rekey(line: string, tag: string): string {
