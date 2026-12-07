@@ -164,17 +164,23 @@ export function fenceWindowSessionPatch(
     closeIntentProvenance?.syncSingleWindowMainSave(stored, incoming, true)
     return { patch: incoming, windowViewUpdate: null, rejectedForeignWrite: false }
   }
+  if (Object.keys(incoming).length === 0) {
+    return { patch: incoming, windowViewUpdate: null, rejectedForeignWrite: false }
+  }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
-  const { ownedTabIds } = collectOwnedTabAndLeafIds(
-    stored,
-    ownerOf,
-    senderWindowKey,
-    partition,
-    incoming.tabsByWorktree
-  )
-  const ownsTab = (id: string): boolean => ownedTabIds.has(id)
+  let ownedTabIdsCache: Set<string> | null = null
+  const ownsTab = (id: string): boolean => {
+    ownedTabIdsCache ??= collectOwnedTabAndLeafIds(
+      stored,
+      ownerOf,
+      senderWindowKey,
+      partition,
+      incoming.tabsByWorktree
+    ).ownedTabIds
+    return ownedTabIdsCache.has(id)
+  }
   let rejectedForeignWrite = false
   const markRejected = (): void => {
     rejectedForeignWrite = true
