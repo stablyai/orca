@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { DEV_DRIVE_SETUP_URL } from '../../../../shared/perforce/workspace-copy/workspace-copy-platform'
 
 /**
@@ -14,17 +15,18 @@ export function PerforceCopyRequirement({
   unavailableHere?: boolean
   showSetupLink?: boolean
 }) {
+  const t = useTranslate()
   return (
     <div className="flex gap-1.5 text-xs text-muted-foreground">
       <Info className="mt-0.5 size-3.5 shrink-0" />
       <div className="min-w-0">
         <p>
           {unavailableHere
-            ? translate(
+            ? t(
                 'perforce.copies.unavailableHere',
                 'Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive, so this workspace will share the project folder instead of getting its own copy.'
               )
-            : translate(
+            : t(
                 'perforce.copies.requirement',
                 'Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive: each copy block-clones the workspace, so it takes almost no extra space. Elsewhere a new workspace shares the project folder.'
               )}
@@ -35,9 +37,9 @@ export function PerforceCopyRequirement({
             variant="link"
             size="xs"
             className="-ml-2"
-            onClick={() => void window.api.shell.openUrl(DEV_DRIVE_SETUP_URL)}
+            onClick={(event) => openAppHttpLink(DEV_DRIVE_SETUP_URL, { event })}
           >
-            {translate('perforce.copies.setUpDevDrive', 'Set up a Dev Drive')}
+            {t('perforce.copies.setUpDevDrive', 'Set up a Dev Drive')}
           </Button>
         ) : null}
       </div>
