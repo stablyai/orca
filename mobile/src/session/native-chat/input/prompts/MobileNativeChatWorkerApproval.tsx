@@ -82,6 +82,7 @@ export function useMobileNativeChatWorkerApprovalSlot(
         permission={{
           title,
           toolName: tool,
+          ...(summary.automaticReview ? { automaticReview: summary.automaticReview } : {}),
           ...(summary.reason ? { decisionReason: summary.reason } : {}),
           ...(summary.detail ? { detail: summary.detail } : {}),
           options: allowedActions.map((decision) =>

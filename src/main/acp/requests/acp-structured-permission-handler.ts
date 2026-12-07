@@ -40,8 +40,16 @@ export function acpStructuredPermissionHandler(
         return { outcome: { outcome: 'selected', optionId: allow.optionId } }
       }
     }
+    const expectsAutoReview =
+      running === 'auto' ||
+      running === 'accept-edits' ||
+      modeValue === 'auto' ||
+      modeValue === 'accept-edits' ||
+      (running === null &&
+        modeValue !== 'plan' &&
+        (child.permission === 'auto' || child.permission === 'accept-edits'))
     return prompts
-      .handle('session/request_permission', request, context)
+      .handle('session/request_permission', request, context, { expectsAutoReview })
       .then((reply) => RequestPermissionResponseSchema.parse(reply))
   }
 }

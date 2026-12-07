@@ -40,7 +40,12 @@ export class AcpStructuredPrompts {
     return this.open.size
   }
 
-  handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
+  handle(
+    method: string,
+    params: unknown,
+    context: AcpRequestContext,
+    options?: { expectsAutoReview?: boolean }
+  ): Promise<unknown> {
     const lane = this.lane()
     // No session can show a sign-in page yet; cancelling lets the agent report that sign-in is needed.
     if (
@@ -54,7 +59,12 @@ export class AcpStructuredPrompts {
     if (!lane || context.id === null) {
       throw new AcpRpcError(-32603, 'ACP request arrived with no session to show it')
     }
-    const translated = lane.translator.request(method, params, context.id)
+    const translated = lane.translator.request(
+      method,
+      params,
+      context.id,
+      options?.expectsAutoReview
+    )
     if (translated.settled) {
       if (this.admits()) {
         lane.apply(translated.events)
