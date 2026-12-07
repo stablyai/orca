@@ -36,6 +36,7 @@ export function handOverPlacedLocalWorker(
       workerChat: boolean
       readinessDeadline: number
       onStage: (stage: string) => void
+      beforeHandOver?: () => Promise<void>
     }
 ): Promise<unknown> {
   const {
@@ -47,12 +48,16 @@ export function handOverPlacedLocalWorker(
     launchedAt,
     onHandedOver,
     fail,
+    beforeHandOver,
     ...deliveryArgs
   } = args
   const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
     bindTerminal()
     if (workerChat) {
       rebindReusedStructuredWorker(deliveryArgs.terminalHandle, deliveryArgs.db)
+    }
+    if (beforeHandOver) {
+      await beforeHandOver()
     }
     return deliverAndSettleWorkerStartReadiness({
       ...deliveryArgs,

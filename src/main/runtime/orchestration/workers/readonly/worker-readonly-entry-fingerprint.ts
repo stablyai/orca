@@ -6,8 +6,8 @@ import { isDeletedPorcelainStatus, type GitPorcelainEntry } from './worker-reado
 
 const MAX_CONTENT_HASH_FILES = 500
 const MAX_STREAM_HASH_BYTES = 16 * 1024 * 1024
-const MAX_NESTED_DIR_ENTRIES = 500
-const MAX_NESTED_DIR_DEPTH = 12
+const MAX_NESTED_DIR_ENTRIES = 2000
+const MAX_NESTED_DIR_DEPTH = 20
 
 function sha256Text(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
@@ -29,11 +29,48 @@ async function fingerprintFile(
   allowContentHash: boolean
 ): Promise<string> {
   const modeOctal = (info.mode & 0o7777).toString(8)
+  const meta = `${modeOctal}:${info.size}:${Math.trunc(info.mtimeMs)}:${Math.trunc(info.ctimeMs)}`
   if (allowContentHash && info.size <= MAX_STREAM_HASH_BYTES) {
     const digest = await sha256FileStream(fullPath)
-    return `file:${modeOctal}:${digest}`
+    return `file:${meta}:${digest}`
   }
-  return `stat:${modeOctal}:${info.size}:${Math.trunc(info.mtimeMs)}:${Math.trunc(info.ctimeMs)}`
+  return `stat:${meta}`
+}
+
+async function readNestedGitState(rootPath: string): Promise<string | null> {
+  const gitDir = path.join(rootPath, '.git')
+  let headRaw: string
+  try {
+    headRaw = (await readFile(path.join(gitDir, 'HEAD'), 'utf8')).trim()
+  } catch {
+    return null
+  }
+  let resolvedRef = ''
+  if (headRaw.startsWith('ref:')) {
+    const refName = headRaw.slice(4).trim()
+    try {
+      resolvedRef = (await readFile(path.join(gitDir, ...refName.split('/')), 'utf8')).trim()
+    } catch {
+      try {
+        const packed = await readFile(path.join(gitDir, 'packed-refs'), 'utf8')
+        const line = packed
+          .split(/\r?\n/)
+          .find((entry) => !entry.startsWith('#') && entry.endsWith(` ${refName}`))
+        resolvedRef = line ? line.split(' ')[0] : ''
+      } catch {
+        resolvedRef = ''
+      }
+    }
+  }
+  let indexPart = ''
+  try {
+    const indexPath = path.join(gitDir, 'index')
+    const info = await lstat(indexPath)
+    indexPart = await fingerprintFile(indexPath, info, info.size <= 4 * 1024 * 1024)
+  } catch {
+    indexPart = ''
+  }
+  return `GITHEAD:${headRaw}|REF:${resolvedRef}|INDEX:${indexPart}`
 }
 
 async function fingerprintDirectory(rootPath: string): Promise<string> {
@@ -77,19 +114,52 @@ async function fingerprintDirectory(rootPath: string): Promise<string> {
   }
 
   await walk(rootPath, '', 0)
-  try {
-    const nestedHead = await readFile(path.join(rootPath, '.git', 'HEAD'), 'utf8')
-    hash.update(`GITHEAD:${nestedHead}\0`)
-  } catch {
-    // Not a nested git repository or HEAD unreadable.
+  const gitState = await readNestedGitState(rootPath)
+  if (gitState) {
+    hash.update(`${gitState}\0`)
   }
   return `dir:${hash.digest('hex')}`
 }
 
 /**
+ * Compare two entry fingerprints without false positives when an entry count crosses
+ * `MAX_CONTENT_HASH_FILES` (`file:<meta>:<digest>` vs `stat:<meta>`).
+ */
+export function entryFingerprintsEqual(
+  baseFp: string | undefined,
+  currFp: string | undefined
+): boolean {
+  if (baseFp === currFp) {
+    return true
+  }
+  if (!baseFp || !currFp) {
+    return false
+  }
+  if (baseFp.startsWith('file:') && currFp.startsWith('file:')) {
+    const baseParts = baseFp.split(':')
+    const currParts = currFp.split(':')
+    // Both have content digests: compare mode + sha256 (ignore mtime-only shifts).
+    if (baseParts.length >= 6 && currParts.length >= 6) {
+      return baseParts[1] === currParts[1] && baseParts[5] === currParts[5]
+    }
+    return false
+  }
+  const extractMeta = (fp: string): string | null => {
+    const parts = fp.split(':')
+    if ((parts[0] === 'file' && parts.length >= 6) || (parts[0] === 'stat' && parts.length >= 5)) {
+      return parts.slice(1, 5).join(':')
+    }
+    return null
+  }
+  const baseMeta = extractMeta(baseFp)
+  const currMeta = extractMeta(currFp)
+  return baseMeta !== null && currMeta !== null && baseMeta === currMeta
+}
+
+/**
  * Fingerprint every non-deleted dirty/untracked entry relative to `repoRoot`.
- * Includes file mode (`chmod +x`), hashes up to 16 MiB per file (stat fallback above),
- * never drops entries past 200 files, and recursively fingerprints untracked nested repos.
+ * Uses uniform `stat:` mode when `entries.size > MAX_CONTENT_HASH_FILES` so adding a new file
+ * never shifts an untouched file from `file:` to `stat:`.
  */
 export async function fingerprintDirtyEntries(
   repoRoot: string,
@@ -98,10 +168,10 @@ export async function fingerprintDirtyEntries(
   if (entries.size === 0) {
     return undefined
   }
+  const allowContentHash = entries.size <= MAX_CONTENT_HASH_FILES
   const hashes: Record<string, string> = {}
-  let hashedCount = 0
   for (const [relPath, entry] of entries) {
-    if (isDeletedPorcelainStatus(entry.status)) {
+    if (isDeletedPorcelainStatus(entry.status) && !entry.statuses?.includes('??')) {
       continue
     }
     const fullPath = path.join(repoRoot, relPath)
@@ -110,11 +180,7 @@ export async function fingerprintDirtyEntries(
       if (info.isSymbolicLink()) {
         hashes[relPath] = `symlink:${sha256Text(await readlink(fullPath))}`
       } else if (info.isFile()) {
-        const allowHash = hashedCount < MAX_CONTENT_HASH_FILES
-        hashes[relPath] = await fingerprintFile(fullPath, info, allowHash)
-        if (allowHash && info.size <= MAX_STREAM_HASH_BYTES) {
-          hashedCount += 1
-        }
+        hashes[relPath] = await fingerprintFile(fullPath, info, allowContentHash)
       } else if (info.isDirectory()) {
         hashes[relPath] = await fingerprintDirectory(fullPath)
       }

@@ -8,6 +8,7 @@ import type {
   WorkerReadOnlyVerification,
   WorkerReadOnlyViolation
 } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
+import { entryFingerprintsEqual } from './worker-readonly-entry-fingerprint'
 import {
   isDeletedPorcelainStatus,
   isTrackedDirtyPorcelainStatus,
@@ -229,8 +230,10 @@ function diffGitBaselines(
       }
       continue
     }
+    const statusKey = (entry: { status: string; statuses?: string[] }) =>
+      entry.statuses ? entry.statuses.join('|') : entry.status
     if (
-      currentEntry.status !== baselineEntry.status ||
+      statusKey(currentEntry) !== statusKey(baselineEntry) ||
       currentEntry.origPath !== baselineEntry.origPath
     ) {
       if (
@@ -247,14 +250,14 @@ function diffGitBaselines(
     const currDirty = current.dirtyFileHashes?.[filePath]
     const baseStaged = baseline.stagedFileHashes?.[filePath]
     const currStaged = current.stagedFileHashes?.[filePath]
-    if (baseDirty !== currDirty || baseStaged !== currStaged) {
+    if (!entryFingerprintsEqual(baseDirty, currDirty) || baseStaged !== currStaged) {
       modified.add(filePath)
     }
   }
 
   for (const [filePath, baselineEntry] of baselineEntries) {
     if (!currentEntries.has(filePath) && !renamedFromPaths.has(filePath)) {
-      if (baselineEntry.status === '??' && !headChanged) {
+      if ((baselineEntry.status === '??' || baselineEntry.status[0] === 'A') && !headChanged) {
         deleted.add(filePath)
       } else {
         modified.add(filePath)

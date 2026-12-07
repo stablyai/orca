@@ -248,7 +248,14 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         remote.lastError ?? 'The worker server reported an unknown start outcome.'
       )
       recordStarted(false)
-      return federatedUnknownReceipt(worker, taskForRemote.id, server.name, launch, warning)
+      return federatedUnknownReceipt(
+        worker,
+        taskForRemote.id,
+        server.name,
+        launch,
+        joinWorkerStartWarnings(warning, remote.warning),
+        remote.readonly
+      )
     } else {
       const worker = db.failWorkerStart(
         started.dispatch.id,
@@ -259,9 +266,10 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       return federatedFailedReceipt(worker, { runId, taskId: taskForRemote.id }, server, {
         setup: remote.setup,
         launch,
+        readonly: remote.readonly,
         effects: remote.effects,
         residualResources: remote.residualResources,
-        warning
+        warning: joinWorkerStartWarnings(warning, remote.warning)
       })
     }
   } catch (error) {

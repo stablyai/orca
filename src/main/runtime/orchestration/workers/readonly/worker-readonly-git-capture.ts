@@ -113,21 +113,20 @@ export async function captureReadOnlyGitSnapshot(
       isTrackedDirtyPorcelainStatus(entry.status)
     )
     if (hasTrackedDirty) {
-      const [worktreeDiff, stagedDiff, stagedRaw] = await Promise.all([
-        exec(['-c', 'core.quotepath=false', '--no-optional-locks', 'diff'], {
+      // Use `--raw -z` (compact metadata, never full patch bodies) so >10 MiB diffs never overflow maxBuffer.
+      const [worktreeRaw, stagedRaw] = await Promise.all([
+        exec(['--no-optional-locks', 'diff', '--raw', '-z'], {
           cwd,
           timeout: GIT_SNAPSHOT_TIMEOUT_MS
-        }),
-        exec(['-c', 'core.quotepath=false', '--no-optional-locks', 'diff', '--cached'], {
-          cwd,
-          timeout: GIT_SNAPSHOT_TIMEOUT_MS
-        }),
+        }).catch(() => ({ stdout: '', stderr: '' })),
         exec(['--no-optional-locks', 'diff', '--cached', '--raw', '-z'], {
           cwd,
           timeout: GIT_SNAPSHOT_TIMEOUT_MS
-        })
+        }).catch(() => ({ stdout: '', stderr: '' }))
       ])
-      diffHash = sha256Text(`${stagedDiff.stdout}\0${worktreeDiff.stdout}`)
+      if (stagedRaw.stdout || worktreeRaw.stdout) {
+        diffHash = sha256Text(`${stagedRaw.stdout}\0${worktreeRaw.stdout}`)
+      }
       stagedFileHashes = parseGitDiffRawStagedHashes(stagedRaw.stdout)
     }
     dirtyFileHashes = await fingerprintDirtyEntries(repoRoot, entries)

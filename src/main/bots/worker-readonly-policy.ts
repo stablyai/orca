@@ -88,21 +88,47 @@ function notAllowedInReadOnlyWorker(what: string): string {
   return `This --readonly worker cannot run that: ${what}.`
 }
 
+const WORKER_READONLY_WORD_OPTIONS = {
+  allowSafeDoubleQuotes: true,
+  allowMultilineSingleQuotes: true,
+  context: 'worker-readonly' as const
+}
+
+function isReadOnlyGitBranchArgs(args: readonly string[]): boolean {
+  let hasExplicitList = false
+  let positionalCount = 0
+  for (const word of args) {
+    if (word === '--list' || word === '-l') {
+      hasExplicitList = true
+      continue
+    }
+    if (WORKER_READONLY_GIT_BRANCH_LISTING.has(word)) {
+      continue
+    }
+    if (!word.startsWith('-')) {
+      positionalCount += 1
+      continue
+    }
+    return false
+  }
+  return positionalCount === 0 || hasExplicitList
+}
+
 function workerReadOnlyPartRefusal(part: string, shell: LookAroundShell): string | null {
   const read = part.replace(TRAILING_REDIRECT[shell], '')
   const inner =
     shell === 'bash' && read.startsWith(BOT_CLI_PREFIX)
       ? `orca ${read.slice(BOT_CLI_PREFIX.length)}`
       : read
-  const wordOptions = { allowSafeDoubleQuotes: true }
+  const wordOptions = WORKER_READONLY_WORD_OPTIONS
   const parsed = words(inner, wordOptions)
   if (!parsed) {
     return shellSyntaxRefusal(inner, wordOptions)
   }
   const wordRefusal =
-    (shell === 'powershell' ? powerShellWordRefusal(parsed) : null) ??
+    (shell === 'powershell' ? powerShellWordRefusal(parsed, wordOptions) : null) ??
     (shell === 'powershell' || process.platform === 'win32'
-      ? windowsLauncherWordRefusal(parsed)
+      ? windowsLauncherWordRefusal(parsed, wordOptions)
       : null)
   if (wordRefusal !== null) {
     return wordRefusal
@@ -112,6 +138,11 @@ function workerReadOnlyPartRefusal(part: string, shell: LookAroundShell): string
   }
   const [rawProgram, ...rest] = parsed.map((word) => word.text)
   const program = WORKER_READONLY_ORCA_PROGRAMS.has(rawProgram) ? 'orca' : rawProgram
+  if (program !== 'orca' && parsed.some((word) => /[\n\r]/.test(word.text))) {
+    return notAllowedInReadOnlyWorker(
+      'multi-line arguments are only permitted for orchestration reporting commands'
+    )
+  }
   const allowed = Object.hasOwn(WORKER_READONLY_COMMANDS, program)
     ? WORKER_READONLY_COMMANDS[program]
     : undefined
@@ -129,11 +160,7 @@ function workerReadOnlyPartRefusal(part: string, shell: LookAroundShell): string
   if (refused !== undefined) {
     return notAllowedInReadOnlyWorker(`"${refused}" is not permitted with "${name}"`)
   }
-  if (
-    program === 'git' &&
-    path[0] === 'branch' &&
-    !args.every((word) => WORKER_READONLY_GIT_BRANCH_LISTING.has(word))
-  ) {
+  if (program === 'git' && path[0] === 'branch' && !isReadOnlyGitBranchArgs(args)) {
     return notAllowedInReadOnlyWorker('"git branch" may only list branches')
   }
   return null
@@ -145,11 +172,11 @@ export function workerReadOnlyCommandRefusal(
   shell: LookAroundShell = 'bash'
 ): string | null {
   const unwrapped = shell === 'bash' ? unwrapShell(command) : trimBlanks(command)
-  const characters = characterRefusal(unwrapped)
+  const characters = characterRefusal(unwrapped, WORKER_READONLY_WORD_OPTIONS)
   if (characters !== null) {
     return characters
   }
-  const parts = chainParts(unwrapped, { allowSafeDoubleQuotes: true })
+  const parts = chainParts(unwrapped, WORKER_READONLY_WORD_OPTIONS)
   for (const part of parts) {
     const refusal = workerReadOnlyPartRefusal(part, shell)
     if (refusal !== null) {

@@ -85,6 +85,8 @@ export async function publishAttachedChild(
   // A re-attach to a live child keeps the mode and account that child was launched with.
   const permissionMode =
     owner === 'acquired' ? attempt.startup?.permissionMode : current?.permissionMode
+  const readOnly =
+    owner === 'acquired' ? Boolean(context.deps.readOnlySession?.(sessionId)) : current?.readOnly
   const accountHome = owner === 'acquired' ? bound.accountHome : current?.accountHome
   const accountKey = owner === 'acquired' ? bound.accountKey : current?.accountKey
   const startedFor = owner === 'acquired' ? input.startedFor : current?.startedFor
@@ -99,6 +101,7 @@ export async function publishAttachedChild(
           exitObservation: eventSink.exitObservation,
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode }),
+          ...(readOnly === undefined ? {} : { readOnly }),
           ...(accountHome === undefined ? {} : { accountHome }),
           ...(accountKey === undefined ? {} : { accountKey })
         }

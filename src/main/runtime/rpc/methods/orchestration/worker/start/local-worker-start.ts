@@ -204,12 +204,14 @@ export async function startLocalWorker(args: {
     mode = placed.mode
     terminalHandle = placed.terminalHandle
     const { structuredSession, setupReceipt, worktree } = placed
-    readonlyReceipt = await readOnlyTracker.finalize(
+    const finalizedReadOnly = await readOnlyTracker.finalizePlacement(
       worktree.id,
       mode.mode,
       agent ?? null,
-      Boolean(params.terminal || placed.reopened)
+      Boolean(params.terminal),
+      setupReceipt
     )
+    readonlyReceipt = finalizedReadOnly.receipt
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
     const setupStage = {
       db,
@@ -282,6 +284,9 @@ export async function startLocalWorker(args: {
       mode,
       readonly: params.readonly,
       readonlyReceipt,
+      ...(finalizedReadOnly.beforeHandOver
+        ? { beforeHandOver: finalizedReadOnly.beforeHandOver }
+        : {}),
       timeoutMs,
       readinessDeadline,
       effects,

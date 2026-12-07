@@ -118,7 +118,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       }
       const effects: FederationEffect[] = []
       let failedStage = createsWorktree ? 'worktree_create' : 'worktree_resolve'
-      let worktree
+      let worktree, readonlyReceipt: Awaited<ReturnType<typeof captureFederatedAttachmentReadOnly>>
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
       const setupSource = createsWorktree
@@ -194,7 +194,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         if (!worktree || !terminalHandle) {
           throw new Error('Federated worker topology did not resolve.')
         }
-        const readonlyReceipt = await captureFederatedAttachmentReadOnly({
+        readonlyReceipt = await captureFederatedAttachmentReadOnly({
           runtime,
           db,
           readonly: params.readonly,
@@ -290,7 +290,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           failedStage,
           error,
           setup,
-          launch: launch.receipt
+          launch: launch.receipt,
+          readonly: readonlyReceipt
         })
       } finally {
         releaseTerminalClaim()

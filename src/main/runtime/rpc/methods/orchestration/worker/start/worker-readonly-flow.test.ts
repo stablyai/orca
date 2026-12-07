@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import {
   mintStructuredWorkerHandle,
@@ -21,6 +22,8 @@ import {
 } from '../../structured-workers/worker-readonly-session-registry'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
+import { finalizeLocalWorkerReadOnlyStart } from '../../../../../orchestration/workers/readonly/worker-readonly-orchestration'
+import { createStructuredAgentSessionOutgrownRetirement } from '../../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-outgrown-retirement'
 import { startFederatedWorker } from '../../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import { sendRemoteMessage } from '../../../../../orchestration/legacy-remote/send-remote'
@@ -577,6 +580,212 @@ describe('worker-start --readonly -> worker_done flow', () => {
         onStage: () => undefined
       })
       expect(settled).toMatchObject({ state: 'ready', readonly: readonlyReceipt })
+    } finally {
+      h.close()
+    }
+  })
+
+  it('detects cross-table settled sibling overlap, retires live readonly children on mode toggle, marks overlapping setup shared, and keeps readonly on federated failed/unknown receipts', async () => {
+    const repo = initTempGitRepo()
+    const h = createSessionCallerHarness(hostRef)
+    try {
+      vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readonly snapshot reads only path/id/repoId.
+        { id: WORKSPACE_X, repoId: 'repo_1', path: repo } as never
+      )
+      const run = h.db.createRun({
+        objective: 'R2 regressions',
+        coordinatorHandle: ADDRESS_X,
+        coordinatorPaneKey: `session:${SESSION_X}`,
+        coordinatorOrcaSessionId: SESSION_X
+      })
+
+      // R2-F2: local readonly dispatch sees a remote attachment that settled during its lifetime (and vice versa).
+      const localRo = h.db.createStartingWorkerDispatch({
+        taskSpec: 'Local RO',
+        taskRunId: run.id,
+        creator: { kind: 'session', orcaSessionId: SESSION_X },
+        maxDepth: 2,
+        startOptions: { readonly: true }
+      })
+      h.db.prepareStartingWorkerAuthority({
+        dispatchId: localRo.dispatch.id,
+        handle: 'term_local_ro',
+        paneKey: 'pane:local-ro',
+        processIncarnation: 'inc-local-ro',
+        worktreeId: 'wt-cross-1',
+        setupState: 'not_applicable',
+        effects: []
+      })
+      h.db.markWorkerDispatchReady(localRo.dispatch.id, [])
+      h.db.createRemoteDispatchAttachment({
+        dispatchId: 'ctx_remote_sibling',
+        runId: 'run_home_1',
+        taskId: 'task_rs_1',
+        homePeerFingerprint: 'peer-1',
+        protocolVersion: 3,
+        runtimeEpoch: 'ep1',
+        depth: 1,
+        mutationReceipt: {
+          callerFingerprint: 'peer-1',
+          requestId: 'req-rs-1',
+          method: 'm',
+          payloadHash: 'h'
+        }
+      })
+      h.db.recordRemoteAttachmentStage({
+        dispatchId: 'ctx_remote_sibling',
+        stage: 'settled',
+        state: 'succeeded',
+        worktreeId: 'wt-cross-1',
+        terminalHandle: 'term_rs'
+      })
+      expect(h.db.hasConcurrentWorkerInWorktree('wt-cross-1', localRo.dispatch.id)).toBe(true)
+
+      // R2-F5: concurrent setup on a new worktree marks gitSnapshot shared_worktree_unverified.
+      const setupReceipt = await finalizeLocalWorkerReadOnlyStart({
+        runtime: h.runtime,
+        db: h.db,
+        readonly: true,
+        createsWorktree: true,
+        requestedWorktree: 'new-top-level',
+        coordinatorWorktreeId: 'wt-other',
+        worktreeId: WORKSPACE_X,
+        dispatchId: localRo.dispatch.id,
+        mode: 'terminal',
+        agent: 'claude',
+        reusesTerminal: false,
+        setupOverlaps: true,
+        preLaunchBaseline: undefined
+      })
+      expect(setupReceipt?.gitSnapshot).toBe('shared_worktree_unverified')
+
+      // R2-F4: outgrown retirement stops a live readonly child once readOnlySession turns false.
+      let stopCalled = false
+      const record = {
+        sessionId: SESSION_Y,
+        provider: 'codex',
+        permissionMode: 'ask',
+        location: { kind: 'local' }
+      }
+      const sessions = new Map([
+        [
+          SESSION_Y,
+          {
+            child: {
+              phase: 'ready',
+              fence: 1,
+              permissionMode: 'ask',
+              readOnly: true,
+              heldSends: () => []
+            },
+            journal: {
+              reads: {
+                outgrownChild: async () => ({ signedOut: false, usageLimited: false }),
+                input: async () => ({})
+              }
+            }
+          }
+        ]
+      ])
+      const retireDeps = {
+        store: { getRecord: () => record, requireWritableRecord: () => record },
+        agents: { definition: () => ({ id: 'codex' }) },
+        adapter: {},
+        logger: { warn: () => undefined },
+        readOnlySession: () => false,
+        toolFreeSession: () => false
+      }
+      const retainedWork = {
+        currentWork: async () => ({ active: false }),
+        childWork: () => undefined,
+        childWorkOpen: () => false,
+        providerHoldsDispatch: () => false
+      }
+      const retire = createStructuredAgentSessionOutgrownRetirement({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: outgrown retirement reads only store, agents, adapter, logger, and readOnlySession.
+        deps: retireDeps as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session stub holds only child and journal reads.
+        sessions: sessions as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retainedWork stub reports idle child.
+        retainedWork: () => retainedWork as never,
+        readStopping: async () => false,
+        stopOutgrownAgent: async () => {
+          stopCalled = true
+        }
+      })
+      await retire(SESSION_Y, undefined, undefined)
+      expect(stopCalled).toBe(true)
+
+      // R2-F8: federated failed & outcome_unknown receipts preserve readonly and warning.
+      const server = {
+        environmentId: 'env-ro',
+        name: 'ro-server',
+        peerFingerprint: 'fp-ro',
+        pairingRevision: 1
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated start reads only server metadata fields.
+      vi.spyOn(h.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue(server as never)
+      const readonlyMeta = {
+        enabled: true,
+        enforcement: 'git_snapshot_only',
+        sessionPolicy: 'unavailable',
+        gitSnapshot: 'enabled',
+        warning: 'Degraded on worker server.'
+      }
+      for (const remoteState of ['failed', 'outcome_unknown'] as const) {
+        vi.spyOn(h.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+          async (_env, method, params) => {
+            if (method === 'status.get') {
+              return {
+                runtimeId: 'rt-ro',
+                capabilities: [
+                  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+                  ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
+                  ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY
+                ]
+              }
+            }
+            const dispatchId =
+              typeof params === 'object' && params !== null && 'dispatchId' in params
+                ? params.dispatchId
+                : ''
+            return {
+              dispatchId,
+              state: remoteState,
+              failedStage: 'agent_readiness',
+              lastError: 'Timed out',
+              readonly: readonlyMeta,
+              warning: readonlyMeta.warning
+            }
+          }
+        )
+        const rec = await startFederatedWorker({
+          params: {
+            spec: 'Audit remotely',
+            on: 'ro-server',
+            worktree: 'id:wt-1',
+            agent: 'claude',
+            from: 'term_coord',
+            readonly: true
+          },
+          runtime: h.runtime,
+          db: h.db,
+          bindRunId: () => run.id,
+          taskDeps: undefined,
+          orchestrationMutation: {
+            callerFingerprint: 'fp-local',
+            requestId: `req-fed-${remoteState}`,
+            method: 'orchestration.workerStart',
+            payloadHash: `hash-${remoteState}`
+          }
+        })
+        expect(rec).toMatchObject({
+          state: remoteState,
+          readonly: readonlyMeta,
+          warning: expect.stringContaining('Degraded on worker server.')
+        })
+      }
     } finally {
       h.close()
     }

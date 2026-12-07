@@ -66,19 +66,22 @@ export async function finalizeLocalWorkerReadOnlyStart(args: {
   mode: 'structured' | 'terminal'
   agent: string | null | undefined
   reusesTerminal: boolean
+  setupOverlaps?: boolean
   preLaunchBaseline: WorkerReadOnlyBaseline | undefined
 }): Promise<WorkerReadOnlyStartReceipt | undefined> {
   if (!args.readonly) {
     return undefined
   }
   const sharedWorktree =
-    !args.createsWorktree &&
-    (args.requestedWorktree === 'current' ||
-      args.worktreeId === args.coordinatorWorktreeId ||
-      args.db.hasOtherActiveWorkerInWorktree(args.worktreeId, args.dispatchId))
+    Boolean(args.setupOverlaps) ||
+    (!args.createsWorktree &&
+      (args.requestedWorktree === 'current' ||
+        args.worktreeId === args.coordinatorWorktreeId ||
+        args.db.hasOtherActiveWorkerInWorktree(args.worktreeId, args.dispatchId)))
   const baseline =
-    args.preLaunchBaseline ??
-    (await captureWorktreeReadOnlyBaseline(args.runtime, args.worktreeId, sharedWorktree))
+    args.preLaunchBaseline && !(args.setupOverlaps && args.preLaunchBaseline.kind === 'git')
+      ? args.preLaunchBaseline
+      : await captureWorktreeReadOnlyBaseline(args.runtime, args.worktreeId, sharedWorktree)
   const receipt = resolveWorkerReadOnlyGuarantee({
     mode: args.mode,
     agent: args.agent ?? null,
@@ -106,20 +109,42 @@ export function createLocalReadOnlyTracker(args: {
     captureBeforeLaunch: async (worktreeId: string | undefined): Promise<void> => {
       preLaunchBaseline = await captureLocalPreLaunchReadOnlyBaseline({ ...args, worktreeId })
     },
-    finalize: (
+    finalizePlacement: async (
       worktreeId: string,
       mode: 'structured' | 'terminal',
       agent: string | null | undefined,
-      reusesTerminal: boolean
-    ): Promise<WorkerReadOnlyStartReceipt | undefined> =>
-      finalizeLocalWorkerReadOnlyStart({
+      reusesTerminal: boolean,
+      setup: { state: string; startupPolicy: string }
+    ): Promise<{
+      receipt: WorkerReadOnlyStartReceipt | undefined
+      beforeHandOver?: () => Promise<void>
+    }> => {
+      const setupOverlaps = setup.state === 'running' && setup.startupPolicy !== 'wait-for-setup'
+      const receipt = await finalizeLocalWorkerReadOnlyStart({
         ...args,
         worktreeId,
         mode,
         agent,
         reusesTerminal,
+        setupOverlaps,
         preLaunchBaseline
       })
+      const beforeHandOver =
+        args.readonly && setup.state === 'running' && setup.startupPolicy === 'wait-for-setup'
+          ? async () => {
+              await finalizeLocalWorkerReadOnlyStart({
+                ...args,
+                worktreeId,
+                mode,
+                agent,
+                reusesTerminal,
+                setupOverlaps: false,
+                preLaunchBaseline: undefined
+              })
+            }
+          : undefined
+      return { receipt, ...(beforeHandOver ? { beforeHandOver } : {}) }
+    }
   }
 }
 

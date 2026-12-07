@@ -123,6 +123,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly startedFor?: string
   /** Launch-time permission mode, memory-only. */
   readonly permissionMode?: AgentChatPermissionChoice
+  /** Whether the child launched under read-only session enforcement, memory-only. */
+  readonly readOnly?: boolean
   /** The account home it was launched under, in memory only; absent when its adapter reports none. */
   readonly accountHome?: AgentSessionAccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */

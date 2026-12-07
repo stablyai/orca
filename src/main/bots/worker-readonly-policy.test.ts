@@ -36,8 +36,11 @@ describe('worker-readonly session policy', () => {
     'git branch',
     'git branch -a',
     'git branch -l',
+    'git branch -l main',
     'git branch --list',
+    'git branch --list main',
     'git branch --show-current',
+    "orca orchestration send --from orca_session_id:abc --type worker_done --subject 'Audit' --body 'Line 1 with `code`, $VAR, ! and C:\\path\nLine 2 done.' --task-id task_1 --dispatch-id ctx_1 --outcome succeeded",
     'rg "worker-readonly" src/',
     'cat package.json',
     'head -n 20 src/main/bots/bot-look-around-policy.ts',
@@ -57,7 +60,7 @@ describe('worker-readonly session policy', () => {
     'git reset --hard HEAD~1',
     'git push origin main',
     'git branch -D main',
-    'git branch -l new-branch',
+    'git branch -l -f main',
     'git branch new-branch',
     'git log --output=/tmp/out',
     'git -c core.editor=sh status',
@@ -224,6 +227,15 @@ describe('worker-readonly session policy', () => {
         'powershell'
       )
     ).toBeNull()
+  })
+
+  it('explains --readonly quoting rules instead of look-around copy when double quotes contain metacharacters', () => {
+    const refusal = workerReadOnlyCommandRefusal(
+      'orca orchestration send --from x --type worker_done --body "found `foo`"'
+    )
+    expect(refusal).toContain('--readonly')
+    expect(refusal).toContain('single quotes')
+    expect(refusal).not.toContain('Looking around')
   })
 
   it('forces ask/untrusted turn permissions for Codex and ACP worker-readonly sessions even under full-access', async () => {

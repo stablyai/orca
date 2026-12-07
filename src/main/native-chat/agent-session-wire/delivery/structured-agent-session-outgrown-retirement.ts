@@ -119,6 +119,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           ? true
           : (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
             mode !== session?.child?.permissionMode),
+      readOnlyChanged: () =>
+        session?.child?.readOnly !== undefined &&
+        session.child.readOnly !== Boolean(deps.readOnlySession?.(sessionId)),
       stopAgent: (sessionId, onlyIf) => {
         deps.store.requireWritableRecord(sessionId)
         return input.stopOutgrownAgent(sessionId, onlyIf)

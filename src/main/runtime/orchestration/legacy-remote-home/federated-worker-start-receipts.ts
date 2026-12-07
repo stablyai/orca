@@ -40,12 +40,13 @@ export function federatedFailedReceipt(
   outcome: {
     launch: OrchestrationWorkerLaunchReceipt
     setup?: { state: string }
+    readonly?: unknown
     effects?: unknown[]
     residualResources?: unknown[]
     warning?: string
   }
 ): unknown {
-  const { warning, ...rest } = outcome
+  const { warning, readonly, ...rest } = outcome
   return {
     ...ids,
     dispatchId: worker.dispatch_id,
@@ -55,6 +56,7 @@ export function federatedFailedReceipt(
     failedStage: worker.stage,
     lastError: worker.last_error,
     ...rest,
+    ...(readonly ? { readonly } : {}),
     effects: rest.effects ?? [],
     residualResources: rest.residualResources ?? [],
     ...(warning ? { warning } : {})
@@ -66,7 +68,8 @@ export function federatedUnknownReceipt(
   taskId: string,
   serverName: string,
   launch: OrchestrationWorkerLaunchReceipt,
-  warning?: string
+  warning?: string,
+  readonly?: unknown
 ): unknown {
   return {
     taskId,
@@ -75,6 +78,7 @@ export function federatedUnknownReceipt(
     stage: worker.stage,
     server: { name: serverName },
     launch,
+    ...(readonly ? { readonly } : {}),
     failedStage: worker.stage,
     lastError: worker.last_error,
     effects: [],

@@ -415,4 +415,95 @@ describe('worker-readonly git snapshot comparator', () => {
       status: 'unavailable'
     })
   })
+
+  it('handles >10 MiB tracked diffs, >500 untracked boundary additions, git rm --cached, staged-add deletions, and same-branch commits in nested repos', async () => {
+    const repo = initGitRepo()
+
+    // R2-F1: >10 MiB tracked diff never overflows maxBuffer or misclassifies repo as non-git.
+    const cleanBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    writeFileSync(path.join(repo, 'tracked.txt'), 'x'.repeat(11 * 1024 * 1024), 'utf8')
+    const bigCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(bigCurr.kind).toBe('git')
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: cleanBase,
+        current: bigCurr,
+        sessionPolicy: 'unavailable'
+      })
+    ).toMatchObject({
+      status: 'violation',
+      readonlyViolation: { modified: ['tracked.txt'] }
+    })
+    execFileSync('git', ['reset', '--hard', 'HEAD'], { cwd: repo, stdio: 'ignore' })
+
+    // R2-F6 (a): git rm --cached preserves staged deletion and diffHash.
+    const rmBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    execFileSync('git', ['rm', '--cached', 'tracked.txt'], { cwd: repo, stdio: 'ignore' })
+    const rmCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(rmCurr.kind === 'git' ? rmCurr.diffHash : null).toBeTruthy()
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: rmBase,
+        current: rmCurr,
+        sessionPolicy: 'unavailable'
+      }).readonlyViolation
+    ).toMatchObject({ added: [], modified: [], deleted: ['tracked.txt'] })
+    execFileSync('git', ['reset', '--hard', 'HEAD'], { cwd: repo, stdio: 'ignore' })
+
+    // R2-F6 (b): deleting a pre-existing staged addition reports deleted, not modified.
+    writeFileSync(path.join(repo, 'draft.txt'), 'draft\n', 'utf8')
+    execFileSync('git', ['add', 'draft.txt'], { cwd: repo, stdio: 'ignore' })
+    const stagedAddBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    execFileSync('git', ['rm', '-f', 'draft.txt'], { cwd: repo, stdio: 'ignore' })
+    const stagedAddCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: stagedAddBase,
+        current: stagedAddCurr,
+        sessionPolicy: 'unavailable'
+      }).readonlyViolation
+    ).toMatchObject({ added: [], modified: [], deleted: ['draft.txt'] })
+
+    // R2-F10: same-branch commit inside an untracked nested git repo is detected.
+    const nested = path.join(repo, 'nested')
+    mkdirSync(nested, { recursive: true })
+    execFileSync('git', ['init', '-b', 'main'], { cwd: nested, stdio: 'ignore' })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], {
+      cwd: nested,
+      stdio: 'ignore'
+    })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: nested, stdio: 'ignore' })
+    writeFileSync(path.join(nested, 'app.txt'), 'v1\n', 'utf8')
+    execFileSync('git', ['add', '.'], { cwd: nested, stdio: 'ignore' })
+    execFileSync('git', ['commit', '-m', 'nested init'], { cwd: nested, stdio: 'ignore' })
+    writeFileSync(path.join(nested, 'app.txt'), 'v2\n', 'utf8')
+    const nestedBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    execFileSync('git', ['commit', '-am', 'same-branch commit'], { cwd: nested, stdio: 'ignore' })
+    const nestedCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: nestedBase,
+        current: nestedCurr,
+        sessionPolicy: 'unavailable'
+      })
+    ).toMatchObject({
+      status: 'violation',
+      readonlyViolation: { modified: ['nested/'] }
+    })
+
+    // R2-F3: adding a file that sorts first among >500 untracked files never blames an untouched file.
+    for (let i = 0; i < 501; i += 1) {
+      writeFileSync(path.join(repo, `f${String(i).padStart(4, '0')}.txt`), 'orig\n', 'utf8')
+    }
+    const manyBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    writeFileSync(path.join(repo, '0000-new.txt'), 'added\n', 'utf8')
+    const manyCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: manyBase,
+        current: manyCurr,
+        sessionPolicy: 'unavailable'
+      }).readonlyViolation
+    ).toMatchObject({ added: ['0000-new.txt'], modified: [], deleted: [] })
+  })
 })

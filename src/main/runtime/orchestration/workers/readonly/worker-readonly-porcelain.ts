@@ -1,5 +1,6 @@
 export type GitPorcelainEntry = {
   status: string
+  statuses?: string[]
   origPath?: string
 }
 
@@ -23,6 +24,27 @@ function unquotePorcelainPath(raw: string): string {
     })
   }
   return raw
+}
+
+function recordPorcelainEntry(
+  entries: Map<string, GitPorcelainEntry>,
+  filePath: string,
+  status: string,
+  origPath?: string
+): void {
+  const existing = entries.get(filePath)
+  if (!existing) {
+    entries.set(filePath, origPath ? { status, origPath } : { status })
+    return
+  }
+  const statuses = existing.statuses ? [...existing.statuses, status] : [existing.status, status]
+  // Preserve tracked status (e.g. `D ` in `git rm --cached`) ahead of `??` so tracked diffs and deletions stay visible.
+  const primaryStatus = isTrackedDirtyPorcelainStatus(existing.status) ? existing.status : status
+  entries.set(filePath, {
+    status: primaryStatus,
+    statuses,
+    ...(existing.origPath || origPath ? { origPath: existing.origPath ?? origPath } : {})
+  })
 }
 
 /**
@@ -49,7 +71,7 @@ export function parseGitPorcelainEntries(porcelain: string): Map<string, GitPorc
         i += 1
       }
       if (filePath) {
-        entries.set(filePath, origPath ? { status, origPath } : { status })
+        recordPorcelainEntry(entries, filePath, status, origPath)
       }
     }
     return entries
@@ -65,13 +87,13 @@ export function parseGitPorcelainEntries(porcelain: string): Map<string, GitPorc
       const origPath = unquotePorcelainPath(rawPath.slice(0, sep))
       const destPath = unquotePorcelainPath(rawPath.slice(sep + 4))
       if (destPath) {
-        entries.set(destPath, origPath ? { status, origPath } : { status })
+        recordPorcelainEntry(entries, destPath, status, origPath)
       }
       continue
     }
     const normalized = unquotePorcelainPath(rawPath)
     if (normalized) {
-      entries.set(normalized, { status })
+      recordPorcelainEntry(entries, normalized, status)
     }
   }
   return entries

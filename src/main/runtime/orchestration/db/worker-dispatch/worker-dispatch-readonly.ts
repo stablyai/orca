@@ -79,7 +79,7 @@ export function hasOtherActiveWorkerInWorktree(
   return Boolean(remote)
 }
 
-/** True when another worker is currently active on `worktreeId` OR started after `excludeDispatchId`. */
+/** True when another worker is currently active on `worktreeId` OR overlapped in time with `excludeDispatchId` across local and remote tables. */
 export function hasConcurrentWorkerInWorktree(
   this: OrchestrationDb,
   worktreeId: string,
@@ -94,10 +94,15 @@ export function hasConcurrentWorkerInWorktree(
        JOIN dispatch_contexts d ON d.id = w.dispatch_id
        WHERE w.worktree_id = ?
          AND w.dispatch_id <> ?
-         AND d.rowid > (SELECT rowid FROM dispatch_contexts WHERE id = ?)
+         AND (
+           d.rowid > (SELECT rowid FROM dispatch_contexts WHERE id = ?)
+           OR COALESCE(d.completed_at, d.dispatched_at, d.created_at) >= (
+             SELECT created_at FROM remote_dispatch_attachments WHERE dispatch_id = ?
+           )
+         )
        LIMIT 1`
     )
-    .get(worktreeId, excludeDispatchId, excludeDispatchId)
+    .get(worktreeId, excludeDispatchId, excludeDispatchId, excludeDispatchId)
   if (laterLocal) {
     return true
   }
@@ -106,10 +111,15 @@ export function hasConcurrentWorkerInWorktree(
       `SELECT 1 FROM remote_dispatch_attachments
        WHERE worktree_id = ?
          AND dispatch_id <> ?
-         AND rowid > (SELECT rowid FROM remote_dispatch_attachments WHERE dispatch_id = ?)
+         AND (
+           rowid > (SELECT rowid FROM remote_dispatch_attachments WHERE dispatch_id = ?)
+           OR COALESCE(updated_at, created_at) >= (
+             SELECT created_at FROM dispatch_contexts WHERE id = ?
+           )
+         )
        LIMIT 1`
     )
-    .get(worktreeId, excludeDispatchId, excludeDispatchId)
+    .get(worktreeId, excludeDispatchId, excludeDispatchId, excludeDispatchId)
   return Boolean(laterRemote)
 }
 

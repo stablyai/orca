@@ -114,6 +114,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     launchToolsChanged?: () => Promise<boolean>
+    /** Read-only enforcement toggled since this child launched (e.g. settled or switched to writable follow-up). */
+    readOnlyChanged?: () => boolean
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -177,23 +179,25 @@ export async function retireOutgrownStructuredAgentSessionChild(
       ? 'signed-out'
       : child.phase !== 'starting' && !child.close && facts.usageLimited
         ? 'usage-limit'
-        : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
-          ? 'model'
-          : (await launchedWithOtherPermissionMode(
-                session.child,
-                deps.launchPermission,
-                deps.permissionRequiresAcquisition
-              ))
-            ? 'permission-mode'
-            : (await launchedUnderOtherAccount(
+        : child.phase !== 'starting' && !child.close && deps.readOnlyChanged?.()
+          ? 'read-only-mode'
+          : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
+            ? 'model'
+            : (await launchedWithOtherPermissionMode(
                   session.child,
-                  deps.launchAccountHome,
-                  deps.launchAccountKey
+                  deps.launchPermission,
+                  deps.permissionRequiresAcquisition
                 ))
-              ? 'account'
-              : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
-                ? 'tools'
-                : null
+              ? 'permission-mode'
+              : (await launchedUnderOtherAccount(
+                    session.child,
+                    deps.launchAccountHome,
+                    deps.launchAccountKey
+                  ))
+                ? 'account'
+                : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
+                  ? 'tools'
+                  : null
   if (
     reason === null ||
     structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||
