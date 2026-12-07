@@ -15,7 +15,11 @@ import {
   type HostlessChatsAreLocal
 } from '../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
@@ -171,12 +175,11 @@ function placementInputsChanged(state: AppState, previous: AppState): boolean {
     state.restoredRuntimeHostIdByWorkspaceSessionKey !==
       previous.restoredRuntimeHostIdByWorkspaceSessionKey ||
     state.repos !== previous.repos ||
-    state.worktreesByRepo !== previous.worktreesByRepo ||
-    state.detectedWorktreesByRepo !== previous.detectedWorktreesByRepo ||
+    selectWorktreesByRepo(state) !== selectWorktreesByRepo(previous) ||
+    selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(previous) ||
     state.runtimeEnvironments !== previous.runtimeEnvironments ||
     state.runtimeEnvironmentCatalogHydrated !== previous.runtimeEnvironmentCatalogHydrated ||
     state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds ||
-    state.settings?.activeRuntimeEnvironmentId !== previous.settings?.activeRuntimeEnvironmentId ||
     selectBotsEnabled(state) !== selectBotsEnabled(previous) ||
     state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId
   )
