@@ -25153,6 +25153,10 @@
       "advanced": {
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
+      "mobile": {
+        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
+        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+      },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
       },
