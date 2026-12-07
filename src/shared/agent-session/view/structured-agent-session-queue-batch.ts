@@ -6,9 +6,10 @@ import {
   type AgentSessionExecutionOptions
 } from '../options/protocol/agent-session-execution-options'
 import {
-  queuedCardOptionsSupersededByProviderSwitch,
+  queuedCardTurnOptions,
   type AgentSessionJournalPosition
 } from '../lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueuedMessage,
@@ -102,7 +103,7 @@ type QueueBatchRow = {
   options?: AgentSessionExecutionOptions
   unattended?: boolean
   recovers?: string
-  targetSelection?: { agent: string }
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 const ordinaryBatchFields = {
@@ -116,22 +117,48 @@ const ordinaryBatchFields = {
   completedAt: true
 }
 
-function batchOptions(card: QueueBatchRow, switchedAt: AgentSessionJournalPosition | undefined) {
-  return queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, switchedAt)
-    ? null
-    : readAgentSessionExecutionOptions(card.options)
+export type QueueBatchRun<TCard extends QueueBatchRow = QueueBatchRow> = {
+  cards: TCard[]
+  options: ReturnType<typeof readAgentSessionExecutionOptions>
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
-export function queueBatchCompatibility(
-  cards: readonly QueueBatchRow[],
+function batchCardOptions(
+  card: QueueBatchRow,
   switchedAt: AgentSessionJournalPosition | undefined,
-  /** Set only while switching is released: a card picked for another agent switches as it
-   *  dispatches, so it never joins a batch. */
+  picksApply: boolean,
+  currentAgent: string | undefined,
+  cardAgent: string | undefined
+) {
+  if (picksApply && cardAgent !== currentAgent) {
+    // Once a run moves away from the chat's current agent, pre-switch card.options are stale.
+    return card.targetSelection
+      ? readAgentSessionExecutionOptions(card.targetSelection.options)
+      : null
+  }
+  return readAgentSessionExecutionOptions(
+    queuedCardTurnOptions(card, picksApply, {
+      providerSwitchedAt: switchedAt,
+      ...(cardAgent ? { provider: cardAgent } : {})
+    })
+  )
+}
+
+export function queueBatchCompatibility<TCard extends QueueBatchRow>(
+  cards: readonly TCard[],
+  switchedAt: AgentSessionJournalPosition | undefined,
+  /** Set only while switching is released: cards split into contiguous same-agent runs. */
   currentAgent: string | undefined
 ):
-  | { options: ReturnType<typeof batchOptions>; block?: never }
+  | {
+      options: ReturnType<typeof readAgentSessionExecutionOptions>
+      runs: QueueBatchRun<TCard>[]
+      block?: never
+    }
   | { block: AgentSessionQueueBatchBlock } {
-  const options = cards[0] ? batchOptions(cards[0], switchedAt) : null
+  const picksApply = currentAgent !== undefined
+  const runs: QueueBatchRun<TCard>[] = []
+  let activeAgent = currentAgent
   for (const card of cards) {
     if (card.holdReason !== null) {
       return { block: 'held' }
@@ -143,18 +170,36 @@ export function queueBatchCompatibility(
     if (
       card.unattended ||
       card.recovers ||
-      (currentAgent !== undefined &&
-        card.targetSelection &&
-        card.targetSelection.agent !== currentAgent) ||
       Object.entries(card.body).some(
         ([field, value]) => Boolean(value) && !Object.hasOwn(ordinaryBatchFields, field)
       )
     ) {
       return { block: 'separate' }
     }
-    if (!structuralValuesEqual(options, batchOptions(card, switchedAt))) {
+    const target = picksApply ? card.targetSelection : undefined
+    const cardAgent = target?.agent ?? activeAgent
+    const cardOptions = batchCardOptions(card, switchedAt, picksApply, currentAgent, cardAgent)
+    const last = runs.at(-1)
+    const sameRunAgent = last !== undefined && (!picksApply || cardAgent === activeAgent)
+    if (!sameRunAgent) {
+      activeAgent = cardAgent
+      runs.push({
+        cards: [card],
+        options: cardOptions,
+        ...(target ? { targetSelection: target } : {})
+      })
+      continue
+    }
+    const inheritsSwitchedRun = picksApply && !target && cardAgent !== currentAgent
+    if (
+      (!inheritsSwitchedRun && !structuralValuesEqual(last.options, cardOptions)) ||
+      (picksApply &&
+        target?.permissionMode !== undefined &&
+        last.targetSelection?.permissionMode !== target.permissionMode)
+    ) {
       return { block: 'settings' }
     }
+    last.cards.push(card)
   }
-  return { options }
+  return { options: runs[0]?.options ?? null, runs }
 }
