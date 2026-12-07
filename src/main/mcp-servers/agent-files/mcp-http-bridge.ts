@@ -1,9 +1,9 @@
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-array-items-schema'
 import {
   cancelledRequestId,
+  createHttpTransport,
   HANDSHAKE_TIMEOUT_MS,
   isInitialize,
   isInitialized,
@@ -52,12 +52,9 @@ export class HttpBridge {
     private readonly stdio: Pick<StdioServerTransport, 'onmessage' | 'start' | 'send' | 'close'>,
     private readonly first: HttpConnection,
     private readonly connect: Connect,
-    private readonly createTransport: (connection: HttpConnection) => UpstreamTransport = (
-      connection
-    ) =>
-      new StreamableHTTPClientTransport(new URL(connection.url), {
-        requestInit: { headers: connection.headers }
-      }),
+    private readonly createTransport: (
+      connection: HttpConnection
+    ) => UpstreamTransport = createHttpTransport,
     private readonly terminateSessionTimeoutMs = TERMINATE_SESSION_TIMEOUT_MS,
     private readonly normalizeArrayItems = false
   ) {}
@@ -307,9 +304,12 @@ export class HttpBridge {
         HANDSHAKE_TIMEOUT_MS
       )
     })
+    void answered.catch(() => {})
     let answer: JSONRPCMessage
     try {
-      await upstream.send({ ...handshake, id })
+      const sendDone = upstream.send({ ...handshake, id })
+      void sendDone.catch(() => {})
+      await Promise.race([sendDone, answered])
       answer = await answered
     } finally {
       clearTimeout(timer)
