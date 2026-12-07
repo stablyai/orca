@@ -4076,7 +4076,9 @@
     "useCloseActions": {
       "closeFailed": "Не удалось закрыть вкладку. Попробуйте ещё раз.",
       "closeFailedDesktopNotReady": "Не удалось закрыть вкладку. Orca на компьютере ещё загружается. Попробуйте ещё раз через минуту.",
-      "chatNameEmpty": "Название чата не может быть пустым"
+      "chatNameEmpty": "Название чата не может быть пустым",
+      "chatRenameChangedElsewhere": "Чат был переименован на другом устройстве.",
+      "chatRenameNotConfirmed": "Попробуйте снова."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Не удалось выполнить команду браузера",

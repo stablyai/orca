@@ -3959,7 +3959,9 @@
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
       "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
-      "chatNameEmpty": "Le nom du chat ne peut pas être vide"
+      "chatNameEmpty": "Le nom du chat ne peut pas être vide",
+      "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
+      "chatRenameNotConfirmed": "Réessayez."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Échec de la commande du navigateur",

@@ -3831,7 +3831,9 @@
     "useCloseActions": {
       "closeFailed": "タブを閉じられませんでした。もう一度お試しください。",
       "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
-      "chatNameEmpty": "チャット名を空にすることはできません"
+      "chatNameEmpty": "チャット名を空にすることはできません",
+      "chatRenameChangedElsewhere": "チャット名は別の場所で変更されました。",
+      "chatRenameNotConfirmed": "もう一度お試しください。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "ブラウザコマンドの実行に失敗しました。",

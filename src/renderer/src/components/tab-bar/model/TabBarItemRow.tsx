@@ -188,7 +188,8 @@ function TabBarItemRow({
       generatedTabTitlesEnabled,
       conversationName,
       t,
-      terminalDisambiguation
+      terminalDisambiguation,
+      chatNaming.userNamed
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
@@ -236,19 +237,16 @@ function TabBarItemRow({
     )
   }
   if (effectiveItem.type === 'agent-session') {
-    const effectiveAgent = liveAgent ?? effectiveItem.data.agentSessionAgent
-    const nativeChat = {
-      sessionId: effectiveItem.data.entityId,
-      agent: effectiveAgent
-    }
     const chatTab = effectiveItem.data
+    const effectiveAgent = liveAgent ?? chatTab.agentSessionAgent
+    const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
+    const customLabel = chatNaming.userNamed && conversationName ? null : chatTab.customLabel
     const forkSourceId = chatNaming.forkSourceId
     const fork = forkSourceId
       ? {
           markedTitle: forkMarkedNameText(
             t,
-            chatTab.customLabel ??
-              stripLeadingAgentTitleDecoration(conversationName ?? chatTab.label)
+            customLabel ?? stripLeadingAgentTitleDecoration(conversationName ?? chatTab.label)
           ),
           describeSource: () =>
             forkSourceTooltipText(
@@ -268,9 +266,9 @@ function TabBarItemRow({
         tab={{
           id: effectiveItem.id,
           worktreeId,
-          title: conversationName ?? effectiveItem.data.label,
-          customTitle: effectiveItem.data.customLabel,
-          color: effectiveItem.data.color
+          title: conversationName ?? chatTab.label,
+          customTitle: customLabel,
+          color: chatTab.color
         }}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
@@ -280,7 +278,7 @@ function TabBarItemRow({
         canSplitTerminal={false}
         nativeChat={nativeChat}
         // A tab the user named does not show the generated name, so neither does its failure.
-        namingFailure={effectiveItem.data.customLabel ? null : namingFailure}
+        namingFailure={customLabel || chatNaming.userNamed ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
         canPin={!ruledSideChat}
