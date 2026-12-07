@@ -3,10 +3,13 @@ import { FILE_INVENTORY_MAX_PATH_BYTES } from '../file-listing/file-inventory-bu
 
 export class RipgrepFilenameError extends Error {}
 
+const FILENAME_TOO_LONG = 'File listing contains a filename that is too long'
+
 /**
  * Decodes `rg --null` output into whole NUL-terminated names. A name that is not valid UTF-8 is
  * skipped: replacement decoding could alias another existing file, and one such name must not
- * fail the whole listing.
+ * fail the whole listing. Any complete or partial name longer than the path cap fails the listing,
+ * whichever chunk boundaries the bytes arrive in.
  */
 export class RipgrepFilenameDecoder {
   private readonly decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -26,7 +29,7 @@ export class RipgrepFilenameDecoder {
       this.pending = Buffer.concat([this.pending, bytes])
       if (this.pending.length > FILE_INVENTORY_MAX_PATH_BYTES) {
         this.pending = Buffer.alloc(0)
-        return this.fail('File listing contains a filename that is too long')
+        return this.fail(FILENAME_TOO_LONG)
       }
       return ''
     }
@@ -34,8 +37,19 @@ export class RipgrepFilenameDecoder {
       this.pending.length > 0
         ? Buffer.concat([this.pending, bytes.subarray(0, end)])
         : bytes.subarray(0, end)
-    // Why: copying keeps a short partial name from retaining the whole read buffer.
-    this.pending = Buffer.from(bytes.subarray(end))
+    const pending = Buffer.from(bytes.subarray(end))
+    // Why: chunk boundaries must not decide the cap; a name may span chunks, so the first completed
+    // name can start in `pending`. A name wholly inside a chunk no larger than the cap cannot
+    // exceed it, and callers may still pass larger buffers, so only those need the full scan.
+    const completedNameOverLimit =
+      bytes.length > FILE_INVENTORY_MAX_PATH_BYTES
+        ? hasNameOverByteLimit(names, FILE_INVENTORY_MAX_PATH_BYTES)
+        : names.indexOf(0) > FILE_INVENTORY_MAX_PATH_BYTES
+    if (pending.length > FILE_INVENTORY_MAX_PATH_BYTES || completedNameOverLimit) {
+      this.pending = Buffer.alloc(0)
+      return this.fail(FILENAME_TOO_LONG)
+    }
+    this.pending = pending
     return this.accept(this.decodeNames(names))
   }
 
@@ -90,6 +104,21 @@ export class RipgrepFilenameDecoder {
     this.onError(new RipgrepFilenameError(message))
     return null
   }
+}
+
+/** A block can hold many names, so a total length over the cap alone is not a violation. */
+function hasNameOverByteLimit(names: Buffer, maxBytes: number): boolean {
+  let start = 0
+  while (start < names.length) {
+    // Why: every complete name ends at a NUL; a missing final NUL treats the rest as one name.
+    const nul = names.indexOf(0, start)
+    const end = nul === -1 ? names.length : nul
+    if (end - start > maxBytes) {
+      return true
+    }
+    start = end + 1
+  }
+  return false
 }
 
 function throwFilenameError(error: Error): never {
