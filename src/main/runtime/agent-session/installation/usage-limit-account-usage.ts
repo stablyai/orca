@@ -194,7 +194,8 @@ export function earliestOtherCoolingDownAccountResetAt(
   settings: Partial<AccountSwitchSettings>,
   now: number,
   rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
-  model?: string
+  model?: string,
+  freshness?: { staleAt: number }
 ): number | undefined {
   if (settings.automaticAccountSwitching !== true) {
     return undefined
@@ -235,6 +236,9 @@ export function earliestOtherCoolingDownAccountResetAt(
           wslDistro: null
         })
       if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
+        if (freshness) {
+          freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
+        }
         const spent = subscriptionSpentUntil(reading, undefined, now)
         if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
           until = until === undefined ? spent : Math.max(until, spent)
@@ -253,21 +257,12 @@ export function earliestOtherCoolingDownAccountResetAt(
     const group = agyQuotaGroup(model)
     const cooldowns = settings.accountCooldowns?.antigravity
     return minUntil(others, (account) => {
-      const keys =
-        group === 'all'
-          ? [
-              agyCooldownKey(account.accountId, 'all'),
-              agyCooldownKey(account.accountId, 'gemini'),
-              agyCooldownKey(account.accountId, '3p')
-            ]
-          : [agyCooldownKey(account.accountId, 'all'), agyCooldownKey(account.accountId, group)]
-      let until = 0
-      for (const key of keys) {
-        const value = cooldowns?.[key]
-        if (value !== undefined && Number.isFinite(value) && value > now) {
-          until = Math.max(until, value)
-        }
-      }
+      const groups =
+        group === 'all' ? (['all', 'gemini', '3p'] as const) : (['all', group] as const)
+      const until = groups.reduce((max, g) => {
+        const v = cooldowns?.[agyCooldownKey(account.accountId, g)]
+        return v !== undefined && Number.isFinite(v) && v > now ? Math.max(max, v) : max
+      }, 0)
       return until > 0 ? until : undefined
     })
   }
@@ -303,13 +298,11 @@ export function usageLimitAutoContinueSwitchDeps(
       at?: number
     ) => {
       const [s, p] = [settings(), record.provider]
-      if (s.automaticAccountSwitching !== true) {
-        return undefined
-      }
-      if (p !== 'claude' && p !== 'codex' && p !== 'antigravity') {
-        return undefined
-      }
-      if (at !== undefined && at <= automaticAccountSwitchAfter(s, p)) {
+      if (
+        s.automaticAccountSwitching !== true ||
+        (p !== 'claude' && p !== 'codex' && p !== 'antigravity') ||
+        (at !== undefined && at <= automaticAccountSwitchAfter(s, p))
+      ) {
         return undefined
       }
       const rl = rateLimits()
@@ -319,9 +312,16 @@ export function usageLimitAutoContinueSwitchDeps(
       if (hit && hit.s === s && hit.rl === rl && hit.rev === rev && now < hit.until) {
         return hit.val
       }
-      const val = earliestOtherCoolingDownAccountResetAt(p, s, now, rl, record.options?.model)
-      const until = val ? Math.min(val, now + STALE_THRESHOLD_MS) : now + 10_000
-      cache.set(key, { s, rl, rev, until, val })
+      const fresh = { staleAt: Number.POSITIVE_INFINITY }
+      const val = earliestOtherCoolingDownAccountResetAt(
+        p,
+        s,
+        now,
+        rl,
+        record.options?.model,
+        fresh
+      )
+      cache.set(key, { s, rl, rev, until: Math.min(val ?? now + 10_000, fresh.staleAt), val })
       return val
     }
   }

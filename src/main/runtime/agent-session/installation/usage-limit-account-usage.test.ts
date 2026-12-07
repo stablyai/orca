@@ -272,7 +272,12 @@ describe('usageLimitAutoContinueSwitchDeps', () => {
   it('reuses cached switch-reset projection across repeated reads until settings or usage revision changes', () => {
     let reads = 0
     let rev = 1
-    let currentSettings = {
+    let currentSettings: {
+      automaticAccountSwitching: boolean
+      activeClaudeManagedAccountId: string
+      claudeManagedAccounts: ClaudeManagedAccount[]
+      accountCooldowns: { claude: Record<string, number> }
+    } = {
       automaticAccountSwitching: true,
       activeClaudeManagedAccountId: 'acct-1',
       claudeManagedAccounts: [
@@ -324,5 +329,39 @@ describe('usageLimitAutoContinueSwitchDeps', () => {
     }
     expect(deps.earliestSwitchResetAt({ provider: 'claude' }, NOW + 10_000)).toBe(NOW + 300_000)
     expect(reads).toBe(3)
+
+    // Reading-derived reset expires at reading.updatedAt + STALE_THRESHOLD_MS (30 min), not now + 30 min.
+    currentSettings = { ...currentSettings, accountCooldowns: { claude: {} } }
+    const readingUpdatedAt = NOW - 29 * 60_000
+    const staleRl = {
+      cachedAccountUsage: () =>
+        new Map([
+          [
+            JSON.stringify(['acct-2', 'host']),
+            {
+              provider: 'claude' as const,
+              status: 'ok' as const,
+              updatedAt: readingUpdatedAt,
+              session: {
+                usedPercent: 100,
+                resetsAt: NOW + 1_200_000,
+                windowMinutes: 300,
+                resetDescription: null
+              },
+              weekly: null,
+              error: null
+            }
+          ]
+        ]),
+      cachedAntigravityAccounts: () => [],
+      cachedUsageRevision: () => 1
+    }
+    const staleDeps = usageLimitAutoContinueSwitchDeps(
+      () => currentSettings,
+      () => staleRl
+    )
+    expect(staleDeps.earliestSwitchResetAt({ provider: 'claude' }, NOW)).toBe(NOW + 1_200_000)
+    // 2 minutes later the reading is 31 minutes old (> STALE_THRESHOLD_MS), so cache expires and returns undefined.
+    expect(staleDeps.earliestSwitchResetAt({ provider: 'claude' }, NOW + 120_000)).toBeUndefined()
   })
 })

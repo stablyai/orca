@@ -242,20 +242,21 @@ function UsageLimitResumeMenuTool({
     ? t(
         'components.native-chat.usageLimitActions.resumeOnResetAt',
         'Resume when usage resets ({{time}})',
-        { time: ownResetTime }
+        {
+          time: ownResetTime
+        }
       )
     : t('components.native-chat.usageLimitActions.resumeOnReset', 'Resume when usage resets')
   const busy =
     disabled || saving || auto.resumeDisabled || (auto.kind === 'scheduled' && auto.cancelDisabled)
   const pick = (apply: () => Promise<boolean>, alwaysRearm = false): void => {
     setSaving(true)
-    void apply()
-      .then((ok) => {
-        if (ok && !auto.resumeDisabled && (alwaysRearm || auto.kind === 'cancelled')) {
-          auto.resume?.()
-        }
-      })
-      .finally(() => setSaving(false))
+    void apply().then((ok) => {
+      setSaving(false)
+      if (ok && !auto.resumeDisabled && (alwaysRearm || auto.kind === 'cancelled')) {
+        auto.resume?.()
+      }
+    })
   }
   return (
     <DropdownMenu

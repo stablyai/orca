@@ -19,6 +19,15 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
   protected publicationStopped = false
   private usageClaudeGeneration = this.claudeFetchGeneration
   private usageCodexGeneration = this.codexFetchGeneration
+  private usageMutationRevision = 0
+
+  cachedAntigravityAccounts() {
+    return this.antigravityAccounts
+  }
+
+  cachedUsageRevision(): number {
+    return this.usageMutationRevision
+  }
 
   onStateChange(listener: (state: AccountStreamUsage) => void): () => void {
     this.stateListeners.add(listener)
@@ -34,6 +43,7 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
   protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
 
   protected pushToRenderer(): void {
+    this.usageMutationRevision += 1
     if (this.publicationStopped) {
       return
     }
@@ -42,6 +52,7 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
   }
 
   protected publishAccountUsage(update: AccountUsageUpdate, includeLegacyStream = false): void {
+    this.usageMutationRevision += 1
     if (!this.accountUsageDeltasEnabled()) {
       if (includeLegacyStream) {
         this.pushToRenderer()
