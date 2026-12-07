@@ -722,6 +722,51 @@ describe('Freehand hook session safety and normalization', () => {
     })
     admit(followUp)
 
+    // Relaunching the same session via `freehand --resume <id>` from another folder updates cwd on on_session_start.
+    const relaunched = normalizeHookPayload(
+      state,
+      'freehand',
+      {
+        paneKey,
+        tabId: 'tab-1',
+        payload: {
+          event: 'on_session_start',
+          session: '20261208-111000-cwd001',
+          cwd: '/Users/dev/project/packages/web'
+        }
+      },
+      'production'
+    )
+    expect(relaunched?.providerSession).toEqual({
+      key: 'session_id',
+      id: '20261208-111000-cwd001',
+      cwd: '/Users/dev/project/packages/web'
+    })
+    admit(relaunched)
+
+    // Same-process hooks after relaunch preserve the relaunched folder even when cwd changes or is omitted.
+    const afterRelaunchBash = normalizeHookPayload(
+      state,
+      'freehand',
+      {
+        paneKey,
+        tabId: 'tab-1',
+        payload: {
+          event: 'pre_bash',
+          session: '20261208-111000-cwd001',
+          cwd: '/Users/dev/project/other',
+          command: 'pwd'
+        }
+      },
+      'production'
+    )
+    expect(afterRelaunchBash?.providerSession).toEqual({
+      key: 'session_id',
+      id: '20261208-111000-cwd001',
+      cwd: '/Users/dev/project/packages/web'
+    })
+    admit(afterRelaunchBash)
+
     // A new Freehand session on the same pane adopts its own cwd.
     const nextSession = normalizeHookPayload(
       state,
@@ -745,13 +790,13 @@ describe('Freehand hook session safety and normalization', () => {
 
     const plan = buildAgentResumeStartupPlan({
       agent: 'freehand',
-      providerSession: followUp!.providerSession!,
+      providerSession: afterRelaunchBash!.providerSession!,
       cmdOverrides: {},
       platform: 'darwin',
       launchCwd: '/Users/dev/project'
     })
     expect(plan?.launchCommand).toBe(
-      "cd '/Users/dev/project/packages/app' && freehand '--resume' '20261208-111000-cwd001'"
+      "cd '/Users/dev/project/packages/web' && freehand '--resume' '20261208-111000-cwd001'"
     )
   })
 
