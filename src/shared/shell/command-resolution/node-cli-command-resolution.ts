@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { getFnmDefaultAliasDirectories } from './fnm-default-alias-dirs'
+import { windowsAppDataCliInstallDirectories } from './windows-appdata-cli-install-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
@@ -136,16 +137,10 @@ function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: s
 
   if (platform === 'win32') {
     // Native Windows Claude installs here; GUI launches may lack the user PATH entry.
-    directories.push(join(homePath, '.local', 'bin'))
-    // Codex's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'Programs', 'OpenAI', 'Codex', 'bin'))
-    // Antigravity's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'agy', 'bin'))
-    // Qwen Code's standalone Windows installer places its qwen.cmd shim here.
-    directories.push(join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'))
-    directories.push(join(homePath, 'AppData', 'Roaming', 'npm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'pnpm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'Yarn', 'bin'))
+    directories.push(
+      join(homePath, '.local', 'bin'),
+      ...windowsAppDataCliInstallDirectories(homePath)
+    )
   } else {
     directories.push(join(homePath, '.local', 'bin'))
     // pnpm global bins vary by platform, unlike npm’s ~/.local/bin.
