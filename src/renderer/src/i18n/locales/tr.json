@@ -2374,7 +2374,7 @@
         "hideDetails": "Ayrıntıları gizle",
         "showDetails": "Ayrıntıları göster",
         "hide": "Gizle",
-        "details": "Ayrıntılar",
+        "details": "Detay",
         "copyDetails": "Ayrıntıları kopyala",
         "copied": "Kopyalandı",
         "copyFailed": "Ayrıntılar kopyalanamadı.",
@@ -26499,6 +26499,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Henüz güncelleme yok"
+    },
     "installOnQuit": {
       "title": "Güncelleme yüklenmeye hazır",
       "summary": "Orca'dan çıkın. Yüklemeden sonra yeniden açın.",
