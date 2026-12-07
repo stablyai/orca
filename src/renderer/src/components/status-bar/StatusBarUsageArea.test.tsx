@@ -35,11 +35,13 @@ it('resets usageMenuOpen when the last visible usage agent is hidden while the p
     const [hasMeters, setMeters] = useState(true)
     setHasMeters = setMeters
     latestOpen = usageMenuOpen
-    const controller = {
+    const controller: StatusBarController = {
       anyFetching: false,
       anyVisible: hasMeters,
       canSignInFromUsageRow: () => false,
       detectedAgentIds: ['claude'],
+      floatingTerminalActionLabel: 'Show Floating Workspace',
+      floatingTerminalShortcut: null,
       handleManageAccounts: () => {},
       handleOpenProviderAccounts: () => {},
       handleRefresh: () => Promise.resolve(),
@@ -50,6 +52,8 @@ it('resets usageMenuOpen when the last visible usage agent is hidden while the p
       isEmptyUsageState: false,
       isProviderRefreshing: () => false,
       isRefreshing: false,
+      menuOpen: false,
+      menuPoint: { x: 0, y: 0 },
       ownerUsage: {
         owner: null,
         rateLimits: createEmptyRateLimitState({ claude: CLAUDE_READING }),
@@ -57,11 +61,20 @@ it('resets usageMenuOpen when the last visible usage agent is hidden while the p
         remoteOwner: null,
         refreshRemote: null
       },
-      recordFeatureInteraction: () => {},
+      petEnabled: false,
+      recordFeatureInteraction: () => Promise.resolve(),
       remoteOwner: null,
       rosterProviders: hasMeters ? [CLAUDE_READING] : [],
+      setMenuOpen: () => {},
+      setMenuPoint: () => {},
       setStatusBarUsageMode: () => {},
       showEmptyUsageCta: false,
+      showFloatingTerminalToggle: false,
+      showFloatingWorkspaceAttentionDot: false,
+      showGitBlame: false,
+      showPorts: false,
+      showResourceUsage: false,
+      showSsh: false,
       statusBarItems: hasMeters ? ['claude'] : [],
       statusBarUsageMode: 'compact',
       toggleStatusBarItem: () => {},
@@ -72,7 +85,7 @@ it('resets usageMenuOpen when the last visible usage agent is hidden while the p
       },
       usageMenuOpen,
       usagePercentageDisplay: 'remaining'
-    } as unknown as StatusBarController
+    }
 
     return (
       <TooltipProvider>

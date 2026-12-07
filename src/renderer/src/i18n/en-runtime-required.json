@@ -1268,6 +1268,14 @@
             "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
             "useResetTooltip_other": "Uses 1 of {{count}} reset credits"
           },
+          "UsageRosterPanel": {
+            "allAgents": "all agents",
+            "compact": "Compact",
+            "compactTooltip": "Condensed usage: one summary per provider",
+            "detailed": "Detailed",
+            "detailedTooltip": "Full usage with bars, labels, and percentages",
+            "footerDetailAria": "Usage footer detail"
+          },
           "WorkspaceSpaceManagerPanel": {
             "removedFromSpace_one": "{{count}} workspace removed from Space.",
             "removedFromSpace_other": "{{count}} workspaces removed from Space.",

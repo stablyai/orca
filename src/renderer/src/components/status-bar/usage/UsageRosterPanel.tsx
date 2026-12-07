@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -260,12 +261,21 @@ export function UsageRosterPanel({
     (max, provider) => (provider.updatedAt > max ? provider.updatedAt : max),
     0
   )
-  // Why: formatTimeAgo reads Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
+  // Why: prepaid-only rosters have no reset countdowns, so tick once a minute while open to advance "Updated X ago".
+  const [updatedAgeTick, setUpdatedAgeTick] = React.useState(0)
+  React.useEffect(() => {
+    if (isRefreshing || latestUpdatedAt <= 0) {
+      return
+    }
+    const timer = window.setInterval(() => setUpdatedAgeTick((tick) => tick + 1), 60_000)
+    return () => window.clearInterval(timer)
+  }, [isRefreshing, latestUpdatedAt])
+  // Why: formatTimeAgo reads Date.now(); recomputeOn ties React Compiler's cache to the clock ticks.
   const updatedLabel = isRefreshing
     ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
     : latestUpdatedAt > 0
       ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
-          time: recomputeOn([now], () => formatTimeAgo(latestUpdatedAt, t))
+          time: recomputeOn([now, updatedAgeTick], () => formatTimeAgo(latestUpdatedAt, t))
         })
       : null
 
@@ -278,15 +288,24 @@ export function UsageRosterPanel({
         <div className="flex min-w-0 items-center gap-1 text-muted-foreground">
           {updatedLabel ? <span className="truncate text-[11px]">{updatedLabel}</span> : null}
           <DropdownMenuItem
+            asChild
             onSelect={(event) => {
               event.preventDefault()
               onRefresh()
             }}
             disabled={!actionsAvailable}
-            aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-6 justify-center rounded-md p-0 text-muted-foreground focus:bg-accent focus:text-foreground"
           >
-            <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={t(
+                'auto.components.status.bar.StatusBar.3325d996cb',
+                'Refresh rate limits'
+              )}
+            >
+              <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
+            </Button>
           </DropdownMenuItem>
           <UsageOptionsMenu
             display={display}

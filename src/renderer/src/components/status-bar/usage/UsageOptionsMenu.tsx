@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
@@ -24,10 +25,6 @@ import type {
   StatusBarUsageAgentId,
   StatusBarUsageAgentItem
 } from '../composition/StatusBarVisibilityMenu'
-
-const SEGMENT_GROUP_CLASS = 'h-6 w-full justify-stretch'
-const SEGMENT_ITEM_CLASS =
-  'h-6 grow basis-0 px-1 text-[10px] data-[state=on]:bg-foreground/10 data-[state=on]:font-semibold data-[state=on]:text-foreground'
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
 
@@ -101,25 +98,46 @@ export function UsageOptionsMenu({
                   setDisplay(value)
                 }
               }}
-              variant="outline"
+              variant="segmented-card"
               size="sm"
-              className={SEGMENT_GROUP_CLASS}
             >
-              <ToggleGroupItem
-                value="remaining"
-                // Capture pointer intent before Radix roving focus can consume the click without changing ToggleGroup value.
-                onPointerDownCapture={() => setDisplay('remaining')}
-                className={SEGMENT_ITEM_CLASS}
+              <DropdownMenuItem
+                asChild
+                onSelect={(event) => {
+                  event.preventDefault()
+                  setDisplay('remaining')
+                }}
               >
-                {t('auto.components.status.bar.AccountSwitchList.left', 'Left')}
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="used"
-                onPointerDownCapture={() => setDisplay('used')}
-                className={SEGMENT_ITEM_CLASS}
+                <ToggleGroupItem
+                  value="remaining"
+                  // Capture primary pointer intent before Radix roving focus can consume the click.
+                  onPointerDownCapture={(event) => {
+                    if (event.button === 0) {
+                      setDisplay('remaining')
+                    }
+                  }}
+                >
+                  {t('auto.components.status.bar.AccountSwitchList.left', 'Left')}
+                </ToggleGroupItem>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                asChild
+                onSelect={(event) => {
+                  event.preventDefault()
+                  setDisplay('used')
+                }}
               >
-                {t('auto.components.status.bar.AccountSwitchList.used', 'Used')}
-              </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="used"
+                  onPointerDownCapture={(event) => {
+                    if (event.button === 0) {
+                      setDisplay('used')
+                    }
+                  }}
+                >
+                  {t('auto.components.status.bar.AccountSwitchList.used', 'Used')}
+                </ToggleGroupItem>
+              </DropdownMenuItem>
             </ToggleGroup>
           </div>
           <DropdownMenuLabel>
@@ -134,24 +152,45 @@ export function UsageOptionsMenu({
                   onStatusBarUsageModeChange(value)
                 }
               }}
-              variant="outline"
+              variant="segmented-card"
               size="sm"
-              className={SEGMENT_GROUP_CLASS}
             >
-              <ToggleGroupItem
-                value="compact"
-                onPointerDownCapture={() => onStatusBarUsageModeChange('compact')}
-                className={SEGMENT_ITEM_CLASS}
+              <DropdownMenuItem
+                asChild
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onStatusBarUsageModeChange('compact')
+                }}
               >
-                {t('auto.components.status.bar.UsageOptionsMenu.summary', 'Summary')}
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="verbose"
-                onPointerDownCapture={() => onStatusBarUsageModeChange('verbose')}
-                className={SEGMENT_ITEM_CLASS}
+                <ToggleGroupItem
+                  value="compact"
+                  onPointerDownCapture={(event) => {
+                    if (event.button === 0) {
+                      onStatusBarUsageModeChange('compact')
+                    }
+                  }}
+                >
+                  {t('auto.components.status.bar.UsageOptionsMenu.summary', 'Summary')}
+                </ToggleGroupItem>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                asChild
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onStatusBarUsageModeChange('verbose')
+                }}
               >
-                {t('auto.components.status.bar.UsageOptionsMenu.allLimits', 'All limits')}
-              </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="verbose"
+                  onPointerDownCapture={(event) => {
+                    if (event.button === 0) {
+                      onStatusBarUsageModeChange('verbose')
+                    }
+                  }}
+                >
+                  {t('auto.components.status.bar.UsageOptionsMenu.allLimits', 'All limits')}
+                </ToggleGroupItem>
+              </DropdownMenuItem>
             </ToggleGroup>
           </div>
           {agentItems && agentItems.length > 0 && onToggleAgent ? (
