@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { delimiter } from 'node:path'
+import { delimiter, join } from 'node:path'
 import {
   setAppEnvironment,
   type AppEnvironment
@@ -47,14 +47,16 @@ describe('pluginWorkerEnv', () => {
 
   it('gives a host profile its own CLI, as terminals and agent children get it', () => {
     usePlatform('darwin', () => {
+      const bin = join('/Applications', 'Orca.app', 'Contents', 'Resources', 'bin')
+      const launcher = join(bin, 'orca')
       installAppEnvironment('/Users/ada/.config/orca', {
         isPackaged: true,
-        cliLauncherPath: '/Applications/Orca.app/Contents/Resources/bin/orca'
+        cliLauncherPath: launcher
       })
       const env = pluginWorkerEnv()
-      expect(env.ORCA_CLI_COMMAND).toBe('/Applications/Orca.app/Contents/Resources/bin/orca')
-      expect(env.ORCA_CLI_BIN_DIR).toBe('/Applications/Orca.app/Contents/Resources/bin')
-      expect(env.PATH?.split(delimiter)[0]).toBe('/Applications/Orca.app/Contents/Resources/bin')
+      expect(env.ORCA_CLI_COMMAND).toBe(launcher)
+      expect(env.ORCA_CLI_BIN_DIR).toBe(bin)
+      expect(env.PATH?.split(delimiter)[0]).toBe(bin)
       expect(env.ORCA_USER_DATA_PATH).toBe('/Users/ada/.config/orca')
     })
   })
@@ -65,8 +67,8 @@ describe('pluginWorkerEnv', () => {
       const env = pluginWorkerEnv()
       // Dev sessions name no ORCA_CLI_COMMAND for terminals either; PATH carries `orca-dev`.
       expect(env.ORCA_CLI_COMMAND).toBeUndefined()
-      expect(env.ORCA_CLI_BIN_DIR).toBe('/tmp/profile/cli/bin')
-      expect(env.PATH?.split(delimiter)[0]).toBe('/tmp/profile/cli/bin')
+      expect(env.ORCA_CLI_BIN_DIR).toBe(join('/tmp/profile', 'cli', 'bin'))
+      expect(env.PATH?.split(delimiter)[0]).toBe(join('/tmp/profile', 'cli', 'bin'))
     })
   })
 
@@ -79,13 +81,14 @@ describe('pluginWorkerEnv', () => {
       usePlatform('darwin', () => {
         installAppEnvironment('/Users/ada/.config/orca', { isPackaged: true })
         const env = pluginWorkerEnv()
-        expect(env.ORCA_CLI_COMMAND).toBe('/opt/Orca/resources/bin/orca')
-        expect(env.ORCA_CLI_BIN_DIR).toBe('/opt/Orca/resources/bin')
+        expect(env.ORCA_CLI_COMMAND).toBe(join(resourcesPath, 'bin', 'orca'))
+        expect(env.ORCA_CLI_BIN_DIR).toBe(join(resourcesPath, 'bin'))
       })
       usePlatform('win32', () => {
         installAppEnvironment('C:\\Users\\ada\\AppData\\Roaming\\orca', { isPackaged: true })
         const env = pluginWorkerEnv()
-        expect(env.ORCA_CLI_COMMAND).toBe('/opt/Orca/resources/bin/orca.exe')
+        expect(env.ORCA_CLI_COMMAND).toBe(join(resourcesPath, 'bin', 'orca.exe'))
+        expect(env.ORCA_CLI_BIN_DIR).toBeUndefined()
       })
     } finally {
       if (descriptor) {
