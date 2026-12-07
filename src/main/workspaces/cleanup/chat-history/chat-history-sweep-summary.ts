@@ -1,3 +1,4 @@
+import type { WorkspaceCleanupCodexReconciliationSummary } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
 import type {
   ChatHistorySweepResult,
@@ -17,6 +18,7 @@ export type ChatHistorySweepKeptCounts = GoneFolderGroupKeptCounts & {
   changedMidCheck: number
   unreadable: number
   invalidStem: number
+  codexReconciliationSkipped: number
 }
 
 export type ChatHistorySweepSummary = {
@@ -25,6 +27,7 @@ export type ChatHistorySweepSummary = {
   failed: number
   freedBytes: number
   kept: ChatHistorySweepKeptCounts
+  codexReconciliation?: WorkspaceCleanupCodexReconciliationSummary
 }
 
 const KEPT_KEYS: readonly (keyof ChatHistorySweepKeptCounts)[] = [
@@ -43,7 +46,8 @@ const KEPT_KEYS: readonly (keyof ChatHistorySweepKeptCounts)[] = [
   'protectedRoot',
   'changedMidCheck',
   'unreadable',
-  'invalidStem'
+  'invalidStem',
+  'codexReconciliationSkipped'
 ]
 
 export function buildChatHistorySweepSummary(input: {
@@ -75,8 +79,12 @@ export function buildChatHistorySweepSummary(input: {
       protectedRoot: codexKept?.protectedRoot ?? 0,
       changedMidCheck: codexKept?.changedMidCheck ?? 0,
       unreadable: input.unreadable + (codexKept?.unreadable ?? 0),
-      invalidStem: codexKept?.invalidStem ?? 0
-    }
+      invalidStem: codexKept?.invalidStem ?? 0,
+      codexReconciliationSkipped: codexKept?.codexReconciliationSkipped ?? 0
+    },
+    ...(input.transcripts.codexReconciliation
+      ? { codexReconciliation: input.transcripts.codexReconciliation }
+      : {})
   }
 }
 
@@ -92,6 +100,7 @@ export function logChatHistorySweepSummary(summary: ChatHistorySweepSummary): vo
     deleted: summary.deleted,
     failed: summary.failed,
     freedBytes: summary.freedBytes,
-    kept: nonZero
+    kept: nonZero,
+    ...(summary.codexReconciliation ? { codexReconciliation: summary.codexReconciliation } : {})
   })
 }

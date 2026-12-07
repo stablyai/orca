@@ -37,6 +37,7 @@ import {
   createCodexWriterLockSession,
   prepareCodexRolloutWriterLocks
 } from '../../../codex/history/cleanup/codex-rollout-writer-lock'
+import { createCodexRolloutStateReconciler } from '../../../codex/history/cleanup/codex-rollout-state-reconciliation'
 import {
   buildChatHistorySweepSummary,
   logChatHistorySweepSummary,
@@ -240,6 +241,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
 ): Promise<ChatHistorySweepParts> {
   const references = createCodexRolloutHistoryReferencesClient(signal)
   const writerLocks = createCodexWriterLockSession()
+  const reconciler = createCodexRolloutStateReconciler()
   const codexKept = createCodexRolloutDeleteKeptCounts()
   const listCodexHomes = () => listHostCodexRolloutHomes(store.getSettings())
   return sweepDeletedWorkspaceChatHistory({
@@ -273,13 +275,16 @@ export function deleteChatHistoryOfDeletedWorkspaces(
               listCodexHomes,
               references,
               stillGone,
-              { referenceScope: 'backfill', writerLocks, kept: codexKept, signal }
+              { referenceScope: 'backfill', writerLocks, reconciler, kept: codexKept, signal }
             )
           : empty
       return {
         deleted: swept.deleted + rollouts.deleted,
         failed: swept.failed + rollouts.failed,
-        freedBytes: swept.freedBytes + rollouts.freedBytes
+        freedBytes: swept.freedBytes + rollouts.freedBytes,
+        ...(rollouts.codexReconciliation
+          ? { codexReconciliation: rollouts.codexReconciliation }
+          : {})
       }
     },
     listNativeChats: onlyOrcaChats
