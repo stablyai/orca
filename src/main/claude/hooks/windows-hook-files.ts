@@ -54,13 +54,14 @@ export function getWindowsClaudeHookFileStatus(
   entryPath: string,
   exeRegistered: boolean
 ): AgentHookInstallStatus {
-  if (
-    status.state === 'installed' &&
-    (!existsSync(entryPath) ||
-      !existsSync(getWindowsClaudeHookPayloadPath(entryPath)) ||
-      (exeRegistered && !existsSync(getWindowsClaudeHookExecutablePath(entryPath))))
-  ) {
+  if (status.state !== 'installed') {
+    return status
+  }
+  if (!existsSync(entryPath) || !existsSync(getWindowsClaudeHookPayloadPath(entryPath))) {
     return { ...status, state: 'partial', detail: 'Managed Claude hook script is missing' }
+  }
+  if (exeRegistered && !existsSync(getWindowsClaudeHookExecutablePath(entryPath))) {
+    return { ...status, state: 'partial', detail: 'Managed Claude hook executable is missing' }
   }
   return status
 }
@@ -94,11 +95,14 @@ export async function refreshWindowsClaudeHookFiles(
   entryPath: string,
   payload: string
 ): Promise<void> {
+  const installed = await scriptStillExists(entryPath)
+  // A surviving entry proves an install, so a deleted or quarantined exe is restored: entries
+  // that launch it directly would otherwise fail on every hook event.
   await publishBundledWindowsNativeHookExecutable(getWindowsClaudeHookExecutablePath(entryPath), {
-    createMissing: false
+    createMissing: installed
   })
   // Refresh only surviving entries; creating a missing entry requires installation.
-  if (!(await scriptStillExists(entryPath))) {
+  if (!installed) {
     return
   }
   // Publish payload first so a failed migration preserves the old single-file hook.
