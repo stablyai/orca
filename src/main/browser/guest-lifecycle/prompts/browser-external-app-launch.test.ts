@@ -192,6 +192,57 @@ describe('remembered "always allow" for external app links', () => {
     expect(prompt).not.toHaveBeenCalled()
   })
 
+  it('restores the unattended launch after a key press inside the click dedupe window', () => {
+    allow()
+    const guest = mockGuest()
+    trackBrowserGuestInputGesture(guest)
+
+    vi.setSystemTime(10_000)
+    click(guest)
+    ask(guest, { unattended: false })
+    expect(mocks.openExternal).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(10_500)
+    guest.emit('input-event', {}, { type: 'keyDown' })
+    vi.setSystemTime(12_000)
+    ask(guest)
+
+    expect(mocks.openExternal).toHaveBeenCalledTimes(2)
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['mouse release', 'before-mouse-event', { type: 'mouseDown' }, { type: 'mouseUp' }],
+    ['character input', 'input-event', { type: 'rawKeyDown' }, { type: 'char' }],
+    [
+      'key repeat',
+      'input-event',
+      { type: 'keyDown' },
+      { type: 'keyDown', modifiers: ['isautorepeat'] }
+    ]
+  ])(
+    'keeps unattended credit spent after %s from the original gesture',
+    (_, event, press, followup) => {
+      allow()
+      const guest = mockGuest()
+      trackBrowserGuestInputGesture(guest)
+
+      vi.setSystemTime(9_990)
+      guest.emit(event, {}, press)
+      vi.setSystemTime(10_000)
+      ask(guest, { unattended: false })
+      expect(mocks.openExternal).toHaveBeenCalledTimes(1)
+
+      vi.setSystemTime(10_100)
+      guest.emit(event, {}, followup)
+      vi.setSystemTime(12_000)
+      ask(guest)
+
+      expect(mocks.openExternal).toHaveBeenCalledTimes(1)
+      expect(prompt).not.toHaveBeenCalled()
+    }
+  )
+
   it('spends a pending press when opening unattended and accepts a new click', () => {
     allow()
     const guest = mockGuest()

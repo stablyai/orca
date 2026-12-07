@@ -38,6 +38,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
 
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
     let popupNeedsActivation = this.popupOwnerContextByGuestId.has(guest.id)
+    let browserStartedLoad = false
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
       url: string,
@@ -60,7 +61,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         // Initial-src validation does not cover later navigations.
         event.preventDefault()
         this.requestExternalAppLaunch(guest, url, () => initiatingFrameUrl(event.initiator), {
-          // A null initiator is a browser-started load, e.g. a typed URL that redirects.
+          // A request with no observable initiator cannot borrow the tab's site.
           pageInitiated: Boolean(event.initiator),
           // Only the top document navigating itself speaks for the tab's site (window.open and
           // frame requests cannot prove that), and an agent's navigation must not open apps unasked.
@@ -76,6 +77,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     }
 
     const willNavigateHandler = (event: Electron.Event, url: string): void => {
+      // Electron emits this for renderer navigations even if the initiating frame is gone.
+      browserStartedLoad = false
       if (isLocalFileLinkFromLocalPage(guest, url)) {
         return
       }
@@ -153,8 +156,6 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
-    // Whether the browser, not a page, started the main-frame load that commits next.
-    let browserStartedLoad = false
     let publishedUrl: string | null = null
     const didStartNavigationHandler = (
       event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,

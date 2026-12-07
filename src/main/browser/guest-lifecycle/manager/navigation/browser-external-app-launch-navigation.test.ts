@@ -141,3 +141,12 @@ it('restores the unasked launch only when a browser-started load commits', () =>
   guest.emit('did-navigate', {}, TOP_FRAME.url)
   expect(noteBrowserStartedLoadCommitted).toHaveBeenCalledTimes(1)
 })
+
+it('keeps the launch spent when Electron reports a renderer navigation with no initiator', () => {
+  const event = { preventDefault: () => {}, initiator: null }
+  guest.emit('did-start-navigation', event, TOP_FRAME.url, false, true)
+  guest.emit('will-navigate', event, TOP_FRAME.url, false, true)
+  guest.emit('did-navigate', {}, TOP_FRAME.url)
+
+  expect(noteBrowserStartedLoadCommitted).not.toHaveBeenCalled()
+})

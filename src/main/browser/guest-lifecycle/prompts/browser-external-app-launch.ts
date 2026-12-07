@@ -272,7 +272,7 @@ export function requestBrowserExternalAppLaunch(args: {
       return true
     } else if (unattended) {
       const inputAt = getLastDesktopUserInputStartedAt(requester)
-      if (previous?.unattendedSpent && (inputAt === null || inputAt <= previous.clicksSpentUntil)) {
+      if (previous?.unattendedSpent && (inputAt === null || inputAt <= previous.at)) {
         // A retrying or reloading page gets no second launch and no prompt until the user acts.
         return true
       }
