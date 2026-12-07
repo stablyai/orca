@@ -7,7 +7,7 @@ import { GUARDED_ENTRY_NAMES } from './plain-node-entry-guard'
 export const UNPACKED_CHUNK_PREFIX = 'node-'
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 13
+export const MAX_UNPACKED_MAIN_CHUNKS = 12
 export const MAX_PRE_WHEN_READY_CHUNKS = 12
 export const MAX_TOTAL_MAIN_CHUNKS = 32
 
@@ -23,7 +23,6 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'orchestration-reader-entry',
   'session-search-worker-entry',
   'journal-sql-worker-entry',
-  'journal-sql-reader-entry',
   'plugin-host-entry',
   'browser-extension-native-host-supervisor-entry',
   'computer-sidecar',
@@ -99,8 +98,7 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
-  'worker-thread-child-process-entry',
-  'utility-worker-host-entry'
+  'worker-thread-child-process-entry'
 ] as const
 
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
@@ -110,8 +108,6 @@ export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
   'session-search-worker-entry'
 ] as const
 
-export const JOURNAL_READER_ENTRY_NAMES = ['journal-sql-reader-entry'] as const
-
 // Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
 // inclusion preserves every isolation boundary alongside preserveEntrySignatures: 'exports-only'.
 const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
@@ -120,7 +116,6 @@ const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
-  { name: `${UNPACKED_CHUNK_PREFIX}journal-reader`, priority: 61 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
@@ -257,7 +252,6 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
       const sessionScannerIds = reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES)
-      const journalReaderIds = reachableFor(JOURNAL_READER_ENTRY_NAMES)
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
       const unpackedWorkerIds = reachableFor(
@@ -276,7 +270,6 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           continue
         }
         const isMainStatic = rawMainStaticIds.has(id)
-        const startupSuffix = isMainStatic ? '-startup' : ''
 
         if (workerCoreIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-core`)
@@ -291,14 +284,25 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
               : `${UNPACKED_CHUNK_PREFIX}session-scanner`
           )
-        } else if (journalReaderIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}journal-reader`)
         } else if (daemonIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon${startupSuffix}`)
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic
+              ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
+              : `${UNPACKED_CHUNK_PREFIX}daemon`
+          )
         } else if (cliIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli${startupSuffix}`)
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic ? `${UNPACKED_CHUNK_PREFIX}cli-startup` : `${UNPACKED_CHUNK_PREFIX}cli`
+          )
         } else if (unpackedWorkerIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}workers${startupSuffix}`)
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic
+              ? `${UNPACKED_CHUNK_PREFIX}workers-startup`
+              : `${UNPACKED_CHUNK_PREFIX}workers`
+          )
         } else if (lightweightWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-light')
         } else if (packedGuardedIds.has(id)) {

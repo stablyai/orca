@@ -1,6 +1,5 @@
 import type { Plugin, Rollup } from 'vite'
 import {
-  JOURNAL_READER_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAX_PRE_WHEN_READY_CHUNKS,
   MAX_TOTAL_MAIN_CHUNKS,
@@ -64,8 +63,7 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
   const missing = [
     ...UNPACKED_MAIN_ENTRY_NAMES,
     ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
-    ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
-    ...JOURNAL_READER_ENTRY_NAMES
+    ...SESSION_SCANNER_WORKER_ENTRY_NAMES
   ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
@@ -85,7 +83,6 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-thread-entry-path': 64 * 1024,
   'worker-threads/worker-thread-spawn': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
-  'utility-worker-host-entry': 256 * 1024,
   'workspace-space-scan-worker-entry': 256 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
@@ -97,12 +94,6 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
 > = {
   'session-scanner-service-entry': 1024 * 1024,
   'session-search-worker-entry': 1024 * 1024
-}
-
-const JOURNAL_READER_CLOSURE_BUDGETS: Readonly<
-  Record<(typeof JOURNAL_READER_ENTRY_NAMES)[number], number>
-> = {
-  'journal-sql-reader-entry': 2304 * 1024
 }
 
 /**
@@ -228,8 +219,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       if (options.minify !== 'dce-only') {
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
-          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS),
-          ...Object.entries(JOURNAL_READER_CLOSURE_BUDGETS)
+          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS)
         ]) {
           const workerEntry = entryByName.get(workerName)
           if (!workerEntry) {

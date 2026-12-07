@@ -4,6 +4,7 @@ import { defineConfig, type UserConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createInheritedOrcaIdentityFirstGuardPlugin } from './config/build-plugins/inherited-orca-identity-banner'
+import { createIsolatedWorkerEntriesPlugin } from './config/build-plugins/isolated-worker-entries'
 import { createMainCjsEntryShimPlugin } from './config/build-plugins/main-cjs-entry-shim'
 import { createMainChunkBudgetGuardPlugin } from './config/build-plugins/main-chunk-budget-guard'
 import { createMainChunkGrouping } from './config/build-plugins/main-chunk-groups'
@@ -176,11 +177,35 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
 // Dev-only unminified main bundle exposes function names in V8 profiles; releases and pnpm build never read this flag.
 const MAIN_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
 const mainChunkGrouping = createMainChunkGrouping()
+const mainTransforms = {
+  // A Vite `pre` plugin: Rollup-level plugins only see ids Vite's resolver leaves unresolved.
+  plugins: [...LAYOUT_OWNER_FOLD_PLUGINS, createSucraseUnusedTransformersPlugin()],
+  define: {
+    ORCA_BUILD_IDENTITY: ORCA_BUILD_IDENTITY_LITERAL,
+    ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
+    ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
+    ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+    ...DARK_BUILD_DEFINES
+  },
+  // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
+  resolve: {
+    alias: {
+      '@xterm/headless': resolve('node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
+      '@xterm/addon-serialize': resolve(
+        'node_modules/@xterm/addon-serialize/lib/addon-serialize.js'
+      )
+    }
+  }
+}
+const mainExternalizeDeps = { exclude: [...BUNDLED_MAIN_DEPENDENCIES] }
 
 export const electronViteConfig: UserConfig = {
   main: {
-    // A Vite `pre` plugin: Rollup-level plugins only see ids Vite's resolver leaves unresolved.
-    plugins: [...LAYOUT_OWNER_FOLD_PLUGINS, createSucraseUnusedTransformersPlugin()],
+    ...mainTransforms,
+    plugins: [
+      ...mainTransforms.plugins,
+      createIsolatedWorkerEntriesPlugin(mainTransforms, mainExternalizeDeps)
+    ],
     build: {
       // Use Rolldown’s in-process oxc minifier; esbuild mode depends on an undeclared hoisted package.
       minify: MAIN_MINIFY,
@@ -193,9 +218,7 @@ export const electronViteConfig: UserConfig = {
         ? { sourcemap: false }
         : {}),
       // Forked daemon-entry.js must be unpacked; its Node resolver cannot reach app.asar, and startup-critical JS must survive partial Windows resource copies.
-      externalizeDeps: {
-        exclude: [...BUNDLED_MAIN_DEPENDENCIES]
-      },
+      externalizeDeps: mainExternalizeDeps,
       rollupOptions: {
         input: MAIN_BUILD_ENTRY_POINTS,
         onwarn: ignoreIneffectiveDynamicImport,
@@ -224,22 +247,6 @@ export const electronViteConfig: UserConfig = {
           createMainLocaleSubsetPlugin(),
           createMainEnglishSourceGuardPlugin()
         ]
-      }
-    },
-    define: {
-      ORCA_BUILD_IDENTITY: ORCA_BUILD_IDENTITY_LITERAL,
-      ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
-      ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
-      ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      ...DARK_BUILD_DEFINES
-    },
-    // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
-    resolve: {
-      alias: {
-        '@xterm/headless': resolve('node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
-        '@xterm/addon-serialize': resolve(
-          'node_modules/@xterm/addon-serialize/lib/addon-serialize.js'
-        )
       }
     }
   },
