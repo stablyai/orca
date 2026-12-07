@@ -221,3 +221,73 @@ it('cleans reactions again on the same connection after stop aborted its signal'
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })
+
+it('force-removes a bot whose earlier reaction cleanup failed', async () => {
+  const clearReactions = vi.fn(async () => {
+    throw new Error('reaction cleanup failed')
+  })
+  const stop = vi.fn(async () => {})
+  const remove = vi.fn(async () => {})
+  const connection = { binding: { account: 'account' }, clearReactions, stop }
+  const active = new Map([['bot', connection]])
+  const failedRemovals = new Set(['bot'])
+  const retiring = new Map<string, Promise<void>>()
+
+  await expect(
+    removeFeishuLocal(
+      {
+        opening: Promise.resolve(),
+        stopping: () => false,
+        active,
+        retiring,
+        failedRemovals,
+        inbox: { remove },
+        scope: 'scope',
+        notify: () => {}
+      },
+      'bot',
+      { force: true }
+    )
+  ).resolves.toBeUndefined()
+
+  expect(stop).toHaveBeenCalledOnce()
+  expect(remove).toHaveBeenCalledWith('scope', 'bot', 'account')
+  expect(active.has('bot')).toBe(false)
+  expect(failedRemovals.has('bot')).toBe(false)
+})
+
+it('force-removes a bot while its earlier removal is still retiring', async () => {
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const clearReactions = vi.fn(async () => {})
+  const stop = vi.fn(async () => {})
+  const remove = vi.fn(async () => {})
+  const connection = { binding: { account: 'account' }, clearReactions, stop }
+  const active = new Map([['bot', connection]])
+  const retiring = new Map([['bot', pending]])
+  const failedRemovals = new Set<string>()
+
+  const removal = removeFeishuLocal(
+    {
+      opening: Promise.resolve(),
+      stopping: () => false,
+      active,
+      retiring,
+      failedRemovals,
+      inbox: { remove },
+      scope: 'scope',
+      notify: () => {}
+    },
+    'bot',
+    { force: true }
+  )
+  await Promise.resolve()
+  expect(remove).not.toHaveBeenCalled()
+  release()
+  await expect(removal).resolves.toBeUndefined()
+  expect(remove).toHaveBeenCalledWith('scope', 'bot', 'account')
+  expect(active.has('bot')).toBe(false)
+  expect(retiring.has('bot')).toBe(false)
+})

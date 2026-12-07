@@ -18,6 +18,11 @@ type RemovalContext = {
   notify: (bot: string) => void
 }
 
+type RemovalOptions = {
+  /** A deleted bot must release its binding even if reaction cleanup still fails. */
+  force?: boolean
+}
+
 async function clearReactionsBeforeStop(connection: RemovalConnection): Promise<void> {
   const cleanup = connection.clearReactions().then(
     () => ({ ok: true as const }),
@@ -47,30 +52,53 @@ async function clearReactionsBeforeStop(connection: RemovalConnection): Promise<
 }
 
 /** Stops the bot's listener and drops its local binding. */
-export async function removeFeishuLocal(context: RemovalContext, bot: string): Promise<void> {
+export async function removeFeishuLocal(
+  context: RemovalContext,
+  bot: string,
+  options: RemovalOptions = {}
+): Promise<void> {
+  const { force = false } = options
   await context.opening
-  const connection = context.active.get(bot)
-  if (!connection || context.stopping()) {
+  let connection = context.active.get(bot)
+  if (!connection) {
+    if (force && context.failedRemovals.delete(bot)) {
+      context.notify(bot)
+    }
+    return
+  }
+  if (context.stopping() && !force) {
     return
   }
   const pending = context.retiring.get(bot)
   if (pending) {
-    await pending
-    return
+    if (!force) {
+      await pending
+      return
+    }
+    await pending.catch(() => {})
+    connection = context.active.get(bot)
+    if (!connection) {
+      context.failedRemovals.delete(bot)
+      context.notify(bot)
+      return
+    }
   }
   const removal = (async () => {
-    let cleanupFailed = false
-    let cleanupError: unknown
-    try {
-      await clearReactionsBeforeStop(connection)
-    } catch (error) {
-      cleanupFailed = true
-      cleanupError = error
-    } finally {
-      await connection.stop()
-    }
-    if (cleanupFailed) {
-      throw cleanupError
+    if (force) {
+      await clearReactionsBeforeStop(connection).catch(() => {})
+      await connection.stop().catch(() => {})
+    } else {
+      let cleanupError: unknown
+      try {
+        await clearReactionsBeforeStop(connection)
+      } catch (error) {
+        cleanupError = error
+      } finally {
+        await connection.stop()
+      }
+      if (cleanupError !== undefined) {
+        throw cleanupError
+      }
     }
     await context.inbox.remove(context.scope, bot, connection.binding.account)
     context.failedRemovals.delete(bot)

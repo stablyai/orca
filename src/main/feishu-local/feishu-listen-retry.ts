@@ -46,4 +46,6 @@ export async function listenFeishuTransport(
     await delay(backoff, undefined, { signal }).catch(() => {})
     backoff = Math.min(backoff * 2, 30_000)
   }
+  // A stop can abort before the loop starts, leaving an unawaited transport rejection.
+  await transport.catch(() => {})
 }

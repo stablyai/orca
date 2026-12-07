@@ -47,7 +47,7 @@ export class FeishuLocalHost {
     this.scope = relative(root, profile).split(sep).join('/')
     this.inbox = feishuStore(runtime.botsDb, this.file)
     this.qr = new FeishuQrAuth({
-      connect: (bot, setup, signal) => this.connectBot(bot, setup, { awaitPairing: true, signal }),
+      connect: (bot, setup, signal) => this.qrConnect(bot, setup, signal),
       log: (message) => console.warn('[feishu-qr]', message)
     })
     this.opening = restoreFeishuBindings({
@@ -64,7 +64,7 @@ export class FeishuLocalHost {
     this.unwatch = runtime.onBotsWritten(() => {
       for (const [bot, connection] of this.active) {
         if (!runtime.bots.list().some((b) => b.id === bot)) {
-          void this.remove(bot).catch(() =>
+          void this.remove(bot, { force: true }).catch(() =>
             console.warn('[feishu] Could not remove the deleted bot’s binding')
           )
         } else {
@@ -73,10 +73,23 @@ export class FeishuLocalHost {
       }
     })
   }
-  private launch(b: Binding, secret: string | null, pair: boolean, awaitingPair = false): void {
+  private launch(
+    b: Binding,
+    secret: string | null,
+    pair: boolean,
+    awaitingPair = false
+  ): FeishuConnection {
     const c = new FeishuConnection(this.runtime, this.inbox, this.scope, b)
     this.active.set(b.bot, c)
     c.start(secret, pair, awaitingPair)
+    return c
+  }
+  private track(work: Promise<void>): Promise<void> {
+    this.connecting.add(work)
+    return work.finally(() => this.connecting.delete(work))
+  }
+  private qrConnect(bot: string, setup: FeishuSetup, signal?: AbortSignal): Promise<void> {
+    return this.track(this.connectBot(bot, setup, { awaitPairing: true, signal }))
   }
   async qrBegin(bot: string, setup: FeishuQrRules): Promise<FeishuQrBeginResult> {
     await this.opening
@@ -106,13 +119,7 @@ export class FeishuLocalHost {
     return (await listProfiles()).map((p) => p.name)
   }
   async connect(bot: string, setup: FeishuSetup): Promise<void> {
-    const pending = this.connectBot(bot, setup)
-    this.connecting.add(pending)
-    try {
-      await pending
-    } finally {
-      this.connecting.delete(pending)
-    }
+    await this.track(this.connectBot(bot, setup))
   }
   private botUnavailable(bot: string): boolean {
     return (
@@ -155,17 +162,23 @@ export class FeishuLocalHost {
       await this.inbox.remove(this.scope, bot, binding.account)
       throw new Error('The bot is unavailable')
     }
-    this.launch(
+    const launched = this.launch(
       binding,
       'appSecret' in setup ? setup.appSecret : null,
       !options.awaitPairing,
       options.awaitPairing === true
     )
-    if (signal?.aborted) {
-      await this.remove(bot).catch(() =>
-        console.warn('[feishu] Could not roll back a cancelled Feishu connection')
-      )
-      signal.throwIfAborted()
+    if (signal?.aborted || this.stopping) {
+      // remove() cannot run once stopping() is true, so release this freshly launched instance directly.
+      await launched.stop().catch(() => {})
+      if (this.active.get(bot) === launched) {
+        this.active.delete(bot)
+      }
+      this.failedRemovals.delete(bot)
+      await this.inbox.remove(this.scope, bot, binding.account)
+      if (signal?.aborted) {
+        signal.throwIfAborted()
+      }
     }
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
   }
@@ -174,6 +187,9 @@ export class FeishuLocalHost {
     const connection = this.active.get(bot)
     if (!connection || this.stopping || this.restoreFailed) {
       throw new Error('Connect Feishu before pairing')
+    }
+    if (this.retiring.has(bot) || this.failedRemovals.has(bot)) {
+      throw new Error('The Feishu connection is being removed')
     }
     if (!connection.startPairing()) {
       throw new Error('This Feishu connection cannot start pairing')
@@ -187,6 +203,9 @@ export class FeishuLocalHost {
     if (!connection || this.stopping || this.restoreFailed) {
       throw new Error('Connect Feishu before changing access rules')
     }
+    if (this.retiring.has(bot) || this.failedRemovals.has(bot)) {
+      throw new Error('The Feishu connection is being removed')
+    }
     if (connection.binding.profile !== null && rules.group) {
       throw new Error('Group access requires app credentials')
     }
@@ -198,7 +217,7 @@ export class FeishuLocalHost {
     connection.binding.group = group
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
   }
-  remove(bot: string): Promise<void> {
+  remove(bot: string, options?: { force?: boolean }): Promise<void> {
     return removeFeishuLocal(
       {
         opening: this.opening,
@@ -211,7 +230,8 @@ export class FeishuLocalHost {
         notify: (target) =>
           this.runtime.notifyBotsChanged({ botIds: [target], kinds: ['settings'] })
       },
-      bot
+      bot,
+      options
     )
   }
   stageFile(
