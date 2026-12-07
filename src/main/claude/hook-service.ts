@@ -28,6 +28,7 @@ import {
 import {
   getWindowsClaudeHookExecutablePath,
   getWindowsClaudeHookFileStatus,
+  hooksRegisteredIn,
   installWindowsClaudeHookExecutable,
   installWindowsClaudeHookFiles,
   refreshWindowsClaudeHookFiles
@@ -178,8 +179,8 @@ export class ClaudeHookService {
     const scriptPath = getManagedScriptPath(this.options.settings)
     const payload = this.managedScript()
     // After an uninstall no settings file registers the hook, so a missing exe stays missing.
-    const registered = (): boolean =>
-      configDirs.some((configDir) => this.getStatus({ configDir }).managedHooksPresent)
+    const registered = (): boolean | null =>
+      hooksRegisteredIn(configDirs.map((configDir) => this.getStatus({ configDir })))
     await (this.usesWindowsEntry
       ? refreshWindowsClaudeHookFiles(scriptPath, payload, registered)
       : refreshManagedScriptIfPresent(scriptPath, payload))
