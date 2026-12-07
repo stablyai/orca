@@ -31,6 +31,7 @@ import {
   switchCurrentItemContextBinding,
   upsertItemContextBinding
 } from './bot-item-context-bindings'
+import { backfillOriginContextBindings } from './bot-item-context-backfill'
 
 export { BotItemError }
 
@@ -126,6 +127,10 @@ export class BotItemsStore extends BotItemsOwner {
   listContextBindings = (
     filter: BotItemContextBindingFilter & { state?: BotItemContextBindingState } = {}
   ) => listItemContextBindings(this.db, filter)
+  backfillOriginContextBindings = (
+    groupBySession: Readonly<Record<string, string>>,
+    now = Date.now()
+  ) => this.transaction(() => backfillOriginContextBindings(this.db, groupBySession, now))
 
   shrinkMemory(): void {
     if (!this.db.isTransaction) {

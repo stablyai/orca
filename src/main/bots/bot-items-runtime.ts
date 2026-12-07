@@ -52,6 +52,8 @@ export type BotItemsHostDeps = {
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
+  /** Maps group member sessionId -> groupId for idempotent origin context backfill on store open. */
+  groupSessionMap?: () => Record<string, string>
 }
 
 function isHomeChat(
@@ -104,6 +106,9 @@ export class BotItemsHost {
     if (!store) {
       store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
       this.stores.set(path, store)
+      void store.remote
+        .backfillOriginContextBindings?.(this.deps.groupSessionMap?.() ?? {})
+        ?.catch(warn)
     }
     if (startUsageLimitWaits) {
       // With items to move: workers stopping on a usage limit move theirs to Waiting.

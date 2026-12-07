@@ -7,6 +7,7 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
+import { buildGroupSessionMap } from './bot-item-context-backfill'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   disposePrRefreshPool,
@@ -65,7 +66,14 @@ export function runtimeBotItems(runtime: {
         run.chatSessionId ? [run.chatSessionId] : []
       ),
     notify: runtime.notify,
-    sendMail: runtime.sendMail
+    sendMail: runtime.sendMail,
+    groupSessionMap: () => {
+      try {
+        return buildGroupSessionMap(runtime.workRuntime.getOrchestrationDb()?.listBotGroups() ?? [])
+      } catch {
+        return {}
+      }
+    }
   })
   // Which item numbers an agent's link may name; a profile without an items file has none.
   const numbers = new BotItemNumbers(async () => {
