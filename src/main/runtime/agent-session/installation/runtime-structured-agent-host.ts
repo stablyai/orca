@@ -124,6 +124,14 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
+  readonly usageAccountSources = usageLimitAccountSources({
+    rateLimits: () => this.accounts.usageRateLimits(),
+    settings: () => this.requireStore().getSettings(),
+    shellEnvironment: () => hostShellEnvironment(true),
+    shellEnvironmentRevision: hostShellEnvironmentRevision,
+    claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
+  })
+
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
@@ -134,14 +142,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       })
     }
     const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
-    const sources = usageLimitAccountSources({
-      rateLimits: () => this.accounts.usageRateLimits(),
-      settings,
-      shellEnvironment: () => hostShellEnvironment(true),
-      shellEnvironmentRevision: hostShellEnvironmentRevision,
-      claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
-    })
-    const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
+    const accountSources = withSavedAccounts(
+      this.usageAccountSources,
+      () => settings().antigravityChatAuth
+    )
     const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
       const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
         .filter(([, until]) => Number.isFinite(until) && until > now)

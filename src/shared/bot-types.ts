@@ -39,6 +39,8 @@ export {
   type BotLinearLink
 } from './bots/bot-record-schemas'
 
+export const DEFAULT_BOT_QUOTA_PAUSE_PERCENT = 1
+
 export function isBotAgent(agent: string): agent is BotAgent {
   return BOT_AGENTS.some((entry) => entry === agent)
 }
