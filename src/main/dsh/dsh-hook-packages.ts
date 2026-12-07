@@ -1,8 +1,8 @@
-import { opendir } from 'node:fs/promises'
 import { join, posix as pathPosix } from 'node:path'
 import semver from 'semver'
 import type { SFTPWrapper } from 'ssh2'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '../../shared/open-directory'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -182,7 +182,7 @@ export async function describeDshProfilesMissingHookPackages(
   const profilesDir = join(dshHome, 'profiles')
   let dir
   try {
-    dir = await opendir(profilesDir)
+    dir = await openDirectory(profilesDir)
   } catch (error) {
     return isDefinitiveAbsence(error)
       ? null
