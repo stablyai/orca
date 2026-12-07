@@ -30,6 +30,7 @@ import {
 } from '../../../src/main/persistence/persistence-test-harness'
 import { LocalPtyProvider } from '../../../src/main/providers/local-pty/local-pty-provider'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
+import { registerBoundPty } from '../../../src/main/runtime/terminal/layout/bind-first-pane.test-fixture'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
@@ -622,7 +623,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
     const rebindPtyId = 'pty-rebind-child'
     const originalHandle = 'term_rebind_original'
     const replacementHandle = 'term_rebind_replacement'
-    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+    registerBoundPty(runtime, rebindPtyId, rebindChild.id, null, {
       tabId: 'tab-rebind',
       leafId: '11111111-1111-4111-8111-111111111111',
       incarnationId: 'inc-rebind',
@@ -656,7 +657,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       handle: originalHandle,
       processIncarnation: `${rebindPtyId}:inc-rebind`
     })
-    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+    registerBoundPty(runtime, rebindPtyId, rebindChild.id, null, {
       tabId: 'tab-rebind',
       leafId: '11111111-1111-4111-8111-111111111111',
       incarnationId: 'inc-rebind',
@@ -669,7 +670,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       LiveChildWorkerRemovalRefusalError
     )
     // A new incarnation retires the predecessor handle record and stops refusing.
-    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+    registerBoundPty(runtime, rebindPtyId, rebindChild.id, null, {
       tabId: 'tab-rebind',
       leafId: '11111111-1111-4111-8111-111111111111',
       incarnationId: 'inc-rebind-2',

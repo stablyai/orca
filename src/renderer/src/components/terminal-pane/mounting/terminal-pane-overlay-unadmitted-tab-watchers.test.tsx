@@ -6,6 +6,7 @@ import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { appendParkedTerminalTabsToGraph } from '@/runtime/sync-runtime-graph/parked-terminal-tab-publication'
 import { disposeAllParkedTerminalWatchers } from '../parking/output-watchers/terminal-parked-watcher-registry'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeRendererSyncWindowGraph } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import TerminalPaneOverlayLayer from './TerminalPaneOverlayLayer'
 
@@ -98,7 +99,13 @@ describe('targeted background mount of an inactive worktree (#58721)', () => {
 
     const graph: RuntimeRendererSyncWindowGraph = { tabs: [], leaves: [], rendererGeneration: 'r' }
     appendParkedTerminalTabsToGraph(graph, useAppStore.getState(), new Set(), false)
-    expect(graph.tabs.map((tab) => tab.tabId)).toEqual(['tab-startup'])
-    expect(graph.leaves.map((leaf) => leaf.ptyId)).toEqual([STARTUP_PTY])
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      expect(graph.mountedLeaves?.map((leaf) => [leaf.tabId, leaf.leafId, leaf.parked])).toEqual([
+        ['tab-startup', STARTUP_LEAF, true]
+      ])
+    } else {
+      expect(graph.tabs.map((tab) => tab.tabId)).toEqual(['tab-startup'])
+      expect(graph.leaves.map((leaf) => leaf.ptyId)).toEqual([STARTUP_PTY])
+    }
   })
 })
