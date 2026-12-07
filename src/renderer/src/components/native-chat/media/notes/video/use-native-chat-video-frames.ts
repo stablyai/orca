@@ -21,6 +21,61 @@ function frameRect(layer: HTMLElement): { x: number; y: number; width: number; h
   return { x, y, width: Math.floor(box.right) - x, height: Math.floor(box.bottom) - y }
 }
 
+/** Captures the frame at `time` from the window, in the media-work queue, and offers it to `add`.
+ *  Kept only if the video is still paused on that frame once the screen was read. */
+async function captureVideoFrame({
+  time,
+  video,
+  layer,
+  alive,
+  add
+}: {
+  time: number
+  video: React.RefObject<HTMLVideoElement | null>
+  layer: React.RefObject<HTMLElement | null>
+  alive: React.RefObject<boolean>
+  add: (snapshot: NativeChatVideoSnapshot) => boolean
+}): Promise<NativeChatVideoCaptureResult> {
+  const captureFrame = window.api.nativeChat.captureFrame
+  // Still on that frame and paused: what is on screen is the frame the note is made on.
+  const onFrame = (): HTMLVideoElement | null => {
+    const element = video.current
+    return alive.current &&
+      element &&
+      element.paused &&
+      nativeChatSameVideoFrame(element.currentTime, time)
+      ? element
+      : null
+  }
+  try {
+    return await queueNativeChatMediaWork(async () => {
+      const element = onFrame()
+      const target = layer.current
+      if (!captureFrame || !element || !target) {
+        return 'failed'
+      }
+      // The marks and focus ring are hidden by now: let that paint before reading the screen.
+      await nextVideoFrame(element)
+      const shot = await captureFrame(frameRect(target))
+      // Published only if nothing moved while it was read.
+      if (!onFrame()) {
+        return 'failed'
+      }
+      const snapshot: NativeChatVideoSnapshot = {
+        time,
+        // A copy into a plain ArrayBuffer: IPC may hand back a view over a shared buffer.
+        png: new Blob([new Uint8Array(shot.png)], { type: 'image/png' }),
+        width: shot.width,
+        height: shot.height
+      }
+      return add(snapshot) ? 'held' : 'full'
+    })
+  } catch (error) {
+    console.error('[native-chat] video frame capture failed', error)
+    return 'failed'
+  }
+}
+
 /** Clean frames of a video for its notes. Each frame is captured from the window once, with the
  *  marks and focus ring hidden, before a mark is placed on it; Close draws every note on its own
  *  frame. Captures share the window's media-work queue, so one never overlaps drawing a marked
@@ -60,52 +115,21 @@ export function useNativeChatVideoFrames({
 
   const capture = useCallback(
     async (time: number): Promise<NativeChatVideoCaptureResult> => {
-      const captureFrame = window.api.nativeChat.captureFrame
-      // Still on that frame and paused: what is on screen is the frame the note is made on.
-      const onFrame = (): HTMLVideoElement | null => {
-        const element = video.current
-        return alive.current &&
-          element &&
-          element.paused &&
-          nativeChatSameVideoFrame(element.currentTime, time)
-          ? element
-          : null
-      }
-      if (!captureFrame) {
+      if (!window.api.nativeChat.captureFrame) {
         return 'failed'
       }
       setCapturing(true)
-      try {
-        return await queueNativeChatMediaWork(async () => {
-          const element = onFrame()
-          const target = layer.current
-          if (!element || !target) {
-            return 'failed'
-          }
-          // The marks and focus ring are hidden by now: let that paint before reading the screen.
-          await nextVideoFrame(element)
-          const shot = await captureFrame(frameRect(target))
-          // Published only if nothing moved while it was read.
-          if (!onFrame()) {
-            return 'failed'
-          }
-          const snapshot: NativeChatVideoSnapshot = {
-            time,
-            // A copy into a plain ArrayBuffer: IPC may hand back a view over a shared buffer.
-            png: new Blob([new Uint8Array(shot.png)], { type: 'image/png' }),
-            width: shot.width,
-            height: shot.height
-          }
-          return snapshots.current.add(snapshot, kept.current) ? 'held' : 'full'
-        })
-      } catch (error) {
-        console.error('[native-chat] video frame capture failed', error)
-        return 'failed'
-      } finally {
-        if (alive.current) {
-          setCapturing(false)
-        }
+      const result = await captureVideoFrame({
+        time,
+        video,
+        layer,
+        alive,
+        add: (snapshot) => snapshots.current.add(snapshot, kept.current)
+      })
+      if (alive.current) {
+        setCapturing(false)
       }
+      return result
     },
     [layer, video]
   )

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const owner = vi.hoisted(() => ({ host: 'local' as string | null }))
+const owner = vi.hoisted((): { host: string | null } => ({ host: 'local' }))
 vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
   getKnownExecutionHostIdForWorktree: () => owner.host
 }))

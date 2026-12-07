@@ -105,14 +105,14 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
       },
       cycleSpeed: (): void => {
         const video = videoRef.current
-        setState((previous) => {
-          const at = NATIVE_CHAT_VIDEO_SPEEDS.indexOf(previous.speed)
-          const speed = NATIVE_CHAT_VIDEO_SPEEDS[(at + 1) % NATIVE_CHAT_VIDEO_SPEEDS.length]!
-          if (video) {
-            video.playbackRate = speed
-          }
-          return { ...previous, speed }
-        })
+        if (!video) {
+          return
+        }
+        // The element's rate is the speed in effect; the next one is set there and then shown.
+        const at = NATIVE_CHAT_VIDEO_SPEEDS.indexOf(video.playbackRate)
+        const speed = NATIVE_CHAT_VIDEO_SPEEDS[(at + 1) % NATIVE_CHAT_VIDEO_SPEEDS.length]!
+        video.playbackRate = speed
+        setState((previous) => ({ ...previous, speed }))
       }
     }),
     []

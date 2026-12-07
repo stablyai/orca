@@ -371,7 +371,7 @@ function ViewerBody({
               imageCursor && cursor && MEDIA_VIEWER_CURSOR_CLASS[cursor],
               animateSwap && 'media-stage-crossfade'
             )}
-            video={video}
+            {...video.picture}
             editor={editor}
             annotating={annotating}
             onPlace={onPlace}

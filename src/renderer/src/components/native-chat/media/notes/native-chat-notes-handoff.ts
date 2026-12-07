@@ -111,7 +111,7 @@ export function queueNativeChatMediaWork<T>(work: () => Promise<T>): Promise<T> 
 }
 
 /** One frame's marked image, drawn and read ahead of any attach. */
-type PreparedNotesImage = { png: Uint8Array; fileName: string }
+type PreparedNotesImage = { png: Uint8Array<ArrayBuffer>; fileName: string }
 
 /** Draws every marked image (one per frame), then saves and attaches them to `destination` back to
  *  back and appends the numbered notes after the message (journaled like any text the message box

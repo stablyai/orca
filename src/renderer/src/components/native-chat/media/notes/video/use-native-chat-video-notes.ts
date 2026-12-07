@@ -128,8 +128,15 @@ export function useNativeChatVideoNotes({
   return {
     player,
     annotateReason: active ? nativeChatVideoAnnotateReason(t, player) : null,
-    layerRef,
     capturing: frames.capturing,
+    /** What the picture needs to show the video and its marks. */
+    picture: {
+      videoRef: player.videoRef,
+      videoProps: player.videoProps,
+      layerRef,
+      capturing: frames.capturing,
+      onShownFrame
+    },
     loaded,
     noteTimes,
     canMove,

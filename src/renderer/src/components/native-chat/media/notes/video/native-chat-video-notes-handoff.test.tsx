@@ -25,7 +25,7 @@ import { useNativeChatNotesEditor } from '../use-native-chat-notes-editor'
 import { useNativeChatNotesDelivery } from '../use-native-chat-notes-delivery'
 import { resetNativeChatNotesNoticesForTests } from '../native-chat-notes-notice'
 
-const order = vi.hoisted(() => [] as string[])
+const order = vi.hoisted((): string[] => [])
 vi.mock('../native-chat-media-notes-draw', () => ({
   drawNativeChatNotesImage: async (
     _source: unknown,

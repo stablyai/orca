@@ -3,9 +3,9 @@ import { cn } from '@/lib/class-names'
 import { NativeChatMediaMarks } from './NativeChatMediaMarks'
 import { NativeChatMediaImageLoader } from './NativeChatMediaViewerChrome'
 import type { NativeChatMediaLoaded } from './native-chat-notes-handoff'
-import type { NativeChatNoteMark } from './native-chat-media-notes'
+import type { NativeChatMediaNote, NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
-import type { useNativeChatVideoNotes } from './video/use-native-chat-video-notes'
+import type { NativeChatVideoPlayer } from './video/use-native-chat-video-player'
 
 /** The media as laid out by the viewport: the image or the video, with the numbered marks over it.
  *  A video's marks show only on their own frame and hide while a frame is captured. */
@@ -16,7 +16,11 @@ export function NativeChatMediaViewerPicture({
   broken,
   view,
   className,
-  video,
+  videoRef,
+  videoProps,
+  layerRef,
+  capturing,
+  onShownFrame,
   editor,
   annotating,
   onPlace,
@@ -37,7 +41,14 @@ export function NativeChatMediaViewerPicture({
     offset: { x: number; y: number }
   } | null
   className?: string | false
-  video: ReturnType<typeof useNativeChatVideoNotes>
+  videoRef: NativeChatVideoPlayer['videoRef']
+  videoProps: NativeChatVideoPlayer['videoProps']
+  /** The element covering exactly the picture: the marks layer a frame capture measures. */
+  layerRef: React.RefObject<HTMLDivElement | null>
+  /** A frame is being captured: the marks are hidden so they aren't in it. */
+  capturing: boolean
+  /** A video's notes that are on the frame shown. */
+  onShownFrame: <T extends NativeChatMediaNote>(list: readonly T[]) => T[]
   editor: NativeChatNotesEditor
   annotating: boolean
   onPlace: (mark: NativeChatNoteMark) => void
@@ -59,8 +70,7 @@ export function NativeChatMediaViewerPicture({
       }
     : { width: 1, height: 1, visibility: 'hidden' }
   const { notes, pending } = editor
-  const shownPending =
-    pending && (!isVideo || video.onShownFrame([pending]).length > 0) ? pending : null
+  const shownPending = pending && (!isVideo || onShownFrame([pending]).length > 0) ? pending : null
   return (
     <>
       {/* A video's element reads its own size, so it is mounted (unseen) before it is laid out. */}
@@ -68,12 +78,12 @@ export function NativeChatMediaViewerPicture({
         <div className={cn('absolute top-0 left-0', className)} style={style}>
           {isVideo ? (
             <video
-              ref={video.player.videoRef}
+              ref={videoRef}
               src={src}
               preload="metadata"
               playsInline
               aria-label={title}
-              {...video.player.videoProps}
+              {...videoProps}
               className="pointer-events-none size-full rounded-md object-contain shadow-floating"
             />
           ) : (
@@ -84,10 +94,10 @@ export function NativeChatMediaViewerPicture({
               className="pointer-events-none size-full select-none rounded-md shadow-floating ring-1 ring-black/10 dark:ring-white/10"
             />
           )}
-          <div ref={video.layerRef} className="absolute inset-0">
-            {laidOut && !video.capturing ? (
+          <div ref={layerRef} className="absolute inset-0">
+            {laidOut && !capturing ? (
               <NativeChatMediaMarks
-                notes={isVideo ? video.onShownFrame(notes) : notes}
+                notes={isVideo ? onShownFrame(notes) : notes}
                 pending={shownPending}
                 selectedId={editor.editing?.id ?? pending?.id ?? null}
                 annotating={annotating}

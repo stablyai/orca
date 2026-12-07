@@ -7,6 +7,7 @@ import {
   type WebContents
 } from 'electron'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { assertTrustedClipboardSender } from '../clipboard/clipboard-ipc-sender-trust'
 import {
   pluginPanelCaptureRect,
@@ -38,12 +39,14 @@ const FIT_SCALE = 0.75
 
 export type NativeChatFrameCaptureRect = { x: number; y: number; width: number; height: number }
 
-const FrameRect = z.object({
-  x: z.number().finite().min(0),
-  y: z.number().finite().min(0),
-  width: z.number().finite().min(1).max(NATIVE_CHAT_FRAME_CAPTURE_MAX_EDGE),
-  height: z.number().finite().min(1).max(NATIVE_CHAT_FRAME_CAPTURE_MAX_EDGE)
-})
+const FrameRect = lazyZodSchema(() =>
+  z.object({
+    x: z.number().finite().min(0),
+    y: z.number().finite().min(0),
+    width: z.number().finite().min(1).max(NATIVE_CHAT_FRAME_CAPTURE_MAX_EDGE),
+    height: z.number().finite().min(1).max(NATIVE_CHAT_FRAME_CAPTURE_MAX_EDGE)
+  })
+)
 
 /** The frame rect the renderer measured, checked: finite, inside the window's origin, with area. */
 export function nativeChatFrameCaptureRect(rect: unknown): NativeChatFrameCaptureRect {

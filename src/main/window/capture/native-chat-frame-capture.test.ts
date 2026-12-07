@@ -47,7 +47,7 @@ function image(width: number, height: number, fill = 7, pngBytes = 16): FakeImag
 }
 
 function contents(scale: number, zoom = 1) {
-  const capturePage = vi.fn(async (rect: { width: number; height: number }) =>
+  const capturePage = vi.fn(async (rect: { width: number; height: number }, _options?: unknown) =>
     image(Math.round(rect.width * scale), Math.round(rect.height * scale))
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: capture reads only these WebContents members.
@@ -162,10 +162,7 @@ describe('captureNativeChatFrame', () => {
     )
     // 1200×600 points at 2x are 2400×1200 device pixels: 512-point tiles, 3 across and 2 down.
     expect(capturePage).toHaveBeenCalledTimes(6)
-    for (const [rect, options] of capturePage.mock.calls as unknown as [
-      { width: number; height: number },
-      unknown
-    ][]) {
+    for (const [rect, options] of capturePage.mock.calls) {
       expect(rect.width).toBeLessThanOrEqual(512)
       expect(rect.height).toBeLessThanOrEqual(512)
       expect(options).toEqual({ stayHidden: true })
@@ -193,9 +190,9 @@ describe('captureNativeChatFrame', () => {
     })
     const refuses = {
       ...env(1),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the capture reads only the FakeImage members.
       fromBitmap: vi.fn(
         (_: Buffer, size: { width: number; height: number }) =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the capture reads only the FakeImage members.
           stubborn(size.width, size.height) as unknown as NativeImage
       )
     }
@@ -225,7 +222,8 @@ describe('captureNativeChatFrame', () => {
     capturePage.mockImplementation(async (rect: { width: number; height: number }) => {
       active += 1
       most = Math.max(most, active)
-      await new Promise((resolve) => setTimeout(resolve, 1))
+      // A macrotask yield: captures that were not serialized would overlap here.
+      await new Promise((resolve) => setTimeout(resolve, 0))
       active -= 1
       return image(rect.width, rect.height)
     })
