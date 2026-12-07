@@ -40,6 +40,7 @@ export type MobileFilePreviewResult =
       status: 'error'
       message: string
       reconnect: boolean
+      unavailable?: true
     }
 
 export function normalizeMobileFilePreviewResult(
@@ -81,6 +82,7 @@ export function previewError(message: string): MobileFilePreviewResult {
         'files.filePreviewResponse.binaryUnavailable',
         'Binary preview unavailable'
       ),
+      unavailable: true,
       reconnect: false
     }
   }
@@ -91,6 +93,7 @@ export function previewError(message: string): MobileFilePreviewResult {
         'files.filePreviewResponse.fileTooLarge',
         'File too large for mobile preview'
       ),
+      unavailable: true,
       reconnect: false
     }
   }

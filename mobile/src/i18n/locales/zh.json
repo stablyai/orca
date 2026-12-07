@@ -856,8 +856,6 @@
       "pastedText": "粘贴的文本",
       "textAttachment": "文本附件",
       "byteSize": "{{size}} 字节",
-      "saveUpdate": "保存功能将在手机更新中提供",
-      "fullCopySaveUpdate": "完整复制和保存此附件的功能将在手机更新中提供",
       "hostUpdateFeature": "文本附件需要更高版本。"
     },
     "agentMessage": {
@@ -2294,6 +2292,12 @@
     }
   },
   "files": {
+    "fileDeviceSave": {
+      "action": "保存到设备",
+      "saving": "正在保存文件…",
+      "saved": "已保存到设备",
+      "failed": "无法保存文件。请检查连接，或重新打开文件后重试。"
+    },
     "fileExplorerPanel": {
       "backToSession": "返回会话",
       "closeFiles": "关闭文件",
@@ -2309,7 +2313,6 @@
       "add": "添加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} 在移动端不可用",
       "ignored": "被 .gitignore 忽略",
       "loadFolderFailed": "无法加载文件夹",
       "loadedOfTotal": "{{loaded}} / {{total}}",

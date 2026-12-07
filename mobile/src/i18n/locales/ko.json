@@ -1197,8 +1197,6 @@
       "pastedText": "붙여넣은 텍스트",
       "textAttachment": "텍스트 첨부 파일",
       "byteSize": "{{size}}바이트",
-      "saveUpdate": "저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
-      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
       "hostUpdateFeature": "텍스트 첨부 파일을 사용하려면 더 최신 버전이 필요합니다."
     },
     "agentMessage": {
@@ -2323,7 +2321,6 @@
       "add": "추가"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "모바일에서 {{name}} 사용 불가",
       "loadFolderFailed": "폴더를 불러올 수 없습니다.",
       "loadedOfTotal": "{{total}}개 중 {{loaded}}개",
       "loading": "로드 중…",

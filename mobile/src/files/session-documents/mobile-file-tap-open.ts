@@ -1,6 +1,7 @@
 import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
+import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
 import { filesystemPathToFileUri } from '../../../../src/shared/file-links/file-uri-path'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
@@ -247,7 +248,7 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
               nativeChatSession: options.nativeChatContext.sessionId
             }
           : {}),
-        name: displayNameFromPath(resolved.openTarget.absolutePath),
+        name: getRuntimePathBasename(resolved.openTarget.absolutePath),
         ...(target.line !== null ? { line: String(target.line) } : {}),
         ...(target.column !== null ? { column: String(target.column) } : {}),
         ...(resolvedWorktreeName ? { worktreeName: resolvedWorktreeName } : {})
@@ -272,13 +273,18 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
         worktreeId: resolvedWorktreeId,
         source: 'worktree',
         relativePath: openedPath,
-        name: displayNameFromPath(openedPath),
+        name: getRuntimePathBasename(openedPath),
         ...(target.line !== null ? { line: String(target.line) } : {}),
         ...(target.column !== null ? { column: String(target.column) } : {}),
         ...(resolvedWorktreeName ? { worktreeName: resolvedWorktreeName } : {})
       })
     )
-  if (resolvedWorktreeId !== options.worktreeId || target.line !== null || target.column !== null) {
+  if (
+    options.nativeChatContext ||
+    resolvedWorktreeId !== options.worktreeId ||
+    target.line !== null ||
+    target.column !== null
+  ) {
     pushWorktreePreview()
     return
   }
@@ -318,8 +324,4 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
     return
   }
   scheduleOpenedWorktreeTabActivation(options, openedPath)
-}
-
-function displayNameFromPath(path: string): string | undefined {
-  return path.split(/[\\/]/).findLast(Boolean)
 }

@@ -2401,6 +2401,12 @@
     }
   },
   "files": {
+    "fileDeviceSave": {
+      "action": "Save to device",
+      "saving": "Saving file…",
+      "saved": "Saved to device",
+      "failed": "Could not save the file. Check the connection or reopen the file and try again."
+    },
     "fileExplorerPanel": {
       "loadFailed": "Unable to load files",
       "closeFiles": "Close files",
@@ -2502,7 +2508,6 @@
       "loadFolderFailed": "Unable to load folder",
       "retryLoading": "Retry loading {{path}}",
       "openFolder": "Open folder {{name}}",
-      "fileUnavailable": "{{name}} unavailable on mobile",
       "previewFile": "Preview file {{name}}",
       "openAtLine": "Open {{name}} at line {{line}}",
       "showMore": "Show {{rows}} more",
@@ -4136,8 +4141,6 @@
       "pastedText": "Pasted text",
       "textAttachment": "Text attachment",
       "byteSize": "{{size}} bytes",
-      "saveUpdate": "Save will be available in a phone update.",
-      "fullCopySaveUpdate": "Full Copy and Save for this attachment will be available in a phone update.",
       "hostUpdateFeature": "Text attachments need a newer version."
     },
     "agentMessage": {
@@ -4698,7 +4701,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "This file is too large to preview.",
-      "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…"
     }

@@ -75,7 +75,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   })
   const { postJson, sendJson, send, sendError } = frames
 
-  const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
+  const sendReply = createBridgeHostReplySender(sendJson, sendError)
+  const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict, {
+    granted,
+    sendReply
+  })
   void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
     client,
@@ -148,8 +152,6 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       )
     )
   }
-
-  const sendReply = createBridgeHostReplySender(sendJson, sendError)
 
   const requests = new BridgeHostRequests({
     client,

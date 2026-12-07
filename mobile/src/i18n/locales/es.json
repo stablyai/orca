@@ -886,8 +886,6 @@
       "pastedText": "Texto pegado",
       "textAttachment": "Adjunto de texto",
       "byteSize": "{{size}} bytes",
-      "saveUpdate": "Guardar estará disponible en una actualización del teléfono.",
-      "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono.",
       "hostUpdateFeature": "Los adjuntos de texto requieren una versión más reciente."
     },
     "hostOutage": {
@@ -2387,7 +2385,6 @@
       "add": "Añadir"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} no disponible en el móvil",
       "loadFolderFailed": "No se pudo cargar la carpeta",
       "loadedOfTotal": "{{loaded}} de {{total}}",
       "loading": "Cargando…",

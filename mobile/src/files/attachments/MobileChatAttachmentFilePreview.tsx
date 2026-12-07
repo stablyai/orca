@@ -12,6 +12,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { MobileAttachmentSaveAction } from '../preview/MobileSaveFileAction'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
@@ -161,11 +162,7 @@ function MobileChatAttachmentFilePreview({
     body = (
       <View style={styles.state}>
         <Text style={styles.stateText}>
-          {t(
-            'chat.attachmentPreview.openOnComputer',
-            "This file type can't be previewed on the phone. Open {{name}} on your computer.",
-            { name }
-          )}
+          {t('files.filePreviewResponse.binaryUnavailable', 'Binary preview unavailable')}
         </Text>
       </View>
     )
@@ -248,6 +245,7 @@ function MobileChatAttachmentFilePreview({
         />
       </SafeAreaView>
       {body}
+      <MobileAttachmentSaveAction path={path} />
     </SafeAreaView>
   )
 }

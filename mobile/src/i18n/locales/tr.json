@@ -857,8 +857,6 @@
       "pastedText": "Yapıştırılan metin",
       "textAttachment": "Metin eki",
       "byteSize": "{{size}} bayt",
-      "saveUpdate": "Kaydetme özelliği bir telefon güncellemesiyle kullanılabilecek.",
-      "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek.",
       "hostUpdateFeature": "Metin ekleri daha yeni bir sürüm gerektirir."
     },
     "hostOutage": {
@@ -2327,7 +2325,6 @@
       "add": "Ekle"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} mobilde kullanılamıyor",
       "ignored": ".gitignore tarafından yok sayılıyor",
       "loadFolderFailed": "Klasör yüklenemedi",
       "loadedOfTotal": "{{loaded}} / {{total}}",

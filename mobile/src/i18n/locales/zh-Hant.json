@@ -862,8 +862,6 @@
       "pastedText": "貼上的文字",
       "textAttachment": "文字附件",
       "byteSize": "{{size}} 位元組",
-      "saveUpdate": "儲存功能將在手機更新中提供。",
-      "fullCopySaveUpdate": "完整複製和儲存此附件的功能將在手機更新中提供。",
       "hostUpdateFeature": "文字附件需要較新的版本。"
     },
     "agentMessage": {
@@ -2325,7 +2323,6 @@
       "add": "新增"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} 無法在行動版使用",
       "loadFolderFailed": "無法載入資料夾",
       "loadedOfTotal": "{{loaded}} / {{total}}",
       "loading": "載入中…",

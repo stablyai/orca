@@ -1,5 +1,6 @@
 import type { BridgeHostFileVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { createNativeFileSaver } from '../file-sharing/native-file-save'
 import { createNativeFileSharer } from '../file-sharing/native-file-share'
 import {
   createNativeDocumentViewer,
@@ -11,17 +12,21 @@ function createNativeHostFileVerbs(readClient: () => RpcClient | null, isFocused
   const pdf = createNativePdfViewer(readClient, isFocused)
   const document = createNativeDocumentViewer(readClient, isFocused)
   const share = createNativeFileSharer(readClient, isFocused)
+  const save = createNativeFileSaver(readClient, isFocused)
   return {
     serve: (verb: BridgeHostFileVerb, params: unknown): Promise<unknown> =>
       verb === 'native.pdf.view'
         ? pdf.serve(params)
         : verb === 'native.document.view'
           ? document.serve(params)
-          : share.serve(params),
+          : verb === 'native.file.save'
+            ? save.serve(params)
+            : share.serve(params),
     dispose: () => {
       pdf.dispose()
       document.dispose()
       share.dispose()
+      save.dispose()
     }
   }
 }

@@ -859,8 +859,6 @@
       "pastedText": "貼り付けたテキスト",
       "textAttachment": "テキスト添付ファイル",
       "byteSize": "{{size}} バイト",
-      "saveUpdate": "保存はスマートフォンのアップデートで利用可能になります。",
-      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。",
       "hostUpdateFeature": "テキスト添付ファイルを使用するには新しいバージョンが必要です。"
     },
     "agentMessage": {
@@ -2322,7 +2320,6 @@
       "add": "追加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "「{{name}}」はモバイルでは利用できません",
       "loadFolderFailed": "フォルダーを読み込めませんでした",
       "loadedOfTotal": "{{total}} 件中 {{loaded}} 件",
       "loading": "読み込み中…",

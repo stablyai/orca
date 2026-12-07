@@ -1,3 +1,4 @@
+import { MobileAttachmentSaveAction } from '../preview/MobileSaveFileAction'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -117,17 +118,9 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
       </SafeAreaView>
       <View style={styles.topBar}>
         {action(t('common.copy', 'Copy'), busy || !smallCopy, () => void copy())}
-        {action(t('common.save', 'Save'), true, () => {})}
         {action(t('common.retry', 'Retry'), busy, retry)}
       </View>
-      <Text style={styles.meta}>
-        {smallCopy
-          ? t('chat.textAttachmentPreview.saveUpdate', 'Save will be available in a phone update.')
-          : t(
-              'chat.textAttachmentPreview.fullCopySaveUpdate',
-              'Full Copy and Save for this attachment will be available in a phone update.'
-            )}
-      </Text>
+
       {error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ? (
         // Announced as the error line was, so a screen reader hears why the attachment stayed empty.
         <View accessibilityRole="alert">
@@ -146,6 +139,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
         </Text>
       ) : null}
       <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
+      <MobileAttachmentSaveAction path={path} />
     </SafeAreaView>
   )
 }

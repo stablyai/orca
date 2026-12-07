@@ -1,5 +1,3 @@
-import { mobileFileMediaMime } from '../media/mobile-file-media'
-import { classifyMobileArtifact } from './mobile-artifact-kind'
 import { defaultScheduleTimer } from '../../platform/timer-scheduler'
 import {
   createMobileFilePreviewHref,
@@ -28,15 +26,4 @@ export function navigateToMobileFilePreview(
     const scheduleClose = options.scheduleClose ?? defaultScheduleTimer
     scheduleClose(options.onRequestClose, 0)
   }
-}
-
-export function canPreviewMobileFileRow(item: {
-  kind: 'text' | 'binary'
-  relativePath: string
-}): boolean {
-  return (
-    item.kind === 'text' ||
-    classifyMobileArtifact(item.relativePath) === 'image' ||
-    mobileFileMediaMime(item.relativePath) !== null
-  )
 }

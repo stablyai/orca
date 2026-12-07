@@ -903,8 +903,6 @@
       "pastedText": "Texte collé",
       "textAttachment": "Pièce jointe texte",
       "byteSize": "{{size}} octets",
-      "saveUpdate": "L’enregistrement sera disponible dans une mise à jour du téléphone.",
-      "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone.",
       "hostUpdateFeature": "Les pièces jointes texte nécessitent une version plus récente."
     },
     "hostOutage": {
@@ -2387,7 +2385,6 @@
       "add": "Ajouter"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} indisponible sur mobile",
       "loadFolderFailed": "Impossible de charger le dossier",
       "loadedOfTotal": "{{loaded}} sur {{total}}",
       "loading": "Chargement…",

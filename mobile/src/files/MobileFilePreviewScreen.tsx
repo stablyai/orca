@@ -15,6 +15,7 @@ import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscar
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { MobileWorkspaceSaveAction } from './preview/MobileSaveFileAction'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
 import {
   MobilePreviewSourceTabs,
@@ -387,6 +388,7 @@ function MobileFilePreviewDocument({ route }: Props) {
         }}
         linkParams={previewParams}
       />
+      <MobileWorkspaceSaveAction key={previewSourceKey} source={previewSource} />
       <MobileFilePreviewEditDraft
         draftKey={editDraftKey}
         base={draftLoaded ? savedContent : null}
