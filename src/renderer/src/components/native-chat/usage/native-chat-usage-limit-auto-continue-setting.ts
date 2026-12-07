@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
@@ -19,45 +18,17 @@ export const isAutomaticAccountSwitchProvider = (
 ): agent is AutomaticAccountSwitchProvider =>
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.some((entry) => entry === agent)
 
-function hasTwo<T>(items: readonly T[] | null | undefined, match: (item: T) => boolean): boolean {
-  let count = 0
-  for (const item of items ?? []) {
-    if (match(item) && ++count >= 2) {
-      return true
-    }
-  }
-  return false
-}
+const hasTwo = <T>(items: readonly T[] | null | undefined, match: (item: T) => boolean): boolean =>
+  (items ?? []).filter(match).length >= 2
 
-const hasMultipleSwitchableClaudeAccounts = (
-  accounts:
-    | readonly { managedAuthRuntime?: 'host' | 'wsl'; needsSignIn?: true }[]
-    | null
-    | undefined
-): boolean => hasTwo(accounts, (a) => a.managedAuthRuntime !== 'wsl' && !a.needsSignIn)
-
-const hasMultipleSwitchableCodexAccounts = (
-  accounts: readonly { managedHomeRuntime?: 'host' | 'wsl' }[] | null | undefined
-): boolean => hasTwo(accounts, (a) => a.managedHomeRuntime !== 'wsl')
-
-function hasMultipleSwitchableAntigravityFromRateLimits(
-  rateLimits:
-    | Pick<RateLimitState, 'antigravity' | 'antigravityTarget' | 'antigravityAccounts'>
-    | null
-    | undefined
-): boolean {
-  return (
-    rateLimits != null &&
-    rateLimits.antigravityTarget?.runtime !== 'wsl' &&
-    !rateLimits.antigravity?.usageMetadata?.unverifiableOwner &&
-    (rateLimits.antigravityAccounts?.length ?? 0) >= 2
-  )
-}
+const hasTwoClaude = (
+  accounts: readonly { managedAuthRuntime?: 'host' | 'wsl'; needsSignIn?: true }[] | undefined
+) => hasTwo(accounts, (a) => a.managedAuthRuntime !== 'wsl' && !a.needsSignIn)
 
 function readLocalClaudeSwitchableEvidence(
   roster: readonly ClaudeManagedAccount[]
 ): Promise<boolean> {
-  if (!hasMultipleSwitchableClaudeAccounts(roster)) {
+  if (!hasTwoClaude(roster)) {
     return Promise.resolve(false)
   }
   const cached = localClaudeCache.get(roster)
@@ -68,18 +39,17 @@ function readLocalClaudeSwitchableEvidence(
     return pendingClaude.promise
   }
   const promise = window.api.claudeAccounts.list().then((state) => {
-    const proven = hasMultipleSwitchableClaudeAccounts(state.accounts)
+    const proven = hasTwoClaude(state.accounts)
     localClaudeCache.set(roster, proven)
     return proven
   })
   const entry = { roster, promise }
   pendingClaude = entry
-  const clear = (): void => {
+  void promise.finally(() => {
     if (pendingClaude === entry) {
       pendingClaude = null
     }
-  }
-  void promise.then(clear, clear)
+  })
   return promise
 }
 
@@ -91,60 +61,60 @@ export function useLocalSwitchableAccountEvidence({
   enabled: boolean
   provider: AutomaticAccountSwitchProvider | null
 }): boolean {
-  const localClaudeAccounts = useAppStore((s) =>
+  const claude = useAppStore((s) =>
     enabled && provider === 'claude' ? s.settings?.claudeManagedAccounts : undefined
   )
-  const localCodexAccounts = useAppStore((s) =>
+  const codex = useAppStore((s) =>
     enabled && provider === 'codex' ? s.settings?.codexManagedAccounts : undefined
   )
-  const localRateLimits = useAppStore((s) =>
-    enabled && provider === 'antigravity' ? s.rateLimits : null
-  )
-  const [loadedClaude, setLoadedClaude] = useState<{
+  const rates = useAppStore((s) => (enabled && provider === 'antigravity' ? s.rateLimits : null))
+  const [loaded, setLoaded] = useState<{
     roster: readonly ClaudeManagedAccount[]
     proven: boolean
   } | null>(null)
-
-  const cachedLocalClaude =
-    enabled && provider === 'claude' && localClaudeAccounts
-      ? localClaudeCache.get(localClaudeAccounts)
-      : undefined
-  const shouldFetchLocalClaude =
+  const cached =
+    enabled && provider === 'claude' && claude ? localClaudeCache.get(claude) : undefined
+  const shouldFetch =
     enabled &&
     provider === 'claude' &&
-    cachedLocalClaude === undefined &&
-    localClaudeAccounts !== undefined &&
-    hasMultipleSwitchableClaudeAccounts(localClaudeAccounts)
+    cached === undefined &&
+    claude !== undefined &&
+    hasTwoClaude(claude)
 
   useEffect(() => {
-    if (!shouldFetchLocalClaude || !localClaudeAccounts) {
+    if (!shouldFetch || !claude) {
       return
     }
     let cancelled = false
-    void readLocalClaudeSwitchableEvidence(localClaudeAccounts)
+    void readLocalClaudeSwitchableEvidence(claude)
       .then((proven) => {
         if (!cancelled) {
-          setLoadedClaude({ roster: localClaudeAccounts, proven })
+          setLoaded({ roster: claude, proven })
         }
       })
       .catch(() => undefined)
     return () => {
       cancelled = true
     }
-  }, [shouldFetchLocalClaude, localClaudeAccounts])
+  }, [shouldFetch, claude])
 
   if (!enabled || !provider) {
     return false
   }
   if (provider === 'antigravity') {
-    return hasMultipleSwitchableAntigravityFromRateLimits(localRateLimits)
+    return (
+      rates != null &&
+      rates.antigravityTarget?.runtime !== 'wsl' &&
+      !rates.antigravity?.usageMetadata?.unverifiableOwner &&
+      (rates.antigravityAccounts?.length ?? 0) >= 2
+    )
   }
   if (provider === 'codex') {
-    return hasMultipleSwitchableCodexAccounts(localCodexAccounts)
+    return hasTwo(codex, (a) => a.managedHomeRuntime !== 'wsl')
   }
-  return cachedLocalClaude !== undefined
-    ? cachedLocalClaude
-    : loadedClaude !== null && loadedClaude.roster === localClaudeAccounts && loadedClaude.proven
+  return cached !== undefined
+    ? cached
+    : loaded !== null && loaded.roster === claude && loaded.proven
 }
 
 /** Whether Orca will send the continue itself at the reset, as a usage-limit row shows it. */

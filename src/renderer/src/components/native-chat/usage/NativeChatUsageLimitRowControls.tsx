@@ -217,6 +217,7 @@ function UsageLimitResumeMenuTool({
   )
   const [menuOpen, setMenuOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
   const open = closing ? false : menuOpen
   const defaultLabel = t(
     'components.native-chat.usageLimitActions.continueAutomatically',
@@ -244,13 +245,17 @@ function UsageLimitResumeMenuTool({
         { time: ownResetTime }
       )
     : t('components.native-chat.usageLimitActions.resumeOnReset', 'Resume when usage resets')
-  const busy = disabled || auto.resumeDisabled || (auto.kind === 'scheduled' && auto.cancelDisabled)
+  const busy =
+    disabled || saving || auto.resumeDisabled || (auto.kind === 'scheduled' && auto.cancelDisabled)
   const pick = (apply: () => Promise<boolean>, alwaysRearm = false): void => {
-    void apply().then((ok) => {
-      if (ok && !auto.resumeDisabled && (alwaysRearm || auto.kind === 'cancelled')) {
-        auto.resume?.()
-      }
-    })
+    setSaving(true)
+    void apply()
+      .then((ok) => {
+        if (ok && !auto.resumeDisabled && (alwaysRearm || auto.kind === 'cancelled')) {
+          auto.resume?.()
+        }
+      })
+      .finally(() => setSaving(false))
   }
   return (
     <DropdownMenu
@@ -315,11 +320,7 @@ function UsageLimitResumeMenuTool({
         {auto.kind === 'scheduled' ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              inset
-              disabled={disabled || auto.cancelDisabled}
-              onSelect={auto.cancel}
-            >
+            <DropdownMenuItem inset disabled={busy} onSelect={auto.cancel}>
               {t(
                 'components.native-chat.usageLimitActions.cancelAt',
                 "Don't continue at {{time}}",
