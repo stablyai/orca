@@ -743,15 +743,19 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     expect(await readNotices(journal)).toContain(
       "Didn't switch Claude accounts: all other saved accounts are cooling down."
     )
+    failNext = true
     await writer.writeResult(
       { ...cutBad, movedTo: 'later@example.test', handled: [cutBad, cutGood] },
       'Claude',
       () => true
     )
-    const movedNotices = (await readNotices(journal)).filter(
-      (t) => t === 'Moved to later@example.test.'
-    )
-    expect(movedNotices).toHaveLength(2)
+    expect(
+      (await readNotices(journal)).filter((t) => t === 'Moved to later@example.test.')
+    ).toHaveLength(1)
+    await writer.flush()
+    expect(
+      (await readNotices(journal)).filter((t) => t === 'Moved to later@example.test.')
+    ).toHaveLength(2)
   } finally {
     await unsupportedRig?.dispose()
     await rig?.dispose()

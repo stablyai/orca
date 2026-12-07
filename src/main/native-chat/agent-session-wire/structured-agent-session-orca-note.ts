@@ -44,6 +44,7 @@ export function createAutomaticSwitchNoteWriter(
   onError: (error: unknown) => void
 ) {
   const noted = new Map<string, { id: string; text: string }>()
+  const pendingMoved = new Map<string, { id: string; cut: HostUsageLimitCut; text: string }>()
   const write = async (id: string, cut: HostUsageLimitCut, text: string): Promise<boolean> => {
     const key = automaticSwitchCutIdentity(id, cut)
     if (noted.get(key)?.text === text) {
@@ -64,10 +65,17 @@ export function createAutomaticSwitchNoteWriter(
     }
   }
   return {
-    prune: () => {
+    flush: async (canWrite: () => boolean = () => true) => {
       for (const [key, entry] of noted) {
         if (!isOpen(entry.id)) {
           noted.delete(key)
+        }
+      }
+      for (const [key, entry] of pendingMoved) {
+        if (!isOpen(entry.id)) {
+          pendingMoved.delete(key)
+        } else if (canWrite() && (await write(entry.id, entry.cut, entry.text))) {
+          pendingMoved.delete(key)
         }
       }
     },
@@ -82,7 +90,12 @@ export function createAutomaticSwitchNoteWriter(
           : `Switched this host to the next ${label} account automatically.`
         for (const cut of result.handled?.length ? result.handled : [result]) {
           if (isOpen(cut.id)) {
-            await write(cut.id, cut.cut, text)
+            const key = automaticSwitchCutIdentity(cut.id, cut.cut)
+            if (await write(cut.id, cut.cut, text)) {
+              pendingMoved.delete(key)
+            } else {
+              pendingMoved.set(key, { id: cut.id, cut: cut.cut, text })
+            }
           }
         }
         for (const { cut, reason } of result.skippedReasons ?? []) {

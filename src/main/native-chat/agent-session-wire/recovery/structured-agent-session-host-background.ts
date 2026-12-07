@@ -161,7 +161,7 @@ function beginAccountSwitch(
         }
       },
       apply: async () => {
-        notes.prune()
+        await notes.flush(active)
         for (const [provider, adapter] of adapters) {
           const currentAfter = adapter.after()
           const candidates = (cuts.get(provider) ?? []).filter(
@@ -243,8 +243,9 @@ function beginAccountSwitch(
           }
         }
         if (unsupported.length && active()) {
-          const liveFloor = Math.min(...[...adapters.values()].map((a) => a.after()))
-          await notes.writeUnsupported(unsupported, (e) => isUnsupportedCurrent(e, liveFloor))
+          await notes.writeUnsupported(unsupported, (e) =>
+            isUnsupportedCurrent(e, Math.min(...[...adapters.values()].map((a) => a.after())))
+          )
         }
       }
     }
