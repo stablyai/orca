@@ -161,7 +161,8 @@ export function transitionLifecycleWithDb(
     (current.state === 'failed' ||
       (params.entity === 'dispatch' && current.state === 'circuit_broken')) &&
     ((params.entity === 'task' && params.to === 'completed') ||
-      (params.entity === 'dispatch' && params.to === 'completed') ||
+      (params.entity === 'dispatch' &&
+        (params.to === 'completed' || params.to === 'circuit_broken')) ||
       (params.entity === 'worker' && params.to === 'succeeded'))
   if (!legal.includes(params.to) && !promptReportCorrection) {
     throw new OrchestrationError(

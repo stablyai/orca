@@ -70,7 +70,13 @@ type SendRecipientWarning = {
 
 type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
 
-export type OrchestrationSendResult = { next?: string; interrupt?: SendInterruptStatus } & (
+export type OrchestrationSendResult = {
+  next?: string
+  interrupt?: SendInterruptStatus
+  verification?:
+    | { status: 'passed' | 'failed'; exitCode: number | null; outputTail: string }
+    | { status: 'skipped' }
+} & (
   | {
       message: { id: string; run_id?: string }
       lifecycle?: LifecycleSendResult
@@ -119,4 +125,16 @@ export function formatSendAgentReceipt({
       : summary,
     { next }
   )
+}
+
+export function formatWorkerVerificationFailure(
+  verification: OrchestrationSendResult['verification']
+): string | undefined {
+  if (verification?.status !== 'failed') {
+    return undefined
+  }
+  const exit =
+    verification.exitCode === null ? 'exit status unavailable' : `exit ${verification.exitCode}`
+  const output = escapeTerminalControlCharacters(verification.outputTail)
+  return [`Verification failed (${exit}).`, output].filter(Boolean).join('\n')
 }

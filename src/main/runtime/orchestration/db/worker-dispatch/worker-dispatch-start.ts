@@ -31,6 +31,7 @@ export function createStartingWorkerDispatch(
     taskSpec?: string
     /** The paired coordinator's ID for this Task: an existing one is reopened, else the new one takes it. */
     adoptTaskId?: string
+    taskVerification?: string
     taskRunId?: string
     taskCreatedByTerminalHandle?: string
     taskCreatedByPaneKey?: string
@@ -120,6 +121,7 @@ export function createStartingWorkerDispatch(
           ? this.createTask({
               id: params.adoptTaskId,
               spec: params.taskSpec,
+              verify: params.taskVerification,
               taskTitle: params.taskTitle,
               deps: params.taskDeps,
               parentId: params.taskParentId,
@@ -226,19 +228,18 @@ export function createStartingWorkerDispatch(
       )
       .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions))
     if (retained) {
-      const { authority } = retained
       this.prepareStartingWorkerAuthority({
         dispatchId: id,
-        ...authority,
+        ...retained.authority,
         worktreeId: retained.worktreeId,
         effects: retained.effects,
         setupState: 'not_applicable',
         stage: RETAINED_CHAT_BEFORE_BRIEF_STAGE
       })
       this.transferWorkerTerminalResourceStatement({
-        ...authority,
+        ...retained.authority,
         toDispatchId: id,
-        terminalHandle: authority.handle,
+        terminalHandle: retained.authority.handle,
         endpointId: params.runtimeEpoch
       })
     }

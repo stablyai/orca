@@ -1,32 +1,12 @@
+import { hasLifecycleAuthority } from '../reports/worker-report-admission'
+export { hasLifecycleAuthority } from '../reports/worker-report-admission'
+import type { WorkerVerification } from '../../db/worker-verification-store'
+import { verifyWorkerReport } from './verified-worker-report'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-records'
+import type { MessageRow } from '../../db/orchestration-records'
 import { workerReportObservation } from '../reports/worker-report-observation'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { workerDoneRejectionReason } from './worker-done-resend'
-
-// Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
-function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
-  if (assigneePaneKey === senderPaneKey) {
-    return true
-  }
-  const assigneeLeaf = parsePaneKey(assigneePaneKey)?.leafId
-  const senderLeaf = parsePaneKey(senderPaneKey)?.leafId
-  return Boolean(assigneeLeaf && senderLeaf && assigneeLeaf === senderLeaf)
-}
-
-export function hasLifecycleAuthority(
-  dispatch: { assignee_handle: string | null; assignee_pane_key: string | null },
-  msg: MessageRow
-): boolean {
-  if (dispatch.assignee_pane_key) {
-    return Boolean(
-      msg.sender_pane_key && isSamePane(dispatch.assignee_pane_key, msg.sender_pane_key)
-    )
-  }
-  // Legacy rows require the recorded handle; payload knowledge alone grants no authority.
-  return dispatch.assignee_handle === msg.from_handle
-}
 
 /** The sender the home's relay import stores a federated Dispatch's reports under. */
 export function isFederatedRelaySender(
@@ -62,6 +42,8 @@ export type LifecycleRejectionCode =
   | 'task_dispatch_mismatch'
   | 'inactive_dispatch'
   | 'stale_dispatch'
+  | 'verification_failed'
+  | 'verification_required'
 
 export type LifecycleRejectionResult = {
   action: 'rejected'
@@ -114,11 +96,12 @@ function getPersistedLifecycleRejection(
 export function reconcileLifecycleMessage(
   db: OrchestrationDb,
   msg: MessageRow,
-  onLog: LogFn = noopLog
+  onLog: LogFn = noopLog,
+  verification?: WorkerVerification
 ): LifecycleReconciliationResult {
   switch (msg.type) {
     case 'worker_done':
-      return reconcileWorkerDoneMessage(db, msg, onLog)
+      return reconcileWorkerDoneMessage(db, msg, onLog, verification)
     case 'heartbeat':
       return reconcileHeartbeatMessage(db, msg, onLog)
     case 'status':
@@ -180,7 +163,8 @@ function reconcileHeartbeatMessage(
 function reconcileWorkerDoneMessage(
   db: OrchestrationDb,
   msg: MessageRow,
-  onLog: LogFn
+  onLog: LogFn,
+  verification?: WorkerVerification
 ): LifecycleReconciliationResult {
   onLog(`Worker done: ${msg.from_handle} — ${msg.subject}`)
 
@@ -272,6 +256,17 @@ function reconcileWorkerDoneMessage(
     db.convertLifecycleMessageToRejection(msg.id, 'sender_not_assignee', reason)
     return { action: 'rejected', code: 'sender_not_assignee', reason }
   }
+  const checked = verifyWorkerReport(db, {
+    task,
+    messageId: msg.id,
+    dispatch,
+    outcome,
+    verification
+  })
+  if (checked.action === 'rejected') {
+    return rejectLifecycleMessage(db, msg, checked.code, checked.reason, onLog)
+  }
+  const settlementOutcome = checked.outcome
   // The send may release the DB lock before coordinator wake; reread must still observe completion.
   const filesModified =
     Array.isArray(payload.filesModified) &&
@@ -289,12 +284,13 @@ function reconcileWorkerDoneMessage(
     completedBy: msg.from_handle,
     filesModified,
     reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null,
-    completedAt: new Date().toISOString()
+    completedAt: new Date().toISOString(),
+    ...(verification ? { verification: { ...verification, dispatchId } } : {})
   })
   const settlement = db.settleWorkerReport({
     taskId,
     dispatchId,
-    outcome: outcome as WorkerReportOutcome,
+    outcome: settlementOutcome,
     result,
     observation: workerReportObservation(msg)
   })
@@ -303,7 +299,7 @@ function reconcileWorkerDoneMessage(
   }
   const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId) ?? undefined
 
-  if (outcome === 'failed') {
+  if (settlementOutcome === 'failed') {
     onLog(`Task ${taskId} failed by worker report`)
     return { action: 'failed', taskId, dispatchId, autoReleaseAt }
   }

@@ -3,6 +3,9 @@ import {
   type RemoteOwnedWorkerMail,
   type RemoteOwnedWorkerState
 } from '../../../../../shared/orchestration/remote-owned-wire'
+import { getWorkerVerification, recordWorkerVerification } from '../worker-verification-store'
+import { lifecycleRejectionCode } from '../lifecycle-rejection-marker'
+import { applyRemoteVerificationRejection } from './remote-worker-report-mail'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import { OrchestrationError } from '../../orchestration-error'
 import type { MessageType, RunRow } from '../orchestration-records'
@@ -164,9 +167,18 @@ function importWorkerMail(
   mail: RemoteOwnedWorkerMail,
   deletedChat: ((run: RunRow) => string | undefined) | undefined
 ): ImportedRemoteOwnedMail | undefined {
+  const existing = db.getMessageById(mail.id)
+  const rejectedVerification =
+    mail.message.type === 'worker_done' &&
+    lifecycleRejectionCode(mail.message.payload) === 'verification_failed'
+  if (existing) {
+    return rejectedVerification
+      ? applyRemoteVerificationRejection(db, link, mail, existing)
+      : undefined
+  }
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
-    if (mail.message.type === 'worker_done') {
+    if (mail.message.type === 'worker_done' && !rejectedVerification) {
       recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
     }
     if (mail.message.type === 'question') {
@@ -178,9 +190,6 @@ function importWorkerMail(
         )
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
-  }
-  if (db.getMessageById(mail.id)) {
-    return undefined
   }
   const to = `run:${link.run_id}`
   const presented = presentImportedPeerItem({
@@ -253,6 +262,19 @@ function importWorkerState(
           agent: dispatch.agent
         }
   )
+  if (
+    task.verification &&
+    getWorkerVerification(db, dispatch.taskId) &&
+    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
+  ) {
+    recordWorkerVerification(
+      db,
+      dispatch.taskId,
+      dispatch.id,
+      task.verification,
+      task.verification.failedChecks
+    )
+  }
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)

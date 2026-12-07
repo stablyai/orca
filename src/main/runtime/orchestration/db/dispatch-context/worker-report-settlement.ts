@@ -1,3 +1,5 @@
+import { DISPATCH_CIRCUIT_BREAK_FAILURES } from './dispatch-circuit-breaker'
+import { getWorkerVerification } from '../worker-verification-store'
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -152,6 +154,23 @@ export function settleWorkerReportInTransaction(
       reason: `Dispatch ${params.dispatchId} is not the current dispatch for task ${params.taskId}.`
     }
   }
+  const verification = getWorkerVerification(this, task.id)
+  const checkedThisAttempt = verification?.dispatchId === dispatch.id
+  const verificationCircuitBroken =
+    params.outcome === 'failed' &&
+    checkedThisAttempt &&
+    verification.failedChecks >= DISPATCH_CIRCUIT_BREAK_FAILURES
+  if (
+    params.outcome === 'succeeded' &&
+    verification &&
+    (!checkedThisAttempt || verification.status !== 'passed')
+  ) {
+    return {
+      action: 'rejected',
+      code: 'verification_required',
+      reason: 'This Dispatch has no passing runtime verification.'
+    }
+  }
   const siblingDispatchIds = this.db
     .prepare(
       `SELECT id FROM dispatch_contexts
@@ -175,12 +194,16 @@ export function settleWorkerReportInTransaction(
       : reconnectingWorker || reportingStart
         ? ['pending', 'dispatched']
         : 'dispatched',
-    to:
-      params.outcome === 'succeeded' || !settledByUnobservedPrompt
+    to: verificationCircuitBroken
+      ? 'circuit_broken'
+      : params.outcome === 'succeeded' || !settledByUnobservedPrompt
         ? expectedDispatchStatus
         : dispatch.status,
     projection: {
       completed_at: now,
+      ...(verificationCircuitBroken
+        ? { failure_count: Math.max(dispatch.failure_count, verification.failedChecks) }
+        : {}),
       last_failure: params.outcome === 'failed' ? params.result : dispatch.last_failure,
       capability_revoked_at: dispatch.capability_revoked_at ?? now
     },

@@ -47,6 +47,7 @@ export type WslSpec = WslCommand & {
   env?: Readonly<Record<string, string>>
   timeoutMs?: number
   maxOutputBytes?: number
+  outputCapture?: 'head' | 'tail'
   signal?: AbortSignal
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
@@ -215,17 +216,20 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
 
   // Probe and command share one deadline; never add an independent probe timeout.
   const remainingMs = Math.max(1, deadline - Date.now())
-  const result = await runProcess({
-    program: resolveWslExecutablePath(),
-    args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
-    // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
-    cwd: resolveWslInteropSpawnCwd(),
-    env: buildHostEnv(spec.env),
-    input: delivery === 'stdin' ? spec.script : spec.input,
-    timeoutMs: remainingMs,
-    maxOutputBytes: spec.maxOutputBytes,
-    signal: spec.signal
-  })
+  const result = await runProcess(
+    {
+      program: resolveWslExecutablePath(),
+      args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
+      // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
+      cwd: resolveWslInteropSpawnCwd(),
+      env: buildHostEnv(spec.env),
+      input: delivery === 'stdin' ? spec.script : spec.input,
+      timeoutMs: remainingMs,
+      maxOutputBytes: spec.maxOutputBytes,
+      signal: spec.signal
+    },
+    spec.outputCapture
+  )
 
   return {
     environmentResolved: !wantsEnvironment || environment !== null,

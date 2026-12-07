@@ -92,8 +92,20 @@ describe('worker reports after a restart reissues the worker terminal handle', (
 
     const result = await sendWorkerDone(taskId, dispatch.id, workerEnv())
 
-    expect(result).not.toMatchObject({ lifecycle: { action: 'rejected' } })
-    expect(result).toMatchObject({ message: { type: 'worker_done' } })
+    expect(result).toMatchObject({
+      message: { type: 'worker_done' },
+      lifecycle: { action: 'completed' },
+      verification: { status: 'skipped' }
+    })
+    await expect(
+      harness.call(
+        'orchestration.taskList',
+        { callerTerminalHandle: 'term_coord', run: dispatch.run_id },
+        ctx
+      )
+    ).resolves.toMatchObject({
+      tasks: [{ id: taskId, status: 'completed', verification: { status: 'skipped' } }]
+    })
     expect(db.getDispatchContextById(dispatch.id)?.status).toBe('completed')
     expect(db.getTask(taskId)?.status).toBe('completed')
   })

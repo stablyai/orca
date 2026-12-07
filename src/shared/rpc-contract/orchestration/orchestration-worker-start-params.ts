@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import { WorkerVerificationCommand } from './orchestration-params'
 import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
@@ -45,6 +46,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       forQuestion: OptionalString,
       /** Only from the paired Orca coordinating this Run: its own ID for the Task this start creates or reopens. */
       adoptTaskId: OptionalString,
+      adoptVerification: WorkerVerificationCommand.optional(),
       /** Only from the paired Orca coordinating this Run: its own workspace, the parent of a new-child here. */
       crossStoreParent: CrossStoreParentRefSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and

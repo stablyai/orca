@@ -7,12 +7,19 @@ import {
   type TaskListResult,
   type TaskReceiptResult
 } from './task-agent-views'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getRequiredStringFlag
+} from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orchestration-task-summary'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -40,19 +47,33 @@ function isTaskStatusValue(value: string): value is (typeof TASK_STATUS_VALUES)[
 export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const verify = getOptionalStringFlagAllowingEmpty(flags, 'verify')
+    const params = {
+      spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
+      verify,
+      taskTitle: getOptionalStringFlag(flags, 'task-title'),
+      displayName: getOptionalStringFlag(flags, 'display-name'),
+      deps: getOptionalStringFlag(flags, 'deps'),
+      parent: getOptionalStringFlag(flags, 'parent'),
+      run: getOptionalStringFlag(flags, 'run'),
+      callerTerminalHandle
+    }
     const result = await callOrchestrationMutation<TaskReceiptResult>(
       client,
       flags,
       'orchestration.taskCreate',
-      {
-        spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
-        taskTitle: getOptionalStringFlag(flags, 'task-title'),
-        displayName: getOptionalStringFlag(flags, 'display-name'),
-        deps: getOptionalStringFlag(flags, 'deps'),
-        parent: getOptionalStringFlag(flags, 'parent'),
-        run: getOptionalStringFlag(flags, 'run'),
-        callerTerminalHandle
-      }
+      params,
+      verify !== undefined
+        ? {
+            orchestrationCapability: ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY,
+            requestSelection: {
+              paramsForStatus: (status) => {
+                requireWorkerVerificationCapability(status)
+                return params
+              }
+            }
+          }
+        : undefined
     )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, TASK_RECEIPT_VIEW)
@@ -100,6 +121,10 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
               ? ` -> ${task.assignee_handle} (${task.dispatch_id ?? '?'})`
               : ''
           const lines = [`${head}${assignment}`, `  Spec: ${task.spec.replace(/\r?\n/g, '\n    ')}`]
+          if (task.verification) {
+            const command = 'command' in task.verification ? ` (${task.verification.command})` : ''
+            lines.push(`  Verification: ${task.verification.status ?? 'pending'}${command}`)
+          }
           if (task.result != null) {
             lines.push(`  Result: ${task.result.replace(/\r?\n/g, '\n    ')}`)
           }
@@ -179,6 +204,21 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       r.progressNote !== undefined
         ? `Recorded note on ${r.task.id}: ${r.progressNote}`
         : `Updated ${r.task.id} -> ${r.task.status}`
+    )
+  }
+}
+
+function requireWorkerVerificationCapability(status: unknown): void {
+  if (
+    !status ||
+    typeof status !== 'object' ||
+    !('capabilities' in status) ||
+    !Array.isArray(status.capabilities) ||
+    !status.capabilities.includes(ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      'Update the connected Orca runtime before creating a Task with --verify.'
     )
   }
 }

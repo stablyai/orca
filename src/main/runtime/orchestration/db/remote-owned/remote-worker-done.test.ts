@@ -6,6 +6,7 @@ import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-rec
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { adoptRemoteAttempt, recordRemoteStart, reserveRemotePlacement } from './remote-placements'
 import { openRemoteRunLink, remoteServerPin, type RemoteRunLinkRow } from './remote-run-links'
+import { getRemoteDispatch } from './remote-dispatch-records'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
@@ -69,6 +70,14 @@ describe('worker_done from a worker on a paired server', () => {
       runId: peerRunId,
       senderDispatchId: dispatchId
     })
+    importServerMail()
+    return {
+      result: reconcileLifecycleMessage(home, home.getMessageById(sent.id)!),
+      message: home.getMessageById(sent.id)!
+    }
+  }
+
+  function importServerMail(): number {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
     const items = server.db
       .prepare(
@@ -87,10 +96,7 @@ describe('worker_done from a worker on a paired server', () => {
         conversationId: link.conversation_id
       })
     }
-    return {
-      result: reconcileLifecycleMessage(home, home.getMessageById(sent.id)!),
-      message: home.getMessageById(sent.id)!
-    }
+    return items.at(-1)?.sequence ?? 0
   }
 
   it('delivers the report of a worker started with --on unchanged', () => {
@@ -105,6 +111,30 @@ describe('worker_done from a worker on a paired server', () => {
     const { result, message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
     expect(result).toEqual({ action: 'ignored' })
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
+  })
+
+  it('replaces an already acknowledged completion report with its verification rejection', () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    const { message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    server.acknowledgeFederationRelay({
+      dispatchId: link.conversation_id,
+      direction: 'to_home',
+      throughSequence: importServerMail()
+    })
+    home.markAsRead([message.id], { kind: 'orca' })
+    server.convertLifecycleMessageToRejection(
+      message.id,
+      'verification_failed',
+      'The check failed.'
+    )
+    importServerMail()
+
+    expect(home.getMessageById(message.id)).toMatchObject({
+      subject: 'Rejected worker_done: done',
+      body: 'Orca rejected this worker_done: The check failed.\n\nOriginal body:\nreport',
+      read: 0
+    })
+    expect(getRemoteDispatch(home, dispatchId)?.last_report).toBeNull()
   })
 
   it("delivers a follow-up's report although its Task exists only on the server", () => {

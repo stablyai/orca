@@ -73,7 +73,15 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
     }),
     task: z.object({
       status: z.enum(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked']),
-      result: z.string().nullable()
+      result: z.string().nullable(),
+      verification: z
+        .object({
+          status: z.enum(['passed', 'failed']),
+          exitCode: z.number().int().nullable(),
+          outputTail: z.string().max(4096),
+          failedChecks: z.number().int().nonnegative()
+        })
+        .nullish()
     }),
     /** The server's report owner settled this change through its unobserved-prompt correction. */
     correctedUnobservedPrompt: z.boolean(),
