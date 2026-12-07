@@ -3,6 +3,7 @@ import {
   applyEmergencyUpdateFloor,
   isTeamUpdatesDisabled,
   managesUpdates,
+  mergeMachineUpdatePolicy,
   releaseSelectionPolicy,
   requiredMinimumVersion,
   requiresTeamRelease,
@@ -160,4 +161,100 @@ it('lets a required minimumVersion update through disableUpdates and keeps lesse
   // The exemption does not bypass the pinned team approval.
   expect(teamAllowsUpdate(policy, null, '1.9.0', '2.0.0', true)).toBe(false)
   expect(teamAllowsUpdate(policy, approval, '1.9.0', '2.0.0', false)).toBe(false)
+})
+
+it('merges machine update policy with team policy using strictest-wins per key', () => {
+  const team = {
+    orgIds: ['org_a'],
+    updateChannel: 'rc',
+    minimumVersion: '2.0.0',
+    updateDelayDays: 3,
+    forceUpdates: true,
+    forceUpdateDelayDays: 2,
+    forceUsesMemberDelay: true
+  } as const
+  expect(mergeMachineUpdatePolicy(team, undefined)).toBe(team)
+  expect(mergeMachineUpdatePolicy(team, {})).toBe(team)
+  expect(mergeMachineUpdatePolicy(undefined, undefined)).toBeUndefined()
+
+  // Machine stricter on every key; team orgIds preserved and force delay cannot undercut machine delay.
+  const machineStricter = mergeMachineUpdatePolicy(team, {
+    updateChannel: 'stable',
+    minimumVersion: '2.2.0',
+    updateDelayDays: 14
+  })
+  expect(machineStricter).toEqual({
+    orgIds: ['org_a'],
+    updateChannel: 'stable',
+    minimumVersion: '2.2.0',
+    updateDelayDays: 14,
+    forceUpdates: true,
+    forceUpdateDelayDays: 14
+  })
+  expect(
+    releaseSelectionPolicy({
+      team: machineStricter,
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: true,
+      ignoreDelay: true,
+      getUpdateDelayDays: () => 0
+    })
+  ).toEqual({
+    isPerfCheck: false,
+    includePrerelease: false,
+    delayDays: 14,
+    minimumVersion: '2.2.0'
+  })
+
+  // Team stricter on every key.
+  expect(
+    mergeMachineUpdatePolicy(
+      { orgIds: ['org_a'], updateChannel: 'stable', minimumVersion: '2.5.0', updateDelayDays: 21 },
+      { updateChannel: 'rc', minimumVersion: '2.1.0', updateDelayDays: 7 }
+    )
+  ).toEqual({
+    orgIds: ['org_a'],
+    updateChannel: 'stable',
+    minimumVersion: '2.5.0',
+    updateDelayDays: 21
+  })
+
+  // Machine-only policy governs updates even when signed out (empty orgIds).
+  const machineOnly = mergeMachineUpdatePolicy(undefined, {
+    updateChannel: 'stable',
+    updateDelayDays: 7
+  })
+  expect(machineOnly).toEqual({ orgIds: [], updateChannel: 'stable', updateDelayDays: 7 })
+  expect(managesUpdates(machineOnly)).toBe(true)
+
+  // Machine disableUpdates blocks the Orca emergency floor and team minimumVersion.
+  const emergency = applyEmergencyUpdateFloor({ orgIds: ['org_a'] }, '2.0.0', '1.9.0')
+  const machineOffOverEmergency = mergeMachineUpdatePolicy(emergency, { disableUpdates: true })
+  expect(machineOffOverEmergency?.emergency).toBeUndefined()
+  expect(machineOffOverEmergency?.minimumVersion).toBeUndefined()
+  expect(isTeamUpdatesDisabled(machineOffOverEmergency, '1.9.0')).toBe(true)
+  expect(requiresTeamRelease(machineOffOverEmergency, '1.9.0', '2.0.0')).toBe(false)
+  expect(
+    teamAllowsUpdate(
+      machineOffOverEmergency,
+      { policy: machineOffOverEmergency, tags: ['v2.0.0'] },
+      '1.9.0',
+      '2.0.0',
+      true
+    )
+  ).toBe(false)
+
+  // Machine policy without disableUpdates preserves the emergency floor while still enforcing stricter keys.
+  const machineChannelOverEmergency = mergeMachineUpdatePolicy(
+    applyEmergencyUpdateFloor({ orgIds: ['org_a'] }, '2.0.0-rc.1', '1.9.0'),
+    { updateChannel: 'stable', minimumVersion: '2.1.0' }
+  )
+  expect(machineChannelOverEmergency).toEqual({
+    orgIds: ['org_a'],
+    updateChannel: 'stable',
+    updateDelayDays: 0,
+    minimumVersion: '2.1.0',
+    emergency: true
+  })
 })

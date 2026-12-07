@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { OrcaCloudTeamPolicy } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import type { ManagedUpdatePolicy } from '../../../shared/orca-profiles/orca-managed-policy'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import {
@@ -86,6 +87,64 @@ export function applyEmergencyUpdateFloor(
     minimumVersion: minimum,
     emergency: true
   }
+}
+
+export function mergeMachineUpdatePolicy(
+  team: TeamUpdatePolicy | undefined,
+  machine: ManagedUpdatePolicy | undefined
+): TeamUpdatePolicy | undefined {
+  if (
+    !machine ||
+    (machine.disableUpdates !== true &&
+      machine.updateChannel === undefined &&
+      machine.minimumVersion === undefined &&
+      machine.updateDelayDays === undefined)
+  ) {
+    return team
+  }
+
+  const machineDisables = machine.disableUpdates === true
+  const disableUpdates = team?.disableUpdates === true || machineDisables
+  const updateChannel =
+    team?.updateChannel === 'stable' || machine.updateChannel === 'stable'
+      ? 'stable'
+      : (team?.updateChannel ?? machine.updateChannel)
+  const minimumVersion = machineDisables
+    ? machine.minimumVersion
+    : team?.minimumVersion && machine.minimumVersion
+      ? compareVersions(machine.minimumVersion, team.minimumVersion) > 0
+        ? machine.minimumVersion
+        : team.minimumVersion
+      : (team?.minimumVersion ?? machine.minimumVersion)
+  const updateDelayDays =
+    team?.updateDelayDays !== undefined && machine.updateDelayDays !== undefined
+      ? Math.max(team.updateDelayDays, machine.updateDelayDays)
+      : (team?.updateDelayDays ?? machine.updateDelayDays)
+
+  const merged: TeamUpdatePolicy = {
+    ...(team ?? { orgIds: [] }),
+    ...(disableUpdates ? { disableUpdates: true } : {}),
+    ...(updateChannel !== undefined ? { updateChannel } : {}),
+    ...(updateDelayDays !== undefined ? { updateDelayDays } : {})
+  }
+  if (minimumVersion !== undefined) {
+    merged.minimumVersion = minimumVersion
+  } else {
+    delete merged.minimumVersion
+  }
+  if (machineDisables) {
+    delete merged.emergency
+  }
+  if (merged.forceUpdates && machine.updateDelayDays !== undefined) {
+    merged.forceUpdateDelayDays = Math.max(
+      merged.forceUpdateDelayDays ?? 0,
+      machine.updateDelayDays
+    )
+    if (machine.updateDelayDays > 0) {
+      delete merged.forceUsesMemberDelay
+    }
+  }
+  return merged
 }
 
 export function requiredMinimumVersion(
