@@ -530,8 +530,7 @@ module.exports = {
           arch,
           {
             platform: context.electronPlatformName,
-            optional: true,
-            allowRustupInstall: false
+            optional: true
           }
         )
       }),
@@ -553,8 +552,7 @@ module.exports = {
             arch,
             {
               platform: context.electronPlatformName,
-              optional: false,
-              allowRustupInstall: false
+              optional: false
             }
           )
         }

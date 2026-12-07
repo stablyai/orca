@@ -21,19 +21,9 @@ export function orcaTerminalHostFingerprint(
 export function buildOrcaTerminalHost(
   output,
   arch = process.arch,
-  {
-    platform = process.platform,
-    optional = false,
-    glibcFloor = 'desktop',
-    allowRustupInstall = true
-  } = {}
+  { platform = process.platform, optional = false, glibcFloor = 'desktop' } = {}
 ) {
-  return buildRustBinary(TERMINAL_HOST_SPEC, output, arch, {
-    platform,
-    optional,
-    glibcFloor,
-    allowRustupInstall
-  })
+  return buildRustBinary(TERMINAL_HOST_SPEC, output, arch, { platform, optional, glibcFloor })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

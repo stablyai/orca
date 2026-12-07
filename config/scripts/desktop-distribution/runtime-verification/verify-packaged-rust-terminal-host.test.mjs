@@ -5,9 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const {
-  verifyPackagedRustTerminalHostBoots
-} = require('./verify-packaged-rust-terminal-host.cjs')
+const { verifyPackagedRustTerminalHostBoots } = require('./verify-packaged-rust-terminal-host.cjs')
 
 describe('verifyPackagedRustTerminalHostBoots', () => {
   let resourcesDir

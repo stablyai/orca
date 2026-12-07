@@ -44,9 +44,7 @@ function verifyPackagedRustTerminalHostBoots(
     platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
   )
   if (!existsSync(binaryPath)) {
-    throw new Error(
-      `[verify-packaged-rust-terminal-host] missing packaged binary at ${binaryPath}`
-    )
+    throw new Error(`[verify-packaged-rust-terminal-host] missing packaged binary at ${binaryPath}`)
   }
   const prefix = commandPrefixForTarget(platform, arch, run, hostPlatform, hostArch)
   if (!prefix) {
@@ -58,7 +56,7 @@ function verifyPackagedRustTerminalHostBoots(
     return
   }
   const cmd = [...prefix, binaryPath, '--version']
-  const result = run(cmd[0], cmd.slice(1), { encoding: 'utf8', timeout: 10_000 })
+  const result = run(cmd[0], cmd.slice(1), { encoding: 'utf8', timeout: 30_000 })
   if (result.error) {
     throw new Error(
       `[verify-packaged-rust-terminal-host] could not launch ${binaryPath}: ${result.error.message}`
