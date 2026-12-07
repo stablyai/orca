@@ -12,12 +12,12 @@ import {
 import {
   pluginEvent,
   pluginOutcomeResponse,
-  pluginRequest,
   normalizePluginErrorCode,
   readPluginEnvelope,
   type PluginEnvelope
 } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
+import { createPluginWorkerEventDelivery } from './plugin-worker-event-delivery'
 import {
   requestError,
   sendPluginWorkerRequest,
@@ -29,7 +29,6 @@ import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
-const PLUGIN_WORKER_MAX_PENDING_EVENTS = 64
 
 /** Fork the unpacked entry because Node cannot execute inside app.asar. */
 export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean): string {
@@ -64,7 +63,6 @@ export async function startPluginWorker(
   pipePluginWorkerOutput(child.stderr, 'error', log)
 
   const pendingCommands = new Map<number, PendingCall>()
-  const pendingEvents = new Map<number, ReturnType<typeof setTimeout>>()
   const exitCallbacks: ((code: number | null) => void)[] = []
   // One id space for host → worker requests: commands and event deliveries share `res`.
   let nextId = 0
@@ -79,16 +77,28 @@ export async function startPluginWorker(
     }
   }
 
+  const eventDelivery = createPluginWorkerEventDelivery({
+    send: sendToChild,
+    log,
+    tag,
+    eventTimeoutMs,
+    nextId: () => nextId++,
+    isOpen: () => !exited && !disposed,
+    kill: () => {
+      child.kill('SIGKILL')
+    },
+    onActivity: () => {
+      lastActivityAt = Date.now()
+    }
+  })
+
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
       clearTimeout(entry.timer)
       pendingCommands.delete(callId)
       entry.reject(requestError('unavailable', reason))
     }
-    for (const timer of pendingEvents.values()) {
-      clearTimeout(timer)
-    }
-    pendingEvents.clear()
+    eventDelivery.clear()
   }
 
   child.on('exit', (code) => {
@@ -145,9 +155,8 @@ export async function startPluginWorker(
       switch (message.kind) {
         case 'res': {
           lastActivityAt = Date.now()
-          clearTimeout(pendingEvents.get(message.id))
           const entry = pendingCommands.get(message.id)
-          if (pendingEvents.delete(message.id) || !entry) {
+          if (eventDelivery.acknowledge(message.id) || !entry) {
             return
           }
           clearTimeout(entry.timer)
@@ -253,31 +262,16 @@ export async function startPluginWorker(
       }
     },
     deliverEvent(event, payload) {
-      if (exited || disposed) {
-        return
-      }
-      if (pendingEvents.size >= PLUGIN_WORKER_MAX_PENDING_EVENTS) {
-        log('error', `${tag} exceeded the pending event limit`)
-        child.kill('SIGKILL')
-        return
-      }
-      lastActivityAt = Date.now()
-      const eventId = nextId++
-      const timer = setTimeout(() => {
-        pendingEvents.delete(eventId)
-        log('error', `${tag} ${event} did not finish within ${eventTimeoutMs}ms`)
-        child.kill('SIGKILL')
-      }, eventTimeoutMs)
-      pendingEvents.set(eventId, timer)
-      sendToChild(pluginRequest(eventId, WORKER_METHODS.deliverEvent, { event, payload }))
+      eventDelivery.deliver(event, payload)
     },
     lastActivityAt: () => lastActivityAt,
-    inFlightCount: () => pendingCommands.size + pendingEvents.size,
+    inFlightCount: () => pendingCommands.size + eventDelivery.size(),
     async dispose() {
       if (disposed) {
         return
       }
       disposed = true
+      eventDelivery.clear()
       if (exited) {
         return
       }
