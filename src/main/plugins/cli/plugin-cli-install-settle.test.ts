@@ -105,10 +105,12 @@ it('reports the ref and commit a same-file reinstall kept, and names the one it 
     commit: input.ref === 'main' ? branchCommit : tagCommit
   }))
   // Why the same tree for both refs: the branch has moved on to a commit with identical files.
-  vi.spyOn(pluginGit, 'checkoutPluginGitSource').mockImplementation(async ({ destination, ref }) => {
-    await cp(tree, destination, { recursive: true })
-    return ref
-  })
+  vi.spyOn(pluginGit, 'checkoutPluginGitSource').mockImplementation(
+    async ({ destination, ref }) => {
+      await cp(tree, destination, { recursive: true })
+      return ref
+    }
+  )
   const host = {
     userDataPath: f.root,
     hostVersion: '1.4.0',
