@@ -53,6 +53,7 @@ import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import type { UsageHistoryInvoker } from '../usage/usage-provider-facade'
 
 export type DesktopCorePaths = {
   userData: string
@@ -73,6 +74,7 @@ export type DesktopCoreNative = {
   startUsageBackend(history: UsageWorktreeHistory): {
     claudeUsage: AutomationUsageClient
     codexUsage: AutomationUsageClient
+    invokeUsage: UsageHistoryInvoker
   }
   getDesktopWindowStatus(): RuntimeDesktopWindowStatus
   sendTerminalSideEffects(batch: TerminalSideEffectBatch): void
@@ -140,6 +142,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   const usage = native.startUsageBackend(usageWorktrees)
   core.claudeUsage = usage.claudeUsage
   core.codexUsage = usage.codexUsage
+  core.invokeUsage = usage.invokeUsage
 }
 
 async function sweepOrphanedAgentBrowserSessionsIfPresent(

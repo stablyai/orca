@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { bindHostUsageHistory } from '../../usage/host-usage-analytics'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -63,6 +64,7 @@ export async function attachOrcadRuntimeServices(args: {
     await import('../../skills/runtime-transfer/skill-client-mediated-transfer')
   const appEnv = getAppEnvironment()
   const userDataPath = appEnv.getPath('userData')
+  bindHostUsageHistory(runtime.usageHistory)
   const isPackaged = appEnv.isPackaged()
   runtime.setBotShareClient(BotShareClient.forProfile(userDataPath), {
     temporaryRoot: join(userDataPath, 'bot-share-downloads'),

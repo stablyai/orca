@@ -1,3 +1,5 @@
+import { localUsageDay } from '../../shared/usage-history-range'
+import { projectEventUsageHistory } from '../usage/usage-history-projection'
 import { codexOpenCodeTokenDays } from '../usage/reporting/token-usage/agent-token-usage'
 import { join } from 'node:path'
 import type {
@@ -51,9 +53,11 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
       sourceKey: 'processedDatabases',
       dataPresenceKey: 'hasAnyOpenCodeData',
       scan: async (worktrees, sourceCache) => {
-        const accountDataDirs = await host.openCodeAccountDataDirs()
+        const accountSources = host.accountRoots
+          ? await host.accountRoots('opencode')
+          : await host.openCodeAccountDataDirs()
         host.signal.throwIfAborted()
-        return scanOpenCodeUsageDatabasesViaWorker(worktrees, sourceCache, accountDataDirs)
+        return scanOpenCodeUsageDatabasesViaWorker(worktrees, sourceCache, accountSources)
       },
       splitCacheFile: splitUsageCacheFileViaWorker
     })
@@ -62,10 +66,17 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
   getSnapshot(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange,
-    recentSessionLimit = 10
+    recentSessionLimit = 10,
+    includeHistory = false
   ): OpenCodeUsageSnapshot {
     return {
       scanState: this.getScanState(),
+      ...(includeHistory
+        ? {
+            historyToday: localUsageDay(new Date()),
+            history: projectEventUsageHistory('opencode', this.getFilteredDaily(scope, range))
+          }
+        : {}),
       summary: this.buildSummary(scope, range),
       daily: this.buildDaily(scope, range),
       modelBreakdown: this.buildBreakdown(scope, range, 'model'),
@@ -141,7 +152,12 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     range: OpenCodeUsageRange,
     limit = 10
   ): OpenCodeUsageSessionRow[] {
-    return buildOpenCodeUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildOpenCodeUsageRecentSessions(
+      this.getFilteredSessions(scope, range),
+      limit,
+      this.getFilteredDaily(scope, range),
+      range
+    )
   }
 
   private getFilteredDaily(
