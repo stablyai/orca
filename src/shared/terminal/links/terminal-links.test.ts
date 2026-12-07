@@ -317,6 +317,8 @@ describe('terminal path helpers', () => {
     ['D:/tmp/notes#1.md', true, 'D:/tmp/notes#1.md', null, null],
     ['/tmp/test.md#L11', false, '/tmp/test.md', 11, null],
     ['/tmp/test.md#L11C4-L13', false, '/tmp/test.md', 11, 4],
+    ['/tmp/mod.py#L10C0', false, '/tmp/mod.py', 10, null],
+    ['/tmp/mod.py#L0', false, '/tmp/mod.py', null, null],
     ['docs/notes#1.md', false, 'docs/notes#1.md', null, null]
   ])(
     'reads a line fragment on OSC hyperlink path %s',
@@ -349,6 +351,19 @@ describe('terminal path helpers', () => {
       allowUncHost: false
     })
     expect(osc).toEqual({ kind: 'file-url', target: { filePath, line, column } })
+  })
+
+  it.each([
+    ['file:///tmp/mod.py:1:0', 1, null],
+    ['file:///tmp/mod.py:0:5', null, null],
+    ['file:///tmp/mod.py#L10C0', 10, null],
+    ['file:///tmp/mod.py#L0', null, null]
+  ])('drops 0-based positions from file URL %s', (target, line, column) => {
+    const osc = classifyTerminalOscLinkTarget(target, {
+      windowsPathsFirst: false,
+      allowUncHost: false
+    })
+    expect(osc).toEqual({ kind: 'file-url', target: { filePath: '/tmp/mod.py', line, column } })
   })
 
   it('does not read a malformed URL OSC hyperlink target as a path', () => {
