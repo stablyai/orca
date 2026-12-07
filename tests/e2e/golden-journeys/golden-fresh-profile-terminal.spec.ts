@@ -255,13 +255,16 @@ for (const arm of ['control', 'treatment'] as const) {
         // One radio group: arrows move and select, and Tab leaves the group.
         const terminal = modal.getByRole('radio', { name: /^Terminal\b/ })
         await chat.focus()
-        // Held like a real keypress: Radix moves roving focus a tick later and selects only while the arrow is down.
-        await orcaPage.keyboard.press('ArrowRight', { delay: 50 })
+        // Held until checked, like a real keypress: Radix moves roving focus a tick later and selects
+        // only while the arrow is still down.
+        await orcaPage.keyboard.down('ArrowRight')
         await expect(terminal).toBeFocused()
         await expect(terminal).toHaveAttribute('aria-checked', 'true')
-        await orcaPage.keyboard.press('ArrowLeft', { delay: 50 })
+        await orcaPage.keyboard.up('ArrowRight')
+        await orcaPage.keyboard.down('ArrowLeft')
         await expect(chat).toBeFocused()
         await expect(chat).toHaveAttribute('aria-checked', 'true')
+        await orcaPage.keyboard.up('ArrowLeft')
         await orcaPage.keyboard.press('Tab')
         await expect(modal.getByRole('button', { name: 'Set up later' })).toBeFocused()
         await orcaPage.keyboard.press('Tab')
