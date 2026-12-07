@@ -18,6 +18,8 @@ export type QwenUsageFileParseInput = {
   claimEventKey: (eventKey: string) => boolean
   /** Drop this file's claims from the shared map before a mid-read retry. */
   releaseClaimedEventKeys: () => void
+  /** Prefix checkpoint keys another shard already reclaimed must not resume into the merge. */
+  retainPriorPrefixKey?: (eventKey: string) => boolean
   previous?: QwenUsagePersistedFile
 }
 
@@ -128,6 +130,22 @@ export async function parseQwenUsageFile(
           )
 
       await reader.handle.close()
+
+      if (startOffset > 0 && input.previous && input.retainPriorPrefixKey) {
+        const lostPrefixKey = input.previous.ownedEventKeys.some(
+          (eventKey) => ownedEventKeys.has(eventKey) && !input.retainPriorPrefixKey!(eventKey)
+        )
+        if (lostPrefixKey) {
+          for (const eventKey of input.previous.ownedEventKeys) {
+            if (!input.retainPriorPrefixKey(eventKey)) {
+              ownedEventKeys.delete(eventKey)
+            }
+          }
+          input.releaseClaimedEventKeys()
+          allowResume = false
+          continue
+        }
+      }
 
       const appended = accumulator.finalize()
       const merged =

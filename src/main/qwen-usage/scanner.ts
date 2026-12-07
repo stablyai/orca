@@ -5,7 +5,7 @@ import { buildQwenSessionCwdIndex } from './qwen-session-cwd-index'
 import { resolveQwenScanRoots } from '../../shared/agent-usage/analytics/qwen-usage-path'
 import { listQwenTokenUsageFiles, type QwenTokenUsageFileRef } from './qwen-token-usage-discovery'
 import { parseQwenUsageFile } from './qwen-usage-file-parse'
-import { qwenUsageAggregation } from './scanner-reuse'
+import { qwenUsageAggregation, retainPreviousProjection } from './scanner-reuse'
 import type {
   QwenUsageDailyAggregate,
   QwenUsagePersistedFile,
@@ -44,37 +44,6 @@ function indexNowResolvesSessions(
     const cwd = cwdBySession.get(sessionId)
     return cwd !== undefined && cwd !== null
   })
-}
-
-/** Keep the last good projection and restore its claims after a failed reparse. */
-function retainPreviousProjection(
-  filePath: string,
-  previous: QwenUsagePersistedFile,
-  cwdIndexFingerprint: string,
-  processedByPath: Map<string, QwenUsagePersistedFile>,
-  eventOwnerByKey: Map<string, string>
-): void {
-  // Another shard may already own some keys; restoring would double-count those events.
-  const hasConflict = previous.ownedEventKeys.some((eventKey) => {
-    const owner = eventOwnerByKey.get(eventKey)
-    return owner !== undefined && owner !== filePath
-  })
-  if (hasConflict) {
-    console.warn(
-      '[qwen-usage] Skipping previous projection restore due to ownership conflict:',
-      filePath
-    )
-    return
-  }
-  processedByPath.set(filePath, {
-    ...previous,
-    cwdIndexFingerprint: previous.cwdIndexFingerprint ?? cwdIndexFingerprint
-  })
-  for (const eventKey of previous.ownedEventKeys) {
-    if (!eventOwnerByKey.has(eventKey)) {
-      eventOwnerByKey.set(eventKey, filePath)
-    }
-  }
 }
 
 export async function scanQwenUsageFiles(
@@ -174,30 +143,34 @@ export async function scanQwenUsageFiles(
     return true
   }
 
-  // Reserve only unchanged shards; reparsing shards must not pin stale keys for deferred reclaim.
-  for (const file of files) {
-    const previous = previousByPath.get(file.path)
-    if (!previous || needsParsing(file)) {
-      continue
-    }
-    for (const eventKey of previous.ownedEventKeys) {
-      if (!eventOwnerByKey.has(eventKey)) {
-        eventOwnerByKey.set(eventKey, file.path)
+  // Cross-shard reclaim needs parsed owners first; do not pin claims from stat-unchanged copies.
+  if (!anyShardContentChanged) {
+    for (const file of files) {
+      const previous = previousByPath.get(file.path)
+      if (!previous || needsParsing(file)) {
+        continue
+      }
+      for (const eventKey of previous.ownedEventKeys) {
+        if (!eventOwnerByKey.has(eventKey)) {
+          eventOwnerByKey.set(eventKey, file.path)
+        }
       }
     }
   }
 
+  const needsOwnershipRefresh = (file: QwenTokenUsageFileInfo): boolean => {
+    const previous = previousByPath.get(file.path)
+    if (!previous || !anyShardContentChanged || !isStatUnchanged(file)) {
+      return false
+    }
+    return previous.ownedEventKeys.length > 0
+  }
+
   const processedByPath = new Map<string, QwenUsagePersistedFile>()
   let parsedCount = 0
-  for (const file of files) {
-    const previous = previousByPath.get(file.path)
-    if (previous && isStatUnchanged(file)) {
-      processedByPath.set(file.path, {
-        ...previous,
-        cwdIndexFingerprint: previous.cwdIndexFingerprint ?? cwdIndexFingerprint
-      })
-      continue
-    }
+
+  const parseFile = async (file: QwenTokenUsageFileInfo): Promise<void> => {
+    const previous = processedByPath.get(file.path) ?? previousByPath.get(file.path)
     try {
       const attributionRefresh = previous ? indexNowResolvesSessions(previous, cwdBySession) : false
       // Worktree reread markers and deferred reclaim need a full parse, not append-only resume.
@@ -223,6 +196,10 @@ export async function scanQwenUsageFiles(
         resolveWorktree,
         claimEventKey: claimFor(file.path),
         releaseClaimedEventKeys: () => releaseClaimsFor(file.path),
+        retainPriorPrefixKey: (eventKey) => {
+          const owner = eventOwnerByKey.get(eventKey)
+          return owner === undefined || owner === file.path
+        },
         previous: previousForParse
       })
       // Drop stale reserved keys that this successful parse no longer owns.
@@ -265,6 +242,69 @@ export async function scanQwenUsageFiles(
     if (parsedCount % YIELD_EVERY_FILES === 0) {
       await yieldToEventLoop()
     }
+  }
+
+  let lostOwnerKeys = false
+  const recordLostOwnerKeys = (
+    filePath: string,
+    previous: QwenUsagePersistedFile | undefined,
+    processed: QwenUsagePersistedFile
+  ): void => {
+    if (!previous) {
+      return
+    }
+    const currentKeys = new Set(processed.ownedEventKeys)
+    for (const eventKey of previous.ownedEventKeys) {
+      if (!currentKeys.has(eventKey) && eventOwnerByKey.get(eventKey) === filePath) {
+        eventOwnerByKey.delete(eventKey)
+        lostOwnerKeys = true
+      }
+    }
+  }
+
+  const parseAndRecord = async (file: QwenTokenUsageFileInfo): Promise<void> => {
+    const before = processedByPath.get(file.path) ?? previousByPath.get(file.path)
+    await parseFile(file)
+    const processed = processedByPath.get(file.path)
+    if (processed) {
+      recordLostOwnerKeys(file.path, before, processed)
+    }
+  }
+
+  for (const file of files) {
+    if (isStatUnchanged(file)) {
+      continue
+    }
+    await parseAndRecord(file)
+  }
+
+  for (const file of files) {
+    if (!needsOwnershipRefresh(file)) {
+      continue
+    }
+    await parseAndRecord(file)
+  }
+
+  while (lostOwnerKeys) {
+    lostOwnerKeys = false
+    for (const file of files) {
+      const previous = processedByPath.get(file.path) ?? previousByPath.get(file.path)
+      if (!previous?.hasDeferredClaims) {
+        continue
+      }
+      await parseAndRecord(file)
+    }
+  }
+
+  for (const file of files) {
+    const previous = previousByPath.get(file.path)
+    if (!previous || !isStatUnchanged(file) || needsOwnershipRefresh(file)) {
+      continue
+    }
+    processedByPath.set(file.path, {
+      ...previous,
+      cwdIndexFingerprint: previous.cwdIndexFingerprint ?? cwdIndexFingerprint
+    })
   }
 
   const processedFiles: QwenUsagePersistedFile[] = []

@@ -41,6 +41,36 @@ export function mergeFileProjections(
   }
 }
 
+/** Keep the last good projection and restore its claims after a failed reparse. */
+export function retainPreviousProjection(
+  filePath: string,
+  previous: QwenUsagePersistedFile,
+  cwdIndexFingerprint: string,
+  processedByPath: Map<string, QwenUsagePersistedFile>,
+  eventOwnerByKey: Map<string, string>
+): void {
+  const hasConflict = previous.ownedEventKeys.some((eventKey) => {
+    const owner = eventOwnerByKey.get(eventKey)
+    return owner !== undefined && owner !== filePath
+  })
+  if (hasConflict) {
+    console.warn(
+      '[qwen-usage] Skipping previous projection restore due to ownership conflict:',
+      filePath
+    )
+    return
+  }
+  processedByPath.set(filePath, {
+    ...previous,
+    cwdIndexFingerprint: previous.cwdIndexFingerprint ?? cwdIndexFingerprint
+  })
+  for (const eventKey of previous.ownedEventKeys) {
+    if (!eventOwnerByKey.has(eventKey)) {
+      eventOwnerByKey.set(eventKey, filePath)
+    }
+  }
+}
+
 /** Deduplicate event keys; unstable ids get an occurrence suffix. */
 export function eventKeyWithOccurrence(
   contentKey: string,
