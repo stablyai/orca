@@ -21,10 +21,11 @@ export async function listAssistantChats(
   assistant: AssistantRecord
 ): Promise<AssistantChatRow[]> {
   // The records live in the chat host, which opens lazily.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  // A chat host that can't start is an error the row can retry, not an empty history.
+  await runtime.ensureStructuredAgentSessionHost()
   const store = readAgentSessionRecordStore()
   if (!store) {
-    return []
+    throw new Error('assistant_chats_unavailable')
   }
   const workspaceId = folderWorkspaceKey(assistant.folderWorkspaceId)
   const rootOf = createCanonicalOrcaSessionResolver(store)
