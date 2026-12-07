@@ -2,8 +2,10 @@ import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   RateLimitRuntimeTarget,
-  RuntimeTargetUsageProvider
+  RuntimeTargetUsageProvider,
+  UseClaudeResetGrantRequest
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
@@ -28,6 +30,14 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
   )
+  ipc.handle('rateLimits:useClaudeResetGrant', (_event, rawRequest: UseClaudeResetGrantRequest) => {
+    const request = UseClaudeResetGrantParams.parse(rawRequest)
+    return rateLimits.useClaudeResetGrant({
+      ...request,
+      readSelectedAccountId: () =>
+        getSelectedClaudeAccountIdForTarget(getSettings(), { runtime: 'host' })
+    })
+  })
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)
   )

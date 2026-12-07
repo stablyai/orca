@@ -9,6 +9,7 @@ import {
 } from '../../claude-accounts/selection/runtime-selection'
 import type {
   AntigravityTargetUsageRead,
+  ClaudeRateLimitResetResult,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
@@ -31,6 +32,36 @@ const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
+  private claudeResetInFlight = false
+
+  async useClaudeResetGrant(options: {
+    accountId: string | null
+    grantId: string
+    requestId: string
+    readSelectedAccountId: () => string | null
+  }): Promise<ClaudeRateLimitResetResult> {
+    if (this.claudeResetInFlight) {
+      return { outcome: 'failed', state: await this.getState() }
+    }
+    this.claudeResetInFlight = true
+    try {
+      const { executeClaudeResetGrant } =
+        await import('../providers/claude/claude-reset-grant-client')
+      return await executeClaudeResetGrant({
+        ...options,
+        getClaudeFetchTarget: () => this.claudeFetchTarget,
+        resolveAuthPreparation: () =>
+          this.claudeAuthPreparationResolver?.({ runtime: 'host', wslDistro: null }),
+        getCurrentReading: () => this.usageReading('claude'),
+        getNetworkProxySettings: () => this.networkProxySettingsResolver?.(),
+        refreshClaude: () => this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+        getState: () => this.getState()
+      })
+    } finally {
+      this.claudeResetInFlight = false
+    }
+  }
+
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
   async readUsageForRuntimeTarget(
     target: RateLimitRuntimeTarget,

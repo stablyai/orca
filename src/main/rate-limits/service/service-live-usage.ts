@@ -181,6 +181,17 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     ) {
       return
     }
+    const claudeResetGrants =
+      sameLogin && inherited.claudeResetGrants
+        ? {
+            ...inherited.claudeResetGrants,
+            exhausted: inherited.claudeResetGrants.exhausted.filter(
+              (limit) =>
+                !(limit === 'five_hour' && session && session.usedPercent < 100) &&
+                !(limit === 'seven_day' && weekly && weekly.usedPercent < 100)
+            )
+          }
+        : undefined
     this.applyLiveUsage(
       {
         provider: 'claude',
@@ -190,6 +201,10 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
         extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
+        ...(claudeResetGrants ? { claudeResetGrants } : {}),
+        ...(sameLogin && inherited.rateLimitResetCredits
+          ? { rateLimitResetCredits: inherited.rateLimitResetCredits }
+          : {}),
         updatedAt: now,
         error: null,
         status: 'ok',
