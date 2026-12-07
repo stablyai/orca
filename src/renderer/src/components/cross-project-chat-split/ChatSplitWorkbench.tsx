@@ -39,6 +39,7 @@ function Action({
           type="button"
           variant="ghost"
           size="icon-xs"
+          className="[-webkit-app-region:no-drag]"
           aria-label={label}
           disabled={disabled}
           onClick={onClick}
@@ -241,7 +242,7 @@ export function ChatSplitWorkbench(): React.JSX.Element {
         className="absolute inset-0 flex min-h-0 min-w-0 flex-col bg-background text-foreground"
         data-cross-project-chat-split=""
       >
-        <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1">
+        <div className="right-sidebar-header-drag flex shrink-0 items-center gap-2 border-b px-3 py-1">
           <Action
             label={
               catalogOpen
@@ -266,6 +267,7 @@ export function ChatSplitWorkbench(): React.JSX.Element {
               type="button"
               variant={split.panes.length === count ? 'secondary' : 'ghost'}
               size="icon-xs"
+              className="[-webkit-app-region:no-drag]"
               aria-label={`${t('chatSplit.panels', 'Panels')}: ${count}`}
               onClick={() => {
                 useChatSplitStore.getState().setPaneCount(count)
@@ -307,7 +309,10 @@ export function ChatSplitWorkbench(): React.JSX.Element {
             <X className="size-3.5" />
           </Action>
           {!rightSidebarOpen && (
-            <div className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0" aria-hidden />
+            <div
+              className="right-sidebar-header-no-drag w-[calc(40px+var(--window-controls-width,0px))] shrink-0"
+              aria-hidden
+            />
           )}
         </div>
         <div className="relative flex flex-1 min-h-0 min-w-0">
