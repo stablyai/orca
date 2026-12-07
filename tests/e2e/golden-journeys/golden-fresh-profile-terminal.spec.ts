@@ -270,7 +270,14 @@ for (const arm of ['control', 'treatment'] as const) {
         expect(
           await orcaPage.evaluate(async () => (await window.api.settings.get()).agentDefaultSurface)
         ).toBe(surfaceBefore)
-        await modal.getByRole('button', { name: 'Back' }).click()
+        // Back through the step bar: the focused bar stays mounted across the treatment page's bare stepper.
+        const surfaceStep = modal.getByRole('button', {
+          name: /^Go to onboarding step \d+: Chat or Terminal$/
+        })
+        await surfaceStep.focus()
+        await orcaPage.keyboard.press('Enter')
+        await expect(title).toBeVisible()
+        await expect(surfaceStep).toBeFocused()
       }
       await chooseOnboardingAgentSurface(orcaPage)
       expect(
