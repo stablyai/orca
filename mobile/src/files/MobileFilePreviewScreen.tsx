@@ -386,6 +386,7 @@ function MobileFilePreviewDocument({ route }: Props) {
           setPreviewSource(source)
         }}
         linkParams={previewParams}
+        onOpenFileFailed={showToast}
       />
       <MobileFilePreviewEditDraft
         draftKey={editDraftKey}
