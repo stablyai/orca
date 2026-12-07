@@ -1,51 +1,49 @@
 /** Blocks SharedWorker in isolated browsing contexts once the partition is marked is_guest=true (#56961). */
-export function installBrowserGuestSharedWorkerGuard(): void {
+export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): void {
   type PolicyDoc = Document & { featurePolicy?: { allowsFeature?: (f: string) => boolean } }
   type GuardWin = Window & typeof globalThis
   type Target = GuardWin | HTMLIFrameElement | HTMLFrameElement | HTMLObjectElement | SharedWorker
   const MARKER = Symbol.for('orca.browserGuestSharedWorkerGuard')
+  const [{ defineProperty: nDef, getOwnPropertyDescriptor: nDesc }, nProxy] = [Object, Proxy]
+  const { apply: nApply, construct: nConstruct } = Reflect
   const isWin = (v: unknown): v is GuardWin => typeof v === 'object' && v !== null && 'frames' in v
-  const hasPol = (d: Document | null | undefined): d is PolicyDoc =>
-    Boolean(d && 'featurePolicy' in d)
+  const pol = (d: Document | null | undefined): d is PolicyDoc => Boolean(d && 'featurePolicy' in d)
+  const descOf = (value: unknown) => ({ configurable: true, writable: true, value })
   const def = (t: Target, p: PropertyKey, d: PropertyDescriptor): boolean => {
     try {
-      return (Object.defineProperty(t, p, d), true)
+      return (nDef(t, p, d), true)
     } catch {
       return false
     }
   }
   const iso = (t: Window): boolean =>
     t.crossOriginIsolated ||
-    (hasPol(t.document) &&
+    (pol(t.document) &&
       t.document.featurePolicy?.allowsFeature?.('cross-origin-isolated') === false)
-  let mayBeIso = iso(window)
-  if (!mayBeIso && window.top && window.top !== window) {
-    try {
-      mayBeIso = iso(window.top)
-    } catch {
-      mayBeIso = true
+  try {
+    if (!iso(window) && !(window.top && window.top !== window && iso(window.top))) {
+      return
     }
-  }
-  if (!mayBeIso) {
-    return
-  }
+  } catch {}
   const guard = (c: unknown): void => {
     try {
-      if (
-        !isWin(c) ||
-        Object.getOwnPropertyDescriptor(c, MARKER)?.value ||
-        typeof c.SharedWorker !== 'function'
-      ) {
+      if (!isWin(c) || nDesc(c, MARKER)?.value || typeof c.SharedWorker !== 'function') {
         return
       }
-      const SW = c.SharedWorker
-      const Err = c.DOMException ?? DOMException
-      const sw = new Proxy(SW, {
-        construct: () => {
-          throw new Err('SharedWorker unavailable after noopener popup.', 'SecurityError')
+      const [SW, Err] = [c.SharedWorker, c.DOMException ?? DOMException]
+      const sw = new nProxy(SW, {
+        construct: (t, args, nt) => {
+          let block = true
+          try {
+            block = isBlocked() === true
+          } catch {}
+          if (block) {
+            throw new Err('SharedWorker unavailable after noopener popup.', 'SecurityError')
+          }
+          return nConstruct(t, args, nt)
         }
       })
-      const desc = { configurable: true, writable: true, value: sw }
+      const desc = descOf(sw)
       void (SW.prototype && def(SW.prototype, 'constructor', desc))
       if (!def(c, 'SharedWorker', desc)) {
         try {
@@ -53,21 +51,25 @@ export function installBrowserGuestSharedWorkerGuard(): void {
         } catch {}
       }
       def(c, MARKER, { value: true })
-      // Guard same-origin child windows synchronously (e.g. about:blank iframes) before async frame-created injection runs.
+      // Guard same-origin child windows synchronously (about:blank iframes/popups) before SharedWorker is captured.
+      const wrapWin = (w: unknown) => (guard(w), w)
+      if (typeof c.open === 'function') {
+        const open = new nProxy(c.open, { apply: (t, self, a) => wrapWin(nApply(t, self ?? c, a)) })
+        def(c, 'open', descOf(open))
+      }
       for (const el of [c.HTMLIFrameElement, c.HTMLFrameElement, c.HTMLObjectElement]) {
         const proto = el?.prototype
         for (const prop of ['contentWindow', 'contentDocument'] as const) {
-          const pd = proto ? Object.getOwnPropertyDescriptor(proto, prop) : undefined
-          const get = pd?.get
-          if (proto && pd?.configurable && get) {
+          const pd = proto ? nDesc(proto, prop) : undefined
+          const get = pd?.configurable ? pd.get : undefined
+          if (proto && get) {
             def(proto, prop, {
               configurable: true,
-              enumerable: pd.enumerable ?? true,
+              enumerable: pd?.enumerable ?? true,
               get() {
                 const v: unknown = get.call(this)
-                const d =
-                  typeof v === 'object' && v !== null && 'defaultView' in v ? v.defaultView : null
-                return (guard(prop === 'contentWindow' ? v : d), v)
+                const isDoc = typeof v === 'object' && v !== null && 'defaultView' in v
+                return (guard(prop === 'contentWindow' ? v : isDoc ? v.defaultView : null), v)
               }
             })
           }

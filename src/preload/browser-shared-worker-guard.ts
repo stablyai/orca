@@ -1,11 +1,9 @@
 import type { ContextBridge } from 'electron'
-import { installBrowserGuestSharedWorkerGuard } from './browser/workers/browser-guest-shared-worker-guard'
+import { BROWSER_SHARED_WORKER_POISONED_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
+import { installBrowserGuestSharedWorkerGuard as guard } from './browser/workers/browser-guest-shared-worker-guard'
 
-// Registered on a session only after a guest noopener popup marks its StoragePartition is_guest=true.
-const electron: {
-  contextBridge: ContextBridge
-} = require('electron')
-
-electron.contextBridge.executeInMainWorld({
-  func: installBrowserGuestSharedWorkerGuard
-})
+// Registered only after a guest noopener popup marks its StoragePartition is_guest=true.
+const swKey = Symbol.for(BROWSER_SHARED_WORKER_POISONED_CHANNEL)
+Object.defineProperty(globalThis, swKey, { configurable: true, value: true })
+const { contextBridge }: { contextBridge: ContextBridge } = require('electron')
+contextBridge.executeInMainWorld({ func: guard, args: [() => true] })

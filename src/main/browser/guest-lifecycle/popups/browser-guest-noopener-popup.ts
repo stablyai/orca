@@ -21,33 +21,22 @@ export function resolveGuestNoOpenerPopup(input: {
   features?: string
   postBody?: Electron.PostBody | null
 }) {
-  const nav = input.gesture.consumeNoOpenerNavigation(input)
-  const parsedFeatures = parseBrowserPopupWindowFeatures(input.features)
-  const noOpener =
-    !input.postBody &&
-    isWebviewGuestWebContents(input.source) &&
-    (parsedFeatures.noopener || nav !== null)
-  const preserveSandbox =
-    noOpener &&
-    (nav?.sandboxed === true ||
-      input.gesture.hasRestrictedSandbox(input.source.mainFrame, nav?.frame))
+  const { source, gesture, postBody } = input
+  const nav = gesture.consumeNoOpenerNavigation(input)
+  const pf = parseBrowserPopupWindowFeatures(input.features)
+  const noOpener = !postBody && isWebviewGuestWebContents(source) && (pf.noopener || nav !== null)
+  const restricted = nav?.sandboxed || gesture.hasRestrictedSandbox(source.mainFrame, nav?.frame)
+  const preserveSandbox = noOpener && restricted
   return {
     // Exclude POST (drops body and Lax/Strict CSRF checks); Electron loadURL has no initiator option for GET.
     isGuestNoOpener: noOpener && !preserveSandbox,
     preserveSandbox,
-    suppressReferrer: parsedFeatures.noreferrer || nav?.suppressReferrer === true,
-    parsedFeatures
+    suppressReferrer: pf.noreferrer || nav?.suppressReferrer === true,
+    parsedFeatures: pf
   }
 }
 
 export type GuestNoOpenerPopupResolution = ReturnType<typeof resolveGuestNoOpenerPopup>
-
-const noteNoOpenerChild = (source: WebContents, o: PopupChildWindowOptions): void => {
-  const child = o.nativeWindow?.webContents ?? o.webContents
-  if (isWebviewGuestWebContents(source) && child?.opener === null) {
-    markBrowserSessionGuestPartitionPoisoned(source.session)
-  }
-}
 
 /** Builds the setWindowOpenHandler response for a local, server, or route guest child popup. */
 export function buildManagedGuestChildPopupResponse(input: {
@@ -87,21 +76,23 @@ export function buildManagedGuestChildPopupResponse(input: {
       initialLoadOptions: httpReferrer ? { httpReferrer } : undefined
     }
     const open = input.openDirect ?? ((o) => void (input.hasOwner() && input.createChildWindow(o)))
-    const run = () => {
+    setImmediate(() => {
       try {
         void (!guest.isDestroyed() && open(opts))
       } finally {
         input.onDirectSettled?.()
       }
-    }
-    return (setImmediate(run), { action: 'deny' })
+    })
+    return { action: 'deny' }
   }
+  void (noOpener.preserveSandbox && markBrowserSessionGuestPartitionPoisoned(guest.session))
   const openAsTab = (o: PopupChildWindowOptions, allowTab = true): WebContents | null => {
-    noteNoOpenerChild(guest, o)
-    const tab =
-      allowTab &&
-      !noOpener.preserveSandbox &&
-      input.tryOpenAsTabWithoutOpener?.(popupChildOpener(o))
+    const child = o.nativeWindow?.webContents ?? o.webContents
+    if (isWebviewGuestWebContents(guest) && child?.opener === null) {
+      markBrowserSessionGuestPartitionPoisoned(guest.session)
+    }
+    const ok = allowTab && !noOpener.preserveSandbox
+    const tab = ok && input.tryOpenAsTabWithoutOpener?.(popupChildOpener(o))
     return tab ? discardPopupChildWindow(o, input.url) : null
   }
   if (isNativeBrowserPopupRequest(input)) {

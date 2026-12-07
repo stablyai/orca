@@ -1,32 +1,34 @@
 import { join } from 'node:path'
 import { app, webContents, type Session, type WebContents, type WebFrameMain } from 'electron'
-import { BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE } from '../../../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
+import {
+  BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE as PRELOAD_FILE,
+  BROWSER_SHARED_WORKER_POISONED_CHANNEL as POISONED_CH
+} from '../../../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
 import { installBrowserGuestSharedWorkerGuard } from '../../../preload/browser/workers/browser-guest-shared-worker-guard'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 
-const poisoned = new WeakSet<Session>()
-const guarded = new WeakSet<WebContents>()
-const SCRIPT = `(${installBrowserGuestSharedWorkerGuard.toString()})()`
+const [poisoned, guarded] = [new WeakSet<Session>(), new WeakSet<WebContents>()]
+const SCRIPT = `(${installBrowserGuestSharedWorkerGuard.toString()})(() => true)`
 let hooked = false
 
 export const isWebviewGuestWebContents = (c: Pick<WebContents, 'getType'>): boolean =>
   typeof c.getType === 'function' && c.getType() === 'webview'
 
-const inject = (f: WebFrameMain): void => {
+const notify = (f: WebFrameMain): void => {
   try {
-    void (!f.isDestroyed() && f.executeJavaScript(SCRIPT).catch(() => {}))
+    void (!f.isDestroyed() && (f.send(POISONED_CH), f.executeJavaScript(SCRIPT).catch(() => {})))
   } catch {}
 }
-
-const guardIf = (c: WebContents, match: (s: Session) => boolean): void => {
+const guardIf = (c: WebContents, target?: Session): void => {
   try {
-    if (!c.isDestroyed() && !guarded.has(c) && match(c.session)) {
+    const match = target ? c.session === target : poisoned.has(c.session)
+    if (!c.isDestroyed() && !guarded.has(c) && match) {
       guarded.add(c)
-      // Preloads skip about:blank subframes; inject on frame-created for frames not reached synchronously.
+      // Preloads skip about:blank subframes; notify and inject on frame-created as fallback.
       const onFrame = (_e: Electron.Event, { frame: f }: { frame: WebFrameMain | null }) =>
-        void (f && (inject(f), f.once('dom-ready', () => inject(f))))
+        void (f && (notify(f), f.once('dom-ready', () => notify(f))))
       c.on('frame-created', onFrame)
-      c.mainFrame?.framesInSubtree.forEach(inject)
+      c.mainFrame?.framesInSubtree.forEach(notify)
     }
   } catch {}
 }
@@ -35,13 +37,16 @@ const guardIf = (c: WebContents, match: (s: Session) => boolean): void => {
 export function markBrowserSessionGuestPartitionPoisoned(s: Session): void {
   if (!poisoned.has(s)) {
     poisoned.add(s)
-    if (!hooked) {
+    if (!hooked && typeof app?.on === 'function') {
       hooked = true
-      app.on('web-contents-created', (_e, c) => guardIf(c, (sess) => poisoned.has(sess)))
+      app.on('web-contents-created', (_e, c) => guardIf(c))
     }
     // Frame-only: a service-worker preload crashes the renderer during GC (electron#52310).
-    const filePath = join(resolveMainBundleDir(__dirname), BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE)
-    s.registerPreloadScript({ id: 'orca-browser-shared-worker-guard', type: 'frame', filePath })
-    webContents.getAllWebContents().forEach((c) => guardIf(c, (sess) => sess === s))
+    if (typeof s.registerPreloadScript === 'function') {
+      const id = 'orca-browser-shared-worker-guard'
+      const filePath = join(resolveMainBundleDir(__dirname), PRELOAD_FILE)
+      s.registerPreloadScript({ id, type: 'frame', filePath })
+    }
+    webContents?.getAllWebContents?.().forEach((c) => guardIf(c, s))
   }
 }
