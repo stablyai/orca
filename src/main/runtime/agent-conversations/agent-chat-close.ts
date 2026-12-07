@@ -22,7 +22,9 @@ export async function closeAgentChat(
       `Agent ${orcaSessionId} runs in a terminal, not a chat. Close it with \`orca terminal close\`.`
     )
   }
-  // A /clear root names the conversation; close the session running it now.
+  const places = await agentConversationPlaces(ctx.runtime, resolved)
+  // A /clear root names the conversation; close the session running it now. Resolve it after the
+  // lookup above, so a /clear that commits meanwhile closes its replacement, not the old session.
   const running = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
   if (running.kind === 'other-host') {
     throw new AgentConversationRefusal(
@@ -40,7 +42,7 @@ export async function closeAgentChat(
   const tablessBotRun =
     getStructuredAgentSessionHost()?.getSessionTabId(running.sessionId) === null &&
     runsForBot(ctx.runtime.bots, running.sessionId)
-  if (tablessBotRun || (await agentConversationPlaces(ctx.runtime, resolved)).length === 0) {
+  if (tablessBotRun || places.length === 0) {
     throw new AgentConversationRefusal(CODES.notOpen, `Chat ${orcaSessionId} is not open.`)
   }
   await closeStructuredAgentSessionForUser(ctx, running.sessionId, () =>
