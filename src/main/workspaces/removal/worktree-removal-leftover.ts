@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { listWorktreesSharedStrict as listWorktreesStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
+import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import {
   getErrorCode,
@@ -93,7 +93,7 @@ export async function registeredRemovalCheckout(
   },
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo | undefined> {
-  return (await listWorktreesStrict(record.repoPath, options)).find((worktree) =>
+  return (await listVisibleWorktreeGraphSharedStrict(record.repoPath, options)).find((worktree) =>
     areWorktreePathsEqual(worktree.path, record.worktreePath)
   )
 }

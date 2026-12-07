@@ -8,7 +8,7 @@ export const SESSION_FORCE_KILL_RETRY_MS = 250
 // Mirrors DESCENDANT_SNAPSHOT_TIMEOUT_MS, which immediate teardown's initial capture uses.
 export const IMMEDIATE_KILL_CAPTURE_TIMEOUT_MS = 1_000
 
-/** Include descendant capture, the lone-shell command read, two overrunning table reads, a force-kill retry and
+/** Include descendant capture, the login-shell command read, two overrunning table reads, a force-kill retry and
  * physical-exit verification. */
 export const IMMEDIATE_KILL_REPLY_BUDGET_MS =
   IMMEDIATE_KILL_CAPTURE_TIMEOUT_MS +

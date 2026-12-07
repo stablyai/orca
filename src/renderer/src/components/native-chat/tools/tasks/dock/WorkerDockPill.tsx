@@ -20,7 +20,7 @@ const CHIP_ROOM = '--native-chat-worker-chip-room'
 const CHIP_FLOOR = '--native-chat-worker-chip-floor'
 // Raised over the transcript, opaque even when the chat's message-box surface is translucent.
 export const WORKER_DOCK_SURFACE_CLASS =
-  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] text-foreground'
+  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))] text-foreground'
 
 /** The chip's one dot: the worst state among the workers. Red needs you, the dot grid while
  *  work runs, yellow waiting, green done; false (nothing could be read) is a grey ring. */
