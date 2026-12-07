@@ -36,7 +36,11 @@ function seedNamedClaudeTabs(count: number): void {
       sortOrder: index,
       createdAt: 0
     })
-    layouts[tabId] = { root: { type: 'leaf', leafId: LEAF }, activeLeafId: LEAF, expandedLeafId: null }
+    layouts[tabId] = {
+      root: { type: 'leaf', leafId: LEAF },
+      activeLeafId: LEAF,
+      expandedLeafId: null
+    }
     statuses.push([
       paneKey,
       {
