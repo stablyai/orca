@@ -26,6 +26,7 @@ import {
 import {
   groupNativeChatNotesByFrame,
   nativeChatNoteTimesNeedTenths,
+  nativeChatNotesImageName,
   nativeChatNotesText,
   type NativeChatMediaNote
 } from './native-chat-media-notes'
@@ -92,15 +93,14 @@ export type NativeChatNotesFrameSource = (
   time: number | undefined
 ) => Promise<{ image: CanvasImageSource; width: number; height: number; release?: () => void }>
 
-/** Media the viewer has read: its kind, natural size, and the frame each note is drawn on. */
+/** Media the viewer has read: its natural size, and the frame each note is drawn on. */
 export type NativeChatMediaLoaded = {
-  kind: 'image' | 'video'
   size: { width: number; height: number }
   frame: NativeChatNotesFrameSource
 }
 
-// One media-work queue for the whole window: drawing and saving marked images never overlap, across
-// viewers and chats, so at most one full-size canvas and one encoded image are alive at a time.
+// One media-work queue for the whole window: drawing marked images and capturing video frames never
+// overlap, across viewers and chats, so at most one full-size canvas or capture is alive at a time.
 let mediaWork: Promise<unknown> = Promise.resolve()
 
 /** Runs `work` after every earlier marked-image job has finished. */
@@ -110,10 +110,15 @@ export function queueNativeChatMediaWork<T>(work: () => Promise<T>): Promise<T> 
   return run
 }
 
-/** Draws, saves and attaches one marked image per frame to `destination`, then appends the numbered
- *  notes after the message (journaled like any text the message box takes back). Nothing half-added:
- *  a failure takes back only this hand-off's own images and text, leaving user typing, whitespace
- *  and document edits untouched, and the notes stay in the viewer. */
+/** One frame's marked image, drawn and read ahead of any attach. */
+type PreparedNotesImage = { png: Uint8Array; fileName: string }
+
+/** Draws every marked image (one per frame), then saves and attaches them to `destination` back to
+ *  back and appends the numbered notes after the message (journaled like any text the message box
+ *  takes back). Drawing all of them first leaves no wait between one image going in and the next,
+ *  so the box never holds some of a video's frames for long without the rest and their words.
+ *  Nothing half-added: a failure takes back only this hand-off's own images and text, leaving user
+ *  typing, whitespace and document edits untouched, and the notes stay in the viewer. */
 export async function attachNativeChatNotes(args: {
   destination: NativeChatNotesDestination
   mediaName: string
@@ -134,31 +139,25 @@ export async function attachNativeChatNotes(args: {
   }
   let added: NativeChatNotesAdded | null = null
   try {
-    // One at a time, so only one full-size canvas exists at once.
+    const prepared: PreparedNotesImage[] = []
+    // One at a time, so only one full-size canvas exists at once; each keeps only its PNG bytes.
     for (const group of groups) {
       stillTaking()
-      const { id, pre } = await queueNativeChatMediaWork(async () => {
-        const drawable = await args.frame(group[0]?.time)
-        try {
-          if (drawable.width * drawable.height > NATIVE_CHAT_NOTES_MAX_SOURCE_PIXELS) {
-            throw new NativeChatNotesTooLargeError()
-          }
-          const image = await drawNativeChatNotesImage(drawable.image, drawable, group)
-          const attach = stillTaking().attachGeneratedImage
-          if (!attach) {
-            throw new Error('This message box cannot take images.')
-          }
-          const pre = readNativeChatComposerDraft(destination.scopeKey)
-          try {
-            return { id: await attach(image), pre }
-          } catch (error) {
-            restoreWipedWhitespace(destination.scopeKey, pre)
-            throw error
-          }
-        } finally {
-          drawable.release?.()
-        }
-      })
+      prepared.push(await queueNativeChatMediaWork(() => prepareNotesImage(args, group)))
+    }
+    for (const image of prepared) {
+      const attach = stillTaking().attachGeneratedImage
+      if (!attach) {
+        throw new Error('This message box cannot take images.')
+      }
+      const pre = readNativeChatComposerDraft(destination.scopeKey)
+      let id: string | null
+      try {
+        id = await attach(new Blob([image.png], { type: 'image/png' }), image)
+      } catch (error) {
+        restoreWipedWhitespace(destination.scopeKey, pre)
+        throw error
+      }
       // A chat that can't take images keeps no image, and so no notes text either.
       if (!id || !nativeChatNotesStillInDraft(destination.scopeKey, [id])) {
         restoreWipedWhitespace(destination.scopeKey, pre)
@@ -206,6 +205,27 @@ export async function attachNativeChatNotes(args: {
   } catch (error) {
     takeOutNativeChatNotesHandOff(destination.scopeKey, added ?? { ids, text: '' }, beforeText, own)
     throw error
+  }
+}
+
+/** One frame's marked image as PNG bytes, named after the media and the frame's time. */
+async function prepareNotesImage(
+  args: { mediaName: string; frame: NativeChatNotesFrameSource },
+  group: readonly NativeChatMediaNote[]
+): Promise<PreparedNotesImage> {
+  const time = group[0]?.time
+  const drawable = await args.frame(time)
+  try {
+    if (drawable.width * drawable.height > NATIVE_CHAT_NOTES_MAX_SOURCE_PIXELS) {
+      throw new NativeChatNotesTooLargeError()
+    }
+    const image = await drawNativeChatNotesImage(drawable.image, drawable, group)
+    return {
+      png: new Uint8Array(await image.arrayBuffer()),
+      fileName: nativeChatNotesImageName(args.mediaName, time)
+    }
+  } finally {
+    drawable.release?.()
   }
 }
 

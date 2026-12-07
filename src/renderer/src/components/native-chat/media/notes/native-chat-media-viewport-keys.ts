@@ -233,3 +233,15 @@ export function focusNativeChatMediaViewportSoon(viewport: HTMLElement | null): 
     }
   })
 }
+
+/** The viewport with zooming turned off (Fit still works): a video is annotated whole, since its
+ *  frame is captured as shown. */
+export function nativeChatFitOnlyPanZoom(panZoom: PanZoomViewport): PanZoomViewport {
+  return {
+    ...panZoom,
+    zoomBy: () => {},
+    showActualSize: () => {},
+    canZoomIn: false,
+    canZoomOut: false
+  }
+}

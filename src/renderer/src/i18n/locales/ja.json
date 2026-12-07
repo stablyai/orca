@@ -22264,7 +22264,6 @@
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
         "atTime": "{{time}} 時点",
-        "cantSeek": "この動画はシークできません",
         "captureFailed": "このフレームをキャプチャできませんでした。もう一度お試しください。",
         "clear": "クリア",
         "close": "閉じる",
@@ -22319,7 +22318,11 @@
         "closeAdds": "閉じるとメッセージに追加されます",
         "closeAndAdd": "閉じてメモをメッセージに追加",
         "openInEditor": "エディタで開く",
-        "pause": "一時停止"
+        "pause": "一時停止",
+        "noLength": "メモを付けるには長さが分かる動画が必要です。",
+        "videoControls": "動画コントロール",
+        "videoNotLocal": "動画フレームへのメモは、このコンピュータ上の動画で使えます。",
+        "zoomWhileAnnotating": "メモはフレーム全体に付けます"
       }
     },
     "tab": {

@@ -1,39 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES,
   NativeChatVideoSnapshots,
   nativeChatSameVideoFrame,
-  nativeChatVideoContentRect,
-  nativeChatVideoNoteTime,
-  nativeChatVideoSeekable
+  nativeChatVideoHasLength,
+  nativeChatVideoNoteTime
 } from './native-chat-video-frames'
 
 const snap = (time: number) => ({ time, png: new Blob(['png']), width: 4, height: 3 })
-
-describe('nativeChatVideoContentRect', () => {
-  it('finds the picture inside letterbox bars, either way round', () => {
-    // A wide video in a tall box: bars above and below.
-    expect(
-      nativeChatVideoContentRect({ width: 400, height: 400 }, { width: 1600, height: 900 })
-    ).toEqual({
-      x: 0,
-      y: 87.5,
-      width: 400,
-      height: 225
-    })
-    // A tall video in a wide box: bars at the sides.
-    expect(
-      nativeChatVideoContentRect({ width: 800, height: 400 }, { width: 400, height: 800 })
-    ).toEqual({
-      x: 300,
-      y: 0,
-      width: 200,
-      height: 400
-    })
-    expect(
-      nativeChatVideoContentRect({ width: 800, height: 400 }, { width: 0, height: 0 }).width
-    ).toBe(0)
-  })
-})
 
 describe('video note times', () => {
   it('keeps the playhead to the millisecond and treats a few hundredths apart as one frame', () => {
@@ -43,10 +17,10 @@ describe('video note times', () => {
     expect(nativeChatSameVideoFrame(undefined, 2)).toBe(false)
   })
 
-  it('can move only in a video whose length is known', () => {
-    expect(nativeChatVideoSeekable({ duration: 12 })).toBe(true)
-    expect(nativeChatVideoSeekable({ duration: Number.POSITIVE_INFINITY })).toBe(false)
-    expect(nativeChatVideoSeekable({ duration: Number.NaN })).toBe(false)
+  it('takes notes only on a video whose length is known', () => {
+    expect(nativeChatVideoHasLength({ duration: 12 })).toBe(true)
+    expect(nativeChatVideoHasLength({ duration: Number.POSITIVE_INFINITY })).toBe(false)
+    expect(nativeChatVideoHasLength({ duration: Number.NaN })).toBe(false)
   })
 })
 
@@ -67,12 +41,32 @@ describe('NativeChatVideoSnapshots', () => {
 
   it('never holds more than a message’s frames plus the newest', () => {
     const frames = new NativeChatVideoSnapshots()
-    const used: number[] = []
+    // Eight noted frames (the editor's limit), then more captures that no note takes.
+    const used = [0, 1, 2, 3, 4, 5, 6, 7]
     for (let time = 0; time < 12; time += 1) {
-      used.push(time)
       frames.add(snap(time), used)
     }
     expect(frames.size).toBe(9)
     expect(frames.find(11)).toBeDefined()
+    expect(used.every((time) => frames.find(time))).toBe(true)
+  })
+
+  it('never drops a frame a note is on, and refuses a capture past the byte budget', () => {
+    const frames = new NativeChatVideoSnapshots()
+    const big = (time: number) => ({
+      time,
+      png: new Blob([new Uint8Array(NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES / 4)]),
+      width: 4,
+      height: 3
+    })
+    const used = [0, 1, 2, 3]
+    for (const time of used) {
+      expect(frames.add(big(time), used)).toBe(true)
+    }
+    // A fifth frame would go past the budget: refused, and every used frame is still there.
+    expect(frames.add(big(4), used)).toBe(false)
+    expect(used.every((time) => frames.find(time))).toBe(true)
+    expect(frames.find(4)).toBeUndefined()
+    expect(frames.bytes()).toBeLessThanOrEqual(NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES)
   })
 })

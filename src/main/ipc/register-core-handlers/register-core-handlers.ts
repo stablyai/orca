@@ -23,7 +23,7 @@ import { registerLazyEphemeralVmHandlers } from '../ephemeral-vm/lazy-ephemeral-
 import { registerLazyAiVaultHandlers } from '../ai-vault/lazy-ai-vault-handlers'
 import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
-import { registerNativeChatFrameCaptureHandler } from '../../window/capture/native-chat-frame-capture'
+import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
 import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
@@ -195,7 +195,7 @@ export async function registerCoreHandlers(
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers()
-    registerNativeChatFrameCaptureHandler()
+    registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {
         const [

@@ -22783,7 +22783,6 @@
         "annotate": "Anotar",
         "annotateUnavailable": "No se pueden dibujar notas en esta imagen.",
         "atTime": "en {{time}}",
-        "cantSeek": "No se puede avanzar en este vídeo",
         "captureFailed": "No se pudo capturar este fotograma. Inténtalo de nuevo.",
         "clear": "Borrar",
         "close": "Cerrar",
@@ -22842,7 +22841,11 @@
         "closeAdds": "Se añaden a tu mensaje al cerrar",
         "closeAndAdd": "Cerrar y añadir las notas al mensaje",
         "openInEditor": "Abrir en el editor",
-        "pause": "Pausar"
+        "pause": "Pausar",
+        "noLength": "Las notas necesitan un vídeo de duración conocida.",
+        "videoControls": "Controles de vídeo",
+        "videoNotLocal": "Las notas en fotogramas de vídeo funcionan con vídeos de este equipo.",
+        "zoomWhileAnnotating": "Las notas van sobre el fotograma completo"
       }
     },
     "tab": {

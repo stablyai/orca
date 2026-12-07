@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   groupNativeChatNotesByFrame,
   NATIVE_CHAT_NOTE_MAX_FRAMES,
+  nativeChatSameNoteFrame,
   renumberNativeChatNotes,
   type NativeChatMediaNote,
   type NativeChatNoteMark
@@ -76,10 +77,7 @@ export function useNativeChatNotesEditor(initial: {
         return false
       }
       const frames = groupNativeChatNotesByFrame(notes)
-      const newFrame = !frames.some((group) => {
-        const t = group[0]?.time
-        return t === time || (t !== undefined && time !== undefined && Math.abs(t - time) < 0.02)
-      })
+      const newFrame = !frames.some((group) => nativeChatSameNoteFrame(group[0]?.time, time))
       if (newFrame && frames.length >= NATIVE_CHAT_NOTE_MAX_FRAMES) {
         setStatus({ kind: 'frame-limit' })
         return false

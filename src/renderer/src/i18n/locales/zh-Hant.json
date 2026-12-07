@@ -23008,7 +23008,6 @@
         "annotate": "標註",
         "annotateUnavailable": "無法在這張圖片上繪製備註。",
         "atTime": "{{time}} 處",
-        "cantSeek": "無法在此影片中跳轉",
         "captureFailed": "無法擷取此畫面。請再試一次。",
         "clear": "清除",
         "close": "關閉",
@@ -23063,7 +23062,11 @@
         "closeAdds": "關閉時會加入你的訊息",
         "closeAndAdd": "關閉並將備註加入訊息",
         "openInEditor": "在編輯器中開啟",
-        "pause": "暫停"
+        "pause": "暫停",
+        "noLength": "需要已知長度的影片才能加入備註。",
+        "videoControls": "影片控制項",
+        "videoNotLocal": "影片畫面備註僅適用於這台電腦上的影片。",
+        "zoomWhileAnnotating": "備註會加在整個畫面上"
       }
     },
     "tab": {

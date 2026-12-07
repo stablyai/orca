@@ -7,7 +7,8 @@ import {
 } from './native-chat-video-notes-request'
 import { useNativeChatVideoSrc } from './use-native-chat-video-src'
 
-/** The notes viewer for a video a link in this chat opened. */
+/** The notes viewer for a video a link in this chat opened. It lives with the chat surface, not
+ *  the message row, so a row that scrolls away or is replaced leaves it open. */
 export function NativeChatVideoNotesHost({
   root
 }: {
@@ -15,7 +16,8 @@ export function NativeChatVideoNotesHost({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const request = useNativeChatVideoNotesRequest(root)
-  const opener = useMemo(() => ({ current: request?.opener ?? null }), [request])
+  // The chat's message box is found from here: inside the chat, wherever the link went.
+  const opener = useMemo(() => ({ current: request?.root ?? null }), [request])
   const { src, failed } = useNativeChatVideoSrc(request?.path ?? null)
   if (!request) {
     return null
@@ -33,10 +35,7 @@ export function NativeChatVideoNotesHost({
       title={request.title}
       source={{ path: request.path }}
       opener={opener}
-      onOpenInEditor={() => {
-        closeNativeChatVideoNotes(request)
-        request.openInEditor()
-      }}
+      onOpenInEditor={request.openInEditor}
       fallback={
         <span className="text-sm text-media-canvas-foreground">
           {failed

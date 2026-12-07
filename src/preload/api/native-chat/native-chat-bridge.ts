@@ -60,7 +60,8 @@ export const nativeChatApi = {
     y: number
     width: number
     height: number
-  }): Promise<Uint8Array> => ipcRenderer.invoke('nativeChat:captureFrame', rect),
+  }): Promise<{ png: Uint8Array; width: number; height: number }> =>
+    ipcRenderer.invoke('nativeChat:captureFrame', rect),
   getConversationNameFailureOutput: (sessionId: string): Promise<string | null> =>
     ipcRenderer.invoke('nativeChat:conversationNameFailureOutput', sessionId)
 } satisfies PreloadApi['nativeChat']

@@ -69,8 +69,16 @@ export function renumberNativeChatNotes<T extends NativeChatMediaNote>(
   return notes.map((note, index) => ({ ...note, number: offset + index + 1 }))
 }
 
-const sameTime = (a: number | undefined, b: number | undefined): boolean =>
-  a === b || (a !== undefined && b !== undefined && Math.abs(a - b) < 0.02)
+/** Video notes this close in time are on the same frame: one marked image, one capture. */
+export const NATIVE_CHAT_SAME_FRAME_SECONDS = 0.02
+
+/** Whether two note times are the same frame; two images (no time) are the same media. */
+export function nativeChatSameNoteFrame(a: number | undefined, b: number | undefined): boolean {
+  return (
+    a === b ||
+    (a !== undefined && b !== undefined && Math.abs(a - b) < NATIVE_CHAT_SAME_FRAME_SECONDS)
+  )
+}
 
 /** Notes grouped by video frame (images have one group), in first-note order. */
 export function groupNativeChatNotesByFrame<T extends NativeChatMediaNote>(
@@ -78,7 +86,7 @@ export function groupNativeChatNotesByFrame<T extends NativeChatMediaNote>(
 ): T[][] {
   const groups: T[][] = []
   for (const note of notes) {
-    const group = groups.find((candidate) => sameTime(candidate[0]?.time, note.time))
+    const group = groups.find((candidate) => nativeChatSameNoteFrame(candidate[0]?.time, note.time))
     if (group) {
       group.push(note)
     } else {

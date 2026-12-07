@@ -1,38 +1,23 @@
-import { NATIVE_CHAT_NOTE_MAX_FRAMES } from '../native-chat-media-notes'
+import { NATIVE_CHAT_NOTE_MAX_FRAMES, nativeChatSameNoteFrame } from '../native-chat-media-notes'
 
-/** Notes this close in time are on the same frame, as `groupNativeChatNotesByFrame` groups them. */
-const SAME_FRAME_SECONDS = 0.02
-
-export type NativeChatVideoRect = { x: number; y: number; width: number; height: number }
-
-/** Where a video's picture sits inside its element under `object-fit: contain`, in the element's
- *  own coordinates: the frame without the letterbox bars. */
-export function nativeChatVideoContentRect(
-  box: { width: number; height: number },
-  video: { width: number; height: number }
-): NativeChatVideoRect {
-  if (box.width <= 0 || box.height <= 0 || video.width <= 0 || video.height <= 0) {
-    return { x: 0, y: 0, width: 0, height: 0 }
-  }
-  const scale = Math.min(box.width / video.width, box.height / video.height)
-  const width = video.width * scale
-  const height = video.height * scale
-  return { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height }
-}
+/** The PNG bytes of clean frames one viewer keeps at once. Each is at most the notes-image byte
+ *  limit and at most nine are kept, so this is a backstop that is checked rather than assumed. */
+export const NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES = 48 * 1024 * 1024
 
 /** A note's time: the playhead to the millisecond, so the same paused frame always matches. */
 export function nativeChatVideoNoteTime(currentTime: number): number {
   return Math.round(currentTime * 1000) / 1000
 }
 
+/** The same rule the hand-off groups notes by, so a frame captured for a note is the one drawn. */
 export function nativeChatSameVideoFrame(a: number | undefined, b: number | undefined): boolean {
-  return a !== undefined && b !== undefined && Math.abs(a - b) < SAME_FRAME_SECONDS
+  return a !== undefined && b !== undefined && nativeChatSameNoteFrame(a, b)
 }
 
 export type NativeChatVideoSnapshot = { time: number; png: Blob; width: number; height: number }
 
 /** The clean frames captured for a video's notes: each frame once, before any mark is drawn on it.
- *  Kept: every frame a note is on, plus the last one captured; older unused ones are dropped. */
+ *  Kept: every frame a note (added or still being written) is on, plus the last one captured. */
 export class NativeChatVideoSnapshots {
   private readonly frames: NativeChatVideoSnapshot[] = []
 
@@ -40,8 +25,9 @@ export class NativeChatVideoSnapshots {
     return this.frames.find((frame) => nativeChatSameVideoFrame(frame.time, time))
   }
 
-  /** Keeps `snapshot`, dropping frames no note uses except the newest. */
-  add(snapshot: NativeChatVideoSnapshot, usedTimes: readonly number[]): void {
+  /** Keeps `snapshot` and drops frames no note uses, except the newest. False, keeping nothing new,
+   *  when the frames notes use would leave no room for it. */
+  add(snapshot: NativeChatVideoSnapshot, usedTimes: readonly number[]): boolean {
     const existing = this.frames.findIndex((frame) =>
       nativeChatSameVideoFrame(frame.time, snapshot.time)
     )
@@ -50,6 +36,11 @@ export class NativeChatVideoSnapshots {
     }
     this.frames.push(snapshot)
     this.prune(usedTimes)
+    if (this.bytes() > NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES) {
+      this.frames.splice(this.frames.indexOf(snapshot), 1)
+      return false
+    }
+    return true
   }
 
   prune(usedTimes: readonly number[]): void {
@@ -61,14 +52,21 @@ export class NativeChatVideoSnapshots {
         this.frames.splice(index, 1)
       }
     }
-    // Never more than the frames a message may carry, plus the one just captured.
+    // The editor allows no more noted frames than a message may carry; the newest is the spare.
     while (this.frames.length > NATIVE_CHAT_NOTE_MAX_FRAMES + 1) {
-      this.frames.shift()
+      const unused = this.frames.findIndex(
+        (frame) => !usedTimes.some((time) => nativeChatSameVideoFrame(time, frame.time))
+      )
+      // A frame a note is on is never dropped; the byte budget still bounds what is kept.
+      if (unused === -1) {
+        break
+      }
+      this.frames.splice(unused, 1)
     }
   }
 
-  list(): readonly NativeChatVideoSnapshot[] {
-    return [...this.frames]
+  bytes(): number {
+    return this.frames.reduce((total, frame) => total + frame.png.size, 0)
   }
 
   get size(): number {
@@ -76,8 +74,9 @@ export class NativeChatVideoSnapshots {
   }
 }
 
-/** A video whose length isn't known (a recording still being written) can't be moved to a time. */
-export function nativeChatVideoSeekable(video: Pick<HTMLVideoElement, 'duration'>): boolean {
+/** Whether the video has a known length. A recording still being written has none: it can't be
+ *  moved to a note's frame reliably, so it is view-only. */
+export function nativeChatVideoHasLength(video: Pick<HTMLVideoElement, 'duration'>): boolean {
   return Number.isFinite(video.duration) && video.duration > 0
 }
 

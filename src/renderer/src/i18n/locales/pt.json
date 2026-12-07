@@ -24459,7 +24459,6 @@
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
         "atTime": "em {{time}}",
-        "cantSeek": "Não é possível avançar neste vídeo",
         "captureFailed": "Não foi possível capturar este quadro. Tente novamente.",
         "clear": "Limpar",
         "close": "Fechar",
@@ -24518,7 +24517,11 @@
         "closeAdds": "Adicionadas à sua mensagem ao fechar",
         "closeAndAdd": "Fechar e adicionar as notas à mensagem",
         "openInEditor": "Abrir no editor",
-        "pause": "Pausar"
+        "pause": "Pausar",
+        "noLength": "As notas precisam de um vídeo com duração conhecida.",
+        "videoControls": "Controles de vídeo",
+        "videoNotLocal": "Notas em quadros de vídeo funcionam para vídeos neste computador.",
+        "zoomWhileAnnotating": "As notas vão no quadro inteiro"
       }
     },
     "tab": {

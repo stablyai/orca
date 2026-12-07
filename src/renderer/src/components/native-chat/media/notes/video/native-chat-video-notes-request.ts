@@ -4,7 +4,10 @@ import { useSyncExternalStore } from 'react'
 export type NativeChatVideoNotesRequest = {
   path: string
   title: string
-  /** The link: it finds the chat (and its message box), and gets focus back on close. */
+  /** The chat the link is in, found when it was clicked: the viewer stays with this chat even when
+   *  the link's row is scrolled away or replaced while it is open. */
+  root: HTMLElement
+  /** The link, for focus on close while it is still shown. */
   opener: HTMLElement
   /** The editor tab the link would have opened. */
   openInEditor: () => void
@@ -32,15 +35,16 @@ export function closeNativeChatVideoNotes(request: NativeChatVideoNotesRequest):
   }
 }
 
-/** The open request, for the chat whose root holds its link; null for every other chat. */
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** The open request for the chat whose root is `root`; null for every other chat. */
 export function useNativeChatVideoNotesRequest(
   root: React.RefObject<HTMLElement | null>
 ): NativeChatVideoNotesRequest | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => (current && root.current?.contains(current.opener) ? current : null)
+  return useSyncExternalStore(subscribe, () =>
+    current && root.current !== null && current.root === root.current ? current : null
   )
 }

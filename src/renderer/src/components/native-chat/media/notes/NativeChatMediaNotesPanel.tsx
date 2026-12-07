@@ -24,6 +24,7 @@ export function NativeChatMediaNotesPanel({
   editor,
   preciseTimes,
   narrow,
+  compact = false,
   onHide,
   onConfirmed,
   onEditorClosed
@@ -32,6 +33,8 @@ export function NativeChatMediaNotesPanel({
   /** Notes on two frames in the same second show tenths. */
   preciseTimes: boolean
   narrow: boolean
+  /** Slimmer, beside a video in a mid-width window. */
+  compact?: boolean
   onHide: () => void
   /** The prompt was answered with Add/Save or Discard; the viewer finishes what asked for it. */
   onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
@@ -54,7 +57,10 @@ export function NativeChatMediaNotesPanel({
         // The sheet shrinks within its capped holder, so a long list scrolls within it.
         narrow
           ? 'min-h-0 rounded-t-xl border-t border-media-paper-border'
-          : 'max-h-[calc(100%-7rem)] w-80 rounded-xl shadow-floating'
+          : cn(
+              'max-h-[calc(100%-7rem)] rounded-xl shadow-floating',
+              compact ? 'w-[260px] rounded-r-none' : 'w-80'
+            )
       )}
     >
       <header className="flex shrink-0 items-center gap-1.5 border-b border-media-paper-border py-2 pr-2 pl-3.5">

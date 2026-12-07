@@ -50,7 +50,11 @@ const NOTES_TEXT = 'Notes on a.png (numbered marks in the attached image):\n1. l
 const NOTES: NativeChatMediaNote[] = [
   { id: 'n1', number: 1, text: 'look here', mark: { kind: 'pin', x: 0.5, y: 0.5 } }
 ]
-const LOADED = { size: { width: 10, height: 10 }, image: new Image() }
+const IMAGE = new Image()
+const LOADED = {
+  size: { width: 10, height: 10 },
+  frame: async () => ({ image: IMAGE, width: 10, height: 10 })
+}
 const noop = (): void => {}
 const draft = () => {
   const { text, images } = readNativeChatComposerDraft(SCOPE)

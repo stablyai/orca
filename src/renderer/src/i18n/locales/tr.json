@@ -23333,7 +23333,6 @@
         "annotate": "Not al",
         "annotateUnavailable": "Bu görsele not çizilemez.",
         "atTime": "{{time}} anında",
-        "cantSeek": "Bu videoda ileri geri sarılamıyor",
         "captureFailed": "Bu kare yakalanamadı. Yeniden dene.",
         "clear": "Temizle",
         "close": "Kapat",
@@ -23390,7 +23389,11 @@
         "closeAdds": "Kapattığınızda mesajınıza eklenir",
         "closeAndAdd": "Kapat ve notları mesaja ekle",
         "openInEditor": "Düzenleyicide aç",
-        "pause": "Duraklat"
+        "pause": "Duraklat",
+        "noLength": "Notlar için uzunluğu bilinen bir video gerekir.",
+        "videoControls": "Video denetimleri",
+        "videoNotLocal": "Video karelerine notlar bu bilgisayardaki videolarda çalışır.",
+        "zoomWhileAnnotating": "Notlar karenin tamamına eklenir"
       }
     },
     "tab": {

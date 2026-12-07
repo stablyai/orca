@@ -23183,7 +23183,6 @@
         "annotate": "Annoter",
         "annotateUnavailable": "Impossible de dessiner des notes sur cette image.",
         "atTime": "à {{time}}",
-        "cantSeek": "Impossible de se déplacer dans cette vidéo",
         "captureFailed": "Impossible de capturer cette image. Réessayez.",
         "clear": "Effacer",
         "close": "Fermer",
@@ -23242,7 +23241,11 @@
         "closeAdds": "Ajoutées à votre message à la fermeture",
         "closeAndAdd": "Fermer et ajouter les notes au message",
         "openInEditor": "Ouvrir dans l’éditeur",
-        "pause": "Pause"
+        "pause": "Pause",
+        "noLength": "Les notes nécessitent une vidéo de durée connue.",
+        "videoControls": "Commandes vidéo",
+        "videoNotLocal": "Les notes sur les images d’une vidéo fonctionnent pour les vidéos de cet ordinateur.",
+        "zoomWhileAnnotating": "Les notes portent sur l’image entière"
       }
     },
     "tab": {

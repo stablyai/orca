@@ -103,7 +103,10 @@ async function saveClipboardImageBufferForTarget(
   if (args?.forNativeChatDraft === true && args.forStructuredChat === true && !args.connectionId) {
     const store = await options.localChatAttachmentStore?.().catch(() => null)
     if (store) {
-      return store.storeFile(agentSessionPastedImageName(Date.now(), randomUUID()), buffer)
+      // A named PNG (a marked notes image) keeps its name; each stored file has its own folder.
+      const named =
+        typeof args.fileName === 'string' && /\.png$/i.test(args.fileName) ? args.fileName : null
+      return store.storeFile(named ?? agentSessionPastedImageName(Date.now(), randomUUID()), buffer)
     }
   }
   return saveClipboardImageBufferAsTempFile(buffer, args)

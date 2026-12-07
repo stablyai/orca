@@ -22536,7 +22536,6 @@
         "annotate": "주석",
         "annotateUnavailable": "이 이미지에는 메모를 그릴 수 없습니다.",
         "atTime": "{{time}} 시점",
-        "cantSeek": "이 동영상은 탐색할 수 없습니다",
         "captureFailed": "이 프레임을 캡처하지 못했습니다. 다시 시도하세요.",
         "clear": "지우기",
         "close": "닫기",
@@ -22591,7 +22590,11 @@
         "closeAdds": "닫으면 메시지에 추가됩니다",
         "closeAndAdd": "닫고 메모를 메시지에 추가",
         "openInEditor": "편집기에서 열기",
-        "pause": "일시정지"
+        "pause": "일시정지",
+        "noLength": "메모를 남기려면 길이를 알 수 있는 동영상이 필요합니다.",
+        "videoControls": "동영상 컨트롤",
+        "videoNotLocal": "동영상 프레임 메모는 이 컴퓨터에 있는 동영상에서 사용할 수 있습니다.",
+        "zoomWhileAnnotating": "메모는 프레임 전체에 남깁니다"
       }
     },
     "tab": {

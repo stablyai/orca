@@ -5,7 +5,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { showNativeChatNotesNotice } from './native-chat-notes-notice'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
-import type { PanZoomSize } from '../../../../../../shared/document-preview/pan-zoom-view'
 import type { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import { observeNativeChatPrimaryComposerIn } from '../../composer/focus/native-chat-composer-destination'
 import {
@@ -13,6 +12,7 @@ import {
   nativeChatNotesCloseErrorText,
   nativeChatNotesDestinationStatus,
   nativeChatNotesPrimaryDestination,
+  type NativeChatMediaLoaded,
   type NativeChatNotesDestination
 } from './native-chat-notes-handoff'
 
@@ -51,7 +51,7 @@ export function useNativeChatNotesDelivery({
   onRestored
 }: {
   opener: React.RefObject<Element | null>
-  loaded: { size: PanZoomSize; image: HTMLImageElement } | null
+  loaded: NativeChatMediaLoaded | null
   editor: Editor
   title: string
   onOpenChange: (open: boolean) => void
@@ -72,9 +72,14 @@ export function useNativeChatNotesDelivery({
   const unsubscribeObserverRef = useRef<(() => void) | null>(null)
   // Closed through Close or Discard: nothing left to keep, and no retained Close callback may run.
   const settled = useRef(false)
+  // Where the user goes once the viewer has closed: Open in editor closes through Close first.
+  const afterClose = useRef<(() => void) | null>(null)
   const closeViewer = useCallback((): void => {
     settled.current = true
     onOpenChange(false)
+    const then = afterClose.current
+    afterClose.current = null
+    then?.()
   }, [onOpenChange])
   // Discard while a second Close is still adding the notes would leave two outcomes: it waits.
   const discard = useCallback((): void => {
@@ -185,7 +190,7 @@ export function useNativeChatNotesDelivery({
         destination,
         mediaName: title,
         notes,
-        frame: async () => ({ image: loaded.image, ...loaded.size })
+        frame: loaded.frame
       })
       handed = true
     } catch (error) {
@@ -203,7 +208,15 @@ export function useNativeChatNotesDelivery({
     return handed
   }
 
-  const close = async (): Promise<void> => {
+  /** Close as the user asked it: × and Esc go nowhere after, Open in editor goes to the editor. */
+  const close = (then: (() => void) | null = null): Promise<void> => {
+    if (!busyRef.current && !settled.current && !gone.current) {
+      afterClose.current = then
+    }
+    return resumeClose()
+  }
+  /** Goes on with the last Close once a prompt it raised is answered. */
+  const resumeClose = async (): Promise<void> => {
     if (busyRef.current || settled.current || gone.current) {
       return
     }
@@ -232,12 +245,12 @@ export function useNativeChatNotesDelivery({
     }
     closeViewer()
   }
-  return { close }
+  return { close, resumeClose }
 }
 
 type GoneViewer = {
   notes: readonly NativeChatMediaNote[]
-  loaded: { size: PanZoomSize; image: HTMLImageElement } | null
+  loaded: NativeChatMediaLoaded | null
   title: string
 }
 
@@ -269,7 +282,7 @@ async function handOffFromGoneViewer(
       destination,
       mediaName: title,
       notes,
-      frame: async () => ({ image: loaded.image, ...loaded.size })
+      frame: loaded.frame
     })
   } catch (error) {
     console.error('[native-chat] notes hand-off failed', error)

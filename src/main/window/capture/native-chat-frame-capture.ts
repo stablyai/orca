@@ -1,17 +1,40 @@
-import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  nativeImage,
+  screen,
+  type IpcMainInvokeEvent,
+  type NativeImage,
+  type WebContents
+} from 'electron'
 import { z } from 'zod'
 import { assertTrustedClipboardSender } from '../clipboard/clipboard-ipc-sender-trust'
 import {
   pluginPanelCaptureRect,
-  withPaintingWhileHidden
+  withPaintingWhileHidden,
+  type BitmapImageFactory
 } from '../../plugins/view/plugin-view-capture'
+import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
+import {
+  GENERATED_NOTE_IMAGE_MAX_BYTES,
+  GENERATED_NOTE_IMAGE_MAX_EDGE
+} from '../../../shared/native-chat/media-notes/generated-note-image'
 
 /** The largest frame rect accepted, in CSS pixels: far beyond any window, so only junk is refused. */
 export const NATIVE_CHAT_FRAME_CAPTURE_MAX_EDGE = 16_384
+/** Each screen read is at most this many device pixels on an edge, so a 5K or 6K window is read in
+ *  pieces rather than as one full-size bitmap. */
+export const NATIVE_CHAT_FRAME_CAPTURE_TILE_EDGE = 1024
+/** The frame is assembled at most this long on its long edge: the size notes images are drawn at. */
+export const NATIVE_CHAT_FRAME_CAPTURE_OUTPUT_EDGE = GENERATED_NOTE_IMAGE_MAX_EDGE
+/** And at most this many pixels, so the assembled bitmap and its image stay inside the budget. */
+export const NATIVE_CHAT_FRAME_CAPTURE_MAX_OUTPUT_PIXELS = 2_000_000
+/** The encoded frame is at most the notes-image byte limit; a larger one is drawn smaller. */
+export const NATIVE_CHAT_FRAME_CAPTURE_MAX_BYTES = GENERATED_NOTE_IMAGE_MAX_BYTES
+/** What one capture may hold at once in this process, by the plan's own count. */
+export const NATIVE_CHAT_FRAME_CAPTURE_PEAK_BYTES = 32 * 1024 * 1024
 
-/** A frame is drawn into a marked image of at most this long edge, so larger captures are scaled
- *  down here: smaller PNGs to encode, send and keep. Matches the renderer's marked-image cap. */
-export const NATIVE_CHAT_FRAME_CAPTURE_OUTPUT_EDGE = 2048
+const FIT_STEPS = 4
+const FIT_SCALE = 0.75
 
 export type NativeChatFrameCaptureRect = { x: number; y: number; width: number; height: number }
 
@@ -31,41 +54,178 @@ export function nativeChatFrameCaptureRect(rect: unknown): NativeChatFrameCaptur
   return parsed.data
 }
 
-/** The pixels on screen inside `rect` (CSS pixels of the sender's page) as PNG bytes, at the display's
- *  own resolution. Why a screen capture: a video served by the media scheme taints a canvas, so the
- *  renderer can't read its frame itself. */
-export async function captureNativeChatFrame(
-  contents: WebContents,
-  rect: NativeChatFrameCaptureRect
-): Promise<Uint8Array> {
-  const target = pluginPanelCaptureRect(rect, contents.getZoomFactor())
-  const image = await withPaintingWhileHidden([contents], () =>
-    contents.capturePage(target, { stayHidden: true })
-  )
-  if (image.isEmpty()) {
-    throw new Error('Nothing was drawn to capture')
-  }
-  const { width, height } = image.getSize()
-  const scale = NATIVE_CHAT_FRAME_CAPTURE_OUTPUT_EDGE / Math.max(width, height)
-  const output =
-    scale < 1
-      ? image.resize({
-          width: Math.max(1, Math.round(width * scale)),
-          height: Math.max(1, Math.round(height * scale)),
-          quality: 'best'
-        })
-      : image
-  return new Uint8Array(output.toPNG())
+export type NativeChatFrameCapturePlan = {
+  /** The output image's size. */
+  output: { width: number; height: number }
+  /** Each screen read (window points) and where it goes in the output (pixels). */
+  tiles: { source: NativeChatFrameCaptureRect; target: NativeChatFrameCaptureRect }[]
+  /** The most this capture holds at once: the assembled bitmap and its image, three tile-sized
+   *  bitmaps (the read, its resize and its pixels) and the encoded PNG. */
+  peakBytes: number
 }
 
-export function registerNativeChatFrameCaptureHandler(): void {
-  ipcMain.removeHandler('nativeChat:captureFrame')
-  ipcMain.handle(
-    'nativeChat:captureFrame',
-    async (event: IpcMainInvokeEvent, rect: unknown): Promise<Uint8Array> => {
-      // The main window's renderer only, as for generated images.
-      assertTrustedClipboardSender(event)
-      return captureNativeChatFrame(event.sender, nativeChatFrameCaptureRect(rect))
-    }
+/** How a frame rect is read: clipped to what the window paints, cut into tiles no larger than the
+ *  tile edge in device pixels, and scaled to an output within the edge and pixel limits. Throws
+ *  when nothing of it is on screen or the work would exceed the peak budget. */
+export function planNativeChatFrameCapture(
+  rect: NativeChatFrameCaptureRect,
+  env: { zoomFactor: number; viewport: { width: number; height: number }; scaleFactor: number }
+): NativeChatFrameCapturePlan {
+  const points = pluginPanelCaptureRect(rect, env.zoomFactor)
+  const left = Math.max(0, points.x)
+  const top = Math.max(0, points.y)
+  const right = Math.min(Math.floor(env.viewport.width), points.x + points.width)
+  const bottom = Math.min(Math.floor(env.viewport.height), points.y + points.height)
+  const width = right - left
+  const height = bottom - top
+  if (width < 1 || height < 1) {
+    throw new Error('The frame is not on screen')
+  }
+  const scale = Number.isFinite(env.scaleFactor) && env.scaleFactor > 0 ? env.scaleFactor : 1
+  const deviceWidth = width * scale
+  const deviceHeight = height * scale
+  const fit = Math.min(
+    1,
+    NATIVE_CHAT_FRAME_CAPTURE_OUTPUT_EDGE / Math.max(deviceWidth, deviceHeight),
+    Math.sqrt(NATIVE_CHAT_FRAME_CAPTURE_MAX_OUTPUT_PIXELS / (deviceWidth * deviceHeight))
   )
+  const output = {
+    width: Math.max(1, Math.floor(deviceWidth * fit)),
+    height: Math.max(1, Math.floor(deviceHeight * fit))
+  }
+  const tileEdge = Math.max(1, Math.floor(NATIVE_CHAT_FRAME_CAPTURE_TILE_EDGE / scale))
+  const tiles: NativeChatFrameCapturePlan['tiles'] = []
+  for (let y = top; y < bottom; y += tileEdge) {
+    for (let x = left; x < right; x += tileEdge) {
+      const source = {
+        x,
+        y,
+        width: Math.min(tileEdge, right - x),
+        height: Math.min(tileEdge, bottom - y)
+      }
+      // Edges are rounded from the source positions, so neighbouring tiles meet without a gap.
+      const x0 = Math.round(((x - left) / width) * output.width)
+      const x1 = Math.round(((x + source.width - left) / width) * output.width)
+      const y0 = Math.round(((y - top) / height) * output.height)
+      const y1 = Math.round(((y + source.height - top) / height) * output.height)
+      if (x1 > x0 && y1 > y0) {
+        tiles.push({ source, target: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } })
+      }
+    }
+  }
+  const tileBytes = NATIVE_CHAT_FRAME_CAPTURE_TILE_EDGE ** 2 * 4
+  const peakBytes =
+    2 * output.width * output.height * 4 + 3 * tileBytes + NATIVE_CHAT_FRAME_CAPTURE_MAX_BYTES
+  if (peakBytes > NATIVE_CHAT_FRAME_CAPTURE_PEAK_BYTES) {
+    throw new Error('The frame is too large to capture')
+  }
+  return { output, tiles, peakBytes }
+}
+
+export type NativeChatFrameCaptureEnv = {
+  viewport: { width: number; height: number }
+  scaleFactor: number
+  fromBitmap: BitmapImageFactory
+}
+
+// One capture at a time in this process, across windows and chats: each holds its own budget.
+let captures: Promise<unknown> = Promise.resolve()
+
+/** The pixels on screen inside `rect` (CSS pixels of the sender's page) as a PNG within the notes
+ *  image limits. Why a screen capture: a video served by the media scheme taints a canvas, so the
+ *  renderer can't read its frame itself. */
+export function captureNativeChatFrame(
+  contents: WebContents,
+  rect: NativeChatFrameCaptureRect,
+  env: NativeChatFrameCaptureEnv
+): Promise<{ png: Uint8Array; width: number; height: number }> {
+  const run = captures.then(() => captureNow(contents, rect, env))
+  captures = run.catch(() => undefined)
+  return run
+}
+
+async function captureNow(
+  contents: WebContents,
+  rect: NativeChatFrameCaptureRect,
+  env: NativeChatFrameCaptureEnv
+): Promise<{ png: Uint8Array; width: number; height: number }> {
+  const plan = planNativeChatFrameCapture(rect, { ...env, zoomFactor: contents.getZoomFactor() })
+  const { output } = plan
+  const pixels = await withPaintingWhileHidden([contents], async () => {
+    const assembled = Buffer.alloc(output.width * output.height * 4)
+    for (const { source, target } of plan.tiles) {
+      const shot = await contents.capturePage(source, { stayHidden: true })
+      if (shot.isEmpty()) {
+        throw new Error('Nothing was drawn to capture')
+      }
+      const { width, height } = shot.getSize()
+      const sized =
+        width === target.width && height === target.height
+          ? shot
+          : shot.resize({ width: target.width, height: target.height, quality: 'best' })
+      copyRows(assembled, output.width, sized.toBitmap(), target)
+    }
+    return assembled
+  })
+  let image: NativeImage = env.fromBitmap(pixels, output)
+  let png = image.toPNG()
+  for (let step = 0; png.byteLength > NATIVE_CHAT_FRAME_CAPTURE_MAX_BYTES; step += 1) {
+    if (step >= FIT_STEPS) {
+      throw new Error('The frame is too large to capture')
+    }
+    const size = image.getSize()
+    image = image.resize({
+      width: Math.max(1, Math.round(size.width * FIT_SCALE)),
+      height: Math.max(1, Math.round(size.height * FIT_SCALE)),
+      quality: 'best'
+    })
+    png = image.toPNG()
+  }
+  const size = image.getSize()
+  return { png: new Uint8Array(png), width: size.width, height: size.height }
+}
+
+/** Copies a tile's rows (same pixel format) into the assembled bitmap at its target. */
+function copyRows(
+  into: Buffer,
+  intoWidth: number,
+  tile: Buffer,
+  target: NativeChatFrameCaptureRect
+): void {
+  const rowBytes = target.width * 4
+  for (let row = 0; row < target.height; row += 1) {
+    tile.copy(
+      into,
+      ((target.y + row) * intoWidth + target.x) * 4,
+      row * rowBytes,
+      (row + 1) * rowBytes
+    )
+  }
+}
+
+/** The sender window's painted area and display scale, read when the capture is asked for. */
+function frameCaptureEnv(contents: WebContents): NativeChatFrameCaptureEnv {
+  const window = BrowserWindow.fromWebContents(contents)
+  if (!window || window.isDestroyed()) {
+    throw new Error('No window to capture')
+  }
+  const bounds = window.getContentBounds()
+  return {
+    viewport: { width: bounds.width, height: bounds.height },
+    scaleFactor: screen.getDisplayMatching(window.getBounds()).scaleFactor,
+    fromBitmap: (bitmap, size) => nativeImage.createFromBitmap(bitmap, size)
+  }
+}
+
+/** Registers the capture channel; loaded on the first capture. */
+export function registerNativeChatFrameCaptureChannel(ipc: IpcHandleRegistrar): void {
+  ipc.handle('nativeChat:captureFrame', async (event: IpcMainInvokeEvent, rect: unknown) => {
+    // The main window's renderer only, as for generated images.
+    assertTrustedClipboardSender(event)
+    return captureNativeChatFrame(
+      event.sender,
+      nativeChatFrameCaptureRect(rect),
+      frameCaptureEnv(event.sender)
+    )
+  })
 }

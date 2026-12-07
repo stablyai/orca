@@ -23323,7 +23323,6 @@
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",
         "atTime": "bei {{time}}",
-        "cantSeek": "Dieses Video lässt sich nicht spulen",
         "captureFailed": "Dieses Bild konnte nicht erfasst werden. Versuche es erneut.",
         "clear": "Leeren",
         "close": "Schließen",
@@ -23380,7 +23379,11 @@
         "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
         "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen",
         "openInEditor": "Im Editor öffnen",
-        "pause": "Pause"
+        "pause": "Pause",
+        "noLength": "Notizen brauchen ein Video mit bekannter Länge.",
+        "videoControls": "Videosteuerung",
+        "videoNotLocal": "Notizen zu Videobildern gibt es für Videos auf diesem Computer.",
+        "zoomWhileAnnotating": "Notizen gelten für das ganze Bild"
       }
     },
     "tab": {

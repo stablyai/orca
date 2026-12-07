@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  nativeChatSameVideoFrame,
+  nativeChatVideoHasLength,
+  seekNativeChatVideo
+} from './native-chat-video-frames'
+
+export const NATIVE_CHAT_VIDEO_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5]
+
+type PlayerState = {
+  time: number
+  duration: number
+  playing: boolean
+  speed: number
+  /** The video's natural size, once its metadata is in. */
+  size: { width: number; height: number } | null
+  hasLength: boolean
+  broken: boolean
+}
+
+const INITIAL: PlayerState = {
+  time: 0,
+  duration: 0,
+  playing: false,
+  speed: 1,
+  size: null,
+  hasLength: false,
+  broken: false
+}
+
+/** A video element's playback for the notes viewer: its time, length, size and speed, and the
+ *  element's own events. `focusTime`, the time of a note being opened, moves the video there. */
+export function useNativeChatVideoPlayer(src: string | null, focusTime: number | undefined) {
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [state, setState] = useState<PlayerState & { src: string | null }>({ ...INITIAL, src })
+  // A new source starts over: nothing of the last one's size or length applies.
+  const current = state.src === src ? state : { ...INITIAL, src }
+  if (state.src !== src) {
+    setState(current)
+  }
+  const update = useCallback(
+    (video: HTMLVideoElement, patch: Partial<PlayerState> = {}): void =>
+      setState((previous) => ({
+        ...previous,
+        time: video.currentTime,
+        duration: Number.isFinite(video.duration) ? video.duration : 0,
+        hasLength: nativeChatVideoHasLength(video),
+        ...patch
+      })),
+    []
+  )
+
+  // Opening a note on another frame moves the video there.
+  useEffect(() => {
+    const video = videoRef.current
+    if (
+      focusTime === undefined ||
+      !video ||
+      !nativeChatVideoHasLength(video) ||
+      nativeChatSameVideoFrame(video.currentTime, focusTime)
+    ) {
+      return
+    }
+    video.pause()
+    void seekNativeChatVideo(video, focusTime).catch(() => undefined)
+  }, [focusTime])
+
+  const videoProps = useMemo(
+    () => ({
+      onLoadedMetadata: (event: React.SyntheticEvent<HTMLVideoElement>) => {
+        const video = event.currentTarget
+        update(video, {
+          size:
+            video.videoWidth > 0 ? { width: video.videoWidth, height: video.videoHeight } : null,
+          broken: video.videoWidth === 0
+        })
+      },
+      onDurationChange: (event: React.SyntheticEvent<HTMLVideoElement>) =>
+        update(event.currentTarget),
+      onTimeUpdate: (event: React.SyntheticEvent<HTMLVideoElement>) => update(event.currentTarget),
+      onSeeked: (event: React.SyntheticEvent<HTMLVideoElement>) => update(event.currentTarget),
+      onPlay: (event: React.SyntheticEvent<HTMLVideoElement>) =>
+        update(event.currentTarget, { playing: true }),
+      onPause: (event: React.SyntheticEvent<HTMLVideoElement>) =>
+        update(event.currentTarget, { playing: false }),
+      onError: () => setState((previous) => ({ ...previous, broken: true }))
+    }),
+    [update]
+  )
+
+  const actions = useMemo(
+    () => ({
+      pause: (): void => videoRef.current?.pause(),
+      togglePlay: (): void => {
+        const video = videoRef.current
+        if (video) {
+          void (video.paused ? video.play().catch(() => undefined) : Promise.resolve(video.pause()))
+        }
+      },
+      seek: (time: number): void => {
+        const video = videoRef.current
+        if (video && nativeChatVideoHasLength(video)) {
+          video.currentTime = time
+        }
+      },
+      cycleSpeed: (): void => {
+        const video = videoRef.current
+        setState((previous) => {
+          const at = NATIVE_CHAT_VIDEO_SPEEDS.indexOf(previous.speed)
+          const speed = NATIVE_CHAT_VIDEO_SPEEDS[(at + 1) % NATIVE_CHAT_VIDEO_SPEEDS.length]!
+          if (video) {
+            video.playbackRate = speed
+          }
+          return { ...previous, speed }
+        })
+      }
+    }),
+    []
+  )
+
+  return { videoRef, ...current, videoProps, ...actions }
+}
+
+export type NativeChatVideoPlayer = ReturnType<typeof useNativeChatVideoPlayer>

@@ -21,6 +21,10 @@ import {
   nativeChatFileLinkActions,
   nativeChatFileOpenDeps
 } from './native-chat-link-target-actions'
+import {
+  nativeChatVideoLinkRoute,
+  openNativeChatVideoLink
+} from '../../media/notes/video/native-chat-video-link'
 
 /** An explicit open button's actions on chat file hrefs; undefined where the chat cannot open files. */
 export type NativeChatFileOpener = {
@@ -132,16 +136,38 @@ export function useNativeChatFileLinkClick(
       if (behavior === 'none') {
         return
       }
-      if (behavior === 'open' || !request) {
+      const anchor = event.currentTarget
+      const openInEditor = (): void =>
         openNativeChatFileHref(href, context, { openWithSystemDefault: event.shiftKey })
+      const resolved = resolveNativeChatFileLink(href, context)
+      // A video opens where notes can be made on its frames; Shift keeps the default app.
+      const videoRoute =
+        resolved && !event.shiftKey
+          ? nativeChatVideoLinkRoute(state, {
+              absolutePath: resolved.absolutePath,
+              worktreeId: context.worktreeId,
+              runtimeEnvironmentId: context.runtimeEnvironmentId
+            })
+          : null
+      const openVideo = (): boolean =>
+        resolved !== null &&
+        openNativeChatVideoLink({
+          route: videoRoute,
+          absolutePath: resolved.absolutePath,
+          anchor,
+          openInEditor
+        })
+      if (behavior === 'open' || !request) {
+        if (!openVideo()) {
+          openInEditor()
+        }
         return
       }
-      const target = resolveNativeChatFileLink(href, context)
+      const target = resolved
       if (!target) {
         showFileLinkUnresolvedToast(route.pathText)
         return
       }
-      const anchor = event.currentTarget
       // A keyboard-activated link has no pointer position; anchor under the link instead.
       const keyboardAnchor = event.detail === 0 ? anchor.getBoundingClientRect() : null
       request({
@@ -149,10 +175,21 @@ export function useNativeChatFileLinkClick(
         anchorY: keyboardAnchor?.bottom ?? event.clientY,
         restoreFocus: () =>
           (anchor.isConnected ? anchor : rootRef?.current)?.focus({ preventScroll: true }),
-        ...nativeChatFileLinkActions(target, context)
+        ...withVideoPrimary(nativeChatFileLinkActions(target, context), videoRoute, openVideo)
       })
     },
     [context, request, rootRef]
   )
   return context ? openFileLink : undefined
+}
+
+/** The popover's Open goes to the notes viewer for a video on this computer. */
+function withVideoPrimary(
+  actions: ReturnType<typeof nativeChatFileLinkActions>,
+  videoRoute: ReturnType<typeof nativeChatVideoLinkRoute>,
+  openVideo: () => boolean
+): ReturnType<typeof nativeChatFileLinkActions> {
+  return videoRoute === 'notes'
+    ? { ...actions, primary: { ...actions.primary, run: () => void openVideo() } }
+    : actions
 }

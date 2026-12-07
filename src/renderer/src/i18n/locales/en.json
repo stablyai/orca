@@ -24337,11 +24337,14 @@
         "openInEditor": "Open in editor",
         "videoUnavailable": "This video can’t be played here.",
         "videoLoading": "Loading video…",
-        "cantSeek": "Can’t seek this video",
         "pause": "Pause",
         "play": "Play",
         "seek": "Position",
-        "speed": "Playback speed {{speed}}×"
+        "speed": "Playback speed {{speed}}×",
+        "noLength": "Notes need a video with a known length.",
+        "videoControls": "Video controls",
+        "videoNotLocal": "Notes on video frames work for videos on this computer.",
+        "zoomWhileAnnotating": "Notes go on the whole frame"
       },
       "media": {
         "remoteImageCopied": "Copied URL",

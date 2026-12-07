@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { formatNativeChatNoteTime, type NativeChatMediaNote } from '../native-chat-media-notes'
-import type { NativeChatNotesFrameSource } from '../native-chat-notes-handoff'
+import {
+  queueNativeChatMediaWork,
+  type NativeChatNotesFrameSource
+} from '../native-chat-notes-handoff'
 import {
   NativeChatVideoSnapshots,
-  nativeChatVideoSeekable,
+  nativeChatSameVideoFrame,
   nextVideoFrame,
-  seekNativeChatVideo,
   type NativeChatVideoSnapshot
 } from './native-chat-video-frames'
 
-/** The frame a note is on can't be read again: the video can't move to its time any more. */
-export class NativeChatVideoFrameUnavailable extends Error {
-  constructor() {
-    super('This video frame can’t be shown again')
-  }
-}
+/** What capturing a frame came to: held, failed, or refused because the frames kept are full. */
+export type NativeChatVideoCaptureResult = 'held' | 'failed' | 'full'
 
 /** The capture rect: the frame's on-screen box, inset to whole pixels so no letterbox edge shows. */
 function frameRect(layer: HTMLElement): { x: number; y: number; width: number; height: number } {
@@ -24,139 +21,116 @@ function frameRect(layer: HTMLElement): { x: number; y: number; width: number; h
   return { x, y, width: Math.floor(box.right) - x, height: Math.floor(box.bottom) - y }
 }
 
-/** Captures the frame under `layer` as PNG, unless the video moved off `time` meanwhile. */
-async function captureNativeChatVideoSnapshot(
-  video: HTMLVideoElement,
-  layer: HTMLElement,
-  time: number,
-  stillCurrent: () => boolean
-): Promise<NativeChatVideoSnapshot | null> {
-  const captureFrame = window.api.nativeChat.captureFrame
-  if (!captureFrame) {
-    return null
-  }
-  try {
-    await nextVideoFrame(video)
-    // A copy into a plain ArrayBuffer: IPC may hand back a view over a shared buffer.
-    const png = new Blob([new Uint8Array(await captureFrame(frameRect(layer)))], {
-      type: 'image/png'
-    })
-    // A seek since this capture started means the picture is no longer that frame.
-    if (!stillCurrent() || Math.abs(video.currentTime - time) > 0.05) {
-      return null
-    }
-    const bitmap = await createImageBitmap(png)
-    const snapshot = { time, png, width: bitmap.width, height: bitmap.height }
-    bitmap.close()
-    return snapshot
-  } catch (error) {
-    console.error('[native-chat] video frame capture failed', error)
-    return null
-  }
-}
-
 /** Clean frames of a video for its notes. Each frame is captured from the window once, with the
- *  marks hidden, before a mark is placed on it; Send draws every note on its own frame. */
+ *  marks and focus ring hidden, before a mark is placed on it; Close draws every note on its own
+ *  frame. Captures share the window's media-work queue, so one never overlaps drawing a marked
+ *  image, and a capture is kept only if the video is still paused on its frame when it lands. */
 export function useNativeChatVideoFrames({
   video,
   layer,
-  notes
+  keepTimes
 }: {
   video: React.RefObject<HTMLVideoElement | null>
   /** The element covering exactly the video's picture: the marks layer. */
   layer: React.RefObject<HTMLElement | null>
-  notes: readonly NativeChatMediaNote[]
+  /** The frames notes are on, including one still being written: always kept. */
+  keepTimes: readonly number[]
 }): {
-  /** True while a capture runs: the marks are hidden so they aren't in the frame. */
+  /** True while a capture runs: marks and the focus ring are hidden so they aren't in the frame. */
   capturing: boolean
-  /** The frame at `time` is held, capturing it now if it isn't; false when that failed. */
-  ensure: (time: number) => Promise<boolean>
-  /** The held frames, for showing one as a still. */
-  held: readonly NativeChatVideoSnapshot[]
+  /** The frame at `time` is held, capturing it now if it isn't. */
+  ensure: (time: number) => Promise<NativeChatVideoCaptureResult>
   frame: NativeChatNotesFrameSource
 } {
   const snapshots = useRef(new NativeChatVideoSnapshots())
-  const [held, setHeld] = useState<readonly NativeChatVideoSnapshot[]>([])
   const [capturing, setCapturing] = useState(false)
-  const generation = useRef(0)
-  // The frames notes are on, which are always kept; current as of the last render.
-  const usedTimes = useRef<readonly number[]>([])
+  const kept = useRef(keepTimes)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const alive = useRef(true)
   useEffect(() => {
-    usedTimes.current = notes.flatMap((note) => (note.time === undefined ? [] : [note.time]))
-    snapshots.current.prune(usedTimes.current)
-    setHeld(snapshots.current.list())
-  }, [notes])
+    kept.current = keepTimes
+    snapshots.current.prune(keepTimes)
+  }, [keepTimes])
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
 
   const capture = useCallback(
-    async (time: number): Promise<NativeChatVideoSnapshot | null> => {
-      const element = video.current
-      const target = layer.current
-      if (!element || !target) {
-        return null
+    async (time: number): Promise<NativeChatVideoCaptureResult> => {
+      const captureFrame = window.api.nativeChat.captureFrame
+      // Still on that frame and paused: what is on screen is the frame the note is made on.
+      const onFrame = (): HTMLVideoElement | null => {
+        const element = video.current
+        return alive.current &&
+          element &&
+          element.paused &&
+          nativeChatSameVideoFrame(element.currentTime, time)
+          ? element
+          : null
       }
-      generation.current += 1
-      const mine = generation.current
+      if (!captureFrame) {
+        return 'failed'
+      }
       setCapturing(true)
-      const snapshot = await captureNativeChatVideoSnapshot(
-        element,
-        target,
-        time,
-        () => mine === generation.current
-      )
-      if (mine === generation.current) {
-        setCapturing(false)
+      try {
+        return await queueNativeChatMediaWork(async () => {
+          const element = onFrame()
+          const target = layer.current
+          if (!element || !target) {
+            return 'failed'
+          }
+          // The marks and focus ring are hidden by now: let that paint before reading the screen.
+          await nextVideoFrame(element)
+          const shot = await captureFrame(frameRect(target))
+          // Published only if nothing moved while it was read.
+          if (!onFrame()) {
+            return 'failed'
+          }
+          const snapshot: NativeChatVideoSnapshot = {
+            time,
+            // A copy into a plain ArrayBuffer: IPC may hand back a view over a shared buffer.
+            png: new Blob([new Uint8Array(shot.png)], { type: 'image/png' }),
+            width: shot.width,
+            height: shot.height
+          }
+          return snapshots.current.add(snapshot, kept.current) ? 'held' : 'full'
+        })
+      } catch (error) {
+        console.error('[native-chat] video frame capture failed', error)
+        return 'failed'
+      } finally {
+        if (alive.current) {
+          setCapturing(false)
+        }
       }
-      if (snapshot) {
-        snapshots.current.add(snapshot, usedTimes.current)
-        setHeld(snapshots.current.list())
-      }
-      return snapshot
     },
     [layer, video]
   )
 
+  // One capture at a time: a second click waits for the first, then finds its frame held.
   const ensure = useCallback(
-    async (time: number): Promise<boolean> =>
-      snapshots.current.find(time) !== undefined || (await capture(time)) !== null,
+    (time: number): Promise<NativeChatVideoCaptureResult> => {
+      const run = queue.current.then(() =>
+        snapshots.current.find(time) ? ('held' as const) : capture(time)
+      )
+      queue.current = run.catch(() => undefined)
+      return run
+    },
     [capture]
   )
 
-  const frame = useCallback<NativeChatNotesFrameSource>(
-    async (time) => {
-      const at = time ?? 0
-      let snapshot = snapshots.current.find(at)
-      const element = video.current
-      if (!snapshot && element) {
-        // A note restored without its frame (reopened, or kept while the box held a command).
-        if (!nativeChatVideoSeekable(element)) {
-          throw new NativeChatVideoFrameUnavailable()
-        }
-        element.pause()
-        await seekNativeChatVideo(element, at)
-        snapshot = (await capture(at)) ?? undefined
-      }
-      if (!snapshot) {
-        throw new Error('The video frame could not be captured')
-      }
-      const image = await createImageBitmap(snapshot.png)
-      return { image, width: image.width, height: image.height, release: () => image.close() }
-    },
-    [capture, video]
-  )
+  const frame = useCallback<NativeChatNotesFrameSource>(async (time) => {
+    const snapshot = time === undefined ? undefined : snapshots.current.find(time)
+    // Every frame a note is on is kept from its first mark until the viewer closes.
+    if (!snapshot) {
+      throw new Error('The video frame for these notes is not held')
+    }
+    const image = await createImageBitmap(snapshot.png)
+    return { image, width: image.width, height: image.height, release: () => image.close() }
+  }, [])
 
-  return { capturing, ensure, held, frame }
-}
-
-/** The words of notes whose frame can't be attached any more, as plain text for the message. */
-export function nativeChatVideoNotesAsText(
-  mediaName: string,
-  notes: readonly NativeChatMediaNote[]
-): string {
-  const lines = [...notes]
-    .sort((a, b) => a.number - b.number)
-    .map((note) => {
-      const at = note.time === undefined ? '' : ` (at ${formatNativeChatNoteTime(note.time, true)})`
-      return `${note.number}. ${note.text.trim().replace(/\r?\n/g, ' ')}${at}`
-    })
-  return [`Notes on ${mediaName} (its frames couldn't be attached):`, ...lines].join('\n')
+  return { capturing, ensure, frame }
 }

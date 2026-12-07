@@ -22212,7 +22212,6 @@
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
         "atTime": "{{time}} 处",
-        "cantSeek": "无法在此视频中跳转",
         "captureFailed": "无法截取此帧。请重试。",
         "clear": "清除",
         "close": "关闭",
@@ -22267,7 +22266,11 @@
         "closeAdds": "关闭时会添加到你的消息",
         "closeAndAdd": "关闭并将备注添加到消息",
         "openInEditor": "在编辑器中打开",
-        "pause": "暂停"
+        "pause": "暂停",
+        "noLength": "需要已知时长的视频才能添加备注。",
+        "videoControls": "视频控件",
+        "videoNotLocal": "视频帧备注适用于这台电脑上的视频。",
+        "zoomWhileAnnotating": "备注添加在整个画面上"
       }
     },
     "tab": {
