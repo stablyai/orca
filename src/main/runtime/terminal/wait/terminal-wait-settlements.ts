@@ -22,8 +22,9 @@ import {
 import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
-import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
+import { evaluatePtyDeliveryHold, typingPauseRemainingMs } from './terminal-delivery-hold'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import { claudeTerminalPromptChannel } from '../../claude-terminal-prompt-channel'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
@@ -204,11 +205,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const outputAt = this.readOutputClockAt(ptyId)
     const quietRemainingMs =
       outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - outputAt)
-    // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
+    // A typing pause ends on its own; a dialog or draft lifts only when the user acts, so poll it slowly.
+    const typing = typingPauseRemainingMs(this.terminalRunFacts, ptyId, this.viaChannel(ptyId))
     const delay =
-      this.ptyDeliveryHold(ptyId) !== null || quietRemainingMs <= 0
-        ? DIALOG_HOLD_RECHECK_MS
-        : quietRemainingMs + 50
+      typing > 0
+        ? typing + 50
+        : this.ptyDeliveryHold(ptyId) !== null || quietRemainingMs <= 0
+          ? DIALOG_HOLD_RECHECK_MS
+          : quietRemainingMs + 50
     const timer = setTimeout(() => {
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
       const deferredReserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
@@ -298,16 +302,22 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
   }
 
-  private ptyDeliveryHold(ptyId: string): PtyDeliveryHold {
+  private ptyDeliveryHold(ptyId: string) {
     return evaluatePtyDeliveryHold({
       ptyId,
       screenHold: this.readPtyDeliveryInputHold(ptyId),
+      viaPromptChannel: this.viaChannel(ptyId),
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent: this.getPaneTerminalAgent(ptyId),
       providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
     })
+  }
+
+  /** Mail that goes through the agent's own prompt channel is never typed into the terminal. */
+  private viaChannel(ptyId: string): boolean {
+    return claudeTerminalPromptChannel(this.getOrchestrationMailboxTerminal(ptyId)) !== null
   }
 
   protected getAdoptedPtyExplicitIdleStatus(pty: RuntimePtyWorktreeRecord): AgentStatus | null {

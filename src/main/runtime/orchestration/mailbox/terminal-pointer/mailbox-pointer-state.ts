@@ -6,6 +6,8 @@ export type OrchestrationMailboxDeliveryFlight = {
   idleObservedWhileDeferred: boolean
   /** The incarnation that staged this flight, so retirement can name the rows it owns. */
   processIncarnation?: string
+  /** When the pointer write began: typing after it lands in the same composer line. */
+  pointerWriteStartedAt?: number
   /** Mailbox handle this flight staged a pointer for. */
   mailboxHandle?: string
 }

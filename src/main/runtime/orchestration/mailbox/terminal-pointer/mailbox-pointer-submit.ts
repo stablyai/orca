@@ -36,6 +36,7 @@ type PointerSubmitDependencies = {
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
+  readLastDrivingInputAt?: (ptyId: string) => number | null
   preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
   isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
   canResumeDeferredEnter?: (ptyId: string) => boolean
@@ -111,6 +112,10 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
+      const typedSincePointer =
+        input.flight.pointerWriteStartedAt !== undefined &&
+        (deps.readLastDrivingInputAt?.(input.ptyId) ?? -Infinity) >=
+          input.flight.pointerWriteStartedAt
       const blockedBeforeEnter =
         input.resumedFromDeferral && deps.canResumeDeferredEnter
           ? !deps.canResumeDeferredEnter(input.ptyId)
@@ -129,6 +134,10 @@ export function submitOrchestrationMailboxPointer(
         deps.armDeliveryRecheck?.(input.ptyId)
       }
       if (!terminal || !sameMailbox) {
+        clearAndRedrive = true
+      } else if (typedSincePointer) {
+        // The person typed into the line holding the pointer: Enter would send their words with
+        // it. Release the mail; the redrive is held while their draft stands.
         clearAndRedrive = true
       } else if (
         (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
