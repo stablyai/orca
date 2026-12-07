@@ -41,6 +41,11 @@ describe('surrogate-safe slices', () => {
     expect(sliceAtGraphemeCodeUnitLimit('ae\u0301b', 2)).toBe('a')
     expect(sliceAtGraphemeCodeUnitLimit('ae\u0301b', 3)).toBe('ae\u0301')
   })
+
+  it('falls back to a surrogate-safe cut when the first grapheme cluster exceeds the limit', () => {
+    expect(sliceAtGraphemeCodeUnitLimit(`e${'\u0301'.repeat(10)}b`, 4)).toBe('e\u0301\u0301\u0301')
+    expect(sliceAtGraphemeCodeUnitLimit('👨‍👩‍👧‍👦b', 3)).toBe('👨\u200d')
+  })
 })
 
 describe('clipAtWord', () => {

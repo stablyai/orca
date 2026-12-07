@@ -178,11 +178,10 @@ export class MobileNotificationDismissalStore {
         )
       }
     }
-    return delivered.filter(
-      (item) =>
-        (dismissedByKey.get(`${item.notificationEpoch}\u0000${item.notificationId}`) ?? -1) >=
-        item.notificationSeq
-    )
+    return delivered.filter((item) => {
+      const through = dismissedByKey.get(`${item.notificationEpoch}\u0000${item.notificationId}`)
+      return through !== undefined && through >= item.notificationSeq
+    })
   }
 
   /** Returns why history stays unread, or undefined once it is read and merged. */

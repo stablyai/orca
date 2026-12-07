@@ -44,7 +44,8 @@ export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): stri
     }
     end = nextEnd
   }
-  return value.slice(0, end)
+  // A first cluster longer than the limit (stacked combining marks) would otherwise clip to nothing.
+  return end === 0 ? sliceAtCodeUnitLimit(value, limit) : value.slice(0, end)
 }
 
 /** Cut from `start` without stranding a leading low surrogate from a split pair. */
