@@ -44,7 +44,8 @@ export function BotItemsSection({
   focusFallback,
   scroller,
   personMark = null,
-  teammate = null
+  teammate = null,
+  afterNeedsYou
 }: {
   bot: Bot
   list: BotItemsShownList
@@ -68,6 +69,7 @@ export function BotItemsSection({
   personMark?: ((item: BotItem) => string | null) | null
   /** The teammate whose items the list shows, by name. */
   teammate?: string | null
+  afterNeedsYou?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
@@ -141,6 +143,7 @@ export function BotItemsSection({
       {/* Mounted in every read state, so an ask keeps its place and focus as items arrive. */}
       <BotItemsList
         allClear={allClear ? <BotItemsAllClear /> : null}
+        afterNeedsYou={afterNeedsYou}
         bot={bot}
         groups={groups}
         seenEventId={seenEventId ?? ''}

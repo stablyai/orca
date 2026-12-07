@@ -111,7 +111,7 @@ export const SUGGESTION_LIMITS = {
   /** Per look. */
   perRun: 5,
   /** Shown before "Show N more". */
-  shown: 3
+  shown: 1
 } as const
 
 export const SUGGESTION_SOURCES = ['slack', 'linear', 'github'] as const
