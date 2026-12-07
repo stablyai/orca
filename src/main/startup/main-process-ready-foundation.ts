@@ -195,9 +195,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
   state.wslMoveStartupRewriteReady =
     process.platform === 'win32' && wslHostsServing()
-      ? import('../persistence/moving-wsl-projects/startup/wsl-move-startup').then(
-          ({ startWslMoveStartup }) =>
-            startWslMoveStartup(getAppEnvironment().getPath('userData'), store)
+      ? import('../persistence/moving-wsl-projects/startup/wsl-move-startup').then((m) =>
+          m.startWslMoveStartup(getAppEnvironment().getPath('userData'), store)
         )
       : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.
