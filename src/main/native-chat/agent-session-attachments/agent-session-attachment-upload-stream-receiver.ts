@@ -64,7 +64,7 @@ export async function receiveAttachmentUploadStream(
           emit({ type: 'progress', written })
           if (written === size) {
             settled = true
-            done.resolve()
+            done.resolve(undefined)
           }
         })
         .catch(fail)
