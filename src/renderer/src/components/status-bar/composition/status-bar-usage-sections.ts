@@ -18,12 +18,31 @@ export type StatusBarUsageSection = {
   key: string
   window: RateLimitWindow
   label: string
-  compactUnit?: 'H' | 'W'
+  compactUnit?: 'H' | 'W' | 'M'
   icon?: 'gemini'
   labelFirst?: boolean
 }
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
+
+function compactWindowUnit(
+  p: ProviderRateLimits,
+  window: RateLimitWindow
+): StatusBarUsageSection['compactUnit'] {
+  if (
+    window === p.monthly ||
+    window.windowMinutes === 43_200 ||
+    (p.provider === 'cursor' &&
+      window.windowMinutes >= 28 * 1440 &&
+      window.windowMinutes <= 31 * 1440)
+  ) {
+    return 'M'
+  }
+  if (window.windowMinutes === WEEKLY_WINDOW_MINUTES) {
+    return 'W'
+  }
+  return window.windowMinutes === 300 ? 'H' : undefined
+}
 
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
   const headline = getUsageHeadlineSection(p, t, 'primary') ?? getUsageHeadlineSection(p, t, 'all')
@@ -40,28 +59,36 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
   const windows = geminiGroup
     ? (p.buckets?.filter((bucket) => bucket.group === geminiGroup) ?? [])
     : p.provider === 'gemini' && !p.buckets?.length
-      ? [p.weekly, p.session].filter((w): w is RateLimitWindow => w != null)
+      ? [p.monthly, p.weekly, p.session].filter((w): w is RateLimitWindow => w != null)
       : [selected]
-  const timed = windows.filter(
-    (w) => w.windowMinutes === 300 || w.windowMinutes === WEEKLY_WINDOW_MINUTES
-  )
   const named = p.buckets?.some((bucket) => bucket === selected) ?? false
-  if (
-    timed.includes(selected) &&
-    (!named || isGroupedUsagePool(selected)) &&
-    !isScopedUsageWindow(p, selected)
-  ) {
-    return timed
+  if (compactWindowUnit(p, selected) && !isScopedUsageWindow(p, selected)) {
+    return windows
       .sort((a, b) => b.windowMinutes - a.windowMinutes)
-      .map((window, index) => ({
-        key: `window-${index}`,
-        window,
-        label: isGroupedUsagePool(window)
+      .flatMap((window, index) => {
+        const compactUnit = compactWindowUnit(p, window)
+        if (!compactUnit) {
+          return []
+        }
+        const period =
+          compactUnit === 'M'
+            ? t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
+            : formatWindowLabel(window.windowMinutes)
+        const label = isGroupedUsagePool(window)
           ? formatPoolCardLabel(window, p.buckets ?? [], t)
-          : formatWindowLabel(window.windowMinutes),
-        compactUnit: window.windowMinutes === 300 ? 'H' : 'W',
-        icon: geminiGroup ? 'gemini' : undefined
-      }))
+          : named
+            ? `${headline.label} · ${period}`
+            : period
+        return [
+          {
+            key: `window-${index}`,
+            window,
+            label,
+            compactUnit,
+            icon: geminiGroup ? ('gemini' as const) : undefined
+          }
+        ]
+      })
   }
   const isTimeWindow =
     !named &&

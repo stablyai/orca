@@ -148,6 +148,26 @@ export const compactWindows = defineFixture({
           </div>
         )
       })}
+      {[
+        win(68, 43_200, 8 * DAY),
+        win(100, 43_200, 2.5 * DAY),
+        win(100, 43_200, 2.5 * HOUR),
+        win(100, 43_200, 30.5 * 60_000)
+      ].map((monthly) => (
+        <div
+          key={monthly.resetsAt}
+          data-orca-status-bar=""
+          className="flex h-6 items-center justify-end gap-3.5 text-xs"
+        >
+          <UsageUnitLabel display="used" />
+          <ProviderSegment
+            p={provider('claude', { weekly: { ...monthly, windowMinutes: 10_080 } })}
+            mode="compact"
+            display="used"
+          />
+          <ProviderSegment p={provider('grok', { monthly })} mode="compact" display="used" />
+        </div>
+      ))}
     </div>
   )
 })

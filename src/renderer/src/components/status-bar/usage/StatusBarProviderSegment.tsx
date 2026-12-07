@@ -282,7 +282,7 @@ export function ProviderSegment({
               .filter((bucket) => clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT)
               .map((bucket) => bucket.resetsAt)
           : sections
-              .filter((s) => s.compactUnit === 'H' && s.window.usedPercent >= 100)
+              .filter((s) => s.compactUnit && s.window.usedPercent >= 100)
               .map((s) => s.window.resetsAt)
   )
 
@@ -386,17 +386,22 @@ export function ProviderSegment({
         sections.map((section, index) => {
           const resetAt = section.window.resetsAt
           if (
-            section.compactUnit === 'H' &&
+            section.compactUnit &&
             section.window.usedPercent >= 100 &&
             resetAt != null &&
             resetAt > now
           ) {
             const minutes = Math.floor((resetAt - now) / 60_000)
+            const hours = Math.floor(minutes / 60)
             return (
               <span key={section.key} className="inline-flex items-center gap-1 tabular-nums">
-                <span className="text-muted-foreground">H</span>
+                <span className="text-muted-foreground">{section.compactUnit}</span>
                 <Clock size={11} aria-hidden="true" />
-                {minutes >= 60 ? `${Math.floor(minutes / 60)}h` : `${Math.max(1, minutes)}m`}
+                {section.compactUnit !== 'H' && hours >= 24
+                  ? `${Math.floor(hours / 24)}d`
+                  : hours >= 1
+                    ? `${hours}h`
+                    : `${Math.max(1, minutes)}m`}
               </span>
             )
           }
