@@ -66,7 +66,8 @@ export async function openAssistantChat(
 ): Promise<void> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
-  const record = host?.deps.store.getRecord(sessionId)
+  // The view the list reads, so a listed chat whose record is read-only still reveals.
+  const record = host?.deps.store.getConversation(sessionId)
   if (!host || record?.location.workspaceId !== folderWorkspaceKey(assistant.folderWorkspaceId)) {
     throw new Error('assistant_chat_not_found')
   }
