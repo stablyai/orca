@@ -257,8 +257,8 @@ describe('prepareForLaunch unsaved native login handling', () => {
     let calls = 0
     h.backend.readWithoutPrompt = vi.fn(async () => {
       calls += 1
-      // Call 1: quietNow in restore(), Call 2: read() after-check, Call 3: nativeLoginStillMatches(), Call 4: savedAs().
-      if (calls === 4) {
+      // Call 1: quietNow in restore(), Call 2: read() after-check, Call 3: savedAs().
+      if (calls === 3) {
         savedAsReached()
         await new Promise<void>((resolve) => {
           releaseRead = resolve
@@ -287,5 +287,41 @@ describe('prepareForLaunch unsaved native login handling', () => {
     await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
     await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
     expect(h.lookupIdentity).toHaveBeenCalledTimes(1)
+  })
+
+  it('never performs a second keychain read on an unsettled keychain item during auto-save', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = harness(credential('a', 1), { keychain: true })
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(a)
+
+    // Unsettled keychain revision causes reconcile() to return fingerprint=null.
+    h.backend.readWithoutPrompt = vi.fn(async () => ({
+      fingerprint: 'revision-unsettled',
+      stableFrom: 0,
+      settled: false
+    }))
+    vi.mocked(h.backend.read).mockClear()
+
+    // Identified by id_token (no network lookup): succeeds with a single keychain read.
+    const nativeB = credential('b', 2)
+    h.setNative(nativeB)
+    const launchedB = await h.service.prepareForLaunch({ mayPrompt: false })
+    expect(launchedB).toBeTruthy()
+    expect(launchedB).not.toBe(a)
+    expect(h.backend.read).toHaveBeenCalledTimes(1)
+
+    // Identified by Google lookup on an unsettled keychain item: blocks without a second keychain read.
+    vi.mocked(h.backend.read).mockClear()
+    h.setNative(refreshedWithoutIdToken(3, 'refresh-c'))
+    h.lookupIdentity.mockResolvedValueOnce({
+      issuer: 'https://accounts.google.com',
+      subject: 'c',
+      email: 'c@example.invalid'
+    })
+    await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
+      'native Antigravity account changed'
+    )
+    expect(h.backend.read).toHaveBeenCalledTimes(1)
   })
 })

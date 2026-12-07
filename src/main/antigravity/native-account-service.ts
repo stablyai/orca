@@ -272,12 +272,14 @@ export class AntigravityAccountService {
     const native = await this.logins.read(quiet)
     let vault = await this.store.read()
     let current = native.current
+    let identifiedByLookup = false
     if (
       current &&
       !current.identity &&
       vault.accounts.some((account) => account.subject) &&
       !vault.accounts.some((account) => this.matches(account, current!))
     ) {
+      identifiedByLookup = true
       current = await this.rewrittenLogins.identify(current, vault.accounts, (account, login) =>
         this.matches(account, login)
       )
@@ -295,7 +297,7 @@ export class AntigravityAccountService {
     if (current && this.updateSnapshot(vault, current)) {
       await this.store.write(vault)
     }
-    return { vault, current, fingerprint: native.fingerprint }
+    return { vault, current, fingerprint: native.fingerprint, identifiedByLookup }
   }
 
   private updateSnapshot(vault: AntigravityAccountVault, current: AntigravityNativeCredential) {

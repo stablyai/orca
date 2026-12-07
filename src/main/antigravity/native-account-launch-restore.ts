@@ -35,6 +35,7 @@ export type AntigravityLaunchPrepareDeps = {
     vault: Awaited<ReturnType<AntigravityAccountStore['read']>>
     current: AntigravityNativeCredential | null
     fingerprint: string | null
+    identifiedByLookup: boolean
   }>
   identifyForLaunch: (
     current: AntigravityNativeCredential
@@ -83,9 +84,12 @@ async function nativeLoginStillMatches(
   contents: string,
   fingerprint: string | null
 ): Promise<boolean> {
-  if (fingerprint !== null) {
-    const after = await deps.readWithoutPrompt?.()
-    return Boolean(after && 'fingerprint' in after && after.fingerprint === fingerprint)
+  if (deps.readWithoutPrompt) {
+    const after = await deps.readWithoutPrompt()
+    if ('credential' in after) {
+      return after.credential?.contents === contents
+    }
+    return fingerprint !== null && after.fingerprint === fingerprint
   }
   return (await deps.readNative())?.contents === contents
 }
@@ -94,6 +98,7 @@ async function saveUnsavedNativeLogin(
   deps: AntigravityLaunchPrepareDeps,
   current: AntigravityNativeCredential,
   fingerprint: string | null,
+  identifiedByLookup: boolean,
   replacing: string
 ): Promise<
   | {
@@ -104,13 +109,14 @@ async function saveUnsavedNativeLogin(
     }
   | { status: 'unidentified' | 'ambiguous' | 'changed' }
 > {
+  const neededLookup = identifiedByLookup || !current.identity
   const identity = current.identity ?? (await deps.identifyForLaunch(current))
   if (!identity?.subject) {
     return { status: 'unidentified' }
   }
   const identified = current.identity ? current : { ...current, identity }
-  // Confirm native credentials did not change during identity lookup before saving/launching as them.
-  if (!(await nativeLoginStillMatches(deps, identified.contents, fingerprint))) {
+  // Confirm native credentials did not change during network identity lookup without prompting keychain again.
+  if (neededLookup && !(await nativeLoginStillMatches(deps, identified.contents, fingerprint))) {
     return { status: 'changed' }
   }
   const latest = await deps.store.read()
@@ -163,7 +169,10 @@ async function prepareLogin(
     if (settledNow !== null) {
       return settledNow
     }
-    const { vault, current, fingerprint } = await deps.reconcile(undefined, quietNow)
+    const { vault, current, fingerprint, identifiedByLookup } = await deps.reconcile(
+      undefined,
+      quietNow
+    )
     seen.login = current
     const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
     if (!vault.selectedAccountId || (selected && current && deps.matches(selected, current))) {
@@ -193,7 +202,7 @@ async function prepareLogin(
     if (holders.length === 0) {
       const saved = quiet
         ? null
-        : await saveUnsavedNativeLogin(deps, current, fingerprint, selected.id)
+        : await saveUnsavedNativeLogin(deps, current, fingerprint, identifiedByLookup, selected.id)
       if (!saved || saved.status !== 'saved') {
         warn(saved ? `blocked-${saved.status}` : 'blocked-quiet')
         throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
