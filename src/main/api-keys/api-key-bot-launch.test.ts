@@ -4,7 +4,7 @@ import type { StructuredAgentSessionIdleDeath } from '../native-chat/agent-sessi
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import type { ApiKeyAgentDeps } from './api-key-agent'
 import { setup } from './api-key-agent.test-fixtures'
-import { endBotLaunchKeyGrants, withBotLaunchKeyEnv } from './api-key-bot-launch'
+import { endBotLaunchKeyGrants, withBotChatKeyEnv, withBotLaunchKeyEnv } from './api-key-bot-launch'
 import type { ApiKeyGatewayPort } from './api-key-env'
 import { ApiKeyGrants } from './api-key-grants'
 
@@ -79,5 +79,33 @@ describe("a bot chat's key grants end with the launch they went to", () => {
     expect(grants.live(relaunched)).not.toBeNull()
     endBotLaunchKeyGrants({ sessionId: 's1', fence: 4 })
     expect(grants.live(relaunched)).toBeNull()
+  })
+})
+
+describe("a chat's launch tools", () => {
+  const botTools = () =>
+    SessionMcpTools.for(
+      relay,
+      { bot: { botId: 'bot-1', folder: '/tmp/bot-1' }, agent: 'claude' },
+      {}
+    )
+
+  it('go out unchanged for a chat no bot launched', async () => {
+    keyed()
+    const tools = await botTools()
+    const record = { sessionId: 's1', lease: { runtimeFence: 3 } }
+    expect(await withBotChatKeyEnv(tools, null, record)).toBe(tools)
+  })
+
+  it("get the bot's keys under a grant for the launch's own fence", async () => {
+    const { grants } = keyed()
+    const record = { sessionId: 's1', lease: { runtimeFence: 3 } }
+    const withKeys = await withBotChatKeyEnv(await botTools(), { id: 'bot-1' }, record)
+    const token = withKeys.env.ALLOW_BASE_URL?.split('/')[3] ?? ''
+    expect(grants.live(token)).not.toBeNull()
+    endBotLaunchKeyGrants({ sessionId: 's1', fence: 2 })
+    expect(grants.live(token)).not.toBeNull()
+    endBotLaunchKeyGrants({ sessionId: 's1', fence: 3 })
+    expect(grants.live(token)).toBeNull()
   })
 })
