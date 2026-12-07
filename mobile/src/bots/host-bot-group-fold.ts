@@ -4,6 +4,8 @@ import {
   getBotGroupOpenKey
 } from '../../../src/shared/sidebar-list/sections/group-keys'
 import type { DrawnBotEntry } from './host-bot-drawn-entry'
+import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
+import { botGroupFoldChildKey, botGroupFoldRows } from './bot-group-fold-rows'
 
 export function findOpenBotGroupId(collapsedGroups: ReadonlySet<string>): string | null {
   for (const key of collapsedGroups) {
@@ -32,8 +34,10 @@ export function botGroupOpenToggleKeys(
  */
 export function foldHostBotGroups(
   arranged: readonly DrawnBotEntry[],
-  collapsedGroups: ReadonlySet<string>
+  collapsedGroups: ReadonlySet<string>,
+  closedThreads?: ReadonlySet<string>
 ): DrawnBotEntry[] {
+  const openGroup = findOpenBotGroupId(collapsedGroups)
   const rows = getBotSidebarListRows(
     arranged.map((drawn) =>
       drawn.entry.kind === 'group'
@@ -41,7 +45,7 @@ export function foldHostBotGroups(
         : { kind: 'bot' as const, id: drawn.key, bot: drawn, home: null }
     ),
     (group) => (group.entry.kind === 'group' ? group.entry.memberKeys : []),
-    findOpenBotGroupId(collapsedGroups)
+    openGroup
   )
   return rows.map((row) =>
     row.kind === 'bot'
@@ -49,7 +53,8 @@ export function foldHostBotGroups(
       : groupBlock(
           row.group,
           row.members.map((member) => member.bot),
-          row.open
+          row.id === openGroup,
+          closedThreads
         )
   )
 }
@@ -58,13 +63,29 @@ export function foldHostBotGroups(
 function groupBlock(
   group: DrawnBotEntry,
   members: readonly DrawnBotEntry[],
-  open: boolean
+  open: boolean,
+  closedThreads: ReadonlySet<string> | undefined
 ): DrawnBotEntry {
   const [head] = group.items
-  if (!head || members.length === 0) {
+  if (!head) {
+    return group
+  }
+  const facts = head.view.botGroupFacts
+  if (!facts && members.length === 0) {
     return group
   }
   const fold = { key: group.key, open, count: members.length }
+  const groupItems: WorkspaceListItem[] =
+    open && facts
+      ? botGroupFoldRows(facts.group, closedThreads, facts.itemsNeedingYou).map((child) => ({
+          row: { ...head.row, isActive: false },
+          view: {
+            sectionListKey: botGroupFoldChildKey(group.key, child),
+            dimmed: head.view.dimmed,
+            botGroupChild: { child, groupId: facts.group.id, executionHost: facts.host?.id }
+          }
+        }))
+      : []
   const memberItems = open
     ? members.flatMap(({ key, items: [item] }) =>
         item
@@ -84,7 +105,11 @@ function groupBlock(
     : []
   return {
     ...group,
-    items: [{ row: head.row, view: { ...head.view, botGroupFold: fold } }, ...memberItems],
+    items: [
+      { row: head.row, view: { ...head.view, botGroupFold: fold } },
+      ...groupItems,
+      ...memberItems
+    ],
     live: group.live || members.some((member) => member.live),
     activity: {
       ...group.activity,

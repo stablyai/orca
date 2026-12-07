@@ -6710,8 +6710,8 @@
       "peerReadReplyFrom": "{{reader}} a lu la réponse de {{peer}}",
       "stopValue": "Arrêter {{value0}}",
       "peerNeedsNewerOrca": "Ajouter ses bots à un groupe nécessite une version plus récente.",
-      "showMembers": "Afficher les bots de {{name}}",
-      "hideMembers": "Masquer les bots de {{name}}"
+      "showContents": "Afficher le contenu de {{name}}",
+      "hideContents": "Masquer le contenu de {{name}}"
     },
     "templates": {
       "title": "Modèles de bots",

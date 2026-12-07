@@ -14,7 +14,7 @@ import {
 import { botGroupOpenToggleKeys } from './host-bot-group-fold'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
-import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
+import { MobileBotChatPaging, MobileBotChatRow, MobileBotGroupChildRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
@@ -24,6 +24,7 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
     view &&
     (view.botFacts ||
       view.botGroupFacts ||
+      view.botGroupChild ||
       view.botWorkspace ||
       view.botChat ||
       view.botChatPaging ||
@@ -84,6 +85,23 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     view: WorktreeRowView,
     isReadOnly: boolean
   ): ReactElement | null => {
+    if (view.botGroupChild) {
+      const { child, groupId, executionHost } = view.botGroupChild
+      return (
+        <MobileBotGroupChildRow
+          child={child}
+          dimmed={view.dimmed}
+          disabled={isReadOnly}
+          onPress={() =>
+            groupEditor.open(
+              { id: groupId },
+              executionHost,
+              child.kind === 'thread' ? child.id : { items: true }
+            )
+          }
+        />
+      )
+    }
     if (view.botChat) {
       return (
         <MobileBotChatRow

@@ -76,6 +76,7 @@ export type HomeBotRow =
   | (HomeRowBase & {
       kind: 'group'
       group: BotGroup
+      itemsNeedingYou?: number
       faces: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
       dot: ReturnType<typeof botGroupStatusOf>
     })
@@ -226,7 +227,8 @@ export function groupRow(
   agentOf: (paneKey: string) => RuntimeWorktreeAgentRow | undefined,
   unread: boolean,
   now: number,
-  t: Translate
+  t: Translate,
+  itemsNeedingYou?: number
 ): HomeBotRow {
   const faces = botGroupMemberBots(group, bots).map((bot) => ({
     id: bot.id,
@@ -245,6 +247,7 @@ export function groupRow(
     title: group.name,
     group,
     faces,
+    itemsNeedingYou,
     dot: botGroupStatusOf(group, agentOf),
     preview: line.text,
     age: line.at === null ? null : formatTimeAgo(line.at, now, t),

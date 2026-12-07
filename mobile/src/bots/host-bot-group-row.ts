@@ -2,7 +2,10 @@ import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { botPreviewFacts, botPreviewSignal } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import {
+  botGroupMemberEntryKeys,
+  botSidebarEntryKey
+} from '../../../src/shared/bots/bot-sidebar-entry-key'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -11,6 +14,8 @@ import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
+import type { DrawnBotEntry } from './host-bot-drawn-entry'
+import { countBotGroupItemsNeedingYou } from './bot-group-fold-rows'
 
 type AgentRow = NonNullable<Worktree['agents']>[number]
 
@@ -46,17 +51,18 @@ export function drawHostBotGroupEntry(
   input: Parameters<typeof hostBotGroupRow>[0] & {
     homeRow: Worktree
     homeActivityAt: number
+    needsYou?: Readonly<Record<string, number>>
   }
-): {
-  entry: { kind: 'group'; group: BotGroup }
-  items: WorkspaceListItem[]
-  live: boolean
-  activity: BotSidebarEntryActivity
-} {
-  const groupRow = hostBotGroupRow(input)
+): DrawnBotEntry {
+  const { group, hostId, offline } = input
+  const groupRow = hostBotGroupRow({
+    ...input,
+    itemsNeedingYou: offline ? undefined : countBotGroupItemsNeedingYou(group, input.needsYou)
+  })
   const dot = groupRow.view.botGroupFacts?.dot
   return {
-    entry: { kind: 'group', group: input.group },
+    key: botSidebarEntryKey({ hostId, id: group.id }),
+    entry: { kind: 'group', group, memberKeys: botGroupMemberEntryKeys({ ...group, hostId }) },
     items: [groupRow],
     live: !input.offline && (dot === 'working' || dot === 'permission'),
     activity: {
@@ -86,6 +92,7 @@ export function hostBotGroupRow(input: {
   hostLabel: string
   /** The server's down word while offline; dims the row and hides live status. */
   offline?: string
+  itemsNeedingYou?: number
   drawnHome: WorkspaceListItem
   sectionListKey: string
   bots: readonly ListedBot[] | ReadonlyMap<string, ListedBot>
@@ -103,6 +110,7 @@ export function hostBotGroupRow(input: {
       ...(input.offline ? { dimmed: true as const } : {}),
       botGroupFacts: {
         group,
+        itemsNeedingYou: input.itemsNeedingYou,
         members: botGroupMemberBots(group, input.bots).map((bot) => ({
           id: bot.id,
           name: bot.name,

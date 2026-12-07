@@ -43,14 +43,22 @@ export function botGroupRoomKey(place: BotGroupRoomPlace): string {
 }
 
 /** Route href for a group room; relayed rooms ride `executionHost` like workspace routes. */
+export type BotGroupRouteTarget = string | { items: true }
+
 export function botGroupRouteHref(
   pairedHostId: string,
   groupId: string,
   executionHost?: ExecutionHostId,
-  threadId?: string
+  target?: BotGroupRouteTarget
 ): string {
+  const selection =
+    typeof target === 'string'
+      ? target && `?threadId=${encodeURIComponent(target)}`
+      : target?.items
+        ? '?items=1'
+        : ''
   const base = `/h/${encodeURIComponent(pairedHostId)}/group/${encodeURIComponent(groupId)}${
-    threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''
+    selection
   }`
   return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
     ? workspaceRouteHref(base, executionHost)

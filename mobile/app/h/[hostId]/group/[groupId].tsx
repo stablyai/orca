@@ -17,6 +17,7 @@ export default function MobileBotGroupRoute() {
     hostId?: string | string[]
     groupId?: string | string[]
     threadId?: string | string[]
+    items?: string | string[]
     executionHost?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
@@ -28,6 +29,7 @@ export default function MobileBotGroupRoute() {
   }
   const routeParams = {
     ...(threadId ? { threadId } : {}),
+    ...(firstParam(params.items) === '1' ? { items: '1' } : {}),
     ...workspaceRouteParams(target.executionHost)
   }
   const route =

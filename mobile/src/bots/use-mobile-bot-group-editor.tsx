@@ -22,7 +22,7 @@ import {
   botGroupMenuActions,
   canCreateBotGroup
 } from './bot-group-menu-actions'
-import { botGroupRouteHref } from './bot-group-room-host'
+import { botGroupRouteHref, type BotGroupRouteTarget } from './bot-group-room-host'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
@@ -34,7 +34,7 @@ export type MobileBotGroupEditor = {
   /** A group row's long press: Manage members and Delete, as the desktop's row menu, on the row's host. */
   showActions: (group: BotGroup, on?: ExecutionHostId) => void
   /** Opens the room on its host; a relayed server's keeps the paired computer in the route and rides `executionHost`. */
-  open: (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) => void
+  open: (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId, target?: BotGroupRouteTarget) => void
   sheets: ReactNode
 }
 
@@ -82,8 +82,8 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
   const editRequest = useRef(0)
-  const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) =>
-    router.push(botGroupRouteHref(hostId ?? '', group.id, on))
+  const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId, target?: BotGroupRouteTarget) =>
+    router.push(botGroupRouteHref(hostId ?? '', group.id, on, target))
   const edit = (group: BotGroup | 'new', on: ExecutionHostId) => {
     const scoped = scopedClient(on)
     if (!scoped || !hostId) {

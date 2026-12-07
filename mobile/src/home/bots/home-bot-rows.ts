@@ -17,6 +17,7 @@ import {
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeComputerBots } from './home-bots-query'
+import { countBotGroupItemsNeedingYou } from '../../bots/bot-group-fold-rows'
 import {
   agentsByHome,
   botRow,
@@ -295,7 +296,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
               (paneKey) => byPane?.get(paneKey),
               unread?.has(botHomeWorktreeId(group)) ?? false,
               input.now,
-              input.t
+              input.t,
+              countBotGroupItemsNeedingYou(group, answer.needsYou)
             )
           )
         }

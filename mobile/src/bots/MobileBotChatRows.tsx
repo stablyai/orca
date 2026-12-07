@@ -2,7 +2,7 @@
 // title, time or live counts, fold chevron), its workers as one line each, and their paging.
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, ListChecks, MessageSquare } from 'lucide-react-native'
 import { pressFoldableRow } from '../../../src/shared/bots/bot-row-press'
 import {
   BOT_WORKSPACE_LINE_LOGO,
@@ -37,12 +37,59 @@ import type {
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import type { BotGroupFoldChild } from './bot-group-fold-rows'
+import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 
 // The chat's icon sits centred under the bot's 32 pt avatar and its title starts where the bot's
 // does; a worker's status under the chat's title, each child one step further in.
 const AVATAR = 32
 const LINE_INDENT = spacing.lg + AVATAR + spacing.md
 const DEPTH_STEP = 24
+
+export function MobileBotGroupChildRow({
+  child,
+  dimmed,
+  disabled,
+  onPress
+}: {
+  child: BotGroupFoldChild
+  dimmed?: boolean
+  disabled?: boolean
+  onPress: () => void
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const reduceMotion = useReduceMotion()
+  const items = child.kind === 'items'
+  const Icon = items ? ListChecks : MessageSquare
+  const title = items
+    ? t('session.header.items', 'Items')
+    : child.title?.trim() || t('bots.groups.newThreadTab', 'New thread')
+  const count = items && !dimmed ? (child.needsYou ?? 0) : 0
+  return (
+    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="button">
+      {({ pressed }) => (
+        <MotionView
+          style={[
+            styles.chatMain,
+            styles.chatMainFull,
+            styles.groupChild,
+            pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
+          ]}
+        >
+          <View style={styles.chatSlot}>
+            <Icon size={16} color={colors.textMuted} />
+          </View>
+          <Text style={[styles.title, dimmed && styles.titleDimmed]} numberOfLines={1}>
+            {title}
+          </Text>
+          {count > 0 ? <MobileBotNeedsYouCount count={count} /> : null}
+        </MotionView>
+      )}
+    </Pressable>
+  )
+}
 
 function ChatRowComponent({
   home,
@@ -313,6 +360,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.lg
   },
   chatMainFull: { paddingRight: spacing.lg },
+  groupChild: { paddingLeft: spacing.lg + spacing.md },
   chatSlot: { width: AVATAR, alignItems: 'center', justifyContent: 'center' },
   line: {
     flexDirection: 'row',

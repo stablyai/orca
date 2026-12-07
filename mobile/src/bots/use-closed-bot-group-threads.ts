@@ -3,34 +3,52 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host/executi
 import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storage/page-storage-keys'
 import { closedBotGroupThreadsScope } from './closed-bot-group-threads-codec'
 import { defaultClosedBotGroupThreadsStore } from './closed-bot-group-threads-store'
+import { subscribeMirroredKey } from '../storage/mirrored-storage-keys'
 
 export { clearClosedBotGroupThreads } from './closed-bot-group-threads-store'
 
 export function useClosedBotGroupThreads(
-  hostId: string,
-  groupId: string,
+  hostId: string | undefined,
+  groupId: string | undefined,
   executionHost?: ExecutionHostId
 ) {
-  const key = closedBotGroupThreadsStorageKey(hostId, groupId)
+  const key = hostId && groupId ? closedBotGroupThreadsStorageKey(hostId, groupId) : null
   const scope = closedBotGroupThreadsScope(executionHost)
   const subscribeForKey = useCallback(
-    (listener: () => void) => defaultClosedBotGroupThreadsStore.subscribe(key, listener),
+    (listener: () => void) => {
+      if (!key) {
+        return () => {}
+      }
+      const stop = defaultClosedBotGroupThreadsStore.subscribe(key, listener)
+      // Native Home and the room web view share storage through the shell.
+      const stopMirrored = subscribeMirroredKey(key, (value, source) => {
+        if (source === 'page') {
+          defaultClosedBotGroupThreadsStore.receiveStorage(key, value)
+        }
+      })
+      return () => {
+        stopMirrored()
+        stop()
+      }
+    },
     [key]
   )
   const getSnapshotForKey = useCallback(
-    () => defaultClosedBotGroupThreadsStore.getSnapshot(key),
+    () => (key ? defaultClosedBotGroupThreadsStore.getSnapshot(key) : null),
     [key]
   )
   const snapshot = useSyncExternalStore(subscribeForKey, getSnapshotForKey, getSnapshotForKey)
   const setClosed = useCallback(
     (id: string, closed: boolean) => {
-      defaultClosedBotGroupThreadsStore.setClosed(key, scope, id, closed)
+      if (key) {
+        defaultClosedBotGroupThreadsStore.setClosed(key, scope, id, closed)
+      }
     },
     [key, scope]
   )
   const closedThreads = useMemo<ReadonlySet<string>>(
-    () => new Set(snapshot.record[scope] ?? []),
-    [snapshot.record, scope]
+    () => new Set(snapshot?.record[scope] ?? []),
+    [snapshot, scope]
   )
   return {
     closedThreads,

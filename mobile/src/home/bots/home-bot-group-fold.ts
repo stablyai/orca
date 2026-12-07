@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
 import { getBotSidebarListRows } from '../../../../src/shared/bots/bot-sidebar-group-rows'
+import { botGroupFoldRows, type BotGroupFoldChild } from '../../bots/bot-group-fold-rows'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -10,7 +11,11 @@ type FoldableRow = { key: string } & (
   | { kind: 'shared' }
   | ({ pairedHostId: string; executionHost: ExecutionHostId } & (
       | { kind: 'bot'; bot: { id: string }; needsYou: number }
-      | { kind: 'group'; group: Pick<BotGroup, 'members' | 'remoteMembers'>; needsYou: number }
+      | {
+          kind: 'group'
+          group: Pick<BotGroup, 'members' | 'remoteMembers' | 'threads'>
+          itemsNeedingYou?: number
+        }
     ))
 )
 
@@ -18,6 +23,7 @@ type FoldableRow = { key: string } & (
 export type HomeBotBlock<R> = {
   row: R
   fold?: { open: boolean; count: number; needsYou: number }
+  children?: readonly BotGroupFoldChild[]
   members: readonly R[]
 }
 
@@ -30,7 +36,8 @@ const botAt = (pairedHostId: string, executionHost: string, botId: string) =>
  */
 export function foldHomeBotRows<R extends FoldableRow>(
   rows: readonly R[],
-  openGroupKey: string | null
+  openGroupKey: string | null,
+  closedThreads?: ReadonlySet<string>
 ): HomeBotBlock<R>[] {
   const keyOf = new Map<string, string>()
   for (const row of rows) {
@@ -60,24 +67,26 @@ export function foldHomeBotRows<R extends FoldableRow>(
     openGroupKey
   )
   const blocks = listed.map((entry): HomeBotBlock<R> & { at: number } => {
-    if (entry.kind === 'bot') {
-      return { row: entry.bot, members: [], at: rank.get(entry.id) ?? 0 }
+    if (entry.kind === 'bot' || entry.group.kind !== 'group') {
+      const row = entry.kind === 'bot' ? entry.bot : entry.group
+      return { row, members: [], at: rank.get(entry.id) ?? 0 }
     }
     const members = entry.members.map((member) => member.bot)
+    const open = entry.id === openGroupKey
     return {
       row: entry.group,
-      fold:
-        members.length > 0
-          ? {
-              open: entry.open,
-              count: members.length,
-              needsYou: members.reduce(
-                (sum, member) => sum + (member.kind === 'bot' ? member.needsYou : 0),
-                0
-              )
-            }
-          : undefined,
-      members: entry.open ? members : [],
+      fold: {
+        open,
+        count: members.length,
+        needsYou: members.reduce(
+          (sum, member) => sum + (member.kind === 'bot' ? member.needsYou : 0),
+          0
+        )
+      },
+      children: open
+        ? botGroupFoldRows(entry.group.group, closedThreads, entry.group.itemsNeedingYou)
+        : [],
+      members: open ? members : [],
       at: entry.members.reduce(
         (first, member) => Math.min(first, rank.get(member.id) ?? 0),
         rank.get(entry.id) ?? 0

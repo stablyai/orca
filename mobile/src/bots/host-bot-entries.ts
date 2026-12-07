@@ -6,10 +6,7 @@ import { hostBotActivity } from './host-bot-activity'
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
-import {
-  botGroupMemberEntryKeys,
-  botSidebarEntryKey
-} from '../../../src/shared/bots/bot-sidebar-entry-key'
+import { botSidebarEntryKey } from '../../../src/shared/bots/bot-sidebar-entry-key'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
   botFoldLiveStatus,
@@ -55,6 +52,7 @@ export type HostBotSectionInputs = {
   rows: readonly Worktree[]
   listings: readonly HostBotListing[]
   collapsedGroups: ReadonlySet<string>
+  closedGroupThreads?: ReadonlySet<string>
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
   /** The search shows paused bots the Bot options hide. */
@@ -165,26 +163,21 @@ export function drawHostBotEntries(
     if (entry.kind === 'group') {
       const { group, hostId: groupHostId } = entry.group
       if (!query || matchBotSearchText(group.name, inputs.search)) {
-        drawn.push({
-          ...drawHostBotGroupEntry({
+        drawn.push(
+          drawHostBotGroupEntry({
             group,
             hostId: groupHostId,
             hostLabel: listing.hostLabel,
             offline,
+            needsYou: listing.needsYou,
             drawnHome: shown(home.row),
             sectionListKey: `bot-group:${identity(home.row)}`,
             bots: botsById,
             agentByPaneKey,
             homeRow: home.row,
             homeActivityAt: activityAt([home.row])
-          }),
-          key: botSidebarEntryKey({ hostId: groupHostId, id: group.id }),
-          entry: {
-            kind: 'group',
-            group,
-            memberKeys: botGroupMemberEntryKeys({ ...group, hostId: groupHostId })
-          }
-        })
+          })
+        )
       }
       continue
     }

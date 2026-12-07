@@ -6243,8 +6243,8 @@
       "peerReadReplyFrom": "{{reader}} read the reply from {{peer}}",
       "stopValue": "Stop {{value0}}",
       "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version.",
-      "showMembers": "Show {{name}}’s bots",
-      "hideMembers": "Hide {{name}}’s bots"
+      "showContents": "Show {{name}}’s contents",
+      "hideContents": "Hide {{name}}’s contents"
     },
     "templates": {
       "title": "Bot templates",

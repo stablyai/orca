@@ -190,7 +190,9 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         ...endLines
       ]
   // A search lists every match flat; otherwise a group folds its members under it, as on the desktop.
-  const listed = searching ? arranged : foldHostBotGroups(arranged, inputs.collapsedGroups)
+  const listed = searching
+    ? arranged
+    : foldHostBotGroups(arranged, inputs.collapsedGroups, inputs.closedGroupThreads)
   const entryRows = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
     ? []
     : listed.map((entry, index) => ({

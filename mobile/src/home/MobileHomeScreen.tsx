@@ -39,7 +39,7 @@ import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
-import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import { botGroupRouteHref, type BotGroupRouteTarget } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
@@ -176,7 +176,7 @@ export function MobileHomeScreen() {
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
-    (row: HomeBotRow) =>
+    (row: HomeBotRow, target?: BotGroupRouteTarget) =>
       // A shared agent opens while its owner's computer is away: its page says so.
       row.kind === 'shared'
         ? router.push(
@@ -190,7 +190,9 @@ export function MobileHomeScreen() {
             )
           : row.kind === 'bot'
             ? openBotHome(row, row.bot)
-            : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
+            : router.push(
+                botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost, target)
+              ),
     [openBotHome, router, t]
   )
   const { bots, allClients } = data

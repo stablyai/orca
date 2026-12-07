@@ -30,6 +30,7 @@ import {
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
 import { hostBotsKey } from './host-bots-read'
+import { firstParam } from '../navigation/route-param-reader'
 
 export function MobileBotGroupChat() {
   const styles = useThemedStyles(groupStylesSheet)
@@ -48,6 +49,7 @@ export function MobileBotGroupChat() {
     hostId: string
     groupId: string
     threadId?: string
+    items?: string | string[]
     executionHost?: string | string[]
   }>()
   const routeExecutionHost = useWorkspaceExecutionHost()
@@ -144,6 +146,7 @@ export function MobileBotGroupChat() {
         outage={outage}
         place={place}
         initialThreadId={params.threadId}
+        initialItemsOpen={firstParam(params.items) === '1'}
         hostName={hostName}
         visible={focused}
       />

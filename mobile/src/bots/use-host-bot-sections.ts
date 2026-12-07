@@ -17,6 +17,10 @@ import { drawBotRow } from './host-bot-row-draw'
 import { useBotPurposes } from './use-bot-purposes'
 import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
+import { botSidebarEntryKey } from '../../../src/shared/bots/bot-sidebar-entry-key'
+import { BOTS_GROUP_KEY } from '../../../src/shared/sidebar-list/sections/group-keys'
+import { findOpenBotGroupId } from './host-bot-group-fold'
+import { useClosedBotGroupThreads } from './use-closed-bot-group-threads'
 
 /** The host list's Bots section, drawn from every host's bots, their chats and the list's search. */
 export function useHostBotSections(args: {
@@ -36,6 +40,26 @@ export function useHostBotSections(args: {
 }): HostBotSections {
   const { listings, rows, collapsedGroups, repoHostIdByRepoId, search, showPaused, lastVisited } =
     args
+  const openKey =
+    search.trim() || collapsedGroups.has(BOTS_GROUP_KEY)
+      ? null
+      : findOpenBotGroupId(collapsedGroups)
+  const openGroup = useMemo(() => {
+    if (openKey) {
+      for (const listing of listings) {
+        if (listing.kind === 'listed') {
+          const group = listing.groups?.find(
+            ({ id }) => botSidebarEntryKey({ hostId: listing.hostId, id }) === openKey
+          )
+          if (group) {
+            return { id: group.id, hostId: listing.hostId }
+          }
+        }
+      }
+    }
+    return null
+  }, [listings, openKey])
+  const { closedThreads } = useClosedBotGroupThreads(args.hostId, openGroup?.id, openGroup?.hostId)
   const chatInputs = useHostBotChatListInputs({
     client: args.client,
     pairedHostId: args.hostId,
@@ -60,6 +84,7 @@ export function useHostBotSections(args: {
         rows,
         listings,
         collapsedGroups,
+        closedGroupThreads: closedThreads,
         repoHostIdByRepoId,
         search,
         showPaused,
@@ -73,6 +98,7 @@ export function useHostBotSections(args: {
       rows,
       listings,
       collapsedGroups,
+      closedThreads,
       repoHostIdByRepoId,
       search,
       showPaused,

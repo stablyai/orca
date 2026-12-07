@@ -234,8 +234,12 @@ export function MobileBotGroupRow({
             open={fold.open}
             label={
               fold.open
-                ? t('bots.groups.hideMembers', 'Hide {{name}}’s bots', { name: item.displayName })
-                : t('bots.groups.showMembers', 'Show {{name}}’s bots', { name: item.displayName })
+                ? t('bots.groups.hideContents', 'Hide {{name}}’s contents', {
+                    name: item.displayName
+                  })
+                : t('bots.groups.showContents', 'Show {{name}}’s contents', {
+                    name: item.displayName
+                  })
             }
             count={fold.count}
             onToggle={onToggle}

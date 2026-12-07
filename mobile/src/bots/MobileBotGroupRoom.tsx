@@ -60,6 +60,7 @@ export function MobileBotGroupRoom({
   pairedHostClient = client,
   place,
   initialThreadId,
+  initialItemsOpen = false,
   visible = true,
   connected = true,
   outage = null,
@@ -70,6 +71,7 @@ export function MobileBotGroupRoom({
   place: BotGroupRoomPlace
   /** The thread a dictation's pill reopens. */
   initialThreadId?: string
+  initialItemsOpen?: boolean
   visible?: boolean
   connected?: boolean
   outage?: MobileNativeChatHostOutage | null
@@ -97,7 +99,7 @@ export function MobileBotGroupRoom({
   const [error, setError] = useState<string | null>(null)
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const [startingThread, setStartingThread] = useState(false)
-  const [itemsOpen, setItemsOpen] = useState(false)
+  const [itemsOpen, setItemsOpen] = useState(initialItemsOpen)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
   const { sessions, report } = useMobileBotGroupSessions()

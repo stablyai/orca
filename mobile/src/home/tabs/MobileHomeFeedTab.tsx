@@ -21,7 +21,7 @@ import { MobileHomeHostList } from '../MobileHomeHostList'
 import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { MobileHomeActiveAgents } from '../MobileHomeActiveAgents'
 import { MobileHomeBots } from '../MobileHomeBots'
-import type { HomeBotRow } from '../bots/home-bot-rows'
+import type { HomeBotOpen } from '../bots/MobileHomeBotRow'
 import { MobileHomeTasksSection } from '../MobileHomeTasksSection'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { HOME_EASE_OUT } from './home-tabs'
@@ -38,7 +38,7 @@ export function MobileHomeFeedTab(props: {
   bottomInset: number
   agentHandlers: AgentListRowHandlers
   onSeeAllAgents: () => void
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: HomeBotOpen
   onSeeAllBots: () => void
   onOpenHost: (host: HostCatalogEntry) => void
   onOpenHostActions: (host: HostCatalogEntry) => void

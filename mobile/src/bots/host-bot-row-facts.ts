@@ -63,6 +63,7 @@ export type MobileBotRowFacts = {
 /** What a group's row draws over its hidden home's row. */
 export type MobileBotGroupRowFacts = {
   group: BotGroup
+  itemsNeedingYou?: number
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   dot: ReturnType<typeof botGroupStatusOf>
   /** A server's room: the computer it runs on, and that computer's word while it is down. */

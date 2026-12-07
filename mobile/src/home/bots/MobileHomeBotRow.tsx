@@ -23,6 +23,10 @@ import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { HomeBotRow } from './home-bot-rows'
 import { MobileBotRowFold } from '../../bots/MobileBotRowFold'
+import { MobileBotGroupChildRow } from '../../bots/MobileBotChatRows'
+import { botGroupFoldChildKey } from '../../bots/bot-group-fold-rows'
+import type { BotGroupRouteTarget } from '../../bots/bot-group-room-host'
+import { useClosedBotGroupThreads } from '../../bots/use-closed-bot-group-threads'
 import {
   foldHomeBotRows,
   toggleHomeBotGroup,
@@ -45,6 +49,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   fold?: HomeBotBlock<HomeBotRow>['fold']
   /** A member under its open group, one step in. */
   nested?: boolean
+  groupOffline?: boolean
   onOpen: (row: HomeBotRow) => void
 }) {
   const colors = useMobileColors()
@@ -102,7 +107,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       }
       asking={limitText === null && row.kind === 'bot' && row.asking}
       age={row.age}
-      dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
+      dimmed={props.groupOffline || row.offline === true || (row.kind === 'bot' && row.bot.paused)}
       divider={props.divider}
       nested={props.nested}
       onPress={() => props.onOpen(row)}
@@ -118,8 +123,8 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
             open={fold.open}
             label={
               fold.open
-                ? t('bots.groups.hideMembers', 'Hide {{name}}’s bots', { name: row.title })
-                : t('bots.groups.showMembers', 'Show {{name}}’s bots', { name: row.title })
+                ? t('bots.groups.hideContents', 'Hide {{name}}’s contents', { name: row.title })
+                : t('bots.groups.showContents', 'Show {{name}}’s contents', { name: row.title })
             }
             count={fold.count}
             onToggle={() => toggleHomeBotGroup(row.key)}
@@ -137,13 +142,31 @@ type HomeBotRowsProps = {
   onOpen: HomeBotOpen
 }
 
-export type HomeBotOpen = (row: HomeBotRow) => void
+export type HomeBotOpen = (row: HomeBotRow, target?: BotGroupRouteTarget) => void
+
+export function useHomeBotBlocks(
+  rows: readonly HomeBotRow[],
+  flat = false
+): HomeBotBlock<HomeBotRow>[] {
+  const open = useHomeBotOpenGroup()
+  const group = !flat ? rows.find((row) => row.kind === 'group' && row.key === open) : undefined
+  const { closedThreads } = useClosedBotGroupThreads(
+    group?.pairedHostId,
+    group?.kind === 'group' ? group.group.id : undefined,
+    group?.executionHost
+  )
+  return useMemo(
+    () =>
+      flat ? rows.map((row) => ({ row, members: [] })) : foldHomeBotRows(rows, open, closedThreads),
+    [rows, flat, open, closedThreads]
+  )
+}
 
 /** Rows already folded (`foldHomeBotRows`): each group, then its members while it is open. */
 export const MobileHomeBotBlocks = memo(function MobileHomeBotBlocks(
   props: HomeBotRowsProps & { blocks: readonly HomeBotBlock<HomeBotRow>[] }
 ) {
-  return props.blocks.flatMap(({ row, fold, members }, index) => [
+  return props.blocks.flatMap(({ row, fold, children, members }, index) => [
     <MobileHomeBotRow
       key={row.key}
       row={row}
@@ -153,6 +176,14 @@ export const MobileHomeBotBlocks = memo(function MobileHomeBotBlocks(
       fold={fold}
       onOpen={props.onOpen}
     />,
+    ...(children ?? []).map((child) => (
+      <MobileBotGroupChildRow
+        key={botGroupFoldChildKey(row.key, child)}
+        child={child}
+        dimmed={row.offline}
+        onPress={() => props.onOpen(row, child.kind === 'thread' ? child.id : { items: true })}
+      />
+    )),
     ...members.map((member) => (
       <MobileHomeBotRow
         key={JSON.stringify(['group-member', row.key, member.key])}
@@ -160,6 +191,7 @@ export const MobileHomeBotBlocks = memo(function MobileHomeBotBlocks(
         divider={false}
         grouped={props.grouped}
         nameComputer={member.placeKey !== row.placeKey || props.nameComputer?.has(member.key)}
+        groupOffline={row.offline}
         nested
         onOpen={props.onOpen}
       />
@@ -181,11 +213,7 @@ export function MobileHomeBotList({
   onOpen: HomeBotOpen
 }) {
   const list = useThemedStyles(homeListStylesSheet)
-  const open = useHomeBotOpenGroup()
-  const blocks = useMemo(
-    () => (flat ? rows.map((row) => ({ row, members: [] })) : foldHomeBotRows(rows, open)),
-    [rows, flat, open]
-  )
+  const blocks = useHomeBotBlocks(rows, flat)
   const computers = useMemo(() => homeBotBlocksByComputer(blocks), [blocks])
   // Grouping follows the full list so searching never swaps the rows' wrappers.
   const grouped = useMemo(

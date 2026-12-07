@@ -63,4 +63,42 @@ describe('foldHomeBotRows', () => {
       ['mac\nbot:personal']
     ])
   })
+
+  it('keeps the open host’s Items, open threads and members in order when group ids collide', () => {
+    const local = {
+      ...clients,
+      itemsNeedingYou: 2,
+      group: {
+        ...clients.group,
+        threads: [
+          { id: 'closed', createdAt: 0, members: [], title: 'Closed' },
+          { id: 'open', createdAt: 0, members: [], title: 'Notes' }
+        ]
+      }
+    }
+    const server = {
+      ...clients,
+      executionHost: 'runtime:srv' as const,
+      key: 'srv\ngroup:clients',
+      group: { members: [{ botId: 'acme', sessionId: 'server-acme-room' }] }
+    }
+    const entries = [
+      ...rows.filter((row) => row !== clients),
+      local,
+      server,
+      bot('srv\nbot:acme', 'acme', 0, { pairedHostId: 'mac', executionHost: 'runtime:srv' })
+    ]
+    const open = foldHomeBotRows(entries, local.key, new Set(['closed']))
+    expect(
+      open.map(({ row, children, members }) => [
+        row.key,
+        ...(children ?? []).map((child) => (child.kind === 'items' ? child.needsYou : child.title)),
+        ...members.map((member) => member.key)
+      ])
+    ).toEqual([
+      ['mac\ngroup:clients', 2, 'Notes', 'mac\nbot:zeta', 'mac\nbot:acme', 'srv\nbot:ops'],
+      ['mac\nbot:personal'],
+      ['srv\ngroup:clients']
+    ])
+  })
 })

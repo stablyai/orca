@@ -7049,8 +7049,8 @@
       "needsLocalBot": "Bu grubun bu bilgisayarda en az bir botu olmalı.",
       "remoteOnComputer": "Başka bilgisayarlardaki botları eklemek veya kaldırmak için {{host}} üzerinde Orca’yı açın.",
       "peerNeedsNewerOrca": "Botlarını bir gruba eklemek için daha yeni bir sürüm gerekiyor.",
-      "showMembers": "{{name}} için botları göster",
-      "hideMembers": "{{name}} için botları gizle"
+      "showContents": "{{name}} grubunun içeriğini göster",
+      "hideContents": "{{name}} grubunun içeriğini gizle"
     },
     "templates": {
       "title": "Bot şablonları",

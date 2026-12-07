@@ -3,6 +3,7 @@ import type { RuntimeWorktreePsSummary } from '../../../../src/shared/worktree/c
 import type { ProjectSectionRepo } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
 import type { WorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
+import type { BotGroupFoldChild } from '../../bots/bot-group-fold-rows'
 import type {
   MobileBotChatLineFacts,
   MobileBotChatPagingFacts,
@@ -63,6 +64,7 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botGroupFacts?: MobileBotGroupRowFacts
   /** A group row with members listed: its row key, whether it is the one open group, how many. */
   botGroupFold?: { key: string; open: boolean; count: number }
+  botGroupChild?: { child: BotGroupFoldChild; groupId: string; executionHost?: ExecutionHostId }
   /** A bot listed under its open group, one step in. */
   botGroupMember?: true
   botWorkspace?: true
