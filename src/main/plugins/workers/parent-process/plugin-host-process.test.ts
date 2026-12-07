@@ -73,6 +73,28 @@ describe('startPluginWorker event delivery', () => {
     expect(handle.inFlightCount()).toBe(0)
   })
 
+  it('drops queued events once dispose starts, so none runs after shutdown', async () => {
+    const { handle, child } = await startReadyWorker()
+    // Fill the in-flight window and leave the rest queued.
+    for (let index = 0; index < 100; index++) {
+      handle.deliverEvent('agent.status.changed', index)
+    }
+    const sentBeforeDispose = child.sent.length
+    const disposing = handle.dispose()
+
+    // An in-flight ack after shutdown began must not promote a queued event.
+    const deliveries = child.sent.flatMap((message) => (message.kind === 'req' ? [message] : []))
+    child.emit('message', pluginResult(deliveries[0].id, null))
+    child.emit('exit', 0)
+    await disposing
+
+    const after = child.sent.slice(sentBeforeDispose)
+    expect(after.some((message) => message.kind === 'req')).toBe(false)
+    expect(
+      after.some((message) => message.kind === 'evt' && message.event === WORKER_EVENTS.shutdown)
+    ).toBe(true)
+  })
+
   it('kills a worker whose unacknowledged backlog passes the queue bound', async () => {
     const { handle, child, lines } = await startReadyWorker()
     for (let index = 0; index < 2_000; index++) {

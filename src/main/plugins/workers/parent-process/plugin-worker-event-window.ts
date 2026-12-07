@@ -15,6 +15,9 @@ export function createPluginWorkerEventWindow(options: {
 }) {
   const inFlight = new Map<number, ReturnType<typeof setTimeout>>()
   const queued: { event: PluginEventName; payload: unknown }[] = []
+  // Why: dispose() sends shutdown and never rejects later deliveries; once
+  // closed, an ack must not promote a queued event after that shutdown.
+  let closed = false
 
   function send(event: PluginEventName, payload: unknown): void {
     const id = options.nextId()
@@ -38,6 +41,9 @@ export function createPluginWorkerEventWindow(options: {
 
   return {
     deliver(event: PluginEventName, payload: unknown): void {
+      if (closed) {
+        return
+      }
       if (queued.length === 0 && inFlight.size < PLUGIN_WORKER_MAX_IN_FLIGHT_EVENTS) {
         send(event, payload)
       } else if (queued.length < PLUGIN_WORKER_MAX_QUEUED_EVENTS) {
@@ -59,6 +65,7 @@ export function createPluginWorkerEventWindow(options: {
     },
     inFlightCount: () => inFlight.size,
     clear(): void {
+      closed = true
       for (const timer of inFlight.values()) {
         clearTimeout(timer)
       }
