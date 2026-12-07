@@ -164,7 +164,7 @@ describe('Pi relay launch and reattach invariants', () => {
     })
     let spawned: Record<string, unknown> | undefined
     const route = (typed: boolean) => {
-      let onEv: ((raw: { event: string; payload: unknown }) => void) | undefined
+      let onEv: ((raw: unknown) => void) | undefined
       const id = {
         pid: 8888,
         startedAtMs: 1,
@@ -184,14 +184,15 @@ describe('Pi relay launch and reattach invariants', () => {
         ensureConnected: async () => {},
         ensureConnectedWithin: async () => true,
         getDaemonIdentity: () => id,
-        onEvent: (fn: (raw: { event: string; payload: unknown }) => void) => {
+        onEvent: (fn: (raw: unknown) => void) => {
           onEv = fn
           return noop
         },
         onConnectionClosed: () => noop,
         request: async (m: string, p?: Record<string, unknown>) => {
           if (m === 'relayClose') {
-            onEv?.({ event: 'relayExit', payload: { relayId: 'r-new', code: 0, signal: null } })
+            const payload = { code: 0, signal: null }
+            onEv?.({ type: 'event', event: 'relayExit', sessionId: 'r-new', payload })
             return {}
           }
           if (m === 'relaySpawn') {
