@@ -202,15 +202,10 @@ async function startChat(
 
 describe('settleFailedWorkerTurn', () => {
   it('settles local & paired failures idempotently with dock facts, wake id, and refusal guards', () => {
-    expect(
-      [
-        'providerResponseFailed',
-        'usageLimitReached',
-        'providerUnavailable',
-        'cancelled',
-        undefined
-      ].map((kind) => endsWorkerAttempt({ kind }))
-    ).toEqual([true, false, false, false, false])
+    expect(endsWorkerAttempt({ kind: 'providerResponseFailed' })).toBe(true)
+    for (const kind of ['usageLimitReached', 'providerUnavailable', 'cancelled', undefined]) {
+      expect(endsWorkerAttempt({ kind })).toBe(false)
+    }
     const replayZeroWrites = (w: ReturnType<typeof seed>) => {
       const writes = w.totalChanges()
       const exec = vi.spyOn(w.d.db, 'exec')
@@ -260,37 +255,28 @@ describe('settleFailedWorkerTurn', () => {
     ).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
     p.d.close()
 
-    for (const [mutate, want] of [
-      [
-        (x: ReturnType<typeof seed>) =>
-          x.d.db
-            .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
-            .run(x.id),
-        'refused'
-      ],
-      [
-        (x: ReturnType<typeof seed>) =>
-          vi.spyOn(x.d, 'hasOpenHelperDispatch').mockReturnValue(true),
-        'refused'
-      ],
-      [
-        (x: ReturnType<typeof seed>) => {
-          vi.spyOn(console, 'warn').mockImplementation(() => {})
-          vi.spyOn(x.d, 'insertMessage').mockImplementation(() => {
-            throw new Error('disk full')
-          })
-        },
-        'failed'
-      ]
-    ] as const) {
+    const check = (mutate: (x: ReturnType<typeof seed>) => void, want: string) => {
       const s = seed()
       mutate(s)
       expect(s.settle()).toBe(want)
       s.d.close()
     }
+    check(
+      (x) =>
+        x.d.db
+          .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
+          .run(x.id),
+      'refused'
+    )
+    check((x) => void vi.spyOn(x.d, 'hasOpenHelperDispatch').mockReturnValue(true), 'refused')
+    check((x) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.spyOn(x.d, 'insertMessage').mockImplementation(() => {
+        throw new Error('disk full')
+      })
+    }, 'failed')
     const rStop = seed(true, 'stopping')
-    expect(rStop.settle()).toBe('refused')
-    expect(rStop.relayed()).toEqual([])
+    expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
 
   it.each([false, true])(
