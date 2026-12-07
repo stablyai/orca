@@ -74,4 +74,4 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
   | JournalStoredOutputPreparedRow
-  | { kind: 'usage-limit-chats'; sessionIds: string[] }
+  | { kind: 'usage-limit-chats'; sessionIds: string[] | null }

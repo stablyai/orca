@@ -94,7 +94,7 @@ function openUpgradedDbWithoutUsageLimitIndex(): Database.Database {
   return db
 }
 
-function readCandidates(db: Database.Database, sessionIds: readonly string[]): string[] {
+function readCandidates(db: Database.Database, sessionIds: readonly string[]): string[] | null {
   const res = readJournalSqlDatabase(db, { kind: 'usage-limit-chats', sessionIds })
   if (res.kind !== 'usage-limit-chats') {
     throw new Error('unexpected result kind')
@@ -119,9 +119,29 @@ it('skips point-reads for migrated chats without usage-limit rows while finding 
   const upgradedDb = openUpgradedDbWithoutUsageLimitIndex()
   const all = ['chat-clean', 'chat-limited', 'chat-pending', 'chat-unmigrated']
 
-  // Upgraded DB without journal_items_usage_limit_status uses journal_items_stop_turn with identical results.
-  expect(readCandidates(upgradedDb, all)).toEqual(readCandidates(freshDb, all))
+  // Upgraded DB without journal_items_usage_limit_status returns null so callers fall back to budgeted reads.
+  expect(readCandidates(upgradedDb, all)).toBeNull()
   expect(readCandidates(freshDb, all)).toEqual(['chat-limited', 'chat-pending', 'chat-unmigrated'])
+
+  // When unindexed (null), UsageLimitColdCuts falls back to 3-per-pass budgeted point reads.
+  const unindexedReads: string[] = []
+  const unindexedCold = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readUsageLimitCandidates: async (ids) => readCandidates(upgradedDb, ids),
+    readSavedCut: async (id) => {
+      unindexedReads.push(id)
+      return readCutFromDb(upgradedDb, id)
+    },
+    logger: { warn: () => {} } as never,
+    switchReset: (_id, cut) => cut
+  })
+  await unindexedCold.readUnread(all)
+  expect(unindexedReads).toEqual(['chat-clean', 'chat-limited', 'chat-pending'])
+  expect(await unindexedCold.read('chat-limited')).toMatchObject({
+    turnItemId: 'turn-1',
+    resetsAt: RESET_AT
+  })
 
   const pointReads: string[] = []
   let candidateQueries = 0
@@ -224,4 +244,35 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
   resolveGate()
   await pending
   expect(coldRace.has('chat-race')).toBe(false)
+})
+
+it('classifies positive candidates once across multi-pass draining instead of re-querying every pass', async () => {
+  const ids = Array.from({ length: 10 }, (_, i) => `cand-${i}`)
+  let candidateQueries = 0
+  const pointReads: string[] = []
+  const cold = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readUsageLimitCandidates: async (batch) => {
+      candidateQueries += 1
+      return batch
+    },
+    readSavedCut: async (id) => {
+      pointReads.push(id)
+      return null
+    },
+    logger: { warn: () => {} } as never,
+    switchReset: (_id, cut) => cut
+  })
+
+  for (let pass = 0; pass < 4; pass += 1) {
+    await cold.readUnread(ids)
+  }
+  expect(candidateQueries).toBe(1)
+  expect(pointReads).toEqual(ids)
+
+  // Settled pass makes zero queries and zero point reads.
+  await cold.readUnread(ids)
+  expect(candidateQueries).toBe(1)
+  expect(pointReads).toHaveLength(10)
 })

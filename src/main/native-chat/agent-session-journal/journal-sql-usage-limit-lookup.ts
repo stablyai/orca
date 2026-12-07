@@ -142,17 +142,18 @@ export function readJournalSqlTurnUsageLimitBetween(
   return item ? nativeChatUsageLimitOfRow(item) : null
 }
 
-/** Unmigrated chats or migrated chats with a usage-limit status row at their current epoch. */
+/** Unmigrated chats or migrated chats with a usage-limit status row at their current epoch.
+ *  Returns null when the partial index is not yet built so callers fall back to budgeted point reads. */
 export function readJournalSqlUsageLimitChats(
   db: Database.Database,
   sessionIds: readonly string[]
-): string[] {
+): string[] | null {
   if (sessionIds.length === 0) {
     return []
   }
-  const index = hasJournalLookupIndex(db, 'journal_items_usage_limit_status')
-    ? 'journal_items_usage_limit_status'
-    : 'journal_items_stop_turn'
+  if (!hasJournalLookupIndex(db, 'journal_items_usage_limit_status')) {
+    return null
+  }
   return db
     .prepare(
       `SELECT wanted.value AS session_id
@@ -160,7 +161,7 @@ export function readJournalSqlUsageLimitChats(
       LEFT JOIN journal_chat_state AS c ON c.session_id=wanted.value
       WHERE c.epoch IS NULL
         OR EXISTS (
-          SELECT 1 FROM journal_items INDEXED BY ${index}
+          SELECT 1 FROM journal_items INDEXED BY journal_items_usage_limit_status
           WHERE session_id=c.session_id
             AND epoch=c.epoch
             AND hidden=0

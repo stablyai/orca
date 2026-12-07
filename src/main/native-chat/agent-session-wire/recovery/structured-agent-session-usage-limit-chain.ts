@@ -41,11 +41,12 @@ export async function readSavedUsageLimitCut(
   return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
 }
 
-/** Returns unopened sessions that are unmigrated or have a usage-limit status row at their current epoch. */
+/** Returns unopened sessions that are unmigrated or have a usage-limit status row at their current epoch,
+ *  or null when the partial index is not yet built. */
 export async function readUsageLimitCandidateSessions(
   database: Pick<JournalSqlDatabase, 'readOnly' | 'readers'>,
   sessionIds: readonly string[]
-): Promise<string[]> {
+): Promise<string[] | null> {
   if (database.readOnly || sessionIds.length === 0) {
     return []
   }

@@ -5,8 +5,8 @@ export type UsageLimitCutReads = {
   sessions: ReadonlyMap<string, unknown>
   /** Reads an unopened chat's saved cut; history-sized, so the sweep budgets it. */
   readSavedCut: (id: string) => Promise<HostUsageLimitCut | null>
-  /** Filters unopened chats to unmigrated ones or those with a usage-limit status row. */
-  readUsageLimitCandidates?: (sessionIds: readonly string[]) => Promise<readonly string[]>
+  /** Filters unopened chats to unmigrated ones or those with a usage-limit status row; null when unindexed. */
+  readUsageLimitCandidates?: (sessionIds: readonly string[]) => Promise<readonly string[] | null>
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>
 }
 
@@ -19,6 +19,8 @@ type Deps = UsageLimitCutReads & {
 /** The cuts of chats that aren't loaded, read from history a few per pass. */
 export class UsageLimitColdCuts {
   private readonly cuts = new Map<string, HostUsageLimitCut | null>()
+  /** Unopened chats already classified as candidates, drained three per pass without re-querying. */
+  private readonly candidates = new Set<string>()
   /** Unopened chats whose cold read threw; skipped until hidden/shown (retain) or opened (forget). */
   private readonly failures = new Set<string>()
   /** Chats whose sweep read threw, so each failure is logged once rather than every pass. */
@@ -29,7 +31,7 @@ export class UsageLimitColdCuts {
   constructor(private readonly deps: Deps) {}
 
   get size(): number {
-    return this.cuts.size + this.failures.size
+    return this.cuts.size + this.candidates.size + this.failures.size
   }
 
   has(id: string): boolean {
@@ -46,6 +48,7 @@ export class UsageLimitColdCuts {
   private async readJournal(id: string, cold = false): Promise<HostUsageLimitCut | null> {
     if (this.deps.sessions.has(id)) {
       this.cuts.delete(id)
+      this.candidates.delete(id)
       return this.deps.readLoadedCut(id)
     }
     if (!this.cuts.has(id) && cold) {
@@ -53,6 +56,8 @@ export class UsageLimitColdCuts {
       const cut = await this.deps.readSavedCut(id)
       if (gen === this.generation && !this.deps.sessions.has(id)) {
         this.cuts.set(id, cut)
+        this.candidates.delete(id)
+        this.failures.delete(id)
       }
       return cut
     }
@@ -78,7 +83,7 @@ export class UsageLimitColdCuts {
     }
   }
 
-  /** Filters unread chats via one indexed query, then budgets candidate history reads to three per pass. */
+  /** Classifies newly unread chats once via an indexed query, then drains candidates three per pass. */
   async readUnread(visible: readonly string[]): Promise<void> {
     const unread = visible.filter(
       (id) => !this.deps.sessions.has(id) && !this.cuts.has(id) && !this.failures.has(id)
@@ -87,30 +92,35 @@ export class UsageLimitColdCuts {
       return
     }
     const gen = this.generation
-    let candidates: readonly string[] = unread
-    if (this.deps.readUsageLimitCandidates) {
+    const unclassified = unread.filter((id) => !this.candidates.has(id))
+    let useAllUnread = !this.deps.readUsageLimitCandidates
+    if (unclassified.length > 0 && this.deps.readUsageLimitCandidates) {
       try {
-        const matched = new Set(await this.deps.readUsageLimitCandidates(unread))
+        const result = await this.deps.readUsageLimitCandidates(unclassified)
         if (gen !== this.generation) {
           return
         }
         this.candidateQueryFailed = false
-        const next: string[] = []
-        for (const id of unread) {
-          if (this.deps.sessions.has(id) || this.cuts.has(id) || this.failures.has(id)) {
-            continue
-          }
-          if (matched.has(id)) {
-            next.push(id)
-          } else {
-            this.cuts.set(id, null)
+        if (result === null) {
+          useAllUnread = true
+        } else {
+          const matched = new Set(result)
+          for (const id of unclassified) {
+            if (this.deps.sessions.has(id) || this.cuts.has(id) || this.failures.has(id)) {
+              continue
+            }
+            if (matched.has(id)) {
+              this.candidates.add(id)
+            } else {
+              this.cuts.set(id, null)
+            }
           }
         }
-        candidates = next
       } catch (error) {
         if (gen !== this.generation) {
           return
         }
+        useAllUnread = true
         if (!this.candidateQueryFailed) {
           this.candidateQueryFailed = true
           this.deps.logger.warn('usage-limit continue could not filter unread chats', {
@@ -120,7 +130,8 @@ export class UsageLimitColdCuts {
         }
       }
     }
-    for (const id of candidates.slice(0, 3)) {
+    const toRead = useAllUnread ? unread : unread.filter((id) => this.candidates.has(id))
+    for (const id of toRead.slice(0, 3)) {
       if (gen !== this.generation) {
         return
       }
@@ -129,11 +140,11 @@ export class UsageLimitColdCuts {
       }
       try {
         await this.readJournal(id, true)
-        this.failures.delete(id)
       } catch (error) {
         if (gen !== this.generation) {
           return
         }
+        this.candidates.delete(id)
         if (!this.failures.has(id)) {
           this.deps.logger.warn('usage-limit continue could not read a chat', {
             scope: 'usage-limit-continue',
@@ -147,7 +158,7 @@ export class UsageLimitColdCuts {
   }
 
   retain(shown: ReadonlySet<string>): void {
-    for (const cache of [this.cuts, this.failures]) {
+    for (const cache of [this.cuts, this.candidates, this.failures]) {
       for (const id of cache.keys()) {
         if (!shown.has(id)) {
           cache.delete(id)
@@ -165,6 +176,7 @@ export class UsageLimitColdCuts {
   forget(id: string): void {
     this.generation += 1
     this.cuts.delete(id)
+    this.candidates.delete(id)
     this.failures.delete(id)
     this.sweepFailures.delete(id)
   }
@@ -173,6 +185,7 @@ export class UsageLimitColdCuts {
     this.generation += 1
     this.candidateQueryFailed = false
     this.cuts.clear()
+    this.candidates.clear()
     this.failures.clear()
     this.sweepFailures.clear()
   }
