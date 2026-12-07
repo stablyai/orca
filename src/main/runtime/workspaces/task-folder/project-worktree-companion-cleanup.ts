@@ -230,11 +230,17 @@ export async function cleanupCompanionMembersForWorktree(args: {
           checkedOutBranch === member.branch
         ) {
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
-          await deleteBranchAfterWorktreeRemoval(member.sourcePath, member.branch, '', {
-            forceBranchDelete: args.forceBranchDelete === true,
-            timeout: COMPANION_BRANCH_DELETE_TIMEOUT_MS,
-            ...(wslDistro ? { wslDistro } : {})
-          }).catch(() => undefined)
+          const controller = new AbortController()
+          const timer = setTimeout(() => controller.abort(), COMPANION_BRANCH_DELETE_TIMEOUT_MS)
+          try {
+            await deleteBranchAfterWorktreeRemoval(member.sourcePath, member.branch, '', {
+              forceBranchDelete: args.forceBranchDelete === true,
+              signal: controller.signal,
+              ...(wslDistro ? { wslDistro } : {})
+            }).catch(() => undefined)
+          } finally {
+            clearTimeout(timer)
+          }
         }
       }
     } catch {

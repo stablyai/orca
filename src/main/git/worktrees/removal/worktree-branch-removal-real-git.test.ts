@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { forceDeleteLocalBranch } from './worktree-branch-removal'
 import { deleteBranchOfUnregisteredWorktree, removeWorktree } from './worktree-removal'
 
 const execFileAsync = promisify(execFile)
@@ -177,5 +178,16 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
       branchDeleteOutcome: 'checked-out'
     })
     expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('never dereferences a symref to delete its target branch during forceDeleteLocalBranch', async () => {
+    const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'target-branch', head], repoPath)
+    await git(['symbolic-ref', 'refs/heads/alias-branch', 'refs/heads/target-branch'], repoPath)
+
+    await forceDeleteLocalBranch(repoPath, 'alias-branch', head)
+
+    expect(await git(['branch', '--list', 'alias-branch'], repoPath)).toBe('')
+    expect((await git(['rev-parse', 'refs/heads/target-branch'], repoPath)).trim()).toBe(head)
   })
 })

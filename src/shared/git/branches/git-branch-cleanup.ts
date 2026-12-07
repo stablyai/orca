@@ -116,14 +116,17 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
   branchName: string,
   targetRefs: string[],
   capabilities: GitCapabilityCache,
-  memo?: BranchTargetProofMemo
+  memo?: BranchTargetProofMemo,
+  knownBranchOid?: string
 ): Promise<boolean> {
   if (targetRefs.length === 0) {
     return false
   }
   // One read keeps every target's proof about the same commit even if the branch moves meanwhile.
   const [branchOid, firstTargetOid] = await Promise.all([
-    resolveCommitOid(runGit, `refs/heads/${branchName}`),
+    knownBranchOid
+      ? Promise.resolve(knownBranchOid)
+      : resolveCommitOid(runGit, `refs/heads/${branchName}`),
     resolveCommitOid(runGit, targetRefs[0])
   ])
   if (!branchOid) {
@@ -167,7 +170,8 @@ export async function branchHasNoUnmergedChangesWithLazyTargetRefresh(
   branchName: string,
   targetRefs: string[],
   capabilities: GitCapabilityCache,
-  memo?: BranchTargetProofMemo
+  memo?: BranchTargetProofMemo,
+  knownBranchOid?: string
 ): Promise<boolean> {
   // Why: an unrefreshed remote-tracking ref may no longer represent the remote's branch contents.
   const localTargetRefs = targetRefs.filter(isLocalTargetRef)
@@ -178,11 +182,19 @@ export async function branchHasNoUnmergedChangesWithLazyTargetRefresh(
       branchName,
       localTargetRefs,
       capabilities,
-      memo
+      memo,
+      knownBranchOid
     )
   ) {
     return true
   }
   const refreshed = await refreshBranchCleanupTargetRefs(runGit, refreshDependentTargetRefs)
-  return branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, refreshed, capabilities, memo)
+  return branchHasNoUnmergedChangesOnAnyTarget(
+    runGit,
+    branchName,
+    refreshed,
+    capabilities,
+    memo,
+    knownBranchOid
+  )
 }

@@ -93,6 +93,7 @@ export async function deleteBranchAfterWorktreeRemoval(
     const hasNoUnmergedChanges = await localBranchHasNoUnmergedChanges({
       cwd: repoPath,
       branchName,
+      branchOid: liveHead,
       refreshRemoteTargets: true,
       options
     })
@@ -137,7 +138,7 @@ async function readLiveLocalBranchHead(
   try {
     // `refs/heads/` prevents branch names from looking like flags; `--` would start a pathspec in rev-parse.
     const { stdout } = await gitExecFileAsync(
-      ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`],
+      ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}^{commit}`],
       gitExecOptions(repoPath, options)
     )
     const head = stdout.trim()
@@ -186,9 +187,9 @@ export async function forceDeleteLocalBranch(
   }
   // Compare-and-delete prevents stale actions from deleting a branch that moved.
   try {
-    // Wait out packed-refs rewrites instead of killing the pack.
+    // Wait out packed-refs rewrites instead of killing the pack; --no-deref never deletes a symref target.
     await withRepoRefMaintenancePaused('branch-delete', () =>
-      runGit(['update-ref', '-d', `refs/heads/${branchName}`, expectedHead], repoPath)
+      runGit(['update-ref', '--no-deref', '-d', `refs/heads/${branchName}`, expectedHead], repoPath)
     )
   } catch {
     throw new Error(
@@ -201,7 +202,7 @@ export async function forceDeleteLocalBranch(
     }
   } catch (error) {
     try {
-      const restoreArgs = ['update-ref', `refs/heads/${branchName}`, expectedHead, '']
+      const restoreArgs = ['update-ref', '--no-deref', `refs/heads/${branchName}`, expectedHead, '']
       // Omit caller abort signal so a mid-flight cancellation cannot strand the deleted ref.
       await (options.signal
         ? gitExecFileAsync(

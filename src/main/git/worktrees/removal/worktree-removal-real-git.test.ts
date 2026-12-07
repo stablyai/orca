@@ -858,7 +858,7 @@ describe('forceDeleteLocalBranch against the real Git binary', () => {
     await expect(
       forceDeleteLocalBranch(repoPath, 'raced', head, async (args, cwd) => {
         const result = await execFileAsync('git', args, { cwd })
-        if (args[0] === 'update-ref' && args[1] === '-d') {
+        if (args[0] === 'update-ref' && args.includes('-d')) {
           await git(['worktree', 'add', '-q', '--detach', racingWorktree], repoPath)
           const racedAdmin = (await readFile(join(racingWorktree, '.git'), 'utf8'))
             .trim()
