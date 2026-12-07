@@ -21,6 +21,7 @@ import {
   raceDeadline,
   resolveNormalizedAntigravityTargetKey
 } from './antigravity-target-usage-read'
+import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
@@ -81,6 +82,13 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
           isStopped()
             ? Promise.resolve()
             : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+        invalidateChargedAccountCache: () => {
+          const cacheKey =
+            options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
+          if (cacheKey) {
+            this.inactiveClaudeCache.delete(cacheKey)
+          }
+        },
         getState: () => this.getState()
       })
     } finally {

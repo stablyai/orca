@@ -132,10 +132,12 @@ export function getClaudeExhaustedLimits(
     const win = liveByLimit[limit]
     return !win || isExhaustedLiveWindow(win, now)
   })
-  for (const [limit, win] of Object.entries(liveByLimit) as [
-    ClaudeResetLimitType,
-    ClaudeUsageWindowLike | null | undefined
-  ][]) {
+  const liveEntries: readonly [ClaudeResetLimitType, ClaudeUsageWindowLike | null | undefined][] = [
+    ['five_hour', usage.session],
+    ['seven_day', usage.weekly],
+    ['seven_day_overage_included', usage.fableWeekly]
+  ]
+  for (const [limit, win] of liveEntries) {
     if (isExhaustedLiveWindow(win, now) && !result.includes(limit)) {
       result.push(limit)
     }

@@ -75,6 +75,8 @@ type ClaudeOAuthRequestOptions = {
   timeoutMs?: number
   /** Checked immediately before transport dispatch after async proxy resolution. */
   shouldAbortBeforeSend?: () => boolean
+  /** Invoked immediately before transport dispatch, after pre-send abort checks pass. */
+  onBeforeDispatch?: () => void
 }
 
 function oauthRequestInit(
@@ -132,6 +134,7 @@ async function fetchThroughAccountProxy(
   if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
     throw new DOMException('Request aborted before send', 'AbortError')
   }
+  options.onBeforeDispatch?.()
   try {
     const response = await client.fetchThroughProxy(
       accountProxy,
@@ -168,6 +171,7 @@ export async function requestClaudeOAuthEndpoint(
   if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
     throw new DOMException('Request aborted before send', 'AbortError')
   }
+  options.onBeforeDispatch?.()
   return client.fetch(
     url,
     oauthRequestInit(token, options, signal, options.timeoutMs ?? API_TIMEOUT_MS)

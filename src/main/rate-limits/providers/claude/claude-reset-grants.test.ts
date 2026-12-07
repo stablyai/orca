@@ -16,8 +16,8 @@ import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { RateLimitService } from '../../service/rate-limit-service'
 import type * as ProxyModule from './claude-settings-proxy'
 
-const proxyHook = vi.hoisted(() => ({
-  override: null as null | (() => Promise<null>)
+const proxyHook: { override: null | (() => Promise<null>) } = vi.hoisted(() => ({
+  override: null
 }))
 
 vi.mock('./claude-settings-proxy', async (importOriginal) => {
@@ -42,6 +42,7 @@ const PAST = '2026-12-01T00:00:00Z'
 let tempDir: string
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
   }
@@ -51,43 +52,38 @@ beforeEach(() => {
 
 afterEach(() => {
   proxyHook.override = null
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   setMainHttpClient(null)
   rmSync(tempDir, { recursive: true, force: true })
 })
 
+const rawGrant = (
+  id: string,
+  clears: string[],
+  extra: Record<string, unknown> = {}
+): Record<string, unknown> => ({
+  id,
+  resets_left: 1,
+  ends_at: LATE,
+  usable_now: true,
+  clears,
+  ...extra
+})
+
 describe('parseClaudeResetGrants', () => {
   it('drops ineligible, unusable, paused, expired, zero-left, and malformed-id grants and preserves server order', () => {
     expect(parseClaudeResetGrants(null, NOW)).toBeNull()
     expect(parseClaudeResetGrants({ eligible: false, grants: [] }, NOW)).toBeNull()
-    expect(
-      parseClaudeResetGrants(
-        {
-          eligible: true,
-          grants: [
-            {
-              id: 'paused_1',
-              resets_left: 1,
-              paused: true,
-              usable_now: true,
-              clears: ['five_hour']
-            },
-            {
-              id: 'expired_1',
-              resets_left: 1,
-              ends_at: PAST,
-              usable_now: true,
-              clears: ['five_hour']
-            },
-            { id: 'not_usable', resets_left: 1, usable_now: false, clears: ['five_hour'] },
-            { id: 'zero_left', resets_left: 0, usable_now: true, clears: ['five_hour'] },
-            { id: '../bad/id', resets_left: 2, usable_now: true, clears: ['five_hour'] }
-          ]
-        },
-        NOW
-      )
-    ).toBeNull()
+    const rejected = [
+      rawGrant('paused_1', ['five_hour'], { paused: true }),
+      rawGrant('expired_1', ['five_hour'], { ends_at: PAST }),
+      rawGrant('not_usable', ['five_hour'], { usable_now: false }),
+      rawGrant('zero_left', ['five_hour'], { resets_left: 0 }),
+      rawGrant('../bad/id', ['five_hour'], { resets_left: 2 })
+    ]
+    expect(parseClaudeResetGrants({ eligible: true, grants: rejected }, NOW)).toBeNull()
 
     const parsed = parseClaudeResetGrants(
       {
@@ -95,38 +91,12 @@ describe('parseClaudeResetGrants', () => {
         exhausted: ['five_hour', 'unknown_limit'],
         next_grant_id: 'g_second',
         grants: [
-          { id: '../escape', resets_left: 1, usable_now: true, clears: ['five_hour'] },
-          { id: 'g_first', resets_left: 1, ends_at: LATE, usable_now: true, clears: ['five_hour'] },
-          {
-            id: 'g_second',
-            resets_left: 2,
-            ends_at: EARLY,
-            usable_now: true,
-            type: 'session',
-            clears: ['five_hour']
-          },
-          {
-            id: 'g_weekly',
-            resets_left: 1,
-            ends_at: LATE,
-            usable_now: true,
-            clears: ['seven_day']
-          },
-          {
-            id: 'g_fable',
-            resets_left: 1,
-            ends_at: LATE,
-            usable_now: true,
-            gives_back_weekly: true,
-            clears: ['seven_day_overage_included']
-          },
-          {
-            id: 'g_full',
-            resets_left: 1,
-            ends_at: null,
-            usable_now: true,
-            clears: ['five_hour', 'seven_day']
-          }
+          rawGrant('../escape', ['five_hour']),
+          rawGrant('g_first', ['five_hour']),
+          rawGrant('g_second', ['five_hour'], { resets_left: 2, ends_at: EARLY, type: 'session' }),
+          rawGrant('g_weekly', ['seven_day']),
+          rawGrant('g_fable', ['seven_day_overage_included'], { gives_back_weekly: true }),
+          rawGrant('g_full', ['five_hour', 'seven_day'], { ends_at: null })
         ]
       },
       NOW
@@ -147,12 +117,7 @@ describe('parseClaudeResetGrants', () => {
 
     // Deduplicates clears/exhausted and caps parsed grants at 64.
     const dupes = Array.from({ length: 100 }, () => 'five_hour')
-    const manyGrants = Array.from({ length: 80 }, (_, idx) => ({
-      id: `g_${idx}`,
-      resets_left: 1,
-      usable_now: true,
-      clears: dupes
-    }))
+    const manyGrants = Array.from({ length: 80 }, (_, i) => rawGrant(`g_${i}`, dupes))
     const bounded = parseClaudeResetGrants(
       { eligible: true, exhausted: dupes, grants: manyGrants },
       NOW
@@ -165,84 +130,50 @@ describe('parseClaudeResetGrants', () => {
 
 describe('getClaudeResetOffers', () => {
   it('picks within a kind in server order unless nextGrantId matches, orders kinds like Claude Code, and filters expired/reset windows', () => {
+    const mk = (
+      id: string,
+      kind: ClaudeResetGrant['kind'],
+      clears: ClaudeResetGrant['clears'],
+      resetsLeft = 1,
+      endsAt = Date.parse(LATE)
+    ): ClaudeResetGrant => ({ id, kind, resetsLeft, endsAt, clears })
     const grants: ClaudeResetGrant[] = [
-      {
-        id: 'g_late_first',
-        kind: 'session',
-        resetsLeft: 1,
-        endsAt: Date.parse(LATE),
-        clears: ['five_hour']
-      },
-      {
-        id: 'g_early_second',
-        kind: 'session',
-        resetsLeft: 2,
-        endsAt: Date.parse(EARLY),
-        clears: ['five_hour']
-      },
-      {
-        id: 'g_fable',
-        kind: 'fable',
-        resetsLeft: 1,
-        endsAt: Date.parse(LATE),
-        clears: ['seven_day_overage_included']
-      },
-      {
-        id: 'g_full',
-        kind: 'full',
-        resetsLeft: 1,
-        endsAt: Date.parse(LATE),
-        clears: ['five_hour', 'seven_day']
-      },
-      {
-        id: 'g_weekly',
-        kind: 'weekly',
-        resetsLeft: 1,
-        endsAt: Date.parse(LATE),
-        clears: ['seven_day']
-      }
+      mk('g_late_first', 'session', ['five_hour']),
+      mk('g_early_second', 'session', ['five_hour'], 2, Date.parse(EARLY)),
+      mk('g_fable', 'fable', ['seven_day_overage_included']),
+      mk('g_full', 'full', ['five_hour', 'seven_day']),
+      mk('g_weekly', 'weekly', ['seven_day'])
     ]
-
+    const fiveHr = { session: { usedPercent: 100 }, weekly: { usedPercent: 40 } }
+    const offers = (u: Parameters<typeof getClaudeResetOffers>[0]) => getClaudeResetOffers(u, NOW)
     expect(
-      getClaudeResetOffers(
-        {
-          session: { usedPercent: 100 },
-          weekly: { usedPercent: 40 },
-          claudeResetGrants: { grants, exhausted: ['five_hour'] }
-        },
-        NOW
-      ).map((o) => [o.kind, o.grantId, o.resetsLeft])
+      offers({ ...fiveHr, claudeResetGrants: { grants, exhausted: ['five_hour'] } }).map((o) => [
+        o.kind,
+        o.grantId,
+        o.resetsLeft
+      ])
     ).toEqual([
       ['session', 'g_late_first', 3],
       ['full', 'g_full', 1]
     ])
     expect(
-      getClaudeResetOffers(
-        {
-          session: { usedPercent: 100 },
-          claudeResetGrants: { grants, exhausted: ['five_hour'], nextGrantId: 'g_early_second' }
-        },
-        NOW
-      )[0]?.grantId
+      offers({
+        ...fiveHr,
+        claudeResetGrants: { grants, exhausted: ['five_hour'], nextGrantId: 'g_early_second' }
+      })[0]?.grantId
     ).toBe('g_early_second')
     expect(
-      getClaudeResetOffers(
-        {
-          session: { usedPercent: 10 },
-          weekly: { usedPercent: 100 },
-          claudeResetGrants: { grants, exhausted: ['seven_day'] }
-        },
-        NOW
-      ).map((o) => o.kind)
+      offers({
+        session: { usedPercent: 10 },
+        weekly: { usedPercent: 100 },
+        claudeResetGrants: { grants, exhausted: ['seven_day'] }
+      }).map((o) => o.kind)
     ).toEqual(['weekly', 'full', 'fable'])
     expect(
-      getClaudeResetOffers(
-        {
-          session: { usedPercent: 100, resetsAt: Date.parse(PAST) },
-          claudeResetGrants: { grants, exhausted: ['five_hour'] }
-        },
-        NOW
-      )
+      offers({
+        session: { usedPercent: 100, resetsAt: Date.parse(PAST) },
+        claudeResetGrants: { grants, exhausted: ['five_hour'] }
+      })
     ).toEqual([])
   })
 })
@@ -419,7 +350,12 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
         true
       ],
       [() => new Response('Too Many Requests', { status: 429 }), 'rateLimited', true],
-      [() => Promise.reject(new Error('network reset')), 'failed', true]
+      [() => Promise.reject(new Error('network reset')), 'unconfirmed', true],
+      [
+        () => Promise.reject(new DOMException('aborted after send', 'AbortError')),
+        'unconfirmed',
+        true
+      ]
     ]
     for (const [responder, expected, retryable] of cases) {
       nextResponse = responder
@@ -506,10 +442,11 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
 
   it('guards account/offer validity, aborts spend across account switch during proxy prep, and blocks post-stop refresh', async () => {
     let pct = 100
-    const postGate = Promise.withResolvers<Response>()
+    const postGates = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()]
+    let postIdx = 0
     const { service, setSelected, counts } = setupService({
       sessionPercent: () => pct,
-      onPost: () => postGate.promise
+      onPost: () => postGates[postIdx++].promise
     })
 
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
@@ -564,18 +501,43 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
     ).toBe('staleOffer')
     expect(counts().postCount).toBe(0)
 
-    // Re-exhaust, start spend, then stop service during in-flight POST: zero post-stop refreshes admitted.
+    // WSL target resolves typed staleOffer without rejecting.
+    await service.refreshClaudeForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, false)
+    expect(
+      await service.useClaudeResetGrant({
+        accountId: 'acct-1',
+        grantId: 'g_live',
+        requestId: 'req-wsl'
+      })
+    ).toEqual({ outcome: 'staleOffer' })
+
+    // Mid-spend switch after POST dispatch preserves 'reset' without refreshing B.
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
+    const switchInFlight = service.useClaudeResetGrant({
+      accountId: 'acct-1',
+      grantId: 'g_live',
+      requestId: 'req-mid'
+    })
+    await vi.waitFor(() => expect(counts().postCount).toBe(1))
+    const getsAtSwitch = counts().getCount
+    setSelected('acct-2')
+    postGates[0].resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
+    expect(await switchInFlight).toEqual({ outcome: 'reset' })
+    expect(counts().getCount).toBe(getsAtSwitch)
+    setSelected('acct-1')
+
+    // Stop during in-flight POST blocks post-stop refresh.
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     const getsBeforeStop = counts().getCount
-    const inFlight = service.useClaudeResetGrant({
+    const stopInFlight = service.useClaudeResetGrant({
       accountId: 'acct-1',
       grantId: 'g_live',
       requestId: 'req-stop'
     })
-    await vi.waitFor(() => expect(counts().postCount).toBe(1))
+    await vi.waitFor(() => expect(counts().postCount).toBe(2))
     service.stop()
-    postGate.resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
-    await inFlight
+    postGates[1].resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
+    await stopInFlight
     expect(counts().getCount).toBe(getsBeforeStop)
   })
 })

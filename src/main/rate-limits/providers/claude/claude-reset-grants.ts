@@ -39,10 +39,14 @@ function recordGrantRetryBackoff(scopeKey: string, retryAfterMs: number, now: nu
       return
     }
   }
-  grantRetryUntilByScope.set(scopeKey, until)
+  grantRetryUntilByScope.set(scopeKey, Math.max(grantRetryUntilByScope.get(scopeKey) ?? 0, until))
 }
 
 const KNOWN_LIMIT_TYPES: ReadonlySet<string> = new Set(CLAUDE_RESET_LIMIT_TYPES)
+
+function isClaudeResetLimitType(value: unknown): value is ClaudeResetLimitType {
+  return typeof value === 'string' && KNOWN_LIMIT_TYPES.has(value)
+}
 
 function parseLimitList(raw: unknown): ClaudeResetLimitType[] {
   if (!Array.isArray(raw)) {
@@ -52,8 +56,8 @@ function parseLimitList(raw: unknown): ClaudeResetLimitType[] {
   const limit = Math.min(raw.length, MAX_LIMIT_ENTRIES)
   for (let i = 0; i < limit; i += 1) {
     const value = raw[i]
-    if (typeof value === 'string' && KNOWN_LIMIT_TYPES.has(value)) {
-      seen.add(value as ClaudeResetLimitType)
+    if (isClaudeResetLimitType(value)) {
+      seen.add(value)
     }
   }
   return [...seen]
@@ -94,11 +98,10 @@ export function parseClaudeResetGrants(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null
   }
-  const obj = raw as Record<string, unknown>
-  if (obj.eligible !== true) {
+  if (!('eligible' in raw) || raw.eligible !== true) {
     return null
   }
-  const rawGrants = Array.isArray(obj.grants) ? obj.grants : []
+  const rawGrants = 'grants' in raw && Array.isArray(raw.grants) ? raw.grants : []
   const grants: ClaudeResetGrant[] = []
   const count = Math.min(rawGrants.length, MAX_PARSED_GRANTS)
   for (let i = 0; i < count; i += 1) {
@@ -126,7 +129,8 @@ export function parseClaudeResetGrants(
   if (grants.length === 0) {
     return null
   }
-  const rawNextId = typeof obj.next_grant_id === 'string' ? obj.next_grant_id : null
+  const rawNextId =
+    'next_grant_id' in raw && typeof raw.next_grant_id === 'string' ? raw.next_grant_id : null
   const nextGrantId =
     rawNextId &&
     CLAUDE_RESET_GRANT_ID_REGEX.test(rawNextId) &&
@@ -135,7 +139,7 @@ export function parseClaudeResetGrants(
       : null
   return {
     grants,
-    exhausted: parseLimitList(obj.exhausted),
+    exhausted: 'exhausted' in raw ? parseLimitList(raw.exhausted) : [],
     ...(nextGrantId ? { nextGrantId } : {})
   }
 }
@@ -177,7 +181,9 @@ export async function fetchClaudeResetGrants(
     if (!response.ok || signal?.aborted) {
       return null
     }
-    grantRetryUntilByScope.delete(scopeKey)
+    if ((grantRetryUntilByScope.get(scopeKey) ?? 0) <= now) {
+      grantRetryUntilByScope.delete(scopeKey)
+    }
     const body: unknown = await response.json()
     return body && typeof body === 'object' && !Array.isArray(body) && 'cedar_ember' in body
       ? parseClaudeResetGrants(body.cedar_ember)

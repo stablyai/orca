@@ -113,6 +113,7 @@ export async function claimClaudeResetGrant(args: {
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
+  let dispatched = false
   try {
     const response = await requestClaudeOAuthEndpoint(
       `https://api.anthropic.com/api/organizations/${args.organizationUuid}/reset_rate_limits`,
@@ -125,7 +126,10 @@ export async function claimClaudeResetGrant(args: {
           request_id: args.requestId
         }),
         timeoutMs: CLAUDE_RESET_CLAIM_TIMEOUT_MS,
-        shouldAbortBeforeSend: args.shouldAbortBeforeSend
+        shouldAbortBeforeSend: args.shouldAbortBeforeSend,
+        onBeforeDispatch: () => {
+          dispatched = true
+        }
       },
       args.signal,
       args.account
@@ -138,6 +142,9 @@ export async function claimClaudeResetGrant(args: {
     }
     return response.ok ? mapClaimResponseOutcome(await response.json().catch(() => null)) : 'failed'
   } catch (error) {
+    if (dispatched) {
+      return 'unconfirmed'
+    }
     return error instanceof DOMException &&
       error.name === 'AbortError' &&
       (args.signal?.aborted || args.shouldAbortBeforeSend?.())
@@ -172,10 +179,11 @@ export async function executeClaudeResetGrant(args: {
   getCurrentReading: () => ProviderRateLimits | null
   getNetworkProxySettings: () => NetworkProxySettings | undefined
   refreshClaude: () => Promise<void>
+  invalidateChargedAccountCache: () => void
   getState: () => Promise<RateLimitState>
 }): Promise<ClaudeRateLimitResetResult> {
   if (args.getClaudeFetchTarget().runtime !== 'host') {
-    throw new Error('Claude resets are not supported in WSL yet.')
+    return { outcome: 'staleOffer' }
   }
   if (
     !CLAUDE_RESET_GRANT_ID_REGEX.test(args.grantId) ||
@@ -218,6 +226,13 @@ export async function executeClaudeResetGrant(args: {
     account: { configDir: auth.configDir, networkProxySettings: args.getNetworkProxySettings() }
   })
   if (outcome === 'staleOffer' || args.isStopped()) {
+    return { outcome }
+  }
+  if (args.isStale()) {
+    // Active account changed after dispatch: drop its stale cached reading and avoid polling the new one.
+    if (outcome !== 'rateLimited') {
+      args.invalidateChargedAccountCache()
+    }
     return { outcome }
   }
   if (outcome !== 'rateLimited') {
