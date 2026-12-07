@@ -99,8 +99,12 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
       localWorktreeGitOptions: args.localWorktreeGitOptions,
       registeredWorktree: args.registeredWorktree,
       deleteBranch: args.deleteBranch,
-      force: args.force
+      force: args.force,
+      requireMissingCheckout: args.requireMissingCheckout === true
     })
+    if (removalResult.replacementCheckoutAtPath) {
+      return removalResult
+    }
     removalCompleted = true
   } finally {
     await gate.finish(removalCompleted)

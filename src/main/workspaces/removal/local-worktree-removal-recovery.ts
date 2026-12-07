@@ -20,6 +20,7 @@ import {
   deleteBranchOfUnregisteredWorktree,
   removeMissingWorktreeRegistration
 } from '../../git/worktrees/removal/worktree-removal'
+import { MissingCheckoutReappearedError } from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { preserveDetachedHeadAfterWorktreeRemoval } from '../../git/worktrees/removal/detached-worktree-head-preservation'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
@@ -65,6 +66,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'forbidAnyMarker'
 > & {
   force?: boolean
+  requireMissingCheckout?: boolean
 }
 
 function preservedBranchResult(
@@ -135,6 +137,9 @@ export async function removeStaleLocalWorktreeRegistration(
     args.canonicalWorktreePath
   )
   if (!(await isWorktreePathMissing(args.canonicalWorktreePath, access.statPath))) {
+    if (args.requireMissingCheckout) {
+      return { replacementCheckoutAtPath: true }
+    }
     throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
   }
 
@@ -182,6 +187,9 @@ export async function removeStaleLocalWorktreeRegistration(
     })
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
+    if (args.requireMissingCheckout && error instanceof MissingCheckoutReappearedError) {
+      return { replacementCheckoutAtPath: true }
+    }
     removalError = error
   }
 

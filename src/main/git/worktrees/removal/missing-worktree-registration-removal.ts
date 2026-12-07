@@ -157,7 +157,10 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     }
     await assertWorktreeAdminUnlocked(stagedDir, options.signal)
     await assertWorktreeAdminHasNoSubmodules(stagedDir, force, options.signal)
-    await beforeDisposeStaged?.(stagedDir)
+    if (beforeDisposeStaged) {
+      await beforeDisposeStaged(stagedDir)
+      await verifyAfterStage?.()
+    }
   } catch (error) {
     // A concurrent checkout, repair, lock, or submodule appeared: put the admin entry back untouched.
     await rename(stagedDir, adminDir).catch(() => {})
@@ -183,6 +186,13 @@ export async function verifyRegistrationRemovedFromGit(
   }
 }
 
+export class MissingCheckoutReappearedError extends Error {
+  constructor(worktreePath: string) {
+    super(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+    this.name = 'MissingCheckoutReappearedError'
+  }
+}
+
 /** Unregisters one missing worktree by removing only its admin directory, never touching files at worktreePath. */
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
@@ -202,7 +212,7 @@ export async function removeMissingWorktreeRegistration(
     const access = getLocalWorktreePathAccess(options, worktreePath)
     const assertPathStillMissing = async (): Promise<void> => {
       if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
-        throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+        throw new MissingCheckoutReappearedError(worktreePath)
       }
     }
     await stageAndDisposeLinkedWorktreeAdminDir({

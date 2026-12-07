@@ -40,15 +40,10 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout.trim()
 }
 
-async function commitFile(
-  cwd: string,
-  file: string,
-  content: string,
-  msg: string
-): Promise<string> {
+async function commitFile(cwd: string, file: string, content: string): Promise<string> {
   await writeFile(join(cwd, file), content)
   await git(['add', file], cwd)
-  await git(['commit', '-qm', msg], cwd)
+  await git(['commit', '-qm', file], cwd)
   return git(['rev-parse', 'HEAD'], cwd)
 }
 
@@ -56,7 +51,7 @@ async function initRepo(repoPath: string): Promise<string> {
   await mkdir(repoPath, { recursive: true })
   await git(['init', '-q', '-b', 'main'], repoPath)
   await git(['config', 'maintenance.auto', 'false'], repoPath)
-  const head = await commitFile(repoPath, 'seed.txt', 'seed\n', 'seed')
+  const head = await commitFile(repoPath, 'seed.txt', 'seed\n')
   await git(['update-ref', 'refs/remotes/origin/main', head], repoPath)
   return head
 }
@@ -124,7 +119,7 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
 
     const mergedWt = join(scratchDir, 'wt-merged')
     await git(['worktree', 'add', '-q', mergedWt, '-b', 'feat/merged'], repoPath)
-    await commitFile(mergedWt, 'merged.txt', 'done\n', 'merged work')
+    await commitFile(mergedWt, 'merged.txt', 'done\n')
     await git(['merge', '--squash', 'feat/merged'], repoPath)
     await git(['commit', '-qm', 'squash feat/merged'], repoPath)
     await git(
@@ -135,7 +130,7 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
 
     const unpushedWt = join(scratchDir, 'wt-unpushed')
     await git(['worktree', 'add', '-q', unpushedWt, '-b', 'feat/unpushed'], repoPath)
-    await commitFile(unpushedWt, 'unpushed.txt', 'local commit\n', 'unpushed work')
+    await commitFile(unpushedWt, 'unpushed.txt', 'local commit\n')
     await rm(unpushedWt, { recursive: true, force: true })
 
     const lockedWt = join(scratchDir, 'wt-locked')
@@ -215,35 +210,24 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
         inactive: { enabled: true, afterDays: 30, action: 'archive' }
       }
     }
-    expect(evaluateWorkspaceCleanup(merged, mergedPolicy, now)).toEqual({
-      action: 'delete',
+    const evalMerged = (c: typeof merged) => evaluateWorkspaceCleanup(c, mergedPolicy, now)
+    expect(evalMerged(merged)).toEqual({ action: 'delete', reason: 'merged' })
+    expect(evalMerged({ ...merged, blockers: [...merged.blockers, 'pinned'] })).toEqual({
+      action: 'keep',
+      cause: 'pinned'
+    })
+    expect(evalMerged({ ...merged, blockers: [...merged.blockers, 'active-workspace'] })).toEqual({
+      action: 'keep',
+      cause: 'active-workspace',
       reason: 'merged'
     })
-    expect(
-      evaluateWorkspaceCleanup(
-        { ...merged, blockers: [...merged.blockers, 'pinned'] },
-        mergedPolicy,
-        now
-      )
-    ).toEqual({ action: 'keep', cause: 'pinned' })
-    expect(
-      evaluateWorkspaceCleanup(
-        { ...merged, blockers: [...merged.blockers, 'active-workspace'] },
-        mergedPolicy,
-        now
-      )
-    ).toEqual({ action: 'keep', cause: 'active-workspace', reason: 'merged' })
-    expect(evaluateWorkspaceCleanup(unpushed, mergedPolicy, now)).toEqual({
+    expect(evalMerged(unpushed)).toEqual({
       action: 'keep',
       cause: 'unpushed-commits',
       reason: 'inactive'
     })
-    expect(evaluateWorkspaceCleanup(locked, mergedPolicy, now)).toEqual({
-      action: 'keep',
-      cause: 'git-unknown',
-      reason: 'inactive'
-    })
-    expect(evaluateWorkspaceCleanup(replaced, mergedPolicy, now)).toEqual({
+    expect(evalMerged(locked)).toEqual({ action: 'keep', cause: 'git-unknown', reason: 'inactive' })
+    expect(evalMerged(replaced)).toEqual({
       action: 'keep',
       cause: 'git-unknown',
       reason: 'inactive'
@@ -268,12 +252,7 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
     const siblingWt = join(scratchDir, 'wt-sibling')
     const repairedWt = join(scratchDir, 'wt-repaired')
     await git(['worktree', 'add', '-q', targetWt, '-b', 'feat/target'], repoPath)
-    const targetHead = await commitFile(
-      targetWt,
-      'target.txt',
-      'commit on target\n',
-      'target commit'
-    )
+    const targetHead = await commitFile(targetWt, 'target.txt', 'commit on target\n')
     await git(['worktree', 'add', '-q', siblingWt, '-b', 'feat/sibling'], repoPath)
     await git(['worktree', 'add', '-q', repairedWt, '-b', 'feat/repaired'], repoPath)
     await rm(targetWt, { recursive: true, force: true })
@@ -290,24 +269,23 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
         wtPath,
         'local'
       )
+    const isRegistered = async (wtPath: string) =>
+      (await listWorktreesStrict(repoPath)).some((w) => areWorktreePathsEqual(w.path, wtPath))
 
     expect(await removeMissing(targetWt)).toEqual({
       branchDeleted: false,
       branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName: 'feat/target', head: targetHead }
     })
-    const remaining = await listWorktreesStrict(repoPath)
-    expect(remaining.some((w) => areWorktreePathsEqual(w.path, targetWt))).toBe(false)
-    expect(remaining.some((w) => areWorktreePathsEqual(w.path, siblingWt))).toBe(true)
+    expect(await isRegistered(targetWt)).toBe(false)
+    expect(await isRegistered(siblingWt)).toBe(true)
     expect(await git(['rev-parse', 'refs/heads/feat/target'], repoPath)).toBe(targetHead)
 
     // Registered or unregistered existing directory must stay untouched when requireMissingCheckout is set.
     await writeFile(join(repairedWt, 'kept.txt'), 'repaired checkout\n')
     expect(await removeMissing(repairedWt, true)).toEqual({ replacementCheckoutAtPath: true })
     expect(await readFile(join(repairedWt, 'kept.txt'), 'utf8')).toBe('repaired checkout\n')
-    expect(
-      (await listWorktreesStrict(repoPath)).some((w) => areWorktreePathsEqual(w.path, repairedWt))
-    ).toBe(true)
+    expect(await isRegistered(repairedWt)).toBe(true)
 
     const restoredUnregistered = join(scratchDir, 'wt-restored-unregistered')
     await mkdir(restoredUnregistered, { recursive: true })
@@ -322,12 +300,7 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
     // Detached-HEAD commits on an absent worktree are parked onto a branch before disposal.
     const detachedWt = join(scratchDir, 'wt-detached')
     await git(['worktree', 'add', '-q', '--detach', detachedWt, 'main'], repoPath)
-    const detachedHead = await commitFile(
-      detachedWt,
-      'detached.txt',
-      'detached commit\n',
-      'detached'
-    )
+    const detachedHead = await commitFile(detachedWt, 'detached.txt', 'detached commit\n')
     await rm(detachedWt, { recursive: true, force: true })
 
     const detachedResult = await removeMissing(detachedWt)
@@ -339,8 +312,6 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
     expect(
       await git(['rev-parse', `refs/heads/${detachedResult.preservedBranch!.branchName}`], repoPath)
     ).toBe(detachedHead)
-    expect(
-      (await listWorktreesStrict(repoPath)).some((w) => areWorktreePathsEqual(w.path, detachedWt))
-    ).toBe(false)
+    expect(await isRegistered(detachedWt)).toBe(false)
   })
 })

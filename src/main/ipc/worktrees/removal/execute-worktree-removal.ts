@@ -174,8 +174,12 @@ export async function executeWorktreeRemoval(
         localWorktreeGitOptions,
         registeredWorktree,
         deleteBranch,
-        force: args.force === true
+        force: args.force === true,
+        requireMissingCheckout: args.requireMissingCheckout === true
       })
+      if (removalResult.replacementCheckoutAtPath) {
+        return removalResult
+      }
       removalCompleted = true
     } finally {
       await removalGate.finish(removalCompleted)
