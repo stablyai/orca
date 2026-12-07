@@ -1,14 +1,20 @@
-import { OrcaRuntimeWithHandleMobileSubscribe } from './mobile-terminal-subscribe'
+import {
+  OrcaRuntimeWithHandleMobileSubscribe,
+  type MobileSubscribeOptions
+} from './mobile-terminal-subscribe'
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaRuntimeWithHandleMobileSubscribe {
   protected async handleMobileSubscribeInternal(
     ptyId: string,
     clientId: string,
-    viewport?: { cols: number; rows: number }
+    viewport?: { cols: number; rows: number },
+    options?: MobileSubscribeOptions
   ): Promise<boolean> {
     // A fresh view must not inherit a departed phone's claim.
     this.resetMobileDisplayModeForFreshViewer(ptyId)
+    const clearedRestoreHold =
+      options?.intent === 'user' && this.clearDesktopRestoreHoldForExplicitMobileOpen(ptyId)
     const mode = this.getMobileDisplayMode(ptyId)
 
     // Any new subscriber supersedes the prior client's pending restore.
@@ -18,44 +24,46 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
       this.pendingRestoreTimers.delete(ptyId)
     }
 
-    // Same-client soft-leave returns retain their original desktop baseline.
+    // Same-client soft-leave returns retain their original desktop baseline; clearing a Restore hold falls through to re-capture baseline and phone-fit flags.
     const softLeaver = this.pendingSoftLeavers.get(ptyId)
     if (softLeaver && softLeaver.clientId === clientId) {
       clearTimeout(softLeaver.timer)
       this.pendingSoftLeavers.delete(ptyId)
-      let inner = this.mobileSubscribers.get(ptyId)
-      if (!inner) {
-        inner = new Map()
-        this.mobileSubscribers.set(ptyId, inner)
-      }
-      inner.set(clientId, {
-        ...softLeaver.record,
-        viewport: viewport ?? null,
-        lastActedAt: Date.now()
-      })
-      if (!viewport) {
-        return false
-      }
-      // Why: an iOS resume resubscribes inside this grace; after a desktop take-back it must stay passive like a fresh subscribe (#28487).
-      if (mode !== 'desktop') {
-        this.setDriver(ptyId, { kind: 'mobile', clientId })
-        const { cols: clampedCols, rows: clampedRows } = clampTerminalViewport(
-          viewport.cols,
-          viewport.rows
-        )
-        this.freshSubscribeGuard.add(ptyId)
-        try {
-          await this.enqueueLayout(ptyId, {
-            kind: 'phone',
-            cols: clampedCols,
-            rows: clampedRows,
-            ownerClientId: clientId
-          })
-        } finally {
-          this.freshSubscribeGuard.delete(ptyId)
+      if (!clearedRestoreHold) {
+        let inner = this.mobileSubscribers.get(ptyId)
+        if (!inner) {
+          inner = new Map()
+          this.mobileSubscribers.set(ptyId, inner)
         }
+        inner.set(clientId, {
+          ...softLeaver.record,
+          viewport: viewport ?? null,
+          lastActedAt: Date.now()
+        })
+        if (!viewport) {
+          return false
+        }
+        // Why: an iOS resume resubscribes inside this grace; after a desktop take-back it must stay passive like a fresh subscribe (#28487).
+        if (mode !== 'desktop') {
+          this.setDriver(ptyId, { kind: 'mobile', clientId })
+          const { cols: clampedCols, rows: clampedRows } = clampTerminalViewport(
+            viewport.cols,
+            viewport.rows
+          )
+          this.freshSubscribeGuard.add(ptyId)
+          try {
+            await this.enqueueLayout(ptyId, {
+              kind: 'phone',
+              cols: clampedCols,
+              rows: clampedRows,
+              ownerClientId: clientId
+            })
+          } finally {
+            this.freshSubscribeGuard.delete(ptyId)
+          }
+        }
+        return true
       }
-      return true
     }
 
     let inner = this.mobileSubscribers.get(ptyId)

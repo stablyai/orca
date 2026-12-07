@@ -1,9 +1,6 @@
 import type { terminalInputSend } from '../host-operations/mobile-terminal-operations'
 import { MobileTerminalInputSender } from '../input-delivery/mobile-terminal-input-sender'
-import {
-  refused,
-  type TerminalInputEnqueueOptions
-} from '../input-delivery/mobile-terminal-input-owner'
+import * as inputOwner from '../input-delivery/mobile-terminal-input-owner'
 import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../src/shared/terminal/input/terminal-ordered-input'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-workspace-client'
 import { pendingSelectionWantsHandle } from '../../session/tabs/pending-session-selection'
@@ -11,6 +8,7 @@ import { useEffect, useCallback, useRef } from 'react'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobile-session-tab-switching'
+import { reconcileVisibleTerminalSubscriptions } from './streaming/mobile-terminal-stream-subscribe'
 
 export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitchingModel) {
   const {
@@ -24,6 +22,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     terminalGestureInputInFlightRef,
     terminalRefs,
     terminalUnsubsRef,
+    explicitOpenHandlesRef,
     initializedHandlesRef,
     terminalResume,
     terminalDiagnosticsRef,
@@ -72,10 +71,10 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       rpc: Parameters<typeof terminalInputSend.request>[0],
       params: Parameters<typeof terminalInputSend.request>[1],
       options?: Parameters<typeof terminalInputSend.request>[2],
-      enqueue?: TerminalInputEnqueueOptions
+      enqueue?: inputOwner.TerminalInputEnqueueOptions
     ) =>
       !client || rpc !== client
-        ? Promise.resolve(refused(params.terminal))
+        ? Promise.resolve(inputOwner.refused(params.terminal))
         : inputSender.request(client, params, options, orderedInputSupported, enqueue),
     [client, inputSender, orderedInputSupported]
   )
@@ -93,7 +92,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       options?: Parameters<typeof terminalInputSend.request>[2]
     ) => {
       if (!client || rpc !== client || chunks.length === 0) {
-        return Promise.resolve(chunks.map((chunk) => refused(chunk.terminal)))
+        return Promise.resolve(chunks.map((chunk) => inputOwner.refused(chunk.terminal)))
       }
       terminalRefs.current.get(chunks[0].terminal)?.scrollToBottom()
       return inputSender.requestSequence(client, chunks, options, orderedInputSupported)
@@ -260,19 +259,19 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   const connStateSeenRef = useRef(connState)
   useEffect(() => {
     const visible = visibleTerminalHandlesRef.current
-    // Cancel resumable streams on a lost connection, or the shell replays them as snapshots; connected resubscribes each from where its xterm stopped.
-    const lostConnection = connStateSeenRef.current === 'connected' && connState !== 'connected'
+    const previousConnState = connStateSeenRef.current
     connStateSeenRef.current = connState
-    for (const handle of terminalUnsubsRef.current.keys()) {
-      if (!visible.includes(handle) || (lostConnection && terminalResume.canResume(handle))) {
-        unsubscribeTerminal(handle)
-      }
-    }
-    if (connState === 'connected') {
-      for (const handle of visible) {
-        subscribeToTerminal(handle)
-      }
-    }
+    // Cancel resumable streams on a lost connection, or the shell replays them as snapshots; connected resubscribes each from where its xterm stopped.
+    reconcileVisibleTerminalSubscriptions({
+      visible,
+      connState,
+      previousConnState,
+      subscribedHandles: terminalUnsubsRef.current,
+      explicitOpenHandles: explicitOpenHandlesRef.current,
+      canResume: (handle) => terminalResume.canResume(handle),
+      unsubscribeTerminal,
+      subscribeToTerminal
+    })
   }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
 
   // Hidden xterms reflow to a new text size on their own, so the host's record of their screens no longer fits them.

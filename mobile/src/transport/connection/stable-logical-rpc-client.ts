@@ -1,12 +1,7 @@
 import type { ConnectionState } from './connection-state'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
 import type { RpcClient } from '../rpc/rpc-client-contract'
-import {
-  bindLogicalSessionListeners,
-  createMigrationAbortSubscription,
-  endMigrationDialForwarding,
-  forwardMigrationDialState
-} from './migration-dial-state-forwarder'
+import * as migrationDial from './migration-dial-state-forwarder'
 import { waitForAuthenticated } from '../relay/replacement-session-authentication'
 import { projectMobileRpcRequestParams } from '../rpc/mobile-rpc-request-projection'
 import { readMobileStagedReply } from '../rpc/rpc-staged-reply-read'
@@ -15,6 +10,7 @@ import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
+import * as terminalSub from '../rpc/rpc-client-terminal-subscription'
 
 export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay'
 
@@ -137,16 +133,7 @@ export function createStableLogicalRpcClient(
     },
 
     updateTerminalSubscriptionViewport(terminal, viewport) {
-      for (const record of subscriptions.values()) {
-        if (
-          record.params &&
-          typeof record.params === 'object' &&
-          'terminal' in record.params &&
-          record.params.terminal === terminal
-        ) {
-          record.params = { ...record.params, viewport }
-        }
-      }
+      terminalSub.updateTerminalSubscriptionViewport(subscriptions.values(), terminal, viewport)
       if (!suspended) {
         activeSession.updateTerminalSubscriptionViewport(terminal, viewport)
       }
@@ -193,6 +180,9 @@ export function createStableLogicalRpcClient(
       activeSessionUnsubscribe?.()
       activeSessionUnsubscribe = null
       for (const record of subscriptions.values()) {
+        if (state === 'connected' && record.disposePhysical !== null) {
+          terminalSub.stripTerminalSubscribeIntentForReplay(record)
+        }
         record.disposePhysical?.()
         record.disposePhysical = null
       }
@@ -210,7 +200,7 @@ export function createStableLogicalRpcClient(
       if (suspended || state !== 'connected') {
         connectionPath.setMigration(path)
       }
-      const forwarder = forwardMigrationDialState({
+      const forwarder = migrationDial.forwardMigrationDialState({
         session: nextSession,
         snapshot: () => ({ state, suspended }),
         // Ignore late dial phases after close so they cannot revive the disconnected state, and while
@@ -222,7 +212,7 @@ export function createStableLogicalRpcClient(
         }
       })
       const finishForwarding = (failed: boolean): void =>
-        endMigrationDialForwarding({
+        migrationDial.endMigrationDialForwarding({
           forwarder,
           failed,
           state,
@@ -231,7 +221,11 @@ export function createStableLogicalRpcClient(
         })
       try {
         const subscribeAbort = shouldAbort
-          ? createMigrationAbortSubscription(stateListeners, inboundListeners, extraSubscribeAbort)
+          ? migrationDial.createMigrationAbortSubscription(
+              stateListeners,
+              inboundListeners,
+              extraSubscribeAbort
+            )
           : undefined
         await waitForAuthenticated(nextSession, timeoutMs, shouldAbort, subscribeAbort)
         if (closed) {
@@ -254,6 +248,9 @@ export function createStableLogicalRpcClient(
       // Replay before closing the old session; fence callbacks until this generation becomes current.
       for (const record of subscriptions.values()) {
         const disposePrevious = record.disposePhysical
+        if (state === 'connected' && disposePrevious !== null) {
+          terminalSub.stripTerminalSubscribeIntentForReplay(record)
+        }
         record.disposePhysical = null
         if (!record.options?.holdReplay?.(() => resumeHeld(record))) {
           attachSubscription(record, nextSession, nextGeneration)
@@ -301,6 +298,7 @@ export function createStableLogicalRpcClient(
       record.params,
       (result) => {
         if (!closed && !record.cancelled && generation === subscriptionGeneration) {
+          terminalSub.stripTerminalSubscribeIntentForReplay(record)
           record.listener(result)
         }
       },
@@ -315,7 +313,7 @@ export function createStableLogicalRpcClient(
   }
 
   function bindActiveState(session: RpcClient, sessionGeneration: number): void {
-    activeSessionUnsubscribe = bindLogicalSessionListeners({
+    activeSessionUnsubscribe = migrationDial.bindLogicalSessionListeners({
       session,
       isCurrent: () => !closed && generation === sessionGeneration && session === activeSession,
       onState: publishState,

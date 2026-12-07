@@ -40,6 +40,89 @@ export function createMobileTerminalStreamLifetime(args: {
   }
 }
 
+export type MobileTerminalSubscribeOptions = { intent?: 'user' }
+
+export function noteExplicitTerminalOpen(
+  scope: {
+    explicitOpenHandlesRef: { current: Set<string> }
+    terminalUnsubsRef: { current: ReadonlyMap<string, unknown> }
+    subscribingHandlesRef: { current: ReadonlySet<string> }
+    leaseOnlyHandlesRef: { current: ReadonlySet<string> }
+  },
+  handle: string,
+  options: MobileTerminalSubscribeOptions | undefined
+): void {
+  if (
+    options?.intent === 'user' &&
+    (!scope.terminalUnsubsRef.current.has(handle) ||
+      scope.leaseOnlyHandlesRef.current.has(handle)) &&
+    !scope.subscribingHandlesRef.current.has(handle)
+  ) {
+    scope.explicitOpenHandlesRef.current.add(handle)
+  }
+}
+
+export function tabApplySubscribeOptions(
+  previous: string | null,
+  nextHandle: string,
+  followsHost: boolean
+): MobileTerminalSubscribeOptions | undefined {
+  return !followsHost && (previous === null || previous !== nextHandle)
+    ? { intent: 'user' }
+    : undefined
+}
+
+export function reconcileVisibleTerminalSubscriptions(args: {
+  visible: readonly string[]
+  connState: string
+  previousConnState: string
+  subscribedHandles: ReadonlyMap<string, unknown>
+  explicitOpenHandles: Set<string>
+  canResume: (handle: string) => boolean
+  unsubscribeTerminal: (handle: string) => void
+  subscribeToTerminal: (handle: string, options?: MobileTerminalSubscribeOptions) => void
+}): void {
+  const lostConnection = args.previousConnState === 'connected' && args.connState !== 'connected'
+  for (const handle of args.subscribedHandles.keys()) {
+    if (!args.visible.includes(handle) || (lostConnection && args.canResume(handle))) {
+      args.unsubscribeTerminal(handle)
+    }
+  }
+  for (const handle of args.explicitOpenHandles) {
+    if (!args.visible.includes(handle)) {
+      args.explicitOpenHandles.delete(handle)
+    }
+  }
+  if (args.connState === 'connected') {
+    for (const handle of args.visible) {
+      args.subscribeToTerminal(handle)
+    }
+  }
+}
+
+export function buildMobileTerminalSubscribeParams(args: {
+  handle: string
+  clientId: string
+  viewport: { cols: number; rows: number } | undefined
+  capabilities: Record<string, unknown>
+  resumeParams: Record<string, unknown>
+  snapshotByteBudget: number | undefined
+  userOpenIntent: boolean
+}): Record<string, unknown> {
+  return {
+    terminal: args.handle,
+    client: { id: args.clientId, type: 'mobile' as const },
+    viewport: args.viewport,
+    capabilities: args.capabilities,
+    ...args.resumeParams,
+    // Omit absent native budgets to preserve older hosts’ subscribe shape.
+    ...(args.snapshotByteBudget === undefined
+      ? {}
+      : { snapshotByteBudget: args.snapshotByteBudget }),
+    ...(args.userOpenIntent ? { intent: 'user' as const } : {})
+  }
+}
+
 export function subscribeMobileTerminalSafely(
   client: Pick<RpcClient, 'subscribe'>,
   params: unknown,

@@ -1,8 +1,4 @@
-import {
-  followTerminalRows,
-  keepsTerminalPaneVisible,
-  withReplacedTerminalHandles
-} from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import * as paneLayout from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { orphanedMarkdownDraftTabs } from '../../files/session-documents/orphaned-markdown-draft-tabs'
 import {
   pendingSelectionHandle,
@@ -12,13 +8,7 @@ import {
   withoutPendingTabId
 } from './pending-session-selection'
 import { useCallback, useRef } from 'react'
-import {
-  getTerminalRecordsFromSessionTabs,
-  mergeTerminalRecordsByCurrentOrder,
-  mobileFileTabsReadSameDocument,
-  mobileSessionTabsEqual,
-  terminalRecordsEqual
-} from '../../terminal/session/inventory/mobile-terminal-records'
+import * as terminalRecords from '../../terminal/session/inventory/mobile-terminal-records'
 import {
   applyClosedTabTombstones,
   confirmsMirroredTabSelection,
@@ -42,6 +32,7 @@ import {
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
 import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
 import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
+import { tabApplySubscribeOptions } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
 export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
   const {
@@ -143,7 +134,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         if (
           tab.type === 'file' &&
           previous?.type === 'file' &&
-          !mobileFileTabsReadSameDocument(previous, tab)
+          !terminalRecords.mobileFileTabsReadSameDocument(previous, tab)
         ) {
           changedFileTabIds.push(tab.id)
         }
@@ -159,23 +150,29 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       }
       sessionTabsRef.current = nextTabs
       initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0
-      const terminalRows = followTerminalRows(terminalRowHandlesRef.current, nextTabs)
+      const terminalRows = paneLayout.followTerminalRows(terminalRowHandlesRef.current, nextTabs)
       terminalRowHandlesRef.current = terminalRows.handles
       rememberClosingTerminalHandles(closingTerminalTabsRef.current, terminalRows.handles)
       if (terminalRows.replaced.size > 0) {
-        setSplitTerminalHandles((pair) => withReplacedTerminalHandles(pair, terminalRows.replaced))
+        setSplitTerminalHandles((pair) =>
+          paneLayout.withReplacedTerminalHandles(pair, terminalRows.replaced)
+        )
       }
       // Avoid identical snapshot state updates that would tear down and replay subscriptions.
-      setSessionTabs((prev) => (mobileSessionTabsEqual(prev, nextTabs) ? prev : nextTabs))
+      setSessionTabs((prev) =>
+        terminalRecords.mobileSessionTabsEqual(prev, nextTabs) ? prev : nextTabs
+      )
       record(result, applicationRevision)
-      const terminalTabs = getTerminalRecordsFromSessionTabs(nextTabs)
-      const mergedTerminalsForActive = mergeTerminalRecordsByCurrentOrder(
+      const terminalTabs = terminalRecords.getTerminalRecordsFromSessionTabs(nextTabs)
+      const mergedTerminalsForActive = terminalRecords.mergeTerminalRecordsByCurrentOrder(
         terminalTabs,
         terminalsRef.current
       )
       terminalsRef.current = mergedTerminalsForActive
       setTerminals((prev) =>
-        terminalRecordsEqual(prev, mergedTerminalsForActive) ? prev : mergedTerminalsForActive
+        terminalRecords.terminalRecordsEqual(prev, mergedTerminalsForActive)
+          ? prev
+          : mergedTerminalsForActive
       )
       lastKnownTerminalCountRef.current = Math.max(
         lastKnownTerminalCountRef.current,
@@ -259,7 +256,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           // Update the active-handle ref with state so chat coverage/rearm cannot read the wrong WebView gate.
           activeHandleRef.current = pendingActiveTerminalHandle
           setActiveHandle(pendingActiveTerminalHandle)
-          subscribeToTerminal(pendingActiveTerminalHandle)
+          subscribeToTerminal(pendingActiveTerminalHandle, { intent: 'user' })
           return outcome
         } else {
           pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
@@ -279,14 +276,17 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         if (
           previous &&
           previous !== nextHandle &&
-          !keepsTerminalPaneVisible(previous, visibleTerminalHandlesRef?.current)
+          !paneLayout.keepsTerminalPaneVisible(previous, visibleTerminalHandlesRef?.current)
         ) {
           unsubscribeTerminal(previous)
         }
         activeHandleRef.current = nextHandle
         setActiveHandle(nextHandle)
         if (nextHandle) {
-          subscribeToTerminal(nextHandle)
+          subscribeToTerminal(
+            nextHandle,
+            tabApplySubscribeOptions(previous, nextHandle, followsHost)
+          )
         }
       }
       return outcome

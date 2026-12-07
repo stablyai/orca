@@ -24,6 +24,8 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearNativeChatInputLease
   } = scope
   const [terminalResume] = useState(() => new TerminalResumeState())
+  // Track explicit user terminal opens across deferred WebView-ready/layout retries until subscribe arms.
+  const explicitOpenHandlesRef = useRef<Set<string>>(new Set())
   const getTerminalRef = useCallback((handle: string | null) => {
     return handle ? terminalRefs.current.get(handle) : undefined
   }, [])
@@ -33,7 +35,11 @@ export function useMobileSessionTerminalSubscriptionFoundation(
       terminalUnsubsRef.current.get(handle)?.()
       terminalUnsubsRef.current.delete(handle)
       subscribingHandlesRef.current.delete(handle)
-      leaseOnlyHandlesRef.current.delete(handle)
+      // Preserve pending explicit-open intent across a Native Chat lease-to-output handoff.
+      const wasLeaseOnly = leaseOnlyHandlesRef.current.delete(handle)
+      if (!wasLeaseOnly) {
+        explicitOpenHandlesRef.current.delete(handle)
+      }
       terminalDiagnosticsRef.current.terminalUnsubscribed(handle)
       subscribeSeqRef.current.set(handle, (subscribeSeqRef.current.get(handle) ?? 0) + 1)
       // Reset sequence state so a fresh subscription’s first snapshot cannot look stale.
@@ -73,6 +79,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearNativeChatInputLease()
     terminalUnsubsRef.current.clear()
     subscribingHandlesRef.current.clear()
+    explicitOpenHandlesRef.current.clear()
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
     terminalResume.forget()
@@ -89,6 +96,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   }, [clearNativeChatInputLease, terminalResume])
   return {
     terminalResume,
+    explicitOpenHandlesRef,
     getTerminalRef,
     unsubscribeTerminal,
     unsubscribeTerminalRef,

@@ -181,7 +181,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
             : withoutPendingHandle(pendingSelectionRef.current)
           setActiveHandle(replacement?.handle ?? null)
           if (replacement) {
-            subscribeToTerminal(replacement.handle)
+            subscribeToTerminal(replacement.handle, { intent: 'user' })
           }
         }
       }

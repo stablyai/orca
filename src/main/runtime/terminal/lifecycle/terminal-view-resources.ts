@@ -283,6 +283,17 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   // Desktop mode prevents mobile fit until a deliberate gesture; absent mode uses the host default, and restart clears modes.
   protected mobileDisplayModes = new Map<string, 'auto' | 'desktop'>()
 
+  // PTYs pinned to desktop mode by desktop Restore; cleared on explicit mobile reopen, never by passive resubscribes.
+  protected desktopRestoreHoldPtys = new Set<string>()
+  protected desktopRestoreEpochByPty = new Map<string, number>()
+  protected nextDesktopRestoreEpoch = 0
+
+  protected clearMobileDisplayModeState(ptyId: string): void {
+    this.mobileDisplayModes.delete(ptyId)
+    this.desktopRestoreHoldPtys.delete(ptyId)
+    this.desktopRestoreEpochByPty.delete(ptyId)
+  }
+
   // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport (docs/mobile-presence-lock.md).
   protected mobileSubscribers = new Map<
     string,

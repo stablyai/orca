@@ -33,6 +33,30 @@ export function updateTerminalSubscriptionViewport(
   }
 }
 
+/** Strip one-shot user-open intent before automatic transport replay (reconnect, migration, suspend/resume). */
+export function stripTerminalSubscribeIntentForReplay(
+  stream: MutableStreamRequest,
+  wasSent = true
+): void {
+  if (
+    !wasSent ||
+    stream.method !== 'terminal.subscribe' ||
+    !stream.params ||
+    typeof stream.params !== 'object' ||
+    !('intent' in stream.params) ||
+    stream.params.intent === undefined
+  ) {
+    return
+  }
+  const next: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(stream.params)) {
+    if (key !== 'intent') {
+      next[key] = value
+    }
+  }
+  stream.params = next
+}
+
 /** Direct-connection unsubscribe for the stream opened by `requestId`, or null when none is required. */
 export function buildRequestStreamUnsubscribe(
   method: string | undefined,
