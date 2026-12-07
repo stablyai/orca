@@ -198,18 +198,18 @@ export function hasNewCleanupEntry(
   return false
 }
 
-/** Normalizes preview inputs and builds a dedupe key for concurrent callers. */
+/** Normalizes preview inputs for global rules and optional single-project overrides. */
 export function resolveWorkspaceCleanupPreviewInput(
   store: RuntimeStore,
   rules?: unknown,
   repoOverride?: { repoId: string; policy: unknown }
-): { rules: WorkspaceCleanupRules; repoOverride?: WorkspaceCleanupRepoOverride; key: string } {
+): { rules: WorkspaceCleanupRules; repoOverride?: WorkspaceCleanupRepoOverride } {
   const globalRules =
     store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
   const effective =
     rules !== undefined ? mergeWorkspaceCleanupRulesInput(globalRules, rules) : globalRules
   if (repoOverride === undefined) {
-    return { rules: effective, key: JSON.stringify(effective) }
+    return { rules: effective }
   }
   const existing = listWorkspaceCleanupOwnedRepos(store).get(repoOverride.repoId)
   const policy =
@@ -220,10 +220,5 @@ export function resolveWorkspaceCleanupPreviewInput(
           existing?.workspaceCleanupPolicy,
           effective
         ) ?? null)
-  const normalized: WorkspaceCleanupRepoOverride = { repoId: repoOverride.repoId, policy }
-  return {
-    rules: effective,
-    repoOverride: normalized,
-    key: JSON.stringify({ rules: effective, repoOverride: normalized })
-  }
+  return { rules: effective, repoOverride: { repoId: repoOverride.repoId, policy } }
 }

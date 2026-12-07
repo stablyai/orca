@@ -692,6 +692,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     git(target.repo.path, ['push', 'origin', 'main'])
     writeFileSync(join(target.worktreePath, '.env'), 'SECRET=1\n')
     git(target.worktreePath, ['merge', '--ff-only', 'main'])
+    const bot = createRealGitRepoAndWorktree({
+      branch: 'bot/closed-pr',
+      commitFeature: true,
+      pushToRemote: true
+    })
     const merged = {
       ...withEveryRuleOff(getDefaultWorkspaceCleanupRules()),
       merged: { enabled: true }
@@ -701,35 +706,36 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       id: 'repo-other',
       workspaceCleanupPolicy: { mode: 'custom', rules: merged }
     })
+    Object.assign(bot.repo, { id: 'repo-bot', workspaceCleanupPolicy: { mode: 'off' } })
     const now = Date.now() + WORKSPACE_CLEANUP_RULE_GRACE_MS + 60_000
     const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
     try {
-      const repos = [target.repo, other.repo]
-      const entries = [
-        [target, 'feat-target', 1],
-        [other, 'feat-other', 2]
-      ] as const
-      const summaries = entries.map(([e, branch]) =>
+      const repos = [target.repo, other.repo, bot.repo]
+      const toSummary = (e: { repo: Repo; worktreePath: string }, branch: string) =>
         makeSummary({
           worktreeId: `${e.repo.id}::${e.worktreePath}`,
           repoId: e.repo.id,
           path: e.worktreePath,
           branch
         })
-      )
+      const summaries = [toSummary(target, 'feat-target'), toSummary(other, 'feat-other')]
+      const botWtId = `${bot.repo.id}::${bot.worktreePath}`
+      const db = new OrchestrationDb(':memory:')
+      openDbs.push(db)
+      seedSettledBotWorker(db, 'bot-preview', botWtId)
       let worktrees = summaries
       let globalPolicy: ReturnType<typeof getDefaultWorkspaceCleanupRules> = {
         ...merged,
         keepWhen: 'uncommitted'
       }
-      let db: OrchestrationDb | null = null
-      const prCache = Object.fromEntries(
-        entries.map(([e, b, number]) => [
-          `${e.repo.path}::${b}`,
-          { data: makePR({ number }), fetchedAt: now }
-        ])
-      )
-      let botWtId = ''
+      const prCache = {
+        [`${target.repo.path}::feat-target`]: { data: makePR({ number: 1 }), fetchedAt: now },
+        [`${other.repo.path}::feat-other`]: { data: makePR({ number: 2 }), fetchedAt: now },
+        [`${bot.repo.id}::bot/closed-pr`]: {
+          data: makePR({ number: 77, state: 'closed' }),
+          fetchedAt: now - 3_600_000
+        }
+      }
       let verifiedBot = false
       const runner = new WorkspaceCleanupRunner({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preview stub.
@@ -742,7 +748,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           hostPRCache: {
             record: () => {},
             backfill: (opts?: { worktreeIds?: readonly string[] }) => {
-              verifiedBot ||= Boolean(botWtId && opts?.worktreeIds?.includes(botWtId))
+              verifiedBot ||= Boolean(opts?.worktreeIds?.includes(botWtId))
               return Promise.resolve()
             },
             verifiedAt: (_r: unknown, b: string, n: number) =>
@@ -782,36 +788,13 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         [target.repo.id, 'keep'],
         [other.repo.id, 'keep']
       ])
-      expect(folderGlobal.rows.map((r) => [r.repoId, r.evaluation])).toEqual([
-        [target.repo.id, { action: 'delete', reason: 'merged' }],
-        [other.repo.id, { action: 'delete', reason: 'merged' }]
+      expect(folderGlobal.rows.map((r) => [r.repoId, r.folderKey, r.evaluation])).toEqual([
+        [target.repo.id, 'folder:shared-1', { action: 'delete', reason: 'merged' }],
+        [other.repo.id, 'folder:shared-1', { action: 'delete', reason: 'merged' }]
       ])
       // Bot-only repoOverride refreshes stale closed PRs even when another repo enables general rules.
-      const bot = createRealGitRepoAndWorktree({
-        branch: 'bot/closed-pr',
-        commitFeature: true,
-        pushToRemote: true
-      })
-      Object.assign(bot.repo, { id: 'repo-bot', workspaceCleanupPolicy: { mode: 'off' } })
-      repos.push(bot.repo)
-      botWtId = `${bot.repo.id}::${bot.worktreePath}`
-      db = new OrchestrationDb(':memory:')
-      openDbs.push(db)
-      seedSettledBotWorker(db, 'bot-preview', botWtId)
       globalPolicy = getDefaultWorkspaceCleanupRules()
-      prCache[`${bot.repo.id}::bot/closed-pr`] = {
-        data: makePR({ number: 77, state: 'closed' }),
-        fetchedAt: now - 3_600_000
-      }
-      worktrees = [
-        ...summaries,
-        makeSummary({
-          worktreeId: botWtId,
-          repoId: bot.repo.id,
-          path: bot.worktreePath,
-          branch: 'refs/heads/bot/closed-pr'
-        })
-      ]
+      worktrees = [...summaries, toSummary(bot, 'refs/heads/bot/closed-pr')]
       expect((await preview(null, bot.repo.id)).rows.map((r) => [r.repoId, r.evaluation])).toEqual([
         [bot.repo.id, { action: 'delete', reason: 'bot-workspace' }]
       ])

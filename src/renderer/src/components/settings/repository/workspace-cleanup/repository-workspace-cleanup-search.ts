@@ -17,12 +17,11 @@ export function resolveRepoWorkspaceCleanupOwner(
     getRepoSshConnectionId(repo) === null
       ? parseRoutableExecutionHostId(getRepoExecutionHostId(repo))
       : null
-  if (!parsed || parsed.kind === 'ssh') {
-    return null
-  }
-  return parsed.kind === 'runtime'
-    ? { kind: 'environment', environmentId: parsed.environmentId }
-    : { kind: 'local' }
+  return !parsed || parsed.kind === 'ssh'
+    ? null
+    : parsed.kind === 'runtime'
+      ? { kind: 'environment', environmentId: parsed.environmentId }
+      : { kind: 'local' }
 }
 
 export function getRepositoryWorkspaceCleanupSearchEntry(

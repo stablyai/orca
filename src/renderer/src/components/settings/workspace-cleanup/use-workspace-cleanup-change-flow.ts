@@ -30,7 +30,7 @@ type ChangeSpec<B, N> = {
 }
 type CheckResult =
   | { kind: 'checked'; rows: PreviewRow[]; nextPreview?: Preview }
-  | { kind: 'unsupported' | 'failed' }
+  | { kind: 'failed'; retryable: boolean }
 
 /** Shared preview -> confirm -> pin -> save flow for both Global and Project cleanup rules. */
 export function useWorkspaceCleanupChangeFlow<B, N>(args: {
@@ -42,7 +42,6 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
   toastOnSaveFalse?: boolean
   save: (next: N, nextPreview?: Preview) => Promise<boolean>
 }) {
-  const { owner, readBaseline, shouldPreview, previewPair, onPreviewUnsupported, save } = args
   const t = useTranslate()
   const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
   type Spec = ChangeSpec<B, N>
@@ -66,13 +65,13 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
     }
   }
 
-  const persist = async (next: N, outcome: CheckResult): Promise<boolean> => {
+  const persist = async (next: N, nextPreview?: Preview): Promise<boolean> => {
     const fail = t(
       'components.settings.workspaceCleanup.updateFailed',
       "Couldn't save the cleanup rules."
     )
     try {
-      const saved = await save(next, outcome.kind === 'checked' ? outcome.nextPreview : undefined)
+      const saved = await args.save(next, nextPreview)
       if (!saved && args.toastOnSaveFalse) {
         toast.error(fail)
       }
@@ -84,29 +83,31 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
   }
 
   const checkRemovals = async (baseline: B, next: N, toastFail: boolean): Promise<CheckResult> => {
-    if (!shouldPreview(baseline, next)) {
+    if (!args.shouldPreview(baseline, next)) {
       return { kind: 'checked', rows: [] }
     }
+    const failTitle = t(
+      'components.settings.workspaceCleanup.previewFailed',
+      "Couldn't check which workspaces this change matches."
+    )
     try {
-      const pair = await previewPair(baseline, next)
-      return pair
-        ? { kind: 'checked', rows: newRemovals(pair[0], pair[1]), nextPreview: pair[0] }
-        : { kind: 'unsupported' }
+      const pair = await args.previewPair(baseline, next)
+      if (!pair) {
+        toast.error(failTitle)
+        return { kind: 'failed', retryable: false }
+      }
+      return { kind: 'checked', rows: newRemovals(pair[0], pair[1]), nextPreview: pair[0] }
     } catch (error) {
-      if (onPreviewUnsupported && isRepoOverrideUnsupportedError(error)) {
-        onPreviewUnsupported()
-        return { kind: 'unsupported' }
+      const unsupported = Boolean(
+        args.onPreviewUnsupported && isRepoOverrideUnsupportedError(error)
+      )
+      if (unsupported) {
+        args.onPreviewUnsupported?.()
       }
-      if (toastFail) {
-        toast.error(
-          t(
-            'components.settings.workspaceCleanup.previewFailed',
-            "Couldn't check which workspaces this change matches."
-          ),
-          { description: errorMessage(error) }
-        )
+      if (unsupported || toastFail) {
+        toast.error(failTitle, { description: errorMessage(error) })
       }
-      return { kind: 'failed' }
+      return { kind: 'failed', retryable: !unsupported }
     }
   }
 
@@ -119,7 +120,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
     setFailedCheck(null)
     const pendingKey = spec.pendingKey ?? null
     setPending(pendingKey ? { key: pendingKey, phase: spec.initialPhase ?? 'saving' } : null)
-    const baseline = await readBaseline()
+    const baseline = await args.readBaseline()
     if (!mountedRef.current) {
       return 'unmounted'
     }
@@ -137,23 +138,22 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       return 'unmounted'
     }
     if (outcome.kind === 'failed') {
-      if (enabling) {
+      if (enabling && outcome.retryable) {
         setFailedCheck({ key: pendingKey, spec })
       }
       finish(false)
       return 'check-failed'
     }
-    const rows = outcome.kind === 'checked' ? outcome.rows : []
-    if (request && (rows.length > 0 || request.kind === 'disable-ignored-files')) {
+    if (request && (outcome.rows.length > 0 || request.kind === 'disable-ignored-files')) {
       setPending(null)
       setReturnTargetKey(pendingKey)
-      setPendingChange({ ...request, rows, spec })
+      setPendingChange({ ...request, rows: outcome.rows, spec })
       return 'confirming'
     }
     if (enabling) {
       setPending({ key: pendingKey, phase: 'enabling' })
     }
-    const saved = await persist(next, outcome)
+    const saved = await persist(next, outcome.nextPreview)
     if (!mountedRef.current) {
       return 'unmounted'
     }
@@ -163,7 +163,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
 
   const confirmChange = async (keep: PreviewRow[]): Promise<void> => {
     const change = pendingChange
-    const baseline = change ? await readBaseline() : null
+    const baseline = change ? await args.readBaseline() : null
     if (!change || !baseline || !mountedRef.current) {
       return
     }
@@ -176,14 +176,12 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
     if (outcome.kind === 'failed' || !mountedRef.current) {
       return
     }
-    if (outcome.kind === 'checked') {
-      const listed = new Set(change.rows.map(workspaceCleanupRowKey))
-      if (outcome.rows.some((row) => !listed.has(workspaceCleanupRowKey(row)))) {
-        setPendingChange({ ...change, rows: outcome.rows })
-        return
-      }
+    const listed = new Set(change.rows.map(workspaceCleanupRowKey))
+    if (outcome.rows.some((row) => !listed.has(workspaceCleanupRowKey(row)))) {
+      setPendingChange({ ...change, rows: outcome.rows })
+      return
     }
-    const hostId = owner.kind === 'environment' ? getRuntimeTargetHostId(owner) : null
+    const hostId = args.owner.kind === 'environment' ? getRuntimeTargetHostId(args.owner) : null
     for (const row of keep) {
       const result = await updateWorktreeMeta(
         row.worktreeId,
@@ -200,7 +198,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
         return
       }
     }
-    if (mountedRef.current && (await persist(next, outcome))) {
+    if (mountedRef.current && (await persist(next, outcome.nextPreview))) {
       finish(true)
     }
   }
@@ -208,7 +206,6 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
   return {
     busy,
     unsavedChanges,
-    pendingChange,
     operation: {
       pending,
       failedKey: failedCheck?.key ?? null,
@@ -225,14 +222,17 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       switchRef: registerSwitch
     },
     applyChange,
-    cancelChange: () => finish(false),
-    confirmChange,
-    returnFocusAfterDialog: (event: Event) => {
-      if (returnTargetKey !== null && focusRule(returnTargetKey)) {
-        event.preventDefault()
-      }
-      if (pendingChange === null) {
-        setReturnTargetKey(null)
+    dialogProps: {
+      request: pendingChange,
+      onCancel: () => finish(false),
+      onConfirm: confirmChange,
+      onCloseAutoFocus: (event: Event) => {
+        if (returnTargetKey !== null && focusRule(returnTargetKey)) {
+          event.preventDefault()
+        }
+        if (pendingChange === null) {
+          setReturnTargetKey(null)
+        }
       }
     },
     settleFocus

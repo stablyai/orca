@@ -156,14 +156,7 @@ export function WorkspaceCleanupSettingsPane({
       }
     />
   )
-  const changeDialog = (
-    <WorkspaceCleanupRuleChangeDialog
-      request={flow.pendingChange}
-      onCancel={flow.cancelChange}
-      onConfirm={flow.confirmChange}
-      onCloseAutoFocus={flow.returnFocusAfterDialog}
-    />
-  )
+  const changeDialog = <WorkspaceCleanupRuleChangeDialog {...flow.dialogProps} />
 
   if (botRuleOnly) {
     return (

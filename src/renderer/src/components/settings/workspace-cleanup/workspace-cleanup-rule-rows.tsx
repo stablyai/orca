@@ -167,20 +167,12 @@ export function WorkspaceCleanupRuleRows({
               ) : matches?.[key] && rules[key].enabled ? (
                 <RuleMatchesLine matches={matches[key]} />
               ) : previewEntry?.state === 'ready' ? (
-                previewEntry.matches.rows.length > 0 ? (
-                  <RuleMatchesLine
-                    key={previewEntry.version}
-                    matches={previewEntry.matches}
-                    defaultOpen
-                  />
-                ) : (
-                  <span className="mt-1 block tabular-nums">
-                    {t(
-                      'components.settings.workspaceCleanup.rules.matchesZero',
-                      'Matches 0 workspaces now'
-                    )}
-                  </span>
-                )
+                <RuleMatchesLine
+                  key={previewEntry.version}
+                  matches={previewEntry.matches}
+                  defaultOpen
+                  showEmpty
+                />
               ) : null}
             </>
           }
@@ -345,15 +337,21 @@ function InactiveRuleOptions({
 
 function RuleMatchesLine({
   matches,
-  defaultOpen = false
+  defaultOpen = false,
+  showEmpty = false
 }: {
   matches: WorkspaceCleanupRuleMatches
   defaultOpen?: boolean
+  showEmpty?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(defaultOpen)
   if (matches.rows.length === 0) {
-    return null
+    return showEmpty ? (
+      <span className="mt-1 block tabular-nums">
+        {t('components.settings.workspaceCleanup.rules.matchesZero', 'Matches 0 workspaces now')}
+      </span>
+    ) : null
   }
   return (
     <>

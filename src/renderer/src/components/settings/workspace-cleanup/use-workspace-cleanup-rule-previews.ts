@@ -38,7 +38,10 @@ export function useWorkspaceCleanupRulePreviews(args: {
   const [state, setState] = useState<{
     contextKey: string
     entries: WorkspaceCleanupRulePreviewController['entries']
-  }>({ contextKey: '', entries: {} })
+  }>({ contextKey, entries: {} })
+  if (state.contextKey !== contextKey) {
+    setState({ contextKey, entries: {} })
+  }
   const mountedRef = useMountedRef()
   const seqRef = useRef(0)
   const activeRef = useRef<Partial<Record<RuleKey, number>>>({})
@@ -53,22 +56,24 @@ export function useWorkspaceCleanupRulePreviews(args: {
     }
     const seq = ++seqRef.current
     activeRef.current[key] = seq
-    const patch = (entry?: WorkspaceCleanupRulePreviewEntry): void =>
-      setState((prev) => ({
-        contextKey,
-        entries: { ...(prev.contextKey === contextKey ? prev.entries : {}), [key]: entry }
-      }))
+    const patch = (entry?: WorkspaceCleanupRulePreviewEntry): void => {
+      if (mountedRef.current && activeRef.current[key] === seq) {
+        setState((prev) =>
+          prev.contextKey === contextKey
+            ? { contextKey, entries: { ...prev.entries, [key]: entry } }
+            : prev
+        )
+      }
+    }
     patch({ state: 'loading' })
     void Promise.all([
       runPreview(setWorkspaceCleanupRuleEnabled(rules, key, true)),
       runPreview(rules)
     ]).then(
       ([next, baseline]) => {
-        if (mountedRef.current && activeRef.current[key] === seq) {
-          const rows = newRemovals(next, baseline)
-          const sizeBytes = rows.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0)
-          patch({ state: 'ready', matches: { rows, sizeBytes }, version: seq })
-        }
+        const rows = newRemovals(next, baseline)
+        const sizeBytes = rows.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0)
+        patch({ state: 'ready', matches: { rows, sizeBytes }, version: seq })
       },
       (error: unknown) => {
         if (!mountedRef.current || activeRef.current[key] !== seq) {

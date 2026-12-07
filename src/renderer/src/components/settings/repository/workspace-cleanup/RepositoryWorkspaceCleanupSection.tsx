@@ -40,6 +40,7 @@ import { getWorkspaceCleanupSettingsSearchParts } from '../../workspace-cleanup/
 import { useWorkspaceCleanupChangeFlow } from '../../workspace-cleanup/use-workspace-cleanup-change-flow'
 import { useWorkspaceCleanupRulePreviews } from '../../workspace-cleanup/use-workspace-cleanup-rule-previews'
 
+type Policy = RepoWorkspaceCleanupPolicy | null
 type PolicyChoice = 'global' | RepoWorkspaceCleanupPolicy['mode']
 type ChangeRequest = Omit<WorkspaceCleanupRuleChangeRequest, 'rows'>
 
@@ -63,6 +64,7 @@ export function RepositoryWorkspaceCleanupSection({
   const settings = useAppStore((state) => state.settings)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const owner = resolveRepoWorkspaceCleanupOwner(repo)
+  const target = owner ?? { kind: 'local' as const }
   const ownerKey = owner?.kind === 'environment' ? owner.environmentId : 'local'
   const { hostRules, readLatest } = useWorkspaceCleanupHostRules(owner, settings, updateSettings)
   const [unsupportedOwner, setUnsupportedOwner] = useState<string | null>(null)
@@ -72,7 +74,7 @@ export function RepositoryWorkspaceCleanupSection({
   const entry = getRepositoryWorkspaceCleanupSearchEntry(repo, t)
   const search = getWorkspaceCleanupSettingsSearchParts()
 
-  const serialize = (next: RepoWorkspaceCleanupPolicy | null): RepoWorkspaceCleanupPolicy | null =>
+  const serialize = (next: Policy): Policy =>
     next?.mode === 'custom'
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: older 5-rule hosts omit botWorkspaces.
         ({
@@ -81,24 +83,25 @@ export function RepositoryWorkspaceCleanupSection({
         } as RepoWorkspaceCleanupPolicy)
       : next
 
-  const previewPolicy = (candidatePolicy: RepoWorkspaceCleanupPolicy | null) =>
+  const previewPolicy = (candidate: Policy) =>
     callRuntimeRpc<WorkspaceCleanupPreview>(
-      owner ?? { kind: 'local' },
+      target,
       'workspaceCleanup.preview',
-      { repoOverride: { repoId: repo.id, policy: serialize(candidatePolicy) } },
+      { repoOverride: { repoId: repo.id, policy: serialize(candidate) } },
       { timeoutMs: EVALUATE_TIMEOUT_MS }
     )
 
   const flow = useWorkspaceCleanupChangeFlow<
-    { currentPolicy: RepoWorkspaceCleanupPolicy | null; globalRules: WorkspaceCleanupRules },
-    RepoWorkspaceCleanupPolicy | null
+    { currentPolicy: Policy; globalRules: WorkspaceCleanupRules },
+    Policy
   >({
-    owner: owner ?? { kind: 'local' },
+    owner: target,
     readBaseline: async () => {
       const globalRules = await readLatest()
-      const liveRepo = useAppStore.getState().repos.find((r) => isSameRepoRow(r, repo))
-      const currentPolicy = (liveRepo ? liveRepo.workspaceCleanupPolicy : policy) ?? null
-      return globalRules ? { currentPolicy, globalRules } : null
+      const live = useAppStore.getState().repos.find((r) => isSameRepoRow(r, repo))
+      return globalRules
+        ? { currentPolicy: (live ? live.workspaceCleanupPolicy : policy) ?? null, globalRules }
+        : null
     },
     shouldPreview: (baseline, next) =>
       next?.mode !== 'off' &&
@@ -144,11 +147,6 @@ export function RepositoryWorkspaceCleanupSection({
     if (next === choice) {
       return
     }
-    const dialogRuleTitle = t(
-      'components.settings.repository.workspaceCleanup.dialogRuleTitle',
-      'cleanup rules for {{name}}',
-      { name: repo.displayName }
-    )
     void flow.applyChange({
       buildNext: ({ currentPolicy, globalRules }) =>
         next === 'off'
@@ -166,7 +164,14 @@ export function RepositoryWorkspaceCleanupSection({
               currentPolicy.rules.keepWhen === 'any-local-files' &&
               globalRules.keepWhen === 'uncommitted'
             ? disableIgnoredRequest
-            : { kind: 'change', ruleTitle: dialogRuleTitle }
+            : {
+                kind: 'change',
+                ruleTitle: t(
+                  'components.settings.repository.workspaceCleanup.dialogRuleTitle',
+                  'cleanup rules for {{name}}',
+                  { name: repo.displayName }
+                )
+              }
     })
   }
 
@@ -286,12 +291,7 @@ export function RepositoryWorkspaceCleanupSection({
           </div>
         ) : null}
       </SearchableSetting>
-      <WorkspaceCleanupRuleChangeDialog
-        request={flow.pendingChange}
-        onCancel={flow.cancelChange}
-        onConfirm={flow.confirmChange}
-        onCloseAutoFocus={flow.returnFocusAfterDialog}
-      />
+      <WorkspaceCleanupRuleChangeDialog {...flow.dialogProps} />
     </SettingsGroup>
   )
 }

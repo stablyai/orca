@@ -221,14 +221,15 @@ export function repoWithFolderSiblings(
   siblingsOf: (summary: RuntimeWorktreePsSummary) => readonly string[]
 ): RuntimeWorktreePsSummary[] {
   const siblingIds = new Set<string>()
+  const seen = new Set<readonly string[]>()
   for (const summary of owned) {
-    if (summary.repoId === repoId) {
-      for (const id of siblingsOf(summary)) {
+    const siblings = summary.repoId === repoId ? siblingsOf(summary) : null
+    if (siblings && !seen.has(siblings)) {
+      seen.add(siblings)
+      for (const id of siblings) {
         siblingIds.add(id)
       }
     }
   }
-  return owned.filter(
-    (summary) => summary.repoId === repoId || siblingIds.has(summaryIdentity(summary))
-  )
+  return owned.filter((s) => s.repoId === repoId || siblingIds.has(summaryIdentity(s)))
 }
