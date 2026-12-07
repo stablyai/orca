@@ -1,5 +1,4 @@
 import {
-  isWindowsAbsolutePathLike,
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../../src/shared/file-access/cross-platform-path'
@@ -19,7 +18,6 @@ export function mobileMarkdownFileLink(params: MobileFilePreviewRouteParams, pat
     /^[\\/]/.test(path) ||
     /^~[\\/]/.test(path) ||
     /^[A-Za-z]:/.test(path) ||
-    isWindowsAbsolutePathLike(path) ||
     path.includes('\0')
   ) {
     return null

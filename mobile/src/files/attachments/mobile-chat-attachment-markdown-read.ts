@@ -6,7 +6,7 @@ import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/f
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
 /** Match the workspace file preview budget so larger Markdown attachments preview cleanly too. */
-export const MOBILE_MARKDOWN_ATTACHMENT_MAX_BYTES = 512 * 1024
+const MOBILE_MARKDOWN_ATTACHMENT_MAX_BYTES = 512 * 1024
 
 export type MobileChatAttachmentMarkdownContent = {
   content: string
@@ -39,15 +39,10 @@ function trimIncompleteTrailingUtf8(bytes: Uint8Array): Uint8Array {
   return continuations + 1 < expectedLength ? bytes.subarray(0, index) : bytes
 }
 
-/**
- * Read up to `maxBytes` of a Markdown chat attachment starting directly at offset 0 so documents
- * up to one range chunk (256 KiB) land in a single round trip without a separate size probe.
- */
 export async function readMobileChatAttachmentMarkdown(
   read: AttachmentTextRead,
   path: string,
-  signal?: AbortSignal,
-  maxBytes = MOBILE_MARKDOWN_ATTACHMENT_MAX_BYTES
+  signal?: AbortSignal
 ): Promise<MobileChatAttachmentMarkdownContent> {
   const parts: Uint8Array[] = []
   let offset = 0
@@ -55,9 +50,12 @@ export async function readMobileChatAttachmentMarkdown(
   let snapshot: string | undefined
   let eof = false
 
-  while (offset < maxBytes) {
+  while (offset < MOBILE_MARKDOWN_ATTACHMENT_MAX_BYTES) {
     signal?.throwIfAborted()
-    const length = Math.min(MAX_FILE_RANGE_READ_BYTES, maxBytes - offset)
+    const length = Math.min(
+      MAX_FILE_RANGE_READ_BYTES,
+      MOBILE_MARKDOWN_ATTACHMENT_MAX_BYTES - offset
+    )
     const parsed = attachmentTextChunkSchema.safeParse(
       await read(
         {

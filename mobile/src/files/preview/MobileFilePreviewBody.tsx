@@ -19,8 +19,6 @@ import {
 } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { useMemo } from 'react'
-import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
@@ -45,7 +43,7 @@ type Props = {
   onImageError: () => void
   /** The route a Markdown file link resolves against; null where links can't open files. */
   linkParams: MobileFilePreviewRouteParams | null
-  /** Reports failed Markdown file-link opens (Toast instead of Alert, which is a no-op on RN Web). */
+  /** Reports failed Markdown file-link opens. */
   onOpenFileFailed: (message: string) => void
   /** Null where the only retry is a re-dial this document cannot make. */
   onRetry: (() => void) | null
@@ -61,14 +59,9 @@ export function MobileFilePreviewBody({
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
-  const executionHost = useWorkspaceExecutionHost()
-  const scopedLinkParams = useMemo(
-    () => (linkParams ? { ...linkParams, ...(executionHost ? { executionHost } : {}) } : null),
-    [executionHost, linkParams]
-  )
   const openFile = useMobileMarkdownFileLinkOpener({
     client: options.client,
-    linkParams: scopedLinkParams,
+    linkParams,
     pushPreviewRoute: router.push,
     onOpenFailed: onOpenFileFailed
   })

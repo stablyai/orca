@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, FileText } from 'lucide-react-native'
+import { ChevronLeft, Copy, FileText } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
@@ -21,6 +21,9 @@ import { connectionRetryAction } from '../../transport/connection/connection-ret
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { triggerError } from '../../platform/haptics/haptics'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
 import type { AttachmentTextRead } from '../../../../src/shared/attachment-text/attachment-text-source'
@@ -95,6 +98,7 @@ export function MobileChatAttachmentMarkdownPreview({
   const locale = useMobileUiLocale()
   const executionHost = useWorkspaceExecutionHost()
   const router = useWorkspaceRouteHandoff()
+  const clipboard = useClipboardWriter()
   const { client, state: clientState } = useWorkspaceClient(params.hostId)
   const path = params.absolutePath ?? ''
   const name = chatTextAttachmentName(
@@ -160,6 +164,32 @@ export function MobileChatAttachmentMarkdownPreview({
     [clientState, forceReconnect, params.hostId, retry, state.status]
   )
   const hasContent = state.status === 'ready' && state.content.length > 0
+  const canCopy = state.status === 'ready' && !state.truncated && state.content.length > 0
+  const copy = useCallback(() => {
+    if (state.status !== 'ready' || state.truncated || state.content.length === 0) {
+      return
+    }
+    if (
+      new TextEncoder().encode(JSON.stringify({ value: state.content })).length + 4096 >
+      MOBILE_BRIDGE_MAX_FRAME_BYTES
+    ) {
+      triggerError()
+      showToast(
+        t(
+          'chat.textAttachmentPreview.copyFrame',
+          'Full Copy for this attachment needs the upcoming phone update.'
+        )
+      )
+      return
+    }
+    void clipboard.writeText(state.content).then(
+      () => showToast(t('common.copied', 'Copied')),
+      () => {
+        triggerError()
+        showToast(t('components.sourceCopyButton.couldNotCopy', "Couldn't copy"))
+      }
+    )
+  }, [clipboard, showToast, state, t])
 
   let body: React.ReactNode
   if (state.status === 'loading') {
@@ -175,8 +205,8 @@ export function MobileChatAttachmentMarkdownPreview({
           variant="screen"
           hostId={params.hostId}
           feature={t(
-            'chat.attachmentPreview.hostUpdateFeature',
-            'Attachment previews need a newer version.'
+            'chat.textAttachmentPreview.hostUpdateFeature',
+            'Text attachments need a newer version.'
           )}
         />
       ) : (
@@ -241,6 +271,15 @@ export function MobileChatAttachmentMarkdownPreview({
             state.status === 'ready'
               ? formatPreviewByteLength(state.byteLength, t, locale)
               : undefined
+          }
+          trailing={
+            canCopy ? (
+              <NavBarButton
+                icon={Copy}
+                accessibilityLabel={t('common.copy', 'Copy')}
+                onPress={copy}
+              />
+            ) : null
           }
           accessory={
             hasContent ? (
