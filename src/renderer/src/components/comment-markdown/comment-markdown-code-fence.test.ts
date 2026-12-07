@@ -10,9 +10,9 @@ import {
 
 const parser = unified().use(remarkParse).use(remarkMarkdownClosingFence)
 
-function confirmed(authored: string, drawn = authored): boolean[] {
+function confirmed(authored: string, drawn = authored, settled = false): boolean[] {
   const result: boolean[] = []
-  const isConfirmed = createClosingFenceCheck(authored, drawn)
+  const isConfirmed = createClosingFenceCheck(authored, drawn, settled)
   visit(parser.parse(drawn), 'code', (node) => {
     result.push(
       node.data?.hProperties?.[MARKDOWN_CLOSING_FENCE] === 'true' && isConfirmed(node.position)
@@ -44,4 +44,14 @@ describe('authored HTML fence closure', () => {
     expect(confirmed(`${code}\`\`junk\n`, `${code}\`\`\`\n`)).toEqual([false])
     expect(confirmed(`${code}\`\`\` \t\n> <div`, `${code}\`\`\``)).toEqual([true])
   })
+})
+
+it('requires an authored shell fence before a command can be run', () => {
+  const open = '```powershell\nGet-Location'
+  const closed = `${open}\n\`\`\``
+  expect(confirmed(closed, closed, true)).toEqual([true])
+  expect(confirmed(closed)).toEqual([false])
+  expect(confirmed(`${closed}\n`)).toEqual([true])
+  expect(confirmed(open, open, true)).toEqual([false])
+  expect(confirmed(open, `${closed}\n`)).toEqual([false])
 })

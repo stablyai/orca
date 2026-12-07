@@ -14,9 +14,9 @@ const closingFenceTokens: Extension = {
     codeFencedFenceSequence() {
       // While reading the closing fence, the code body is still buffered in a fragment.
       const node = this.stack.at(-1)?.type === 'fragment' ? this.stack.at(-2) : undefined
-      if (node?.type === 'code' && node.lang && /^html(?:\s|$)/i.test(node.lang)) {
+      if (node?.type === 'code' && node.lang) {
         node.data ??= {}
-        node.data.hProperties = { [MARKDOWN_CLOSING_FENCE]: 'true' }
+        node.data.hProperties = { ...node.data.hProperties, [MARKDOWN_CLOSING_FENCE]: 'true' }
       }
     }
   }
@@ -38,7 +38,11 @@ function endWithoutTrailingSpacing(text: string, start: number, end: number): nu
   return end
 }
 
-export function createClosingFenceCheck(authored: string, drawn: string): ClosingFenceCheck {
+export function createClosingFenceCheck(
+  authored: string,
+  drawn: string,
+  settled = false
+): ClosingFenceCheck {
   // Micromark drops an initial BOM before assigning offsets.
   const drawnBomLength = Number(drawn.startsWith('\uFEFF'))
   let unchanged: boolean | undefined
@@ -56,7 +60,11 @@ export function createClosingFenceCheck(authored: string, drawn: string): Closin
     const drawnEnd = position.end.offset + drawnBomLength
     unchanged ??= authored === drawn
     if (unchanged) {
-      return authored[drawnEnd] === '\n' || authored[drawnEnd] === '\r'
+      return (
+        authored[drawnEnd] === '\n' ||
+        authored[drawnEnd] === '\r' ||
+        (settled && drawnEnd === authored.length)
+      )
     }
 
     // Repairs can change offsets or trim a break. Share one forward scan across this block.

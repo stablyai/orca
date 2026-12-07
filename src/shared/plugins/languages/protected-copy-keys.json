@@ -1383,6 +1383,7 @@
     "components.native-chat.prompt.collapse",
     "components.native-chat.prompt.expand",
     "components.native-chat.question.openTerminal",
+    "components.native-chat.runCode",
     "components.native-chat.urlRequest.decline",
     "components.native-chat.urlRequest.finished",
     "components.native-chat.urlRequest.finishedWith",

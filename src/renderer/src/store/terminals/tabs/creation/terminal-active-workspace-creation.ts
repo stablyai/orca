@@ -8,6 +8,8 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import { resolveTerminalCreatedShell } from './terminal-created-shell'
+import { translate } from '@/i18n/i18n'
 
 export function createActiveWorkspaceTerminalActions(
   _set: TerminalStoreSet,
@@ -27,7 +29,14 @@ export async function openNewTerminalTabInWorkspace(
   get: TerminalStoreGet,
   worktreeId: string,
   groupId?: string,
-  split?: TabSplitTarget
+  split?: TabSplitTarget,
+  startup?: {
+    command: string
+    shell?: string
+    env: Record<string, string>
+    cwd: string
+    environmentId: string | null
+  }
 ): Promise<void> {
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
@@ -36,6 +45,14 @@ export async function openNewTerminalTabInWorkspace(
       ? null
       : resolveWorktreeOperationRouteResult(state, worktreeId)
   if (worktreeRoute && worktreeRoute.kind !== 'resolved') {
+    if (startup) {
+      throw new Error(
+        translate(
+          'components.native-chat.commandHostUnavailable',
+          'The chat workspace is unavailable.'
+        )
+      )
+    }
     return
   }
   const runtimeEnvironmentId =
@@ -44,6 +61,14 @@ export async function openNewTerminalTabInWorkspace(
       : worktreeRoute
         ? worktreeRoute.route.runtimeEnvironmentId
         : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+  if (startup && startup.environmentId !== runtimeEnvironmentId) {
+    throw new Error(
+      translate(
+        'components.native-chat.commandHostUnavailable',
+        'The chat workspace is unavailable.'
+      )
+    )
+  }
   if (runtimeEnvironmentId) {
     const splitGroupId = split
       ? state.createEmptySplitGroup(worktreeId, split.sourceGroupId, split.splitDirection)
@@ -63,11 +88,19 @@ export async function openNewTerminalTabInWorkspace(
         {
           worktreeId,
           environmentId: runtimeEnvironmentId,
+          ...(startup && {
+            command: startup.command,
+            env: startup.env,
+            shell: startup.shell,
+            requireSelectedShell: Boolean(startup.shell),
+            cwd: startup.cwd,
+            viewMode: 'terminal'
+          }),
           targetGroupId: splitGroupId ?? groupId,
           activate: true,
-          selectWorktree: !split
+          selectWorktree: !split && !startup
         },
-        { userAct: true }
+        { userAct: true, notifyFailure: startup ? 'all' : undefined }
       )
     } finally {
       // Host acceptance can settle before its tab is mirrored; keep only a populated split.
@@ -78,7 +111,26 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, undefined, split ? { split } : undefined)
+  if (
+    startup?.shell &&
+    resolveTerminalCreatedShell(state, worktreeId, startup.shell, undefined, undefined)
+      .createdShellOverride !== startup.shell
+  ) {
+    throw new Error(
+      translate(
+        'components.native-chat.commandShellUnavailable',
+        'This host cannot open the requested shell.'
+      )
+    )
+  }
+  const terminal = get().createTab(worktreeId, groupId, startup?.shell, {
+    ...(split && { split }),
+    ...(startup && {
+      initialCwd: startup.cwd,
+      viewMode: 'terminal',
+      pendingStartup: { command: startup.command, env: startup.env }
+    })
+  })
   // Switch point: main-first split creation selects and focuses once main's frame draws the tab.
   if (
     ORCA_LAYOUT_OWNER_IS_MAIN &&

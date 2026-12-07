@@ -15,7 +15,7 @@ import {
   stoppedWslHostMessage
 } from '../../hosts/wsl/wsl-host-user-start'
 
-type TerminalCreateOptions = { notifyFailure?: boolean; userAct?: boolean }
+type TerminalCreateOptions = { notifyFailure?: boolean | 'all'; userAct?: boolean }
 
 /**
  * Toast host failure here because no mirrored pane can show it; callers reporting themselves use
@@ -60,7 +60,7 @@ async function createWebRuntimeTerminal(
   }
   const created = await create()
   if (
-    created.hostFailed &&
+    (created.hostFailed || options.notifyFailure === 'all') &&
     created.outcome.status === 'failed' &&
     options.notifyFailure !== false
   ) {

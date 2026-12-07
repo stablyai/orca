@@ -3,12 +3,13 @@ import { toHostSessionTabId } from '../../../../../shared/workspace-layout/termi
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { CreateWebRuntimeSessionTerminalArgs } from './terminal-create-contracts'
+import { translate } from '@/i18n/i18n'
 
 export type CreateTerminalShellParams = { command?: string; shell?: string }
 
 export async function resolveCreateTerminalShellParams(
   environmentId: string,
-  args: { command?: string; shell?: string }
+  args: Pick<CreateWebRuntimeSessionTerminalArgs, 'command' | 'shell' | 'requireSelectedShell'>
 ): Promise<CreateTerminalShellParams> {
   if (!args.shell) {
     return { command: args.command }
@@ -20,6 +21,14 @@ export async function resolveCreateTerminalShellParams(
     )
   ) {
     return { command: args.command, shell: args.shell }
+  }
+  if (args.requireSelectedShell) {
+    throw new Error(
+      translate(
+        'components.native-chat.commandShellUnavailable',
+        'This host cannot open the requested shell.'
+      )
+    )
   }
   // Old hosts drop shell; typing the pick still starts it inside their default shell.
   return { command: args.command ?? args.shell }

@@ -21424,6 +21424,9 @@
         "subtitle": "파일은 에이전트가 읽을 수 있는 경로로 메시지에 추가됩니다."
       },
       "copyCode": "코드 복사",
+      "runCode": "터미널에서 실행",
+      "commandHostUnavailable": "채팅 작업 폴더를 열 수 없습니다.",
+      "commandShellUnavailable": "이 호스트에서 요청한 셸을 열 수 없습니다.",
       "wrapLines": "줄 바꿈",
       "disableLineWrap": "줄 바꿈 끄기",
       "htmlPreview": "HTML 미리보기",
