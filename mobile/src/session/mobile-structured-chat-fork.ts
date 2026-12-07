@@ -172,6 +172,7 @@ export async function startMobileChatWithMessage(
   const reservation = reserveMobileAgentLaunch(agent, scope.hostCapabilities, randomV4Uuid)
   const afterTabId = activePlacementTabId(scope)
   const launchSupport = readAgentLaunchSupport(scope.hostCapabilities)
+  const hasImageBlocks = draft.blocks.some((block) => block.type === 'image-ref')
   scope.creatingTerminalRef.current = lock
   scope.setCreating(true)
   scope.pendingSelectionRef.current = launchedSelection(lock, reservation, null)
@@ -186,7 +187,10 @@ export async function startMobileChatWithMessage(
       nativeChatDefault: true,
       reservation,
       ...(afterTabId ? { placement: { afterTabId } } : {}),
-      ...(launchSupport && launchSupport.supportsDraftPrompt && fallbackText.trim()
+      ...(launchSupport &&
+      launchSupport.supportsDraftPrompt &&
+      !hasImageBlocks &&
+      fallbackText.trim()
         ? { prompt: { text: fallbackText, delivery: 'draft' as const } }
         : {})
     })

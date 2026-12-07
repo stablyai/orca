@@ -33,7 +33,7 @@ export function MobileNativeChatForkProvider({
   children
 }: {
   controller: MobileSessionController
-  children: React.JSX.Element | React.ReactNode
+  children: React.ReactNode
 }): React.JSX.Element {
   const { client, nativeChatController: chat, openNativeSession, worktreeId } = controller
   const { statusPending } = useHostProtocolGates()
@@ -74,7 +74,7 @@ export function MobileNativeChatForkProvider({
     agent: chat.nativeChatAgent,
     sessionId: resolveMobileNativeChatSessionId(controller.activeSessionTab),
     messages: chat.nativeChatSession.messages,
-    hasOlder: chat.nativeChatSession.hasMore,
+    hasOlder: chat.nativeChatSession.hasOlder ?? chat.nativeChatSession.hasMore,
     turnJournal: chat.nativeChatTurnJournal,
     agentWorking: chat.nativeChatTurnActive,
     sessionForkSupport: chat.nativeChatForkSupport,

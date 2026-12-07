@@ -41,6 +41,8 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean
+  /** True while unloaded older history exists, even when paging is unavailable or /clear is in flight. */
+  hasOlder?: boolean
   /** `olderPages === 'loading'`, kept because recorded RPC fixtures read it. */
   loadingEarlier: boolean
   olderPages?: OlderPagePhase

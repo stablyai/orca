@@ -44,9 +44,20 @@ describe('nativeChatUserRowForkTarget', () => {
     const u1 = msg('u1', 'user', 10)
     const a1 = msg('a1', 'assistant', 11)
     const u2 = msg('u2', 'user', 15)
+    const uAgent: NativeChatMessage = {
+      ...msg('uAgent', 'user', 15),
+      from: { kind: 'agent', senders: [], orchestration: null }
+    }
     const u3 = msg('u3', 'user', 16)
     const steer = msg('steer', 'user', 17)
-    const keys: Record<string, string> = { u1: 'u1', a1: 'u1', u2: 'u2', u3: 'u3', steer: 'u3' }
+    const keys: Record<string, string> = {
+      u1: 'u1',
+      a1: 'u1',
+      u2: 'u2',
+      uAgent: 'uAgent',
+      u3: 'u3',
+      steer: 'u3'
+    }
     const run = (
       message: NativeChatMessage,
       floor = 12,
@@ -70,6 +81,7 @@ describe('nativeChatUserRowForkTarget', () => {
     expect(run(u1)).toBeNull()
     expect(run(u2)).toEqual({ kind: 'fresh' })
     expect(run(u3)).toBeNull()
+    expect(run(u3, 12, false, CHECKPOINT, [u1, a1, uAgent, u3])).toBeNull()
     expect(run(steer)).toBeNull()
     expect(run(u1, 0)).toBeNull()
     expect(run(u2, 0, false, TIP_ONLY, [u1, a1, u2])).toBeNull()

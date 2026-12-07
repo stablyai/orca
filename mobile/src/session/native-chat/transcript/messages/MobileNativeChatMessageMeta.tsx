@@ -32,7 +32,7 @@ export function MobileNativeChatMessageMeta({
   if (message.role === 'user') {
     // Desktop's copy beside Rewind, plus ⋯ on the bubble's edge so iOS and Android share one discoverable menu.
     const copyText = nativeChatMessageCopyText(message)
-    return (
+    return rewindable || copyText.length > 0 ? (
       <View style={styles.meta}>
         <View style={styles.metaActions}>
           {rewindable ? <MobileNativeChatRewindButton itemId={message.id} /> : null}
@@ -55,7 +55,7 @@ export function MobileNativeChatMessageMeta({
           </Pressable>
         </View>
       </View>
-    )
+    ) : null
   }
   // A row of tool work alone says nothing to act on; an image or visual reply still has ⋯.
   const content = deriveNativeChatRowContent(message.blocks)

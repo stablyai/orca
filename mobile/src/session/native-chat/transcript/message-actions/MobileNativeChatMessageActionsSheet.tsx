@@ -27,7 +27,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
-import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
+import { sayMobileNativeChatRewindUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import {
   MobileNativeChatRewindContext,
@@ -83,11 +83,11 @@ export function MobileNativeChatMessageActionsSheet({
     ? null
     : rewind
       ? !rewind.eligibleItemIds.has(message.id)
-        ? sayMobileNativeChatRewind('invalid-target', t)
+        ? sayMobileNativeChatRewindUnavailable('unsupported', t)
         : rewind.disabledReason
       : rewindUnavailable?.kind === 'host-update'
         ? hostUpdateLine
-        : sayMobileNativeChatRewind(
+        : sayMobileNativeChatRewindUnavailable(
             rewindUnavailable?.kind === 'notice' ? rewindUnavailable.notice : 'unsupported',
             t
           )

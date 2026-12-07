@@ -234,7 +234,6 @@ export function nativeChatUserRowForkTarget(
     }
     if (
       candidate.role === 'user' &&
-      !candidate.from &&
       candidate.unsent !== true &&
       candidate.queued !== true &&
       candidate.command === undefined &&
