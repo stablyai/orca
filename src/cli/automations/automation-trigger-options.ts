@@ -24,6 +24,8 @@ import {
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
 import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { ORCA_TRIGGER_OPTIONS } from './orca-event-trigger-spec'
+import { isOrcaTrigger, ORCA_EVENT_SOURCE } from '../../shared/automation-orca-triggers'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
 const ALL_SOURCES: readonly AutomationEventSource[] = [
@@ -31,6 +33,7 @@ const ALL_SOURCES: readonly AutomationEventSource[] = [
   'github',
   'linear',
   ...GOOGLE_EVENT_SOURCES,
+  ORCA_EVENT_SOURCE,
   'webhook'
 ]
 
@@ -60,6 +63,9 @@ export function formatAutomationTriggerOptions(
       return bot && !heard?.includes(source)
         ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot "${bot.name}" --on\`.`
         : GOOGLE_TRIGGER_OPTIONS[source]
+    }
+    if (isOrcaTrigger({ source })) {
+      return ORCA_TRIGGER_OPTIONS
     }
     const words: Record<string, string> = EVENT_WORDS[source]
     if (bot && !heard?.includes(source)) {

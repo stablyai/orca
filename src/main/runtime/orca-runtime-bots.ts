@@ -233,6 +233,28 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   botChatTreeIndex: BotChatTreeIndex | null = null
   /** Settled workers the chats tree read, kept until their Dispatch's rows change. */
   readonly botChatTreeWorkers = new BotChatTreeWorkerCache()
+  private readonly dispatchChangeListeners = new Set<(dispatchIds: readonly string[]) => void>()
+
+  /** Subscribes to dispatch row and federated worker verdict updates; returns an unsubscribe callback. */
+  onBotDispatchChanged(listener: (dispatchIds: readonly string[]) => void): () => void {
+    this.dispatchChangeListeners.add(listener)
+    return () => {
+      this.dispatchChangeListeners.delete(listener)
+    }
+  }
+
+  private notifyDispatchListeners(dispatchIds: readonly string[]): void {
+    if (dispatchIds.length === 0 || this.dispatchChangeListeners.size === 0) {
+      return
+    }
+    for (const listener of this.dispatchChangeListeners) {
+      try {
+        listener(dispatchIds)
+      } catch (error) {
+        console.warn('[bots] dispatch lifecycle listener failed', error)
+      }
+    }
+  }
 
   // Every window's and phone's settings rows re-read on what changes them from outside their settings.
   protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources(() =>
@@ -269,6 +291,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   protected botFederatedWorkersChanged(dispatchIds: readonly string[]): void {
     this.botChatTreeWorkers.drop(dispatchIds)
     this.botItems.workersWritten(dispatchIds)
+    this.notifyDispatchListeners(dispatchIds)
     const botIds = this.botChatTreeIndex?.ownersOf(dispatchIds) ?? null
     if (botIds?.length !== 0) {
       this.botChangeNotices.changed({ ...(botIds ? { botIds } : {}), kinds: ['workers'] })
@@ -280,6 +303,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     this.botItems.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
     if (change !== 'deleted') {
       this.botItems.dispatchChanged(dispatchId)
+      if (dispatchId !== null) {
+        this.notifyDispatchListeners([dispatchId])
+      }
     }
     if (this.botChatTreeIndex) {
       this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change)

@@ -5,7 +5,10 @@ import {
   offeredEvents,
   parseAutomationEventTrigger
 } from './automation-event-trigger-spec'
-import { formatAutomationTriggerOptions } from './automation-trigger-options'
+import {
+  formatAutomationTriggerOptions,
+  parseAutomationEventSource
+} from './automation-trigger-options'
 
 const WORKFLOW_RUN = 'https://github.com/acme/widgets/actions/runs/9000000001'
 
@@ -332,5 +335,118 @@ describe('--on trigger specs', () => {
     })
     expect(server).toContain("This Orca server (box1) isn't signed in to Orca Cloud")
     expect(server).toContain('`orca auth login` in a terminal on box1')
+  })
+
+  it('parses, formats, describes, and round-trips local Orca lifecycle triggers', () => {
+    const itemClosed = parseAutomationEventTrigger(
+      'orca.item_closed item=42 bot="Code Reviewer" status=cancelled'
+    )
+    expect(itemClosed).toMatchObject({
+      source: 'orca',
+      event: 'item_closed',
+      item: 42,
+      bot: 'Code Reviewer',
+      status: 'canceled'
+    })
+    expect(formatAutomationEventTrigger(itemClosed)).toBe(
+      'orca.item_closed item=42 bot="Code Reviewer" status=canceled'
+    )
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(itemClosed))).toEqual(
+      itemClosed
+    )
+    // Bot case and cancelled/canceled alias keep the same rule id.
+    expect(
+      parseAutomationEventTrigger('orca.item_closed item=42 bot="code reviewer" status=canceled').id
+    ).toBe(itemClosed.id)
+    expect(describeAutomationEventTrigger(itemClosed)).toBe(
+      'an Orca bot item is closed, item #42, for bot Code Reviewer, as canceled'
+    )
+
+    const statusChanged = parseAutomationEventTrigger(
+      'orca.item_status_changed item=12 bot=Ranger status=needs_you'
+    )
+    expect(statusChanged).toMatchObject({
+      source: 'orca',
+      event: 'item_status_changed',
+      item: 12,
+      bot: 'Ranger',
+      status: 'needs_you'
+    })
+    expect(formatAutomationEventTrigger(statusChanged)).toBe(
+      'orca.item_status_changed item=12 bot=Ranger status=needs-you'
+    )
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(statusChanged))).toEqual(
+      statusChanged
+    )
+    expect(
+      parseAutomationEventTrigger('orca.item_status_changed status=in-progress')
+    ).toMatchObject({ status: 'working' })
+    expect(parseAutomationEventTrigger('orca.item_status_changed status=in_progress').id).toBe(
+      parseAutomationEventTrigger('orca.item_status_changed status=in-progress').id
+    )
+
+    const workerSettled = parseAutomationEventTrigger(
+      'orca.worker_settled dispatch=ctx_c95ef2c238a3 item=42 outcome=FAILED'
+    )
+    expect(workerSettled).toMatchObject({
+      source: 'orca',
+      event: 'worker_settled',
+      dispatch: 'ctx_c95ef2c238a3',
+      item: 42,
+      outcome: 'failed'
+    })
+    expect(formatAutomationEventTrigger(workerSettled)).toBe(
+      'orca.worker_settled dispatch=ctx_c95ef2c238a3 item=42 outcome=failed'
+    )
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(workerSettled))).toEqual(
+      workerSettled
+    )
+    expect(describeAutomationEventTrigger(workerSettled)).toBe(
+      'an orchestrated worker settles, dispatch ctx_c95ef2c238a3, on item #42, with outcome failed'
+    )
+  })
+
+  it.each([
+    ['orca.unknown', 'Unknown event "orca.unknown"'],
+    ['orca.item_closed item=0', 'item= takes a positive item number'],
+    ['orca.item_closed item=-5', 'item= takes a positive item number'],
+    ['orca.item_closed item=abc', 'item= takes a positive item number'],
+    ['orca.item_closed item=1.5', 'item= takes a positive item number'],
+    ['orca.item_closed bot="   "', 'needs one value for bot='],
+    ['orca.item_closed status=needs-you', 'status= on orca.item_closed must be done or canceled'],
+    ['orca.item_closed status=bogus', 'status= must be done or canceled'],
+    ['orca.item_closed dispatch=ctx_1', 'Unknown filter "dispatch="'],
+    ['orca.item_status_changed status=bogus', 'status= must be planned, in-progress'],
+    ['orca.item_status_changed outcome=succeeded', 'Unknown filter "outcome="'],
+    ['orca.worker_settled dispatch="bad id"', 'dispatch= takes a dispatch id'],
+    ['orca.worker_settled outcome=crashed', 'outcome= must be one of succeeded, failed, stopped'],
+    ['orca.worker_settled bot=Ranger', 'Unknown filter "bot="'],
+    ['orca.worker_settled item=0', 'item= takes a positive item number'],
+    ['orca.worker_settled dispatch=ctx_1 dispatch=ctx_2', 'needs one value for dispatch=']
+  ])('refuses invalid Orca trigger %j', (spec, message) => {
+    expect(() => parseAutomationEventTrigger(spec)).toThrow(message)
+  })
+
+  it('lists local orca.* triggers in trigger-options even when signed out with no connectors', () => {
+    expect(parseAutomationEventSource('orca')).toBe('orca')
+    expect(offeredEvents('orca', { name: 'Scout', cloudSignedOut: true })).toEqual([
+      'item_closed',
+      'item_status_changed',
+      'worker_settled'
+    ])
+    const allOptions = formatAutomationTriggerOptions(undefined, {
+      name: 'Scout',
+      cloudSignedOut: true,
+      signInServer: null
+    })
+    expect(allOptions).toContain('orca.item_closed')
+    expect(allOptions).toContain('orca.item_status_changed')
+    expect(allOptions).toContain('orca.worker_settled')
+    expect(allOptions).toContain('Checked locally on this Orca runtime without Orca Cloud')
+
+    const orcaOnly = formatAutomationTriggerOptions('orca', { name: 'Scout' })
+    expect(orcaOnly).toContain('orca.item_closed')
+    expect(orcaOnly).toContain('dispatch=<id>')
+    expect(orcaOnly).not.toContain('slack.mentioned')
   })
 })

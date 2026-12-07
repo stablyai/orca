@@ -25,6 +25,13 @@ import {
   parseGoogleTrigger
 } from '../google/google-event-trigger-spec'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import {
+  describeOrcaTrigger,
+  formatOrcaTrigger,
+  isOrcaTriggerHead,
+  parseOrcaTrigger
+} from './orca-event-trigger-spec'
+import { isOrcaTrigger } from '../../shared/automation-orca-triggers'
 
 const FILTER_KEYS = [
   'in',
@@ -107,6 +114,9 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   if (isGoogleTrigger(trigger)) {
     return formatGoogleTrigger(trigger)
   }
+  if (isOrcaTrigger(trigger)) {
+    return formatOrcaTrigger(trigger)
+  }
   return [
     `${trigger.source}.${trigger.event}`,
     ...(trigger.in?.length ? [`in=${trigger.in.join(',')}`] : []),
@@ -130,6 +140,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   }
   if (head[3] === 'gmail.new_email' || head[3] === 'calendar.starting_soon') {
     return parseGoogleTrigger(spec, head[3], entriesOf(spec, rest))
+  }
+  if (isOrcaTriggerHead(head[3])) {
+    return parseOrcaTrigger(spec, head[3], entriesOf(spec, rest))
   }
   const filters = filtersOf(spec, rest)
   const sourceEvent = eventOf(head[3])
@@ -231,6 +244,9 @@ export function describeAutomationEventTrigger(trigger: AutomationEventTrigger):
   }
   if (isGoogleTrigger(trigger)) {
     return describeGoogleTrigger(trigger)
+  }
+  if (isOrcaTrigger(trigger)) {
+    return describeOrcaTrigger(trigger)
   }
   const words: Record<string, string> = EVENT_WORDS[trigger.source]
   return [

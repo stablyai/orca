@@ -49,7 +49,9 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     webhook: bot.webhooks === true,
     // Google events come from this host's own sign-in, once the owner turns Google on for the bot.
     gmail: bot.google === true,
-    calendar: bot.google === true
+    calendar: bot.google === true,
+    // Internal Orca item/worker lifecycle events always fire locally without cloud or connectors.
+    orca: true
   }
   return Object.keys(connected)
     .filter(isEventSource)

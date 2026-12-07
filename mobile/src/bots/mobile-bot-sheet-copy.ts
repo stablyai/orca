@@ -54,6 +54,12 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
     mentioned: (t) => t('bots.events.linear.mentioned', 'When mentioned in Linear'),
     issue_created: (t) => t('bots.events.linear.issueCreated', 'When a Linear issue is created'),
     issue_moved: (t) => t('bots.events.linear.issueMoved', 'When a Linear issue moves')
+  },
+  orca: {
+    item_closed: (t) => t('bots.events.orca.itemClosed', 'When an item closes'),
+    item_status_changed: (t) =>
+      t('bots.events.orca.itemStatusChanged', 'When an item changes status'),
+    worker_settled: (t) => t('bots.events.orca.workerSettled', 'When a worker settles')
   }
 }
 
@@ -61,6 +67,7 @@ const SOURCE_EVENT_FALLBACKS: Partial<Record<string, (t: Translate) => string>> 
   slack: (t) => t('bots.events.slackFallback', 'On a Slack event'),
   github: (t) => t('bots.events.githubFallback', 'On a GitHub event'),
   linear: (t) => t('bots.events.linearFallback', 'On a Linear event'),
+  orca: (t) => t('bots.events.orcaFallback', 'On an Orca event'),
   webhook: (t) => t('bots.events.webhookFallback', 'When its webhook is called')
 }
 

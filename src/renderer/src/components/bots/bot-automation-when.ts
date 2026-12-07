@@ -24,6 +24,7 @@ function isConnectorTriggerFacts(trigger: BotAutomationTrigger): trigger is Conn
 type SlackTrigger = Extract<AutomationEventTrigger, { source: 'slack' }>
 type GitHubTrigger = Extract<AutomationEventTrigger, { source: 'github' }>
 type LinearTrigger = Extract<AutomationEventTrigger, { source: 'linear' }>
+type OrcaTrigger = Extract<AutomationEventTrigger, { source: 'orca' }>
 
 function slackLabel(event: SlackTrigger['event']): string {
   switch (event) {
@@ -102,6 +103,17 @@ function linearLabel(event: LinearTrigger['event']): string {
   }
 }
 
+function orcaLabel(event: OrcaTrigger['event']): string {
+  switch (event) {
+    case 'item_closed':
+      return translate('bots.automations.on.orcaItemClosed', 'When an item closes')
+    case 'item_status_changed':
+      return translate('bots.automations.on.orcaItemStatusChanged', 'When an item changes status')
+    case 'worker_settled':
+      return translate('bots.automations.on.orcaWorkerSettled', 'When a worker settles')
+  }
+}
+
 export function eventLabel(trigger: AutomationEventKind): string {
   switch (trigger.source) {
     case 'slack':
@@ -116,6 +128,8 @@ export function eventLabel(trigger: AutomationEventKind): string {
       return translate('bots.automations.on.gmailNewEmail', 'On a new email')
     case 'calendar':
       return translate('bots.automations.on.calendarStartingSoon', 'Before a meeting starts')
+    case 'orca':
+      return orcaLabel(trigger.event)
   }
 }
 
