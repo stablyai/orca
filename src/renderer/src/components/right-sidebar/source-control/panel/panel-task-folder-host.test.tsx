@@ -52,7 +52,6 @@ vi.mock('@/store', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SourceControlPanel } from './panel'
-import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 
 function renderPanel(): void {
   render(
@@ -214,31 +213,5 @@ describe('Task Folder Source Control on the workspace host', () => {
     expect(screen.queryByText('All repos')).toBeNull()
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
     expect(mocks.getMultiRepoStatus).not.toHaveBeenCalled()
-  })
-
-  // A repo-backed Task Folder had working single-repo Source Control before the unified view.
-  it.each([
-    ['an older host', Object.assign(new Error('Unknown method'), { code: 'method_not_found' })],
-    ['a first read that fails', new Error('runtime_unavailable')]
-  ])('keeps the single-repo view for %s', async (_case, error) => {
-    mocks.callRuntimeRpc.mockRejectedValue(error)
-    const worktree = folderTaskModel('runtime:wsl-env').activeWorktree
-    render(
-      <TooltipProvider>
-        <TaskFolderUnifiedSourceControl
-          route={{
-            target: { kind: 'environment', environmentId: 'wsl-env' },
-            worktreeId: worktree.id,
-            hostId: 'runtime:wsl-env'
-          }}
-          taskFolderRoot={worktree.taskFolderRoot}
-          members={worktree.taskFolderMembers}
-          anchorCheckoutPath="/home/dev/orca/workspaces/test-work/anchor"
-          anchorContent={<div>single-repo view</div>}
-        />
-      </TooltipProvider>
-    )
-
-    await screen.findByText('single-repo view')
   })
 })

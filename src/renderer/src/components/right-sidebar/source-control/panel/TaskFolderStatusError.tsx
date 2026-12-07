@@ -33,7 +33,17 @@ export function TaskFolderStatusError({
   // A stopped distro's read error is not the workspace's; show the notice single-repo shows.
   const outage = useWslHostReadOutage(route.worktreeId)
   if (inline) {
-    return <p className="px-3 pt-2 text-xs text-muted-foreground">{updateMessage}</p>
+    return (
+      <p className="px-3 pt-2 text-xs break-words text-muted-foreground">
+        {failure.kind === 'outdated-host'
+          ? updateMessage
+          : t(
+              'sourceControl.multiRepo.otherReposUnreadable',
+              "This Task Folder's other repositories couldn't be read: {{reason}}",
+              { reason: failure.reason }
+            )}
+      </p>
+    )
   }
   if (outage) {
     return (
