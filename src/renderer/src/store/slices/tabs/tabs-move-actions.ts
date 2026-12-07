@@ -95,7 +95,10 @@ export function createTabsMoveActions(
             nextLayoutByWorktree = replaceRecordEntries(state.layoutByWorktree, [
               [worktreeId, collapsed.layout]
             ])
-            nextActiveGroupId = collapsed.activeGroupId
+            // Why: only the emptied group's own focus moves; the target or an untouched active group keeps it.
+            if (nextActiveGroupId === undefined || nextActiveGroupId === sourceGroup.id) {
+              nextActiveGroupId = collapsed.activeGroupId
+            }
           }
         }
         const nextActiveGroupIdByWorktreeResolved = replaceRecordEntries(
