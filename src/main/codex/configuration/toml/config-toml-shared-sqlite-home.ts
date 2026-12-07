@@ -67,6 +67,11 @@ function hasTopLevelSqliteHome(config: string): boolean {
   return findTopLevelSqliteHomeLine(config) !== null
 }
 
+/** True when top-level config sets `sqlite_home` (even if multiline or unparsable). */
+export function hasCodexSqliteHomeConfig(config: string): boolean {
+  return findTopLevelSqliteHomeLine(config) !== null
+}
+
 /** Where a home's config puts Codex's databases, from a single-line string value. */
 export function readCodexConfiguredSqliteHome(config: string): string | null {
   const line = findTopLevelSqliteHomeLine(config)
