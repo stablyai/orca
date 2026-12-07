@@ -127,6 +127,9 @@ describe('worker terminal auto-release deferral bound', () => {
       // ...and the sweep claims the suspended row once the bound has passed.
       expect(db.claimDueWorkerTerminalAutoReleases(T0 + 7 * MIN, () => true)).toBe(1)
       expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('requested')
+      // The claimed row keeps a deadline, so Keep open still wins over the automatic close.
+      expect(db.keepWorkerTerminalOpen(PANE)).toBe(1)
+      expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('retained')
     } finally {
       db.close()
     }

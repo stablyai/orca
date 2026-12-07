@@ -200,12 +200,14 @@ export function claimDueWorkerTerminalAutoReleases(
   }
   // Suspended rows have no deadline for the due query to select, so an agent that keeps
   // working never rests into a restart. Claim those whose deferral bound has expired.
+  // Restore a due deadline on the claimed row: Keep open only matches requested rows
+  // with a non-NULL deadline, and the close path treats that shape as automatic.
   const claimSuspended = this.db.prepare(
-    `UPDATE worker_terminal_resources SET release_state = 'requested', retained_reason = NULL, release_requested_at = datetime('now'), release_error = NULL, updated_at = datetime('now') WHERE id = ? AND ${ARMED_SQL} AND auto_release_at IS NULL AND ${OWNER_RELEASABLE_SQL}`
+    `UPDATE worker_terminal_resources SET release_state = 'requested', retained_reason = NULL, auto_release_at = ?, release_requested_at = datetime('now'), release_error = NULL, updated_at = datetime('now') WHERE id = ? AND ${ARMED_SQL} AND auto_release_at IS NULL AND ${OWNER_RELEASABLE_SQL}`
   )
   for (const [resourceId, suspendedAt] of this.autoReleaseSuspendedAtMs) {
     if (nowMs - suspendedAt >= WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS) {
-      claimed += Number(claimSuspended.run(resourceId).changes)
+      claimed += Number(claimSuspended.run(toSqliteUtcTimestamp(nowMs), resourceId).changes)
     }
   }
   return claimed
