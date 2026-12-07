@@ -1665,7 +1665,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está configurado. Introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que Orca solo envíe tu token a tu host de Gitea.",
-        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Introduce una URL válida de servidor Gitea con http:// o https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL del servidor Gitea",
+        "saveServerUrl": "Guardar",
+        "saveFailed": "No se pudo guardar la URL del servidor Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> está configurada en este entorno y anula la URL guardada en Configuración.",
+        "remoteHostUnsupported": "Actualiza Orca en este host o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para establecer la URL del servidor Gitea.",
+        "loadFailed": "No se pudo cargar la URL del servidor Gitea guardada para este host.",
+        "retryLoad": "Reintentar"
       }
     }
   },

@@ -1617,7 +1617,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> は設定済みです。Orca がトークンを送信する先をお使いの Gitea ホストに限定するには、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。",
-        "configureServerUrlMessage": "公開リポジトリは Git のリモートから検出されます。非公開リポジトリの場合は、<tokenEnv>{{tokenEnv}}</tokenEnv> を設定し、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。"
+        "configureServerUrlMessage": "公開リポジトリは Git のリモートから検出されます。非公開リポジトリの場合は、<tokenEnv>{{tokenEnv}}</tokenEnv> を設定し、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。",
+        "invalidServerUrl": "有効な http:// または https:// の Gitea サーバー URL を入力してください。",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea サーバー URL",
+        "saveServerUrl": "保存",
+        "saveFailed": "Gitea サーバー URL の保存に失敗しました。",
+        "envOverrideNotice": "この環境では <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> が設定されており、設定に保存された URL より優先されます。",
+        "remoteHostUnsupported": "このホストの Orca を更新するか、<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定して Gitea サーバー URL を構成してください。",
+        "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
+        "retryLoad": "再試行"
       }
     }
   },
