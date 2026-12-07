@@ -119,6 +119,8 @@ export async function evaluateWorkspaceCleanupPass(args: {
   })
 }
 
+// workspaceCleanupUnattendedDeletion is left out on purpose: turning it on deletes nothing
+// until the next scheduled run, so the switch never removes work the moment it is flipped.
 const CLEANUP_SETTINGS_KEYS = new Set([
   'workspaceCleanupPolicy',
   'deleteAgentTranscriptsWithWorkspace',
@@ -171,7 +173,8 @@ export function shouldRecordWorkspaceCleanupRun(
     run.counts.removed === 0 &&
     run.counts.archived === 0 &&
     run.counts.failed === 0 &&
-    // A removal the safety switch held is no receipt either: it would record every hourly run.
+    // A removal the safety switch held is no receipt either: on a bot-only host it would
+    // record every hourly run. Hosts with a general rule on still record each run, as before.
     run.rows.every(
       (row) =>
         row.outcome === 'kept' &&

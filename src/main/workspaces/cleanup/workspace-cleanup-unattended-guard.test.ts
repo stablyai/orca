@@ -9,7 +9,10 @@ import type {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { DecidedCleanupWorkspace } from './workspace-cleanup-enabled-rules'
+import {
+  shouldRecordWorkspaceCleanupRun,
+  type DecidedCleanupWorkspace
+} from './workspace-cleanup-enabled-rules'
 import type * as RemovalStep from './workspace-cleanup-removal-step'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 
@@ -82,6 +85,25 @@ async function runOnce(
   internals.evaluate = async () => decided
   return internals.execute(trigger)
 }
+
+it('records no receipt for a scheduled run whose only rows are removals the switch held', async () => {
+  const store = partialRuntimeStore({
+    getRepos: () => [],
+    getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() })
+  })
+  for (const trigger of ['startup', 'hourly'] as const) {
+    const run = await runOnce(trigger, false)
+    expect(run.rows.map((row) => row.keepCause)).toEqual(['unattended-deletion-off'])
+    expect(shouldRecordWorkspaceCleanupRun(store, run), trigger).toBe(false)
+    const keptForWork = {
+      ...run,
+      rows: run.rows.map((row) => ({ ...row, keepCause: 'bot-work-active' as const }))
+    }
+    expect(shouldRecordWorkspaceCleanupRun(store, keptForWork), `${trigger} kept`).toBe(true)
+  }
+  const afterRuleChange = await runOnce('settings', false)
+  expect(shouldRecordWorkspaceCleanupRun(store, afterRuleChange)).toBe(true)
+})
 
 it('deletes on an unattended run only when the person opted in; a run they start always may', async () => {
   const triggers: WorkspaceCleanupRunTrigger[] = ['startup', 'hourly', 'settings', 'run-now', 'cli']
