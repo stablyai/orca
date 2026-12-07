@@ -207,7 +207,7 @@ export async function removeWorkspaceCleanupCandidates(
         ),
         workspaceCleanupViewedCandidates: pruneWorkspaceCleanupRecord(
           state.workspaceCleanupViewedCandidates,
-          prunableWorktreeIds
+          removedIdentities
         )
       }
     })
