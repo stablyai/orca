@@ -59,7 +59,12 @@ export function useBotDashboardFacts(): { facts: BotDashboardFact[]; groups: rea
         key,
         bot: fact.bot,
         home: fact.home,
-        lane: botDashboardLane(fact.sortSignal),
+        lane: botDashboardLane({
+          ownerAsked: fact.ownerAsked,
+          status: fact.status,
+          paused: fact.paused,
+          down: fact.down
+        }),
         // A down host's cached unread mark is stale, as its row shows.
         unread: fact.unread && !isBotHostDown(fact.bot.hostId),
         groupKeys: groupKeysByBot.get(key) ?? []
