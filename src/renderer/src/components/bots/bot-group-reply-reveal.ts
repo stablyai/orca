@@ -135,7 +135,7 @@ export function useBotGroupReplyJump(
           Boolean(targetTurn.revoked || targetTurn.frozenItems) ||
           targetSession?.status === 'error' ||
           Boolean(targetSession?.readCurrent && !targetSession.hasOlder)
-        const allowSynthetic = terminal && Boolean(targetTurn.reply) && replyId !== syntheticId
+        const allowSynthetic = terminal && replyId !== syntheticId
         const row = findRevealedGroupTurnRow(
           follow.contentRef.current,
           targetTurn.operationId,
