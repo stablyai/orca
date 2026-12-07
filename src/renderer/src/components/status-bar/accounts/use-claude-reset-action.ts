@@ -84,10 +84,7 @@ export function useClaudeResetAction(
   const offerAvailable = !resetBlocked && offers.length > 0
   const offerAvailableRef = useRef(offerAvailable)
   const selectedOffer = offers.find((o) => o.kind === selectedKind) ?? offers[0] ?? null
-  const resetFailed =
-    failedScopeKey !== null &&
-    failedScopeKey === resetScopeKey &&
-    pendingAttemptRef.current?.scopeKey === resetScopeKey
+  const resetFailed = failedScopeKey !== null && failedScopeKey === resetScopeKey
 
   useEffect(() => {
     mountedRef.current = true
@@ -168,11 +165,12 @@ export function useClaudeResetAction(
         : redeemLocalResetGrant(params)
     )
     inFlightRef.current = false
-    if (!retryable && pendingAttemptRef.current === attempt) {
+    const isCurrentAttempt = pendingAttemptRef.current === attempt
+    if (!retryable && isCurrentAttempt) {
       pendingAttemptRef.current = null
     }
     if (mountedRef.current) {
-      setFailedScopeKey(retryable ? attempt.scopeKey : null)
+      setFailedScopeKey(retryable && isCurrentAttempt ? attempt.scopeKey : null)
       setIsRedeemingReset(false)
     }
   }

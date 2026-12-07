@@ -53,7 +53,8 @@ vi.mock('@/i18n/use-translate', () => ({
 
 const { useClaudeResetAction } = await import('./use-claude-reset-action')
 
-const FUTURE = Date.now() + 7 * 24 * 60 * 60 * 1000
+const NOW = Date.parse('2026-12-06T12:00:00Z')
+const FUTURE = Date.parse('2026-12-13T12:00:00Z')
 
 function claudeWithGrants(multi = false): ProviderRateLimits {
   const grants = multi
@@ -86,7 +87,7 @@ function claudeWithGrants(multi = false): ProviderRateLimits {
     provider: 'claude',
     session: { usedPercent: 100, windowMinutes: 300, resetsAt: FUTURE, resetDescription: null },
     weekly: { usedPercent: 40, windowMinutes: 10080, resetsAt: FUTURE, resetDescription: null },
-    updatedAt: Date.now(),
+    updatedAt: NOW,
     error: null,
     status: 'ok',
     rateLimitResetCredits: { availableCount: multi ? 3 : 2, nextExpiresAt: FUTURE },
@@ -96,13 +97,17 @@ function claudeWithGrants(multi = false): ProviderRateLimits {
 
 describe('useClaudeResetAction', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     mocks.skipConfirm = false
     mocks.activeLocalAccountId = 'acct-a'
     mocks.useGrant.mockReset().mockResolvedValue('reset')
     mocks.useHostGrant.mockReset().mockResolvedValue({ outcome: 'reset' })
     mocks.updateSettings.mockReset().mockResolvedValue(undefined)
   })
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
 
   it('reuses the same in-memory requestId on Retry after retryable failure and clears it on final outcomes', async () => {
     mocks.useGrant.mockResolvedValueOnce('unconfirmed').mockResolvedValueOnce('notNext')
