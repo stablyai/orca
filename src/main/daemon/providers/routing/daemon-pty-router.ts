@@ -22,6 +22,7 @@ import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 import { DaemonRouterRetirement } from './daemon-router-retirement'
 import { attachOrHold, routeSpawnOrHold } from './daemon-router-newer-daemon-hold'
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
+import { spawnOnRoutedDaemon } from './daemon-router-legacy-restore'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
 import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -100,8 +101,8 @@ export class DaemonPtyRouter implements IPtyProvider {
       const adapter =
         (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
         (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof))
-      const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
-      const result = await target.spawn(opts)
+      const routed = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
+      const { result, target } = await spawnOnRoutedDaemon(opts, routed, this.current)
       if (!result.exitedBeforeSpawnReply) {
         this.ownerResolver.recordRoute(result.id, target, result.incarnationId)
       }

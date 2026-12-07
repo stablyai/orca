@@ -1,9 +1,18 @@
 import { expect, it } from 'vitest'
-import { ORCA_FORGE_CREDENTIAL_ENV_KEYS } from '../../../../shared/agent-launch/startup/orca-forge-credential-env'
 import { nonInteractiveGitEnv, untranslatedGitOutputEnv } from './git-process-env'
 
+// Literal names, not the production list, so a key dropped from that list fails here.
+const FORGE_CREDENTIAL_KEYS = [
+  'ORCA_AZURE_DEVOPS_TOKEN',
+  'ORCA_AZURE_DEVOPS_PAT',
+  'ORCA_AZURE_DEVOPS_ACCESS_TOKEN',
+  'ORCA_GITEA_TOKEN',
+  'ORCA_BITBUCKET_ACCESS_TOKEN',
+  'ORCA_BITBUCKET_API_TOKEN'
+]
+
 const withTokens = (): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(ORCA_FORGE_CREDENTIAL_ENV_KEYS.map((key) => [key, `secret-${key}`])),
+  ...Object.fromEntries(FORGE_CREDENTIAL_KEYS.map((key) => [key, `secret-${key}`])),
   ORCA_GITEA_API_BASE_URL: 'https://gitea.example.test',
   PATH: '/usr/bin'
 })
@@ -13,7 +22,7 @@ it("drops Orca's forge credentials from every Git child environment (#44365)", (
     untranslatedGitOutputEnv(withTokens(), 'linux'),
     nonInteractiveGitEnv(withTokens(), 'linux')
   ]) {
-    for (const key of ORCA_FORGE_CREDENTIAL_ENV_KEYS) {
+    for (const key of FORGE_CREDENTIAL_KEYS) {
       expect(env[key]).toBeUndefined()
     }
     expect(env.ORCA_GITEA_API_BASE_URL).toBe('https://gitea.example.test')

@@ -28,6 +28,8 @@ it.skipIf(process.platform === 'win32')(
     git('config', 'user.email', 'test@example.test')
     git('config', 'user.name', 'Test')
     git('config', 'commit.gpgsign', 'false')
+    // A global core.hooksPath would skip the fixture hook and fail for the wrong reason.
+    git('config', 'core.hooksPath', '.git/hooks')
     const seen = join(repo, 'seen.txt')
     const hook = join(repo, '.git', 'hooks', 'pre-commit')
     writeFileSync(
