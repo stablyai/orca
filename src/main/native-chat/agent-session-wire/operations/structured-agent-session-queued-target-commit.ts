@@ -47,7 +47,14 @@ export async function withPickAccountHome(
   const { accountHome: _callerHome, ...pick } = target
   const record = deps.store.getRecord(sessionId)
   const released = deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-  if (!released || !record || !deps.resolveSwitchAccountHome) {
+  if (!released || !record) {
+    return pick
+  }
+  // A pick of the chat's own agent keeps the account it runs on, with no lookup.
+  if (pick.agent === record.provider) {
+    return { ...pick, accountHome: record.accountHome }
+  }
+  if (!deps.resolveSwitchAccountHome) {
     return pick
   }
   if (!hostSupportsTargetAgent(deps, record, pick.agent)) {

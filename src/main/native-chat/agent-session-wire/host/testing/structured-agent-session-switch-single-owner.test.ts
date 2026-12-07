@@ -162,3 +162,28 @@ it('with switching off, a pick is dropped, told once at send, and never looks up
   expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
   expect(await dividers(current)).toEqual([])
 })
+
+it("keeps the chat's own account on a pick of its own agent, with no lookup, for a later switch back", async () => {
+  const resolveSwitchAccountHome = vi.fn(async () => codexHome)
+  const current = await createRig({ resolveSwitchAccountHome })
+  const running = await current.workingSend()
+  const ownAccount = current.store.getRecord(SESSION)!.accountHome
+  for (const agent of ['codex', 'claude'] as const) {
+    const sent = await current.send(`On ${agent}`, 'queue-if-active', {
+      targetSelection: { agent }
+    }).result
+    expect(sent).toMatchObject({ ok: true, value: { queued: {} } })
+  }
+  expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
+  const before = current.dispatch.mock.calls.length
+  await current.settleAccepted(running, 'running')
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'codex')
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+  expect(current.store.getRecord(SESSION)).toMatchObject({
+    provider: 'claude',
+    accountHome: ownAccount
+  })
+  expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
+})
