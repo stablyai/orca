@@ -5,29 +5,31 @@ import {
   toWorktreeRelativePath
 } from '../../../../../shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { basename, joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import { describeSharedDropFailureReason } from '@/lib/files/drop/drop-skip-reason-copy'
-import { captureWorktreeSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/drop-staging-ignore'
 import { openDocumentInFloatingWorkspace } from '@/components/floating-terminal/workspace/open-document-in-floating-workspace'
-import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isResolvedWorkspaceFileDragExecutionHost } from '@/lib/files/drop/workspace-file-drag'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 import {
-  captureFileExplorerOperationGuard,
-  getFileExplorerOperationOwner
-} from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
-import type { EditorFileDropDestination } from './editor-file-drop-destination'
-import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+  canOpenEditorFileDrop,
+  captureEditorFileDropContext,
+  showOwnerChangedError,
+  type EditorFileDropContext
+} from './editor-file-drop-ownership'
+import type { EditorFileDropDestination, MarkdownPreviewDrop } from './editor-file-drop-destination'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+
+export {
+  editorGroupStillExists,
+  getEditorFileDropOperationContext
+} from './editor-file-drop-ownership'
 
 export function shouldUploadRemoteEditorFileDrop(
   target: RuntimeClientTarget,
@@ -36,128 +38,26 @@ export function shouldUploadRemoteEditorFileDrop(
   return target.kind === 'environment' || Boolean(connectionId?.trim())
 }
 
-export function getEditorFileDropOperationContext(
-  store: WorktreeRuntimeOwnerState,
-  worktreeId: string,
-  worktreePath: string | null | undefined,
-  connectionId: string | undefined
-): RuntimeFileOperationArgs {
-  return {
-    // OS drops follow the selected workspace owner rather than the focused server.
-    target: requireRuntimeTargetForFileOwner(store, worktreeId, undefined),
-    worktreeId,
-    worktreePath,
-    connectionId
-  }
-}
-
-type EditorFileDropContext = {
-  fileContext: RuntimeFileOperationArgs
-  worktreePath: string | undefined
-  assertCurrent?: () => void
-}
-
-function captureEditorFileDropContext(
-  worktreeId: string,
-  workspaceResource = false
-): EditorFileDropContext | null {
-  const store = useAppStore.getState()
-  const worktreePath = store.getKnownWorktreeById(worktreeId)?.path
-  try {
-    if (workspaceResource) {
-      const guard = captureFileExplorerOperationGuard(
-        worktreeId,
-        getFileExplorerOperationOwner(worktreeId)
-      )
-      return {
-        fileContext: { ...guard.route, worktreeId, worktreePath },
-        worktreePath,
-        assertCurrent: guard.assertCurrent
-      }
-    }
-    const connectionId = getConnectionId(worktreeId) ?? undefined
-    return {
-      fileContext: {
-        ...getEditorFileDropOperationContext(store, worktreeId, worktreePath, connectionId),
-        ...captureWorktreeSshMutationExpectation(store, worktreeId)
-      },
-      worktreePath
-    }
-  } catch {
-    return null
-  }
-}
-
-function sameEditorFileDropOwner(a: EditorFileDropContext, b: EditorFileDropContext): boolean {
-  const left = a.fileContext
-  const right = b.fileContext
-  return (
-    a.worktreePath === b.worktreePath &&
-    left.connectionId === right.connectionId &&
-    runtimeTargetEnvironmentId(left.target) === runtimeTargetEnvironmentId(right.target) &&
-    left.expectedExecutionHostId === right.expectedExecutionHostId &&
-    left.expectedSshTargetId === right.expectedSshTargetId &&
-    left.expectedSshConnectionGeneration === right.expectedSshConnectionGeneration
-  )
-}
-
-function showOwnerChangedError(): void {
-  toast.error(
-    translate(
-      'auto.hooks.useGlobalFileDrop.ownerChanged',
-      "Couldn't verify which host owns this workspace. Try again after it reconnects."
-    )
-  )
-}
-
-export function editorGroupStillExists(destination: EditorFileDropDestination): boolean {
-  const { worktreeId, groupId } = destination
-  return (
-    !groupId ||
-    !!useAppStore.getState().groupsByWorktree[worktreeId]?.some((group) => group.id === groupId)
-  )
-}
-
-function canOpenEditorFileDrop(
-  captured: EditorFileDropContext,
-  destination: EditorFileDropDestination
-): boolean {
-  if (!editorGroupStillExists(destination)) {
-    return false
-  }
-  try {
-    if (captured.assertCurrent) {
-      const state = useAppStore.getState()
-      const { worktreeId, groupId } = destination
-      const groups = state.groupsByWorktree[worktreeId] ?? []
-      if (
-        state.getKnownWorktreeById(worktreeId)?.path !== captured.worktreePath ||
-        (groupId && groups.find((group) => group.id === groupId)?.worktreeId !== worktreeId)
-      ) {
-        throw new Error('Destination changed')
-      }
-      captured.assertCurrent()
-    } else {
-      const current = captureEditorFileDropContext(destination.worktreeId)
-      if (!current || !sameEditorFileDropOwner(captured, current)) {
-        throw new Error('Owner changed')
-      }
-    }
-    return true
-  } catch {
-    showOwnerChangedError()
-    return false
-  }
-}
-
 /** Capture destination ownership at drop time; refuse host changes during preparation instead of rerouting. */
 export function captureEditorFileDropOpen(
-  destination: EditorFileDropDestination,
+  destination: EditorFileDropDestination & { readonly markdownPreview?: MarkdownPreviewDrop },
   source?: WorkspaceFileDragSource
 ): (paths: readonly string[]) => Promise<void> {
-  const captured = captureEditorFileDropContext(destination.worktreeId, source !== undefined)
+  const { markdownPreview } = destination
+  const captured = captureEditorFileDropContext(
+    destination.worktreeId,
+    source !== undefined ||
+      (markdownPreview !== undefined && destination.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID)
+  )
   const sourceHost = parseExecutionHostId(source?.executionHostId)
   if (!captured || (source && !isResolvedWorkspaceFileDragExecutionHost(source.executionHostId))) {
+    if (markdownPreview) {
+      return async (paths) => {
+        if (paths.length) {
+          showOwnerChangedError()
+        }
+      }
+    }
     showOwnerChangedError()
     return async () => undefined
   }
@@ -177,24 +77,59 @@ export function captureEditorFileDropOpen(
     )
     return async () => undefined
   }
+  const { fileContext } = captured
+  if (
+    markdownPreview &&
+    (runtimeTargetEnvironmentId(fileContext.target) !== markdownPreview.runtimeEnvironmentId ||
+      fileContext.expectedExecutionHostId !== markdownPreview.expectedExecutionHostId ||
+      fileContext.expectedSshConnectionGeneration !==
+        markdownPreview.expectedSshConnectionGeneration)
+  ) {
+    return (paths) => {
+      if (paths.length) {
+        showOwnerChangedError()
+      }
+      return Promise.resolve()
+    }
+  }
+  const isCurrent = () =>
+    (markdownPreview?.isCurrent() ?? true) && canOpenEditorFileDrop(captured, destination)
   return (paths) =>
-    paths.length > 0 && canOpenEditorFileDrop(captured, destination)
-      ? openEditorFileDropPaths(captured, destination, paths, source === undefined)
+    paths.length > 0 && isCurrent()
+      ? openEditorFileDropPaths(captured, destination, {
+          paths,
+          clientLocalPaths: source === undefined,
+          isCurrent
+        })
       : Promise.resolve()
 }
 
 async function openEditorFileDropPaths(
   context: EditorFileDropContext,
-  destination: EditorFileDropDestination,
-  paths: readonly string[],
-  clientLocalPaths: boolean
+  destination: EditorFileDropDestination & { readonly markdownPreview?: MarkdownPreviewDrop },
+  {
+    paths,
+    clientLocalPaths,
+    isCurrent
+  }: {
+    readonly paths: readonly string[]
+    readonly clientLocalPaths: boolean
+    readonly isCurrent: () => boolean
+  }
 ): Promise<void> {
   const { fileContext, worktreePath } = context
   const { connectionId } = fileContext
-  const { openFile, setActiveTabType } = useAppStore.getState()
-  const { worktreeId, groupId } = destination
+  const { openFile, openMarkdownPreview, setActiveTabType } = useAppStore.getState()
+  const { worktreeId, groupId, markdownPreview } = destination
   const groupOptions = groupId ? { targetGroupId: groupId } : null
   const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
+  const openPreview = (filePath: string, relativePath: string): void => {
+    setActiveTabType('editor', worktreeId)
+    openMarkdownPreview(
+      { filePath, relativePath, worktreeId, runtimeEnvironmentId, language: 'markdown' },
+      groupOptions ?? undefined
+    )
+  }
   if (clientLocalPaths && shouldUploadRemoteEditorFileDrop(fileContext.target, connectionId)) {
     if (!worktreePath) {
       toast.error(
@@ -216,13 +151,17 @@ async function openEditorFileDropPaths(
       )
       // Rechecked per result, so it also covers the wait for the upload itself.
       for (const result of results) {
-        if (!canOpenEditorFileDrop(context, destination)) {
+        if (!isCurrent()) {
           return
         }
         if (result.status !== 'imported' || result.kind === 'directory') {
           continue
         }
         const maybeRelative = toWorktreeRelativePath(result.destPath, worktreePath)
+        if (markdownPreview) {
+          openPreview(result.destPath, maybeRelative ?? result.destPath)
+          continue
+        }
         setActiveTabType('editor', worktreeId)
         openFile(
           {
@@ -254,14 +193,15 @@ async function openEditorFileDropPaths(
     return
   }
 
+  const previews: { filePath: string; relativePath: string }[] = []
   // Sequential, so a multi-file drop opens its tabs in drop order.
   for (const filePath of paths) {
-    if (!clientLocalPaths && !canOpenEditorFileDrop(context, destination)) {
+    if ((!clientLocalPaths || markdownPreview) && !isCurrent()) {
       return
     }
     try {
       const stat = await statUserOpenedPath(fileContext, filePath)
-      if (!canOpenEditorFileDrop(context, destination)) {
+      if (!isCurrent()) {
         return
       }
       if (stat.isDirectory) {
@@ -274,6 +214,10 @@ async function openEditorFileDropPaths(
         if (maybeRelative !== null && maybeRelative.length > 0) {
           relativePath = maybeRelative
         }
+      }
+      if (markdownPreview) {
+        previews.push({ filePath, relativePath })
+        continue
       }
       setActiveTabType('editor', worktreeId)
       const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
@@ -301,7 +245,7 @@ async function openEditorFileDropPaths(
         openFile(file)
       }
     } catch {
-      if (!clientLocalPaths) {
+      if (!clientLocalPaths || markdownPreview) {
         toast.error(
           translate(
             'auto.hooks.useGlobalFileDrop.workspaceOpenFailed',
@@ -310,6 +254,11 @@ async function openEditorFileDropPaths(
           )
         )
       }
+    }
+  }
+  if (previews.length && isCurrent()) {
+    for (const { filePath, relativePath } of previews) {
+      openPreview(filePath, relativePath)
     }
   }
 }
