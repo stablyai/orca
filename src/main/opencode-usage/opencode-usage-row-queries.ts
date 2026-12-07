@@ -186,29 +186,44 @@ function getSessionUsageRowCount(db: Database.Database, sessionSource: string): 
   return row?.count ?? 0
 }
 
-// ACP sessions leave session.model NULL until an explicit switch; assistant rows always carry one.
-function getLatestAssistantModelExpression(db: Database.Database): string {
+// ACP sessions leave session.model NULL until an explicit switch; aggregate latest valid assistant model in one pass.
+function getLatestAssistantModelJoin(db: Database.Database): { select: string; join: string } {
   if (!tableExists(db, 'session_message') || !columnExists(db, 'session_message', 'type')) {
-    return 'NULL'
+    return { select: 's.model', join: '' }
   }
   // json_valid guard: json_extract raises on malformed JSON, which would fail the whole scan.
-  return `(SELECT CASE WHEN json_valid(sm.data) THEN json_extract(sm.data, '$.model') END
-           FROM session_message sm
-           WHERE sm.session_id = s.id AND sm.type = 'assistant'
-           ORDER BY sm.time_created DESC, sm.id DESC LIMIT 1)`
+  const modelExpr = "CASE WHEN json_valid(sm.data) THEN json_extract(sm.data, '$.model') END"
+  return {
+    select: "COALESCE(NULLIF(TRIM(s.model), ''), lam.model)",
+    join: `LEFT JOIN (
+             SELECT session_id, model
+             FROM (
+               SELECT sm.session_id,
+                      ${modelExpr} AS model,
+                      ROW_NUMBER() OVER (PARTITION BY sm.session_id ORDER BY sm.time_created DESC, sm.id DESC) AS rn
+               FROM session_message sm
+               WHERE sm.type = 'assistant'
+                 AND typeof(${modelExpr}) = 'text'
+                 AND TRIM(${modelExpr}) != ''
+             )
+             WHERE rn = 1
+           ) lam ON lam.session_id = s.id`
+  }
 }
 
 function selectSessionUsageRows(db: Database.Database, sessionSource: string): OpenCodeUsageRow[] {
+  const latestModel = getLatestAssistantModelJoin(db)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT aliases match OpenCodeSessionUsageRow across supported schemas.
   const rows = db
     .prepare(
       `SELECT s.id, s.id AS session_id, s.time_created, s.time_updated,
               s.directory, s.title, p.worktree,
-              COALESCE(s.model, ${getLatestAssistantModelExpression(db)}) AS session_model,
+              ${latestModel.select} AS session_model,
               s.cost, s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read,
               s.tokens_cache_write
        FROM ${sessionSource} s
        ${getProjectJoin(db)}
+       ${latestModel.join}
        WHERE ${SESSION_TOKEN_TOTAL} > 0
        ORDER BY s.time_created, s.id`
     )

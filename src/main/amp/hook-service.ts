@@ -57,7 +57,14 @@ export class AmpHookService {
     if (state.kind === 'unmanaged' || state.kind === 'error') {
       return statusFromState(pluginPath, state)
     }
-    await writeTextFileAtomic(pluginPath, getAmpPluginSource(), options?.shouldContinue)
+    const isWritable = (): boolean => {
+      if (options?.shouldContinue && !options.shouldContinue()) {
+        return false
+      }
+      const current = readLocalPluginState(pluginPath)
+      return current.kind !== 'unmanaged' && current.kind !== 'error'
+    }
+    await writeTextFileAtomic(pluginPath, getAmpPluginSource(), isWritable)
     return this.getStatus()
   }
 
