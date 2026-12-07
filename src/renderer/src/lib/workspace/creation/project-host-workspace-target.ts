@@ -13,6 +13,7 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import { resolveNewWorkspaceDialogRepoId } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { findSoleHostCopy } from '../../../../../shared/worktree/host-qualified-identity'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { getProjectSetupExecutionSurface } from '../../../../../shared/project/grouping/project-grouping-settings'
 
 export type WorkspaceCreationTarget = {
   projectId: string
@@ -186,6 +187,7 @@ export function resolveWorkspaceCreationTarget(
     }
     // Canonicalize legacy same-checkout duplicates to the first setup; a distinct same-host checkout is its own target.
     const checkoutPath = normalizeRuntimePathForComparison(setup.path)
+    const checkoutSurface = getProjectSetupExecutionSurface(setup)
     const canonical =
       findReadySetupTarget(
         setups,
@@ -193,6 +195,7 @@ export function resolveWorkspaceCreationTarget(
         (entry) =>
           entry.projectId === setup.projectId &&
           entry.hostId === setup.hostId &&
+          getProjectSetupExecutionSurface(entry) === checkoutSurface &&
           normalizeRuntimePathForComparison(entry.path) === checkoutPath
       ) ?? createTarget(setup, reposById)
     if (canonical) {
