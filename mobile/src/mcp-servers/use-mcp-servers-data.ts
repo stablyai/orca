@@ -118,6 +118,7 @@ export function useMcpServersData(
   const { refetch: refetchAgents } = agents
   const { refetch: refetchRepos } = repos
   const { refetch: refetchFolders } = folders
+  const { refetch: refetchBotHomes } = botHomes
   // A host without the capability is never asked, even on focus.
   const reread = useCallback(
     async (force = false) => {
@@ -130,18 +131,20 @@ export function useMcpServersData(
         refetchDiscovered({ cancelRefetch: false })
       ]
       // A failed read (a stopped WSL distro or transient catalog error) is retried on focus; pull-to-refresh refreshes everything.
-      const agentsKey = hostQueryKey(hostId, agentsQuery.family, target, NO_HOST_LIST_INPUT)
-      if (force || queryClient.getQueryState(agentsKey)?.status === 'error') {
-        reads.push(refetchAgents({ cancelRefetch: false }))
+      const readIfWanted = (
+        family: string,
+        refetch: (options: { cancelRefetch: boolean }) => Promise<unknown>
+      ): void => {
+        const key = hostQueryKey(hostId, family, target, NO_HOST_LIST_INPUT)
+        if (force || queryClient.getQueryState(key)?.status === 'error') {
+          reads.push(refetch({ cancelRefetch: false }))
+        }
       }
-      const reposKey = hostQueryKey(hostId, hostRepoCatalogQuery.family, target, NO_HOST_LIST_INPUT)
-      if (force || queryClient.getQueryState(reposKey)?.status === 'error') {
-        reads.push(refetchRepos({ cancelRefetch: false }))
-      }
-      const foldersKey = hostQueryKey(hostId, foldersQuery.family, target, NO_HOST_LIST_INPUT)
-      if (force || queryClient.getQueryState(foldersKey)?.status === 'error') {
-        reads.push(refetchFolders({ cancelRefetch: false }))
-      }
+      readIfWanted(agentsQuery.family, refetchAgents)
+      readIfWanted(hostRepoCatalogQuery.family, refetchRepos)
+      readIfWanted(foldersQuery.family, refetchFolders)
+      // Bot homes decide which folder rows the checklist may name, so a failed read leaves it unloaded.
+      readIfWanted(mcpBotHomesQuery.family, refetchBotHomes)
       if (force) {
         setProblemsRefresh((count) => count + 1)
       }
@@ -156,7 +159,8 @@ export function useMcpServersData(
       target,
       refetchAgents,
       refetchRepos,
-      refetchFolders
+      refetchFolders,
+      refetchBotHomes
     ]
   )
   useFocusEffect(

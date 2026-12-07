@@ -1,6 +1,6 @@
 // The workspaces a server's checklist names on a host: its repos by repo id, its folder workspaces as
 // `folder:<id>`. Never a worktree, so a choice holds for every worktree of a repo.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { AppState } from '@/store/types'
@@ -15,7 +15,12 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isHostIdentityContinued } from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
-import { useBots } from '@/lib/bot-catalog'
+import { subscribeToBotCatalog, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import {
+  readBotHostListFailed,
+  readBotHostListed,
+  readBotHostState
+} from '@/lib/bot-catalog-snapshot'
 import { isHome } from '../../../../../shared/bots/bot-homes'
 
 export type McpHostWorkspace = { key: string; name: string; kind: 'repo' | 'folder' }
@@ -59,7 +64,9 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
           kind: isFolderRepo(repo) ? 'folder' : 'repo'
         })),
       ...folders
-        // A bot's sessions read only "later" (session-mcp-launch.ts), so its home row would do nothing.
+        // A bot's sessions read only "later" (session-mcp-launch.ts), so its home row would do nothing
+        // there. A terminal opened in the home still applies an older saved entry, but this list can no
+        // longer make one.
         .filter(
           (folder) =>
             !folder.isArchived && getRepoExecutionHostId(folder) === hostId && !isHome(folder, bots)
@@ -77,8 +84,27 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
 /** True until this machine's repo and folder lists have both answered; empty lists count as answered. */
 export function useMcpHostWorkspacesLoading(target: RuntimeClientTarget): boolean {
   const hostId = getRuntimeTargetHostId(target)
+  const botsEnabled = useBotsEnabled()
+  // A home row is known only once that host's bot list answers; before it, the row would look plain.
+  const botsPending = useSyncExternalStore(
+    subscribeToBotCatalog,
+    () => botsEnabled && botsListPending(hostId),
+    () => false
+  )
   // Why not the current connection: rows outlive a reconnect, and a refetch that fails after one would lock the toggle for good.
-  return useAppStore((state) => selectMcpHostCatalogFlags(state, hostId) !== CATALOGS_READY)
+  const catalogsPending = useAppStore(
+    (state) => selectMcpHostCatalogFlags(state, hostId) !== CATALOGS_READY
+  )
+  return catalogsPending || botsPending
+}
+
+/** A live host whose bot list is still out; offline ones never answer, so they never hold the list back. */
+function botsListPending(hostId: ExecutionHostId): boolean {
+  return (
+    readBotHostState(hostId) === 'live' &&
+    !readBotHostListed(hostId) &&
+    !readBotHostListFailed(hostId)
+  )
 }
 
 export type McpHostWorkspacesCatalogState = {
