@@ -1,5 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { buildLocaleLowercaseIndex } from '../../../shared/locale-lowercase-index'
+import { buildSearchFoldIndex } from '../../../shared/locale-lowercase-index'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   nativeChatFindSource,
@@ -154,5 +154,5 @@ function foldFindText({ db, prefix }: JournalSqlScope, payload: unknown): string
   const item = JSON.parse(String(payload)) as AgentJournalRenderItem
   const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
   const source = message && nativeChatFindSource(message)
-  return source ? buildLocaleLowercaseIndex(nativeChatFindText(source), false).text : ''
+  return source ? buildSearchFoldIndex(nativeChatFindText(source), false).text : ''
 }

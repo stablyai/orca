@@ -1,4 +1,4 @@
-import { buildLocaleLowercaseIndex } from '../locale-lowercase-index'
+import { buildLocaleLowercaseIndex, buildSearchFoldIndex } from '../locale-lowercase-index'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
 export const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
@@ -13,6 +13,7 @@ export function isTextSearchQueryTooLarge(
 export type TextMatchOptions = {
   matchCase?: boolean
   wholeWord?: boolean
+  foldSearchVariants?: boolean
 }
 
 export function findTextMatchRanges(
@@ -29,7 +30,7 @@ export function findTextMatchRanges(
 
   const ranges = options.matchCase
     ? findCaseSensitiveMatchRanges(text, query)
-    : findCaseInsensitiveMatchRanges(text, query)
+    : findCaseInsensitiveMatchRanges(text, query, options.foldSearchVariants)
 
   if (!options.wholeWord) {
     return ranges
@@ -58,10 +59,12 @@ function findCaseSensitiveMatchRanges(
 
 function findCaseInsensitiveMatchRanges(
   text: string,
-  query: string
+  query: string,
+  foldSearchVariants: boolean | undefined
 ): { start: number; end: number }[] {
-  const normalizedText = buildLocaleLowercaseIndex(text)
-  const normalizedQuery = buildLocaleLowercaseIndex(query).text
+  const buildIndex = foldSearchVariants ? buildSearchFoldIndex : buildLocaleLowercaseIndex
+  const normalizedText = buildIndex(text)
+  const normalizedQuery = buildIndex(query, false).text
   const matches: { start: number; end: number }[] = []
   let searchStart = 0
 

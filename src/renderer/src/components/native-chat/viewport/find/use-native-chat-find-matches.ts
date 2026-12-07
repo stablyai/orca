@@ -68,6 +68,7 @@ function visibleTextScope(reuse: Range[]): DomTextSearchScope {
     },
     // Highlighted code and fading reply words split text into spans; match across them.
     joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}`,
+    matchOptions: { foldSearchVariants: true },
     reuse
   }
 }
