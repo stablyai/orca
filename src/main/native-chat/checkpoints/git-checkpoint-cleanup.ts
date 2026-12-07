@@ -1,4 +1,5 @@
-import { stat } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   checkpointWslDistro,
@@ -8,7 +9,6 @@ import {
 import {
   isWorkspaceIgnored,
   readCaptureConfig,
-  resolveLocalGitCommonDir,
   resolveLocalGitTopLevel
 } from './git-checkpoint-repo-probe'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
@@ -114,6 +114,65 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
+function isAbsentPathError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  )
+}
+
+/** Null only when the path is provably absent; other errors throw so callers keep cleanup debt. */
+async function statIfPresent(filePath: string): Promise<Stats | null> {
+  return stat(filePath).catch((error: unknown) => {
+    if (isAbsentPathError(error)) {
+      return null
+    }
+    throw error
+  })
+}
+
+type LocalGitRepoProbe = { kind: 'repo'; commonDir: string } | { kind: 'none' | 'unusable' }
+
+/** Find the repo Git would use at `cwd`; `none` means no `.git` exists above it, `unusable` means it points nowhere. */
+async function probeLocalGitRepo(cwd: string): Promise<LocalGitRepoProbe> {
+  let current = path.resolve(cwd)
+  for (let depth = 0; depth < 64; depth++) {
+    const dotGit = path.join(current, '.git')
+    const info = await statIfPresent(dotGit)
+    if (info) {
+      let gitDir = dotGit
+      if (info.isFile()) {
+        const match = /^gitdir:\s*(.+)$/m.exec(await readFile(dotGit, 'utf8'))
+        if (!match?.[1]) {
+          return { kind: 'unusable' }
+        }
+        gitDir = path.resolve(current, match[1].trim())
+      }
+      if (!(await statIfPresent(gitDir))) {
+        return { kind: 'unusable' }
+      }
+      const commonDir = await readFile(path.join(gitDir, 'commondir'), 'utf8').then(
+        (content) => (content.trim() ? path.resolve(gitDir, content.trim()) : gitDir),
+        (error: unknown) => {
+          if (isAbsentPathError(error)) {
+            return gitDir
+          }
+          throw error
+        }
+      )
+      return (await statIfPresent(commonDir)) ? { kind: 'repo', commonDir } : { kind: 'unusable' }
+    }
+    const parent = path.dirname(current)
+    if (parent === current) {
+      return { kind: 'none' }
+    }
+    current = parent
+  }
+  // Capture stops at the same depth and treats deeper folders as non-git.
+  return { kind: 'none' }
+}
+
 /** Delete checkpoint refs in one batched `update-ref --stdin -z` call; throws on Git error so callers retain cleanup debt. */
 export async function deleteGitCheckpointRefs(
   target: CheckpointGitTarget,
@@ -137,8 +196,17 @@ export async function deleteGitCheckpointRefs(
       }
       gitTarget = { ...target, cwd: resolvedCommonDir }
       gitDirArgs = ['--git-dir', resolvedCommonDir]
-    } else if (!resolvedCommonDir) {
-      resolvedCommonDir = await resolveLocalGitCommonDir(target.cwd)
+    } else {
+      const local = await probeLocalGitRepo(target.cwd)
+      if (local.kind === 'repo') {
+        resolvedCommonDir ??= local.commonDir
+      } else if (resolvedCommonDir && (await statIfPresent(resolvedCommonDir))) {
+        gitTarget = { ...target, cwd: resolvedCommonDir }
+        gitDirArgs = ['--git-dir', resolvedCommonDir]
+      } else if (local.kind === 'none' && !resolvedCommonDir) {
+        // Capture publishes refs only where it finds a repo, so a folder with none cannot hold one.
+        return
+      }
     }
   } else {
     const probe = await runCheckpointGit(target, ['rev-parse', '--git-common-dir'], {

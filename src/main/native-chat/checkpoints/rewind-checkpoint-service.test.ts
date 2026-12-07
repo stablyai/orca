@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -279,6 +279,108 @@ describe('RewindCheckpointService', () => {
     ).toEqual({ ok: false, reason: 'workspace-busy' })
     expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('active-edit\n')
   })
+
+  it('discharges cleanup debt in a non-git folder instead of retrying Git forever', async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'orca-nongit-debt-'))
+    cleanupDirs.push(folder)
+    const { db, storage } = createSqliteStorage()
+    const warnings: string[] = []
+    const service = new RewindCheckpointService(storage, {
+      ...silentLogger,
+      warn: (message) => warnings.push(message)
+    })
+    for (const [itemId, status] of [
+      ['orca:send:d1', 'deleting'],
+      ['orca:send:e1', 'error']
+    ] as const) {
+      await storage.write({
+        kind: 'upsert',
+        row: {
+          sessionId: 'sess-ng-debt',
+          itemId,
+          checkpointRef: turnCheckpointRef('sess-ng-debt', itemId),
+          cwd: folder,
+          wslDistro: null,
+          gitCommonDir: null,
+          status,
+          capturedAt: 1
+        }
+      })
+    }
+
+    await service.drainDeletingCheckpoints()
+    await service.deleteSessionCheckpoints('sess-ng-debt')
+
+    expect(
+      readRewindCheckpointStorage(db, { kind: 'list-session', sessionId: 'sess-ng-debt' })
+    ).toEqual([])
+    expect(warnings).toEqual([])
+  })
+
+  it('deletes shared-repo refs when a worktree folder remains after its gitdir was pruned', async () => {
+    const repo = await createRepo()
+    const worktree = path.join(path.dirname(repo), `${path.basename(repo)}-pruned`)
+    cleanupDirs.push(worktree)
+    await git(repo, ['worktree', 'add', '-b', 'pruned', worktree])
+    const { db, storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-pruned',
+      itemId: 'orca:send:p1',
+      cwd: worktree,
+      wslDistro: null
+    })
+    const ref = turnCheckpointRef('sess-pruned', 'orca:send:p1')
+    expect(await hasGitCheckpointRef({ cwd: repo }, ref)).toBe(true)
+
+    await rm(await git(worktree, ['rev-parse', '--absolute-git-dir']), {
+      recursive: true,
+      force: true
+    })
+    await service.deleteSessionCheckpoints('sess-pruned')
+
+    expect(await hasGitCheckpointRef({ cwd: repo }, ref)).toBe(false)
+    expect(
+      readRewindCheckpointStorage(db, { kind: 'list-session', sessionId: 'sess-pruned' })
+    ).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps cleanup debt when repository discovery hits a permission error',
+    async () => {
+      const parent = await mkdtemp(path.join(tmpdir(), 'orca-unreadable-'))
+      cleanupDirs.push(parent)
+      const folder = path.join(parent, 'locked')
+      await mkdir(folder)
+      const { db, storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      await storage.write({
+        kind: 'upsert',
+        row: {
+          sessionId: 'sess-locked',
+          itemId: 'orca:send:l1',
+          checkpointRef: turnCheckpointRef('sess-locked', 'orca:send:l1'),
+          cwd: folder,
+          wslDistro: null,
+          gitCommonDir: null,
+          status: 'deleting',
+          capturedAt: 1
+        }
+      })
+
+      // Searchable parent keeps `folder` statable while `folder/.git` fails with EACCES.
+      await chmod(folder, 0o600)
+      try {
+        await service.drainDeletingCheckpoints()
+      } finally {
+        await chmod(folder, 0o700)
+      }
+
+      expect(
+        readRewindCheckpointStorage(db, { kind: 'list-session', sessionId: 'sess-locked' })
+      ).toHaveLength(1)
+    }
+  )
 
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {
     const repo = await createRepo()
