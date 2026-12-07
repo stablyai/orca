@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createVisibleHostedReviewRefreshScheduler } from '@/store/slices/hosted-review/refresh/visible-hosted-review-refresh-scheduler'
+import { pauseBridgeTargetsWhileBlurred } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 import { followOwningHostCadence } from '@/store/slices/hosted-review/refresh/owning-host-cadence-replan'
 import { createWorkspaceReferenceRefreshTargetsSelector } from '@/components/sidebar/workspace-card/review/workspace-reference-refresh-targets'
 import {
@@ -17,6 +18,7 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
       return
     }
     const scheduler = createVisibleHostedReviewRefreshScheduler()
+    const bridgePause = pauseBridgeTargetsWhileBlurred(scheduler)
     const selectedOnly = isWebClientLocation()
     const selectReferences = createWorkspaceReferenceRefreshTargetsSelector({ selectedOnly })
     let hostedTargets: ReturnType<typeof getVisibleHostedReviewRefreshTargets> = []
@@ -28,7 +30,7 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
         // Keep the cached targets at the host's current cadence without rebuilding their inputs.
         referenceTargets = targets.slice(hostedTargets.length)
         hostedTargets = targets.slice(0, hostedTargets.length)
-        scheduler.update(targets)
+        bridgePause.update(targets)
       }
     )
     const update = (reviewInputsChanged: boolean): void => {
@@ -58,13 +60,19 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
       update(visibleHostedReviewRefreshInputsChanged(state, previous))
     })
     const stopRevisionChanges = onRuntimeEnvironmentRevisionsChanged(() => update(true))
+    const focusChanged = (): void => bridgePause.setFocused(document.hasFocus())
+    focusChanged()
     visibilityChanged()
     document.addEventListener('visibilitychange', visibilityChanged)
+    window.addEventListener('focus', focusChanged)
+    window.addEventListener('blur', focusChanged)
     return () => {
       unsubscribe()
       stopRevisionChanges()
       stopFollowingCadence()
       document.removeEventListener('visibilitychange', visibilityChanged)
+      window.removeEventListener('focus', focusChanged)
+      window.removeEventListener('blur', focusChanged)
       scheduler.dispose()
     }
   }, [enabled])

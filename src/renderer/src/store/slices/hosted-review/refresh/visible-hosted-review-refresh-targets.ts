@@ -29,6 +29,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { isWslHostOffForForge } from '../../../github/repositories/wsl-host-off-forge'
+import { isBridgeReviewRepo } from './bridge-review-blur-pause'
 import type { PRSnapshotReply } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export function* getVisibleHostedReviewWorkspaces(
@@ -203,6 +204,7 @@ export function getVisibleHostedReviewRefreshTargets(
       cadenceHost,
       refreshOnForeground:
         !!runtime && knownGitHub && (review?.state === 'open' || review?.state === 'draft'),
+      bridge: isBridgeReviewRepo(repo),
       intervalMs: reviewRefreshIntervalMs(intervalInput, cadence),
       foregroundIntervalMs: reviewRefreshIntervalMs(intervalInput, 'default'),
       refresh: async (force = true, signal, intent) => {
