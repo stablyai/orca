@@ -24770,7 +24770,18 @@
         "notSent": "Не отправлено",
         "sendAgain": "Отправить снова",
         "waiting": "Ожидание компьютера пользователя {{owner}}"
-      }
+      },
+      "runInTerminal": "Запустить",
+      "runRunning": "Выполняется…",
+      "runExited": "Код выхода {{code}}",
+      "runTimedOut": "Остановлено через 5 минут",
+      "runClosed": "Терминал закрылся до завершения",
+      "runFailed": "Не удалось запустить",
+      "runShowOutput": "Показать вывод",
+      "runHideOutput": "Скрыть вывод",
+      "runReplyLabel": "Ответить команде",
+      "runReplyPlaceholder": "Введите ответ, Enter — отправить",
+      "runStop": "Стоп"
     },
     "tab": {
       "bar": {

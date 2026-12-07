@@ -14,7 +14,8 @@ import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../shared/native-
 import { NativeChatToolRun } from '../../tools/runs/NativeChatToolRun'
 import {
   NativeChatCodeBlock,
-  NativeChatPlainCodeBlock
+  NativeChatPlainCodeBlock,
+  NativeChatRunnableCodeBlock
 } from '../../markdown/code/NativeChatCodeBlock'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
@@ -120,6 +121,7 @@ export function NativeChatAssistantMessageRow({
           variant="document"
           className="text-sm"
           renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
+          renderSettledCodeBlock={isSystem ? undefined : NativeChatRunnableCodeBlock}
           linkifyFilePaths
           {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
           visualMessageId={message.role === 'assistant' ? message.id : undefined}

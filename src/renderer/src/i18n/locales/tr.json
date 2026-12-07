@@ -23313,6 +23313,17 @@
       "signIn": {
         "title": "Sohbete başlamak için {{agent}} oturumunuzu açın"
       },
+      "runInTerminal": "Çalıştır",
+      "runRunning": "Çalışıyor…",
+      "runExited": "Çıkış {{code}}",
+      "runTimedOut": "5 dakika sonra durduruldu",
+      "runClosed": "Terminal bitmeden kapandı",
+      "runFailed": "Çalıştırılamadı",
+      "runReplyLabel": "Komuta yanıt ver",
+      "runReplyPlaceholder": "Bir yanıt yazın, göndermek için Enter",
+      "runStop": "Durdur",
+      "runShowOutput": "Çıktıyı göster",
+      "runHideOutput": "Çıktıyı gizle",
       "reply": {
         "action": "Yanıtla",
         "showOriginal": "Asıl mesajı göster",

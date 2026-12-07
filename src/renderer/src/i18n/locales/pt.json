@@ -24510,7 +24510,18 @@
         "goneNotAdded": "As notas sobre {{name}} não foram adicionadas.",
         "closeAdds": "Adicionadas à sua mensagem ao fechar",
         "closeAndAdd": "Fechar e adicionar as notas à mensagem"
-      }
+      },
+      "runInTerminal": "Executar",
+      "runRunning": "Executando…",
+      "runExited": "Saída {{code}}",
+      "runTimedOut": "Interrompido após 5 minutos",
+      "runClosed": "O terminal fechou antes de terminar",
+      "runFailed": "Não foi possível executar",
+      "runShowOutput": "Mostrar saída",
+      "runHideOutput": "Ocultar saída",
+      "runReplyLabel": "Responder ao comando",
+      "runReplyPlaceholder": "Digite uma resposta, Enter para enviar",
+      "runStop": "Parar"
     },
     "tab": {
       "bar": {
