@@ -41,6 +41,7 @@ import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
+import { isBotProseBlock } from '../../../../shared/bot-quiet-result'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
@@ -213,9 +214,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const hasProjectedProse = useMemo(
     () =>
       projected.conversation.some(
-        (message) =>
-          message.role === 'assistant' &&
-          message.blocks.some((block) => block.type === 'text' && block.text.trim())
+        (message) => message.role === 'assistant' && message.blocks.some(isBotProseBlock)
       ),
     [projected.conversation]
   )
