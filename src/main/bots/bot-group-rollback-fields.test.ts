@@ -3,6 +3,7 @@ import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { remoteRoomMailArrived, settleStoredRoomMail } from './bot-group-remote-answers'
+import { saveGroupPeerAnswer } from './bot-group-peer-answer'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 
@@ -125,7 +126,7 @@ describe('a rollback to a build that predates these fields', () => {
     expect(groups.store.get(group.id).remoteMembers).toEqual([ATLAS])
     expect(groups.store.message(posted.id)).toEqual(answered)
     expect(answered.images).toEqual([image])
-    expect(answered.remoteAsks![0].reply).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(answered.remoteAsks![0].reply).toMatchObject({ kind: 'answer', text: 'Green on main.' })
   })
 
   it('still clears a roster removed on a build that knows it', () => {
@@ -140,7 +141,7 @@ describe('a remote answer arriving', () => {
     const { groups, group, arrive, unread, reply } = room()
     arrive('q-1', 'Green on main.')
     remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(reply('post-1')).toMatchObject({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
   })
 
@@ -155,7 +156,7 @@ describe('a remote answer arriving', () => {
     const groups = groupsOn(orchestration, new BotGroupStore(db))
     arrive('q-1', 'Green on main.')
     remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(reply('post-1')).toMatchObject({ kind: 'answer', text: 'Green on main.' })
   })
 
   it('reads at startup only the posts added since the last pass', () => {
@@ -172,7 +173,7 @@ describe('a remote answer arriving', () => {
     db.prepare('UPDATE bot_group_remote_asks_scanned SET sequence = 0').run()
     arrive('q-1', 'Green on main.')
     settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(reply('post-1')).toMatchObject({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
   })
 
@@ -188,6 +189,81 @@ describe('a remote answer arriving', () => {
     expect(reply('post-1')).toBeUndefined()
   })
 
+  it('lists paired mail by the member host and points to the exact persisted answer', () => {
+    const { groups, group, ask, arrive } = room()
+    ask('post-2', 'q-2')
+    arrive('q-1', 'Earlier answer.')
+    arrive('q-2', 'Newest answer.')
+    remoteRoomMailArrived(groups, group.id)
+
+    const [listed] = groups.store.listing(true)
+    expect(listed.replyPreviews).toEqual([
+      expect.objectContaining({
+        source: 'mail',
+        botId: ATLAS.botId,
+        environmentId: ATLAS.environmentId,
+        messageId: 'post-2',
+        requestId: 'q-2',
+        replyMessageId: 'msg_q-2',
+        text: 'Newest answer.'
+      })
+    ])
+    expect(listed.replyPreviews?.[0].at).toEqual(expect.any(Number))
+  })
+
+  it('ranks a tool-only room answer by the sent mail time', () => {
+    const { groups, group } = room()
+    const baseTurn = {
+      botId: 'bot-local',
+      botName: 'Scout',
+      avatar: null,
+      agent: 'claude' as const,
+      sessionId: 'bot-group-member-scout'
+    }
+    groups.store.append({
+      id: 'post-answer',
+      groupId: group.id,
+      author: { kind: 'owner' },
+      text: 'Earlier post',
+      createdAt: 10,
+      turns: [
+        { ...baseTurn, operationId: 'op-answer', reply: 'NO_REPLY', replyAt: 9_999_999_999_999 }
+      ]
+    })
+    saveGroupPeerAnswer(groups, 'op-answer', {
+      body: 'Sent via mail tool.',
+      created_at: '2026-01-01 00:00:05'
+    })
+    groups.store.append({
+      id: 'post-later',
+      groupId: group.id,
+      author: { kind: 'owner' },
+      text: 'Later post',
+      createdAt: 20,
+      turns: [
+        {
+          ...baseTurn,
+          operationId: 'op-later',
+          reply: 'Direct reply.',
+          replyAt: Date.parse('2026-01-01T00:00:10Z'),
+          replyMessageId: 'item-direct'
+        }
+      ]
+    })
+
+    const [listed] = groups.store.listing(true)
+    expect(listed.replyPreviews).toEqual([
+      expect.objectContaining({
+        source: 'turn',
+        botId: 'bot-local',
+        messageId: 'post-later',
+        operationId: 'op-later',
+        replyMessageId: 'item-direct',
+        text: 'Direct reply.'
+      })
+    ])
+  })
+
   it('places the other answers when one post is damaged', () => {
     const { db, groups, group, ask, arrive, unread, reply } = room()
     ask('post-2', 'q-2')
@@ -197,7 +273,7 @@ describe('a remote answer arriving', () => {
     arrive('q-1', 'One.')
     arrive('q-2', 'Two.')
     remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-2')).toEqual({ kind: 'answer', text: 'Two.' })
+    expect(reply('post-2')).toMatchObject({ kind: 'answer', text: 'Two.' })
     expect(unread()).toEqual([])
   })
 
@@ -210,7 +286,7 @@ describe('a remote answer arriving', () => {
     expect(unread()).toHaveLength(1)
     db.exec('DROP TRIGGER reject_post')
     remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(reply('post-1')).toMatchObject({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
   })
 
@@ -227,7 +303,7 @@ describe('a remote answer arriving', () => {
     expect(unread()).toHaveLength(1)
     db.exec('DROP TRIGGER fail_marker')
     settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(reply('post-1')).toMatchObject({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
   })
 

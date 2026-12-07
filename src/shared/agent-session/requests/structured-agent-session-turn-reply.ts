@@ -15,14 +15,19 @@ import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
  *  toolsRan: work inside the turn, a child's included, may have changed something
  *  (journalItemHasSideEffects); readers use it only for a turn with no answer, so once both answers
  *  are found it may stay false. */
-export function structuredAgentSessionTurnReply(
+function scanStructuredAgentSessionTurnReply(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
-): { prose: string; botProse: string; toolsRan: boolean } {
+): {
+  prose: string
+  botProse: string
+  botProseParts: readonly { text: string; itemId: string }[]
+  toolsRan: boolean
+} {
   let prose = ''
   let stepProse = ''
-  const answer: string[] = []
-  let quiet = ''
+  const answer: { text: string; itemId: string }[] = []
+  let quiet: { text: string; itemId: string } | undefined
   let answered = false
   let seen = false
   let toolsRan = false
@@ -82,11 +87,11 @@ export function structuredAgentSessionTurnReply(
         prose ||= said
         stepProse ||= said
         if (isQuietBotResult(said)) {
-          quiet ||= said
+          quiet ??= { text: said, itemId: item.itemId }
         } else if (teardown?.kind === 'lookup') {
           answered = true
         } else {
-          answer.push(stripQuietBotMarker(said).trim())
+          answer.push({ text: stripQuietBotMarker(said).trim(), itemId: item.itemId })
         }
       }
     }
@@ -95,9 +100,23 @@ export function structuredAgentSessionTurnReply(
       break
     }
   }
+  const botProseParts = answer.length > 0 ? answer.toReversed() : quiet ? [quiet] : []
   return {
     prose: answer.length > 0 ? stepProse : prose,
-    botProse: answer.toReversed().join('\n\n') || quiet,
+    botProse: botProseParts.map(({ text }) => text).join('\n\n'),
+    botProseParts,
     toolsRan
   }
 }
+
+export function structuredAgentSessionTurnReply(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string
+): { prose: string; botProse: string; toolsRan: boolean } {
+  const { prose, botProse, toolsRan } = scanStructuredAgentSessionTurnReply(items, turnItemId)
+  return { prose, botProse, toolsRan }
+}
+
+/** Same scan as `structuredAgentSessionTurnReply`, also exposing the ordered assistant item parts
+ *  that compose `botProse` so callers can anchor a sliced reply to its starting message item. */
+export const structuredAgentSessionTurnReplyWithParts = scanStructuredAgentSessionTurnReply

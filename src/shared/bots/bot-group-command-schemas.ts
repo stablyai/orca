@@ -13,6 +13,10 @@ const GroupId = lazyZodSchema(() => z.object({ groupId: z.string().min(1) }))
 const Room = lazyZodSchema(() => GroupId.extend({ threadId: z.string().min(1).optional() }))
 const Revision = lazyZodSchema(() => GroupId.extend({ revision: z.number().int().positive() }))
 
+export const BotGroupList = lazyZodSchema(() =>
+  z.object({ includeReplyPreviews: z.boolean().optional() })
+)
+
 export const BotGroupCreate = lazyZodSchema(() =>
   z.object({
     name: BotNameSchema,

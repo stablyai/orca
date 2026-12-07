@@ -1,6 +1,7 @@
 import { ZodError } from 'zod'
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
+import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
@@ -50,6 +51,7 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
           ...ask,
           state,
           reply: {
+            ...ask.reply,
             kind: 'answer' as const,
             text: answer,
             ...(answer.length < ask.reply.text.length || ask.reply.truncated
@@ -99,13 +101,17 @@ export function collectRemoteAnswers(
         const answer = rows.find((row) => isBotAnswer(row, ask.requestId))
         if (answer) {
           changed = true
+          const receivedAt = Date.parse(exposeUtcTimestamp(answer.created_at) ?? '')
           return {
             ...ask,
             state: 'sent' as const,
             reply: {
               kind: 'answer' as const,
               text: sliceAtCodeUnitLimit(answer.body, SAVED_ANSWER_MAX),
-              ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
+              ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {}),
+              messageId: answer.id,
+              receivedAt: Number.isFinite(receivedAt) ? receivedAt : null,
+              receivedSequence: answer.sequence
             }
           }
         }

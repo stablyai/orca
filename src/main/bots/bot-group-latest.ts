@@ -215,13 +215,21 @@ async function settleReply(
       ...source,
       turns: source.turns.map((candidate) =>
         candidate.operationId === operationId
-          ? { ...candidate, reply: finished?.text ?? null }
+          ? {
+              ...candidate,
+              reply: finished?.text ?? null,
+              replyAt: finished ? at : undefined,
+              replyMessageId: finished?.messageId
+            }
           : candidate
       )
     })
     if (finished) {
       const latest = { authorName: turn.botName, text: finished.text, at }
-      changed = groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place
+      changed =
+        groups.store.setLatest(groupId, latest, place ?? { after, reply }) ||
+        !!place ||
+        !message.threadId
     }
   })
   if (changed) {

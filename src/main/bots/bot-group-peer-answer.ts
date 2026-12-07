@@ -1,3 +1,5 @@
+import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
+import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { liveGroupOperation } from './bot-group-peer-requests'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -17,17 +19,22 @@ export async function groupAnswerTurn(
 export function saveGroupPeerAnswer(
   groups: BotGroupRuntime,
   operationId: string,
-  text: string
+  reply: Pick<MessageRow, 'body' | 'created_at'>
 ): void {
   const message = groups.store.operationMessage(operationId)
   if (!message) {
     return
   }
+  const sentAt = Date.parse(exposeUtcTimestamp(reply.created_at) ?? '')
   groups.store.update({
     ...message,
     turns: message.turns.map((turn) =>
       turn.operationId === operationId
-        ? { ...turn, answer: turn.answer ? `${turn.answer}\n\n${text}` : text }
+        ? {
+            ...turn,
+            answer: turn.answer ? `${turn.answer}\n\n${reply.body}` : reply.body,
+            answerAt: Number.isFinite(sentAt) ? sentAt : turn.answerAt
+          }
         : turn
     )
   })

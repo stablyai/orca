@@ -17,6 +17,7 @@ export {
   BotGroupRemoteBotsSchema,
   BotGroupRemoteMemberSchema,
   BotGroupReplyMode,
+  BotGroupReplyPreviewSchema,
   BotGroupSchema,
   BotGroupThreadName,
   LegacyBotGroupSchema,
@@ -25,6 +26,7 @@ export {
   type BotGroupMember,
   type BotGroupPeerScope,
   type BotGroupRemoteMember,
+  type BotGroupReplyPreview,
   type BotGroupThread,
   type LegacyBotGroup
 } from './bot-group-record-schema'
@@ -50,8 +52,14 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     /** The finished reply, saved when the turn ended; null when it ended without one. Absent while
      *  the turn runs, and on turns saved before replies were. */
     reply: z.string().nullable().optional(),
+    /** When the finished reply completed, saved alongside `reply`. */
+    replyAt: z.number().optional(),
+    /** The journal item id of the assistant message starting `reply`. */
+    replyMessageId: z.string().optional(),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
+    /** When the peer answer mail was recorded. */
+    answerAt: z.number().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */
     handedOff: z.array(z.string()).optional(),
     /** The members it sent peer requests to: its @mentions of them wake no second turn. */
@@ -91,7 +99,10 @@ export const BotGroupRemoteAskSchema = lazyZodSchema(() =>
           kind: z.literal('answer'),
           text: z.string(),
           /** Shortened here; the whole answer is in this computer's mail. */
-          truncated: z.literal(true).optional()
+          truncated: z.literal(true).optional(),
+          messageId: z.string().optional(),
+          receivedAt: z.number().nullable().optional(),
+          receivedSequence: z.number().optional()
         }),
         /** That computer told this one the bot won't answer. */
         z.object({ kind: z.literal('notice') })

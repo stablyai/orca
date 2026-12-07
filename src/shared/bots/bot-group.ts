@@ -1,6 +1,6 @@
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
-import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
+import { structuredAgentSessionTurnReplyWithParts } from '../agent-session/requests/structured-agent-session-turn-reply'
 import { sliceTailAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
@@ -19,6 +19,7 @@ export {
 } from './bot-group-journal'
 
 export {
+  BotGroupList,
   BotGroupCreate,
   BotGroupRead,
   BotGroupUpdate,
@@ -32,6 +33,7 @@ export {
 
 export {
   BotGroupReplyMode,
+  BotGroupReplyPreviewSchema,
   botGroupOwnerMessageBlocks,
   botGroupTurnReplyText,
   withBotGroupTurnAnswer
@@ -44,6 +46,7 @@ export type {
   BotGroupMessageImage,
   BotGroupRemoteAsk,
   BotGroupRemoteMember,
+  BotGroupReplyPreview,
   BotGroupThread,
   BotGroupTurn
 } from './bot-group-schema'
@@ -126,11 +129,11 @@ export function botGroupCompletedText(items: readonly AgentJournalRenderItem[]):
   return botGroupCompletedReply(items)?.text ?? null
 }
 
-/** A turn's finished reply (`text` cut for room history, `full` whole) and when it finished; null
- *  until it completes with text. */
+/** A turn's finished reply (`text` cut for room history, `full` whole), when it finished, and the
+ *  assistant item starting `text`; null until it completes with text. */
 export function botGroupCompletedReply(
   items: readonly AgentJournalRenderItem[]
-): { text: string; full: string; completedAt: number | undefined } | null {
+): { text: string; full: string; completedAt: number | undefined; messageId: string } | null {
   const turn = items.find((item) => item.body.kind === 'turn')
   if (turn?.body.kind !== 'turn' || turn.body.state !== 'completed') {
     return null
@@ -139,8 +142,24 @@ export function botGroupCompletedReply(
     return null
   }
   const completedAt = turn.body.completedAt
-  const { botProse: full } = structuredAgentSessionTurnReply(items, turn.itemId)
-  return full ? { text: sliceTailAtCodeUnitLimit(full, 16_000), full, completedAt } : null
+  const { botProse: full, botProseParts } = structuredAgentSessionTurnReplyWithParts(
+    items,
+    turn.itemId
+  )
+  if (!full || botProseParts.length === 0) {
+    return null
+  }
+  const text = sliceTailAtCodeUnitLimit(full, 16_000)
+  let offset = full.length - text.length + Math.max(0, text.search(/\S/))
+  let messageId = botProseParts[0].itemId
+  for (const part of botProseParts) {
+    if (offset < part.text.length) {
+      messageId = part.itemId
+      break
+    }
+    offset -= part.text.length + 2
+  }
+  return { text, full, completedAt, messageId }
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept

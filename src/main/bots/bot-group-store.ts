@@ -50,6 +50,8 @@ import {
   storedBotGroupReplyOrder
 } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
+import { listBotGroupReplyPreviewRows } from '../runtime/orchestration/db/bot-groups/bot-group-reply-previews-db'
+import { BotGroupListing } from './bot-group-listing'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -85,6 +87,7 @@ type BotGroupStoreBackendKeys =
   | 'runBotGroupTransaction'
   | 'updateBotGroupMessage'
   | 'findBotGroupMailLine'
+  | 'listBotGroupReplyPreviewRows'
 
 type BotGroupStoreBackend = {
   [K in BotGroupStoreBackendKeys]: OmitThisParameter<BotGroupStoreDbMethods[K]>
@@ -139,7 +142,8 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       markBotGroupOperationsDelivered.call(conn, operationIds),
     runBotGroupTransaction: (work) => runBotGroupTransaction.call(conn, work),
     updateBotGroupMessage: (message) => updateBotGroupMessage.call(conn, message),
-    findBotGroupMailLine: (sessionId, mailId) => findBotGroupMailLine.call(conn, sessionId, mailId)
+    findBotGroupMailLine: (sessionId, mailId) => findBotGroupMailLine.call(conn, sessionId, mailId),
+    listBotGroupReplyPreviewRows: (groupIds) => listBotGroupReplyPreviewRows.call(conn, groupIds)
   }
 }
 
@@ -151,6 +155,7 @@ export class BotGroupStore {
   /** False when this open couldn't index older posts' questions, so their mail must wait. */
   readonly remoteAsksIndexed: boolean
   private readonly backend: BotGroupStoreBackend
+  private readonly sidebar = new BotGroupListing()
   private lastReplyOrder: number | undefined
 
   constructor(source: OrchestrationDb | Database | BotGroupStoreBackend) {
@@ -165,9 +170,16 @@ export class BotGroupStore {
     return this.backend.listBotGroups()
   }
 
-  /** The groups as the sidebar lists them: each with its saved place and newest post. */
-  listing(): BotGroup[] {
-    return this.backend.listBotGroupListing()
+  /** The groups as the sidebar lists them: each with its saved place, newest post, and optional
+   *  per-bot main-timeline reply previews. */
+  listing(includeReplyPreviews = false): BotGroup[] {
+    const groups = this.backend.listBotGroupListing()
+    if (!includeReplyPreviews) {
+      return groups
+    }
+    const missing = this.sidebar.missingPreviews(groups)
+    const rows = missing.length > 0 ? this.backend.listBotGroupReplyPreviewRows(missing) : []
+    return this.sidebar.decorate(groups, rows, missing)
   }
 
   // Kept beside the record, so a membership edit that writes the record back keeps them.
@@ -237,6 +249,7 @@ export class BotGroupStore {
   /** The group and everything kept for it: messages, pending sends, operation and worker links. */
   deleteGroup(groupId: string): void {
     this.backend.deleteBotGroup(groupId)
+    this.sidebar.delete(groupId)
   }
 
   messages(
@@ -279,7 +292,9 @@ export class BotGroupStore {
 
   /** Stores a post with each turn's pending context, owed until native admission. */
   append(message: Omit<BotGroupMessage, 'sequence'>, contexts = new Map<string, string>()) {
-    return this.backend.appendBotGroupMessage(message, contexts)
+    const stored = this.backend.appendBotGroupMessage(message, contexts)
+    this.sidebar.invalidate(stored)
+    return stored
   }
 
   /** A mail line's next attempt: its one turn moves to the new id, linked to the line, and an
@@ -326,6 +341,7 @@ export class BotGroupStore {
 
   update(message: BotGroupMessage): void {
     this.backend.updateBotGroupMessage(message)
+    this.sidebar.invalidate(message)
   }
 
   /** The newest line a member's mail turn took `mailId` on: its id is `mail:<sessionId>:<ids>[#n]`. */
