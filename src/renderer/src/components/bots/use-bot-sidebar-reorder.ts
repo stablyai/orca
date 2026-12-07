@@ -29,11 +29,13 @@ import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
-  canReorder: boolean
+  canReorder: boolean,
+  /** Only these rows drag, e.g. top-level bots without their nested helpers; defaults to every entry. */
+  idsByBucket?: ReadonlyMap<string, string[]>
 ) {
   const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
+    () => idsByBucket ?? new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
+    [entries, idsByBucket]
   )
   const dragItemById = useMemo(
     () =>

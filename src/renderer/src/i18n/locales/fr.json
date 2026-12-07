@@ -31901,7 +31901,8 @@
       "hideSleepingBots": "Masquer les bots en veille",
       "hideSleepingBotsAria": "Masquer les bots qui n’exécutent aucune tâche, n’attendent aucune intervention de votre part et n’ont aucun élément non lu",
       "noneMatch": "Aucun bot ne correspond à ces filtres.",
-      "hidePoppedOut": "Masquer les bots détachés"
+      "hidePoppedOut": "Masquer les bots détachés",
+      "showHidden": "Afficher les bots masqués ({{hidden}})"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -35224,6 +35225,20 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",
       "defaultStays": "L’agent par défaut de {{name}} reste {{agent}}. Changez-le dans le Home Chat pour le modifier."
+    },
+    "helpers": {
+      "count_one": "{{count}} bot d’aide",
+      "count_many": "{{count}} bots d’aide",
+      "count_other": "{{count}} bots d’aide"
+    },
+    "placement": {
+      "hiddenToast": "{{name}} est masqué de la liste.",
+      "showHidden": "Afficher les bots masqués",
+      "moveOut": "Sortir de {{name}}",
+      "moveUnder": "Ranger sous",
+      "unhide": "Afficher dans la liste",
+      "hide": "Masquer de la liste",
+      "noMainBots": "Aucun autre bot"
     }
   },
   "plugins": {

@@ -23,6 +23,8 @@ import {
 } from './bot-sidebar-entry-keys'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
+import { BotSidebarPlacedEntry } from './BotSidebarPlacedEntry'
+import { useBotSidebarNesting } from './use-bot-sidebar-nesting'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
@@ -174,7 +176,7 @@ export function SidebarBotsSection({
       homeWorkersByHostIdentity
     ]
   )
-  const entries = useBotSidebarArrangement(
+  const arranged = useBotSidebarArrangement(
     savedEntries,
     savedHomeWorkers,
     asleepIds,
@@ -182,6 +184,10 @@ export function SidebarBotsSection({
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
+  const nested = useBotSidebarNesting(arranged, activeBotMatchWorkspaceId, sortSignals, {
+    ignorePlacements: tabScoped
+  })
+  const entries = nested.entries
   const selectionForEntry = useBotSidebarSelection({
     entries,
     activeWorkspaceId: activeBotMatchWorkspaceId,
@@ -216,7 +222,8 @@ export function SidebarBotsSection({
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const drag = useBotSidebarReorder(entries, listRef, draggable)
+  const { topLevelIndex, botIdsByBucket } = nested
+  const drag = useBotSidebarReorder(entries, listRef, draggable, botIdsByBucket)
 
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
@@ -336,9 +343,10 @@ export function SidebarBotsSection({
                     draggingId={drag.state.draggingGroupId}
                     revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                     previewId={keyboardPreview?.botEntryKey}
-                    renderEntry={(entry, index) => {
+                    renderEntry={(entry) => {
+                      const index = topLevelIndex.get(entry.id)
                       const entryDrag: BotSidebarEntryDrag | undefined =
-                        draggable || (windowDrag && entry.kind === 'bot')
+                        (draggable || (windowDrag && entry.kind === 'bot')) && index !== undefined
                           ? {
                               index,
                               dragging: drag.state.draggingGroupId === entry.id,
@@ -369,18 +377,24 @@ export function SidebarBotsSection({
                           />
                         </BotSidebarDragFrame>
                       ) : (
-                        <BotSidebarEntry
-                          bot={entry.bot}
-                          home={entry.home}
-                          isActive={isActiveHome(entry.bot, entry.home.id)}
-                          onOpen={onOpenBot}
-                          drag={entryDrag}
-                          alwaysExpanded={singleBotExpanded}
-                          ignoreSleepingWorkers={tabScoped}
-                          onShortcutWorkersChange={onShortcutWorkersChange}
-                          {...rename}
-                          selection={entrySelection}
-                        />
+                        <BotSidebarPlacedEntry
+                          id={entry.id}
+                          nested={nested.parentOf.has(entry.id)}
+                          helpers={nested.helpers.get(entry.id)?.length ?? 0}
+                        >
+                          <BotSidebarEntry
+                            bot={entry.bot}
+                            home={entry.home}
+                            isActive={isActiveHome(entry.bot, entry.home.id)}
+                            onOpen={onOpenBot}
+                            drag={entryDrag}
+                            alwaysExpanded={singleBotExpanded}
+                            ignoreSleepingWorkers={tabScoped}
+                            onShortcutWorkersChange={onShortcutWorkersChange}
+                            {...rename}
+                            selection={entrySelection}
+                          />
+                        </BotSidebarPlacedEntry>
                       )
                     }}
                   />
