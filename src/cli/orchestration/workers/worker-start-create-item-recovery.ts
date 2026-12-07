@@ -115,7 +115,6 @@ export function replaceCreateItemFlagsWithItem(
 export function buildCreatedBotItemReceipt(
   item: BotItem,
   options: {
-    linkedToStartedWorker?: boolean
     status?: string
     outcome?: CreatedItemFailureOutcome
   } = {}
@@ -144,8 +143,7 @@ export function buildCreatedBotItemReceipt(
     number: item.number,
     uid: item.uid,
     title: item.title,
-    status:
-      options.status ?? (options.linkedToStartedWorker ? 'in_progress' : cliItemStatus(item.status))
+    status: options.status ?? cliItemStatus(item.status)
   }
 }
 
