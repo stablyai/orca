@@ -113,8 +113,9 @@ export function useTerminalWindowLifecycle(
   }, [])
 
   useEffect(() => {
+    const state = useAppStore.getState()
     const activeWorktreeBrowserTabs = renderedActiveWorktreeId
-      ? (useAppStore.getState().browserTabsByWorktree[renderedActiveWorktreeId] ?? [])
+      ? (state.browserTabsByWorktree[renderedActiveWorktreeId] ?? [])
       : []
     if (
       activeTabType === 'browser' &&
@@ -122,6 +123,16 @@ export function useTerminalWindowLifecycle(
       (!activeBrowserTabId ||
         !activeWorktreeBrowserTabs.some((tab) => tab.id === activeBrowserTabId))
     ) {
+      // Grouped workspaces own their active tab; jumping to browserTabs[0] would clobber it.
+      const groups = state.groupsByWorktree[renderedActiveWorktreeId] ?? []
+      if (groups.length > 0) {
+        const activeGroupId =
+          state.activeGroupIdByWorktree[renderedActiveWorktreeId] ?? groups[0]?.id
+        if (activeGroupId) {
+          state.focusGroup(renderedActiveWorktreeId, activeGroupId)
+        }
+        return
+      }
       const fallbackBrowserTab = activeWorktreeBrowserTabs[0]
       if (fallbackBrowserTab) {
         setActiveBrowserTab(fallbackBrowserTab.id)

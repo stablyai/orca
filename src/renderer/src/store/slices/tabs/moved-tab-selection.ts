@@ -13,7 +13,11 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabActivationPatch } from './tabs-focus-actions'
 import { endsPreviewHere } from './preview-tab-promotion'
-import { buildActiveSurfacePatch, buildWorktreeActiveSurfacePatch } from './tabs-surface'
+import {
+  buildActiveSurfacePatch,
+  buildWorktreeActiveSurfacePatch,
+  deriveActiveSurfaceForWorktree
+} from './tabs-surface'
 import { focusedTabSelectionKey } from './focused-tab-selection-key'
 
 export { focusedTabSelectionKey }
@@ -154,6 +158,50 @@ export type FramePatchSelectionsTaken = {
   created: CreatedTabSelection[]
 }
 
+function activeGroupTab(
+  state: SelectionState,
+  worktreeId: string
+): { groupId: string | null; tabId: string | null } {
+  const groupId = state.activeGroupIdByWorktree[worktreeId] ?? null
+  const group = groupId
+    ? (state.groupsByWorktree[worktreeId] ?? []).find((entry) => entry.id === groupId)
+    : undefined
+  return { groupId, tabId: group?.activeTabId ?? null }
+}
+
+/** Keep global active* fields aligned when a frame changes the active workspace's focused group or tab. */
+function withSyncedGlobalSurface(before: AppState, patch: Partial<AppState>): Partial<AppState> {
+  if (!patch.activeGroupIdByWorktree && !patch.groupsByWorktree) {
+    return patch
+  }
+  const after: AppState = { ...before, ...patch }
+  const worktreeId = after.activeWorktreeId
+  if (!worktreeId || !ownsGlobalSelection(after, worktreeId)) {
+    return patch
+  }
+  const prev = activeGroupTab(before, worktreeId)
+  const next = activeGroupTab(after, worktreeId)
+  if (prev.groupId === next.groupId && prev.tabId === next.tabId) {
+    return patch
+  }
+  const derived = deriveActiveSurfaceForWorktree(after, worktreeId, next.groupId)
+  if (
+    after.activeBrowserTabId === derived.activeBrowserTabId &&
+    after.activeFileId === derived.activeFileId &&
+    after.activeTabId === derived.activeTabId &&
+    after.activeTabType === derived.activeTabType
+  ) {
+    return patch
+  }
+  return {
+    ...patch,
+    activeBrowserTabId: derived.activeBrowserTabId,
+    activeFileId: derived.activeFileId,
+    activeTabId: derived.activeTabId,
+    activeTabType: derived.activeTabType
+  }
+}
+
 /** Writes a frame's patch, with the selection of each moved or newly created tab it shows. */
 export function showFramePatch(
   store: { getState: () => AppState; setState: (patch: Partial<AppState>) => void },
@@ -168,8 +216,8 @@ export function showFramePatch(
   const before = selectionBefore ?? storeBefore
   const moved = withMovedTabSelections(before, patch)
   const created = withCreatedTabSelections(before, moved.patch)
-  const nextTabsByWorktree =
-    created.patch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
+  const finalPatch = withSyncedGlobalSurface(storeBefore, created.patch)
+  const nextTabsByWorktree = finalPatch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {
     retireRemovedNativeChatTabs(
       storeBefore.unifiedTabsByWorktree,
@@ -178,6 +226,6 @@ export function showFramePatch(
       storeBefore
     )
   }
-  store.setState(created.patch)
+  store.setState(finalPatch)
   return { moved: moved.taken, created: created.taken }
 }
