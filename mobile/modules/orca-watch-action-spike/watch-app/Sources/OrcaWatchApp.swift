@@ -93,14 +93,22 @@ final class PromptStore: ObservableObject {
   // A token the bridge couldn't take yet; retried after the next successful refresh.
   private var unregisteredToken: String?
 
+  private var refreshesStarted = 0
+  private var refreshApplied = 0
+
   /// False when the bridge couldn't be reached; the list is then left as it was.
   @discardableResult
   func refresh() async -> Bool {
+    refreshesStarted += 1
+    let sequence = refreshesStarted
     loading = true
-    defer { loading = false }
+    defer { if sequence == refreshesStarted { loading = false } }
     let started = Date()
     do {
       let fresh = try await BridgeClient.shared.prompts()
+      // A refresh that started before the last applied one holds an older list, which could re-add an answer.
+      guard sequence > refreshApplied else { return true }
+      refreshApplied = sequence
       answered.formIntersection(fresh.map(\.id))
       prompts = fresh.filter { !answered.contains($0.id) }
       status = "Updated in \(Int(Date().timeIntervalSince(started) * 1000)) ms"

@@ -76,7 +76,7 @@ unlocked.
 
 ## 4. Tests
 
-For every test: tap **Arm**, lock the iPhone immediately with the side button, raise your wrist and wait.
+For every test except test 1: tap **Arm**, lock the iPhone immediately with the side button, raise your wrist and wait.
 Note the result notification on the Watch.
 
 | #   | Steps                                                              | What it answers                                | Expected                                              |
@@ -105,7 +105,7 @@ The Troubleshoot section has two lists. Tap **Refresh results** after each test.
 
 - `reached` / `failed` / `stale`, total ms, `app background|active`
 - `native→JS ms`: from iOS delivering the tap to JS handling it
-- steps: `protected-data true|false` (false = phone locked, keychain class unavailable),
+- steps: `protected-data true|false` (false = phone locked; after-first-unlock items stay readable),
   `keychain ready|temporarily-unavailable|missing`, `host-answer lan|tailscale|relay`
 - the last connection-log lines when the host step fails
 

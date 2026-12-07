@@ -74,11 +74,9 @@ final class SpikeProbe: NSObject, URLSessionTaskDelegate, URLSessionDownloadDele
     ProcessInfo.processInfo.performExpiringActivity(withReason: "orca-watch-spike") { expired in
       if expired {
         SpikeLog.add("\(label) expiring-activity EXPIRED at +\(millis(since: tapAt))ms")
-        if task.state == .suspended {
-          task.resume()
-        } else {
-          task.cancel()
-        }
+        // Also when it expires before granting time: a resumed request would run unprotected. Cancelling
+        // still calls the completion handler, so done() runs.
+        task.cancel()
         return
       }
       SpikeLog.add("\(label) expiring-activity granted at +\(millis(since: tapAt))ms")
