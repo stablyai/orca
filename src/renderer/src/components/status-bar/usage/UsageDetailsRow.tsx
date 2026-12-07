@@ -33,7 +33,7 @@ export function RunOutCaption({
   const { estimate } = wp
   if (estimate.kind === 'out') {
     return (
-      <span className="text-yellow-600 dark:text-yellow-500">
+      <span className="text-status-warning-text">
         {t('auto.components.status.bar.UsageDetails.runsOut', 'Runs out {{when}}', {
           when: formatRunOutTimestamp(estimate.at, now, intlLocale)
         })}
@@ -43,7 +43,7 @@ export function RunOutCaption({
   if (estimate.kind === 'limit') {
     return (
       <>
-        <span className="text-red-500">
+        <span className="text-destructive">
           {t('auto.components.status.bar.UsageDetails.limitReached', 'Limit reached')}
         </span>
         {estimate.resetsAt !== null ? (
@@ -223,7 +223,7 @@ export function AccountRowBars({
               account.stale
                 ? 'font-normal text-muted-foreground'
                 : win.usedPercent >= 100
-                  ? 'font-medium text-red-500'
+                  ? 'font-medium text-destructive'
                   : 'font-medium text-foreground'
             )}
           >
