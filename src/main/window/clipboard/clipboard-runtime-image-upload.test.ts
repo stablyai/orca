@@ -4,8 +4,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 const server = vi.hoisted(() => {
   const uploads = new Map<string, { fileName?: string; data: string }>()
   let next = 0
-  const call = async (_userData: string, _env: string, method: string, params: unknown) => {
-    const p = params as Record<string, unknown>
+  type Params = { fileName?: unknown; uploadId?: unknown; contentBase64?: unknown }
+  const call = async (_userData: string, _env: string, method: string, p: Params) => {
     if (method === 'clipboard.startImageUpload') {
       const uploadId = `u${(next += 1)}`
       uploads.set(uploadId, {
@@ -14,9 +14,9 @@ const server = vi.hoisted(() => {
       })
       return { ok: true, result: { uploadId } }
     }
-    const upload = uploads.get(p.uploadId as string)!
+    const upload = uploads.get(String(p.uploadId))!
     if (method === 'clipboard.appendImageUploadChunk') {
-      upload.data += p.contentBase64 as string
+      upload.data += String(p.contentBase64)
       return { ok: true, result: null }
     }
     if (method === 'clipboard.commitImageUpload') {

@@ -17,11 +17,17 @@ afterEach(cleanup)
 function transport({
   time = 0,
   duration = 60,
-  noteTimes = [] as number[],
+  noteTimes = [],
   trackPx = 0,
-  canMove = (): boolean => true
+  canMove = () => true
+}: {
+  time?: number
+  duration?: number
+  noteTimes?: number[]
+  trackPx?: number
+  canMove?: () => boolean
 } = {}) {
-  const seek = vi.fn()
+  const seek = vi.fn<(time: number) => void>()
   const togglePlay = vi.fn()
   const player = {
     time,
@@ -64,7 +70,7 @@ it('scrubbing back to a note’s tick lands on its frame, and a new mark there j
   fireEvent.change(slider, { target: { value: '1.21' } })
   expect(seek).toHaveBeenLastCalledWith(1.2)
   // Marks show on the frame whose time the video is at: the note's own.
-  const landed = seek.mock.lastCall![0] as number
+  const landed: number = seek.mock.lastCall![0]
   expect(nativeChatSameVideoFrame(landed, 1.2)).toBe(true)
   // A new mark takes the playhead's time, and so goes in the note's group, not one beside it.
   const groups = groupNativeChatNotesByFrame([
