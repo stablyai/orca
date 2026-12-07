@@ -175,8 +175,17 @@ describe('createPluginGitHostRelay', () => {
     await expect(found.callRuntimeEnvironment('env-1', 'git.history', {})).rejects.toBe(failure)
   })
 
-  it('TC-009-1 正常：四个写方法使用 120 秒超时', async () => {
-    for (const method of ['git.fetch', 'git.pull', 'git.createBranch', 'git.switchBranch']) {
+  it('TC-009-1 正常：每个写方法都使用 120 秒超时', async () => {
+    // 新增的文件写方法（DP-20261208-01）走 runtime 的 bulk 名，必须与既有写方法同一预算。
+    for (const method of [
+      'git.fetch',
+      'git.pull',
+      'git.createBranch',
+      'git.switchBranch',
+      'git.bulkStage',
+      'git.bulkUnstage',
+      'git.bulkDiscard'
+    ]) {
       const call = vi.fn<RelayCall>(async () => reply({ ok: true }))
       const found = relay({ call })
 
