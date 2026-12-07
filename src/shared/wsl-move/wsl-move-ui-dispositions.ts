@@ -125,6 +125,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsGroupBy',
   'uiZoomLevel',
   'editorFontZoomLevel',
+  'nativeChatFontSize',
   'worktreeCardProperties',
   '_worktreeCardModeDefaulted',
   'showAgentModels',

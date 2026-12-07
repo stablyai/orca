@@ -239,6 +239,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'sidebarWidth', initialValue: 280, nextValue: 340 },
     { key: 'statusBarVisible', initialValue: true, nextValue: false },
     { key: 'uiZoomLevel', initialValue: 0, nextValue: 1.5 },
+    { key: 'editorFontZoomLevel', initialValue: 0, nextValue: 3 },
     { key: 'markdownTocPanelWidth', initialValue: 240, nextValue: 310 },
     { key: 'combinedDiffFileTreeWidth', initialValue: 256, nextValue: 330 }
   ]
@@ -259,7 +260,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'hideWorkspacesFromOtherDevices', nextValue: true }
   ]
 
-  it('isolates all 11 per-window chrome fields across secondary and main windows', async () => {
+  it('isolates all 12 per-window chrome fields across secondary and main windows', async () => {
     const store = createFakeStore()
     const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
     await coordinator.initialize(profileDir)
@@ -437,7 +438,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
       sidebarWidth: 260,
       activityBarPosition: 'top',
       statusBarVisible: true,
-      uiZoomLevel: 0.5
+      uiZoomLevel: 0.5,
+      editorFontZoomLevel: 1
     })
     invokeSetUI(projA1, {
       rightSidebarOpen: true,
@@ -448,6 +450,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
       activityBarPosition: 'side',
       statusBarVisible: false,
       uiZoomLevel: 2,
+      editorFontZoomLevel: 4,
+      nativeChatFontSize: 18,
       markdownTocPanelWidth: 300,
       combinedDiffFileTreeWidth: 340
     })
@@ -457,6 +461,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
       rightSidebarTab: 'checks',
       activityBarPosition: 'top',
       uiZoomLevel: -1,
+      editorFontZoomLevel: -2,
+      nativeChatFontSize: 15,
       markdownTocPanelWidth: 210
     })
 
@@ -500,6 +506,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(mainUI.activityBarPosition).toBe('top')
     expect(mainUI.statusBarVisible).toBe(true)
     expect(mainUI.uiZoomLevel).toBe(0.5)
+    expect(mainUI.editorFontZoomLevel).toBe(1)
+    expect(mainUI.nativeChatFontSize).toBeUndefined()
 
     expect(projAUI.rightSidebarOpen).toBe(true)
     expect(projAUI.rightSidebarWidth).toBe(480)
@@ -509,6 +517,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(projAUI.activityBarPosition).toBe('side')
     expect(projAUI.statusBarVisible).toBe(false)
     expect(projAUI.uiZoomLevel).toBe(2)
+    expect(projAUI.editorFontZoomLevel).toBe(4)
+    expect(projAUI.nativeChatFontSize).toBe(18)
     expect(projAUI.markdownTocPanelWidth).toBe(300)
     expect(projAUI.combinedDiffFileTreeWidth).toBe(340)
 
@@ -517,6 +527,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(wsBUI.rightSidebarTab).toBe('checks')
     expect(wsBUI.activityBarPosition).toBe('top')
     expect(wsBUI.uiZoomLevel).toBe(-1)
+    expect(wsBUI.editorFontZoomLevel).toBe(-2)
+    expect(wsBUI.nativeChatFontSize).toBe(15)
     expect(wsBUI.markdownTocPanelWidth).toBe(210)
 
     session2.dispose()

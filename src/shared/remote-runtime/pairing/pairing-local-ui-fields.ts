@@ -13,6 +13,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'sidebarOpen',
   // UI zoom scales the window it is set in; a browser's choice would rescale the desktop's windows.
   'uiZoomLevel',
+  // Secondary-window native chat text size override; old hosts reject unknown keys on ui.set.
+  'nativeChatFontSize',
   // Activity bar placement is a per-viewport layout choice like sidebarOpen; older hosts reject the new key.
   'activityBarPosition',
   'activityBarOrder',

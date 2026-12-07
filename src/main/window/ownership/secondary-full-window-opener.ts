@@ -1,5 +1,7 @@
 import type { BrowserWindow } from 'electron'
+import { clampEditorFontZoomLevel } from '../../../shared/editor/editor-font-zoom'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { pickWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -42,13 +44,19 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
     workArea: resolveDisplayWorkAreaForBounds(sourceBounds)
   })
   const initialWidth = resolvedBounds?.width ?? DEFAULT_SECONDARY_WINDOW_SIZE[kind].width
+  const mainEditorZoom = clampEditorFontZoomLevel(nativeSettings?.getUI().editorFontZoomLevel ?? 0)
+  const mainChatFontSize = resolveNativeChatAppearanceSettings(
+    nativeSettings?.getSettings().nativeChatAppearance
+  ).fontSize
   appWindowList.ui.seed(
     windowKey,
     resolveInitialSecondaryWindowChromeUI(
       {
         ...baseUI,
         ...sourceUI,
-        uiZoomLevel: resolveMainWindowZoomLevel(nativeSettings)
+        uiZoomLevel: resolveMainWindowZoomLevel(nativeSettings),
+        editorFontZoomLevel: mainEditorZoom,
+        nativeChatFontSize: mainChatFontSize
       },
       initialWidth
     )

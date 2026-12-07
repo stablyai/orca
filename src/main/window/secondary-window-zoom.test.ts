@@ -36,10 +36,23 @@ function fakeWindow(zoomLevel: number, loadingMainFrame = false): BrowserWindow 
   return new FakeWindow() as unknown as BrowserWindow
 }
 
-function fakeNativeSettings(persistedZoom: number): NativeSettingsProjection {
+function fakeNativeSettings(options: {
+  uiZoomLevel: number
+  editorFontZoomLevel?: number
+  chatFontSize?: number
+}): NativeSettingsProjection {
   return {
-    getSettings: () => getDefaultSettings('/tmp'),
-    getUI: () => ({ ...getDefaultUIState(), uiZoomLevel: persistedZoom }),
+    getSettings: () => ({
+      ...getDefaultSettings('/tmp'),
+      ...(options.chatFontSize !== undefined
+        ? { nativeChatAppearance: { fontSize: options.chatFontSize } }
+        : {})
+    }),
+    getUI: () => ({
+      ...getDefaultUIState(),
+      uiZoomLevel: options.uiZoomLevel,
+      editorFontZoomLevel: options.editorFontZoomLevel ?? 0
+    }),
     onSettingsChanged: () => () => {},
     onUIChanged: () => () => {},
     requestCoreWrite: async () => {}
@@ -57,8 +70,12 @@ describe('per-window zoom invariants', () => {
     resetAppWindowRegistryForTests()
   })
 
-  it('seeds a new pop-out with main window live zoom even when opened from a differently zoomed secondary, falling back to persisted zoom when main is absent or loading', () => {
-    const settings = fakeNativeSettings(1)
+  it('seeds a new pop-out with main window live UI zoom, editor zoom, and chat font size even when opened from a differently zoomed secondary', () => {
+    const settings = fakeNativeSettings({
+      uiZoomLevel: 1,
+      editorFontZoomLevel: 2,
+      chatFontSize: 16
+    })
     expect(resolveMainWindowZoomLevel(settings)).toBe(1)
 
     const loadingMain = fakeWindow(0, true)
@@ -83,7 +100,12 @@ describe('per-window zoom invariants', () => {
       windowKey: 'proj-zoomed'
     })
     zoomedProject.emit('focus')
-    appWindowList.ui.seed('proj-zoomed', { sidebarOpen: false, uiZoomLevel: 2.5 })
+    appWindowList.ui.seed('proj-zoomed', {
+      sidebarOpen: false,
+      uiZoomLevel: 2.5,
+      editorFontZoomLevel: 6,
+      nativeChatFontSize: 22
+    })
 
     seedAndResolveNewSecondaryWindowBounds({
       kind: 'workspace',
@@ -93,6 +115,8 @@ describe('per-window zoom invariants', () => {
 
     const seeded = appWindowList.ui.get('ws-new')
     expect(seeded?.uiZoomLevel).toBe(0.5)
+    expect(seeded?.editorFontZoomLevel).toBe(2)
+    expect(seeded?.nativeChatFontSize).toBe(16)
     expect(seeded?.sidebarOpen).toBe(false)
   })
 

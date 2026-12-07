@@ -1,10 +1,12 @@
 import { ipcMain } from 'electron'
+import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
   overlayWindowChromeUIState,
   partitionSecondaryUIUpdates,
-  pickWindowChromeUIState
+  pickWindowChromeUIState,
+  type WindowChromeUIState
 } from '../../shared/ui-chrome/window-chrome-ui-state'
 import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
@@ -33,6 +35,15 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
 
 export type SecondaryWindowUIStore = Pick<WindowListUIStore, 'get' | 'seed' | 'update'>
 
+function resolveSecondaryBaseChrome(store: Store, sharedUI: PersistedUIState): WindowChromeUIState {
+  return {
+    ...pickWindowChromeUIState(sharedUI),
+    nativeChatFontSize: resolveNativeChatAppearanceSettings(
+      store.getSettings().nativeChatAppearance
+    ).fontSize
+  }
+}
+
 export function registerUIHandlers(
   store: Store,
   options?: { windowUIStore?: SecondaryWindowUIStore }
@@ -48,7 +59,7 @@ export function registerUIHandlers(
     if (!hasSharedPersistedUIChange(previousUI, ui)) {
       return
     }
-    const fallbackChrome = pickWindowChromeUIState(previousUI)
+    const fallbackChrome = resolveSecondaryBaseChrome(store, previousUI)
     for (const entry of fullAppWindows()) {
       if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
         continue
@@ -71,7 +82,10 @@ export function registerUIHandlers(
     const sharedUI = store.getUI()
     const senderWindow = windowOfSender(event.sender)
     if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
-      const windowUI = windowUIStore.seed(senderWindow.windowKey, pickWindowChromeUIState(sharedUI))
+      const windowUI = windowUIStore.seed(
+        senderWindow.windowKey,
+        resolveSecondaryBaseChrome(store, sharedUI)
+      )
       return overlayWindowChromeUIState(sharedUI, windowUI)
     }
     return sharedUI

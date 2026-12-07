@@ -1,6 +1,8 @@
 import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
+import { clampEditorFontZoomLevel } from '../editor/editor-font-zoom'
 import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-panel-width'
+import { clampNativeChatFontSize } from '../native-chat/settings/native-chat-appearance-settings'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
 import { clampCombinedDiffFileTreeWidth } from '../source-control/diff/combined-diff-file-tree-width'
@@ -25,6 +27,8 @@ export const PER_WINDOW_UI_KEYS = [
   'sidebarWidth',
   'statusBarVisible',
   'uiZoomLevel',
+  'editorFontZoomLevel',
+  'nativeChatFontSize',
   'markdownTocPanelWidth',
   'combinedDiffFileTreeWidth'
 ] as const satisfies readonly (keyof PersistedUIState)[]
@@ -113,6 +117,12 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   }
   if (typeof raw.uiZoomLevel === 'number' && Number.isFinite(raw.uiZoomLevel)) {
     out.uiZoomLevel = clampUIZoomLevel(raw.uiZoomLevel)
+  }
+  if (typeof raw.editorFontZoomLevel === 'number' && Number.isFinite(raw.editorFontZoomLevel)) {
+    out.editorFontZoomLevel = clampEditorFontZoomLevel(raw.editorFontZoomLevel)
+  }
+  if (typeof raw.nativeChatFontSize === 'number' && Number.isFinite(raw.nativeChatFontSize)) {
+    out.nativeChatFontSize = clampNativeChatFontSize(raw.nativeChatFontSize)
   }
   if (typeof raw.markdownTocPanelWidth === 'number' && Number.isFinite(raw.markdownTocPanelWidth)) {
     out.markdownTocPanelWidth = clampMarkdownTocPanelWidth(raw.markdownTocPanelWidth)

@@ -6,7 +6,8 @@ import {
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
   resolveNativeChatAppearanceSettings,
-  resolveNativeChatFontSizes
+  resolveNativeChatFontSizes,
+  type NativeChatAppearanceSettings
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
@@ -80,8 +81,24 @@ export function usesNativeChatSystemFont(
   return !appFont || appFont.toLowerCase() === DEFAULT_APP_FONT_FAMILY.toLowerCase()
 }
 
+export type NativeChatAppearanceStyleSettings = Partial<GlobalSettings> & {
+  readonly windowNativeChatFontSize?: number | null
+}
+
+/** Overlay a secondary window's per-window chat font size onto global chat appearance. */
+export function withWindowNativeChatFontSize(
+  appearance: NativeChatAppearanceSettings | undefined,
+  windowFontSize: number | null | undefined
+): NativeChatAppearanceSettings | undefined {
+  if (typeof windowFontSize !== 'number' || !Number.isFinite(windowFontSize)) {
+    return appearance
+  }
+  return { ...appearance, fontSize: windowFontSize }
+}
+
 export function selectNativeChatAppearanceSettings(
-  settings: Partial<GlobalSettings> | null | undefined
+  settings: NativeChatAppearanceStyleSettings | null | undefined,
+  windowNativeChatFontSize?: number | null
 ) {
   return {
     theme: settings?.theme,
@@ -104,7 +121,11 @@ export function selectNativeChatAppearanceSettings(
     terminalFontSize: settings?.nativeChatAppearance?.matchTerminalInterface
       ? settings.terminalFontSize
       : undefined,
-    nativeChatAppearance: settings?.nativeChatAppearance
+    nativeChatAppearance: settings?.nativeChatAppearance,
+    windowNativeChatFontSize:
+      windowNativeChatFontSize !== undefined
+        ? windowNativeChatFontSize
+        : (settings?.windowNativeChatFontSize ?? null)
   }
 }
 
@@ -191,13 +212,19 @@ function applyTerminalChatColors(
 }
 
 export function nativeChatAppearanceStyle(
-  settings: Partial<GlobalSettings> | null | undefined,
+  settings: NativeChatAppearanceStyleSettings | null | undefined,
   measuredColumnWidthPx?: number | null,
   systemPrefersDark = getSystemPrefersDark()
 ): NativeChatAppearanceStyle {
-  const appearance = resolveNativeChatAppearanceSettings(settings?.nativeChatAppearance)
+  const effectiveNativeChatAppearance = withWindowNativeChatFontSize(
+    settings?.nativeChatAppearance,
+    settings?.windowNativeChatFontSize
+  )
+  const appearance = resolveNativeChatAppearanceSettings(effectiveNativeChatAppearance)
   const { width } = appearance
-  const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(settings)
+  const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(
+    settings ? { ...settings, nativeChatAppearance: effectiveNativeChatAppearance } : settings
+  )
   // Message text can scale up to 28px; labels, controls and spacing stay in the chat's 12–20 range.
   const uiFontSize = matching
     ? Math.max(12, Math.min(20, fontSize))
@@ -278,7 +305,7 @@ export function nativeChatAppearanceStyle(
 }
 
 export function useNativeChatAppearanceStyle(
-  settings: Partial<GlobalSettings> | null | undefined,
+  settings: NativeChatAppearanceStyleSettings | null | undefined,
   measuredColumnWidthPx?: number | null
 ): NativeChatAppearanceStyle {
   const selectInputs = useShallow(selectNativeChatAppearanceSettings)
