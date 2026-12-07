@@ -58,10 +58,20 @@ export function launchDoubaoWorkerTerminalFixture(args: {
   let emittedChars = 0
   let lastActivityAt = Date.now()
   let exit: ExitInfo | { spawnError: string } | null = null
-  void worker.exited.then((info) => {
-    exit = info
-    lastActivityAt = Date.now()
-  })
+  // A spawn rejection must not surface as an unhandled rejection (an unobserved one crashes the
+  // host): keep the error beside a fulfilled exit, and let waitForTerminal reject with it, the
+  // same path the runtime's exit wait takes for a failed launch.
+  let spawnError: Error | null = null
+  void worker.exited.then(
+    (info) => {
+      exit = info
+      lastActivityAt = Date.now()
+    },
+    (error: unknown) => {
+      spawnError = error instanceof Error ? error : new Error(String(error))
+      lastActivityAt = Date.now()
+    }
+  )
   // The fake PTY feeder: the real host pushes chunks; the fake polls the captured stream and
   // delivers every new delta to subscribers, exactly the bytes the adapter printed.
   const feeder = setInterval(() => {
@@ -135,6 +145,11 @@ export function launchDoubaoWorkerTerminalFixture(args: {
             rejectWait(new Error('timeout'))
           }, Math.max(0, deadline - Date.now()))
           options.signal?.addEventListener('abort', onAbort, { once: true })
+          if (spawnError) {
+            clearTimeout(timer)
+            rejectWait(spawnError)
+            return
+          }
           worker.exited.then(
             (info) => {
               clearTimeout(timer)

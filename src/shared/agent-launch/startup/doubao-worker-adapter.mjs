@@ -143,7 +143,9 @@ async function captureFingerprints(pids) {
     for (const line of stdout.split('\n').map((line) => line.trim())) {
       const match = /^FT=(\d+),(\d+)$/.exec(line)
       if (match !== null) {
-        out[match[1]] = (Number(match[2]) - 11_644_473_600_000) / 10_000
+        // FILETIME is 100 ns ticks; convert to milliseconds before subtracting the Unix epoch
+        // offset (which is already in milliseconds). Subtracting first scales the offset wrong.
+        out[match[1]] = Number(match[2]) / 10_000 - 11_644_473_600_000
       }
     }
   } catch {
@@ -240,7 +242,7 @@ const writeSessionReceipt = () => {
   if (!capturedSessionId || !sessionTerminalHandle || !sessionPaneKey || sessionIndexPublished) return
   try {
     const dir = join(tmpdir(), SESSION_RECEIPT_DIR)
-    mkdirSync(dir, { recursive: true })
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
     // The per-launch nonce is private adapter state, never passed to the child. Create the
     // immutable receipt exclusively; a predictable handle file is only a discovery index.
     if (!sessionReceiptWritten) {
@@ -276,9 +278,18 @@ if (reportConfig !== null) {
     process.stdout.write(chunk)
     replyTail.push(chunk)
     replyTailBytes += chunk.length
+    // Trim only the excess bytes, keeping the newest tail intact — dropping a whole chunk would
+    // discard a large final reply and make a successful CLI exit look reply-less (no worker_done).
     while (replyTailBytes > REPLY_TAIL_MAX_BYTES && replyTail.length > 0) {
-      replyTailBytes -= replyTail[0].length
-      replyTail.shift()
+      const excess = replyTailBytes - REPLY_TAIL_MAX_BYTES
+      const oldest = replyTail[0]
+      if (excess >= oldest.length) {
+        replyTailBytes -= oldest.length
+        replyTail.shift()
+      } else {
+        replyTail[0] = oldest.subarray(excess)
+        replyTailBytes -= excess
+      }
     }
   })
 } else {
@@ -472,7 +483,10 @@ const completeWithReport = async (finishCode) => {
   if (result.status === 'sent') {
     reportNote('worker_done report sent through the orchestration mail lane.')
   } else {
-    reportNote(`worker_done report NOT sent (${result.status}); dispatch stays finished_unverified.`)
+    // A timeout or send failure cannot prove the runtime rejected the report — the CLI may commit
+    // before its own process exits, or retry after ours timed out. Do not assert a dispatch state
+    // the adapter cannot observe.
+    reportNote(`worker_done report outcome unknown (${result.status}); the runtime decides the dispatch state.`)
   }
 }
 

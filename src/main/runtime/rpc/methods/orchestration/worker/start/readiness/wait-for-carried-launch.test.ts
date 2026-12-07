@@ -304,6 +304,12 @@ describe('background carried-launch watch', () => {
   })
 })
 
+describe('carried exit watcher window (CARRIED_EXIT_WATCH_MS)', () => {
+  it('keeps listening far past any plausible one-shot task — the old ten-minute window stranded late exits at outcome_unknown', () => {
+    expect(CARRIED_EXIT_WATCH_MS).toBeGreaterThanOrEqual(6 * 60 * 60_000)
+  })
+})
+
 describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
   function fakeDb(): { db: { prepare: () => { get: () => { sequence: number | null } } }; recordAttemptObservation: ReturnType<typeof vi.fn> } {
     return {
@@ -312,12 +318,13 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
     }
   }
 
-  it('records the stopped process-turn fact when the terminal handle goes stale mid-watch', async () => {
+  it('records the stopped process-turn fact when the registry keeps missing the terminal handle', async () => {
     vi.useFakeTimers()
     const runtime = {
       ...runtimeWith({
         verdict: () => null,
-        // Probe finds the registry no longer names the handle: the one-shot ended.
+        // Every poll finds the registry no longer names the handle: confirmed across
+        // consecutive polls, that is the one-shot's end.
         waitForTerminal: (handle, options) => exitWait({ mode: 'stale' })(handle, options)
       }),
       getRuntimeId: () => 'runtime-test-1'
@@ -339,6 +346,71 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
     expect(fact.id).toBe('worker-start-exit:ctx_watch_1')
     expect(fact.facet).toBe('process_turn')
     expect(fact.payload).toMatchObject({ process: 'stopped', turn: 'finished' })
+  })
+
+  it('does not record an exit when a single stale reject is followed by a probe that finds the terminal again', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    const runtime = {
+      ...runtimeWith({
+        verdict: () => null,
+        waitForTerminal: (handle, options) => {
+          calls += 1
+          // One stale reject is also what a renderer graph retirement looks like: the
+          // terminal returns with the reloaded graph and the watch must keep pending.
+          return calls === 1
+            ? exitWait({ mode: 'stale' })(handle, options)
+            : exitWait({ mode: 'survives' })(handle, options)
+        }
+      }),
+      getRuntimeId: () => 'runtime-test-6'
+    }
+    const db = fakeDb()
+    noteCarriedExitWhenDone({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- unit fixture shapes only the watched surface
+      runtime: runtime as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- fake db shapes only the fact-writing surface
+      db: db as never,
+      dispatchId: 'ctx_watch_6',
+      launchedAt: Date.now(),
+      ptyId: () => 'pty-1',
+      handle: 'term_1'
+    })
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(db.recordAttemptObservation).not.toHaveBeenCalled()
+  })
+
+  it('does not record an exit when stale rejects are not consecutive (an unknown broke the streak)', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    const runtime = {
+      ...runtimeWith({
+        verdict: () => null,
+        waitForTerminal: (handle, options) => {
+          calls += 1
+          // stale, unknown, stale, then live: the unknown breaks confirmation so neither
+          // stale counts toward it.
+          if (calls === 1 || calls === 3) return exitWait({ mode: 'stale' })(handle, options)
+          if (calls === 2) return exitWait({ mode: 'error' })(handle, options)
+          return exitWait({ mode: 'survives' })(handle, options)
+        }
+      }),
+      getRuntimeId: () => 'runtime-test-7'
+    }
+    const db = fakeDb()
+    noteCarriedExitWhenDone({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- unit fixture shapes only the watched surface
+      runtime: runtime as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- fake db shapes only the fact-writing surface
+      db: db as never,
+      dispatchId: 'ctx_watch_7',
+      launchedAt: Date.now(),
+      ptyId: () => 'pty-1',
+      handle: 'term_1'
+    })
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(calls).toBeGreaterThanOrEqual(4)
+    expect(db.recordAttemptObservation).not.toHaveBeenCalled()
   })
 
   it('records the stopped process-turn fact when the exit wait settles while watching', async () => {
@@ -424,7 +496,7 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
     expect(db.recordAttemptObservation).not.toHaveBeenCalled()
   })
 
-  it('stays silent through the whole watch window when every probe fails with an unknown error', async () => {
+  it('stays silent past the old ten-minute window when every probe fails with an unknown error', async () => {
     vi.useFakeTimers()
     const runtime = {
       ...runtimeWith({
@@ -444,7 +516,10 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
       ptyId: () => 'pty-1',
       handle: 'term_1'
     })
-    await vi.advanceTimersByTimeAsync(CARRIED_EXIT_WATCH_MS + CARRIED_LAUNCH_POLL_MS)
+    // Advance just past the old ten-minute window: the watch must still be pending (no fact),
+    // and the window floor test above pins that the real cap is much longer. Advancing the full
+    // 24h here would loop hundreds of thousands of fake-timer polls for no added signal.
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + CARRIED_LAUNCH_POLL_MS)
     expect(db.recordAttemptObservation).not.toHaveBeenCalled()
   })
 })

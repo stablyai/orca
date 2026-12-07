@@ -26,8 +26,18 @@ export type CarriedLaunchVerdict =
 /** Poll interval for carried-launch probing and the background exit watcher. */
 export const CARRIED_LAUNCH_POLL_MS = 500
 
-/** How long after hand-over the exit watcher keeps listening for a one-shot process's end. */
-export const CARRIED_EXIT_WATCH_MS = 10 * 60_000
+/** How long after hand-over the exit watcher keeps listening for a one-shot process's end.
+ *  One-shot tasks can legitimately run for hours, and an exit observed only after this window
+ *  would leave the attempt's outcome at `outcome_unknown` instead of `finished_unverified`, so
+ *  the watch outlasts any plausible task; it stops early once it records the exit. */
+export const CARRIED_EXIT_WATCH_MS = 24 * 60 * 60_000
+
+/** A single 'terminal_handle_stale' reject is not exit evidence: a renderer graph retirement
+ *  also rejects in-flight handle-named waits once, and the terminal returns with the reloaded
+ *  graph. Exit evidence needs the registry to keep missing the handle across this many
+ *  consecutive polls — which happens only after the process ended, because the registry removes
+ *  a terminal handle only then. */
+export const CARRIED_STALE_CONFIRMATIONS = 2
 
 /** How much of the pane screen the end-marker probe reads. The adapter's completion marker lands
  *  near the end of the pane output; 60 lines covers the CLI's output tail plus the prompt. */
@@ -90,15 +100,18 @@ async function adapterExitReceiptMatches(
   }
 }
 
-/** One poll of the terminal's own exit wait. A resolve is a proven exit; a 'timeout' reject means
- *  the terminal survived the window (live); a 'terminal_handle_stale' reject means the registry no
- *  longer names the terminal (the one-shot ended — the registry removes a handle only after its
- *  process ended); any other failure is an unknown, never evidence either way. */
+/** One poll of the terminal's own exit wait. A resolve with an exit code is a proven exit; a
+ *  'timeout' reject means the terminal survived the window (live); a 'terminal_handle_stale'
+ *  reject means the registry no longer names the terminal right now — a process end causes that
+ *  (the registry removes a handle only after its process ended), but a renderer graph retirement
+ *  can mimic it once, so callers treat it as evidence only when it persists; a resolve without
+ *  one (a disconnected PTY can resolve with status 'unknown') proves nothing either way; any
+ *  other failure is an unknown too. */
 async function probeCarriedExit(
   runtime: Pick<OrcaRuntimeService, 'waitForTerminal'>,
   handle: string | undefined,
   signal: AbortSignal | undefined
-): Promise<'exited' | 'live' | 'stale' | null> {
+): Promise<'exited' | 'live' | 'stale' | 'unknown' | null> {
   if (!handle) return null
   try {
     const result = await runtime.waitForTerminal(handle, {
@@ -106,7 +119,10 @@ async function probeCarriedExit(
       timeoutMs: CARRIED_LAUNCH_POLL_MS,
       ...(signal ? { signal } : {})
     })
-    return result.satisfied && result.status === 'exited' ? 'exited' : 'live'
+    if (result.satisfied) {
+      return result.status === 'exited' ? 'exited' : 'unknown'
+    }
+    return 'live'
   } catch (error) {
     if (!(error instanceof Error)) return null
     if (error.message === 'timeout') return 'live'
@@ -153,8 +169,9 @@ export async function waitForCarriedLaunch(args: {
       if (fallback === 'live') {
         return { kind: 'live' }
       }
-      // 'stale' and null stay unverifiable here: readiness must not conclude from a probe that
-      // could not decide, so the wait keeps polling until it has real evidence or spends its budget.
+      // 'stale', 'unknown' and null stay unverifiable here: readiness must not conclude from a
+      // probe that could not decide, so the wait keeps polling until it has real evidence or
+      // spends its budget.
     } else {
       return last
     }
@@ -191,10 +208,21 @@ export async function watchCarriedLaunch(start: {
   onLive: () => Promise<void>
   onExited: () => Promise<void>
 }): Promise<'live' | 'exited' | 'deadline' | 'cancelled'> {
+  // The ptyId resolver can throw (a runtime_unavailable while a graph reload swaps the terminal
+  // map): a watch must not die on that, or its start strands at awaiting_agent. Without an id
+  // the verdict is merely unverifiable and the poll continues — the handle probes stay active —
+  // and a persistent failure still ends at the caller's deadline.
+  const resolvePtyId = (): string | null => {
+    try {
+      return start.ptyId()
+    } catch {
+      return null
+    }
+  }
   for (;;) {
     const verdict = await waitForCarriedLaunch({
       runtime: start.runtime,
-      ptyId: start.ptyId(),
+      ptyId: resolvePtyId(),
       ...(start.handle !== undefined ? { handle: start.handle } : {}),
       timeoutMs: CARRIED_LAUNCH_POLL_MS,
       signal: AbortSignal.any([start.signal, start.deadlineSignal])
@@ -243,29 +271,56 @@ export function noteCarriedExitWhenDone(args: {
   void (async () => {
     try {
       const resolved = args.ptyId()
-      if (!resolved) return
+      // Return early only when neither identifier is available: without a PTY id the handle
+      // probes below still decide the end (the pane-screen receipt probe needs no PTY at all),
+      // so a hand-over that left only the handle keeps its exit watcher.
+      if (!resolved && !args.handle) return
       const deadline = Date.now() + CARRIED_EXIT_WATCH_MS
+      // Confirmation for 'stale' end evidence, counted across consecutive polls: one reject is
+      // also what a renderer graph retirement looks like, so only a registry that keeps missing
+      // the handle decides.
+      let staleStreak = 0
       while (Date.now() < deadline) {
-        const verdict = carriedLaunchVerdict(resolved, args.runtime.getPtyLivenessVerdict(resolved))
-        // End evidence, strongest first: the pane's own process ended ('exited'/'stale'), or the
-        // adapter reported the CLI's end on the pane screen while the shell host survives (the
-        // production one-shot case — the pane never exits, so the PTY verdict stays 'live').
+        // The PTY verdict is enrichment, not the evidence: with no id recorded it is merely
+        // unverifiable here, and the handle probes decide.
+        const verdict: CarriedLaunchVerdict = resolved
+          ? carriedLaunchVerdict(resolved, args.runtime.getPtyLivenessVerdict(resolved))
+          : { kind: 'unverifiable', reason: 'no launch PTY was recorded' }
+        // End evidence, strongest first: the pane's own process ended (the PTY verdict says
+        // 'exited'), the adapter reported the CLI's end on the pane screen while the shell host
+        // survives (the production one-shot case — the pane never exits, so the PTY verdict stays
+        // 'live'), the exit wait settles ('exited'), or the registry keeps missing the handle.
         let ended = false
+        let staleThisPoll = false
         if (verdict.kind === 'exited') {
           ended = true
         } else if (args.handle) {
           ended = await probeCarriedPaneEnd(args.runtime, args.handle, args.launchedAt)
           if (!ended && verdict.kind === 'unverifiable') {
             const fallback = await probeCarriedExit(args.runtime, args.handle, undefined)
-            // Real end evidence only: the exit wait resolved ('exited'), or the registry no longer
-            // names the handle ('stale' — it removes a terminal only after its process ended, so for
-            // a one-shot that is the strongest obtainable end proof). Losing this settle is what
-            // dropped the stopped process-turn fact (run11) and stranded the attempt at `dispatched`.
-            ended = fallback === 'exited' || fallback === 'stale'
+            if (fallback === 'exited') {
+              ended = true
+            } else if (fallback === 'stale') {
+              // The registry no longer naming the handle is end evidence only when it holds
+              // across consecutive polls: a one-time reject is also what a renderer graph
+              // retirement looks like (it rejects in-flight handle-named waits, and the terminal
+              // returns with the reloaded graph), while the registry removes a handle only after
+              // its process ended — a confirmed stale is the strongest obtainable end proof for a
+              // one-shot. Losing this settle is what dropped the stopped process-turn fact (run11)
+              // and stranded the attempt at `dispatched`.
+              staleThisPoll = true
+              staleStreak += 1
+              ended = staleStreak >= CARRIED_STALE_CONFIRMATIONS
+            }
           }
         } else if (verdict.kind === 'unverifiable') {
           // No handle and no verdict: nothing further can ever be observed here.
           return
+        }
+        // Confirmation must be consecutive: any poll that contradicts or fails to repeat the
+        // stale observation — live, unknown, a settled exit — resets it.
+        if (!staleThisPoll) {
+          staleStreak = 0
         }
         if (ended) {
           noteWorkerStartProcessObservation({

@@ -1,9 +1,11 @@
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
+import { performance } from 'node:perf_hooks'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExactWorkerProviderSession } from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
 import { normalizeAgentProviderSession } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
@@ -16,6 +18,8 @@ import { orchestrationTimestampToMs } from '../output/worker-output'
 /** Save the terminal agent's conversation while its hook rows still name it: at its report, and before stop or release closes it. */
 const DOUBAO_SESSION_RECEIPT_WAIT_MS = 2_000
 const DOUBAO_SESSION_RECEIPT_POLL_MS = 25
+/** Receipts are small JSON documents; refuse to read anything larger before parsing. */
+const DOUBAO_RECEIPT_FILE_MAX_BYTES = 64 * 1024
 
 /** The stderr event may arrive just after readiness; briefly wait so a live worker is resumable immediately. */
 export async function captureWorkerResumeSessionWhenAvailable(
@@ -24,30 +28,32 @@ export async function captureWorkerResumeSessionWhenAvailable(
   resource: Pick<WorkerTerminalResourceRow, 'id' | 'terminal_handle' | 'pane_key' | 'process_incarnation'>,
   attachedAtMs: number
 ): Promise<void> {
-  const deadline = Date.now() + DOUBAO_SESSION_RECEIPT_WAIT_MS
+  const deadline = performance.now() + DOUBAO_SESSION_RECEIPT_WAIT_MS
   do {
-    captureWorkerResumeSession(runtime, db, resource, attachedAtMs)
-    if (db.getWorkerTerminalResource(resource.id)?.resume_session) return
-    if (Date.now() >= deadline) return
+    if (captureWorkerResumeSession(runtime, db, resource, attachedAtMs)) return
+    if (performance.now() >= deadline) return
     await new Promise((resolve) => setTimeout(resolve, DOUBAO_SESSION_RECEIPT_POLL_MS))
   } while (true)
 }
 
+/** Records the conversation this pane reports, if any; returns whether this round captured one. */
 export function captureWorkerResumeSession(
   runtime: Pick<OrcaRuntimeService, 'getExactWorkerProviderSession'>,
   db: OrchestrationDb,
   resource: Pick<WorkerTerminalResourceRow, 'id' | 'terminal_handle' | 'pane_key' | 'process_incarnation'>,
   attachedAtMs: number
-): void {
+): boolean {
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
-    return
+    return false
   }
   const reportedSession = runtime.getExactWorkerProviderSession(resource.terminal_handle, attachedAtMs)
-  recordWorkerResumeSession(
-    db,
-    resource.id,
-    reportedSession ?? doubaoAdapterSessionReceipt(resource, attachedAtMs, db.getWorkerTerminalResource(resource.id)?.origin_dispatch_id)
-  )
+  const session = reportedSession ?? doubaoAdapterSessionReceipt(resource, attachedAtMs, db.getWorkerTerminalResource(resource.id)?.origin_dispatch_id)
+  if (!session || !isTuiAgent(session.agent)) return false
+  // An already-recorded session must not block a newer one: /clear or a resumed conversation overwrites it.
+  const before = db.getWorkerTerminalResource(resource.id)?.resume_session
+  recordWorkerResumeSession(db, resource.id, session)
+  const after = db.getWorkerTerminalResource(resource.id)?.resume_session
+  return Boolean(after) && after !== before
 }
 
 /** The pane is gone, but its launch-bound adapter receipt may have outlived it. */
@@ -77,18 +83,21 @@ function doubaoAdapterSessionReceipt(
 ): ExactWorkerProviderSession | null {
   if (!resource.pane_key || !resource.process_incarnation || !dispatchId || !Number.isFinite(attachedAtMs)) return null
   try {
-    const receiptPath = join(
-      tmpdir(),
-      'orca-doubao-adapter-session',
-      `${Buffer.from(resource.terminal_handle).toString('base64url')}.json`
-    )
+    const receiptDir = join(tmpdir(), 'orca-doubao-adapter-session')
+    // A planted symlink or non-directory must not become the source of a provider session.
+    const receiptDirStat = lstatSync(receiptDir)
+    if (!receiptDirStat.isDirectory() || receiptDirStat.isSymbolicLink()) return null
     // A handle-keyed file is discovery only: never accept a provider session from it.
     // Validate before path construction, then cross-check the immutable nonce-keyed receipt.
-    const index = JSON.parse(readFileSync(receiptPath, 'utf8')) as Record<string, unknown>
+    const indexPath = join(receiptDir, `${Buffer.from(resource.terminal_handle).toString('base64url')}.json`)
+    const indexStat = lstatSync(indexPath)
+    if (!indexStat.isFile() || indexStat.size > DOUBAO_RECEIPT_FILE_MAX_BYTES) return null
+    const index = JSON.parse(readFileSync(indexPath, 'utf8')) as Record<string, unknown>
     if (typeof index.nonce !== 'string' || !/^[0-9a-f]{16}$/.test(index.nonce)) return null
-    const receipt = JSON.parse(readFileSync(
-      join(tmpdir(), 'orca-doubao-adapter-session', `${index.nonce}.json`), 'utf8'
-    )) as Record<string, unknown>
+    const noncePath = join(receiptDir, `${index.nonce}.json`)
+    const nonceStat = lstatSync(noncePath)
+    if (!nonceStat.isFile() || nonceStat.size > DOUBAO_RECEIPT_FILE_MAX_BYTES) return null
+    const receipt = JSON.parse(readFileSync(noncePath, 'utf8')) as Record<string, unknown>
     if (
       receipt.nonce !== index.nonce ||
       receipt.terminalHandle !== resource.terminal_handle ||

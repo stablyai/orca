@@ -238,28 +238,33 @@ describe('doubao env-carrier plan contract (no processes)', () => {
     }
   })
 
-  it('bridges env-carrier drafts through the adapter exactly like prompt plans', () => {
+  it('refuses an env-carrier draft through the adapter so the text is not submitted', () => {
     const caseDir = newCaseDir('plan-draft-bridge')
     const fixture = installFixture(caseDir, 'fake-doubao-cli.mjs')
     const adapterPath = resolveDoubaoWorkerAdapterModule()
     expect(adapterPath).not.toBeNull()
     const draftText = `draft ${VERBATIM_TASK}`
+    // The worker adapter launches the CLI with `-p -` and feeds ORCA_DOUBAO_PREFILL on stdin,
+    // which SUBMITS the text. A draft must stay unsubmitted, so the plan is refused here and
+    // the caller falls back to the interactive launch + draftPaste path.
     const plan = buildAgentDraftLaunchPlan({
       agent: 'doubao',
-      // Drafts trim edge whitespace (existing draft contract); verbatim delivery is the prompt plan.
       draft: `  ${draftText}\r\n`,
       cmdOverrides: { doubao: `node "${fixture}"` },
       platform: 'win32',
       workerAdapterModulePath: adapterPath
     })
-    expect(plan).not.toBeNull()
-    // The typed line is the adapter launch (PowerShell single-quoted), fixed-length; the raw
-    // CLI command rides ORCA_DOUBAO_CLI verbatim.
-    expect(plan?.launchCommand.startsWith('node ')).toBe(true)
-    expect(plan?.launchCommand).toContain(adapterPath as string)
-    expect(plan?.launchCommand).not.toContain('draft')
-    expect(plan?.env?.ORCA_DOUBAO_CLI).toBe(`node "${fixture}"`)
-    expect(plan?.env?.ORCA_DOUBAO_PREFILL).toBe(draftText.trim())
+    expect(plan).toBeNull()
+
+    // Control: a non-adapter env-carrier draft still uses its prefill env as before.
+    const piPlan = buildAgentDraftLaunchPlan({
+      agent: 'pi',
+      draft: draftText,
+      cmdOverrides: { pi: 'pi' },
+      platform: 'win32'
+    })
+    expect(piPlan).not.toBeNull()
+    expect(piPlan?.env?.ORCA_PI_PREFILL).toBe(draftText.trim())
   })
 
   it('keeps existing agents unchanged and doubao explicit-config-only', () => {

@@ -339,22 +339,15 @@ export function buildAgentDraftLaunchPlan(args: {
       ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   } else if (config.draftPromptEnvVar) {
-    // Same fail-closed rule as the prompt plan: an env-carrier CLI that declares a workerAdapter
-    // (doubao) cannot consume the carrier env directly — a raw launch would silently drop the
-    // draft. The production adapter bridges the env into the CLI's stdin protocol.
+    // Fail closed for draft mode on an env-carrier CLI (doubao): the worker adapter launches the
+    // CLI with `-p -` and feeds ORCA_DOUBAO_PREFILL on stdin, which SUBMITS the text instead of
+    // seeding an unsubmitted draft. There is no non-submitting adapter mode, so hand the draft
+    // back to the interactive-launch + draftPaste fallback instead of running the adapter.
+    if (config.workerAdapter) {
+      return null
+    }
     let carrierLaunch = launchCommand
     let carrierEnv = args.agentEnv ?? undefined
-    if (config.workerAdapter) {
-      const adapterLaunch = resolveWorkerAdapterLaunch(shell, args.workerAdapterModulePath)
-      if (!adapterLaunch) {
-        return null
-      }
-      carrierLaunch = adapterLaunch
-      carrierEnv = {
-        ...args.agentEnv,
-        [config.workerAdapter.cliEnvVar]: launchCommand
-      }
-    }
     const clearVar = clearEnvCommand(config.draftPromptEnvVar, shell)
     plan = {
       agent,

@@ -122,6 +122,9 @@ export function awaitWorkerAgentInBackground(start: AwaitingWorkerStart): {
   registerWorkerStartWait(start.dispatchId, (signal) =>
     watch(start, signal, clock).catch((error: unknown) => {
       console.warn('[orchestration] waiting for a worker agent failed', start.dispatchId, error)
+      // A watch that died stranded would leave the start at awaiting_agent forever: settle
+      // it like a readiness expiry would. The guard inside keeps already-settled starts.
+      void failNeverReady(start).catch(() => undefined)
     })
   )
   // A launch still behind Setup has its clock start when Setup ends, so no time can be promised yet;
@@ -165,6 +168,9 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         signal,
         deadlineSignal: clock.expired,
         onLive: async () => {
+          // The start may have settled between registration and this callback: only an
+          // agent still awaiting its launch records readiness for it.
+          if (!awaiting()) return
           db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
           noteWorkerStartProcessObservation({
             db,
@@ -177,6 +183,8 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
           await start.handOver(carriedLaunchWait(terminalHandle))
         },
         onExited: async () => {
+          // Same guard as onLive: a settled start must not gain readiness after the fact.
+          if (!awaiting()) return
           db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
           noteWorkerStartProcessObservation({
             db,

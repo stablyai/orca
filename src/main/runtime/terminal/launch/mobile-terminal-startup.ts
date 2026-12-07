@@ -149,7 +149,10 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       ),
       prompt: opts.agentPrompt ?? '',
       allowEmptyPromptLaunch: true,
-      workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
+      // The adapter module path exists on this host only. Passing it into a remote (SSH/WSL)
+      // shell makes that shell run `node <local path>`, which fails before the prompt is sent.
+      // Fail closed for remote workspaces by leaving the path unset; local launches keep it.
+      workerAdapterModulePath: workspace.connectionId ? null : resolveDoubaoWorkerAdapterModule()
     })
     if (!startupPlan) {
       throw new Error(`Could not build launch command for ${opts.agent}.`)
