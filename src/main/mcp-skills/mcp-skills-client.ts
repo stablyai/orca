@@ -52,7 +52,6 @@ export class McpSkillsUnauthorizedError extends Error {
 const MAX_RESPONSE_BYTES = 6 * MAX_SKILL_MD_BYTES + 1024 * 1024
 const STOP_GRACE_MS = 2_000
 const NAMED_METHODS = new Set(['resources/read', 'skills/get'])
-const SKILLS_METHODS = new Set(['skills/list', 'skills/get'])
 
 function requestBody(id: number, method: string, params: Record<string, unknown>): string {
   return JSON.stringify({
@@ -64,9 +63,9 @@ function requestBody(id: number, method: string, params: Record<string, unknown>
       _meta: {
         'io.modelcontextprotocol/protocolVersion': MCP_MODERN_PROTOCOL_VERSION,
         'io.modelcontextprotocol/clientInfo': { name: 'orca', version: '1.0.0' },
-        'io.modelcontextprotocol/clientCapabilities': SKILLS_METHODS.has(method)
-          ? { extensions: { [MCP_SKILLS_EXTENSION]: {} } }
-          : {}
+        'io.modelcontextprotocol/clientCapabilities': {
+          extensions: { [MCP_SKILLS_EXTENSION]: {} }
+        }
       }
     }
   })
@@ -186,7 +185,11 @@ async function openStdioSkillsConnection(
       end(new Error('closed'))
       child.stdin.end()
       void signalProcessTree(child, 'SIGTERM')
-      setTimeout(() => void forceTerminateProcessTree(child), STOP_GRACE_MS).unref()
+      setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
+          void forceTerminateProcessTree(child)
+        }
+      }, STOP_GRACE_MS).unref()
     }
   }
 }

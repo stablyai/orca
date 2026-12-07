@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import {
   declaresMcpSkills,
   mcpSkillEntryOf,
@@ -20,7 +21,7 @@ export type McpSkillsListing =
   | { status: 'none' }
   | { status: 'unauthorized' }
 
-const JSON_RPC_INTERNAL_ERROR = -32603
+const JSON_RPC_METHOD_NOT_FOUND = -32601
 const LEGACY_HTTP_STATUSES = new Set([400, 404, 405])
 const MAX_PAGES = 20
 const MAX_SKILLS_PER_SERVER = 512
@@ -53,13 +54,13 @@ async function listSkills(
   try {
     discovered = await connection.request('server/discover', {}, signal)
   } catch (error) {
-    // Non-internal JSON-RPC errors or HTTP 400/404/405 mean a pre-2026-07-28 server; cache long.
+    // Method-not-found or HTTP 400/404/405 mean a pre-2026-07-28 server; cache until reconnect/toggle.
     if (
       error instanceof McpSkillsRequestError &&
-      ((error.code !== null && error.code !== JSON_RPC_INTERNAL_ERROR) ||
+      (error.code === JSON_RPC_METHOD_NOT_FOUND ||
         (error.httpStatus !== null && LEGACY_HTTP_STATUSES.has(error.httpStatus)))
     ) {
-      return { listing: { status: 'none' }, ttlMs: MAX_TTL_MS }
+      return { listing: { status: 'none' }, ttlMs: Infinity }
     }
     throw error
   }
@@ -69,7 +70,7 @@ async function listSkills(
     !versions.includes(MCP_MODERN_PROTOCOL_VERSION) ||
     !declaresMcpSkills(discovered)
   ) {
-    return { listing: { status: 'none' }, ttlMs: ttlOf(discovered) }
+    return { listing: { status: 'none' }, ttlMs: Infinity }
   }
   const skills = new Map<string, McpSkillEntry>()
   const seenCursors = new Set<string>()
@@ -229,9 +230,9 @@ export class McpSkillsListings {
         const reason = error instanceof Error ? error.message : String(error)
         console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
         const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
-        // Cache stdio failures/timeouts long so lock-holding servers are not repeatedly respawned.
+        // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.
         const ttlMs =
-          server.transport === 'stdio' ? MAX_TTL_MS : timedOut ? DEFAULT_TTL_MS : FAILED_TTL_MS
+          server.transport === 'stdio' ? Infinity : timedOut ? DEFAULT_TTL_MS : FAILED_TTL_MS
         return { listing: cached?.listing ?? { status: 'none' as const }, ttlMs }
       })
       .then(({ listing, ttlMs }) => {
@@ -250,15 +251,17 @@ export class McpSkillsListings {
 }
 
 function serverKey(server: McpSkillsServer): string {
-  return createHash('sha256')
-    .update(
-      JSON.stringify(
-        server.transport === 'stdio'
-          ? [server.name, server.command, server.args, server.env, server.cwd]
-          : [server.name, server.url, server.headers]
-      )
-    )
-    .digest('hex')
+  const parts =
+    server.transport === 'stdio'
+      ? [
+          server.name,
+          server.command,
+          server.args,
+          server.env,
+          ...(!isAbsolute(server.command) && /[\\/]/.test(server.command) ? [server.cwd] : [])
+        ]
+      : [server.name, server.url, server.headers]
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 }
 
 export const mcpSkillsListings = new McpSkillsListings()

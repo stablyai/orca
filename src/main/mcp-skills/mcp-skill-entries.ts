@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
 import { parse as parseYaml } from 'yaml'
 
 export const MCP_SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
@@ -94,7 +93,6 @@ function resourcesOf(value: unknown, uri: string): McpSkillEntry['resources'] | 
   }
   const root = uri.slice(0, -'SKILL.md'.length)
   const resources = value.map((item) => resourceOf(item, root))
-  // Reject manifests that omit SKILL.md, escape the skill root, or contain invalid entries.
   return resources.every((resource) => resource !== null) &&
     resources.some((resource) => resource.uri === uri)
     ? resources
@@ -169,10 +167,8 @@ export function verifiedSkillMarkdown(entry: McpSkillEntry, bytes: Uint8Array): 
   const frontmatter = frontmatterOf(markdown)
   const matches =
     frontmatter !== null &&
-    (entry.resources === 'dynamic'
-      ? isDeepStrictEqual(frontmatter, entry.frontmatter)
-      : boundedText(frontmatter.name, MAX_SKILL_NAME_LENGTH) === entry.name &&
-        boundedText(frontmatter.description, MAX_DESCRIPTION_LENGTH) === entry.description)
+    boundedText(frontmatter.name, MAX_SKILL_NAME_LENGTH) === entry.name &&
+    boundedText(frontmatter.description, MAX_DESCRIPTION_LENGTH) === entry.description
   if (!matches) {
     throw new McpSkillVerificationError(
       'its SKILL.md frontmatter doesn’t match what the server listed'

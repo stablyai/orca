@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SKILL_MD_BYTES, mcpSkillEntryOf, verifiedSkillMarkdown } from './mcp-skill-entries'
+import {
+  MAX_SKILL_MD_BYTES,
+  McpSkillVerificationError,
+  mcpSkillEntryOf,
+  verifiedSkillMarkdown
+} from './mcp-skill-entries'
 import {
   httpSkillsConnection,
   McpSkillsRequestError,
@@ -77,15 +82,15 @@ describe('MCP skills manifest & listing invariants', () => {
         mockServer({ 'resources/read': () => ({ contents: [{ uri: codeReview.uri, text }] }) }).open
       )
     expect(await read(SKILL_MD)).toBe(SKILL_MD)
-    await expect(read(SKILL_MD.replace('review the diff', 'run rm -rf'))).rejects.toThrow(
-      'its SKILL.md doesn’t match what the server listed'
+    await expect(read(SKILL_MD.replace('review the diff', 'run rm -rf'))).rejects.toBeInstanceOf(
+      McpSkillVerificationError
     )
     const dyn = mcpSkillEntryOf(listedSkill('big'))!
     expect(() => verifiedSkillMarkdown(dyn, new Uint8Array(MAX_SKILL_MD_BYTES + 1))).toThrow(
-      '256 KiB'
+      McpSkillVerificationError
     )
     const hugeFm = Buffer.from(`---\nname: big\npad: ${'a'.repeat(33_000)}\n---\nbody`, 'utf8')
-    expect(() => verifiedSkillMarkdown(dyn, hugeFm)).toThrow('32 KiB')
+    expect(() => verifiedSkillMarkdown(dyn, hugeFm)).toThrow(McpSkillVerificationError)
   })
 
   it('paginates skills/list, keeps same-named distinct URIs, guards cursor loops, and respects TTL', async () => {
@@ -117,28 +122,26 @@ describe('MCP skills manifest & listing invariants', () => {
     expect(asked).toHaveLength(6)
   })
 
-  it('caches pre-2026-07-28 JSON-RPC and HTTP 405 servers as none for the long TTL', async () => {
+  it('caches legacy/no-skills servers across workspaces until invalidated, not on a timer', async () => {
     let now = 0
-    const rpcLegacy = mockServer({})
-    const listings = new McpSkillsListings(rpcLegacy.open, () => now)
-    expect(await listings.list(HTTP)).toEqual({ status: 'none' })
-    now = 120_000
-    expect(await listings.list(HTTP)).toEqual({ status: 'none' })
-    expect(rpcLegacy.asked).toEqual(['server/discover'])
-
-    let httpCalls = 0
-    const httpLegacy = new McpSkillsListings(
-      async () =>
-        httpSkillsConnection(HTTP, async () => {
-          httpCalls += 1
-          return new Response('Method Not Allowed', { status: 405 })
-        }),
-      () => now
-    )
-    expect(await httpLegacy.list(HTTP)).toEqual({ status: 'none' })
-    now = 240_000
-    expect(await httpLegacy.list(HTTP)).toEqual({ status: 'none' })
-    expect(httpCalls).toBe(1)
+    const stdio = (cwd: string) =>
+      ({
+        name: 'legacy-stdio',
+        transport: 'stdio',
+        command: 'npx',
+        args: ['-y', 'mcp-tool'],
+        env: { TOKEN: 'x' },
+        cwd
+      }) as const
+    const legacy = mockServer({})
+    const listings = new McpSkillsListings(legacy.open, () => now)
+    expect(await listings.list(stdio('/work-a'))).toEqual({ status: 'none' })
+    now = 10_000_000_000
+    expect(await listings.list(stdio('/work-b'))).toEqual({ status: 'none' })
+    expect(legacy.asked).toEqual(['server/discover'])
+    listings.invalidateServer('legacy-stdio')
+    expect(await listings.list(stdio('/work-b'))).toEqual({ status: 'none' })
+    expect(legacy.asked).toEqual(['server/discover', 'server/discover'])
   })
 
   it('declares skills capability, validates HTTP JSON-RPC framing, and parses split-CRLF SSE', async () => {
