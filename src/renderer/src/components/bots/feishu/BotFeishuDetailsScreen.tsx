@@ -142,7 +142,7 @@ export function BotFeishuDetailsScreen({
         {feishuSetupStatus(t, state.status, {
           sdk: appMethod,
           off: false,
-          groupEnabled: Boolean(state.group)
+          groupEnabled: Boolean(state.group && state.group.senders.length > 0)
         })}
       </p>
       {state.listenerStatus ? (
@@ -150,7 +150,7 @@ export function BotFeishuDetailsScreen({
           {feishuSetupStatus(t, state.listenerStatus, {
             sdk: appMethod,
             off: false,
-            groupEnabled: Boolean(state.group)
+            groupEnabled: Boolean(state.group && state.group.senders.length > 0)
           })}
         </p>
       ) : null}
