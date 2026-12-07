@@ -2921,6 +2921,23 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
+/* The next sticky header scrolls the pinned one out of its slot; getStickyHeaderRowProps sets range and distance.
+   Gated: without scroll timelines the animation would run as 0s time-based and hide the pinned header. */
+@keyframes worktree-sticky-push {
+  to {
+    translate: 0 var(--worktree-sticky-push);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  [data-worktree-sticky-push] {
+    animation-name: worktree-sticky-push;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--worktree-sticky-push-range);
+  }
+}
+
 /* Lineage connectors: quiet enough to sit behind cards, strong enough to read the tree at a glance. */
 [data-worktree-lineage-guides] {
   --worktree-lineage-guide-color: color-mix(
