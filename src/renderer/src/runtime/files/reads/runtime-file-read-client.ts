@@ -101,7 +101,8 @@ async function readRuntimeFileContentAsStored({
 export async function readRuntimeFilePreview(
   context: RuntimeFileOperationArgs,
   filePath: string,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  options?: { preferBinaryBytes?: boolean }
 ): Promise<RuntimeFilePreviewResult> {
   assertExternalSshReadOwnership(
     context.target,
@@ -147,7 +148,7 @@ export async function readRuntimeFilePreview(
       relativePath: remoteArgs.relativePath,
       expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
     },
-    { pageOversized: true }
+    { pageOversized: true, preferBinaryBytes: options?.preferBinaryBytes }
   )
 }
 

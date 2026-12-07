@@ -10,6 +10,7 @@ import {
   type AgentSessionAttachmentUploadTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
@@ -127,11 +128,22 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
       continue
     }
     try {
+      const environment = resolveEnvironment(target.environmentId)
+      const pairingRevision =
+        target.expectedEnvironmentPairingRevision ??
+        environment.pairingRevision ??
+        environment.createdAt
       const stored = await uploadWebAgentSessionAttachment(
-        target,
+        { ...target, expectedEnvironmentPairingRevision: pairingRevision },
         { name: file.name, byteLength: file.size },
         browserFileAppends(file)
       )
+      seedCommittedAttachmentImageBlob({
+        storedPath: stored.path,
+        blob: file,
+        environmentId: target.environmentId,
+        pairingRevision
+      })
       result.uploaded.push({ sourcePath, path: stored.path })
     } catch (error) {
       result.failed.push({

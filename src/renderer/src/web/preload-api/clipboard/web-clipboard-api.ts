@@ -1,6 +1,8 @@
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { generatedNoteImageRowsDecode } from '../../../../../shared/native-chat/media-notes/generated-note-image-rows'
-import { decodeBase64Bytes, encodeBase64Bytes } from '@/lib/base64-bytes'
+import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   agentSessionPastedImageName,
   type AgentSessionAttachmentClipboardTarget
@@ -79,13 +81,18 @@ export async function readClipboardImageThumbnail(): Promise<ClipboardImageThumb
   }
 }
 
-export async function readClipboardImagePngBase64(eventImage?: Blob): Promise<string | null> {
+async function readClipboardImagePngBlob(eventImage?: Blob): Promise<Blob | null> {
   const blob = eventImage ?? (await readClipboardImageBlob())
   if (!blob) {
     return null
   }
   assertClipboardImageBlobWithinLimit(blob)
-  return blobToBase64(await convertImageBlobToPng(blob, { downscaleToFit: true }))
+  return convertImageBlobToPng(blob, { downscaleToFit: true })
+}
+
+export async function readClipboardImagePngBase64(eventImage?: Blob): Promise<string | null> {
+  const png = await readClipboardImagePngBlob(eventImage)
+  return png ? blobToBase64(png) : null
 }
 
 export async function writeWebClipboardText(text: string): Promise<void> {
@@ -233,29 +240,42 @@ export async function saveWebClipboardImageAsTempFile(args?: {
   if (args?.png && !(await generatedNoteImageRowsDecode(args.png))) {
     throw new Error('Notes image is not a PNG Orca can save.')
   }
-  const contentBase64 = args?.png
-    ? encodeBase64Bytes(args.png)
-    : await readClipboardImagePngBase64(args?.eventImage)
-  if (!contentBase64) {
+  const pngBlob = args?.png
+    ? new Blob([new Uint8Array(args.png)], { type: 'image/png' })
+    : await readClipboardImagePngBlob(args?.eventImage)
+  if (!pngBlob) {
     return null
   }
   if (args?.forNativeChatDraft && args.forStructuredChat && !args.agentSessionAttachment) {
     return holdBrowserAttachmentFiles([
-      new File(
-        [decodeBase64Bytes(contentBase64)],
-        agentSessionPastedImageName(Date.now(), createBrowserUuid()),
-        { type: 'image/png' }
-      )
+      new File([pngBlob], agentSessionPastedImageName(Date.now(), createBrowserUuid()), {
+        type: 'image/png'
+      })
     ])[0]
   }
+  const contentBase64 = args?.png ? encodeBase64Bytes(args.png) : await blobToBase64(pngBlob)
   if (args?.agentSessionAttachment) {
     if (!args.runtimeEnvironmentId) {
       throw new Error('A chat attachment needs the server the chat runs on.')
     }
-    return saveClipboardImageAsWebAgentSessionAttachment(contentBase64, {
+    const pairingRevision = captureRuntimeEnvironmentRequestRevision(
+      args.runtimeEnvironmentId,
+      args.agentSessionAttachment.expectedEnvironmentPairingRevision
+    )
+    const storedPath = await saveClipboardImageAsWebAgentSessionAttachment(contentBase64, {
       ...args.agentSessionAttachment,
+      expectedEnvironmentPairingRevision: pairingRevision,
       environmentId: args.runtimeEnvironmentId
     })
+    if (pairingRevision !== undefined) {
+      seedCommittedAttachmentImageBlob({
+        storedPath,
+        blob: pngBlob,
+        environmentId: args.runtimeEnvironmentId,
+        pairingRevision
+      })
+    }
+    return storedPath
   }
   return saveClipboardImageAsTempFileInRuntime(contentBase64, args)
 }
