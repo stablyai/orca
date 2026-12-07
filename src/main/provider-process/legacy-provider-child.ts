@@ -54,6 +54,7 @@ export class LegacyProviderChild extends EventEmitter implements ProviderChild {
     super()
     this.stdin = raw.stdin ?? new PassThrough()
     this.stdin.on('error', () => {})
+    raw.stdio[4]?.on('error', () => {})
     raw.stdout?.on('error', (error) => this.stdout.destroy(error))
     raw.stderr?.on('error', (error) => this.stderr.destroy(error))
     this.stdout.on('error', () => {})
@@ -213,6 +214,7 @@ export class LegacyProviderChild extends EventEmitter implements ProviderChild {
     await drainDirectProviderOutput(this.raw.stdout, this.stderrFilter, this.stdout, this.stderr)
     this.raw.stderr?.destroy()
     this.stdin.destroy()
+    this.raw.stdio[4]?.destroy()
     this.exitCode = code
     this.signalCode = signal
     if (exited) {

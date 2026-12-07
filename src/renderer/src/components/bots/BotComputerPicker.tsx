@@ -40,12 +40,14 @@ export function BotComputerPicker({
   hostChoice,
   onAddHost,
   onManageHosts = openManageHostsSettings,
-  errorId
+  errorId,
+  disabled = false
 }: {
   hostChoice: BotCreateHostChoice
   onAddHost?: (mode: 'ssh' | 'server') => void
   onManageHosts?: () => void
   errorId?: string
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { host, hosts } = hostChoice
@@ -166,6 +168,7 @@ export function BotComputerPicker({
       onAddWslDistro={onAddHost ? wslSetup.start : undefined}
       onManageHosts={onManageHosts}
       truncateMiddle
+      disabled={disabled}
     />
   )
 }

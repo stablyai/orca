@@ -17,7 +17,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { resolveItem } from '../../bots-items-write-support'
-import { botChatTakingMail } from '../../bots-chats'
+import { botChatMailReach, botChatTakingMail } from '../../bots-chats'
 import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -56,7 +56,10 @@ export async function routeBotMail(
     callerSessionId
   )
   assertNoStatusFiles(statusSender, input.params.files)
-  const chat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const rawChat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const chat = input.homeOnceClosed
+    ? await chatUnlessClosed(context.runtime, input.to, rawChat)
+    : rawChat
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
@@ -80,6 +83,29 @@ export async function routeBotMail(
   }
   // Ordinary mail takes no image blocks: its admitted files all go in its body.
   return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
+}
+
+/** Drops a named chat to Home Chat only when that chat is confirmed closed, never on transient
+ *  unverifiable lineage or missing records. */
+async function chatUnlessClosed(
+  runtime: OrcaRuntimeService,
+  to: string,
+  chat: string | undefined
+): Promise<string | undefined> {
+  if (chat === undefined || chat === BOT_NEW_CHAT) {
+    return chat
+  }
+  const name = parseBotAddress(to)
+  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  if (!bot) {
+    return chat
+  }
+  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
+  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  if (!sessionId) {
+    return chat
+  }
+  return (await botChatMailReach(runtime, bot, sessionId)).kind === 'closed' ? undefined : chat
 }
 
 /** `--item <n>` names the chat that owns item n while it takes mail, else the Home Chat, as the

@@ -12,7 +12,8 @@ export const WORKSPACE_GROUP_BY_ARMS = hostUnionArms<PersistedUIState['groupBy']
   none: true,
   'workspace-status': true,
   repo: true,
-  'pr-status': true
+  'pr-status': true,
+  host: true
 })
 export const WORKSPACE_SORT_BY_ARMS = hostUnionArms<PersistedUIState['sortBy']>({
   name: true,
@@ -122,6 +123,7 @@ export const hostViewSettingsSchema = z
   .looseObject({
     ui: z.looseObject({
       groupBy: salvagedOptional('groupBy', z.enum(WORKSPACE_GROUP_BY_ARMS)),
+      groupByHost: salvagedOptional('groupByHost', z.boolean()),
       sortBy: salvagedOptional('sortBy', z.enum(WORKSPACE_SORT_BY_ARMS)),
       hideSleepingWorkspaces: salvagedOptional('hideSleepingWorkspaces', z.boolean()),
       hideDefaultBranchWorkspace: salvagedOptional('hideDefaultBranchWorkspace', z.boolean()),
@@ -158,9 +160,11 @@ export const hostViewSettingsSchema = z
         z.array(z.string()).nullable()
       ),
       workspaceHostScope: salvagedOptional('workspaceHostScope', z.string())
-    })
+    }),
+    // Absent on a desktop whose ui.set refuses groupByHost, even when an older build kept it saved.
+    acceptsGroupByHost: salvagedOptional('acceptsGroupByHost', z.boolean())
   })
-  .transform((reply) => reply.ui)
+  .transform((reply) => ({ ...reply.ui, acceptsGroupByHost: reply.acceptsGroupByHost === true }))
 
 // Most writes read acceptance alone; keep activation opaque for its second consumer.
 // headlessActivationNeedsHostRenderer is a total guard inside a fire-and-forget startup task: a throwing reader would cause an unhandled rejection and skip terminal loading.
