@@ -245,18 +245,17 @@ describe('ProjectSecretResolver', () => {
         }
       }
     })
+    const binding: HostProjectSecretBinding = {
+      projectId: 'proj_op',
+      hostId: 'local',
+      name: 'NPM_TOKEN',
+      value: { kind: 'onepassword', reference: 'op://Eng/npm/token' },
+      updatedAt: 1
+    }
     const args = {
       projectId: 'proj_op',
       declarations: [{ name: 'NPM_TOKEN', required: true }],
-      bindings: [
-        {
-          projectId: 'proj_op',
-          hostId: 'local',
-          name: 'NPM_TOKEN',
-          value: { kind: 'onepassword' as const, reference: 'op://Eng/npm/token' },
-          updatedAt: 1
-        }
-      ]
+      bindings: [binding]
     }
 
     const first = resolver.resolve(args)
@@ -284,11 +283,11 @@ describe('ProjectSecretResolver', () => {
         }
       }
     })
-    const binding = {
+    const binding: HostProjectSecretBinding = {
       projectId: 'proj_op',
       hostId: 'local',
       name: 'TOKEN',
-      value: { kind: 'onepassword' as const, reference: 'op://Eng/api/token' },
+      value: { kind: 'onepassword', reference: 'op://Eng/api/token' },
       updatedAt: 1
     }
     const optional = resolver.resolve({
