@@ -21,7 +21,7 @@ export class AcpTimelineOwnership {
   constructor(dialect: AcpDialect) {
     this.dialect = dialect
     this.tools = new AcpToolTimeline(this.items)
-    this.messages = new AcpTurnMessages(this.items)
+    this.messages = new AcpTurnMessages(this.items, dialect.structuredPlanTasks === true)
     this.stepBoundaries = new AcpTurnStepBoundaries(dialect.usageEndsModelStep === true)
   }
 
@@ -37,14 +37,18 @@ export class AcpTimelineOwnership {
     }
   }
 
-  /** Advance step boundaries and message numbering for a standard `session/update`. */
+  /** Advance step boundaries, message numbering and plan snapshot keys for a standard `session/update`. */
   prepareUpdate(input: {
     turn: string | undefined
     update: SessionUpdate
     running: string | undefined
     join: ProviderTimelineJoin
     numbersMessages: boolean
-  }): { messageKey: string | undefined; events: ProviderTimelineEvent[] } {
+  }): {
+    messageKey: string | undefined
+    planSnapshotKey: string | undefined
+    events: ProviderTimelineEvent[]
+  } {
     if (input.turn !== undefined) {
       this.lastTurnUpdate = { turn: input.turn, at: Date.now() }
     }
@@ -66,7 +70,15 @@ export class AcpTimelineOwnership {
     if (ended && input.numbersMessages) {
       events.push({ type: 'text.close', item: { id: ended }, join: input.join })
     }
-    return { messageKey, events }
+    const planSnapshotKey =
+      this.dialect.structuredPlanTasks &&
+      ((input.update.sessionUpdate === 'plan' && input.update.entries.length > 0) ||
+        (input.update.sessionUpdate === 'plan_update' &&
+          input.update.plan.type === 'items' &&
+          input.update.plan.entries.length > 0))
+        ? this.messages.planSnapshotKey(input.turn, input.running)
+        : undefined
+    return { messageKey, planSnapshotKey, events }
   }
 
   /** Remaining ms to wait while the turn has an open tool call or a recent session/update. */

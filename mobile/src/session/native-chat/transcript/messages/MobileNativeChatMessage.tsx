@@ -14,6 +14,7 @@ import {
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
@@ -59,8 +60,7 @@ function MobileNativeChatMessageImpl({
   rowKey,
   runOwner,
   mayStillGrow = false,
-  previousTodoWrite,
-  previousUpdatePlan,
+  previousTaskLists,
   fontScale = 1,
   turnStatus,
   turnStatusAbove = false,
@@ -199,7 +199,8 @@ function MobileNativeChatMessageImpl({
     joinsWorkRun ||
     (foldedAway && !receipt) ||
     isNativeChatProviderTurnStart(message) ||
-    isAgentSessionReplyBoundary(message)
+    isAgentSessionReplyBoundary(message) ||
+    isTaskListControlFrameMessage(message)
   if (barOnly || botItemRow) {
     return withStatus(barOnly ? null : botItemRow)
   }
@@ -362,8 +363,7 @@ function MobileNativeChatMessageImpl({
               activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}
               trailing={trailingRun}
               awaitingAnswer={askPending}
-              previousTodoWrite={previousTodoWrite}
-              previousUpdatePlan={previousUpdatePlan}
+              previousTaskLists={previousTaskLists}
               fontScale={fontScale}
               viewedImages={
                 viewedImages.length > 0

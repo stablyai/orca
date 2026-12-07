@@ -6,7 +6,15 @@ import type { AcpSubagents } from './acp-subagents'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
-import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
+import type {
+  PlanEntry,
+  SessionNotification,
+  SessionUpdate
+} from '../generated/acp-protocol.generated'
+import {
+  ACP_STANDARD_PLAN_ID,
+  acpNamedPlanId
+} from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
@@ -17,7 +25,11 @@ function advancesPastRunningExecute(update: SessionUpdate): boolean {
   ) {
     return update.content.type !== 'text' || update.content.text.length > 0
   }
-  return update.sessionUpdate === 'plan' || update.sessionUpdate === 'tool_call'
+  return (
+    update.sessionUpdate === 'plan' ||
+    update.sessionUpdate === 'plan_update' ||
+    update.sessionUpdate === 'tool_call'
+  )
 }
 
 /** Updates that open the turn they belong to. */
@@ -29,6 +41,13 @@ export const ACP_SUBSTANTIVE_UPDATES = [
   'tool_call_update',
   'plan'
 ]
+
+export function isAcpSubstantiveUpdate(update: SessionUpdate, dialect: AcpDialect): boolean {
+  return (
+    ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) ||
+    (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update')
+  )
+}
 
 export function acpSessionUpdate(
   notification: SessionNotification,
@@ -42,6 +61,7 @@ export function acpSessionUpdate(
     subagents: AcpSubagents
     failures: AcpTurnFailures
     messageKey?: string
+    planSnapshotKey?: string
     scope?: AgentJournalTurnScope
   }
 ): ProviderTimelineEvent[] {
@@ -72,6 +92,24 @@ export function acpSessionUpdate(
     handedOff && handedOff.tasks.length > 0
       ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
       : []
+  const structuredPlanEvent = (
+    planId: string,
+    entries: readonly PlanEntry[]
+  ): ProviderTimelineEvent => ({
+    type: 'item.update',
+    item:
+      context.planSnapshotKey ?? `acp-plan-snapshot:${JSON.stringify([turn ?? 'thread', planId])}`,
+    body: {
+      kind: 'tool-call',
+      name: 'update_steps',
+      state: 'completed',
+      input: {
+        planId,
+        steps: entries.map(({ content, status }) => ({ title: content, status }))
+      }
+    },
+    ...join
+  })
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
@@ -130,6 +168,11 @@ export function acpSessionUpdate(
       ]
     }
     case 'plan':
+      if (context.dialect.structuredPlanTasks) {
+        return update.entries.length > 0
+          ? [...prefix, structuredPlanEvent(ACP_STANDARD_PLAN_ID, update.entries)]
+          : [...prefix, { type: 'provider.frame', frameKind: 'plan', payload: update, ...join }]
+      }
       return [
         ...prefix,
         {
@@ -159,6 +202,27 @@ export function acpSessionUpdate(
       // Options, commands and titles update outside the timeline.
       return []
     case 'plan_update':
+      if (context.dialect.structuredPlanTasks) {
+        if (update.plan.type === 'items' && update.plan.entries.length > 0) {
+          return [
+            ...prefix,
+            structuredPlanEvent(acpNamedPlanId(update.plan.planId), update.plan.entries)
+          ]
+        }
+        // Put `sessionUpdate`, `type` and `planId` first so >16 KiB markdown payloads keep them in the inline head while preserving `_meta`.
+        const { type, planId, ...restPlan } = update.plan
+        const { sessionUpdate, plan: _plan, ...restUpdate } = update
+        const payload = {
+          sessionUpdate,
+          plan: { type, planId, ...restPlan },
+          ...restUpdate
+        }
+        return [
+          ...prefix,
+          { type: 'provider.frame', frameKind: update.sessionUpdate, payload, ...join }
+        ]
+      }
+      return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]
     case 'plan_removed':
     case 'compaction_update':
     case 'compaction_summary_chunk':

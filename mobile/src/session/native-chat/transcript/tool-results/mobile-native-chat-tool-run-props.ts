@@ -1,7 +1,5 @@
-import type {
-  NativeChatBlock,
-  NativeChatToolCallBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatTaskListPredecessors } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 
 export type MobileNativeChatToolRunAsides = {
   before: ReadonlyMap<NativeChatBlock, readonly React.JSX.Element[]>
@@ -11,8 +9,7 @@ export type MobileNativeChatToolRunAsides = {
 export type MobileNativeChatToolRunProps = {
   blocks: NativeChatBlock[]
   // Previous plans let task-list updates render changes.
-  previousTodoWrite?: NativeChatToolCallBlock
-  previousUpdatePlan?: NativeChatToolCallBlock
+  previousTaskLists?: NativeChatTaskListPredecessors
   // Persist disclosure above recycled rows so remounting cannot lose the reader’s choice.
   disclosureId?: string
   asides?: MobileNativeChatToolRunAsides

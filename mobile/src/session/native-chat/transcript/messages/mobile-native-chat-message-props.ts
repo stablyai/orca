@@ -1,4 +1,5 @@
 import type * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatTaskListPredecessors } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -10,8 +11,7 @@ export type MobileNativeChatMessageProps = {
   // Only the newest live assistant row can still grow.
   mayStillGrow?: boolean
   // Compare plan updates against the prior write, not an empty checklist.
-  previousTodoWrite?: Chat.NativeChatToolCallBlock
-  previousUpdatePlan?: Chat.NativeChatToolCallBlock
+  previousTaskLists?: NativeChatTaskListPredecessors
   fontScale?: number
   turnStatus?: NativeChatTurnStatus | null
   turnStatusAbove?: boolean

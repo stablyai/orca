@@ -324,6 +324,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
+  structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   listedSelection: antigravityListedFamilySelection

@@ -364,6 +364,8 @@ export type AcpDialect = {
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
+  structuredPlanTasks?: true
 }
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
