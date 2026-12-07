@@ -142,7 +142,7 @@ async function everyPage(frame: HTMLElement): Promise<void> {
     try {
       insidePanel(panel, header)
     } catch (error) {
-      throw new Error(`${name}: ${(error as Error).message}`)
+      throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`)
     }
     openBotConnectorPage(null)
     await settle(200)
