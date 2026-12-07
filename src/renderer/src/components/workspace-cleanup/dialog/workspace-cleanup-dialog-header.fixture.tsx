@@ -86,6 +86,7 @@ function Top({
         <WorkspaceCleanupPickFooter
           selectedCount={selected}
           deleteBlocked={false}
+          onClearSelection={noop}
           onDelete={noop}
         />
       </div>

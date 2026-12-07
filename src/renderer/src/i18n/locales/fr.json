@@ -23473,7 +23473,6 @@
           "pairedScanStreamClosed": "Le flux du scan de nettoyage des espaces de travail est fermé"
         },
         "relativeTime": {
-          "never": "Jamais",
           "justNow": "À l'instant",
           "minutesAgo": "il y a {{value0}} min",
           "hoursAgo": "il y a {{value0}} h",

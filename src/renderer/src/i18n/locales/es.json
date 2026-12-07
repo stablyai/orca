@@ -23078,7 +23078,6 @@
           "unknown": "Host desconocido"
         },
         "relativeTime": {
-          "never": "Nunca",
           "justNow": "Ahora mismo",
           "minutesAgo": "hace {{value0}} min",
           "hoursAgo": "hace {{value0}} h",

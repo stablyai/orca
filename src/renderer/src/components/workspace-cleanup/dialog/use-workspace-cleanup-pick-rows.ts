@@ -36,7 +36,8 @@ export function useWorkspaceCleanupPickRows({
   candidates: readonly WorkspaceCleanupCandidate[]
   open: boolean
   loading: boolean
-  gitEvidence: Pick<WorkspaceCleanupGitEvidenceState, 'pendingWorktreeIds' | 'totalCount'>
+  gitEvidence: Pick<WorkspaceCleanupGitEvidenceState, 'pendingWorktreeIds' | 'totalCount'> &
+    Partial<Pick<WorkspaceCleanupGitEvidenceState, 'checksSettled'>>
   selectedIds: ReadonlySet<string>
   deletingIdentities: ReadonlySet<string>
   shouldResortAtSettle: () => boolean

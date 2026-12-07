@@ -217,9 +217,10 @@ const STATES: Scenario[] = [
     candidate: ws('mystery', 'orca', {
       executionHostId: undefined,
       blockers: ['git-status-error'],
-      git: GIT_UNKNOWN
+      git: GIT_UNKNOWN,
+      lastActivityAt: 0
     }),
-    activity: 'Never'
+    activity: 'Activity unknown'
   }
 ]
 

@@ -23282,7 +23282,6 @@
           "pairedScanStreamClosed": "工作區清理掃描串流已關閉"
         },
         "relativeTime": {
-          "never": "從未",
           "justNow": "剛剛",
           "minutesAgo": "{{value0}} 分鐘前",
           "hoursAgo": "{{value0}} 小時前",

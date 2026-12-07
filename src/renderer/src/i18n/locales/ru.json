@@ -25009,7 +25009,6 @@
           "pairedScanStreamClosed": "Поток проверки рабочих пространств для очистки закрыт"
         },
         "relativeTime": {
-          "never": "Никогда",
           "justNow": "Только что",
           "minutesAgo": "{{value0}} мин назад",
           "hoursAgo": "{{value0}} ч назад",

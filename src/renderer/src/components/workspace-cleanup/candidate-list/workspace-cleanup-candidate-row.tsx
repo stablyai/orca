@@ -107,6 +107,19 @@ export const CandidateRow = React.memo(function CandidateRow({
   const notice = getWorkspaceCleanupRowNotice(candidate, group, t)
   const ignored = candidate.blockers.includes('dismissed')
   const extraFacts = [
+    ...(candidate.lastActivityAt === 0
+      ? [
+          {
+            label: t('components.workspace.cleanup.row.activityLabel', 'Activity'),
+            value: candidate.blockers.includes('ssh-disconnected')
+              ? t(
+                  'components.workspace.cleanup.row.activityUnknownUnreachable',
+                  'Activity unknown · Remote unavailable'
+                )
+              : lastActivityLabel
+          }
+        ]
+      : []),
     ...(sizeLabel
       ? [{ label: t('components.workspace.cleanup.row.sizeLabel', 'Size'), value: sizeLabel }]
       : []),
