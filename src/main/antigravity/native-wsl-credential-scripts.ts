@@ -60,6 +60,8 @@ if safe_dir "$stage" && [ ! -L "$stage/lock" ] && [ -f "$stage/lock" ] && [ -r "
     if [ -e "$stage/active.displaced" ] || [ -L "$stage/active.displaced" ] || [ -e "$stage/active.tmp" ] || [ -L "$stage/active.tmp" ]; then
       if flock -x 9 2>/dev/null; then
         reconcile_stage || { echo unsafe; exit 0; }
+      elif [ ! -e "$f" ] && [ ! -L "$f" ]; then
+        echo unsafe; exit 0
       fi
     fi
   fi
