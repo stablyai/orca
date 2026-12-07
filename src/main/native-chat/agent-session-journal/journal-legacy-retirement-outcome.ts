@@ -32,7 +32,16 @@ export function setLegacyJournalRetirementHost(next: Host | undefined): void {
 
 export type LegacyJournalRetirementOutcome = Pick<
   LegacyJournalRetirementEvent,
-  'outcome' | 'reason' | 'defer' | 'artifact' | 'error' | 'deletes' | 'completeness' | 'resumed'
+  | 'outcome'
+  | 'reason'
+  | 'defer'
+  | 'artifact'
+  | 'error'
+  | 'delete_step'
+  | 'delete_errno'
+  | 'deletes'
+  | 'completeness'
+  | 'resumed'
 > & {
   counts: LegacyProofCounts | null
   /** The counts cover every page from the first, so they only grow; never sent. */
@@ -99,6 +108,7 @@ function logLegacyJournalRetirement(event: LegacyJournalRetirementEvent): void {
   console.warn(
     `[agent-session-journal] old chat journal: ${event.outcome}` +
       ` (reason ${event.reason}, defer ${event.defer}, error ${event.error}, artifact ${event.artifact},` +
+      (event.delete_step ? ` ${event.delete_step} ${event.delete_errno},` : '') +
       ` ${event.deletes ? 'deletes' : 'keeps'},` +
       ` ${event.completeness}${event.resumed ? ', resumed' : ''}, chats ${event.chats_bucket},` +
       ` size ${event.source_bytes_bucket}, took ${event.active_ms_bucket})`
@@ -209,7 +219,8 @@ export class LegacyJournalRetirementReporter {
       event.completeness,
       // A refusal stands whatever the file's size since; only the size of a file still in play is news.
       event.outcome === 'refused' ? null : event.source_bytes_bucket,
-      this.version
+      this.version,
+      ...(event.delete_step ? [event.delete_step, event.delete_errno] : [])
     ])
     // Progress by bucket, once counts cover every page: a walk that got further is reported, a few
     // times at most. Only forward: a launch that restarted below unsaved progress isn't news.

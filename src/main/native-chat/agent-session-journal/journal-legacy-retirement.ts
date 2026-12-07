@@ -14,7 +14,8 @@ import {
 import type { LegacySourceHeld, LegacySourceRetiring } from './journal-legacy-retirement-state'
 import {
   acquireJournalLegacyFileLock,
-  createJournalLegacyFileEligibility
+  createJournalLegacyFileEligibility,
+  legacyJournalDeleteFailure
 } from './journal-legacy-file-lock'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import {
@@ -99,8 +100,9 @@ export class JournalLegacyRetirement {
   }
 
   async run(): Promise<void> {
+    const failure: Pick<LegacyJournalRetirementOutcome, 'delete_step'> = {}
     try {
-      await this.attempt()
+      await this.attempt(failure)
     } catch (error) {
       // Unsupported storage or file identity doesn't change while this process runs.
       if (error instanceof JournalLegacyIneligibleError && !this.done) {
@@ -117,6 +119,9 @@ export class JournalLegacyRetirement {
         )
         failed.sourceBytes = this.observed ? legacy.sourceBytes(this.observed) : null
         failed.activeMs = this.activeMs
+        if (failed.outcome === 'delete_failed') {
+          Object.assign(failed, legacyJournalDeleteFailure(failure.delete_step ?? 'helper', error))
+        }
         await this.outcome(failed).catch(() => {})
       }
       this.later()
@@ -128,7 +133,9 @@ export class JournalLegacyRetirement {
     }
   }
 
-  private async attempt(): Promise<void> {
+  private async attempt(
+    failure: Pick<LegacyJournalRetirementOutcome, 'delete_step'>
+  ): Promise<void> {
     if (this.done && this.kept && !this.stopped.signal.aborted && this.resolveDeletes()) {
       this.done = this.kept = false
       this.proof.forgetFinished()
@@ -225,6 +232,7 @@ export class JournalLegacyRetirement {
       this.activeMs += performance.now() - started - (this.waits.waitedMs() - waited)
     }
     // Every early return below waits out the backoff: no helper or full-sync commit each minute.
+    failure.delete_step = 'revalidate'
     if (!(await legacy.legacySourceUnchanged(this.filename, this.directory, observation))) {
       return this.later()
     }
@@ -243,6 +251,7 @@ export class JournalLegacyRetirement {
     if (!this.deletes) {
       return this.hold(proven, observation, walked.resumed)
     }
+    failure.delete_step = 'readers'
     const recycled = await this.readers.recycleSourceReaders()
     if (!recycled) {
       return this.later()
@@ -251,7 +260,7 @@ export class JournalLegacyRetirement {
     let lease: Awaited<ReturnType<typeof acquireJournalLegacyFileLock>> | undefined
     let removal: Partial<LegacyJournalRetirementOutcome>
     try {
-      // One full-sync commit makes every converted row durable before the original goes.
+      failure.delete_step = 'revalidate'
       const destination = await legacyDestinationIdentity(journalDomainDatabasePath(this.directory))
       if (destination.main !== observation.store) {
         return this.later()
@@ -263,6 +272,8 @@ export class JournalLegacyRetirement {
         proof: observation.proof,
         store: observation.store
       }
+      // One full-sync commit makes every converted row durable before the original goes.
+      failure.delete_step = 'commit'
       if (
         (await this.writer.maintain({
           kind: 'legacy-retirement-save',
@@ -273,8 +284,10 @@ export class JournalLegacyRetirement {
       ) {
         throw new Error('legacy retirement commit was not acknowledged')
       }
+      failure.delete_step = 'lock'
       lease = await this.lock(this.filename, signal)
       // Checked again while held: from here no SQLite connection can open or write the original.
+      failure.delete_step = 'revalidate'
       if (
         !lease.held() ||
         !this.ownsProfile() ||
@@ -283,10 +296,8 @@ export class JournalLegacyRetirement {
       ) {
         return this.later()
       }
+      failure.delete_step = 'helper'
       this.done = await lease.retire(observation.walBytes)
-      if (!this.done) {
-        this.later()
-      }
       removal = legacy.provenOutcome(
         this.done ? 'deleted' : 'delete_failed',
         proven,
@@ -294,6 +305,10 @@ export class JournalLegacyRetirement {
         this.activeMs,
         walked.resumed
       )
+      if (!this.done) {
+        this.later()
+        Object.assign(removal, legacyJournalDeleteFailure('helper'))
+      }
     } finally {
       try {
         await lease?.close()

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
+import { spawnProcess } from '@orca/process-host'
 import { journalDomainImportState } from './journal-domain-import-rows'
 import {
   cleanup,
@@ -18,6 +19,7 @@ import {
   type LegacyJournalRetirementEvent
 } from './journal-legacy-retirement-outcome'
 import { legacyJournalRetirementSchema } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+import { acquireJournalLegacyFileLock } from './journal-legacy-file-lock'
 
 const companions = (filename: string) =>
   [filename, `${filename}-wal`, `${filename}-shm`].filter((name) => existsSync(name))
@@ -208,6 +210,47 @@ it('rechecks a finished proof when a deletion that failed is tried again in the 
   await retirement.run()
   expect(companions(retried.filename)).toContain(retried.filename)
   expect(String(retried.errors.at(-1))).toContain('could not be kept')
+})
+
+it.each([
+  ['EBUSY', 'EBUSY', 'unlink'],
+  ['EPERM', 'EPERM', 'unlink'],
+  ['EACCES', 'EACCES', 'unlink'],
+  ['ENOENT', 'ENOENT', 'unlink'],
+  ['EROFS', 'EROFS', 'unlink'],
+  ['EIO', 'EIO', 'unlink'],
+  ['ENOSPC', 'ENOSPC', 'unlink'],
+  ['EINVAL', 'EINVAL', 'unlink'],
+  ['other', 'other', 'unlink'],
+  ['PRIVATE', 'other', 'helper'],
+  ['secret/path', 'other', 'helper']
+] as const)('reports a bounded native failure for %s', async (reply, errno, step) => {
+  const events = recordEvents()
+  const held = await profile()
+  const retirement = held.launch('1.0.1', true, (filename, signal) =>
+    acquireJournalLegacyFileLock(filename, signal, () =>
+      spawnProcess({
+        program: process.execPath,
+        args: [
+          '-e',
+          `process.stdout.write('locked\\n'); process.stdin.resume(); process.stdin.on('end', () => {
+            process.stdout.write('failed unlink ' + process.argv[1] + '\\n'); process.exitCode = 8;
+          });`,
+          reply
+        ],
+        stdio: 'pipe'
+      })
+    )
+  )
+
+  await retirement.run()
+
+  expect(companions(held.filename)).toContain(held.filename)
+  expect(events).toMatchObject([
+    { outcome: 'delete_failed', completeness: 'partial', delete_step: step, delete_errno: errno }
+  ])
+  expect(legacyJournalRetirementSchema.safeParse(events[0]).success).toBe(true)
+  expect(JSON.stringify(events)).not.toMatch(/secret\/path|PRIVATE/)
 })
 
 it('sends an outcome the usage client dropped once it takes reports, then never again', async () => {
