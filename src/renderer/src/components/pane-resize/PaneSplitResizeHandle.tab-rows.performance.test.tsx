@@ -11,7 +11,7 @@ type Box = { top: number; bottom: number; left: number; right: number }
 // happy-dom has no layout or ResizeObserver: tests set element bounds and report resizes themselves.
 const boxes = new Map<Element, Box>()
 type ObserverRecord = {
-  callback: (entries: { target: Element; contentRect: { height: number } }[]) => void
+  callback: (entries: { target: Element; contentRect: { width: number; height: number } }[]) => void
   targets: Set<Element>
 }
 const observers: ObserverRecord[] = []
@@ -45,7 +45,8 @@ function resized(...elements: Element[]): void {
         .filter((element) => observer.targets.has(element))
         .map((element) => {
           const box = boxes.get(element)
-          return { target: element, contentRect: { height: box ? box.bottom - box.top : 0 } }
+          const width = box ? box.right - box.left : 0
+          return { target: element, contentRect: { width, height: box ? box.bottom - box.top : 0 } }
         })
       if (entries.length > 0) {
         observer.callback(entries)
@@ -119,6 +120,7 @@ function renderNestedSplit() {
   const get = (selector: string): Element => container.querySelector(selector)!
   const dom = {
     handle: get('.tab-group-split-resize-handle'),
+    pane: get('.tab-group-split-resize-handle + div'),
     upper: get('[data-group="upper"]'),
     lower: get('[data-group="lower"]'),
     right: get('[data-group="right"]'),
@@ -127,6 +129,7 @@ function renderNestedSplit() {
     rightRow: get('[data-tab-group-strip-id="right"]')
   }
   place(dom.handle, { top: 0, bottom: 900, left: 400, right: 401 })
+  place(dom.pane, { top: 0, bottom: 900, left: 401, right: 1200 })
   place(dom.upper, { top: 0, bottom: 450, left: 401, right: 700 })
   place(dom.upperRow, { top: 0, bottom: 32, left: 401, right: 700 })
   place(dom.lower, { top: 451, bottom: 900, left: 401, right: 700 })
@@ -173,5 +176,22 @@ describe('ResizeHandle tab-row gaps', () => {
 
     expect(rowReads).toBe(0)
     expect(grabsAt(dom.handle, 465)).toBe(false)
+  })
+
+  it('finds rows an outer resize brings into reach without changing group heights', () => {
+    const dom = renderNestedSplit()
+    // Each observed element's first report always measures, as in the browser.
+    resized(dom.pane, dom.upper, dom.lower)
+
+    // Narrowing the pane squeezes the left column to 2px, so the right column's row reaches the seam.
+    place(dom.pane, { top: 0, bottom: 900, left: 401, right: 500 })
+    place(dom.upper, { top: 0, bottom: 450, left: 401, right: 403 })
+    place(dom.lower, { top: 451, bottom: 900, left: 401, right: 403 })
+    place(dom.right, { top: 0, bottom: 900, left: 404, right: 500 })
+    place(dom.rightRow, { top: 0, bottom: 32, left: 404, right: 500 })
+    resized(dom.pane, dom.upper, dom.lower)
+
+    const watched = observers.flatMap((observer) => [...observer.targets])
+    expect(watched).toContain(dom.right)
   })
 })

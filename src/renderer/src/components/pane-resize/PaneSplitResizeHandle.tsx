@@ -35,15 +35,17 @@ function useTabRowGrabSegments(
       Number.parseFloat(getComputedStyle(handle).getPropertyValue('--divider-grab-reach')) ||
       DEFAULT_GRAB_REACH_PX
     // Why heights: a row sits at its group's top, so only a height change moves it along the seam;
-    // dragging an inner split beside it changes widths only.
+    // dragging an inner split beside it changes widths only. The pane's width is watched too: an outer
+    // resize can bring a narrow column's rows into reach without changing any group's height.
     const observer = new ResizeObserver((entries) => {
       let moved = false
       for (const entry of entries) {
-        const height = entry.contentRect.height
-        if (entry.target === handle || heights.get(entry.target) !== height) {
+        const size =
+          entry.target === secondPane ? entry.contentRect.width : entry.contentRect.height
+        if (entry.target === handle || sizes.get(entry.target) !== size) {
           moved = true
         }
-        heights.set(entry.target, height)
+        sizes.set(entry.target, size)
       }
       if (moved) {
         measure()
@@ -52,7 +54,7 @@ function useTabRowGrabSegments(
     // Why only groups holding a row in reach: an inner split elsewhere in the pane resizes groups
     // none of this seam's rows sit in. Re-targeted on every measure, as rows come into or leave reach.
     const observedGroups = new Set<Element>()
-    const heights = new Map<Element, number>()
+    const sizes = new Map<Element, number>()
     const measure = (): void => {
       const seam = handle.getBoundingClientRect()
       const rows = Array.from(secondPane.querySelectorAll(TAB_ROW_SELECTOR))
@@ -69,7 +71,7 @@ function useTabRowGrabSegments(
         if (!attached.has(group)) {
           observer.unobserve(group)
           observedGroups.delete(group)
-          heights.delete(group)
+          sizes.delete(group)
         }
       }
       for (const group of attached) {
@@ -80,6 +82,7 @@ function useTabRowGrabSegments(
       }
     }
     observer.observe(handle)
+    observer.observe(secondPane)
     measure()
     return () => observer.disconnect()
   }, [enabled, handleRef, layoutKey])
