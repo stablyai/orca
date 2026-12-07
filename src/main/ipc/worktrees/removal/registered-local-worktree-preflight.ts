@@ -36,8 +36,14 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   force: boolean
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
+  checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
+  /**
+   * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
+   * since listing; omit whenever any hook, unlock, stat, companion check, or wait ran in between.
+   */
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
@@ -46,9 +52,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const canonicalWorktreePath = registeredWorktree.path
-  const refreshedWorktrees = hasLocalOptions
-    ? await listWorktreesStrict(repo.path, localOptions)
-    : await listWorktreesStrict(repo.path)
+  const refreshedWorktrees =
+    args.prelistedWorktrees ??
+    (hasLocalOptions
+      ? await listWorktreesStrict(repo.path, localOptions)
+      : await listWorktreesStrict(repo.path))
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -77,7 +85,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard = await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions)
+  const guard = await captureAcceptedCheckoutGuard(
+    canonicalWorktreePath,
+    localOptions,
+    args.checkoutGuard
+  )
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)

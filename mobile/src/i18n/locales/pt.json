@@ -524,6 +524,7 @@
       "autoReviewDenied": "A revisão automática de {{agent}} negou: {{action}}",
       "truncatedResponse": "Resposta do provedor truncada (tamanho original: {{bytes}} bytes).",
       "accountSwitch": "Concluindo este turno com {{from}}. Sua próxima mensagem usará {{to}}.",
+      "antigravityNativeAccountChanged": "A conta nativa do Antigravity mudou. Selecione a conta novamente em “Contas” antes de iniciar o agy.",
       "accountNotMoved": "Não foi possível transferir este chat para {{to}}: {{reason}}",
       "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
       "signIn": "Entrar",
@@ -660,6 +661,7 @@
       "speed": "Velocidade",
       "standard": "Padrão",
       "thinking": "Pensando",
+      "noEffortLevels": "Nenhum nível de esforço disponível",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Ultra",
       "xhigh": "Extra alto",
@@ -838,6 +840,7 @@
       "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
       "interruptedAfter": "Interrompido após {{value0}}",
       "minutesSeconds": "{{minutes}}m {{seconds}}s",
+      "waitingFor": "Aguardando {{agent}}…",
       "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
       "responding": "O agente está respondendo",
       "seconds_many": "{{count}}s",
@@ -881,6 +884,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Falha ao anexar",
+      "imageCountLimit": "Você pode anexar até {{max}} imagens por mensagem. Remova outras imagens ou divida a captura de tela.",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
       "permissionDenied": "Permissão de acesso às fotos negada"

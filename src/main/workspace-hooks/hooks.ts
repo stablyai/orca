@@ -276,17 +276,23 @@ export function runWorkspaceScript(
           resolve(result)
         }
         // exec ignores detached; spawn creates the process group needed for tree termination.
-        const child = spawn(script, {
-          cwd,
-          shell,
-          // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
-          env: promptGuardShellEnv(shellHookEnv),
-          stdio: ['ignore', 'pipe', 'pipe'],
-          // Hide Windows hook consoles to prevent flashes and focus theft.
-          windowsHide: true,
-          // POSIX groups let signals reach descendants; Windows detached would create a new console.
-          ...(process.platform === 'win32' ? {} : { detached: true })
-        })
+        let child: ReturnType<typeof spawn>
+        try {
+          child = spawn(script, {
+            cwd,
+            shell,
+            // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
+            env: promptGuardShellEnv(shellHookEnv),
+            stdio: ['ignore', 'pipe', 'pipe'],
+            // Hide Windows hook consoles to prevent flashes and focus theft.
+            windowsHide: true,
+            // POSIX groups let signals reach descendants; Windows detached would create a new console.
+            ...(process.platform === 'win32' ? {} : { detached: true })
+          })
+        } catch (error) {
+          settle(hookSpawnFailure(error, { hookName, cwd }))
+          return
+        }
         const stdout = createOutputSink(
           tailBytes ?? HOOK_OUTPUT_LIMIT_BYTES,
           tailBytes === undefined ? 'head' : 'tail'

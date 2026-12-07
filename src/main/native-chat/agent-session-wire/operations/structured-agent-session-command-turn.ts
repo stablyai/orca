@@ -117,7 +117,7 @@ export async function structuredAgentSessionCommandWasStopped(
   const { itemId } = structuredAgentSessionCommandTurn(turnId.slice('compact:'.length))
   let stopped = false
   await journal.reads.visitItems(
-    { kinds: ['status'] },
+    { kinds: ['status'], outputs: 'preview' },
     (noteId, _sequence, _body, { turnScope }) => {
       stopped ||=
         turnScope?.kind === 'turn' &&

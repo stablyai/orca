@@ -1,17 +1,15 @@
 import React, { createContext, useContext } from 'react'
 import type { Element, ElementContent, Root } from 'hast'
 import type { Components } from 'react-markdown'
+import {
+  ANY_LETTER_PATTERN,
+  DIRECTION_SAMPLE_CHARS,
+  firstStrongTextDirection,
+  RTL_LETTER_PATTERN,
+  type TextDirection
+} from '../../../../shared/text/first-strong-text-direction'
 
-export type MarkdownTextDirection = 'rtl' | 'ltr'
-
-// Strong RTL letters (Hebrew, Arabic/Persian/Urdu, Syriac, Thaana, NKo, Samaritan, Mandaic), excluding digits.
-const RTL_LETTER_PATTERN =
-  /[\u05D0-\u05EA\u05EF-\u05F2\u0620-\u064A\u066E-\u066F\u0671-\u06D3\u06D5\u06EE-\u06EF\u06FA-\u06FC\u06FF\u0710-\u072F\u0750-\u077F\u0780-\u07A5\u07CA-\u07EA\u0800-\u0815\u0840-\u0858\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/
-const ANY_LETTER_PATTERN = /\p{L}/u
 const URL_OR_PATH_PATTERN = /^(?:https?:\/\/|file:\/\/|\/|\.\.?\/|[A-Za-z]:\\)/i
-
-// Why: every block walks its own subtree on each streamed render, so a long list or table must not rescan itself whole.
-const DIRECTION_SAMPLE_CHARS = 2000
 
 const SKIPPED_DIRECTION_TAGS = new Set(['code', 'pre', 'svg', 'style', 'script'])
 const BLOCK_SEPARATOR_TAGS = new Set([
@@ -33,26 +31,14 @@ const BLOCK_SEPARATOR_TAGS = new Set([
   'ol'
 ])
 
-function firstStrongDirection(text: string): MarkdownTextDirection | undefined {
-  for (const char of text) {
-    if (RTL_LETTER_PATTERN.test(char)) {
-      return 'rtl'
-    }
-    if (ANY_LETTER_PATTERN.test(char)) {
-      return 'ltr'
-    }
-  }
-  return undefined
-}
-
 /** Detect natural paragraph direction from prose words, ignoring URLs/paths when RTL letters appear. */
-export function detectMarkdownTextDirection(text: string): MarkdownTextDirection | undefined {
+export function detectMarkdownTextDirection(text: string): TextDirection | undefined {
   if (!RTL_LETTER_PATTERN.test(text)) {
     return ANY_LETTER_PATTERN.test(text) ? 'ltr' : undefined
   }
   let rtlTokens = 0
   let ltrTokens = 0
-  let firstStrong: MarkdownTextDirection | undefined
+  let firstStrong: TextDirection | undefined
   for (const token of text.split(/\s+/)) {
     if (!token) {
       continue
@@ -69,7 +55,7 @@ export function detectMarkdownTextDirection(text: string): MarkdownTextDirection
       }
       continue
     }
-    const tokenDir = firstStrongDirection(token)
+    const tokenDir = firstStrongTextDirection(token)
     if (tokenDir === 'rtl') {
       rtlTokens += 1
       firstStrong ??= 'rtl'
@@ -152,7 +138,7 @@ function collectProseText(
 export function markdownNodeDirection(
   node?: Element,
   options?: { skipNestedLists?: boolean }
-): MarkdownTextDirection | undefined {
+): TextDirection | undefined {
   if (!node) {
     return undefined
   }
@@ -161,7 +147,7 @@ export function markdownNodeDirection(
   return parts.length === 0 ? undefined : detectMarkdownTextDirection(parts.join(''))
 }
 
-const MarkdownListDirectionContext = createContext<MarkdownTextDirection | undefined>(undefined)
+const MarkdownListDirectionContext = createContext<TextDirection | undefined>(undefined)
 
 // Structural blocks set their own direction. Media stays in the run: every image renderer emits
 // phrasing elements, inline fallbacks must keep reading order, and block-displayed ones lay out
@@ -268,7 +254,7 @@ export function rehypeTaskCheckboxGap(): (tree: Root) => void {
 function inlineRuns(
   node: Element,
   children: React.ReactNode,
-  dir: MarkdownTextDirection | undefined
+  dir: TextDirection | undefined
 ): React.ReactNode {
   const rendered = Array.isArray(children) ? children : children === undefined ? [] : [children]
   // Why: the renderer drops only comments and doctypes, so the rest line up with rendered children one to one.

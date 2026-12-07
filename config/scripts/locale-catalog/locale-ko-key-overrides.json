@@ -315,7 +315,7 @@
     "ko": "{{value0}} 두 번 누르기"
   },
   "auto.components.TaskPage.0c11ca0b6d": {
-    "ko": "새 Jira 이슈"
+    "ko": "Jira 이슈 새로 만들기"
   },
   "auto.components.TaskPage.1301d376f1": {
     "ko": "할당됨"
@@ -339,7 +339,7 @@
     "ko": "이슈 #{{value0}}을 열었습니다"
   },
   "auto.components.TaskPage.3feb524d42": {
-    "ko": "새 Linear 이슈"
+    "ko": "Linear 이슈 새로 만들기"
   },
   "auto.components.TaskPage.4b6e40e42c": {
     "ko": "열린 항목 모두"
@@ -411,7 +411,7 @@
     "ko": "GitHub에서 열 GitHub 프로젝트 하나를 선택하세요."
   },
   "auto.components.TaskPage.d3d0998b7d": {
-    "ko": "새 GitHub 이슈"
+    "ko": "GitHub 이슈 새로 만들기"
   },
   "auto.components.TaskPage.d6cda23ef1": {
     "ko": "멤버"
