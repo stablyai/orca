@@ -27,7 +27,6 @@ import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 
 export {
   botAnswerOf,
@@ -237,34 +236,20 @@ async function continuesAfterUsageLimit(sessionId: string): Promise<boolean> {
   return (await host?.readUsageLimitContinue(sessionId))?.state === 'scheduled'
 }
 
-/** Runs this chat coordinated, mapped to the handoff cutoff timestamp when another live chat now
- *  coordinates the Run (null when retired or still owned by `onlyTo`). */
-function runDropCutoffs(db: OrchestrationDb, onlyTo: string): Map<string, string | null> {
-  const cutoffs = new Map<string, string | null>()
+/** Run mailboxes this chat coordinated that have no other live coordinator now. */
+function ownedRunMailboxes(db: OrchestrationDb, onlyTo: string): Set<string> {
   const rows = db.db
     .prepare(
-      `SELECT h.run_id AS run_id, r.coordinator_orca_session_id AS current_session,
-              hc.first_bound_at AS current_bound_at
+      `SELECT h.run_id AS run_id
          FROM run_coordinator_handles h
          JOIN runs r ON r.id = h.run_id
-         LEFT JOIN run_coordinator_handles hc
-           ON hc.run_id = r.id
-          AND hc.terminal_handle = 'orca_session_id:' || r.coordinator_orca_session_id
-        WHERE h.terminal_handle = ?`
+        WHERE h.terminal_handle = ?
+          AND (r.coordinator_orca_session_id IS NULL OR r.coordinator_orca_session_id = ?)`
     )
-    .all(`${ORCA_SESSION_ADDRESS_PREFIX}${onlyTo}`)
-  for (const row of rows) {
-    if (typeof row.run_id !== 'string') {
-      continue
-    }
-    const current = typeof row.current_session === 'string' ? row.current_session : null
-    const boundAt =
-      typeof row.current_bound_at === 'string' ? exposeUtcTimestamp(row.current_bound_at) : null
-    // Drop unconditionally if retired/still owned by onlyTo; if handed over to another live chat,
-    // drop only read handoffs created before that chat took over the Run.
-    cutoffs.set(`run:${row.run_id}`, current && current !== onlyTo ? (boundAt ?? '') : null)
-  }
-  return cutoffs
+    .all(`${ORCA_SESSION_ADDRESS_PREFIX}${onlyTo}`, onlyTo)
+  return new Set(
+    rows.flatMap((row) => (typeof row.run_id === 'string' ? [`run:${row.run_id}`] : []))
+  )
 }
 
 /** Requests a bot will never answer: it was paused or deleted, or its Chat replaced or deleted. */
@@ -303,13 +288,9 @@ export async function dropUnreadBotRequests(
     // Pausing only holds new unread mail and does not abort running turns or workers, so only
     // terminal chat/bot drops settle read-but-unanswered handoffs.
     if (why !== 'paused') {
-      const cutoffs = onlyTo ? runDropCutoffs(db, onlyTo) : null
+      const ownedRuns = onlyTo ? ownedRunMailboxes(db, onlyTo) : null
       for (const { message } of db.listOpenBotHandoffs(botId)) {
-        const cutoff = cutoffs?.get(message.to_handle)
-        const ownedRunRead =
-          Boolean(message.read) &&
-          cutoff !== undefined &&
-          (cutoff === null || message.created_at <= cutoff)
+        const ownedRunRead = Boolean(message.read) && Boolean(ownedRuns?.has(message.to_handle))
         if (matchesTarget(message) || ownedRunRead) {
           droppedById.set(message.id, message)
         }

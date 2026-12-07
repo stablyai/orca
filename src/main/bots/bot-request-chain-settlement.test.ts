@@ -774,7 +774,7 @@ it('revisits both a child-woken earlier parent and a deferred acting handoff on 
   expect(db.getBotRequestOutcome(requestB)).toBe('unanswered')
 })
 
-it('does not drop a later handoff read by a new Run coordinator when an earlier coordinator chat is deleted', async () => {
+it('does not drop a handoff read by a new Run coordinator (even within the same second) when an earlier coordinator chat is deleted', async () => {
   const sideChat = testOrcaSessionId('00000000-0000-4000-8000-00000000c11d')
   const homeChat = testOrcaSessionId('00000000-0000-4000-8000-00000000b00b')
   const sharedRun = db.createRun({
@@ -783,16 +783,10 @@ it('does not drop a later handoff read by a new Run coordinator when an earlier 
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: sideChat
   })
-  // Simulate Run handed over to homeChat at an earlier timestamp before homeChat reads a new handoff.
+  // Hand Run over to homeChat; within the same second homeChat reads a new handoff on that Run.
   db.db
     .prepare('UPDATE runs SET coordinator_orca_session_id = ? WHERE id = ?')
     .run(homeChat, sharedRun.id)
-  db.db
-    .prepare(
-      `UPDATE run_coordinator_handles SET first_bound_at = '2026-01-01 00:00:00'
-       WHERE run_id = ? AND terminal_handle = ?`
-    )
-    .run(sharedRun.id, `orca_session_id:${homeChat}`)
 
   const homeHandoff = admitHandoff({
     subject: 'read by home after handover',
