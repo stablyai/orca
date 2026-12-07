@@ -135,11 +135,19 @@ export async function admitCliChatResumeClose(
   // The host's create refuses another terminal running the conversation, or one saved in another
   // folder; asked now, this terminal stays open. Its own panes are left out: the close stops them
   // before create.
+  const wt = toRuntimeWorktreeSelector(source.workspaceId)
+  const resume = {
+    providerSessionId: source.providerSessionId,
+    closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
+  }
   const support = await waitForPromiseWithSignal(
-    admitStructuredLaunchOnHost(target, toRuntimeWorktreeSelector(source.workspaceId), agent, {
-      providerSessionId: source.providerSessionId,
-      closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
-    }),
+    admitStructuredLaunchOnHost(
+      target,
+      wt,
+      agent,
+      resume,
+      agent === 'antigravity' ? { signal, localWaitMs: 15_000 } : { signal }
+    ),
     signal
   )
   if (!isCurrent()) {

@@ -8,40 +8,31 @@ import {
   resolveAdoptedTranscriptFolder,
   adoptionChecksFolder
 } from '../../../native-chat/agent-session-journal/history-import/adopted-transcript-source'
-import { prepareAntigravityImport } from '../../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
-import {
-  LEGACY_IMPORT_BLOCK_LIMITS,
-  MAX_LEGACY_IMPORT_RETAINED_BYTES
-} from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
+import { checkAntigravityTranscriptReadable } from '../../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
 
 export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends StructuredSessionWorkspaceScope {
   /** Confirm an Antigravity conversation has readable saved history before closing its terminal. */
   async assertAntigravityAdoptionTranscript(
     worktreeSelector: string,
-    providerSessionId: string
+    providerSessionId: string,
+    signal?: AbortSignal
   ): Promise<void> {
+    throwIfSignalAborted(signal)
     const source = await this.findStructuredResumeTranscript(
       worktreeSelector,
       'antigravity',
       providerSessionId
     )
-    if (!source) {
+    throwIfSignalAborted(signal)
+    const status = source
+      ? await checkAntigravityTranscriptReadable(providerSessionId, source.transcriptPath, signal)
+      : 'empty'
+    if (status !== 'ok') {
       throw agentSessionRefusalError('agent_session_identity_required', {
-        reason: 'transcriptNotFound'
-      })
-    }
-    const transcript = await prepareAntigravityImport(
-      providerSessionId,
-      { filePath: source.transcriptPath },
-      LEGACY_IMPORT_BLOCK_LIMITS,
-      MAX_LEGACY_IMPORT_RETAINED_BYTES
-    )
-    if (!transcript.ok || transcript.items.length === 0) {
-      throw agentSessionRefusalError('agent_session_identity_required', {
-        reason:
-          transcript.ok && transcript.sourceEmpty ? 'transcriptNotFound' : 'transcriptUnreadable'
+        reason: status === 'empty' ? 'transcriptNotFound' : 'transcriptUnreadable'
       })
     }
   }

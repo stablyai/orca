@@ -96,6 +96,7 @@ export function getAntigravityTuiStateScript(
         'agentProcess=${orca_agent_process}',
         'tmuxPane=${orca_tmux_pane}'
       ],
+      failOnHttpError: true,
       suffix: ' >/dev/null 2>&1'
     }),
     'if [ "$?" -eq 0 ] && [ -n "$orca_stamp_file" ]; then',

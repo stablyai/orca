@@ -36,45 +36,35 @@ export const ANTIGRAVITY_TUI_STATE_WINDOWS_SCRIPT = 'antigravity-tui-state.cmd'
 const getSettingsPath = (): string => join(homedir(), '.gemini', 'antigravity-cli', 'settings.json')
 const getMarkerPath = (): string => getSharedManagedScriptPath('antigravity-tui-state.installed')
 
-export function getAntigravityTuiStateScriptPath(): string {
-  return getSharedManagedScriptPath(
+export const getAntigravityTuiStateScriptPath = (): string =>
+  getSharedManagedScriptPath(
     process.platform === 'win32'
       ? ANTIGRAVITY_TUI_STATE_WINDOWS_SCRIPT
       : ANTIGRAVITY_TUI_STATE_POSIX_SCRIPT
   )
-}
 
-export function getAntigravityTuiStatePosixCommand(scriptPath: string): string {
-  const cmd = wrapPosixHookCommand(
-    scriptPath,
-    {},
-    { stdinMayStayOpen: true, exitOutsideOrca: true }
-  )
-  return `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${cmd}`)}`
-}
+export const getAntigravityTuiStatePosixCommand = (scriptPath: string): string =>
+  `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${wrapPosixHookCommand(scriptPath, {}, { stdinMayStayOpen: true, exitOutsideOrca: true })}`)}`
 
-export function getAntigravityTuiStateCommand(scriptPath: string): string {
-  return process.platform === 'win32'
+export const getAntigravityTuiStateCommand = (scriptPath: string): string =>
+  process.platform === 'win32'
     ? wrapWindowsGuardedBatchHookCommand(scriptPath, { stdinMayStayOpen: true })
     : getAntigravityTuiStatePosixCommand(scriptPath)
-}
 
-export function isManagedAntigravityTuiStateCommand(command: string): boolean {
-  return (
-    createManagedCommandMatcher(ANTIGRAVITY_TUI_STATE_POSIX_SCRIPT)(command) ||
-    createManagedCommandMatcher(ANTIGRAVITY_TUI_STATE_WINDOWS_SCRIPT)(command)
-  )
-}
+export const isManagedAntigravityTuiStateCommand = (command: string): boolean =>
+  createManagedCommandMatcher(ANTIGRAVITY_TUI_STATE_POSIX_SCRIPT)(command) ||
+  createManagedCommandMatcher(ANTIGRAVITY_TUI_STATE_WINDOWS_SCRIPT)(command)
 
-function readSlotState(value: unknown): 'managed' | 'user' | 'empty' {
-  if (value === undefined) {
-    return 'empty'
-  }
-  const command = isPlainObject(value) && typeof value.command === 'string' ? value.command : null
-  return command && isManagedAntigravityTuiStateCommand(command) ? 'managed' : 'user'
-}
+const readSlotState = (value: unknown): 'managed' | 'user' | 'empty' =>
+  value === undefined
+    ? 'empty'
+    : isPlainObject(value) &&
+        typeof value.command === 'string' &&
+        isManagedAntigravityTuiStateCommand(value.command)
+      ? 'managed'
+      : 'user'
 
-function matchesEntry(value: unknown, expected: Readonly<Record<string, unknown>>): boolean {
+const matchesEntry = (value: unknown, expected: Readonly<Record<string, unknown>>): boolean => {
   const keys = Object.keys(expected)
   return (
     isPlainObject(value) &&
@@ -89,10 +79,10 @@ export function applyManagedAntigravityTuiState(
   command: string,
   options: { optedOut?: boolean } = {}
 ): { config: Record<string, unknown>; changed: boolean; installed: boolean } {
-  const slots: (readonly ['title' | 'statusLine', Record<string, unknown>])[] = [
+  const slots = [
     ['title', { type: 'command', command }],
     ['statusLine', { type: 'command', command, stack_with_default: true }]
-  ]
+  ] as const
   for (const [key, entry] of slots) {
     if (readSlotState(config[key]) === 'managed') {
       const same = matchesEntry(config[key], entry)
@@ -128,9 +118,15 @@ export function removeManagedAntigravityTuiState(config: Record<string, unknown>
   return { config: changed ? next : config, changed }
 }
 
-const isSymlinkPath = (filePath: string): Promise<boolean> =>
-  lstat(filePath).then(
+const isSymlinkPath = (p: string): Promise<boolean> =>
+  lstat(p).then(
     (s) => s.isSymbolicLink(),
+    () => false
+  )
+
+const pathExistsAsync = (p: string): Promise<boolean> =>
+  access(p).then(
+    () => true,
     () => false
   )
 
@@ -156,74 +152,74 @@ async function readLocalSettingsWithRaw(settingsPath: string): Promise<HooksJson
   }
 }
 
-async function pathExistsAsync(filePath: string): Promise<boolean> {
-  return access(filePath).then(
-    () => true,
-    () => false
-  )
-}
-
 export async function installLocalAntigravityTuiStateSettings(options?: {
   runtimePath?: string
   shouldContinue?: () => boolean
 }): Promise<void> {
   const settingsPath = getSettingsPath()
-  if (await isSymlinkPath(settingsPath)) {
-    return
-  }
   const scriptPath = getAntigravityTuiStateScriptPath()
   const markerPath = getMarkerPath()
   const command = getAntigravityTuiStateCommand(scriptPath)
   let scriptWritten = false
+  let cancelled = false
+  const keepGoing = options?.shouldContinue
+  const shouldContinue = keepGoing ? () => !(cancelled ||= !keepGoing()) : undefined
 
-  await retryOnCasConflict(async () => {
-    if (options?.shouldContinue && !options.shouldContinue()) {
+  await withHooksJsonPathLock(settingsPath, async () => {
+    if (await isSymlinkPath(settingsPath)) {
       return
     }
-    const snapshot = await readLocalSettingsWithRaw(settingsPath)
-    if (!snapshot.config) {
-      return
-    }
-    const result = applyManagedAntigravityTuiState(snapshot.config, command, {
-      optedOut: await pathExistsAsync(markerPath)
+    await retryOnCasConflict(async () => {
+      if (shouldContinue?.() === false) {
+        return
+      }
+      const snapshot = await readLocalSettingsWithRaw(settingsPath)
+      const result = snapshot.config
+        ? applyManagedAntigravityTuiState(snapshot.config, command, {
+            optedOut: await pathExistsAsync(markerPath)
+          })
+        : null
+      if (!result?.installed) {
+        return
+      }
+      if (!scriptWritten) {
+        await restoreManagedScript(
+          scriptPath,
+          getAntigravityTuiStateScript('local', options?.runtimePath)
+        )
+        scriptWritten = true
+      }
+      if (result.changed) {
+        await writeHooksJsonAsync(settingsPath, result.config, {
+          expectedRaw: snapshot.raw,
+          shouldContinue
+        })
+      }
+      // Never write the opt-out marker if installation was cancelled or writeHooksJsonAsync skipped publishing.
+      if (shouldContinue?.() !== false) {
+        await writeFile(markerPath, '').catch(() => undefined)
+      }
     })
-    if (!result.installed) {
-      return
-    }
-    if (!scriptWritten) {
-      await restoreManagedScript(
-        scriptPath,
-        getAntigravityTuiStateScript('local', options?.runtimePath)
-      )
-      scriptWritten = true
-    }
-    if (result.changed) {
-      await writeHooksJsonAsync(settingsPath, result.config, {
-        expectedRaw: snapshot.raw,
-        shouldContinue: options?.shouldContinue
-      })
-    }
-    await writeFile(markerPath, '').catch(() => undefined)
   })
 }
 
 export async function removeLocalAntigravityTuiStateSettings(): Promise<void> {
   const settingsPath = getSettingsPath()
-  if (!(await isSymlinkPath(settingsPath))) {
-    await withHooksJsonPathLock(settingsPath, () =>
-      retryOnCasConflict(async () => {
+  await withHooksJsonPathLock(settingsPath, async () => {
+    if (!(await isSymlinkPath(settingsPath))) {
+      await retryOnCasConflict(async () => {
         const snapshot = await readLocalSettingsWithRaw(settingsPath)
-        if (!snapshot.config || snapshot.raw === null) {
-          return
-        }
-        const { config, changed } = removeManagedAntigravityTuiState(snapshot.config)
-        if (changed) {
-          await writeHooksJsonAsync(settingsPath, config, { expectedRaw: snapshot.raw })
+        const removed =
+          snapshot.config && snapshot.raw !== null
+            ? removeManagedAntigravityTuiState(snapshot.config)
+            : null
+        if (removed?.changed) {
+          await writeHooksJsonAsync(settingsPath, removed.config, { expectedRaw: snapshot.raw })
         }
       })
-    )
-  }
-  await rm(getMarkerPath(), { force: true }).catch(() => undefined)
+    }
+    await rm(getMarkerPath(), { force: true }).catch(() => undefined)
+  })
 }
 
 export async function installRemoteAntigravityTuiStateSettings(
@@ -238,11 +234,10 @@ export async function installRemoteAntigravityTuiStateSettings(
     let scriptWritten = false
     for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
       const snapshot = await readHooksJsonRemoteWithRaw(sftp, remoteSettingsPath)
-      if (!snapshot.config) {
-        return
-      }
-      const result = applyManagedAntigravityTuiState(snapshot.config, command)
-      if (!result.installed) {
+      const result = snapshot.config
+        ? applyManagedAntigravityTuiState(snapshot.config, command)
+        : null
+      if (!result?.installed) {
         return
       }
       if (!scriptWritten) {
@@ -253,13 +248,11 @@ export async function installRemoteAntigravityTuiStateSettings(
         )
         scriptWritten = true
       }
-      if (!result.changed) {
-        return
-      }
       if (
-        await writeHooksJsonRemote(sftp, remoteSettingsPath, result.config, {
+        !result.changed ||
+        (await writeHooksJsonRemote(sftp, remoteSettingsPath, result.config, {
           computedFrom: snapshot.raw
-        })
+        }))
       ) {
         return
       }

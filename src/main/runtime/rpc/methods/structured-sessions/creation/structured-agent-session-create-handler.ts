@@ -228,7 +228,8 @@ export async function handleStructuredAgentSessionCreateSupport(
       params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
         ? ctx.runtime.assertAntigravityAdoptionTranscript(
             params.worktree,
-            params.resumeFrom.providerSessionId
+            params.resumeFrom.providerSessionId,
+            ctx.signal
           )
         : undefined
     ])
