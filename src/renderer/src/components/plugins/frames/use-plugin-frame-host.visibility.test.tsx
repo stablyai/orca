@@ -8,7 +8,8 @@ import {
   PANEL_WATCHDOG_PONG_TIMEOUT_MS
 } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { PLUGIN_FRAME_IPC_CHANNEL } from '../../../../../shared/plugins/frames/plugin-frame-guest'
-import { pluginRequest } from '../../../../../shared/plugins/frames/plugin-protocol'
+import { pluginEvent, pluginRequest } from '../../../../../shared/plugins/frames/plugin-protocol'
+import { PANEL_HIDDEN_WATCHDOG_TIMING } from '../../right-sidebar/plugin-panels/health/plugin-panel-watchdog'
 import { usePluginFrameHost } from './use-plugin-frame-host'
 
 type Sent = {
@@ -55,6 +56,14 @@ function guestMessage(channel: string, data: unknown, gesture: number): Event {
 const pings = (sent: Sent[]): Sent[] =>
   sent.filter((entry) => entry.message.event === FRAME_EVENTS.ping)
 
+/** The page's pong to the ping with this id. */
+function answer(frame: { element: () => HTMLElement }, pingId: number): void {
+  const pong = pluginEvent(FRAME_EVENTS.pong, pingId)
+  act(() => {
+    frame.element().dispatchEvent(guestMessage(PLUGIN_FRAME_IPC_CHANNEL, pong, 0))
+  })
+}
+
 let panelAction: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -100,24 +109,28 @@ function mount(visible: boolean): {
 }
 
 describe('usePluginFrameHost while its panel is hidden', () => {
-  it('stops the watchdog while hidden and pings once as soon as it is shown again', () => {
+  it('switches to the slow heartbeat while hidden and pings at once when shown again', () => {
     vi.useFakeTimers()
     const frame = mount(true)
     act(() => {
       frame.element().dispatchEvent(new Event('dom-ready'))
     })
+    answer(frame, 0)
     expect(pings(frame.sent)).toHaveLength(1)
 
     act(() => frame.setVisible(false))
-    // A hidden guest's late pong must not suspend it: no deadline and no new pings while hidden.
+    // Hiding restarts the watchdog on the hidden timing, which pings at once.
+    expect(pings(frame.sent)).toHaveLength(2)
+    answer(frame, 1)
+    // No visible-rate pings or deadlines while hidden: a slow pong is not a hang.
     act(() => {
-      vi.advanceTimersByTime(PANEL_WATCHDOG_PONG_TIMEOUT_MS + PANEL_WATCHDOG_PING_INTERVAL_MS * 3)
+      vi.advanceTimersByTime(PANEL_HIDDEN_WATCHDOG_TIMING.pingIntervalMs - 1)
     })
+    expect(pings(frame.sent)).toHaveLength(2)
     expect(frame.onUnresponsive).not.toHaveBeenCalled()
-    expect(pings(frame.sent)).toHaveLength(1)
 
     act(() => frame.setVisible(true))
-    expect(pings(frame.sent)).toHaveLength(2)
+    expect(pings(frame.sent)).toHaveLength(3)
     // Still a working watchdog once shown: an unanswered ping suspends the panel.
     act(() => {
       vi.advanceTimersByTime(PANEL_WATCHDOG_PONG_TIMEOUT_MS)
@@ -125,14 +138,38 @@ describe('usePluginFrameHost while its panel is hidden', () => {
     expect(frame.onUnresponsive).toHaveBeenCalledTimes(1)
   })
 
-  it('never pings a panel that is hidden before its document is ready', () => {
+  it('gives a hidden page the longer deadline before calling it unresponsive', () => {
     vi.useFakeTimers()
     const frame = mount(false)
     act(() => {
       frame.element().dispatchEvent(new Event('dom-ready'))
-      vi.advanceTimersByTime(PANEL_WATCHDOG_PING_INTERVAL_MS * 2)
     })
-    expect(pings(frame.sent)).toHaveLength(0)
+    expect(pings(frame.sent)).toHaveLength(1)
+    act(() => {
+      vi.advanceTimersByTime(
+        Math.max(PANEL_WATCHDOG_PONG_TIMEOUT_MS, PANEL_WATCHDOG_PING_INTERVAL_MS) + 1
+      )
+    })
+    expect(frame.onUnresponsive).not.toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersByTime(PANEL_HIDDEN_WATCHDOG_TIMING.pongTimeoutMs)
+    })
+    expect(frame.onUnresponsive).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a hidden page that answers its heartbeat', () => {
+    vi.useFakeTimers()
+    const frame = mount(false)
+    act(() => {
+      frame.element().dispatchEvent(new Event('dom-ready'))
+    })
+    for (let beat = 0; beat < 3; beat += 1) {
+      answer(frame, beat)
+      act(() => {
+        vi.advanceTimersByTime(PANEL_HIDDEN_WATCHDOG_TIMING.pingIntervalMs)
+      })
+    }
+    expect(pings(frame.sent)).toHaveLength(4)
     expect(frame.onUnresponsive).not.toHaveBeenCalled()
   })
 

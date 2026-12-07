@@ -9,6 +9,22 @@ import {
 
 /** Ping/pong deadlines mark unresponsive panels; busy-loop containment requires a separate Chromium renderer, gated by Electron tests. */
 
+export type PanelWatchdogTiming = {
+  pingIntervalMs: number
+  pongTimeoutMs: number
+}
+
+/**
+ * A kept panel's page while hidden: a slow heartbeat, so a page that hangs unseen is closed
+ * instead of held for its whole keep time. The page answers from a message handler, not a timer,
+ * so hidden-page timer throttling does not delay the pong; the longer deadline covers a hidden
+ * guest's process running at background priority.
+ */
+export const PANEL_HIDDEN_WATCHDOG_TIMING: PanelWatchdogTiming = {
+  pingIntervalMs: 60_000,
+  pongTimeoutMs: 30_000
+}
+
 export type PanelWatchdogOptions = {
   sendPing: (pingId: number) => void
   onUnresponsive: () => void
@@ -17,14 +33,18 @@ export type PanelWatchdogOptions = {
 }
 
 export type PanelWatchdog = {
-  start(): void
+  /** `timing` replaces the options' deadlines until the next start. */
+  start(timing?: PanelWatchdogTiming): void
   stop(): void
   handlePong(pingId: number): void
 }
 
 export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdog {
-  const pingIntervalMs = options.pingIntervalMs ?? PANEL_WATCHDOG_PING_INTERVAL_MS
-  const pongTimeoutMs = options.pongTimeoutMs ?? PANEL_WATCHDOG_PONG_TIMEOUT_MS
+  const defaultTiming: PanelWatchdogTiming = {
+    pingIntervalMs: options.pingIntervalMs ?? PANEL_WATCHDOG_PING_INTERVAL_MS,
+    pongTimeoutMs: options.pongTimeoutMs ?? PANEL_WATCHDOG_PONG_TIMEOUT_MS
+  }
+  let pongTimeoutMs = defaultTiming.pongTimeoutMs
   let pingTimer: ReturnType<typeof setInterval> | null = null
   let deadlineTimer: ReturnType<typeof setTimeout> | null = null
   let nextPingId = 0
@@ -67,16 +87,19 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
   }
 
   return {
-    start() {
+    start(timing = defaultTiming) {
       if (active) {
         return
       }
       // StrictMode restarts effects after cleanup; stopped watchdogs must support reuse.
+      // Ping ids keep counting across restarts, so a late pong to a ping sent under the other
+      // timing never answers this one.
       generation += 1
       active = true
       awaitedPingId = null
       clearDeadline()
-      pingTimer = setInterval(ping, pingIntervalMs)
+      pongTimeoutMs = timing.pongTimeoutMs
+      pingTimer = setInterval(ping, timing.pingIntervalMs)
       unsubscribeVisibility?.()
       // Ping immediately on resume instead of waiting out the interval that kept ticking while hidden.
       unsubscribeVisibility = subscribeWindowParkVisibility(() => {

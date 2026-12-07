@@ -4,6 +4,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PANEL_WATCHDOG_PONG_TIMEOUT_MS } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { PLUGIN_PANEL_RETAIN_HIDDEN_TTL_MS } from './plugin-panel-retention'
+import { PANEL_HIDDEN_WATCHDOG_TIMING } from './health/plugin-panel-watchdog'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { acquireWebviewsDragPassthrough } from '../../browser-pane/host-guest/drag/webview-drag-passthrough'
@@ -42,6 +43,7 @@ function plugin(name: string, retainWhenHidden: boolean): PluginHostListEntry {
 }
 
 let readPanelEntry: ReturnType<typeof vi.fn>
+let notePanelEvicted: ReturnType<typeof vi.fn>
 let entryFails: Set<string>
 /** Bumped to give every panel new HTML, as a plugin update would. */
 let entryVersion: number
@@ -72,9 +74,11 @@ beforeEach(() => {
         }
   )
   const plugins = [plugin('kept', true), plugin('also', true), plugin('plain', false)]
+  notePanelEvicted = vi.fn()
   vi.stubGlobal('api', {
     plugins: {
       readPanelEntry,
+      notePanelEvicted,
       list: async () => plugins,
       onChanged: (listener: () => void) => {
         changeListeners.add(listener)
@@ -138,6 +142,12 @@ function frameOf(container: HTMLElement, tabKey: string): HTMLElement {
   }
   return frame
 }
+
+const evictionOf = (name: string, reason: string) => ({
+  pluginKey: `samples.${name}`,
+  panelId: 'panel',
+  reason
+})
 
 /** The slot wrapping a panel's frame. */
 const slotOf = (container: HTMLElement, tabKey: string): HTMLElement | null =>
@@ -212,6 +222,15 @@ describe('RetainedPluginPanels', () => {
 
     expect(webviewOf(container, KEPT)).toBeNull()
     expect(webviewOf(container, KEPT_TOO)).toBe(second)
+    expect(notePanelEvicted.mock.calls).toEqual([[evictionOf('kept', 'limit')]])
+  })
+
+  it('logs nothing when a panel that did not opt in closes as it hides', async () => {
+    const { show } = mount(PLAIN)
+    await settle()
+    await show(null)
+    await show(KEPT)
+    expect(notePanelEvicted).not.toHaveBeenCalled()
   })
 
   it('moves focus out of a frame before hiding it', async () => {
@@ -239,10 +258,35 @@ describe('RetainedPluginPanels', () => {
     })
     await settle()
     expect(webviewOf(container, KEPT)).toBeNull()
+    expect(notePanelEvicted.mock.calls).toEqual([[evictionOf('kept', 'crashed')]])
 
     await show(KEPT)
     expect(webviewOf(container, KEPT)).not.toBeNull()
     expect(webviewOf(container, KEPT)).not.toBe(frame)
+  })
+
+  it('closes a hidden page that misses the slow heartbeat, and logs why', async () => {
+    const { container, showNow } = mount(KEPT)
+    await settle()
+    vi.useFakeTimers()
+    const frame = frameOf(container, KEPT)
+    await act(async () => {
+      frame.dispatchEvent(new Event('dom-ready'))
+    })
+    // Hidden before the visible deadline: `send` reaches no page, so no pong ever comes.
+    act(() => {
+      vi.advanceTimersByTime(PANEL_WATCHDOG_PONG_TIMEOUT_MS - 1)
+    })
+    showNow(null)
+    expect(webviewOf(container, KEPT)).toBe(frame)
+    act(() => {
+      vi.advanceTimersByTime(PANEL_HIDDEN_WATCHDOG_TIMING.pongTimeoutMs)
+    })
+    vi.useRealTimers()
+    await settle()
+
+    expect(webviewOf(container, KEPT)).toBeNull()
+    expect(notePanelEvicted.mock.calls).toEqual([[evictionOf('kept', 'unresponsive')]])
   })
 
   it('does not keep a panel that failed to load', async () => {
@@ -338,6 +382,7 @@ describe('RetainedPluginPanels hidden time-to-live', () => {
     expect(webviewOf(container, KEPT)).not.toBeNull()
     act(() => vi.advanceTimersByTime(1))
     expect(webviewOf(container, KEPT)).toBeNull()
+    expect(notePanelEvicted.mock.calls).toEqual([[evictionOf('kept', 'timeout')]])
   })
 
   it('does not close a hidden panel early when the wall clock steps forward', async () => {

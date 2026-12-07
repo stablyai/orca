@@ -13,7 +13,10 @@ import {
   moveFocusOutOfPluginFrames,
   refuseFocusWhile
 } from '../../plugins/frames/plugin-frame-element'
+import type { PluginPanelEvictionReason } from '../../../../../shared/plugins/frames/plugin-panel-eviction'
+import { reportPluginPanelEviction } from './health/plugin-panel-eviction-report'
 import {
+  evictedPluginPanels,
   evictHiddenPluginPanel,
   nextPluginPanelRetentionExpiry,
   NO_RETAINED_PLUGIN_PANELS,
@@ -41,7 +44,7 @@ function setSlotHidden(slot: HTMLElement, hidden: boolean): void {
 type PluginPanelSlotProps = {
   tabKey: string
   visible: boolean
-  onEvict: (tabKey: string) => void
+  onEvict: (tabKey: string, reason: PluginPanelEvictionReason) => void
 }
 
 function PluginPanelSlot({ tabKey, visible, onEvict }: PluginPanelSlotProps): React.JSX.Element {
@@ -63,7 +66,10 @@ function PluginPanelSlot({ tabKey, visible, onEvict }: PluginPanelSlotProps): Re
     const slot = slotRef.current
     return slot ? refuseFocusWhile(slot, () => !visibleRef.current) : undefined
   }, [])
-  const evict = useCallback(() => onEvict(tabKey), [onEvict, tabKey])
+  const evict = useCallback(
+    (reason: PluginPanelEvictionReason) => onEvict(tabKey, reason),
+    [onEvict, tabKey]
+  )
   return (
     <div
       ref={slotRef}
@@ -132,10 +138,37 @@ export function RetainedPluginPanels({
     return () => clearTimeout(timer)
   }, [expiryChecks, now, retainable, retention, shownTabKey])
 
-  const onEvict = useCallback(
-    (tabKey: string) => setRetention((previous) => evictHiddenPluginPanel(previous, tabKey)),
-    []
-  )
+  // Why a ref: a panel names its own reason as it asks to close; the log effect below reads it.
+  const evictionReasons = useRef(new Map<string, PluginPanelEvictionReason>())
+  const onEvict = useCallback((tabKey: string, reason: PluginPanelEvictionReason) => {
+    evictionReasons.current.set(tabKey, reason)
+    setRetention((previous) => evictHiddenPluginPanel(previous, tabKey))
+  }, [])
+
+  // Why after commit: a state updater may run twice, so the log diffs what was committed.
+  const loggedRetention = useRef(retention)
+  useEffect(() => {
+    const previous = loggedRetention.current
+    loggedRetention.current = retention
+    if (previous === retention) {
+      return
+    }
+    const reasons = evictionReasons.current
+    for (const eviction of evictedPluginPanels(previous, retention, {
+      retainable,
+      now: now(),
+      reasons
+    })) {
+      reportPluginPanelEviction(eviction.tabKey, eviction.reason)
+    }
+    // Keep only reasons for panels still hidden: a panel's own effect can name one in the same
+    // flush, just before this runs, for a close that commits next.
+    for (const tabKey of [...reasons.keys()]) {
+      if (!retention.some((entry) => entry.tabKey === tabKey && entry.hiddenAt !== null)) {
+        reasons.delete(tabKey)
+      }
+    }
+  }, [now, retainable, retention])
 
   // Until the layout effect reconciles: drop panels that may not stay, and add the shown one last
   // (appending never moves a mounted slot).

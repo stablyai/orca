@@ -1,4 +1,5 @@
 import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
+import type { PluginPanelEvictionReason } from '../../../../../shared/plugins/frames/plugin-panel-eviction'
 
 /**
  * Which plugin panels stay mounted in a window: the shown one, plus a few hidden ones whose
@@ -87,6 +88,46 @@ export function evictHiddenPluginPanel(
 ): PluginPanelRetention {
   const index = state.findIndex((entry) => entry.tabKey === tabKey && entry.hiddenAt !== null)
   return index === -1 ? state : state.filter((_, entryIndex) => entryIndex !== index)
+}
+
+export type PluginPanelEviction = { tabKey: string; reason: PluginPanelEvictionReason }
+
+/**
+ * The kept panels `next` closed that `previous` held, and why. `reasons` names the ones a panel
+ * closed itself (crashed, stopped answering, changed). A panel that did not opt in closing as it
+ * hides is not an eviction.
+ */
+export function evictedPluginPanels(
+  previous: PluginPanelRetention,
+  next: PluginPanelRetention,
+  input: {
+    retainable: (tabKey: string) => boolean
+    now: number
+    ttlMs?: number
+    reasons?: ReadonlyMap<string, PluginPanelEvictionReason>
+  }
+): PluginPanelEviction[] {
+  const ttlMs = input.ttlMs ?? PLUGIN_PANEL_RETAIN_HIDDEN_TTL_MS
+  const remaining = new Set(next.map((entry) => entry.tabKey))
+  const evicted: PluginPanelEviction[] = []
+  for (const entry of previous) {
+    if (remaining.has(entry.tabKey)) {
+      continue
+    }
+    const known = input.reasons?.get(entry.tabKey)
+    if (known) {
+      evicted.push({ tabKey: entry.tabKey, reason: known })
+    } else if (!input.retainable(entry.tabKey)) {
+      // Kept while hidden, then its plugin went away or stopped opting in.
+      if (entry.hiddenAt !== null) {
+        evicted.push({ tabKey: entry.tabKey, reason: 'changed' })
+      }
+    } else {
+      const expired = entry.hiddenAt !== null && input.now - entry.hiddenAt >= ttlMs
+      evicted.push({ tabKey: entry.tabKey, reason: expired ? 'timeout' : 'limit' })
+    }
+  }
+  return evicted
 }
 
 /** When the next hidden panel expires, or null when none is hidden. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  evictedPluginPanels,
   evictHiddenPluginPanel,
   nextPluginPanelRetentionExpiry,
   NO_RETAINED_PLUGIN_PANELS,
@@ -120,5 +121,69 @@ describe('evictHiddenPluginPanel', () => {
 describe('nextPluginPanelRetentionExpiry', () => {
   it('is null with nothing hidden', () => {
     expect(nextPluginPanelRetentionExpiry(showInTurn(['plugin:a/p']))).toBeNull()
+  })
+})
+
+describe('evictedPluginPanels', () => {
+  const kept = (tabKey: string, hiddenAt: number | null) => ({ tabKey, hiddenAt })
+
+  it('names the cap when a newer hidden panel pushes an older one out', () => {
+    const previous = [kept('plugin:a/p', 1000), kept('plugin:b/p', null)]
+    const next = reconcilePluginPanelRetention(previous, {
+      shown: 'plugin:c/p',
+      retainable,
+      now: 2000
+    })
+    expect(evictedPluginPanels(previous, next, { retainable, now: 2000 })).toEqual([
+      { tabKey: 'plugin:a/p', reason: 'limit' }
+    ])
+  })
+
+  it('names the timeout when a hidden panel outlived its keep time', () => {
+    const previous = [kept('plugin:a/p', 0)]
+    const now = PLUGIN_PANEL_RETAIN_HIDDEN_TTL_MS
+    const next = reconcilePluginPanelRetention(previous, { shown: null, retainable, now })
+    expect(evictedPluginPanels(previous, next, { retainable, now })).toEqual([
+      { tabKey: 'plugin:a/p', reason: 'timeout' }
+    ])
+  })
+
+  it('names a change when a kept panel stops being retainable', () => {
+    const previous = [kept('plugin:a/p', 1000)]
+    const none = (): boolean => false
+    const next = reconcilePluginPanelRetention(previous, {
+      shown: null,
+      retainable: none,
+      now: 2000
+    })
+    expect(evictedPluginPanels(previous, next, { retainable: none, now: 2000 })).toEqual([
+      { tabKey: 'plugin:a/p', reason: 'changed' }
+    ])
+  })
+
+  it('prefers the reason a panel gave for closing itself', () => {
+    const previous = [kept('plugin:a/p', 1000)]
+    const next = evictHiddenPluginPanel(previous, 'plugin:a/p')
+    const reasons = new Map([['plugin:a/p', 'crashed' as const]])
+    expect(evictedPluginPanels(previous, next, { retainable, now: 2000, reasons })).toEqual([
+      { tabKey: 'plugin:a/p', reason: 'crashed' }
+    ])
+  })
+
+  it('does not count a panel that never opted in closing as it hides', () => {
+    const previous = [kept('plugin:z/p', null)]
+    const next = reconcilePluginPanelRetention(previous, { shown: null, retainable, now: 2000 })
+    expect(next).toEqual([])
+    expect(evictedPluginPanels(previous, next, { retainable, now: 2000 })).toEqual([])
+  })
+
+  it('reports nothing when every panel is still held', () => {
+    const previous = [kept('plugin:a/p', null)]
+    const next = reconcilePluginPanelRetention(previous, {
+      shown: 'plugin:b/p',
+      retainable,
+      now: 2000
+    })
+    expect(evictedPluginPanels(previous, next, { retainable, now: 2000 })).toEqual([])
   })
 })
