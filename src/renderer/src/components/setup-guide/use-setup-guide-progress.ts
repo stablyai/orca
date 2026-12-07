@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -141,17 +141,21 @@ export function useSetupGuideProgress(
     () => getSetupScriptProbeSignature(settings, orderedGitRepos),
     [orderedGitRepos, settings]
   )
+  const orderedGitReposRef = useRef(orderedGitRepos)
+  orderedGitReposRef.current = orderedGitRepos
 
   useEffect(() => {
-    if (!shouldRefreshCoreState || !settings || setupScriptProbeSignature === null) {
+    if (!shouldRefreshCoreState || setupScriptProbeSignature === null) {
       return
     }
+    // Single-flight absorbs simultaneous consumer mounts; later mounts (e.g. opening the modal) refresh stale results.
     ensureSetupScriptProbe(
       setupScriptProbeSignature,
-      orderedGitRepos,
-      SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS
+      orderedGitReposRef.current,
+      SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS,
+      { refresh: true }
     )
-  }, [orderedGitRepos, settings, setupScriptProbeSignature, shouldRefreshCoreState])
+  }, [setupScriptProbeSignature, shouldRefreshCoreState])
 
   const shouldReadComputerUsePermissions =
     shouldRefreshCoreState && !computerUseBlocked && computerUseSkillInstalled

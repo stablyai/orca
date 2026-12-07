@@ -4,7 +4,6 @@ import { useAppStore } from '@/store/index'
 import type { FeatureWallSetupStepId } from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
 import type { FeatureWallSetupProgress } from '../feature-wall/setup/feature-wall-setup-progress'
 import { useSetupGuideProgress } from '../setup-guide/use-setup-guide-progress'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 
 const LazySetupGuideSidebarEntryBody = lazyWithRetry(
   () =>
@@ -42,7 +41,7 @@ export function SetupGuideSidebarEntry(): React.JSX.Element | null {
   const setupGuideSidebarDismissed = useAppStore((s) => s.setupGuideSidebarDismissed)
   const setSetupGuideSidebarDismissed = useAppStore((s) => s.setSetupGuideSidebarDismissed)
   // Warm progress before click so lazy modal mounting cannot change the displayed count.
-  const setupProgress = useSetupGuideProgress(!isSecondaryAppWindow(), false, false)
+  const setupProgress = useSetupGuideProgress(true, false, false)
   const setupComplete = isSetupGuideSidebarComplete(setupProgress)
   const setupActive = activeModal === 'setup-guide'
   const showSetupGuideEntry = shouldShowSetupGuideEntry({
