@@ -158,10 +158,10 @@ function queryHistoryRows(
     if (format === 'chromium') {
       return db
         .prepare(
-          `SELECT url, title, visit_count, CAST(last_visit_time AS TEXT) AS last_visit_time
+          `SELECT url, title, visit_count, CAST(last_visit_time AS TEXT) AS last_visit_time_text
            FROM urls
            WHERE hidden = 0 AND visit_count > 0 AND url != ''
-           ORDER BY last_visit_time DESC
+           ORDER BY urls.last_visit_time DESC
            LIMIT ?`
         )
         .all(limit)
@@ -170,16 +170,16 @@ function queryHistoryRows(
           url: row.url,
           title: row.title,
           visitCount: row.visit_count,
-          lastVisitedAtMs: chromeTimeToEpochMs(row.last_visit_time)
+          lastVisitedAtMs: chromeTimeToEpochMs(row.last_visit_time_text)
         }))
     }
     if (format === 'firefox') {
       return db
         .prepare(
-          `SELECT url, title, visit_count, CAST(last_visit_date AS TEXT) AS last_visit_date
+          `SELECT url, title, visit_count, CAST(last_visit_date AS TEXT) AS last_visit_date_text
            FROM moz_places
            WHERE hidden = 0 AND visit_count > 0 AND last_visit_date IS NOT NULL
-           ORDER BY last_visit_date DESC
+           ORDER BY moz_places.last_visit_date DESC
            LIMIT ?`
         )
         .all(limit)
@@ -188,7 +188,7 @@ function queryHistoryRows(
           url: row.url,
           title: row.title,
           visitCount: row.visit_count,
-          lastVisitedAtMs: firefoxTimeToEpochMs(row.last_visit_date)
+          lastVisitedAtMs: firefoxTimeToEpochMs(row.last_visit_date_text)
         }))
     }
     // Materialize the top N items first so the title lookup runs at most N times, not over all history.

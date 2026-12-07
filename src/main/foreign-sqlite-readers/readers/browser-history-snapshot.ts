@@ -78,6 +78,17 @@ function statSignature(path: string): string | null {
   }
 }
 
+function hasHotRollbackJournal(path: string): boolean {
+  try {
+    return statSync(path).size > 0
+  } catch (err) {
+    if (readErrorCode(err) === 'ENOENT') {
+      return false
+    }
+    throw err
+  }
+}
+
 export function createHistorySnapshot(sourcePath: string): {
   databasePath: string
   cleanup: () => void
@@ -89,6 +100,10 @@ export function createHistorySnapshot(sourcePath: string): {
   try {
     for (let attempt = 0; attempt < SNAPSHOT_ATTEMPTS; attempt += 1) {
       const walPath = `${sourcePath}-wal`
+      const journalPath = `${sourcePath}-journal`
+      if (hasHotRollbackJournal(journalPath)) {
+        continue
+      }
       const dbBefore = statSignature(sourcePath)
       const walBefore = statSignature(walPath)
       if (!dbBefore) {
@@ -112,7 +127,11 @@ export function createHistorySnapshot(sourcePath: string): {
           throw err
         }
       }
-      if (dbBefore === statSignature(sourcePath) && walBefore === statSignature(walPath)) {
+      if (
+        dbBefore === statSignature(sourcePath) &&
+        walBefore === statSignature(walPath) &&
+        !hasHotRollbackJournal(journalPath)
+      ) {
         keep = true
         return {
           databasePath,

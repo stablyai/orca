@@ -131,7 +131,11 @@ export function createBrowserHistoryActions(
           ]
         }
         if (next.length > MAX_BROWSER_HISTORY_ENTRIES) {
-          next = next.slice(0, MAX_BROWSER_HISTORY_ENTRIES)
+          // Preserve recency order if the system clock stepped behind the previous head timestamp.
+          next =
+            now < (s.browserUrlHistory[0]?.lastVisitedAt ?? 0)
+              ? normalizeBrowserHistoryEntries(next)
+              : next.slice(0, MAX_BROWSER_HISTORY_ENTRIES)
         }
         return { browserUrlHistory: next }
       })
