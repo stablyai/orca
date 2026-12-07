@@ -3319,7 +3319,8 @@
       "selectionEffortUnavailable": "{{option}} effort isn't available for {{detail}}.",
       "signInChangedModel": "Now on {{detail}} after the sign-in changed.",
       "signInChangedModelUnconfirmed": "Couldn't confirm which model this chat is on.",
-      "selectionEffortUnavailableUntil": "{{option}} effort for {{detail}} is unavailable until {{when}}."
+      "selectionEffortUnavailableUntil": "{{option}} effort for {{detail}} is unavailable until {{when}}.",
+      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",

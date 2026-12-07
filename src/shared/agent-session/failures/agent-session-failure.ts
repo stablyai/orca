@@ -79,6 +79,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'providerUnavailable',
   'providerSafetyStopped',
   'providerResponseFailed',
+  'permissionCheckUnavailable',
   'contextFull',
   'pluginInputRequired',
   'modelUnavailable',
@@ -140,6 +141,7 @@ const STATUS_ROW_ONLY_FAILURE_KINDS = [
   'providerUnavailable',
   'providerSafetyStopped',
   'providerResponseFailed',
+  'permissionCheckUnavailable',
   'compactionFailed',
   'compactionUnconfirmed',
   'cancelUnconfirmed',
@@ -235,20 +237,7 @@ export function isSubmissionRejectionFact(
 
 export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   kind: TKind,
-  extra: {
-    account?: AgentSessionAccountKind
-    detail?: ProviderDiagnostic
-    refusal?: AgentSessionRefusalReference
-    attachment?: AgentSessionAttachmentProblem
-    retry?: AgentSessionProviderRetry
-    usageLimit?: AgentSessionUsageLimit
-    argumentProblem?: AgentSessionArgumentProblem
-    neverReachedAgent?: true
-    backgroundStop?: AgentSessionBackgroundStop
-    requestTimeout?: AgentSessionRequestTimeout
-    agentUpdate?: string
-    selection?: AgentSessionSelection
-  } = {}
+  extra: Omit<AgentSessionFailureFact, 'kind'> = {}
 ): AgentSessionFailureFact & { kind: TKind } {
   // Re-bounded here, so no writer can store more than the cap however it built the detail.
   const detail = extra.detail

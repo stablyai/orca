@@ -12,6 +12,7 @@ const FACT_WORDED_KINDS = new Set([
   'providerUnavailable',
   'providerSafetyStopped',
   'providerResponseFailed',
+  'permissionCheckUnavailable',
   'sessionRestoredWithHistory'
 ])
 
