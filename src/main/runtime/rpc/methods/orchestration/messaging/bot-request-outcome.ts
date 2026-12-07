@@ -18,11 +18,6 @@ import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
 import { noteBotQuestionFailure } from './bot-question-notices'
-import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
-import {
-  stampQuestionTakes,
-  type MailTaker
-} from '../../../../orchestration/db/messages/mail-taker'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
@@ -33,6 +28,10 @@ import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-s
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
+import { chatHandles } from './bot-status-waiting-ask'
+import { hasDeliverableMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
@@ -239,6 +238,18 @@ async function tellPendingNotStarted(
   })
 }
 
+function sessionMailboxes(db: OrchestrationDb, handles: readonly string[]): string[] {
+  const ids = handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
+  const runs = ids.flatMap((id) =>
+    isOrcaSessionId(id)
+      ? db
+          .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
+          .map((run) => `run:${run.id}`)
+      : []
+  )
+  return [...handles, ...runs]
+}
+
 async function settleBotRequests(
   runtime: OrcaRuntimeService,
   sessionId: string,
@@ -250,7 +261,8 @@ async function settleBotRequests(
   }: { why: 'ended' | 'failed' | 'failed-continues'; reason?: string; refusedSend?: boolean }
 ): Promise<void> {
   // Every chat's turn ends here; only a bot's can be on a request.
-  if (!botOfSession(runtime.bots, sessionId)) {
+  const bot = botOfSession(runtime.bots, sessionId)
+  if (!bot) {
     return
   }
   const db = runtime.getOrchestrationDb()
@@ -261,9 +273,12 @@ async function settleBotRequests(
     { reportFallback: !refusedSend }
   )
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
-  const open = requestIds.filter(
-    (id) => db.getBotRequest(id)?.purpose === 'handoff' && db.getBotRequestOutcome(id) === null
-  )
+  const open = requestIds.flatMap((id) => {
+    const request = db.getBotRequest(id)
+    return request?.purpose === 'handoff' && db.getBotRequestOutcome(id) === null
+      ? [{ id, request }]
+      : []
+  })
   if (open.length === 0) {
     return
   }
@@ -271,8 +286,39 @@ async function settleBotRequests(
   const working = db
     .listDispatchIdsCreatedBySession(sessionId, 50)
     .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
-  const messages = working ? [] : open.map((id) => db.getMessageById(id))
+  if (working) {
+    return
+  }
+  const handles = why === 'ended' ? chatHandles(sessionId) : []
+  const toSettle =
+    why === 'ended'
+      ? open.filter(({ id, request }) => {
+          const record = botRequestRecord(db, id)
+          // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
+          if (record?.answersRequest !== undefined && !record.group) {
+            return false
+          }
+          // A parent yields while a linked child request is still open; child settlement wakes it.
+          return !db.hasOpenChildBotRequest({
+            fromBotId: bot.id,
+            fromHandles: handles,
+            parentId: id,
+            parentCreatedAt: request.created_at
+          })
+        })
+      : open
+  if (toSettle.length === 0) {
+    return
+  }
+  const messages = toSettle.map(({ id }) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
+  // Deliverable mail already waits to wake this chat; let the next turn end re-settle.
+  if (
+    why === 'ended' &&
+    hasDeliverableMail(db, sessionMailboxes(db, handles), new Set(requestIds))
+  ) {
+    return
+  }
   for (const message of messages) {
     if (message) {
       tellSender(runtime, db, message, 'unanswered', why, reason)
@@ -287,48 +333,4 @@ async function continuesAfterUsageLimit(sessionId: string): Promise<boolean> {
   return (await host?.readUsageLimitContinue(sessionId))?.state === 'scheduled'
 }
 
-/** Requests a bot will never read: it was paused or deleted, or its Chat replaced. */
-export async function dropUnreadBotRequests(
-  runtime: OrcaRuntimeService,
-  botId: string,
-  why: 'paused' | 'deleted' | 'new-chat' | 'chat-deleted',
-  /** Only those mailed to this conversation (the Chat a new one replaced, or a deleted chat). */
-  onlyTo?: string
-): Promise<void> {
-  try {
-    const db = runtime.getOrchestrationDb()
-    const unread = db
-      .listUnreadBotRequests(botId)
-      .filter(({ message }) => !onlyTo || message.to_handle.endsWith(onlyTo))
-    // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
-    // can't verify yet. One being handed to the chat now is taken unread; a handover that still
-    // reaches the chat reads it, and a later answer still lands.
-    for (const { request, message } of unread) {
-      if (request.purpose === 'question') {
-        runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
-          const dropped: MailTaker = { kind: 'dropped', why }
-          if (db.getStructuredMailSendsForMessages([message.id]).length === 0) {
-            db.markAsRead([message.id], dropped)
-          } else {
-            stampQuestionTakes(db, [message.id], dropped)
-          }
-        })
-      }
-    }
-    const dropped = unread
-      .filter(({ request }) => request.purpose !== 'question')
-      .map(({ message }) => message)
-    await ensureSenderRecords(runtime, dropped)
-    for (const message of dropped) {
-      // Read in the same write as its outcome and notice, so the drop is never half done.
-      tellSender(runtime, db, message, 'dropped', why, undefined, () =>
-        db.markAsRead([message.id], { kind: 'dropped', why })
-      )
-    }
-  } catch (error) {
-    // The change itself stands; only the senders go untold.
-    console.warn('[bots] could not tell senders of dropped bot requests', error)
-  }
-  // A paused or deleted bot's chat no longer takes mail: a question it read waits on nothing now.
-  runtime.questionReconciler?.decideAll()
-}
+export { dropUnreadBotRequests } from './bot-request-drop'

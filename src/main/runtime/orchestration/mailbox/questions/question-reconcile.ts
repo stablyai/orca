@@ -38,16 +38,29 @@ export type QuestionNoticeWriter = (notice: QuestionNotice) => 'told' | 'unverif
 // Takers that never run again: a caller with no agent behind it, or a drop.
 const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
 
+const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
+
+/** True when any of these mailboxes holds deliverable mail that will wake its reader. */
+export function hasDeliverableMail(
+  db: OrchestrationDb,
+  mailboxes: readonly string[],
+  ignoreIds?: ReadonlySet<string>
+): boolean {
+  return mailboxes.some((mailboxHandle) =>
+    selectOrchestrationPointerBatch({
+      db,
+      mailboxHandle,
+      waiters: undefined,
+      reservedTypes: RESERVED_WAKE_TYPES
+    }).messages.some((message) => !ignoreIds?.has(message.id))
+  )
+}
+
 function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {
-  return facts.mailboxes(party).some(
-    (mailboxHandle) =>
-      facts.handingOver(party, mailboxHandle) ||
-      selectOrchestrationPointerBatch({
-        db,
-        mailboxHandle,
-        waiters: undefined,
-        reservedTypes: new Set(['heartbeat'])
-      }).messages.length > 0
+  const mailboxes = facts.mailboxes(party)
+  return (
+    mailboxes.some((mailboxHandle) => facts.handingOver(party, mailboxHandle)) ||
+    hasDeliverableMail(db, mailboxes)
   )
 }
 

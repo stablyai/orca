@@ -23,7 +23,7 @@ export function itemUidOfRequest(messageId: string | null): string | null {
     : null
 }
 
-function chatHandles(sessionId: string): string[] {
+export function chatHandles(sessionId: string): string[] {
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   return [...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`)
 }

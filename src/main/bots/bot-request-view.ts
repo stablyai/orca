@@ -325,7 +325,9 @@ export function botRequestUnansweredText(
   record: BotRequestRecord,
   why: BotRequestNoticeWhy,
   /** On a failure: why, as its chat words it; absent when the host recorded no reason. */
-  failure?: string
+  failure?: string,
+  /** True when the recipient had already read the request before it was dropped. */
+  wasRead = false
 ): string {
   const bot = record.toBotName
   const failedTurn = `${bot}'s turn failed${failure ? `: ${failure}` : ' with an error.'}`
@@ -337,20 +339,21 @@ export function botRequestUnansweredText(
   if (why === 'ended' && record.purpose === 'handoff' && (record.group || answeredOnCard(record))) {
     return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : `Your owner's card reads that ${bot} has it.`}`
   }
+  const verb = wasRead ? 'answered' : 'read'
   const what =
     why === 'ended'
       ? `${bot} ended its turn without answering your ${record.purpose}`
       : why === 'failed'
         ? `${failedTurn} It ended without answering your ${record.purpose}`
         : why === 'new-chat'
-          ? `${bot} started a new Chat before it read your ${record.purpose}`
+          ? `${bot} started a new Chat before it ${verb} your ${record.purpose}`
           : why === 'withdrawn'
-            ? `${bot}'s owner removed your ${record.purpose} before ${bot} read it`
+            ? `${bot}'s owner removed your ${record.purpose} before ${bot} ${verb} it`
             : why === 'chat-deleted'
-              ? `${bot}'s chat was deleted before it read your ${record.purpose}`
+              ? `${bot}'s chat was deleted before it ${verb} your ${record.purpose}`
               : why === 'unpaired'
                 ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
-                : `${bot} was ${why} before it read your ${record.purpose}`
+                : `${bot} was ${why} before it ${verb} your ${record.purpose}`
   return record.fromWorker
     ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
     : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`

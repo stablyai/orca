@@ -206,6 +206,9 @@ function send(
   scoped: AgentJournalItemIdentity | null,
   answered: { turn: AgentJournalItemIdentity; via: AgentJournalTurnJoin }
 ): void {
+  if (db.getMessageById(messageId)) {
+    db.markAsReadAndDelivered([messageId], { kind: 'session', sessionId: 'chat' })
+  }
   const body = mail(id, messageId)
   transaction(() =>
     applyJournalDomainSubmission(

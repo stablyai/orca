@@ -89,11 +89,67 @@ export function listUnreadBotRequests(
   })
 }
 
+/** Open handoffs to a bot with no outcome recorded yet (read or unread), with their mail. */
+export function listOpenBotHandoffs(
+  this: OrchestrationDb,
+  toBotId: string
+): { request: BotRequestRow; message: MessageRow }[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
+  const rows = this.db
+    .prepare(
+      `SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL`
+    )
+    .all(toBotId) as BotRequestRow[]
+  return rows.flatMap((request) => {
+    const message = this.getMessageById(request.message_id)
+    return message ? [{ request, message }] : []
+  })
+}
+
+/** True when an open outgoing question or handoff from one of these chat handles answers `parentId`. */
+export function hasOpenChildBotRequest(
+  this: OrchestrationDb,
+  input: {
+    fromBotId: string
+    fromHandles: readonly string[]
+    parentId: string
+    parentCreatedAt: string
+  }
+): boolean {
+  if (input.fromHandles.length === 0) {
+    return false
+  }
+  const placeholders = input.fromHandles.map(() => '?').join(', ')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT EXISTS(...) returns 0 or 1 as has_child.
+  const row = this.db
+    .prepare(
+      `SELECT EXISTS(
+         SELECT 1 FROM open_bot_requests obr
+         JOIN bot_requests br ON br.message_id = obr.message_id
+         LEFT JOIN bot_request_outcomes o ON o.message_id = br.message_id
+         WHERE obr.from_handle IN (${placeholders})
+           AND br.from_bot_id = ?
+           AND br.created_at >= ?
+           AND br.purpose IN ('question', 'handoff')
+           AND json_extract(br.record, '$.answersRequest') = ?
+           AND o.message_id IS NULL
+       ) AS has_child`
+    )
+    .get(...input.fromHandles, input.fromBotId, input.parentCreatedAt, input.parentId) as
+    | { has_child: number }
+    | undefined
+  return row?.has_child === 1
+}
+
 export type BotRequestOutcomeMethods = {
   recordBotRequestOutcome: typeof recordBotRequestOutcome
   recordBotAnswer: typeof recordBotAnswer
   getBotRequestOutcome: typeof getBotRequestOutcome
   listUnreadBotRequests: typeof listUnreadBotRequests
+  listOpenBotHandoffs: typeof listOpenBotHandoffs
+  hasOpenChildBotRequest: typeof hasOpenChildBotRequest
 }
 
 export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
@@ -101,6 +157,8 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotRequestOutcome,
     recordBotAnswer,
     getBotRequestOutcome,
-    listUnreadBotRequests
+    listUnreadBotRequests,
+    listOpenBotHandoffs,
+    hasOpenChildBotRequest
   })
 }
