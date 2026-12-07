@@ -116,15 +116,17 @@ export function useScrollToInitialBotItemQuestion(
     const moved = (): void => {
       readerMoved.current = true
     }
+    // Presses and typing count anywhere in the item's pane, comment box included; scrolling only in the scroller.
+    const pane = scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ?? scroller
     scroller.addEventListener('wheel', moved, { passive: true })
     scroller.addEventListener('touchstart', moved, { passive: true })
-    scroller.addEventListener('pointerdown', moved)
-    scroller.addEventListener('keydown', moved)
+    pane.addEventListener('pointerdown', moved)
+    pane.addEventListener('keydown', moved)
     return () => {
       scroller.removeEventListener('wheel', moved)
       scroller.removeEventListener('touchstart', moved)
-      scroller.removeEventListener('pointerdown', moved)
-      scroller.removeEventListener('keydown', moved)
+      pane.removeEventListener('pointerdown', moved)
+      pane.removeEventListener('keydown', moved)
     }
   }, [scrollRef])
   useLayoutEffect(() => {
@@ -132,7 +134,7 @@ export function useScrollToInitialBotItemQuestion(
     if (done?.final || !eventsRead || !activityMounted) {
       return
     }
-    if (done && readerMoved.current) {
+    if (readerMoved.current) {
       settled.current = { questionId, final: true }
       return
     }
