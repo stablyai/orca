@@ -11,6 +11,7 @@ const mod = isMac ? { metaKey: true } : { ctrlKey: true }
 
 describe('secondary full window renderer zoom routing', () => {
   const unsubs: (() => void)[] = []
+  let previousApi: typeof window.api | undefined
   let zoomLevel = 0
   let uiSet: ReturnType<typeof vi.fn>
   let setZoomLevel: ReturnType<typeof vi.fn>
@@ -47,6 +48,7 @@ describe('secondary full window renderer zoom routing', () => {
   }
 
   beforeEach(() => {
+    previousApi = window.api
     installAppKeyboardRouter(window)
     useAppStore.setState({
       activeView: 'terminal',
@@ -65,6 +67,12 @@ describe('secondary full window renderer zoom routing', () => {
     while (unsubs.length > 0) {
       unsubs.pop()?.()
     }
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      writable: true,
+      value: previousApi
+    })
+    useAppStore.setState(useAppStore.getInitialState(), true)
     document.body.innerHTML = ''
   })
 
