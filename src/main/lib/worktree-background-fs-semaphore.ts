@@ -48,6 +48,7 @@ export type BackgroundWorktreeFsSlotOptions = {
   signal?: AbortSignal
   scopeKey?: string
   stallReleaseMs?: number
+  boundStallReleases?: boolean
 }
 
 // Cap early stall permit releases so total in-flight native FS ops (2 active + 1 stalled <= 3) never exhaust Node's 4-thread libuv pool.
@@ -158,7 +159,9 @@ export async function withBackgroundWorktreeFsSlot<T>(
             markedStalled = true
             markScopeStalled(scopeKey)
           }
-          if (earlyReleasedStalls < MAX_EARLY_STALL_RELEASES) {
+          if (!options.boundStallReleases) {
+            releaseOnce()
+          } else if (earlyReleasedStalls < MAX_EARLY_STALL_RELEASES) {
             grantEarlyRelease()
           } else {
             deferredStallReleases.add(grantEarlyRelease)

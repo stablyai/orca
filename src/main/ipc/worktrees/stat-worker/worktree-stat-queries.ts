@@ -40,6 +40,12 @@ type Marker = {
 }
 
 const BG = BACKGROUND_WORKTREE_FS_PRIORITY.background
+const bgSlot = (scopeKey: string, signal?: AbortSignal) => ({
+  priority: BG,
+  scopeKey,
+  signal,
+  boundStallReleases: true
+})
 // Cap healthy 0-worktree existence polls at 15s so the first linked worktree upgrades promptly; deleted repos inherit the 60s common-dir cap.
 const MISSING_DIR_BACKOFF_MAX_MS = 15_000
 
@@ -191,11 +197,7 @@ export class WorktreeStatQueries {
         )
       const ac = new AbortController()
       const s = signal ? AbortSignal.any([signal, ac.signal]) : ac.signal
-      const read = withBackgroundWorktreeFsSlot(statGit, {
-        priority: BG,
-        scopeKey: path,
-        signal: s
-      })
+      const read = withBackgroundWorktreeFsSlot(statGit, bgSlot(path, s))
       const pending: Marker = { timely: withTimeout(read, 2_000, undefined), ac }
       this.markers.set(path, pending)
       void read.then(
@@ -241,7 +243,7 @@ export class WorktreeStatQueries {
       ]
       const signatures = await withBackgroundWorktreeFsSlot(
         () => snapshotSignatures(paths, undefined, signal),
-        { priority: BG, scopeKey: query.commonDirPath, signal }
+        bgSlot(query.commonDirPath, signal)
       )
       signal?.throwIfAborted()
       if (query.includePrimary && paths.length > 0 && signatures.size === 0) {
@@ -272,9 +274,11 @@ export class WorktreeStatQueries {
         signal?.throwIfAborted()
         return { type: query.type, exists: false }
       }
-      const opts = { scopeKey: dirname(query.path), priority: BG, signal }
       try {
-        const v = await withBackgroundWorktreeFsSlot(() => stat(query.path), opts)
+        const v = await withBackgroundWorktreeFsSlot(
+          () => stat(query.path),
+          bgSlot(dirname(query.path), signal)
+        )
         this.missingDirs.delete(query.path)
         return { type: query.type, exists: v.isDirectory() }
       } catch (error) {

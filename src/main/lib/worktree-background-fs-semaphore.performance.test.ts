@@ -160,7 +160,7 @@ describe('worktree background FS libuv-bound contract', () => {
             inFlight -= 1
           }
         },
-        { scopeKey: `/mnt/stalled-${index}`, stallReleaseMs: 50 }
+        { scopeKey: `/mnt/stalled-${index}`, stallReleaseMs: 50, boundStallReleases: true }
       )
     )
 
