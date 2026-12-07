@@ -119,6 +119,7 @@ describe('whenAgentTerminalAppears', () => {
       ])
     })
 
+    expect(ownerLookups.maps).not.toContain(tabsByWorktree)
     expect(entriesSpy).not.toHaveBeenCalled()
     expect(onAppear).not.toHaveBeenCalled()
   })
