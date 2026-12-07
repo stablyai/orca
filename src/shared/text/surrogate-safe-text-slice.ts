@@ -12,6 +12,41 @@ export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   return value.slice(0, end)
 }
 
+let graphemeSegmenter: Intl.Segmenter | null | undefined
+
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl.Segmenter === 'function'
+        ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+        : null
+  }
+  return graphemeSegmenter
+}
+
+/** Cut to at most `limit` UTF-16 code units without splitting a grapheme cluster (or surrogate pair). */
+export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
+  if (value.length <= limit) {
+    return value
+  }
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return sliceAtCodeUnitLimit(value, limit)
+  }
+  let end = 0
+  for (const { index, segment } of segmenter.segment(value)) {
+    const nextEnd = index + segment.length
+    if (nextEnd > limit) {
+      break
+    }
+    end = nextEnd
+  }
+  return value.slice(0, end)
+}
+
 /** Cut from `start` without stranding a leading low surrogate from a split pair. */
 export function sliceFromCodeUnitStart(value: string, start: number): string {
   if (start <= 0) {
