@@ -294,7 +294,7 @@ describe('desktop conversation workers status counts', () => {
       active: 1
     }
 
-    // New desktop + new cloud (lists workers.status)
+    // New desktop + new cloud (lists workers.status); preserves event.running on idle open workers
     const toNew = toConnectorEvent(
       event,
       new Set(['workers', CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE])
@@ -307,6 +307,12 @@ describe('desktop conversation workers status counts', () => {
       open: 2,
       active: 1
     })
+    expect(
+      toConnectorEvent(
+        { ...event, running: false, open: 1, active: 0 },
+        new Set(['workers', CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE])
+      )
+    ).toMatchObject({ running: false, open: 1, active: 0 })
 
     // New desktop + old cloud (lists only legacy workers)
     const toOld = toConnectorEvent(event, new Set(['workers']))

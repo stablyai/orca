@@ -115,7 +115,7 @@ export function toConnectorEvent(
           kind: 'workers',
           conversation,
           paneKey,
-          running: event.open > 0,
+          running: event.running,
           open: event.open,
           active: event.active
         }
