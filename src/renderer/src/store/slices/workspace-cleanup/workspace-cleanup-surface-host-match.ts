@@ -78,9 +78,12 @@ export function matchTerminalTabToCandidate(
     livePtyIds.add(tab.ptyId)
   }
   const evidencePtyIds = new Set<string>(livePtyIds)
-  for (const ptyId of Object.values(state.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId ?? {})) {
-    if (ptyId) {
-      evidencePtyIds.add(ptyId)
+  const ptyIdsByLeafId = state.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId
+  if (ptyIdsByLeafId) {
+    for (const ptyId of Object.values(ptyIdsByLeafId)) {
+      if (ptyId) {
+        evidencePtyIds.add(ptyId)
+      }
     }
   }
 
