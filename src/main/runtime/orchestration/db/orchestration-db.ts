@@ -69,6 +69,8 @@ class OrchestrationDbCore {
   sessionWorkersListener: ((sessionId: string) => void) | undefined
   /** Told when a paired server's answer for these Dispatches' workers changed; no row was written. */
   federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
+  /** Told after a mutation receipt write commits so write-triggered WAL checkpointing can probe. */
+  receiptWriteListener: (() => void) | undefined
   private closed = false
   private readonly closeListeners = new Set<() => void>()
   private changedDispatchIds: Set<string> | null = null
@@ -147,6 +149,9 @@ class OrchestrationDbCore {
     this.db.exec(`
       DROP INDEX IF EXISTS idx_dispatch_creator_account_work;
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
+      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
+        ON dispatch_contexts(process_incarnation, status)
+        WHERE process_incarnation IS NOT NULL AND status IN ('pending', 'dispatched');
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
         ON worker_terminal_resources(origin_dispatch_id);

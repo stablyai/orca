@@ -181,7 +181,11 @@ function cliModelChoices(value: string, listed: readonly string[]): AcpListedCha
   return named
 }
 
-function unlistedChatModel(value: string, listed: readonly string[]): AcpListedChatModel | null {
+function unlistedChatModel(
+  value: string,
+  models: readonly { id: string }[]
+): AcpListedChatModel | null {
+  const listed = models.map((model) => model.id)
   const [, version, name, effort = '', thinking = ''] = LEGACY_CLAUDE_ID.exec(value) ?? []
   return (
     cliModelChoices(value, listed) ??
