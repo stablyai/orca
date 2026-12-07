@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { isAbsolute } from 'node:path'
 import {
   declaresMcpSkills,
   mcpSkillEntryOf,
@@ -34,10 +33,7 @@ const FAILED_TTL_MS = 60_000
 const MCP_SKILLS_LIST_TIMEOUT_MS = 45_000
 const MCP_SKILL_READ_TIMEOUT_MS = 30_000
 
-type ConnectionOpener = (
-  server: McpSkillsServer,
-  signal?: AbortSignal
-) => Promise<McpSkillsConnection>
+type ConnectionOpener = typeof openMcpSkillsConnection
 
 function ttlOf(result: unknown): number {
   const ttl = record(result)?.ttlMs
@@ -104,10 +100,8 @@ async function listSkills(
   return { listing: { status: 'listed', skills: [...skills.values()] }, ttlMs }
 }
 
-function timeoutSignal(signal: AbortSignal | undefined, ms: number): AbortSignal {
-  const timeout = AbortSignal.timeout(ms)
-  return signal ? AbortSignal.any([signal, timeout]) : timeout
-}
+const timeoutSignal = (signal: AbortSignal | undefined, ms: number): AbortSignal =>
+  signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms)
 
 async function withConnection<T>(
   server: McpSkillsServer,
@@ -181,13 +175,18 @@ export class McpSkillsListings {
   private async runProbe<T>(task: () => Promise<T>): Promise<T> {
     if (this.activeProbes >= MAX_CONCURRENT_PROBES) {
       await new Promise<void>((resolve) => this.probeQueue.push(resolve))
+    } else {
+      this.activeProbes += 1
     }
-    this.activeProbes += 1
     try {
       return await task()
     } finally {
-      this.activeProbes -= 1
-      this.probeQueue.shift()?.()
+      const next = this.probeQueue.shift()
+      if (next) {
+        next()
+      } else {
+        this.activeProbes -= 1
+      }
     }
   }
 
@@ -237,11 +236,7 @@ export class McpSkillsListings {
       })
       .then(({ listing, ttlMs }) => {
         if (this.cached.get(key) === entry) {
-          this.writeCache(key, {
-            serverName: server.name,
-            listing,
-            expiresAt: this.now() + ttlMs
-          })
+          this.writeCache(key, { serverName: server.name, listing, expiresAt: this.now() + ttlMs })
         }
         return listing
       })
@@ -253,13 +248,7 @@ export class McpSkillsListings {
 function serverKey(server: McpSkillsServer): string {
   const parts =
     server.transport === 'stdio'
-      ? [
-          server.name,
-          server.command,
-          server.args,
-          server.env,
-          ...(!isAbsolute(server.command) && /[\\/]/.test(server.command) ? [server.cwd] : [])
-        ]
+      ? [server.name, server.command, server.args, server.env, server.cwd]
       : [server.name, server.url, server.headers]
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 }

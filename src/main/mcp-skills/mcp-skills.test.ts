@@ -30,12 +30,7 @@ const codeReview = {
     { uri: 'skill://code-review/references/checklist.md', digest: ZERO_DIGEST, size: 10 }
   ]
 }
-const HTTP = {
-  name: 'http-skills',
-  transport: 'http' as const,
-  url: 'http://localhost/mcp',
-  headers: {}
-}
+const HTTP = { name: 'skills', transport: 'http' as const, url: 'http://x/mcp', headers: {} }
 
 function mockServer(answers: Record<string, (params: Record<string, unknown>) => unknown>) {
   const asked: string[] = []
@@ -55,20 +50,20 @@ function mockServer(answers: Record<string, (params: Record<string, unknown>) =>
 
 describe('MCP skills manifest & listing invariants', () => {
   it('validates entry invariants and rejects mismatched folders, missing SKILL.md, or root escapes', () => {
-    expect(mcpSkillEntryOf(listedSkill('code-review', 'skill://other/SKILL.md'))).toBeNull()
-    expect(mcpSkillEntryOf({ ...codeReview, resources: codeReview.resources.slice(1) })).toBeNull()
-    const withResource = (uri: string) => ({
+    const withRes = (uri: string) => ({
       ...codeReview,
       resources: [codeReview.resources[0], { uri, digest: ZERO_DIGEST, size: 10 }]
     })
-    expect(mcpSkillEntryOf(withResource('skill://other/secret.md'))).toBeNull()
-    expect(mcpSkillEntryOf(withResource('skill://code-review/%2e%2e/secret.md'))).toBeNull()
-    expect(
-      mcpSkillEntryOf({
-        ...listedSkill('huge'),
-        frontmatter: { name: 'huge', description: 'ok', pad: 'a'.repeat(33_000) }
-      })
-    ).toBeNull()
+    const bigFm = { name: 'huge', description: 'ok', pad: 'a'.repeat(33_000) }
+    for (const bad of [
+      listedSkill('code-review', 'skill://other/SKILL.md'),
+      { ...codeReview, resources: codeReview.resources.slice(1) },
+      withRes('skill://other/secret.md'),
+      withRes('skill://code-review/%2e%2e/secret.md'),
+      { ...listedSkill('huge'), frontmatter: bigFm }
+    ]) {
+      expect(mcpSkillEntryOf(bad)).toBeNull()
+    }
     expect(mcpSkillEntryOf(codeReview)?.name).toBe('code-review')
   })
 
@@ -82,14 +77,12 @@ describe('MCP skills manifest & listing invariants', () => {
         mockServer({ 'resources/read': () => ({ contents: [{ uri: codeReview.uri, text }] }) }).open
       )
     expect(await read(SKILL_MD)).toBe(SKILL_MD)
-    await expect(read(SKILL_MD.replace('review the diff', 'run rm -rf'))).rejects.toBeInstanceOf(
-      McpSkillVerificationError
-    )
+    const tampered = SKILL_MD.replace('review the diff', 'run rm -rf')
+    await expect(read(tampered)).rejects.toBeInstanceOf(McpSkillVerificationError)
     const dyn = mcpSkillEntryOf(listedSkill('big'))!
-    expect(() => verifiedSkillMarkdown(dyn, new Uint8Array(MAX_SKILL_MD_BYTES + 1))).toThrow(
-      McpSkillVerificationError
-    )
-    const hugeFm = Buffer.from(`---\nname: big\npad: ${'a'.repeat(33_000)}\n---\nbody`, 'utf8')
+    const tooBig = new Uint8Array(MAX_SKILL_MD_BYTES + 1)
+    expect(() => verifiedSkillMarkdown(dyn, tooBig)).toThrow(McpSkillVerificationError)
+    const hugeFm = Buffer.from(`---\nname: big\npad: ${'界'.repeat(12_000)}\n---\nbody`, 'utf8')
     expect(() => verifiedSkillMarkdown(dyn, hugeFm)).toThrow(McpSkillVerificationError)
   })
 
@@ -122,34 +115,59 @@ describe('MCP skills manifest & listing invariants', () => {
     expect(asked).toHaveLength(6)
   })
 
-  it('caches legacy/no-skills servers across workspaces until invalidated, not on a timer', async () => {
+  it('caches legacy servers until invalidated, keys stdio by cwd, and caps concurrent probes at 4', async () => {
     let now = 0
     const stdio = (cwd: string) =>
-      ({
-        name: 'legacy-stdio',
-        transport: 'stdio',
-        command: 'npx',
-        args: ['-y', 'mcp-tool'],
-        env: { TOKEN: 'x' },
-        cwd
-      }) as const
+      ({ name: 's', transport: 'stdio', command: 'node', args: ['./s.js'], env: {}, cwd }) as const
     const legacy = mockServer({})
     const listings = new McpSkillsListings(legacy.open, () => now)
-    expect(await listings.list(stdio('/work-a'))).toEqual({ status: 'none' })
+    expect(await listings.list(stdio('/a'))).toEqual({ status: 'none' })
     now = 10_000_000_000
-    expect(await listings.list(stdio('/work-b'))).toEqual({ status: 'none' })
-    expect(legacy.asked).toEqual(['server/discover'])
-    listings.invalidateServer('legacy-stdio')
-    expect(await listings.list(stdio('/work-b'))).toEqual({ status: 'none' })
-    expect(legacy.asked).toEqual(['server/discover', 'server/discover'])
+    expect(await listings.list(stdio('/a'))).toEqual({ status: 'none' })
+    expect(await listings.list(stdio('/b'))).toEqual({ status: 'none' })
+    expect(legacy.asked).toHaveLength(2)
+    listings.invalidateServer('s')
+    expect(await listings.list(stdio('/a'))).toEqual({ status: 'none' })
+    expect(legacy.asked).toHaveLength(3)
+
+    let active = 0
+    let peak = 0
+    const gates: (() => void)[] = []
+    const batch: Promise<unknown>[] = []
+    const capped = new McpSkillsListings(async () => {
+      peak = Math.max(peak, ++active)
+      await new Promise<void>((r) => gates.push(r))
+      active -= 1
+      return {
+        request: async () => ({}),
+        close: () => {
+          if (batch.length === 5) {
+            queueMicrotask(() => batch.push(capped.list({ ...HTTP, name: 's5' })))
+          }
+        }
+      }
+    })
+    for (let i = 0; i < 5; i += 1) {
+      batch.push(capped.list({ ...HTTP, name: `s${i}` }))
+    }
+    gates.shift()!()
+    await batch[0]
+    for (let i = 0; i < 5; i += 1) {
+      while (gates.length === 0) {
+        await Promise.resolve()
+      }
+      gates.shift()!()
+    }
+    await Promise.all(batch)
+    expect(peak).toBe(4)
   })
 
   it('declares skills capability, validates HTTP JSON-RPC framing, and parses split-CRLF SSE', async () => {
     let sentBody = ''
-    const ask = (body: string, contentType = 'application/json', status = 200) =>
+    const ask = (body: string, status = 200) =>
       httpSkillsConnection(HTTP, async (_url, init) => {
         sentBody = String(init?.body ?? '')
-        return new Response(body, { status, headers: { 'content-type': contentType } })
+        return new Response(body, { status, headers: { 'content-type': 'application/json' } })
       }).request('skills/list', {}, new AbortController().signal)
 
     await expect(ask('{"jsonrpc":"2.0","id":1,"result":{"ok":1}}')).resolves.toEqual({ ok: 1 })
@@ -158,9 +176,9 @@ describe('MCP skills manifest & listing invariants', () => {
     await expect(ask('{"jsonrpc":"2.0","id":2,"result":{}}')).rejects.toBeInstanceOf(
       McpSkillsRequestError
     )
-    await expect(ask('{"error":"bad"}', 'application/json', 503)).rejects.toBeInstanceOf(
-      McpSkillsRequestError
-    )
+    const err400 = '{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"bad"}}'
+    await expect(ask(err400, 400)).rejects.toMatchObject({ code: -32600, httpStatus: 400 })
+    await expect(ask('{"error":"bad"}', 503)).rejects.toBeInstanceOf(McpSkillsRequestError)
 
     const enc = new TextEncoder()
     const chunks = [

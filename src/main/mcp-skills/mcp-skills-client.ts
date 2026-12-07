@@ -1,8 +1,10 @@
 import { spawnProcess } from '@orca/process-host'
+import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
+import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
 import {
-  forceTerminateProcessTree,
-  signalProcessTree
-} from '@orca/process-host/process-tree-termination'
+  abortSignalReason,
+  waitForPromiseWithSignal
+} from '../../shared/concurrency/abort-signal-reason'
 import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
 import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION, record } from './mcp-skill-entries'
@@ -50,47 +52,39 @@ export class McpSkillsUnauthorizedError extends Error {
 
 // JSON \u00XX escaping can expand up to 6x; cap above 6x SKILL.md plus envelope.
 const MAX_RESPONSE_BYTES = 6 * MAX_SKILL_MD_BYTES + 1024 * 1024
-const STOP_GRACE_MS = 2_000
 const NAMED_METHODS = new Set(['resources/read', 'skills/get'])
 
-function requestBody(id: number, method: string, params: Record<string, unknown>): string {
-  return JSON.stringify({
-    jsonrpc: '2.0',
-    id,
-    method,
-    params: {
-      ...params,
-      _meta: {
-        'io.modelcontextprotocol/protocolVersion': MCP_MODERN_PROTOCOL_VERSION,
-        'io.modelcontextprotocol/clientInfo': { name: 'orca', version: '1.0.0' },
-        'io.modelcontextprotocol/clientCapabilities': {
-          extensions: { [MCP_SKILLS_EXTENSION]: {} }
-        }
-      }
-    }
-  })
+const CLIENT_META = {
+  'io.modelcontextprotocol/protocolVersion': MCP_MODERN_PROTOCOL_VERSION,
+  'io.modelcontextprotocol/clientInfo': { name: 'orca', version: '1.0.0' },
+  'io.modelcontextprotocol/clientCapabilities': { extensions: { [MCP_SKILLS_EXTENSION]: {} } }
 }
 
-function settle(message: Record<string, unknown>): unknown {
+function requestBody(id: number, method: string, params: Record<string, unknown>): string {
+  return JSON.stringify({ jsonrpc: '2.0', id, method, params: { ...params, _meta: CLIENT_META } })
+}
+
+function settle(message: Record<string, unknown>, httpStatus: number | null = null): unknown {
   const error = record(message.error)
   if (error) {
     throw new McpSkillsRequestError(
       typeof error.code === 'number' ? error.code : null,
-      typeof error.message === 'string' ? error.message.slice(0, 300) : 'request failed'
+      typeof error.message === 'string' ? error.message.slice(0, 300) : 'request failed',
+      httpStatus
     )
   }
   return message.result
-}
-
-function abortError(signal: AbortSignal): Error {
-  return signal.reason instanceof Error ? signal.reason : new Error('aborted')
 }
 
 async function openStdioSkillsConnection(
   server: Extract<McpSkillsServer, { transport: 'stdio' }>,
   signal?: AbortSignal
 ): Promise<McpSkillsConnection> {
-  const launch = await prepareMcpCommandLaunch({ ...server, args: [...server.args] }, server.cwd)
+  signal?.throwIfAborted()
+  const launch = await waitForPromiseWithSignal(
+    prepareMcpCommandLaunch({ ...server, args: [...server.args] }, server.cwd),
+    signal
+  )
   signal?.throwIfAborted()
   const child = spawnProcess({
     program: launch.program,
@@ -102,6 +96,8 @@ async function openStdioSkillsConnection(
     detached: process.platform !== 'win32',
     timeoutMs: null
   })
+  const posixGroup =
+    process.platform === 'win32' ? null : createPosixGroupTermination(child, () => {})
   logChildStderr(`${server.name} (skills)`, child)
   const waiting = new Map<
     number,
@@ -116,7 +112,10 @@ async function openStdioSkillsConnection(
     waiting.clear()
   }
   child.once('error', end)
-  child.once('close', () => end(new Error('The server’s process has ended.')))
+  child.once('close', () => {
+    posixGroup?.close()
+    end(new Error('The server’s process has ended.'))
+  })
   child.stdin.on('error', () => {})
   let pieces: string[] = []
   let bufferedBytes = 0
@@ -155,25 +154,22 @@ async function openStdioSkillsConnection(
         return Promise.reject(ended)
       }
       if (reqSignal.aborted) {
-        return Promise.reject(abortError(reqSignal))
+        return Promise.reject(abortSignalReason(reqSignal))
       }
       const id = nextId++
       return new Promise<Record<string, unknown>>((resolve, reject) => {
         const onAbort = (): void => {
           waiting.delete(id)
-          reject(abortError(reqSignal))
+          reject(abortSignalReason(reqSignal))
         }
         reqSignal.addEventListener('abort', onAbort, { once: true })
-        waiting.set(id, {
-          resolve: (message) => {
+        const done =
+          <T>(fn: (v: T) => void) =>
+          (v: T) => {
             reqSignal.removeEventListener('abort', onAbort)
-            resolve(message)
-          },
-          reject: (error) => {
-            reqSignal.removeEventListener('abort', onAbort)
-            reject(error)
+            fn(v)
           }
-        })
+        waiting.set(id, { resolve: done(resolve), reject: done(reject) })
         child.stdin.write(`${requestBody(id, method, params)}\n`)
       }).then(settle)
     },
@@ -184,12 +180,11 @@ async function openStdioSkillsConnection(
       closed = true
       end(new Error('closed'))
       child.stdin.end()
-      void signalProcessTree(child, 'SIGTERM')
-      setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null) {
-          void forceTerminateProcessTree(child)
-        }
-      }, STOP_GRACE_MS).unref()
+      if (posixGroup) {
+        void posixGroup.stop()
+      } else {
+        void forceTerminateProcessTree(child)
+      }
     }
   }
 }
@@ -256,7 +251,7 @@ export function httpSkillsConnection(
       if (!message || !isAnswerTo(message, id)) {
         throw new McpSkillsRequestError(null, `HTTP ${response.status}`, response.status)
       }
-      return settle(message)
+      return settle(message, response.status)
     },
     close: () => {}
   }

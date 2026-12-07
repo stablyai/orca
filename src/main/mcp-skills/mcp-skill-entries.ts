@@ -4,7 +4,7 @@ import { parse as parseYaml } from 'yaml'
 export const MCP_SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
 const MAX_SKILL_BYTES = 16 * 1024 * 1024
 export const MAX_SKILL_MD_BYTES = 256 * 1024
-const MAX_FRONTMATTER_CHARS = 32 * 1024
+const MAX_FRONTMATTER_BYTES = 32 * 1024
 
 const MAX_SKILL_NAME_LENGTH = 64
 const MAX_DESCRIPTION_LENGTH = 1024
@@ -117,7 +117,7 @@ export function mcpSkillEntryOf(value: unknown): McpSkillEntry | null {
   if (
     !uri ||
     !frontmatter ||
-    Buffer.byteLength(JSON.stringify(frontmatter)) > MAX_FRONTMATTER_CHARS
+    Buffer.byteLength(JSON.stringify(frontmatter), 'utf8') > MAX_FRONTMATTER_BYTES
   ) {
     return null
   }
@@ -142,7 +142,7 @@ function frontmatterOf(markdown: string): Record<string, unknown> | null {
   if (!match) {
     return null
   }
-  if (match[1].length > MAX_FRONTMATTER_CHARS) {
+  if (Buffer.byteLength(match[1], 'utf8') > MAX_FRONTMATTER_BYTES) {
     throw new McpSkillVerificationError('its SKILL.md frontmatter exceeds the 32 KiB size limit')
   }
   try {
