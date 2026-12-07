@@ -113,6 +113,11 @@ export function findRichMarkdownSearchMatches(
   return matches
 }
 
+/** The live match to replace: the active one, or the first when the debounced list is stale. */
+export function liveActiveMatchIndex(activeMatchIndex: number, liveMatchCount: number): number {
+  return activeMatchIndex >= 0 && activeMatchIndex < liveMatchCount ? activeMatchIndex : 0
+}
+
 function mapSegmentStart(segment: RichMarkdownVisibleTextSegment, visibleFrom: number): number {
   return segment.kind === 'text'
     ? segment.from + Math.max(0, visibleFrom - segment.visibleFrom)

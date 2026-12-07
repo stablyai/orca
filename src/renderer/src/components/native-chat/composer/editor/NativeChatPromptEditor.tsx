@@ -29,7 +29,6 @@ import {
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
-  NativeChatImageReference,
   pastePromptContent,
   promptLeafText,
   promptText,
@@ -43,6 +42,7 @@ import type {
   NativeChatPromptEditorProps
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
+import { removeImageReferenceNodes } from './native-chat-composer-image-references'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,
@@ -53,6 +53,7 @@ import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { NativeChatComposerFindScope } from './NativeChatComposerFindScope'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
@@ -363,24 +364,8 @@ function NativePromptEditor({
                 editor.view.dispatch(closeHistory(tr))
               }
             },
-            removeImageReferences: (attachmentId) => {
-              const { tr } = editor.state
-              editor.state.doc.descendants((node, position) => {
-                if (
-                  node.type.name === NativeChatImageReference.name &&
-                  node.attrs.attachmentId === attachmentId
-                ) {
-                  // With the space inserted after it, so no gap is left where it sat.
-                  const from = tr.mapping.map(position)
-                  const to = from + node.nodeSize
-                  tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
-                }
-              })
-              // Undo must not bring back a chip whose image is gone.
-              if (tr.docChanged) {
-                editor.view.dispatch(tr.setMeta('addToHistory', false))
-              }
-            },
+            removeImageReferences: (attachmentId) =>
+              removeImageReferenceNodes(editor, attachmentId),
             stagePastedText: (token) => {
               const pill = { type: NativeChatFileReference.name, attrs: { token } }
               editor.view.dispatch(closeHistory(editor.state.tr))
@@ -408,13 +393,15 @@ function NativePromptEditor({
       <NativeChatImageRowProvider value={imageRow}>
         <NativeChatComposerEditorView editor={editor} />
         {languagePicker}
-        <EditorContent
-          editor={editor}
-          {...events}
-          onCompositionStartCapture={claimSelection}
-          data-disabled={disabled || undefined}
-          className="data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
-        />
+        <NativeChatComposerFindScope editor={editor} scopeKey={scopeKey} disabled={disabled}>
+          <EditorContent
+            editor={editor}
+            {...events}
+            onCompositionStartCapture={claimSelection}
+            data-disabled={disabled || undefined}
+            className="data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+          />
+        </NativeChatComposerFindScope>
       </NativeChatImageRowProvider>
     </NativeChatPastedTextScopeProvider>
   )

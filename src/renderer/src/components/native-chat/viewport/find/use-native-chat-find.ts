@@ -22,6 +22,7 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { nativeChatComposerClaimsFind } from '../../composer/editor/NativeChatComposerFindScope'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
@@ -176,7 +177,10 @@ export function useNativeChatFind(
       if (e.defaultPrevented || !root || !(e.target instanceof Node) || !root.contains(e.target)) {
         return
       }
-      if (!keybindingMatchesAction('chat.find', e, platform, useAppStore.getState().keybindings)) {
+      if (
+        !keybindingMatchesAction('chat.find', e, platform, useAppStore.getState().keybindings) ||
+        nativeChatComposerClaimsFind(e.target)
+      ) {
         return
       }
       e.preventDefault()

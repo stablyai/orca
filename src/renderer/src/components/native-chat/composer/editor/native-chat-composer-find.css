@@ -1,0 +1,8 @@
+/* Matches in the message box use Find in chat's colors, not the Markdown editor's. */
+[data-native-chat-composer-find] .rich-markdown-search-match {
+  background: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
+}
+
+[data-native-chat-composer-find] .rich-markdown-search-match[data-active='true'] {
+  background: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
+}

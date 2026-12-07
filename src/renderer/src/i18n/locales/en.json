@@ -22677,7 +22677,10 @@
         "codeLanguageSearch": "Language",
         "codeLanguageNone": "No language found",
         "codeLanguagePlain": "Plain text",
-        "codeLanguagePick": "Code block language"
+        "codeLanguagePick": "Code block language",
+        "findInMessage": "Find in message",
+        "replaceInMessage": "Replace in message",
+        "findChipReadOnly": "A match inside a chip can't be replaced."
       },
       "tool": {
         "exitCode": "exit {{value0}}",

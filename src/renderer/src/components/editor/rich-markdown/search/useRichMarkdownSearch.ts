@@ -1,30 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
-import {
-  isMarkdownPreviewFindShortcut,
-  isMarkdownPreviewReplaceShortcut
-} from '../../markdown-preview/search/markdown-preview-search'
 import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '../../../../../../shared/text-search/text-match-ranges'
 import {
   createRichMarkdownSearchPlugin,
+  liveActiveMatchIndex,
   findRichMarkdownSearchMatches,
   richMarkdownSearchPluginKey
 } from './rich-markdown-search'
 import { createRichMarkdownSearchMatchesCache } from './rich-markdown-search-matches-cache'
 import { useRichMarkdownSearchHighlights } from './useRichMarkdownSearchHighlights'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useRichMarkdownSearchShortcuts } from './use-rich-markdown-search-shortcuts'
 
 export function useRichMarkdownSearch({
   editor,
   rootRef,
-  scrollContainerRef
+  scrollContainerRef,
+  hostManaged = false
 }: {
   editor: Editor | null
   rootRef: RefObject<HTMLDivElement | null>
   scrollContainerRef: RefObject<HTMLDivElement | null>
+  /** The host editor carries the search plugin itself and routes Find keys to openSearch/openReplace. */
+  hostManaged?: boolean
 }) {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const keybindings = useAppStore((state) => state.keybindings)
@@ -47,13 +45,24 @@ export function useRichMarkdownSearch({
   const [, setSearchRevision] = useState(0)
   // Debounce full-document match scans to keep typing from freezing large documents.
   const [debouncedQuery, setDebouncedQuery] = useState('')
+  // Set when a query edit leaves a stepped match: select the first match once the new query's
+  // matches land, so the selection does not stop on the old query's first match on the way.
+  const selectFirstMatchOnCommitRef = useRef(false)
 
   useEffect(() => {
     if (!searchQuery) {
+      selectFirstMatchOnCommitRef.current = false
       setDebouncedQuery('')
       return
     }
-    const timer = setTimeout(() => setDebouncedQuery(searchQuery), 150)
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery)
+      // Also covers an edit undone within the debounce, which commits an unchanged query.
+      if (selectFirstMatchOnCommitRef.current) {
+        selectFirstMatchOnCommitRef.current = false
+        setNavigationRequest((request) => ({ revision: request.revision + 1, selectMatch: true }))
+      }
+    }, 150)
     return () => clearTimeout(timer)
   }, [searchQuery])
   const searchRequestQuery = isMarkdownPreviewSearchQueryTooLarge(debouncedQuery)
@@ -90,10 +99,6 @@ export function useRichMarkdownSearch({
     })
   }, [editor, findMatches, isSearchOpen, matchCase, searchQuery, wholeWord])
 
-  // Hidden replace controls must not bypass the find debounce with a live scan.
-  const replaceDisabled =
-    isReplaceMode && getLiveMatches().some((match) => match.touchesReadOnlyAtom)
-
   const activeMatchIndex =
     !isSearchOpen || matchCount === 0
       ? -1
@@ -102,6 +107,24 @@ export function useRichMarkdownSearch({
         : matchCount > 0
           ? 0
           : -1
+
+  // Hidden replace controls must not bypass the find debounce with a live scan. Keyed on the
+  // document, not getLiveMatches, so an edit re-checks which matches are read-only.
+  const liveReplaceMatches = useMemo(
+    () =>
+      // An empty or too-large query finds nothing.
+      isReplaceMode && isSearchOpen && searchDocument
+        ? findMatches(searchDocument, searchQuery, { matchCase, wholeWord })
+        : [],
+    [findMatches, isReplaceMode, isSearchOpen, matchCase, searchDocument, searchQuery, wholeWord]
+  )
+  // A match touching read-only content can't be replaced; the other matches still can.
+  const replaceCurrentDisabled = Boolean(
+    liveReplaceMatches[liveActiveMatchIndex(activeMatchIndex, liveReplaceMatches.length)]
+      ?.touchesReadOnlyAtom
+  )
+  const replaceAllDisabled =
+    liveReplaceMatches.length > 0 && liveReplaceMatches.every((match) => match.touchesReadOnlyAtom)
 
   const openSearch = useCallback(() => {
     if (isSearchOpen) {
@@ -134,7 +157,21 @@ export function useRichMarkdownSearch({
     setReplaceQuery('')
     setDebouncedQuery('')
     setRawActiveMatchIndex(-1)
+    selectFirstMatchOnCommitRef.current = false
   }, [editor])
+
+  // A new query starts again from its first match, not the old query's position. Leaving a
+  // stepped match moves the selection too, once the new query's matches are in.
+  const changeSearchQuery = useCallback(
+    (query: string) => {
+      setSearchQuery(query)
+      if (rawActiveMatchIndex > 0) {
+        setRawActiveMatchIndex(-1)
+        selectFirstMatchOnCommitRef.current = true
+      }
+    },
+    [rawActiveMatchIndex]
+  )
 
   const toggleMatchCase = useCallback(() => setMatchCase((value) => !value), [])
   const toggleWholeWord = useCallback(() => setWholeWord((value) => !value), [])
@@ -159,15 +196,11 @@ export function useRichMarkdownSearch({
 
   const replaceCurrentMatch = useCallback(() => {
     const liveMatches = getLiveMatches()
-    if (liveMatches.length === 0) {
+    const match = liveMatches[liveActiveMatchIndex(activeMatchIndex, liveMatches.length)]
+    if (!match || match.touchesReadOnlyAtom) {
       return
     }
-    const liveActiveMatchIndex =
-      activeMatchIndex >= 0 && activeMatchIndex < liveMatches.length ? activeMatchIndex : 0
-    const match = liveMatches[liveActiveMatchIndex]
-    if (!match || liveMatches.some((candidate) => candidate.touchesReadOnlyAtom)) {
-      return
-    }
+    selectFirstMatchOnCommitRef.current = false
     replaceRange(match.from, match.to)
     // Skip matches inside the replacement, including when it still contains the query.
     const replacementEnd = match.from + replaceQuery.length
@@ -181,17 +214,15 @@ export function useRichMarkdownSearch({
     if (!editor) {
       return
     }
-    const liveMatches = getLiveMatches()
-    if (
-      liveMatches.length === 0 ||
-      liveMatches.some((candidate) => candidate.touchesReadOnlyAtom)
-    ) {
+    const editableMatches = getLiveMatches().filter((match) => !match.touchesReadOnlyAtom)
+    if (editableMatches.length === 0) {
       return
     }
+    selectFirstMatchOnCommitRef.current = false
     const tr = editor.state.tr
     // Replace from the end to preserve remaining offsets and keep all edits in one undo step.
-    for (let index = liveMatches.length - 1; index >= 0; index -= 1) {
-      const match = liveMatches[index]
+    for (let index = editableMatches.length - 1; index >= 0; index -= 1) {
+      const match = editableMatches[index]
       if (replaceQuery) {
         tr.insertText(replaceQuery, match.from, match.to)
       } else {
@@ -210,6 +241,7 @@ export function useRichMarkdownSearch({
         return
       }
 
+      selectFirstMatchOnCommitRef.current = false
       setRawActiveMatchIndex((currentIndex) => {
         const baseIndex = currentIndex >= 0 && currentIndex < liveMatchCount ? currentIndex : 0
         return (baseIndex + direction + liveMatchCount) % liveMatchCount
@@ -225,7 +257,7 @@ export function useRichMarkdownSearch({
   }, [])
 
   useEffect(() => {
-    if (!editor) {
+    if (!editor || hostManaged) {
       return
     }
 
@@ -235,7 +267,7 @@ export function useRichMarkdownSearch({
     return () => {
       editor.unregisterPlugin(richMarkdownSearchPluginKey)
     }
-  }, [editor])
+  }, [editor, hostManaged])
 
   useEffect(() => {
     if (!editor || !isSearchOpen) {
@@ -269,47 +301,20 @@ export function useRichMarkdownSearch({
     searchDocument
   })
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      const root = rootRef.current
-      if (!root || isImeOwnedKeyboardEvent(event)) {
-        return
-      }
-
-      const target = event.target
-      const targetInsideEditor = target instanceof Node && root.contains(target)
-      const platform = getShortcutPlatform()
-      const openFromShortcut = !targetInsideEditor
-        ? null
-        : isMarkdownPreviewFindShortcut(event, platform, keybindings)
-          ? openSearch
-          : isMarkdownPreviewReplaceShortcut(event, platform, keybindings)
-            ? openReplace
-            : null
-      if (openFromShortcut) {
-        event.preventDefault()
-        event.stopPropagation()
-        openFromShortcut()
-        return
-      }
-
-      if (
-        event.key === 'Escape' &&
-        isSearchOpen &&
-        (targetInsideEditor || target === searchInputRef.current)
-      ) {
-        event.preventDefault()
-        event.stopPropagation()
-        closeSearch()
-      }
-    }
-
-    addAppKeyListener('keydown', handleKeyDown)
-    return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [closeSearch, isSearchOpen, keybindings, openReplace, openSearch, rootRef])
+  useRichMarkdownSearchShortcuts({
+    enabled: !hostManaged,
+    rootRef,
+    searchInputRef,
+    isSearchOpen,
+    keybindings,
+    openSearch,
+    openReplace,
+    closeSearch
+  })
 
   return {
     openSearch,
+    openReplace,
     searchState: {
       activeMatchIndex,
       isReplaceMode,
@@ -317,7 +322,8 @@ export function useRichMarkdownSearch({
       matchCase,
       matchCount,
       replaceQuery,
-      replaceDisabled,
+      replaceCurrentDisabled,
+      replaceAllDisabled,
       searchQuery,
       searchInputRef,
       wholeWord
@@ -328,7 +334,7 @@ export function useRichMarkdownSearch({
       replaceAllMatches,
       replaceCurrentMatch,
       setReplaceQuery,
-      setSearchQuery,
+      setSearchQuery: changeSearchQuery,
       toggleMatchCase,
       toggleReplaceMode,
       toggleWholeWord

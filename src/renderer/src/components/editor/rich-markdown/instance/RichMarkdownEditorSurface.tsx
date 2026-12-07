@@ -85,7 +85,8 @@ type RichMarkdownEditorSurfaceProps = {
     matchCase: boolean
     matchCount: number
     replaceQuery: string
-    replaceDisabled: boolean
+    replaceCurrentDisabled: boolean
+    replaceAllDisabled: boolean
     searchQuery: string
     searchInputRef: React.RefObject<HTMLInputElement | null>
     wholeWord: boolean
@@ -267,7 +268,8 @@ export function RichMarkdownEditorSurface({
             matchCount={searchState.matchCount}
             query={searchState.searchQuery}
             replaceQuery={searchState.replaceQuery}
-            replaceDisabled={searchState.replaceDisabled}
+            replaceCurrentDisabled={searchState.replaceCurrentDisabled}
+            replaceAllDisabled={searchState.replaceAllDisabled}
             searchInputRef={searchState.searchInputRef}
             wholeWord={searchState.wholeWord}
             onClose={searchActions.closeSearch}
