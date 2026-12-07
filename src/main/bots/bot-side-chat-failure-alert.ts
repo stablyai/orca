@@ -86,7 +86,33 @@ function isNewerPromptAfter(
   )
 }
 
+function isAutomationOwnChatPrompt(
+  runtime: Pick<OrcaRuntimeService, 'showAutomation'>,
+  firstPrompt: AgentJournalRenderItem | null
+): boolean {
+  if (
+    firstPrompt?.body.kind !== 'message' ||
+    (firstPrompt.body.origin !== 'automation-run' && firstPrompt.body.automationRun === undefined)
+  ) {
+    return false
+  }
+  const run = firstPrompt.body.automationRun
+  // Waits always target an existing chat (runsIn: 'chat'), never a run's own chat.
+  if (run?.wait) {
+    return false
+  }
+  if (run?.automation.id) {
+    try {
+      return runtime.showAutomation(run.automation.id).bot?.runsIn !== 'chat'
+    } catch {
+      return true
+    }
+  }
+  return true
+}
+
 async function isEligibleLatestFailure(
+  runtime: Pick<OrcaRuntimeService, 'showAutomation'>,
   host: Pick<StructuredAgentSessionHost, 'currentWork' | 'journalReads'>,
   failure: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind' | 'id' | 'outcome'>
 ): Promise<boolean> {
@@ -102,11 +128,8 @@ async function isEligibleLatestFailure(
       reads.promptItem('last'),
       isBotGroupMemberSession(failure.sessionId) ? Promise.resolve(null) : reads.promptItem('first')
     ])
-    // An automation run's own chat opens with its run message; deliverBotRunResult already reports it.
-    if (
-      firstPrompt?.body.kind === 'message' &&
-      (firstPrompt.body.origin === 'automation-run' || firstPrompt.body.automationRun !== undefined)
-    ) {
+    // An automation run's own chat (runsIn: 'new') already reports via deliverBotRunResult.
+    if (isAutomationOwnChatPrompt(runtime, firstPrompt)) {
       return false
     }
     if (!failureItem || (floor !== null && failureItem.sequence <= floor.sequence)) {
@@ -212,7 +235,7 @@ export async function alertBotSideChatFailure(
   }
   inFlightAlerts.add(id)
   try {
-    if (!(await isEligibleLatestFailure(host, failure))) {
+    if (!(await isEligibleLatestFailure(runtime, host, failure))) {
       return
     }
     const homeSessionId = await botHomeMailSession(

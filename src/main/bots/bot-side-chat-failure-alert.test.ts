@@ -269,8 +269,14 @@ function runtime() {
       botOfTidyUp: () => null
     },
     listAutomationRuns: () => [],
-    showAutomation: () => {
-      throw new Error('unexpected showAutomation')
+    showAutomation: (id: string) => {
+      if (id === 'auto-chat') {
+        return { id, bot: { botId: bot.id, runsIn: 'chat' as const } }
+      }
+      if (id === 'auto-new') {
+        return { id, bot: { botId: bot.id, runsIn: 'new' as const } }
+      }
+      throw new Error(`unexpected showAutomation(${id})`)
     }
   } as never
 }
@@ -446,6 +452,39 @@ it('alerts on provider death interruptions and group room member chats, but skip
   await settleBotRequestFailure(runtime(), failedTurn(GROUP_MEMBER, roomTurn))
   expect(homeMail()).toHaveLength(2)
   expect(homeMail()[1]!.from_handle).toBe(`orca_session_id:${GROUP_MEMBER}`)
+})
+
+it('still alerts a side chat whose first prompt was a runsIn: chat automation when a later turn fails', async () => {
+  writePrompt(SIDE, 'chat-auto-open', {
+    kind: 'message',
+    role: 'user',
+    origin: 'automation-run',
+    automationRun: {
+      runId: 'run-chat-1',
+      automation: {
+        id: 'auto-chat',
+        name: 'Targeted check',
+        enabled: true,
+        nextRunAt: 1,
+        updatedAt: 1,
+        dtstart: 1,
+        rrule: 'FREQ=DAILY',
+        workspaceId: WORKSPACE
+      },
+      trigger: 'scheduled',
+      instructionsLength: 5
+    },
+    blocks: [{ type: 'text', text: 'Check' }]
+  })
+  writePrompt(SIDE, 'user-followup', {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Now do this' }]
+  })
+  const userTurn = writeTurn(SIDE, 'turn-after-chat-auto', 'completed', 'failure')
+  await settleBotRequestFailure(runtime(), failedTurn(SIDE, userTurn))
+  expect(homeMail()).toHaveLength(1)
+  expect(homeMail()[0]!.from_handle).toBe(`orca_session_id:${SIDE}`)
 })
 
 it('alerts on a latest refused send and skips when a newer turn or prompt supersedes it', async () => {
