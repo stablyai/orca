@@ -48,6 +48,51 @@ describe('removeTomlMcpServers', () => {
     )
   })
 
+  it('drops comments above a removed sub-table or a following removed server', () => {
+    const config = [
+      'model = "o3"',
+      '',
+      '[mcp_servers.github]',
+      'command = "npx"',
+      '',
+      '# GitHub auth env',
+      '[mcp_servers.github.env]',
+      'GITHUB_TOKEN = "t"',
+      '',
+      '# Figma MCP server',
+      '[mcp_servers.figma]',
+      'url = "https://figma.com/mcp"',
+      '',
+      '# kept: describes the next table',
+      '[mcp_servers.linear]',
+      'url = "https://mcp.linear.app/mcp"',
+      ''
+    ].join('\n')
+    expect(remove(config, 'github', 'figma')).toBe(
+      [
+        'model = "o3"',
+        '',
+        '# kept: describes the next table',
+        '[mcp_servers.linear]',
+        'url = "https://mcp.linear.app/mcp"',
+        ''
+      ].join('\n')
+    )
+    expect(
+      remove('a = 1\n\n[mcp_servers.x]\nc = "x"\n\n# env\n[mcp_servers.x.env]\nK = "v"\n', 'x')
+    ).toBe('a = 1\n')
+  })
+
+  it('drops only the comments directly above a removed table that follows a removed table', () => {
+    expect(
+      remove(
+        'model = "o3"\n\n[mcp_servers.github]\ncommand = "npx"\n\n# ===== Section =====\n\n# figma\n[mcp_servers.figma]\nurl = "x"\n\n[profile]\na = 1\n',
+        'github',
+        'figma'
+      )
+    ).toBe('model = "o3"\n\n# ===== Section =====\n\n[profile]\na = 1\n')
+  })
+
   it('keeps CRLF and drops the gap a trailing table leaves', () => {
     expect(
       remove('a = 1\r\n\r\n[mcp_servers.x]\r\ncommand = "x"\r\n\r\n[b]\r\nc = 2\r\n', 'x')
