@@ -113,3 +113,39 @@ it('tears down again after an unconfirmed teardown even though the picker reads 
   expect(idle.settled()).toBe(true)
   expect(teardowns()).toBe(3)
 })
+
+it('cancels the host teardown request when setGrabMode stalls past the remote clean deadline', async () => {
+  const cancelledRequestIds: (string | undefined)[] = []
+  let sentRequestId: string | undefined
+  const transport = {
+    setGrabMode: (args: { requestId?: string }) => {
+      sentRequestId = args.requestId
+      return new Promise<BrowserSetGrabModeResult>(() => {})
+    },
+    cancelGrab: async (args: { requestId?: string }) => {
+      cancelledRequestIds.push(args.requestId)
+      return true
+    }
+  }
+  const grabActiveRef = { current: true }
+  const hook = renderHook(() =>
+    useRemoteStreamedDrawCapture(
+      transport,
+      grabActiveRef,
+      { url: 'blob:picker', cleanMark: undefined },
+      'document'
+    )
+  )
+
+  let settled: boolean | 'pending' = 'pending'
+  void hook.result.current.waitForCleanPage('page').then((clean) => {
+    settled = clean
+  })
+  await act(() => vi.advanceTimersByTimeAsync(REMOTE_CLEAN_FRAME_DEADLINE_MS - 1))
+  expect(settled).toBe('pending')
+  expect(cancelledRequestIds).toEqual([])
+
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(settled).toBe(false)
+  expect(cancelledRequestIds).toEqual([sentRequestId])
+})
