@@ -45,6 +45,7 @@ const CLIENTS = [
     scopes: new Set(['prompts', 'answer', 'register']),
     // URLSession on the Watch gives up after 20s; a write must not land after the Watch reported failure.
     writeDeadlineMs: 15000,
+    replyDeadlineMs: 18000,
     // The Watch asks for a second tap before a "Yes, and …" option, so it may send any parsed option.
     allowsModeChangingOptions: true
   },
@@ -54,6 +55,7 @@ const CLIENTS = [
     scopes: new Set(['prompts', 'answer', 'agents', 'message']),
     // Siri's request gives up after 9s.
     writeDeadlineMs: 7000,
+    replyDeadlineMs: 8500,
     allowsModeChangingOptions: false
   }
 ]
@@ -119,10 +121,11 @@ function runtimeCall(method, params) {
         reject(new Error(`${method} returned a malformed frame`))
         return
       }
-      if (frame.ok) {
+      // JSON.parse accepts `null`, so a frame isn't known to be an object.
+      if (frame?.ok === true) {
         resolve(frame.result)
       } else {
-        reject(new Error(frame.error?.message ?? `${method} failed`))
+        reject(new Error(frame?.error?.message ?? `${method} failed`))
       }
     })
   })
@@ -342,12 +345,15 @@ const isPlainAnswer = (label) => /^yes$/i.test(label.trim()) || /^no\b/i.test(la
 
 const TOO_LATE = { status: 504, body: { error: 'That took too long, so nothing was sent' } }
 
-// The key already went in, so a failed read-back is "sent, not confirmed", not an error.
-async function confirmWithin(check) {
+const resolvesBy = (promise, until) =>
+  Promise.race([promise, sleep(Math.max(0, until - Date.now())).then(() => false)])
+
+// The key already went in, so a failed or late read-back is "sent, not confirmed", not an error.
+async function confirmWithin(check, replyBy) {
   try {
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    for (let attempt = 0; attempt < 8 && Date.now() + 400 < replyBy; attempt += 1) {
       await sleep(400)
-      if (await check()) {
+      if (await resolvesBy(check(), replyBy)) {
         return true
       }
     }
@@ -357,15 +363,25 @@ async function confirmWithin(check) {
   return false
 }
 
-async function typeReply(handle, text, declineFirst) {
+const DECLINED_ONLY = {
+  status: 504,
+  body: { error: 'Declined the request, but that took too long, so your reply was not sent' }
+}
+
+// False when Esc went in but the deadline passed before the reply could be typed.
+async function typeReply(handle, text, declineFirst, deadline) {
   if (declineFirst) {
     // Esc declines the tool call; the reply then goes in as the next message.
     await orca('terminal', 'send', '--terminal', handle, '--text', '\u001b')
     await sleep(600)
+    if (Date.now() > deadline) {
+      return false
+    }
   }
   // A leading dash would be read as a CLI flag.
   const safe = text.trim().slice(0, 2000).replace(/^-/, ' -')
   await orca('terminal', 'send', '--terminal', handle, '--text', safe, '--enter')
+  return true
 }
 
 // One write at a time: a key typed while another answer is landing could hit the wrong screen.
@@ -376,7 +392,7 @@ function enqueue(task) {
   return next
 }
 
-function messageAgent(body, _client, deadline) {
+function messageAgent(body, _client, { deadline, replyBy }) {
   return enqueue(async () => {
     if (Date.now() > deadline) {
       return TOO_LATE
@@ -400,11 +416,13 @@ function messageAgent(body, _client, deadline) {
     if (Date.now() > deadline) {
       return TOO_LATE
     }
-    await typeReply(agent.handle, text, agent.needsApproval)
+    if (!(await typeReply(agent.handle, text, agent.needsApproval, deadline))) {
+      return DECLINED_ONLY
+    }
     const confirmed = await confirmWithin(async () => {
       const now = (await terminalAgents()).find((entry) => entry.id === agent.id)
       return !now || now.stateStartedAt !== agent.stateStartedAt
-    })
+    }, replyBy)
     return { status: 200, body: { ok: true, confirmed, name: agent.name } }
   })
 }
@@ -416,7 +434,7 @@ async function showsClaudeInput(handle) {
   return lines.slice(-8).filter((line) => /^\s*─{10,}/.test(line)).length >= 2
 }
 
-function answerPrompt(body, client, deadline) {
+function answerPrompt(body, client, { deadline, replyBy }) {
   return enqueue(async () => {
     if (Date.now() > deadline) {
       return TOO_LATE
@@ -450,11 +468,12 @@ function answerPrompt(body, client, deadline) {
     }
     if (body.decision === 'option') {
       await orca('terminal', 'send', '--terminal', prompt.handle, '--text', body.optionId)
-    } else {
-      await typeReply(prompt.handle, text, true)
+    } else if (!(await typeReply(prompt.handle, text, true, deadline))) {
+      return DECLINED_ONLY
     }
     const confirmed = await confirmWithin(
-      async () => !(await stillWaiting(prompt.handle, prompt.createdAt))
+      async () => !(await stillWaiting(prompt.handle, prompt.createdAt)),
+      replyBy
     )
     return { status: 200, body: { ok: true, confirmed } }
   })
@@ -493,7 +512,11 @@ async function watchForPrompts() {
           const push = pushes.get(key) ?? { delivered: new Set(), failures: 0, nextAt: 0 }
           pushes.set(key, push)
           dialogTries.delete(key)
-          push.retry = await notifyWatch(prompt, push.delivered)
+          // A registry write can fail mid-send; devices that took the alert stay in `delivered`.
+          push.retry = await notifyWatch(prompt, push.delivered).catch((error) => {
+            console.log(`push failed: ${error instanceof Error ? error.message : String(error)}`)
+            return true
+          })
           if (push.retry) {
             push.failures += 1
             push.nextAt = Date.now() + POLL_MS * 2 ** push.failures
@@ -582,7 +605,10 @@ const server = createServer(async (req, res) => {
       return reply(429, { error: 'Too many answers in the last minute' })
     }
     const body = req.method === 'POST' ? JSON.parse(await readBody(req)) : undefined
-    const result = await route.handle(body, client, started + client.writeDeadlineMs)
+    const result = await route.handle(body, client, {
+      deadline: started + client.writeDeadlineMs,
+      replyBy: started + client.replyDeadlineMs
+    })
     return reply(result.status, result.body)
   } catch (error) {
     return reply(500, { error: error instanceof Error ? error.message : String(error) })
