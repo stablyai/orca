@@ -15,10 +15,18 @@ export function projectViewProviderReadAt(requestKey: string): number | undefine
 }
 
 /** True when this view's provider read is in flight or still inside its cooldown. Other views are unaffected. */
-export function projectViewBackgroundRefetchBlocked(requestKey: string, now = Date.now()): boolean {
+export function projectViewBackgroundRefetchBlocked(
+  requestKey: string,
+  now = Date.now(),
+  cachedFetchedAt?: number
+): boolean {
   if (inflightProjectViewRequests.has(requestKey)) {
     return true
   }
   const lastReadAt = lastProviderReadAt.get(requestKey)
-  return lastReadAt !== undefined && now - lastReadAt < PROJECT_VIEW_SHOW_REFETCH_MIN_INTERVAL_MS
+  let newest = lastReadAt
+  if (cachedFetchedAt !== undefined && (newest === undefined || cachedFetchedAt > newest)) {
+    newest = cachedFetchedAt
+  }
+  return newest !== undefined && now - newest < PROJECT_VIEW_SHOW_REFETCH_MIN_INTERVAL_MS
 }

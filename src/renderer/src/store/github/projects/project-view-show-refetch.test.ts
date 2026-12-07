@@ -6,7 +6,10 @@ import type { GitHubSlice } from '../github-slice-contract'
 import { projectViewCacheKey, projectViewRequestKey } from '../cache/cache-identity'
 import { inflightProjectViewRequests } from '../requests/request-coordination'
 import { createProjectActions } from './project-actions'
-import { projectViewBackgroundRefetchBlocked } from './project-view-show-refetch'
+import {
+  noteProjectViewProviderRead,
+  projectViewBackgroundRefetchBlocked
+} from './project-view-show-refetch'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   GitHubProjectTable,
@@ -239,8 +242,10 @@ it('keeps an overlapping field write and still lets a manual refresh replace the
     board(42, 'view-b', 'done', 'Done'),
     board(42, 'view-a', 'review', 'In review')
   ]
+  let reads = 0
   installGh({
     getProjectViewTable: async () => {
+      reads += 1
       const data = tables.shift()
       if (!data) {
         throw new Error('missing table')
@@ -260,10 +265,12 @@ it('keeps an overlapping field write and still lets a manual refresh replace the
     optionId: 'doing'
   })
   expect(statusName(store.getState().projectViewCache, keyA)).toBe('In progress')
-
-  await store
+  const deferred = store
     .getState()
     .fetchProjectViewTable(LOCAL, { ...args, viewId: 'view-a' }, { force: true, background: true })
+  await vi.waitFor(() => {
+    expect(reads).toBe(1)
+  })
   expect(statusName(store.getState().projectViewCache, keyA)).toBe('In progress')
 
   await store
@@ -274,9 +281,8 @@ it('keeps an overlapping field write and still lets a manual refresh replace the
 
   releaseWrite({ ok: true })
   await editing
-  await vi.waitFor(() => {
-    expect(statusName(store.getState().projectViewCache, keyA)).toBe('In review')
-  })
+  await deferred
+  expect(statusName(store.getState().projectViewCache, keyA)).toBe('In review')
 
   const manual = createHarness()
   const manualKey = cacheKey(43, 'view-a')
@@ -311,4 +317,159 @@ it('keeps an overlapping field write and still lets a manual refresh replace the
   expect(statusName(manual.getState().projectViewCache, manualKey)).toBe('Done')
   releaseManual({ ok: true })
   await manualEdit
+})
+
+it('applies a manual refresh that joins a background read during a field write', async () => {
+  const store = createHarness()
+  const key = cacheKey(44, 'view-a')
+  store.setState({
+    projectViewCache: {
+      [key]: { data: board(44, 'view-a', 'todo', 'Todo'), fetchedAt: 1 }
+    }
+  })
+  let releaseWrite: (result: GitHubProjectMutationResult) => void = () => {}
+  const write = new Promise<GitHubProjectMutationResult>((resolve) => {
+    releaseWrite = resolve
+  })
+  let releaseTable: (table: GitHubProjectTable) => void = () => {}
+  const tableGate = new Promise<GitHubProjectTable>((resolve) => {
+    releaseTable = resolve
+  })
+  let reads = 0
+  installGh({
+    getProjectViewTable: async () => {
+      reads += 1
+      return { ok: true, data: await tableGate }
+    },
+    updateProjectItemField: () => write
+  })
+  const args = {
+    owner: 'acme',
+    ownerType: 'organization' as const,
+    projectNumber: 44,
+    host: 'github.com',
+    viewId: 'view-a'
+  }
+  const editing = store.getState().updateProjectFieldValue(key, 'item-1', 'status', {
+    kind: 'single-select',
+    optionId: 'doing'
+  })
+  const background = store
+    .getState()
+    .fetchProjectViewTable(LOCAL, args, { force: true, background: true })
+  const manual = store.getState().fetchProjectViewTable(LOCAL, args, { force: true })
+  releaseTable(board(44, 'view-a', 'done', 'Done'))
+  await manual
+  expect(statusName(store.getState().projectViewCache, key)).toBe('Done')
+  expect(reads).toBe(1)
+  await background
+  releaseWrite({ ok: true })
+  await editing
+  expect(statusName(store.getState().projectViewCache, key)).toBe('Done')
+  expect(reads).toBe(1)
+})
+
+it('rereads after a field write that settles before the background snapshot returns', async () => {
+  const store = createHarness()
+  const key = cacheKey(45, 'view-a')
+  store.setState({
+    projectViewCache: {
+      [key]: { data: board(45, 'view-a', 'todo', 'Todo'), fetchedAt: 1 }
+    }
+  })
+  let releaseTable: (table: GitHubProjectTable) => void = () => {}
+  const tableGate = new Promise<GitHubProjectTable>((resolve) => {
+    releaseTable = resolve
+  })
+  let reads = 0
+  installGh({
+    getProjectViewTable: async () => {
+      reads += 1
+      if (reads === 1) {
+        return { ok: true, data: await tableGate }
+      }
+      return { ok: true, data: board(45, 'view-a', 'done', 'Done') }
+    },
+    updateProjectItemField: async () => ({ ok: true })
+  })
+  const args = {
+    owner: 'acme',
+    ownerType: 'organization' as const,
+    projectNumber: 45,
+    host: 'github.com',
+    viewId: 'view-a'
+  }
+  const background = store
+    .getState()
+    .fetchProjectViewTable(LOCAL, args, { force: true, background: true })
+  const editing = store.getState().updateProjectFieldValue(key, 'item-1', 'status', {
+    kind: 'single-select',
+    optionId: 'doing'
+  })
+  await editing
+  expect(statusName(store.getState().projectViewCache, key)).toBe('In progress')
+  releaseTable(board(45, 'view-a', 'todo', 'Todo'))
+  await background
+  expect(reads).toBe(2)
+  expect(statusName(store.getState().projectViewCache, key)).toBe('Done')
+})
+
+it('returns the failure of a background reread deferred for a field write', async () => {
+  const store = createHarness()
+  const key = cacheKey(46, 'view-a')
+  store.setState({
+    projectViewCache: {
+      [key]: { data: board(46, 'view-a', 'todo', 'Todo'), fetchedAt: 1 }
+    }
+  })
+  let releaseWrite: (result: GitHubProjectMutationResult) => void = () => {}
+  const write = new Promise<GitHubProjectMutationResult>((resolve) => {
+    releaseWrite = resolve
+  })
+  let reads = 0
+  installGh({
+    getProjectViewTable: async () => {
+      reads += 1
+      if (reads === 1) {
+        return { ok: true, data: board(46, 'view-a', 'done', 'Done') }
+      }
+      return { ok: false as const, error: { type: 'network_error' as const, message: 'offline' } }
+    },
+    updateProjectItemField: () => write
+  })
+  const editing = store.getState().updateProjectFieldValue(key, 'item-1', 'status', {
+    kind: 'single-select',
+    optionId: 'doing'
+  })
+  const read = store.getState().fetchProjectViewTable(
+    LOCAL,
+    {
+      owner: 'acme',
+      ownerType: 'organization',
+      projectNumber: 46,
+      host: 'github.com',
+      viewId: 'view-a'
+    },
+    { force: true, background: true }
+  )
+  await vi.waitFor(() => {
+    expect(reads).toBe(1)
+  })
+  expect(statusName(store.getState().projectViewCache, key)).toBe('In progress')
+  releaseWrite({ ok: true })
+  const result = await read
+  await editing
+  expect(result).toEqual({ ok: false, error: { type: 'network_error', message: 'offline' } })
+  expect(statusName(store.getState().projectViewCache, key)).toBe('In progress')
+})
+
+it('blocks a background reread on the newer of the provider read and the cached table', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  const view = requestKey(47, 'view-a')
+  noteProjectViewProviderRead(view, NOW)
+  expect(projectViewBackgroundRefetchBlocked(view, NOW + 46_000)).toBe(false)
+  expect(projectViewBackgroundRefetchBlocked(view, NOW + 46_000, NOW + 44_000)).toBe(true)
+  expect(projectViewBackgroundRefetchBlocked(view, NOW + 89_000, NOW + 44_000)).toBe(false)
+  expect(projectViewBackgroundRefetchBlocked(requestKey(48, 'view-b'), NOW + 1_000, NOW)).toBe(true)
 })

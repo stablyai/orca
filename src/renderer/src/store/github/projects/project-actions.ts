@@ -61,6 +61,10 @@ export const createProjectActions = (
         }
         // Forced callers must await weaker in-flight work then refetch, like fetchWorkItems.
         if (!options?.force || existing.force) {
+          // Joining keeps that flight's apply policy. A foreground caller must not discard with it.
+          if (existing.background && options?.background !== true) {
+            existing.background = false
+          }
           return existing.promise
         }
         // Wait only once for weaker work so peers share upgrades without starvation.
@@ -74,8 +78,17 @@ export const createProjectActions = (
       const requestId = nextProviderRequestId()
       const watchedKey = maybeKnownKey
       const generationAtStart = watchedKey ? fields.fieldWrites.generation(watchedKey) : 0
+      let slotHeld = false
+      const releaseSlot = (): void => {
+        if (!slotHeld) {
+          return
+        }
+        slotHeld = false
+        releaseWorkItemSlot()
+      }
       const request = (async (): Promise<GetProjectViewTableResult> => {
         await acquireWorkItemSlot()
+        slotHeld = true
         try {
           const envelope =
             target.kind === 'environment'
@@ -104,17 +117,17 @@ export const createProjectActions = (
             if (
               key === watchedKey &&
               backgroundProjectSnapshotDeferred({
-                background: options?.background === true,
+                background: inflightProjectViewRequests.get(requestKey)?.background === true,
                 generationAtStart,
                 generationNow: fields.fieldWrites.generation(key),
                 pending: fields.fieldWrites.hasPending(key)
               })
             ) {
-              // The snapshot was taken around a field write. Apply a later read once that write settles.
-              void fields.fieldWrites.whenSettled(key).then(() => {
-                void get().fetchProjectViewTable(target, args, options)
-              })
-              return envelope
+              // Drop this flight before the replacement read so that read cannot join the snapshot we refused.
+              releaseSlot()
+              inflightProjectViewRequests.delete(requestKey)
+              await fields.fieldWrites.whenSettled(key).catch(() => undefined)
+              return await get().fetchProjectViewTable(target, args, options)
             }
             // Board rows are partial and unversioned: they can only ask task records to verify.
             get().githubTaskCache.observeProject(table, target)
@@ -149,7 +162,7 @@ export const createProjectActions = (
             }
           }
         } finally {
-          releaseWorkItemSlot()
+          releaseSlot()
         }
       })().finally(() => {
         if (ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
@@ -161,7 +174,8 @@ export const createProjectActions = (
       inflightProjectViewRequests.set(requestKey, {
         promise: request,
         requestId,
-        force: Boolean(options?.force)
+        force: Boolean(options?.force),
+        background: options?.background === true
       })
       return request
     },

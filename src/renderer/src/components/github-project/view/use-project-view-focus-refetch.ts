@@ -50,7 +50,7 @@ export function useProjectViewFocusRefetch(input: {
       },
       sourceScope
     )
-    if (projectViewBackgroundRefetchBlocked(requestKey)) {
+    if (projectViewBackgroundRefetchBlocked(requestKey, Date.now(), entry.fetchedAt)) {
       return
     }
     void doFetch(
