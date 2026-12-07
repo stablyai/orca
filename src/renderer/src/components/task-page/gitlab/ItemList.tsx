@@ -26,7 +26,7 @@ export function TaskPageGitLabItemList({
   } = model
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek">
+      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
         {/* Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top. */}
         <div
           className={cn(

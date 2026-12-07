@@ -49,7 +49,13 @@ export function TaskPageLinearIssueBoard({
     Boolean(linearError) &&
     isIntegrationCredentialDecryptionError(linearError)
   return (
-    <RailPageScroll className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+    <RailPageScroll
+      className={cn(
+        'min-h-0 flex-1 overflow-y-auto scrollbar-sleek',
+        // Focus and keyboard selection scroll rows clear of the sticky header.
+        linearViewMode === 'list' && linearGroupBy === 'none' && 'lg:scroll-pt-8'
+      )}
+    >
       {linearViewMode === 'list' && linearGroupBy === 'none' ? (
         // Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top.
         <div

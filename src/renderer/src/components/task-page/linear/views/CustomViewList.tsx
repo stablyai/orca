@@ -23,7 +23,7 @@ export function TaskPageLinearCustomViewList({
   } = model
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm">
-      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto scrollbar-sleek">
+      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto scroll-pt-8 scrollbar-sleek">
         {/* Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top. */}
         <div
           className={cn(
