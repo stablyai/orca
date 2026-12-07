@@ -101,12 +101,26 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
     expect(h.sent).toEqual([])
     expect(h.transitions).toHaveLength(PI_RPC_MAX_PENDING_DIALOGS)
 
-    // 33rd dialog is cancelled on sight and never opens.
+    // 33rd dialog is cancelled on sight before serializing its payload, and duplicate live id still throws.
+    expect(() =>
+      h.dialogs.receive({
+        type: 'extension_ui_request',
+        id: 'd-0',
+        method: 'confirm',
+        title: 'Duplicate'
+      })
+    ).toThrow('Pi dialog identity or capacity violation')
+    const unserializable = {
+      toJSON() {
+        throw new Error('Count-rejected dialog must not be serialized')
+      }
+    }
     h.dialogs.receive({
       type: 'extension_ui_request',
       id: 'd-overflow',
       method: 'confirm',
-      title: 'Overflow'
+      title: 'Overflow',
+      payload: unserializable
     })
     expect(h.sent).toEqual([{ type: 'extension_ui_response', id: 'd-overflow', cancelled: true }])
     expect(h.transitions).toHaveLength(PI_RPC_MAX_PENDING_DIALOGS + 1)

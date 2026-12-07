@@ -125,6 +125,27 @@ describe('Pi relay ack floor and stable message identity', () => {
     expect(floor.floor(3)).toBe(3)
     expect(floor.floor(4)).toBe(null)
   })
+
+  it('preserves early closed spans near a paused reader when more than 256 later spans close', () => {
+    const floor = piRelayAckFloor()
+    floor.observe(1, line({ type: 'tool_execution_start', toolCallId: 'early', toolName: 'edit' }))
+    floor.observe(3, line({ type: 'tool_execution_end', toolCallId: 'early', toolName: 'edit' }))
+    for (let i = 0; i < 300; i += 1) {
+      const start = 10 + i * 2
+      floor.observe(
+        start,
+        line({ type: 'message_start', message: { role: 'assistant', content: [] } })
+      )
+      floor.observe(
+        start + 1,
+        line({ type: 'message_end', message: { role: 'assistant', content: [] } })
+      )
+    }
+    expect(floor.floor(2)).toBe(1)
+    expect(floor.floor(3)).toBe(null)
+    expect(floor.floor(10)).toBe(10)
+    expect(floor.floor(700)).toBe(null)
+  })
 })
 
 describe('Pi relay work markers and v72 JSON-string setStatus rosters', () => {

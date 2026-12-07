@@ -149,3 +149,32 @@ it('keeps the tool row for a Pi edit result without details.patch', () => {
     })[0]
   ).toMatchObject({ body: { kind: 'tool-call', name: 'edit', state: 'completed' } })
 })
+
+it('disambiguates distinct assistant messages that share a timestamp within one turn', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  const ts = 1_791_281_821_988
+  messages.message(
+    { type: 'message_start', message: { role: 'assistant', content: [], timestamp: ts } },
+    1
+  )
+  const first = messages.message(
+    {
+      type: 'message_end',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'first' }], timestamp: ts }
+    },
+    2
+  )
+  messages.message(
+    { type: 'message_start', message: { role: 'assistant', content: [], timestamp: ts } },
+    3
+  )
+  const second = messages.message(
+    {
+      type: 'message_end',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'second' }], timestamp: ts }
+    },
+    4
+  )
+  expect(first[0]).toMatchObject({ item: { id: `message:ts:${ts}:0:assistant` } })
+  expect(second[0]).toMatchObject({ item: { id: `message:ts:${ts}:1:0:assistant` } })
+})

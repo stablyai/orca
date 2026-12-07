@@ -87,6 +87,8 @@ export class PiRpcMessages {
   private ordinal = 0
   private active?: number
   private activeTimestamp?: number
+  private activeTimestampCount = 0
+  private readonly seenTimestamps = new Map<number, number>()
   private readonly text = new Set<string>()
   /** Highest block index streamed in this message; Pi already closed those not still open. */
   private streamed = -1
@@ -102,6 +104,8 @@ export class PiRpcMessages {
   reset(): void {
     this.active = undefined
     this.activeTimestamp = undefined
+    this.activeTimestampCount = 0
+    this.seenTimestamps.clear()
     this.text.clear()
     this.streamed = -1
     this.tools.clear()
@@ -124,7 +128,11 @@ export class PiRpcMessages {
         : undefined
     if (event.type === 'message_start') {
       this.active = ++this.ordinal
-      this.activeTimestamp = timestamp
+      this.activeTimestamp = undefined
+      this.activeTimestampCount = 0
+      if (timestamp !== undefined) {
+        this.claimTimestamp(timestamp)
+      }
       this.text.clear()
       this.streamed = -1
       return []
@@ -132,7 +140,7 @@ export class PiRpcMessages {
     const events = this.context.live(event.usage ?? message?.usage, at)
     this.active ??= ++this.ordinal
     if (this.streamed === -1 && this.activeTimestamp === undefined && timestamp !== undefined) {
-      this.activeTimestamp = timestamp
+      this.claimTimestamp(timestamp)
     }
     const update = event.assistantMessageEvent
     const channel = update && PI_TEXT_CHANNELS[update.type]
@@ -181,6 +189,7 @@ export class PiRpcMessages {
       this.streamed = -1
       this.active = undefined
       this.activeTimestamp = undefined
+      this.activeTimestampCount = 0
     }
     return events
   }
@@ -261,10 +270,25 @@ export class PiRpcMessages {
     return events
   }
 
+  private claimTimestamp(timestamp: number): void {
+    const seen = this.seenTimestamps.get(timestamp) ?? 0
+    if (seen === 0 && this.seenTimestamps.size >= 256) {
+      const oldest = this.seenTimestamps.keys().next().value
+      if (oldest !== undefined) {
+        this.seenTimestamps.delete(oldest)
+      }
+    }
+    this.seenTimestamps.set(timestamp, seen + 1)
+    this.activeTimestamp = timestamp
+    this.activeTimestampCount = seen
+  }
+
   private key(index: number, channel: string): string {
     const id =
       this.activeTimestamp !== undefined
-        ? `ts:${this.activeTimestamp}`
+        ? this.activeTimestampCount === 0
+          ? `ts:${this.activeTimestamp}`
+          : `ts:${this.activeTimestamp}:${this.activeTimestampCount}`
         : `${this.generation}:${this.active}`
     return `message:${id}:${index}:${channel}`
   }

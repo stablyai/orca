@@ -20,7 +20,10 @@ export type JsonlRpcRequestOptions = {
 
 // Pi echoes opaque ids before the response payload; the category survives its waiter's timeout.
 const OVERSIZED_REPLY_HEAD =
-  /^\{"id":"(orca-optional-([0-9a-f]+)-([1-9]\d*))","type":"response"(?=[,}])/
+  /^\{"id":"(orca-optional-([0-9a-f]{12})-([1-9]\d*))","type":"response"(?=[,}])/
+// A replayed response from a previous peer carries another 12-hex prefix and has no waiter here.
+const OVERSIZED_OTHER_PEER_REPLY_HEAD =
+  /^\{"id":"orca-(?:optional-)?([0-9a-f]{12})-[1-9]\d*","type":"response"(?=[,}])/
 
 /**
  * Only an issued optional reply of this peer can be dropped alone. Complete-queue loss may also
@@ -37,6 +40,17 @@ function oversizedReplyRequest(
   }
   const number = Number(head[3])
   return Number.isSafeInteger(number) && number <= highestOptionalAssigned ? head[1] : null
+}
+
+function isOtherPeerOversizedReply(
+  rejected: Extract<NdjsonRejectedRecord, { kind: 'line-too-long' }>,
+  idPrefix: string
+): boolean {
+  if (rejected.droppedCompleteRecords) {
+    return false
+  }
+  const head = OVERSIZED_OTHER_PEER_REPLY_HEAD.exec(rejected.prefix)
+  return head !== null && head[1] !== idPrefix
 }
 
 // Pi leads every event with its type; replies and dialog requests have waiters and cannot be skipped.
@@ -81,6 +95,9 @@ export function settleOversizedJsonlRecord(
       )
       target.rejectPending(id, error)
     }
+    return
+  }
+  if (isOtherPeerOversizedReply(rejected, target.idPrefix)) {
     return
   }
   const event = oversizedEventType(rejected)

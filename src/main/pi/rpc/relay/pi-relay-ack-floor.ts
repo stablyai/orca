@@ -79,12 +79,18 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
 } {
   let openMessage: number | null = null
   const tools = new Map<string, number>()
+  /** Earliest start of any open tool evicted past `MAX_OPEN_ITEMS`, held until `agent_end` or `released`. */
+  let overflowToolStart: number | null = null
   /** Ended items still held until the reader passes `stop`, because `observe` sees pushed lines ahead of it. */
   const closed: { start: number; stop: number }[] = []
 
   const pushClosed = (start: number, stop: number): void => {
     if (closed.length >= MAX_OPEN_ITEMS) {
-      closed.shift()
+      // Merge into the newest tail entry so older spans near a paused reader are never evicted.
+      const last = closed[closed.length - 1]
+      last.start = Math.min(last.start, start)
+      last.stop = Math.max(last.stop, stop)
+      return
     }
     closed.push({ start, stop })
   }
@@ -93,6 +99,9 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
     released: (seq) => {
       if (openMessage !== null && openMessage <= seq) {
         openMessage = null
+      }
+      if (overflowToolStart !== null && overflowToolStart <= seq) {
+        overflowToolStart = null
       }
       for (const [id, start] of tools) {
         if (start <= seq) {
@@ -122,9 +131,11 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
       } else if (event.type === 'tool_execution_start' && event.toolCallId) {
         tools.delete(event.toolCallId)
         if (tools.size >= MAX_OPEN_ITEMS) {
-          const oldest = tools.keys().next().value
+          const oldest = tools.entries().next().value
           if (oldest !== undefined) {
-            tools.delete(oldest)
+            tools.delete(oldest[0])
+            overflowToolStart =
+              overflowToolStart === null ? oldest[1] : Math.min(overflowToolStart, oldest[1])
           }
         }
         tools.set(event.toolCallId, seq)
@@ -138,6 +149,10 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
         if (openMessage !== null) {
           pushClosed(openMessage, seq)
           openMessage = null
+        }
+        if (overflowToolStart !== null) {
+          pushClosed(overflowToolStart, seq)
+          overflowToolStart = null
         }
         for (const start of tools.values()) {
           pushClosed(start, seq)
@@ -160,6 +175,9 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
       let min = Number.POSITIVE_INFINITY
       if (openMessage !== null && openMessage <= cutoff) {
         min = Math.min(min, openMessage)
+      }
+      if (overflowToolStart !== null && overflowToolStart <= cutoff) {
+        min = Math.min(min, overflowToolStart)
       }
       for (const start of tools.values()) {
         if (start <= cutoff && start < min) {

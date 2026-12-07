@@ -127,6 +127,12 @@ describe('JsonlRpcPeer generation-prefixed ids and ManagedProviderProcess connec
         data: { stale: true }
       })}\n`
     )
+    // Replayed oversized optional and non-optional replies from peer1 are dropped without closing peer2.
+    const peer1Prefix = sent1Id.slice('orca-'.length, sent1Id.lastIndexOf('-'))
+    in2.write(
+      `{"id":"orca-optional-${peer1Prefix}-1","type":"response","data":"${'x'.repeat(600)}"}\n`
+    )
+    in2.write(`{"id":"orca-${peer1Prefix}-2","type":"response","data":"${'x'.repeat(600)}"}\n`)
     // Oversized optional reply carrying peer2's own prefix rejects only that request; stream stays open.
     in2.write(`{"id":"${optReq2Id}","type":"response","data":"${'x'.repeat(600)}"}\n`)
     await expect(opt2).rejects.toThrow(/exceeded 512 bytes/)

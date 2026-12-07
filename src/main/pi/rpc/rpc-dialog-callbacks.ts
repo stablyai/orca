@@ -72,17 +72,30 @@ export class PiRpcDialogCallbacks {
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
       return
     }
+    const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
+    if (id !== null && this.pending.has(String(id))) {
+      throw new Error('Pi dialog identity or capacity violation')
+    }
+    if (this.pending.size >= PI_RPC_MAX_PENDING_DIALOGS) {
+      if (id !== null) {
+        this.refuseDialog(id)
+      }
+      return
+    }
     const frameBytes = Buffer.byteLength(JSON.stringify(frame))
-    if (frameBytes > PI_RPC_MAX_DIALOG_BYTES) {
-      if (typeof frame.id === 'string' || typeof frame.id === 'number') {
-        this.refuseDialog(frame.id)
+    if (
+      frameBytes > PI_RPC_MAX_DIALOG_BYTES ||
+      this.pendingBytes + frameBytes > PI_RPC_MAX_PENDING_DIALOG_BYTES
+    ) {
+      if (id !== null) {
+        this.refuseDialog(id)
       }
       return
     }
     const presentation = piRpcDialogPresentation(frame)
     if (!presentation) {
-      if (typeof frame.id === 'string' || typeof frame.id === 'number') {
-        void this.send({ type: 'extension_ui_response', id: frame.id, cancelled: true }).catch(
+      if (id !== null) {
+        void this.send({ type: 'extension_ui_response', id, cancelled: true }).catch(
           (error: unknown) =>
             this.onFailed(error instanceof Error ? error : new Error(String(error)))
         )
@@ -90,13 +103,9 @@ export class PiRpcDialogCallbacks {
       return
     }
     const key = String(presentation.id)
-    if (this.pending.has(key)) {
-      throw new Error('Pi dialog identity or capacity violation')
-    }
     const bytes = Math.max(frameBytes, Buffer.byteLength(JSON.stringify(presentation.body)))
     if (
       bytes > PI_RPC_MAX_DIALOG_BYTES ||
-      this.pending.size >= PI_RPC_MAX_PENDING_DIALOGS ||
       this.pendingBytes + bytes > PI_RPC_MAX_PENDING_DIALOG_BYTES
     ) {
       this.refuseDialog(presentation.id)
