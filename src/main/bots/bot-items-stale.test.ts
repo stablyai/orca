@@ -1,15 +1,30 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import { botItemHasLiveWake, isBotItemStale } from '../../shared/bots/bot-items'
-import { botActiveWorkSection } from './bot-active-work'
+import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
+import { NOTHING_LIVE_KEY, botActiveWorkSection } from './bot-active-work'
 import { readBotActiveWork } from './bot-active-work-read'
-import type { BotItemBotActor } from './bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 
 const DAY = 24 * 60 * 60_000
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'home' }
+const OWNER: BotItemOwnerActor = { kind: 'owner' }
+
+const runningWorker = (dispatchId: string): BotWorkerSummary => ({
+  id: `work-${dispatchId}`,
+  dispatchId,
+  title: 'Run checks',
+  agent: null,
+  state: 'working',
+  workspace: null,
+  server: null,
+  pr: null,
+  startedAt: 0,
+  source: { source: 'app', title: null }
+})
 
 describe('bot item stale clock and surfacing', () => {
   const stores: BotItemsStore[] = []
@@ -73,7 +88,7 @@ describe('bot item stale clock and surfacing', () => {
     expect(isBotItemStale(endedWait, 5, now)).toBe(true)
   })
 
-  it('surfaces stale items and keeps fresh Planned backlog quiet with stable keys', () => {
+  it('surfaces stale items, keeps fresh Planned quiet, preserves NOTHING_LIVE_KEY and linked workers', () => {
     const now = 30 * DAY
     const working = makeTestBotItem(1, {
       status: 'working',
@@ -95,7 +110,21 @@ describe('bot item stale clock and surfacing', () => {
     const plannedFresh = makeTestBotItem(4, {
       status: 'planned',
       title: 'Fresh backlog',
-      lastActivityAt: now - 2 * DAY
+      lastActivityAt: now - 2 * DAY,
+      links: [
+        {
+          kind: 'dispatch',
+          ref: 'ctx_planned_worker',
+          latest: null,
+          title: 'Run checks',
+          state: 'working',
+          host: null,
+          startedAt: 0,
+          settledAt: null,
+          report: null,
+          pr: null
+        }
+      ]
     })
     const plannedOlder = makeTestBotItem(5, {
       status: 'planned',
@@ -121,7 +150,19 @@ describe('bot item stale clock and surfacing', () => {
     expect(day5.text).not.toContain('Fresh backlog')
     expect(day5.text).toContain('(1 more:')
 
-    // Renaming a quiet Planned item does not churn the key; aging another stale day does not either.
+    // Fresh Planned backlog alone keeps NOTHING_LIVE_KEY; a worker linked to it stays visible.
+    expect(botActiveWorkSection([plannedFresh], [], { now, staleDays: 5 }).key).toBe(
+      NOTHING_LIVE_KEY
+    )
+    const withLinkedWorker = botActiveWorkSection(
+      [plannedFresh],
+      [runningWorker('ctx_planned_worker')],
+      { now, staleDays: 5 }
+    )
+    expect(withLinkedWorker.text).toContain('dispatch:ctx_planned_worker working: "Run checks"')
+    expect(withLinkedWorker.text).toContain('(1 more:')
+
+    // Renaming a quiet Planned item or aging another stale day does not churn the key.
     const renamedFresh = botActiveWorkSection(
       all.map((item) => (item.number === 4 ? { ...item, title: 'Renamed backlog' } : item)),
       [],
@@ -146,9 +187,33 @@ describe('bot item stale clock and surfacing', () => {
     expect(facts).not.toContain('Fresh backlog')
   })
 
-  it('reads oldest Planned items first and respects bot itemsStale setting', async () => {
+  it('skips snoozed/fresh Planned items before views(), avoids extra recounts, and respects itemsStale', async () => {
     const store = openStore()
     const now = Date.now()
+    // 12 older Planned items (6 snoozed until tomorrow, 6 whose snooze expired yesterday) must not starve item #13.
+    for (let i = 0; i < 12; i += 1) {
+      const { uid } = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: `Snoozed planned ${i}`,
+          status: 'planned',
+          links: []
+        },
+        BOT,
+        now - (50 - i) * DAY
+      )
+      const item = store.get(uid)!
+      store.ownerSnooze(
+        {
+          items: [{ uid, othersLastEventId: item.lastEventId }],
+          until: i < 6 ? now + DAY : now - DAY
+        },
+        OWNER,
+        now - 40 * DAY
+      )
+    }
     store.add(
       {
         ownerBotId: BOT.botId,
@@ -176,32 +241,49 @@ describe('bot item stale clock and surfacing', () => {
       )
     }
 
+    const viewed: number[] = []
+    const queries: Parameters<BotItemsStore['list']>[0][] = []
     const makeRuntime = (itemsStale: 5 | 'never') =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
       ({
         bots: { list: () => [{ id: BOT.botId, itemsStale }] },
         botItems: {
           store: () => ({
-            list: async (query: Parameters<BotItemsStore['list']>[0]) => store.list(query)
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => {
+              queries.push(query)
+              return store.list(query)
+            }
           }),
-          views: async (records: BotItemRecord[]) =>
-            records.map((record) => ({
+          views: async (records: BotItemRecord[]) => {
+            viewed.push(...records.map((record) => record.number))
+            return records.map((record) => ({
               ...record,
               links: [],
               wait: null,
               chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
             }))
+          }
         },
         botWork: { listActive: async () => [] }
       }) as never
 
     const scope = { items: { kind: 'everyone' as const }, workers: false }
     const withStale = await readBotActiveWork(makeRuntime(5), BOT.botId, scope)
-    expect(withStale.text).toContain('#1 planned: "Ancient planned task" (stale 20d)')
-    expect(withStale.text).toContain('(14 more:')
+    expect(withStale.text).toContain('#13 planned: "Ancient planned task" (stale 20d)')
+    expect(withStale.text).toContain('(26 more:')
+    // Only the 1 eligible stale Planned item is hydrated via views(); the planned read skips recount.
+    expect(viewed).toEqual([13])
+    expect(queries.find((q) => q.statuses[0] === 'planned')).toMatchObject({
+      order: 'asc',
+      skipCounts: true
+    })
 
+    // With itemsStale: 'never', Planned is never queried or hydrated, and NOTHING_LIVE_KEY holds.
+    viewed.length = 0
+    queries.length = 0
     const withNever = await readBotActiveWork(makeRuntime('never'), BOT.botId, scope)
-    expect(withNever.text).not.toContain('Ancient planned task')
-    expect(withNever.text).toContain('(15 more:')
+    expect(withNever.key).toBe(NOTHING_LIVE_KEY)
+    expect(viewed).toEqual([])
+    expect(queries.some((q) => q.statuses[0] === 'planned')).toBe(false)
   })
 })

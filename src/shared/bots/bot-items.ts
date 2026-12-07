@@ -354,7 +354,7 @@ export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
 /** Planned items wait this many times longer before they are stale. */
 export const BOT_ITEM_PLANNED_STALE_FACTOR = 3
 
-const DAY_MS = 24 * 60 * 60_000
+export const BOT_ITEM_DAY_MS = 24 * 60 * 60_000
 
 /** Snoozed is derived, never a status: an open item whose wake time hasn't come. */
 export function isBotItemSnoozed(
@@ -389,8 +389,9 @@ export function isBotItemStale(
   }
   const idle = now - botItemActivityAt(item, now)
   return item.status === 'working' || item.status === 'waiting'
-    ? idle >= staleDays * DAY_MS && !botItemHasLiveWake(item)
-    : item.status === 'planned' && idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * DAY_MS
+    ? idle >= staleDays * BOT_ITEM_DAY_MS && !botItemHasLiveWake(item)
+    : item.status === 'planned' &&
+        idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * BOT_ITEM_DAY_MS
 }
 
 /** Whole days since last activity (at least 1) when stale, else null. */
@@ -400,6 +401,6 @@ export function botItemStaleAgeDays(
   now: number
 ): number | null {
   return isBotItemStale(item, staleDays, now)
-    ? Math.max(1, Math.floor((now - botItemActivityAt(item, now)) / DAY_MS))
+    ? Math.max(1, Math.floor((now - botItemActivityAt(item, now)) / BOT_ITEM_DAY_MS))
     : null
 }

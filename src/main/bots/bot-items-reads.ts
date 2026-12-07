@@ -35,6 +35,10 @@ export type BotItemListQuery = {
   uids?: readonly string[]
   /** Default: newest change first (`desc`); `asc` reads oldest first. */
   order?: 'desc' | 'asc'
+  /** Only items whose effective activity (last_activity_at and any snooze wake) is at or before this time. */
+  activeAtMost?: number
+  /** Skip the per-status count scan when the caller already has counts for the same scope. */
+  skipCounts?: boolean
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
@@ -160,15 +164,25 @@ export class BotItemsReads extends BotItemsTables {
       ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
-    for (const row of this.db
-      .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
-      .all(...scopeArgs)) {
-      counts[statusOf(row.status)] = Number(row.count ?? 0)
+    if (!query.skipCounts) {
+      for (const row of this.db
+        .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
+        .all(...scopeArgs)) {
+        counts[statusOf(row.status)] = Number(row.count ?? 0)
+      }
     }
     // Named items are looked up by uid (CROSS JOIN keeps that order), not found in the bot's scan.
     const from = query.uids
       ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
       : 'items WHERE'
+    const singleStatus = query.statuses.length === 1
+    const statusClause = singleStatus
+      ? ' AND status = ?'
+      : ' AND status IN (SELECT value FROM json_each(?))'
+    const activeAtMost =
+      query.activeAtMost !== undefined
+        ? ' AND last_activity_at <= ? AND (snoozed_until IS NULL OR snoozed_until <= ?)'
+        : ''
     const asc = query.order === 'asc'
     const cmp = asc ? '>' : '<'
     const dir = asc ? 'ASC' : 'DESC'
@@ -177,14 +191,14 @@ export class BotItemsReads extends BotItemsTables {
       : ''
     const items = this.db
       .prepare(
-        `SELECT items.* FROM ${from} ${scope}
-           AND status IN (SELECT value FROM json_each(?))${cursor}
+        `SELECT items.* FROM ${from} ${scope}${statusClause}${activeAtMost}${cursor}
          ORDER BY last_activity_at ${dir}, number ${dir} LIMIT ?`
       )
       .all(
         ...(query.uids ? [JSON.stringify(query.uids)] : []),
         ...scopeArgs,
-        JSON.stringify(query.statuses),
+        singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses),
+        ...(query.activeAtMost !== undefined ? [query.activeAtMost, query.activeAtMost] : []),
         ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
         query.limit
       )
