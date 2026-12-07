@@ -59,20 +59,17 @@ export function installBrowserGuestNoOpenerNavigationReport(
     const form = e.target
     const doc = form.ownerDocument ?? document
     const sub = e.submitter instanceof HTMLElement ? e.submitter : null
-    const rawMethod = sub?.getAttribute('formmethod') || form.getAttribute('method') || form.method
-    const method = (rawMethod || '').trim().toLowerCase()
+    const attr = (k: string): string | null => sub?.getAttribute(`form${k}`) || form.getAttribute(k)
+    const method = (attr('method') || '').trim().toLowerCase()
     if (method === 'dialog' || method === 'post') {
       return
     }
-    const target = resolveTarget(sub?.getAttribute('formtarget') || form.target, doc)
+    const target = resolveTarget(attr('target'), doc)
     const rel = form.getAttribute('rel')
     if (!suppressesOpener(target, rel)) {
       return
     }
-    const url = resolveActionUrl(
-      sub?.getAttribute('formaction') || form.getAttribute('action'),
-      doc
-    )
+    const url = resolveActionUrl(attr('action'), doc)
     send({ kind: 'form', url, target, suppressReferrer: hasRelToken(rel, 'noreferrer') })
   }
 

@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
+import type { Window as HappyDOMWindow } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 import type { BrowserGuestNoOpenerNavigation } from '../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import { installBrowserGuestNoOpenerNavigationReport } from './browser-guest-noopener-navigation-report'
 
 describe('installBrowserGuestNoOpenerNavigationReport', () => {
   it('skips post/dialog forms, reports target, and respects later window bubble preventDefault', () => {
+    const { happyDOM }: Window & { happyDOM?: HappyDOMWindow['happyDOM'] } = window
+    if (happyDOM) {
+      happyDOM.settings.navigation.disableChildPageNavigation = true
+      happyDOM.settings.navigation.disableFallbackToSetURL = true
+    }
     const reports: BrowserGuestNoOpenerNavigation[] = []
     installBrowserGuestNoOpenerNavigationReport((report) => reports.push(report))
 
