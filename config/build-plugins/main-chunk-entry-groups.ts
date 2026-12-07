@@ -7,6 +7,7 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'daemon-relay-entry',
   'session-scanner-service-entry',
   'wsl-transcript-fs-process-entry',
+  'copilot-usage-wsl-sqlite-process-entry',
   'foreign-sqlite-reader-entry',
   'agent-identity-worker-entry',
   'bots-db-worker-entry',

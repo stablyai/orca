@@ -29,6 +29,7 @@ async function readCopilotWslSessionStoreViaProcess(
       settled = true
       clearTimeout(timer)
       child.removeAllListeners()
+      child.on('error', () => {})
       if (!child.killed) {
         child.kill('SIGKILL')
       }
