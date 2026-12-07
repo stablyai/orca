@@ -14,12 +14,24 @@ import { makeTestBot } from '../../../../../../bots/bot.test-fixture'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
-import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import {
+  peerCoordinatorCaller,
+  type OrchestrationSessionCaller
+} from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../orchestration/db/dispatch-row-writer'
 import '../../../../../orchestration/db/attempt-outcome-projection'
-import { serverStartOptions } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
+import {
+  serverStartOptions,
+  startRemoteOwnedWorker
+} from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../../core'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import {
@@ -447,7 +459,332 @@ describe('worker-start per-bot workerLaunch resolution precedence', () => {
     }
   })
 
-  it('never injects workerLaunch on --terminal reuse and strips internal options for remote-owned servers', () => {
+  it('keeps chat-only Claude effort out of CLI validation while preserving it for structured starts and strict explicit overrides', async () => {
+    const bot = makeTestBot({
+      folderWorkspaceId: BOT_HOME_FOLDER_ID,
+      agent: 'claude',
+      workerLaunch: { model: 'opus', options: { effort: 'ultracode' } }
+    })
+
+    const structuredOptions = await runStructuredBotStart({
+      bot,
+      workerAgent: 'claude'
+    })
+    expect(structuredOptions).toEqual({
+      model: 'opus',
+      effort: 'ultracode',
+      permissionMode: 'full-access'
+    })
+
+    const { db, runtime, callStart } = createTerminalBotRetryFixture(bot)
+    try {
+      const ctx: RpcContext = { runtime, orchestrationCaller: botCaller() }
+      const terminalStart = await callStart(
+        {
+          spec: 'terminal with chat-only effort in bot workerLaunch',
+          from: BOT_ADDRESS,
+          worktree: 'id:repo::worktree',
+          agent: 'claude'
+        },
+        ctx
+      )
+      expect(terminalStart).toMatchObject({
+        state: 'ready',
+        launch: {
+          requested: { agent: 'claude', model: 'opus', effort: null },
+          effective: { agent: 'claude', model: 'opus', effort: null }
+        }
+      })
+      expect(vi.mocked(runtime.createTerminal).mock.calls[0]?.[1]).toMatchObject({
+        startupAgent: 'claude',
+        launchPreferences: { model: 'opus' }
+      })
+
+      await expect(
+        callStart(
+          {
+            spec: 'explicit chat-only effort override still rejected',
+            from: BOT_ADDRESS,
+            worktree: 'id:repo::worktree',
+            agent: 'claude',
+            model: 'opus',
+            effort: 'ultracode'
+          },
+          ctx
+        )
+      ).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: 'Agent claude model opus does not support effort ultracode.'
+      })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('skips bot workerLaunch for agents without worker launch preference support while keeping explicit validation strict', async () => {
+    const bot = makeTestBot({
+      folderWorkspaceId: BOT_HOME_FOLDER_ID,
+      agent: 'gemini',
+      workerLaunch: { model: 'gemini-2.5-pro' }
+    })
+
+    const structuredOptions = await runStructuredBotStart({
+      bot,
+      workerAgent: 'gemini'
+    })
+    expect(structuredOptions).toEqual({ permissionMode: 'full-access' })
+
+    const { db, runtime, callStart } = createTerminalBotRetryFixture(bot)
+    try {
+      const ctx: RpcContext = { runtime, orchestrationCaller: botCaller() }
+      const terminalStart = await callStart(
+        {
+          spec: 'flag-free gemini worker start',
+          from: BOT_ADDRESS,
+          worktree: 'id:repo::worktree',
+          agent: 'gemini'
+        },
+        ctx
+      )
+      expect(terminalStart).toMatchObject({
+        state: 'ready',
+        launch: {
+          requested: { agent: 'gemini', model: null, effort: null },
+          effective: { agent: 'gemini', model: null, effort: null }
+        }
+      })
+      expect(vi.mocked(runtime.createTerminal).mock.calls[0]?.[1]).not.toHaveProperty(
+        'launchPreferences'
+      )
+
+      await expect(
+        callStart(
+          {
+            spec: 'explicit gemini model still rejected',
+            from: BOT_ADDRESS,
+            worktree: 'id:repo::worktree',
+            agent: 'gemini',
+            model: 'gemini-2.5-pro'
+          },
+          ctx
+        )
+      ).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message:
+          'Agent gemini does not support launch-time model selection. Omit --model to run the model from its own config.'
+      })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('preserves remote-owned retry model and effort ahead of bot workerLaunch and propagates effort-only defaults to terminal and remote starts', async () => {
+    const botWithModel = makeTestBot({
+      folderWorkspaceId: BOT_HOME_FOLDER_ID,
+      agent: 'claude',
+      workerLaunch: { model: 'opus', options: { effort: 'high' } }
+    })
+    const home = createTerminalBotRetryFixture(botWithModel)
+    const peer = createTerminalBotRetryFixture(makeTestBot({ agent: 'codex' }))
+    try {
+      vi.spyOn(peer.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only workspace id.
+        { id: 'remote-worktree' } as never
+      )
+      vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+      vi.spyOn(home.runtime, 'readMachineName').mockReturnValue('home-mac')
+      vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+        environmentId: 'env_owned_peer',
+        name: 'owned-peer',
+        peerFingerprint: 'peer_fp_owned',
+        homePeerFingerprint: 'home_fp',
+        pairingRevision: 1
+      })
+      vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+        async (_envId, method, payload, _timeoutMs, meta) => {
+          if (method === 'status.get') {
+            return {
+              runtimeId: 'rt_owned_peer',
+              capabilities: [
+                ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+                ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+                ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+              ]
+            }
+          }
+          const caller = peerCoordinatorCaller(
+            peer.db.admitPeerRun({
+              peerFingerprint: 'home_fp',
+              peerRun: meta!.orchestrationPeerRun!
+            })
+          )
+          const record = typeof payload === 'object' && payload !== null ? payload : {}
+          return peer.callStart(
+            { ...record, from: caller.address },
+            { runtime: peer.runtime, orchestrationCaller: caller }
+          )
+        }
+      )
+
+      const homeCtx = { runtime: home.runtime, orchestrationCaller: botCaller() }
+      const first = await startRemoteOwnedWorker(
+        home.runtime,
+        WorkerStartParams.parse({
+          spec: 'remote-owned prior worker',
+          from: BOT_ADDRESS,
+          on: 'owned-peer',
+          worktree: 'id:remote-worktree',
+          agent: 'claude',
+          model: 'sonnet',
+          effort: 'low'
+        }),
+        homeCtx,
+        'req_bot_remote_first'
+      )
+      if (!isStartReceipt(first) || !('taskId' in first) || typeof first.taskId !== 'string') {
+        throw new Error('expected remote-owned start receipt')
+      }
+      expect(first.state).toBe('ready')
+      peer.db.settleWorkerReport({
+        taskId: first.taskId,
+        dispatchId: first.dispatchId,
+        outcome: 'failed',
+        result: 'remote failed'
+      })
+      await peer.releaseWorker(first.dispatchId)
+      home.db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(first.taskId)
+
+      const retried = await startRemoteOwnedWorker(
+        home.runtime,
+        WorkerStartParams.parse({
+          task: first.taskId,
+          from: BOT_ADDRESS,
+          retryOf: first.dispatchId,
+          on: 'owned-peer',
+          worktree: 'id:remote-worktree'
+        }),
+        homeCtx,
+        'req_bot_remote_retry'
+      )
+      expect(retried).toMatchObject({
+        state: 'ready',
+        launch: {
+          requested: { agent: 'claude', model: 'sonnet', effort: 'low' },
+          effective: { agent: 'claude', model: 'sonnet', effort: 'low' }
+        }
+      })
+      expect(vi.mocked(peer.runtime.createTerminal).mock.calls[1]?.[1]).toMatchObject({
+        startupAgent: 'claude',
+        launchPreferences: { model: 'sonnet', effort: 'low' }
+      })
+
+      const effortOnlyBot = makeTestBot({
+        folderWorkspaceId: BOT_HOME_FOLDER_ID,
+        agent: 'claude',
+        workerLaunch: { options: { effort: 'high' } }
+      })
+      vi.spyOn(home.runtime.bots, 'list').mockReturnValue([effortOnlyBot])
+
+      const localTerminal = await home.callStart(
+        {
+          spec: 'effort-only local terminal start',
+          from: BOT_ADDRESS,
+          worktree: 'id:repo::worktree',
+          agent: 'claude'
+        },
+        homeCtx
+      )
+      expect(localTerminal).toMatchObject({
+        state: 'ready',
+        launch: {
+          requested: { agent: 'claude', model: null, effort: null },
+          effective: { agent: 'claude', model: null, effort: 'high' }
+        }
+      })
+      expect(vi.mocked(home.runtime.createTerminal).mock.calls[0]?.[1]).toMatchObject({
+        startupAgent: 'claude',
+        launchPreferences: { effort: 'high' }
+      })
+
+      vi.spyOn(home.runtime, 'showRepo').mockResolvedValue(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setup resolution reads only repo hook metadata when present.
+        { id: 'repo', path: '/tmp/repo' } as never
+      )
+      const createWorktree = vi
+        .spyOn(home.runtime, 'createManagedWorktree')
+        .mockImplementation(async (options) => {
+          const terminal = { handle: 'term_worker_99', worktreeId: 'repo::new-wt', title: 'worker' }
+          options.onStartupTerminalCreated?.(terminal)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree creation reads only worktree identity and startupTerminal.
+          return {
+            worktree: { id: 'repo::new-wt', repoId: 'repo', displayName: 'new-wt' },
+            startupTerminal: terminal
+          } as never
+        })
+      vi.spyOn(home.runtime, 'listTerminals').mockResolvedValue({
+        terminals: [],
+        totalCount: 0,
+        truncated: false
+      })
+      await home.callStart(
+        {
+          spec: 'effort-only new worktree terminal start',
+          from: BOT_ADDRESS,
+          worktree: 'new-top-level',
+          repo: 'repo',
+          name: 'new-wt',
+          agent: 'claude'
+        },
+        homeCtx
+      )
+      expect(createWorktree.mock.calls[0]?.[0]).toMatchObject({
+        startupAgent: 'claude',
+        startupLaunchPreferences: { effort: 'high' }
+      })
+
+      const remoteFresh = await startRemoteOwnedWorker(
+        home.runtime,
+        WorkerStartParams.parse({
+          spec: 'effort-only fresh remote-owned start',
+          from: BOT_ADDRESS,
+          on: 'owned-peer',
+          worktree: 'id:remote-worktree',
+          agent: 'claude'
+        }),
+        homeCtx,
+        'req_bot_remote_effort_only'
+      )
+      expect(remoteFresh).toMatchObject({
+        state: 'ready',
+        launch: {
+          requested: { agent: 'claude', model: null, effort: null },
+          effective: { agent: 'claude', model: null, effort: 'high' }
+        }
+      })
+      expect(vi.mocked(peer.runtime.createTerminal).mock.calls[2]?.[1]).toMatchObject({
+        startupAgent: 'claude',
+        launchPreferences: { effort: 'high' }
+      })
+
+      await expect(
+        home.callStart(
+          {
+            spec: 'non-peer cannot forge botWorkerLaunchOptions',
+            from: BOT_ADDRESS,
+            worktree: 'id:repo::worktree',
+            agent: 'claude',
+            botWorkerLaunchOptions: { effort: 'high' }
+          },
+          homeCtx
+        )
+      ).rejects.toMatchObject({ code: 'invalid_argument' })
+    } finally {
+      home.db.close()
+      peer.db.close()
+    }
+  })
+
+  it('never injects workerLaunch on --terminal reuse or remote retries and forwards sanitized options on fresh remote starts', () => {
     const bot = makeTestBot({
       folderWorkspaceId: BOT_HOME_FOLDER_ID,
       agent: 'codex',
@@ -468,6 +805,22 @@ describe('worker-start per-bot workerLaunch resolution precedence', () => {
       terminal: 'term_1'
     })
 
+    expect(
+      withBotWorkerLaunchDefaults(runtime, caller, {
+        from: BOT_ADDRESS,
+        task: 'task_1',
+        retryOf: 'ctx_remote_1',
+        on: 'server',
+        agent: 'codex'
+      })
+    ).toEqual({
+      from: BOT_ADDRESS,
+      task: 'task_1',
+      retryOf: 'ctx_remote_1',
+      on: 'server',
+      agent: 'codex'
+    })
+
     const defaulted = withBotWorkerLaunchDefaults(runtime, caller, {
       from: BOT_ADDRESS,
       spec: 'remote work',
@@ -481,12 +834,12 @@ describe('worker-start per-bot workerLaunch resolution precedence', () => {
       botWorkerLaunchOptions: { model: 'gpt-5.2-codex', effort: 'high', serviceTier: 'fast' }
     })
     const forwarded = serverStartOptions(defaulted)
-    expect(forwarded).not.toHaveProperty('botWorkerLaunchOptions')
     expect(forwarded).toMatchObject({
       spec: 'remote work',
       agent: 'codex',
       model: 'gpt-5.2-codex',
-      effort: 'high'
+      effort: 'high',
+      botWorkerLaunchOptions: { model: 'gpt-5.2-codex', effort: 'high', serviceTier: 'fast' }
     })
   })
 })

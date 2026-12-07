@@ -5,10 +5,6 @@ import {
   type NewChatTabPerson
 } from '../../../../../../../bots/team-share/teammate-rules'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import {
-  narrowStructuredLaunchSeedOptions,
-  structuredLaunchModelSeedOptions
-} from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -16,11 +12,14 @@ import {
   agentChatPermissionModes,
   savedChatPermissionMode
 } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import {
+  resolveWorkerStructuredSeedOptions,
+  resolveWorkerTerminalLaunchPreferences
+} from '../worker-bot-launch-defaults'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
@@ -81,6 +80,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   worktreeId: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
+  botWorkerLaunchOptions?: Readonly<Record<string, string>>
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   taskId: string
@@ -97,6 +97,11 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     )
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
+  const launchPreferences = resolveWorkerTerminalLaunchPreferences(
+    args.agent,
+    args.launchPreferences,
+    args.botWorkerLaunchOptions
+  )
   const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
@@ -105,7 +110,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
-    ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
+    ...(launchPreferences ? { launchPreferences } : {}),
     title: `worker-${args.taskId}`,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false
@@ -135,27 +140,12 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const seedInput =
-    args.launchPreferences || !args.botWorkerLaunchOptions?.model
-      ? { ...args.botWorkerLaunchOptions, ...args.launchPreferences }
-      : undefined
-  const requested = narrowStructuredLaunchSeedOptions(seedInput)
-  const filtered = requested
-    ? supportedStructuredSeedOptions(
-        args.agent,
-        requested.model
-          ? structuredLaunchModelSeedOptions(
-              args.runtime.requireStore().getSettings(),
-              args.agent,
-              {
-                ...requested,
-                model: requested.model
-              }
-            )
-          : requested
-      )
-    : undefined
-  const selection = filtered && Object.keys(filtered).length > 0 ? filtered : undefined
+  const selection = resolveWorkerStructuredSeedOptions(
+    args.runtime,
+    args.agent,
+    args.launchPreferences,
+    args.botWorkerLaunchOptions
+  )
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
   // Another agent's own settings say nothing about this one's: it takes the new-chat default.

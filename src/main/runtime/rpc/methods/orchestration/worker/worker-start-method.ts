@@ -28,7 +28,10 @@ import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin } from '../../bots-items-worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
-import { withBotWorkerLaunchDefaults } from './start/worker-bot-launch-defaults'
+import {
+  assertBotWorkerLaunchOptionsCaller,
+  withBotWorkerLaunchDefaults
+} from './start/worker-bot-launch-defaults'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
@@ -196,6 +199,7 @@ export async function prepareWorkerStart(
       { effectsApplied: false }
     )
   }
+  assertBotWorkerLaunchOptionsCaller(orchestrationCaller, params)
   // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
   // A retry without --worktree may inherit the retried Dispatch's workspace below.
   if (params.worktree !== undefined || !params.retryOf) {

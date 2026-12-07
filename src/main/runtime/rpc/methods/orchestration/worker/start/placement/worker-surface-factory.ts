@@ -77,6 +77,9 @@ export function workerSurfaceFactory(
         worktreeId,
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.params?.botWorkerLaunchOptions
+          ? { botWorkerLaunchOptions: args.params.botWorkerLaunchOptions }
+          : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,
