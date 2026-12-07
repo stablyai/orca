@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Perf contract for STA-16737: an outer seam watches only the tab groups whose rows reach it, and an
+// Perf contract for #58942 (STA-16737): an outer seam watches only the tab groups whose rows reach it, and an
 // inner split that only changes widths does not re-measure its rows.
 
 import { act, cleanup, render } from '@testing-library/react'
