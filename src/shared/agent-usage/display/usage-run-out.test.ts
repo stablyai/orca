@@ -127,13 +127,14 @@ describe('estimateWindowRunOut', () => {
       pooledUsedPercent: 99,
       windowMinutes: 300,
       meanElapsedShare: 0.5,
-      soonestResetAt: justPastQuarter + 150 * MIN,
-      meanResetRemainingMs: 150 * MIN,
+      soonestResetAt: justPastQuarter + 4 * MIN,
+      meanResetRemainingMs: 4 * MIN,
       now: justPastQuarter
     })
     expect(imminent.kind).toBe('out')
     if (imminent.kind === 'out') {
       expect(imminent.at).toBeGreaterThan(justPastQuarter)
+      expect(imminent.at).toBeLessThanOrEqual(justPastQuarter + 4 * MIN)
     }
   })
 })

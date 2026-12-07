@@ -177,32 +177,38 @@ export function buildUsageDetailsSection(
   const anyLoading = orderedAccounts.some((account) => account.status === 'loading')
 
   const windowOrder: string[] = []
-  const byLabel = new Map<string, { windowMinutes: number; members: AccountPoolMember[] }>()
+  const byKey = new Map<
+    string,
+    { label: string; windowMinutes: number; members: AccountPoolMember[] }
+  >()
   for (const account of orderedAccounts) {
     if (account.status !== 'ok') {
       continue
     }
+    const seenCounts = new Map<string, number>()
     for (const win of account.windows) {
-      let bucket = byLabel.get(win.label)
+      const occurrence = seenCounts.get(win.label) ?? 0
+      seenCounts.set(win.label, occurrence + 1)
+      const key = occurrence === 0 ? win.label : `${win.label}#${occurrence}`
+      let bucket = byKey.get(key)
       if (!bucket) {
-        bucket = { windowMinutes: win.windowMinutes, members: [] }
-        byLabel.set(win.label, bucket)
-        windowOrder.push(win.label)
+        bucket = { label: win.label, windowMinutes: win.windowMinutes, members: [] }
+        byKey.set(key, bucket)
+        windowOrder.push(key)
       }
       bucket.members.push({
         id: account.id,
         usedPercent: win.usedPercent,
         windowMinutes: win.windowMinutes,
         resetsAt: win.resetsAt,
-        updatedAt: account.updatedAt,
-        stale: account.stale
+        updatedAt: account.updatedAt
       })
     }
   }
 
   const totalAccounts = orderedAccounts.length
-  const pools: UsageDetailsWindowPool[] = windowOrder.map((label) => {
-    const entry = byLabel.get(label)!
+  const pools: UsageDetailsWindowPool[] = windowOrder.map((key) => {
+    const entry = byKey.get(key)!
     const pool = computeAccountWindowPool(entry.members, display, now)
     const estimate = estimateWindowRunOut({
       memberCount: pool?.count ?? 0,
@@ -213,7 +219,7 @@ export function buildUsageDetailsSection(
       meanResetRemainingMs: pool?.meanResetRemainingMs ?? null,
       now
     })
-    return { label, windowMinutes: entry.windowMinutes, pool, estimate, totalAccounts }
+    return { label: entry.label, windowMinutes: entry.windowMinutes, pool, estimate, totalAccounts }
   })
 
   let oldestUpdatedAt: number | null = null

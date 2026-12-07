@@ -62,5 +62,9 @@ export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstima
   if (at <= input.now) {
     at = Math.ceil(rawAt / stepMs) * stepMs
   }
+  const resetAt = input.now + meanResetMin * MINUTE_MS
+  if (at > resetAt) {
+    at = rawAt
+  }
   return { kind: 'out', at }
 }
