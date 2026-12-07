@@ -83,6 +83,10 @@ export const CONNECTOR_CLOUD_POST_CARD_FEATURE = 'post.card'
  *  as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
 
+/** The cloud renders a quiet Slack worker status line from `{ open, active }` counts. Its own
+ *  constant, as the cloud's contract keeps it. */
+export const CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE = 'workers.status'
+
 /** The cloud keeps a bot's sharedWith, serves the shares routes and sends the share deliveries
  *  (cloud/packages/connector-contract/src/share-messages.ts); this Orca lists it once it takes them.
  *  Its own constant, as the cloud's contract keeps it. */

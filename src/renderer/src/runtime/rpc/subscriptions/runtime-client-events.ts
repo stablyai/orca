@@ -11,6 +11,7 @@ import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-en
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { answerTerminalClientFocusRequest } from '../../terminal/terminal-client-focus-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
+import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -72,7 +73,9 @@ function handleRuntimeClientEventResponse(
   }
   const message = response.result as RuntimeClientEventStreamMessage
   if (message.type === 'ready') {
-    automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    automaticAccountSwitchChanged.emit(hostId)
+    emitMcpServersChangedWindowEvent(hostId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {

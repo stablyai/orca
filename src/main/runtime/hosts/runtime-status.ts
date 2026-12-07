@@ -35,7 +35,7 @@ import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../../sh
 import { advertisedOrcadMigrationDestinationCapabilities } from '../../orcad/migration/orcad-migration-destination-capabilities'
 import {
   MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
-  USAGE_CREDENTIALS_RUNTIME_CAPABILITY
+  USAGE_POLLER_REQUIRED_CAPABILITIES
 } from '../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { hostAccountSignInRunsOn } from '../agent-session/environment/host-account-sign-in-flows'
 import {
@@ -200,8 +200,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY || durablePromptDelivery) &&
           (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
           (capability !== REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
-          // Only hosts running their own usage poller can consume saved keys.
-          (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY || hasUsageRateLimits) &&
+          // Only hosts running their own usage poller can consume saved keys or spend Claude resets.
+          (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)

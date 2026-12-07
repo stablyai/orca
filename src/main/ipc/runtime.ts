@@ -25,6 +25,7 @@ import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { getPublishedHostDescriptor } from '../runtime/hosts/platform-probe/host-descriptor'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
+import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -38,6 +39,8 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
+  const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
+  const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
   ipcMain.removeHandler('runtime:syncWindowGraph')
   ipcMain.removeHandler('runtime:getStatus')
@@ -90,7 +93,22 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
         runtime.notifyReposChangedForRemoteClients()
       }
-      return result
+      return senderDeltaEncoder.encodeReply(
+        window.id,
+        graph.rendererGeneration,
+        graph.agentSenderBase,
+        result,
+        () => {
+          const windowId = window.id
+          if (!trackedSenderWindowIds.has(windowId)) {
+            trackedSenderWindowIds.add(windowId)
+            window.once('closed', () => {
+              trackedSenderWindowIds.delete(windowId)
+              senderDeltaEncoder.deleteWindow(windowId)
+            })
+          }
+        }
+      )
     }
   )
 

@@ -1,3 +1,4 @@
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
 import {
   parseBotTerminalReference,
   type BotTerminalReference
@@ -9,12 +10,18 @@ export type MarkdownHrefRoute =
   | { kind: 'web'; url: string }
   | { kind: 'file'; pathText: string }
   | { kind: 'terminal'; reference: BotTerminalReference }
+  | { kind: 'item'; number: number }
   | { kind: 'none' }
 
 export function routeMarkdownHref(href: string): MarkdownHrefRoute {
   const terminal = parseBotTerminalReference(href)
   if (terminal) {
     return { kind: 'terminal', reference: terminal }
+  }
+  // An agent's link to its tracked work (`item:<n>`), as desktop chat reads it.
+  const number = botItemReferenceNumber(href)
+  if (number !== null) {
+    return { kind: 'item', number }
   }
   const route = routeNativeChatHref(href)
   if (route.kind !== 'file') {

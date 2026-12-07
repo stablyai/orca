@@ -148,6 +148,7 @@ function MobileMarkdownContent({
     chatMath,
     onOpenFile,
     onOpenTerminal: (reference) => requestMobileTerminalLink(reference, terminalOrigin),
+    onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
     filePathsLinkedInTree: fileLinkExists !== undefined,
     tone,

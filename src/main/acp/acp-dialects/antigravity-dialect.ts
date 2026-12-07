@@ -247,6 +247,11 @@ function noticeFailure(notice: string, at: number) {
 // agy lists a user's own `goal` beside its built-in and marks neither, so any namesake withholds it.
 const AGY_GOAL_DESCRIPTION = 'Run until the specified goal is completely finished.'
 
+// agy runs a `/name` anywhere in a text block that follows whitespace (Go's unicode.IsSpace), the
+// name ending at the next whitespace. A zero-width space after the slash names no command, and
+// agy drops it from the prompt before the model reads it (agy 1.5.25). Paths keep their slashes.
+const CONTEXT_COMMAND_SLASH = /(^|[\s\u0085])\/(?=[^\s\u0085/]+(?![^\s\u0085]))/g
+
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // With forms, ask_question carries a write-in field per question; permissions cannot carry text.
   clientCapabilities: { elicitation: { form: {} } },
@@ -325,6 +330,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     reported.filter(({ name }) => name === command.name).length === 1,
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  escapeContextCommands: (text) => text.replace(CONTEXT_COMMAND_SLASH, '$1/\u200b'),
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
   promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.

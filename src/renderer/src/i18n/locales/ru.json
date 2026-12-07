@@ -2760,7 +2760,13 @@
         "invalidServerUrl": "Введите действительный URL сервера Gitea, начинающийся с http:// или https://.",
         "saveServerUrl": "Сохранить",
         "serverUrlLabel": "URL сервера Gitea",
-        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "saveFailed": "Не удалось сохранить URL сервера Gitea.",
+        "envOverrideNotice": "Переменная <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> задана в этой среде и переопределяет URL, сохранённый в Настройках.",
+        "remoteHostUnsupported": "Обновите Orca на этом хосте или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, чтобы настроить URL сервера Gitea.",
+        "loadFailed": "Не удалось загрузить сохранённый URL сервера Gitea для этого хоста.",
+        "retryLoad": "Повторить"
       }
     },
     "deleteAccount": {
@@ -11154,15 +11160,8 @@
           "removeProjectAllHosts": "Удалить этот проект из Orca на всех настроенных серверах.",
           "ee5a290616": "Открыто как папка. Функции Git для этого рабочего пространства недоступны.",
           "323debba71": "Тип:",
-          "hostSetupStateReady": "Готово",
-          "hostSetupStateNotSetUp": "Не настроено",
-          "hostSetupStateSettingUp": "Настройка",
-          "hostSetupStateError": "Ошибка",
-          "hostSetupStateUnsupported": "Не поддерживается",
-          "removeSetup": "Удалить",
           "hostSetupBlockedVersion": "Несовместимая версия сервера Orca",
           "hostSetupMissingCapability": "Обновите Orca на этом сервере для настройки проектов",
-          "hostSetupConnectionRequired": "Подключите этот сервер перед импортом или клонированием проекта",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "URL репозитория",
           "cloneDestinationPlaceholder": "/destination/on/host",
@@ -11173,25 +11172,10 @@
           "cloneHost": "Клонировать",
           "499a437335": "Идентификация",
           "hostSetupCheckingCapability": "Проверка возможностей сервера",
-          "addProjectHost": "Добавить проект на сервер",
-          "addProjectHostHelp": "Выберите, где ещё должен быть доступен этот проект.",
-          "closeHostSetup": "Закрыть",
-          "setupHostLabel": "Сервер",
-          "browseFolder": "Выбрать папку",
-          "browseFolderHelp": "Используйте существующую копию репозитория или папку на этом сервере.",
-          "otherWaysToAdd": "Другие способы добавления",
           "cloneFromUrl": "Клонировать по URL",
-          "cloneFromUrlHelp": "Клонируйте репозиторий на выбранный сервер.",
-          "addPlannedHost": "Добавить запись сервера",
-          "addPlannedHostHelp": "Запомнить сервер и завершить добавление проекта позже.",
           "existingFolder": "Существующая папка",
-          "addPlannedHostToHost": "Добавить {{host}}",
-          "addPlannedHostConfirm": "Сохраняется только намерение сделать проект доступным на этом сервере. Папку можно добавить или клонировать позже.",
           "projectRuntimeDescription": "Выберите запуск проекта в Windows или WSL.",
-          "hostStateDisconnected": "Нет подключения",
-          "hostStateUnknown": "Неизвестно",
           "nestedHostLabel": "{{value0}} через {{value1}}",
-          "hostStateWorkspaceWindowClosed": "Окно рабочего пространства закрыто",
           "externalWorktrees": "Внешние рабочие деревья",
           "externalWorktreesDescription": "Переопределите показ рабочих деревьев, созданных вне Orca, для этого проекта.",
           "externalWorktreesInherited": "Глобальная настройка: {{value0}}",
@@ -11199,10 +11183,7 @@
           "hide": "Скрыть",
           "externalWorktreesGlobal": "Глобально по умолчанию: {{value0}}",
           "useGlobal": "Использовать общие настройки",
-          "addingProject": "Добавление…",
-          "creatingPendingSetup": "Добавление…",
           "removeProjectCheckout": "Удалить эту рабочую копию из Orca. Другие рабочие копии этого проекта останутся.",
-          "setupHost": "Добавить проект",
           "07deadaa00": "Отображаемое имя",
           "41ccd99b57": "Среда выполнения проекта",
           "38df44846b": "База рабочего дерева по умолчанию",
@@ -22583,7 +22564,6 @@
         "botToolsNeedStatusHooks": "Ботам {{agent}} нужны «Хуки статуса агентов»: через них инструменты бота действуют от имени бота. Включите их для {{agent}} в разделе «Агенты» настроек, затем начните новый чат.",
         "botToolsGatewayOutdated": "Шлюз {{agent}} всё ещё работает со старой версией плагина Orca, поэтому инструменты этого бота не могут действовать от его имени. Выполните `hermes gateway stop`, затем начните новый чат.",
         "launchPreparationFailed": "Orca не удалось подготовить запуск {{agent}} на компьютере, на котором работает этот чат.",
-        "conversationOpenElsewhere": "Codex всё ещё держит этот разговор открытым. Повторите попытку чуть позже или закройте другие терминалы Codex.",
         "conversationOpenInTerminal": "{{agent}} уже работает с этим разговором в другом терминале. Завершите {{agent}} там или закройте этот терминал, чтобы продолжить здесь.",
         "chooseClaudeAccount": "Выберите или добавьте учётную запись в настройках учётных записей Claude.",
         "chooseClaudeAccountThenRunCommand": "Выберите или добавьте учётную запись в настройках учётных записей Claude, затем выполните /{{command}} снова.",
@@ -23184,7 +23164,8 @@
         "serverBusyRetryingIn": "Сервер занят · повтор через {{duration}}",
         "serverBusyRetryingAttempts": "Сервер занят · повтор ({{attempt}}/{{maxAttempts}})",
         "serverBusyRetrying": "Сервер занят · повтор",
-        "waitingFor": "Ожидание агента {{agent}}…"
+        "waitingFor": "Ожидание агента {{agent}}…",
+        "sendingTo": "Отправка агенту {{agent}}…"
       },
       "backgroundTasks": {
         "monitoring": "Наблюдает за фоновыми задачами",
@@ -27970,17 +27951,7 @@
       "addEmoji": "Добавить эмодзи",
       "addEmojiTooltip": "Добавить эмодзи (или введите :)",
       "noEmojiFound": "Эмодзи не найдены",
-      "labels": "Метки: {{labels}}",
-      "peek": {
-        "closed": "закрыт",
-        "open": "открыт",
-        "merged": "слит",
-        "draft": "черновик",
-        "failing": "не пройдены",
-        "running": "выполняются",
-        "cancelled": "отменены",
-        "passing": "пройдены"
-      }
+      "labels": "Метки: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Обновите удалённую среду выполнения, чтобы менять ссылки рабочего пространства",
@@ -31250,8 +31221,6 @@
         "note": "Срабатывает один раз. Войдите там в Slack под своей учётной записью; Orca Cloud передаст одобрение обратно на {{host}}.",
         "noteUntilHere": "Срабатывает один раз, до {{time}}. Войдите там в Slack под своей учётной записью.",
         "noteHere": "Срабатывает один раз. Войдите там в Slack под своей учётной записью.",
-        "openOn": "Открыть Slack на {{host}}",
-        "otherDevice": "Одобрить на другом устройстве",
         "linkLabel": "Ссылка для одобрения в Slack",
         "copied": "Скопировано"
       },
@@ -31580,7 +31549,6 @@
         "many": "{{bots}} сейчас отвечают на GitHub. Они не будут отвечать, пока вы снова не войдёте как @{{login}}."
       },
       "pill": {
-        "on": "<name/> на GitHub",
         "saved": "GitHub сохранил ваши изменения",
         "addedRepositories_one": "Добавлен {{count}} репозиторий",
         "addedRepositories_other": "Добавлено {{count}} репозитория",
@@ -31589,7 +31557,6 @@
         "added": "Добавлено: {{names}}",
         "adding": "Добавление <name/> в GitHub",
         "stop": "Прекратить добавление {{name}} в GitHub",
-        "review": "Проверить",
         "expand": "Развернуть",
         "stopTip": "Остановить"
       },

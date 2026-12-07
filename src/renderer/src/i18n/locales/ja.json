@@ -1617,7 +1617,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> は設定済みです。Orca がトークンを送信する先をお使いの Gitea ホストに限定するには、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。",
-        "configureServerUrlMessage": "公開リポジトリは Git のリモートから検出されます。非公開リポジトリの場合は、<tokenEnv>{{tokenEnv}}</tokenEnv> を設定し、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。"
+        "configureServerUrlMessage": "公開リポジトリは Git のリモートから検出されます。非公開リポジトリの場合は、<tokenEnv>{{tokenEnv}}</tokenEnv> を設定し、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。",
+        "invalidServerUrl": "有効な http:// または https:// の Gitea サーバー URL を入力してください。",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea サーバー URL",
+        "saveServerUrl": "保存",
+        "saveFailed": "Gitea サーバー URL の保存に失敗しました。",
+        "envOverrideNotice": "この環境では <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> が設定されており、設定に保存された URL より優先されます。",
+        "remoteHostUnsupported": "このホストの Orca を更新するか、<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定して Gitea サーバー URL を構成してください。",
+        "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
+        "retryLoad": "再試行"
       }
     }
   },
@@ -9445,44 +9454,20 @@
           "ee5a290616": "フォルダーとして開きます。このワークスペースでは Git 機能を使用できません。",
           "323debba71": "タイプ：",
           "499a437335": "身元",
-          "hostSetupStateReady": "準備完了",
-          "hostSetupStateNotSetUp": "未設定",
-          "hostSetupStateSettingUp": "設定中",
-          "hostSetupStateError": "エラー",
-          "hostSetupStateUnsupported": "未対応",
-          "removeSetup": "削除",
           "hostSetupBlockedVersion": "Orca サーバーのバージョンに互換性がありません",
           "hostSetupMissingCapability": "このホストでプロジェクトをセットアップするには、Orca を更新してください",
-          "hostSetupConnectionRequired": "プロジェクトをインポートまたはクローンする前に、このホストに接続してください",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "リポジトリの URL",
           "cloneDestinationPlaceholder": "/destination/on/host",
           "setupKindGit": "Git リポジトリ",
           "setupKindFolder": "フォルダー",
           "settingUpHost": "インポート中…",
-          "addingProject": "追加中…",
-          "setupHost": "プロジェクトを追加",
           "cloningHost": "クローン作成中…",
           "cloneHost": "クローン",
-          "creatingPendingSetup": "追加中…",
           "hostSetupCheckingCapability": "ホスト機能を確認中",
-          "addProjectHost": "ホストにプロジェクトを追加",
-          "addProjectHostHelp": "このプロジェクトをどこで利用可能にするかを選択します。",
-          "closeHostSetup": "閉じる",
-          "setupHostLabel": "ホスト",
-          "browseFolder": "フォルダーを参照",
-          "browseFolderHelp": "このホスト上の既存のチェックアウトまたはフォルダーを使用します。",
-          "otherWaysToAdd": "その他の追加方法",
           "cloneFromUrl": "URL からクローン",
-          "cloneFromUrlHelp": "このリポジトリを選択したホストにクローンします。",
-          "addPlannedHost": "ホストプレースホルダーを追加",
-          "addPlannedHostHelp": "このホストを記憶し、後でプロジェクトの追加を完了します。",
           "existingFolder": "既存のフォルダー",
-          "addPlannedHostToHost": "{{host}} を追加",
-          "addPlannedHostConfirm": "このホストでプロジェクトを利用可能にすることを記録するだけです。フォルダーの追加やクローンは、後から行えます。",
           "projectRuntimeDescription": "このプロジェクトを Windows と WSL のどちらで実行するかを選択します。",
-          "hostStateDisconnected": "切断済み",
-          "hostStateUnknown": "不明",
           "nestedHostLabel": "{{value1}} 経由の {{value0}}",
           "externalWorktrees": "外部ワークツリー",
           "externalWorktreesDescription": "このプロジェクトで Orca 外のワークツリーを表示するかどうかを上書きします。",
@@ -9491,7 +9476,6 @@
           "hide": "非表示",
           "externalWorktreesGlobal": "グローバルデフォルト: {{value0}}",
           "useGlobal": "グローバル設定を使用",
-          "hostStateWorkspaceWindowClosed": "ワークスペースウィンドウを閉じた",
           "07deadaa00": "表示名",
           "41ccd99b57": "プロジェクトのランタイム",
           "38df44846b": "デフォルトのワークツリーベース",
@@ -14392,6 +14376,9 @@
           "shownPluginCount_one": "これを含む {{count}} 件の一致するプラグインを表示",
           "shownPluginCount_other": "これを含む {{count}} 件の一致するプラグインを表示",
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca は {{host}} の環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。"
         }
       },
       "right": {
@@ -20407,7 +20394,6 @@
         "botToolsNeedStatusHooks": "{{agent}} のボットにはAgent 状態フックが必要です。ボットのツールはこれによってボットとして動作します。[設定 → Agent] で {{agent}} のフックをオンにしてから、新しいチャットを開始してください。",
         "botToolsGatewayOutdated": "{{agent}} のゲートウェイがまだ古い Orca プラグインで動作しているため、このボットのツールはボットとして動作できません。`hermes gateway stop` を実行してから、新しいチャットを開始してください。",
         "launchPreparationFailed": "Orca は、このチャットを実行しているコンピューターで {{agent}} の起動を準備できませんでした。",
-        "conversationOpenElsewhere": "Codex がまだこの会話を開いたままにしています。少し待ってからもう一度試すか、ほかの Codex ターミナルを閉じてください。",
         "conversationOpenInTerminal": "{{agent}} は別のターミナルですでにこの会話を実行しています。そちらの {{agent}} を終了するか、そのターミナルを閉じて、ここで続けてください。",
         "chooseClaudeAccount": "Claude アカウントの設定で選択または追加してください。",
         "chooseClaudeAccountThenRunCommand": "Claude アカウントの設定で選択または追加してから、/{{command}} をもう一度実行してください。",
@@ -20812,6 +20798,7 @@
         "working": "処理中…",
         "stopping": "停止中…",
         "waitingFor": "{{agent}} の応答を待っています…",
+        "sendingTo": "{{agent}} に送信しています…",
         "queueAfterStop": "停止後に実行するメッセージをキューに追加",
         "sendAfterStop": "停止後に実行するメッセージを送信",
         "thinking": "思考中",
@@ -26034,17 +26021,7 @@
       "addEmoji": "絵文字を追加",
       "addEmojiTooltip": "絵文字を追加 (または : を入力)",
       "noEmojiFound": "絵文字が見つかりません",
-      "labels": "ラベル: {{labels}}",
-      "peek": {
-        "closed": "クローズ",
-        "open": "オープン",
-        "merged": "マージ済み",
-        "draft": "下書き",
-        "failing": "失敗",
-        "running": "保留中",
-        "cancelled": "キャンセル済み",
-        "passing": "合格"
-      }
+      "labels": "ラベル: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "ワークスペースのリンクを変更するには、リモートランタイムを更新してください",
@@ -28209,13 +28186,11 @@
         "many": "現在、{{bots}} が GitHub で応答しています。@{{login}} としてもう一度サインインするまで停止します。"
       },
       "pill": {
-        "on": "<name/> · GitHub 接続済み",
         "saved": "GitHub が変更を保存しました",
         "addedRepositories_other": "{{count}} 個のリポジトリを追加しました",
         "added": "{{names}} を追加しました",
         "adding": "<name/> を GitHub に追加中",
         "stop": "{{name}} の GitHub への追加を中止",
-        "review": "確認",
         "expand": "展開",
         "stopTip": "停止"
       },
@@ -29383,8 +29358,6 @@
         "note": "1 回だけ使用できます。そこで自分のアカウントで Slack にサインインしてください。承認は Orca Cloud が {{host}} に伝えます。",
         "noteUntilHere": "{{time}} まで 1 回だけ使用できます。そこで自分のアカウントで Slack にサインインしてください。",
         "noteHere": "1 回だけ使用できます。そこで自分のアカウントで Slack にサインインしてください。",
-        "openOn": "{{host}} で Slack を開く",
-        "otherDevice": "別のデバイスで承認",
         "linkLabel": "Slack の承認リンク",
         "copied": "コピーしました"
       }
