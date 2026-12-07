@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { orderedAntigravityVault, reorderAntigravityVault } from './native-account-order'
 import { createVaultMutationLock, renameAntigravityVaultAccount } from './native-account-rename'
@@ -146,36 +145,24 @@ export class AntigravityAccountService {
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
-      const existing = vault.accounts.find((entry) => this.matches(entry, current))
-      if (existing) {
-        if (await this.logins.savedAs(vault, existing.id, options?.replacing)) {
-          await this.store.write(vault)
-        }
-        return this.state({ vault, current })
-      }
-      const identity = await this.rewrittenLogins.identifyToSave(current, options)
-      if (!current.identity && (await this.backend.read())?.contents !== current.contents) {
-        throw new Error('The native Antigravity account changed. Save the current account again.')
-      }
-      const identified = { ...current, identity }
-      const latest = await this.store.read()
-      if (!latest.accounts.some((entry) => this.matches(entry, identified))) {
-        const timestamp = this.now()
-        latest.accounts.push({
-          id: randomUUID(),
-          email: identity?.email ?? null,
-          subject: identity?.subject ?? null,
-          authMethod: current.authMethod,
-          credentials: current.contents,
-          createdAt: timestamp,
-          updatedAt: timestamp
-        })
-      }
-      this.updateSnapshot(latest, identified)
-      const kept = latest.accounts.find((entry) => this.matches(entry, identified))
-      await this.logins.savedAs(latest, kept?.id, options?.replacing)
-      await this.store.write(latest)
-      return this.state({ vault: latest, current: identified })
+      return this.state(await this.saveCurrentLogin(vault, current, options))
+    })
+  }
+
+  private saveCurrentLogin(
+    vault: AntigravityAccountVault,
+    current: AntigravityNativeCredential,
+    options?: saved.AntigravityLoginSaveOptions
+  ) {
+    return saved.saveAntigravityLogin(vault, current, options, {
+      store: this.store,
+      readNative: () => this.backend.read(),
+      now: this.now,
+      matches: (account, login) => this.matches(account, login),
+      identifyToSave: (login, saveOptions) =>
+        this.rewrittenLogins.identifyToSave(login, saveOptions),
+      updateSnapshot: (target, login) => this.updateSnapshot(target, login),
+      savedAs: (target, accountId, replacing) => this.logins.savedAs(target, accountId, replacing)
     })
   }
 
@@ -239,6 +226,11 @@ export class AntigravityAccountService {
         isPrompting: () => this.prompting > 0,
         matches: (account, current) => this.matches(account, current),
         reconcile: (id, quiet) => this.reconcile(id, quiet).then(commit.requireVerifiedLogin),
+        identifyToSave: (current) => this.rewrittenLogins.identifyToSave(current),
+        readNative: () => this.backend.read(),
+        now: this.now,
+        saveCurrentLogin: (vault, current, replacing) =>
+          this.saveCurrentLogin(vault, current, { replacing }),
         switchNative: (selected, current) => this.switchNative(selected, current),
         serialize: (operation, mayPrompt) => this.serialize(operation, mayPrompt)
       },
