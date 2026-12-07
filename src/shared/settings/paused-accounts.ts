@@ -67,7 +67,7 @@ export function samePausedAccountIds(
   return a.length === b.length && a.every((id, index) => id === b[index])
 }
 
-export function prunePausedAccountOnStore(
+export function prunePausedAccountsOnStore(
   store:
     | {
         getSettings: () => { pausedAccounts?: PausedAccounts }
@@ -75,12 +75,15 @@ export function prunePausedAccountOnStore(
       }
     | undefined,
   provider: AutomaticAccountSwitchProvider,
-  removedId: string
+  liveAccounts: readonly { id: string }[]
 ): void {
   const list = store?.getSettings().pausedAccounts?.[provider]
-  if (list?.includes(removedId)) {
-    store?.updateSettings?.({
-      pausedAccounts: { [provider]: list.filter((id) => id !== removedId) }
-    })
+  if (!list?.length) {
+    return
+  }
+  const liveIds = new Set(liveAccounts.map((account) => account.id))
+  const next = list.filter((id) => liveIds.has(id))
+  if (next.length !== list.length) {
+    store?.updateSettings?.({ pausedAccounts: { [provider]: next } })
   }
 }

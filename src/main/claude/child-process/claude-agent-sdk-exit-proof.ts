@@ -71,6 +71,8 @@ export type ClaudeChildTreeReaper = {
   /** Once a reap reaches the live root, its later exit cannot count as voluntary. */
   readonly forcedReapAttempted: boolean
   readonly killDelivered?: boolean
+  /** The root exited before any snapshot of its tree was taken, so no reap can ever observe it. */
+  readonly treeUnobservable?: boolean
 }
 
 // Pipe children have no PTY job to sweep; only explicit tree verification can prove their exit.
@@ -85,6 +87,8 @@ export function createClaudeChildTreeReaper(
   const capture = deps.captureDescendants ?? captureDescendantSnapshot
   // undefined permits capture retries; null invalidates the snapshot after root exit or identity loss.
   let snapshot: DescendantSnapshot | null | undefined
+  // A tree seen once has known members that group absence cannot vouch for, even if later discarded.
+  let observed = false
   let capturing: Promise<void> | null = null
   let refreshing: Promise<void> | null = null
   let queuedRefresh: Promise<void> | null = null
@@ -123,6 +127,7 @@ export function createClaudeChildTreeReaper(
         const tree = admissibleTree(captured, rootExited)
         if (tree) {
           snapshot = tree
+          observed = true
         } else if (rootExited) {
           snapshot = null
         } else {
@@ -155,6 +160,7 @@ export function createClaudeChildTreeReaper(
       }
       if (snapshot === undefined) {
         snapshot = tree
+        observed = true
         return
       }
       if (snapshot !== null) {
@@ -316,6 +322,10 @@ export function createClaudeChildTreeReaper(
     },
     get forcedReapAttempted() {
       return forcedReapAttempted
+    },
+    get treeUnobservable() {
+      // Also before a post-exit capture records it: no capture of an exited root is ever admitted.
+      return (snapshots ? !observed : !windowsTree) && exited()
     }
   }
 }

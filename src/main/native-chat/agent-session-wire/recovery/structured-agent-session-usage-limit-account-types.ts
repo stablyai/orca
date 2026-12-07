@@ -1,15 +1,11 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
-import type { AutomaticAccountSwitchResult } from '../../../providers/accounts/automatic-account-switch'
-import type { HostAutomaticAccountSwitchRequest } from '../../../providers/accounts/automatic-antigravity-account-switch'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../providers/accounts/automatic-switch-adapter'
 
 export type UsageLimitAccountSwitching = {
-  automaticSwitchAfter?: (provider: AutomaticAccountSwitchProvider) => number
-  automaticSwitchStateKey?: (provider: AutomaticAccountSwitchProvider, now: number) => string
-  isAccountMutationIdle?: (provider: AutomaticAccountSwitchProvider) => boolean
-  switchAccountAfterLimit?: (
-    input: HostAutomaticAccountSwitchRequest
-  ) => Promise<AutomaticAccountSwitchResult | undefined>
+  automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
 }
 
 export type UsageLimitAccountUsage = {

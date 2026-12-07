@@ -51,18 +51,12 @@ export async function readWorktreePathsDiffStamp(
   return readStamp(worktreePath, [filePaths, hostFilePaths], filePaths, options, hostFilePaths)
 }
 
-/** Stamp HEAD and index (including inode/ctime and freshness margin) without Git; null when unstampable. */
-export async function readWorktreeHeadAndIndexStamp(
-  worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+/** Stamp HEAD and index for an already-resolved gitdir without a second `.git` lookup. */
+export async function readHeadAndIndexStampForGitDir(
+  gitDir: string
 ): Promise<WorktreeDiffStamp | null> {
   const capturedAtMs = Date.now()
   try {
-    const located = await findEnclosingGitDir(worktreePath, options)
-    if (!located) {
-      return null
-    }
-    const { gitDir } = located
     const [head, index] = await Promise.all([
       readHeadComponent(gitDir),
       readWorkingTreeComponent(path.join(gitDir, 'index'))
@@ -75,6 +69,22 @@ export async function readWorktreeHeadAndIndexStamp(
       newestTimestampMs: Math.max(head.timestampMs, index.timestampMs),
       capturedAtMs
     }
+  } catch {
+    return null
+  }
+}
+
+/** Stamp HEAD and index (including inode/ctime and freshness margin) without Git; null when unstampable. */
+export async function readWorktreeHeadAndIndexStamp(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<WorktreeDiffStamp | null> {
+  try {
+    const located = await findEnclosingGitDir(worktreePath, options)
+    if (!located) {
+      return null
+    }
+    return await readHeadAndIndexStampForGitDir(located.gitDir)
   } catch {
     return null
   }

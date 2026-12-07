@@ -7,6 +7,7 @@ import {
 import { closeRuntimeBrowserClientPage } from './runtime-browser-client-page-creation'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
+import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
 
 // Engine-free Node hosts also close client-hosted pages.
 export type BrowserClientPageCloseHost = Pick<
@@ -17,7 +18,9 @@ export type BrowserClientPageCloseHost = Pick<
   | 'notifyHeadlessBrowserSessionTabsChanged'
   | 'notifyBrowserPageList'
   | 'resolveBrowserWorkspace'
->
+  | 'readBrowserTabBar'
+> &
+  Partial<Pick<RuntimeBrowserCommandHost, 'getAgentBrowserBridge' | 'resolveWorkspaceSelector'>>
 
 type PageCloseParams = { page?: string; worktree?: string }
 
@@ -70,14 +73,29 @@ type LogicalTabQueries = {
 export async function resolveClientPageToClose(
   host: Pick<
     BrowserClientPageCloseHost,
-    'getRuntimeBrowserPageRegistry' | 'resolveBrowserWorkspace'
+    | 'getRuntimeBrowserPageRegistry'
+    | 'resolveBrowserWorkspace'
+    | 'readBrowserTabBar'
+    | 'getAgentBrowserBridge'
+    | 'resolveWorkspaceSelector'
   >,
   queries: LogicalTabQueries,
   params: PageCloseParams & { index?: number }
 ): Promise<RuntimeBrowserClientPage | undefined> {
   const pages = host.getRuntimeBrowserPageRegistry()
   if (params.page) {
-    const page = pages.getPage(params.page)
+    const resolvedPage =
+      (await resolveBrowserPageReference(
+        {
+          getAgentBrowserBridge: () => host.getAgentBrowserBridge?.() ?? null,
+          getRuntimeBrowserPageRegistry: () => pages,
+          readBrowserTabBar: host.readBrowserTabBar,
+          resolveWorkspaceSelector: host.resolveWorkspaceSelector ?? host.resolveBrowserWorkspace
+        },
+        params.page,
+        params.worktree
+      )) ?? params.page
+    const page = pages.getPage(resolvedPage)
     if (
       page &&
       params.worktree &&
@@ -108,8 +126,20 @@ export async function closeRegisteredBrowserClientPage(
   host: BrowserClientPageCloseHost,
   params: PageCloseParams
 ): Promise<{ closed: true } | null> {
-  const clientPage = params.page
-    ? host.getRuntimeBrowserPageRegistry().getPage(params.page)
+  const resolvedPage = params.page
+    ? ((await resolveBrowserPageReference(
+        {
+          getAgentBrowserBridge: () => host.getAgentBrowserBridge?.() ?? null,
+          getRuntimeBrowserPageRegistry: () => host.getRuntimeBrowserPageRegistry(),
+          readBrowserTabBar: host.readBrowserTabBar,
+          resolveWorkspaceSelector: host.resolveWorkspaceSelector ?? host.resolveBrowserWorkspace
+        },
+        params.page,
+        params.worktree
+      )) ?? params.page)
+    : undefined
+  const clientPage = resolvedPage
+    ? host.getRuntimeBrowserPageRegistry().getPage(resolvedPage)
     : undefined
   if (!clientPage) {
     return null

@@ -26,6 +26,8 @@ export type PhoneBotTools = {
   inherited: { name: string; plugin?: true }[]
   /** Whether its sessions also take the host's MCP servers; absent from a host without MCP servers. */
   hostMcpServers?: boolean
+  /** The workspace key this host uses to scope host MCP servers for this bot. */
+  hostMcpWorkspaceKey?: string
 }
 
 type ToolProblems = Readonly<Record<string, BotToolProblem>>
@@ -184,7 +186,10 @@ export function useBotToolsPage(
           const next = {
             own: read.own ?? [],
             inherited: read.inherited ?? [],
-            ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers })
+            ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers }),
+            ...(read.hostMcpWorkspaceKey === undefined
+              ? {}
+              : { hostMcpWorkspaceKey: read.hostMcpWorkspaceKey })
           }
           setTools(next)
           shareTools(hostKey, botId, { own: next.own })

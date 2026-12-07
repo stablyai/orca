@@ -23,7 +23,7 @@ type Place = {
   color?: string
   badge?: number
   current: boolean
-  /** Docked, a panel opens beside the column instead of a page. */
+  /** True when tapping pushes a page rather than docking beside the session. */
   opensPage: boolean
   onPress: () => void
 }
@@ -47,6 +47,7 @@ export function MobileSessionSidebarPlaces({
     routeBot,
     openBotPanel,
     showChecksAction,
+    canDockPanel,
     activePanel,
     handlePanelTap
   } = controller
@@ -57,7 +58,7 @@ export function MobileSessionSidebarPlaces({
     [worktrees, worktreeId]
   )
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
-  // Docked, the place opens beside the column; otherwise the session comes back first.
+  // An overlay sidebar closes before opening the place; a docked column stays open.
   const go = (open: () => void) => () => {
     if (!sidebar.docked) {
       sidebar.close()
@@ -68,8 +69,8 @@ export function MobileSessionSidebarPlaces({
     key,
     label,
     icon,
-    current: sidebar.docked && activePanel === key,
-    opensPage: !sidebar.docked,
+    current: canDockPanel && activePanel === key,
+    opensPage: !canDockPanel,
     onPress: go(() => handlePanelTap(key))
   })
   // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
@@ -82,7 +83,7 @@ export function MobileSessionSidebarPlaces({
             badge: routeBot.needsYou,
             // Its list, read afresh; a docked one closes again as Files does.
             onPress: go(() =>
-              sidebar.docked && activePanel === 'items'
+              canDockPanel && activePanel === 'items'
                 ? handlePanelTap('items')
                 : openBotPanel({ tab: 'items' })
             )

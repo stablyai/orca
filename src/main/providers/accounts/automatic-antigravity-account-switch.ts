@@ -4,8 +4,7 @@ import {
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
-  restoreAutomaticAccountSwitchProviderMap,
-  type AutomaticAccountSwitchProvider
+  restoreAutomaticAccountSwitchProviderMap
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
@@ -22,7 +21,7 @@ import {
   reserveAntigravityAutomaticLoginWrite
 } from '../../antigravity/antigravity-chat-sign-in'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from '../../antigravity/antigravity-transcript-import'
+import { findAntigravitySessionTranscript } from '../../antigravity/antigravity-transcript-import'
 import { getAntigravityAccountService } from '../../antigravity/native-account-host'
 import {
   AntigravitySelectionSuperseded,
@@ -44,15 +43,14 @@ import {
   automaticSwitchCutIdentity,
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings,
-  type AccountSwitchStatePatch,
-  type AutomaticAccountSwitchResult,
-  type AutomaticAccountSwitchRequest
+  type AccountSwitchStatePatch
 } from './automatic-account-switch'
+import type {
+  AutomaticAccountSwitchResult,
+  HostAutomaticAccountSwitchRequest
+} from './automatic-switch-adapter'
 
-export type HostAutomaticAccountSwitchRequest = Omit<AutomaticAccountSwitchRequest, 'provider'> & {
-  provider: AutomaticAccountSwitchProvider
-  hostId: string
-}
+export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
 export async function switchAntigravityAfterLimit(
@@ -91,7 +89,11 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
-  const sameSettings = () => sameAutomaticSwitchSettings('antigravity', settings, deps.settings())
+  const sameSettings = (latest = deps.settings()) =>
+    sameAutomaticSwitchSettings('antigravity', settings, latest) &&
+    latest.antigravityChatAuth === settings.antigravityChatAuth &&
+    latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
+    latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
   if (!(await service.automaticSelectionReady()) || !sameSettings()) {
     return undefined
   }
@@ -156,18 +158,12 @@ export async function switchAntigravityAfterLimit(
       continue
     }
     const current = () => stillValid() && input.isCurrent(trigger)
-    const store = ANTIGRAVITY_TRANSCRIPT_IMPORT.conversationStore({
+    const transcript = await findAntigravitySessionTranscript({
+      sessionId: trigger.id,
+      providerSessionId: handle.nativeId,
       accountHome: home,
       launchEnv: env
     })
-    const transcript = store
-      ? await ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript({
-          providerSessionId: handle.nativeId,
-          store,
-          launchEnv: env,
-          workspaceCwd: ''
-        })
-      : null
     if (!transcript || !current()) {
       continue
     }

@@ -124,7 +124,9 @@ function stubRuntime(hostMcpServers?: boolean): void {
       agentFiles: { grok: false, cursor: false, droid: false, antigravity: false }
     }),
     'bots.tools.list': () => ({
-      ...(hostMcpServers === undefined ? {} : { hostMcpServers }),
+      ...(hostMcpServers === undefined
+        ? {}
+        : { hostMcpServers, hostMcpWorkspaceKey: 'folder:atlas' }),
       agent: 'claude',
       own: [
         { name: 'sentry', detail: 'https://mcp.sentry.dev/mcp', remote: true },

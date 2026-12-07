@@ -1,11 +1,7 @@
-import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
 import { getUserPluginsDir } from '../discovery/plugin-discovery'
@@ -30,37 +26,17 @@ import {
   trackPluginInstalled,
   type PluginInstallTrigger
 } from '../../telemetry/plugin-install-telemetry'
-
-export type PluginMarketplaceInstallPreview = {
-  marketplaceSourceId: string
-  marketplaceName: string
-  marketplaceOwner: string
-  marketplaceCommit: string
-  pluginKey: string
-  source: PluginMarketplaceListing['source']
-  resolvedCommit: string
-  contentHash: string
-  consentFingerprint: string
-  manifest: PluginManifest
-  official: boolean
-  managedByTeams?: string[]
-  bundled: boolean
-  blockedByKillList?: PluginBlockNotice
-  /** The manifest's images, verified at preview and cached by hash. */
-  images?: PluginHostImages
-  /** What each recipe file can run, read before the staging tree is deleted; null if unreadable. */
-  vmRecipeIdentities?: PluginVmRecipeIdentities
-  /** The catalog now points at a different repository than the installed copy came from. */
-  repositoryMoved?: true
-}
-
-/** `repositoryMoved`: this replaced an install that came from a different repository. */
-export type PluginMarketplaceInstallResult = PluginInstallResult & { repositoryMoved?: true }
-
-export type PluginMarketplacePreviewIdentity = Pick<
+import type {
   PluginMarketplaceInstallPreview,
-  'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit'
->
+  PluginMarketplaceInstallResult,
+  PluginMarketplacePreviewIdentity
+} from './plugin-marketplace-installer-types'
+
+export type {
+  PluginMarketplaceInstallPreview,
+  PluginMarketplaceInstallResult,
+  PluginMarketplacePreviewIdentity
+} from './plugin-marketplace-installer-types'
 
 export class PluginMarketplaceInstaller {
   private readonly marketplace: PluginMarketplaceService
@@ -68,7 +44,7 @@ export class PluginMarketplaceInstaller {
   private readonly hostVersion: string
   private readonly blockedPluginReason: (pluginKey: string) => string | null
   private readonly imageCache: PluginImageCache | null
-  private readonly revokeConsent: (pluginKey: string) => Promise<void>
+  private readonly revokeConsent: (pluginKey: string) => () => Promise<void>
 
   constructor(options: {
     marketplace: PluginMarketplaceService
@@ -76,7 +52,8 @@ export class PluginMarketplaceInstaller {
     hostVersion: string
     blockedPluginReason?: (pluginKey: string) => string | null
     imageCache?: PluginImageCache
-    revokeConsent: (pluginKey: string) => Promise<void>
+    /** Drops the stored approval at once; the returned step applies it to running plugins. */
+    revokeConsent: (pluginKey: string) => () => Promise<void>
   }) {
     this.imageCache = options.imageCache ?? null
     this.revokeConsent = options.revokeConsent
@@ -193,54 +170,71 @@ export class PluginMarketplaceInstaller {
     if (!sourceState) {
       return { ok: false, error: 'marketplace source is no longer configured' }
     }
-    // Why read first: the install rewrites the lock entry this comparison needs.
-    const priorEntry = await this.readLockEntry(preview.pluginKey)
-    const repositoryMoved = marketplaceInstallMoved(priorEntry, listing.source)
-    // Why revoke before publishing: a content-only fingerprint does not name its repository.
-    await (repositoryMoved ? this.revokeConsent(preview.pluginKey) : undefined)
+    // Why an object: the hook assigns these from a callback, which narrowing of a `let` ignores.
+    const replaced: {
+      version: string | null
+      repositoryMoved: boolean
+      applyRevokedConsent?: () => Promise<void>
+    } = { version: null, repositoryMoved: false }
     const { installPluginFromMarketplace } = await import('../installation/plugin-install')
-    const result = await installPluginFromMarketplace({
-      pluginsDir: getUserPluginsDir(this.userDataPath),
-      hostVersion: this.hostVersion,
-      expectedPluginKey: preview.pluginKey,
-      expectedResolvedCommit: preview.resolvedCommit,
-      marketplace: {
-        url: sourceState.source.url,
-        ref: sourceState.source.ref,
-        resolvedCommit: preview.marketplaceCommit
-      },
-      registeredCatalogs,
-      plugin: {
-        url: listing.source.url,
-        ref: listing.source.ref,
-        ...(listing.source.path ? { path: listing.source.path } : {})
-      },
-      ...(listing.release ? { release: listing.release } : {}),
-      blockedPluginReason: (key) => {
-        if (
-          options.stillAllowed?.() === false ||
-          !this.marketplace.allowsSource(sourceState.source)
-        ) {
-          return 'The team plugin policy changed during installation.'
+    let result: PluginInstallResult
+    try {
+      result = await installPluginFromMarketplace({
+        pluginsDir: getUserPluginsDir(this.userDataPath),
+        hostVersion: this.hostVersion,
+        expectedPluginKey: preview.pluginKey,
+        expectedResolvedCommit: preview.resolvedCommit,
+        marketplace: {
+          url: sourceState.source.url,
+          ref: sourceState.source.ref,
+          resolvedCommit: preview.marketplaceCommit
+        },
+        registeredCatalogs,
+        plugin: {
+          url: listing.source.url,
+          ref: listing.source.ref,
+          ...(listing.source.path ? { path: listing.source.path } : {})
+        },
+        ...(listing.release ? { release: listing.release } : {}),
+        blockedPluginReason: (key) => {
+          if (
+            options.stillAllowed?.() === false ||
+            !this.marketplace.allowsSource(sourceState.source)
+          ) {
+            return 'The team plugin policy changed during installation.'
+          }
+          return this.blockedPluginReason(key)
+        },
+        ...(options.requireInstalled ? { requireInstalled: true } : {}),
+        ...(options.requireMissing ? { requireMissing: true } : {}),
+        ...(options.expectedInstalledContentHash
+          ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
+          : {}),
+        beforePublish: async (priorEntry) => {
+          replaced.version = priorEntry?.version ?? null
+          replaced.repositoryMoved = marketplaceInstallMoved(priorEntry, listing.source)
+          if (replaced.repositoryMoved) {
+            // Why revoke before publishing: a content-only fingerprint does not name its repository.
+            replaced.applyRevokedConsent = this.revokeConsent(preview.pluginKey)
+          }
         }
-        return this.blockedPluginReason(key)
-      },
-      ...(options.requireInstalled ? { requireInstalled: true } : {}),
-      ...(options.requireMissing ? { requireMissing: true } : {}),
-      ...(options.expectedInstalledContentHash
-        ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
-        : {})
-    })
+      })
+    } finally {
+      // Why outside the install queue: applying waits on the plugin service queue, which an
+      // uninstall holds while it waits for the install queue. Why finally: an install that fails
+      // or rejects after the drop must still stop what the dropped approval was running.
+      await replaced.applyRevokedConsent?.()
+    }
     if (result.ok) {
       trackPluginInstalled({
         marketplaceUrl: sourceState.source.url,
         plugin_key: result.pluginKey,
         version: result.version,
-        kind: pluginInstallKind(priorEntry?.version ?? null, result.version),
+        kind: pluginInstallKind(replaced.version, result.version),
         trigger: options.trigger ?? 'catalog'
       })
     }
-    return result.ok && repositoryMoved ? { ...result, repositoryMoved: true } : result
+    return result.ok && replaced.repositoryMoved ? { ...result, repositoryMoved: true } : result
   }
 
   /** Why: one read lets a pass over every plugin skip a full lockfile recovery per plugin. */
