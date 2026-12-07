@@ -238,11 +238,15 @@ export class BotWorkRecord {
     return [...found]
   }
 
-  async archive(botId: string, rowId: string, expectedDispatchId?: string): Promise<boolean> {
+  async archive(
+    rowId: string,
+    botId?: string,
+    expectedDispatchId?: string
+  ): Promise<string | null> {
     const store = this.deps.store()
-    const row = (await store.liveRows(botId)).find((entry) => entry.rowId === rowId)
-    if (!row) {
-      return false
+    const row = await store.openById(rowId)
+    if (!row || (botId !== undefined && row.botId !== botId)) {
+      return null
     }
     const worker = (await this.deps.workers([row.dispatchId])).get(row.dispatchId)
     if (
@@ -251,9 +255,9 @@ export class BotWorkRecord {
       (expectedDispatchId !== undefined && worker.dispatchId !== expectedDispatchId) ||
       (worker.state !== 'failed' && worker.state !== 'stopped')
     ) {
-      return false
+      return null
     }
-    return store.archive(botId, row, worker.dispatchId)
+    return (await store.archive(row.botId, row, worker.dispatchId)) ? row.botId : null
   }
 
   archivedDispatchIds(botId: string): Promise<string[]> {

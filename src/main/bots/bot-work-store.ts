@@ -137,6 +137,10 @@ export class BotWorkStore {
       .map((row) => text(row, 'archived_dispatch_id'))
   }
 
+  openById(rowId: string): BotWorkRow | null {
+    return this.rows('id = ? AND closed_at IS NULL', rowId)[0] ?? null
+  }
+
   /** Still live, as this generation. */
   isOpen(ref: BotWorkRef): boolean {
     return (

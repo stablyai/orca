@@ -54,16 +54,19 @@ export const BOT_WORK_METHODS = [
       const { runtime } = context
       runtime.bots.assertEnabled()
       ownerOnly(context, "Archive work from the bot owner's Orca.")
-      const bot = botOf(params, context)
-      const archived = await runtime.botWork.archive(
-        bot.id,
+      const bot =
+        params.botId || callerOf(params.callerSessionId, context)
+          ? botOf(params, context)
+          : undefined
+      const archivedBot = await runtime.botWork.archive(
         params.rowId,
+        bot?.id,
         params.expectedDispatchId
       )
-      if (archived) {
-        runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['workers'] })
+      if (archivedBot) {
+        runtime.notifyBotsChanged({ botIds: [archivedBot], kinds: ['workers'] })
       }
-      return { archived }
+      return { archived: archivedBot !== null }
     }
   }),
   defineMethod({

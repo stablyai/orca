@@ -65,12 +65,14 @@ describe('BotWorkStore', () => {
     const store = openStore(':memory:')
     const old = store.bind(bind())!
     const current = store.makeCurrent(bind({ dispatchId: 'new-attempt' }))!
+    expect(store.openById(old.rowId)?.botId).toBe('bot-1')
     expect(store.archive('other-bot', old, 'displayed-attempt')).toBe(false)
     expect(
       store.archive('bot-1', { ...old, generation: current.generation }, 'displayed-attempt')
     ).toBe(false)
     expect(store.archive('bot-1', old, 'displayed-attempt')).toBe(true)
     expect(store.archive('bot-1', old, 'other-attempt')).toBe(false)
+    expect(store.openById(old.rowId)).toBeNull()
     expect(store.live('bot-1', THREAD)?.rowId).toBe(current.rowId)
     expect(store.archivedDispatchIds('bot-1')).toEqual(['displayed-attempt'])
     expect(store.archivedDispatchIds('other-bot')).toEqual([])
