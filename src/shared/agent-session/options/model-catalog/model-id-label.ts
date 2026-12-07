@@ -2,6 +2,7 @@
 export function labelFromModelId(id: string): string {
   return (
     id
+      .trim()
       // Ids spell a dotted version with dashes after the name (claude-opus-5-5, grok-4-1-fast);
       // a run after a number (2024-08-06), with a zero-led part (preview-05-20) or of only
       // two-digit parts (preview-10-20) is a date.
@@ -39,6 +40,7 @@ export function withoutClaudeVendor(label: string): string {
 /** Window suffixes (`[1m]`) and casing do not change model identity. */
 export function baseModelId(model: string): string {
   return model
+    .trim()
     .replace(/\[[^\]]*\]$/u, '')
     .trim()
     .toLowerCase()
