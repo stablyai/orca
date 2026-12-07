@@ -25806,6 +25806,11 @@
         "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here.",
         "hostUnreachable": "Couldn't read Linear access from {{host}}. Nothing from this computer is shown in its place."
       },
+      "jira": {
+        "disconnectFailed": "Couldn't disconnect Jira.",
+        "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
+        "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
+      },
       "statusUnavailable": "Unavailable"
     }
   },
@@ -28613,6 +28618,7 @@
       "hostKeyStorage": "This key is stored on {{host}}."
     },
     "jira": {
+      "hostTokenStorage": "This token is stored on {{host}}.",
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",
       "localTokenStorage": "Your token is stored locally and encrypted when local runtime storage supports it.",
       "connectionFailed": "Connection failed"

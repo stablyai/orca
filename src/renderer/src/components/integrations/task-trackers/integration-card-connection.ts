@@ -1,14 +1,23 @@
-import type { LinearApiKeyDialogHost } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ProviderHostScope } from '../../provider-accounts/provider-account-scope'
+import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 
-/** What the Linear card shows and changes, whichever host owns it. */
-export type LinearCardConnection = {
+// Stands in for the picked host while the default host owns the card: nothing is read for it.
+export const NO_PICKED_HOST: SettingsHostScope = { target: { kind: 'local' }, available: false }
+
+/** What an integration card shows and changes, whichever host owns it. */
+export type IntegrationCardConnection<
+  Status,
+  TestId = string,
+  DisconnectId = string,
+  DialogHost = undefined
+> = {
   /** Changes with the owning host; the open dialog and test results belong to one host. */
   hostKey: string
-  status: LinearConnectionStatus
+  remote: boolean
+  status: Status
   checking: boolean
   connected: boolean
   scope: ProviderHostScope
@@ -20,10 +29,10 @@ export type LinearCardConnection = {
   recheck: () => void
   /** A re-check is already out. */
   rechecking?: boolean
-  test: (workspaceId: string) => Promise<Pick<LinearConnectResult, 'ok'> & { error?: string }>
-  disconnect: (workspaceId: string) => Promise<void>
-  /** Set when the key goes to an explicitly picked host rather than the default one. */
-  dialogHost?: LinearApiKeyDialogHost
+  test: (id: TestId) => Promise<{ ok: boolean; error?: string }>
+  disconnect: (id: DisconnectId) => Promise<void>
+  /** Set when credentials go to an explicitly picked host rather than the default one. */
+  dialogHost?: DialogHost
 }
 
 export function isSameHost(a: RuntimeClientTarget, b: RuntimeClientTarget): boolean {
