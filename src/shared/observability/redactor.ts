@@ -1,4 +1,5 @@
 import { redactCredentialAssignments } from './credential-assignment-redaction'
+import { replaceJwts } from './jwt-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
@@ -7,8 +8,12 @@ import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
 
+type ProviderPattern =
+  | { tag: string; re: RegExp }
+  | { tag: string; replace: (input: string, marker: string) => string }
+
 // Match specific providers first so sk-ant- retains its Anthropic tag.
-const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
+const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
@@ -18,10 +23,9 @@ const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
   },
-  {
-    tag: 'jwt',
-    re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g
-  },
+  // Same matches as /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, without its
+  // rescan of a long run from every "eyJ" inside it.
+  { tag: 'jwt', replace: replaceJwts },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
   {
     tag: 'pem',
@@ -97,8 +101,9 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.
-  for (const { tag, re } of PROVIDER_PATTERNS) {
-    out = out.replace(re, `[redacted:${tag}]`)
+  for (const pattern of PROVIDER_PATTERNS) {
+    const marker = `[redacted:${pattern.tag}]`
+    out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
   }
 
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
