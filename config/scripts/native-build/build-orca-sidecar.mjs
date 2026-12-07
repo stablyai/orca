@@ -21,9 +21,19 @@ export function orcaSidecarFingerprint(
 export function buildOrcaSidecar(
   output,
   arch = process.arch,
-  { platform = process.platform, optional = false, glibcFloor = 'desktop' } = {}
+  {
+    platform = process.platform,
+    optional = false,
+    glibcFloor = 'desktop',
+    allowRustupInstall = true
+  } = {}
 ) {
-  return buildRustBinary(SIDECAR_SPEC, output, arch, { platform, optional, glibcFloor })
+  return buildRustBinary(SIDECAR_SPEC, output, arch, {
+    platform,
+    optional,
+    glibcFloor,
+    allowRustupInstall
+  })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

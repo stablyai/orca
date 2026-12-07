@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolveLinuxMuslTarget } from './rust-binary-build.mjs'
 import { ensureRustupTarget } from './rustup-target.mjs'
 
 function fakeSpawn(results) {
@@ -43,5 +44,27 @@ describe('ensureRustupTarget', () => {
       'target add': { status: 1 }
     })
     expect(ensureRustupTarget('x86_64-apple-darwin', { spawn: failedAdd.spawn })).toBe(false)
+  })
+})
+
+describe('resolveLinuxMuslTarget', () => {
+  it('never runs rustup target add when allowInstall is false', () => {
+    const missing = fakeSpawn({
+      'target list': { status: 0, stdout: 'x86_64-unknown-linux-gnu\n' },
+      'target add': { status: 0 }
+    })
+    expect(resolveLinuxMuslTarget('x64', { allowInstall: false, spawn: missing.spawn })).toBeNull()
+    expect(missing.calls.map((call) => call.args)).toEqual([['target', 'list', '--installed']])
+
+    const installed = fakeSpawn({
+      'target list': {
+        status: 0,
+        stdout: 'x86_64-unknown-linux-gnu\nx86_64-unknown-linux-musl\n'
+      }
+    })
+    expect(resolveLinuxMuslTarget('x64', { allowInstall: false, spawn: installed.spawn })).toBe(
+      'x86_64-unknown-linux-musl'
+    )
+    expect(installed.calls).toHaveLength(1)
   })
 })

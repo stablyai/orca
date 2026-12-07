@@ -23,6 +23,9 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
+  verifyPackagedRustTerminalHostBoots
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-rust-terminal-host.cjs')
+const {
   verifyPackagedMainChunks
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
 const {
@@ -527,7 +530,8 @@ module.exports = {
           arch,
           {
             platform: context.electronPlatformName,
-            optional: true
+            optional: true,
+            allowRustupInstall: false
           }
         )
       }),
@@ -549,7 +553,8 @@ module.exports = {
             arch,
             {
               platform: context.electronPlatformName,
-              optional: false
+              optional: false,
+              allowRustupInstall: false
             }
           )
         }
@@ -793,6 +798,15 @@ module.exports = {
       )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
+    const packagedArch = normalizeElectronArchitecture(context.arch)
+    verifyPackagedRustTerminalHostBoots(resourcesDir, {
+      platform: context.electronPlatformName,
+      arch: packagedArch,
+      required:
+        context.electronPlatformName === 'darwin'
+          ? isMacRelease || process.env.CI === 'true'
+          : context.electronPlatformName === process.platform && packagedArch === process.arch
+    })
     if (context.electronPlatformName === 'linux') {
       // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
       stripGroupWorldWritePermissions(context.appOutDir)

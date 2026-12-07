@@ -56,12 +56,12 @@ function collectRustSourceFiles(dir, prefix = '') {
   return files
 }
 
-function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
+export function resolveLinuxMuslTarget(arch, { allowInstall = true, spawn = spawnSync } = {}) {
   const muslTarget = LINUX_MUSL_TARGETS[arch]
   if (!muslTarget) {
     return null
   }
-  const installed = spawnSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
+  const installed = spawn('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
   if (installed.status !== 0) {
     return null
   }
@@ -76,7 +76,7 @@ function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
   if (!allowInstall) {
     return null
   }
-  const add = spawnSync('rustup', ['target', 'add', muslTarget], { stdio: 'inherit' })
+  const add = spawn('rustup', ['target', 'add', muslTarget], { stdio: 'inherit' })
   return add.status === 0 ? muslTarget : null
 }
 
@@ -235,7 +235,12 @@ export function buildRustBinary(
   spec,
   output,
   arch = process.arch,
-  { platform = process.platform, optional = false, glibcFloor = 'desktop' } = {}
+  {
+    platform = process.platform,
+    optional = false,
+    glibcFloor = 'desktop',
+    allowRustupInstall = true
+  } = {}
 ) {
   const { crateName, fallbackLabel } = spec
   const validatedFloorProfile = resolveGlibcFloorProfile(glibcFloor)
@@ -309,7 +314,7 @@ export function buildRustBinary(
     platform === 'linux' && isHostBuild && hostLibc === 'host-gnu' && tryCacheHit(['host-gnu'])
   const muslTarget =
     platform === 'linux' && isHostBuild
-      ? resolveLinuxMuslTarget(arch, { allowInstall: !hasValidHostFallback })
+      ? resolveLinuxMuslTarget(arch, { allowInstall: allowRustupInstall && !hasValidHostFallback })
       : null
   const target = muslTarget ?? defaultTarget
   const resolvedTargetLabel = target ?? hostLibc
@@ -349,7 +354,7 @@ export function buildRustBinary(
   const isHostMuslFallback = !target && hostLibc === 'host-musl'
   const buildTarget = target ?? (isHostMuslFallback ? detectRustHostTriple() : null)
   // Why: rustup installs only the host std, so x64 packaging on arm64 Mac runners fails with E0463.
-  if (buildTarget && platform === 'darwin') {
+  if (buildTarget && platform === 'darwin' && allowRustupInstall) {
     ensureRustupTarget(buildTarget, { cwd: crateRoot })
   }
   const useStaticCrt = Boolean(muslTarget || (isHostMuslFallback && buildTarget))
