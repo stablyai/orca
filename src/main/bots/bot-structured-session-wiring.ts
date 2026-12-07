@@ -42,7 +42,7 @@ import {
 } from './bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
-  getBotPrimaryProjectRepoId
+  getBotMcpWorkspaceKey
 } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -116,9 +116,9 @@ export function botStructuredSessionWiring(deps: {
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const botKey = (id: string): string | null | undefined => {
+  const botKey = (id: string): string | undefined => {
     const bot = botById(launchedBotIds.get(id) ?? '')
-    return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+    return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
@@ -245,7 +245,7 @@ export function botStructuredSessionWiring(deps: {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
+        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {

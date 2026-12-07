@@ -71,7 +71,7 @@ export function McpServersPane({
   const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
     useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target)
+  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())

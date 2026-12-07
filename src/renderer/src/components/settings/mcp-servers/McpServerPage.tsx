@@ -195,7 +195,7 @@ export function McpServerPage({
   const target = useStableMcpTarget(given)
   const { list, problems, error, checkingProblems, reload, checkProblems } = useMcpServers(target)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target)
+  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const workspacesCatalog = useMcpHostWorkspacesCatalog(target)
   const retryPage = (): void => {
     reload()

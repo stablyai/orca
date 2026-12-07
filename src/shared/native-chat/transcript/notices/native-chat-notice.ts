@@ -1,6 +1,7 @@
 // Shared host/command/plan notice presentation: desktop translates the copy; mobile renders it directly.
 
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
+import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
   AGENT_SESSION_MODEL_SWITCH_PRESENTATION,
   readAgentSessionModelSwitchFrame
@@ -72,7 +73,7 @@ export type NativeChatNoticeLook =
   /** The host's line in the reader's words, drawn faint. */
   | { kind: 'host-status'; presentation: AgentSessionHostStatusPresentation }
   | { kind: 'plan' }
-  | { kind: 'model-fallback'; from: string; to: string }
+  | { kind: 'model-fallback'; provider: 'claude' | 'codex'; from: string; to: string }
   /** A provider's own model switch, centered with its icon. */
   | { kind: 'model-switch'; from: string; to: string }
   /** A turn finishing on the account it started on, or a chat that couldn't start on the selected one. */
@@ -162,15 +163,20 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
   if (presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION) {
     return { kind: 'line', tone: 'notice' }
   }
-  const modelFallback =
+  if (
     !block.failure &&
     !block.orcaStop &&
     (presentation === undefined || presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION) &&
     (block.tone === undefined || block.tone === 'notice')
-      ? readClaudeModelFallbackFrame(block.providerFrame)
-      : null
-  if (modelFallback) {
-    return { kind: 'model-fallback', ...modelFallback }
+  ) {
+    const modelFallback = readClaudeModelFallbackFrame(block.providerFrame)
+    if (modelFallback) {
+      return { kind: 'model-fallback', provider: 'claude', ...modelFallback }
+    }
+    const codexReroute = readCodexModelRerouteFrame(block.providerFrame)
+    if (codexReroute) {
+      return { kind: 'model-fallback', provider: 'codex', ...codexReroute }
+    }
   }
   const accountSwitch =
     presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
