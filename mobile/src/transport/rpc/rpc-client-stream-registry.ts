@@ -2,12 +2,7 @@ import {
   decodeBrowserScreencastFrame,
   type BrowserScreencastFrame
 } from '../../browser/screencast/browser-screencast-protocol'
-import type {
-  RpcStreamingListener,
-  RpcStreamSubscribeOptions,
-  StreamRegistryOptions,
-  StreamRequest
-} from './rpc-client-stream-request'
+import type * as req from './rpc-client-stream-request'
 import * as terminalSubscription from './rpc-client-terminal-subscription'
 import * as ready from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
 import { isStreamingOpenerReply } from './rpc-acceptance-policies'
@@ -19,27 +14,28 @@ import type { RpcResponse, RpcSuccess } from './rpc-wire-types'
 import { translate } from '../../i18n/mobile-i18n'
 
 export class RpcClientStreamRegistry {
-  private readonly streams = new Map<string, StreamRequest>()
+  private readonly streams = new Map<string, req.StreamRequest>()
   private readonly terminalRouter = new RpcClientTerminalStreamRouter()
   private activeBrowserRequestId: string | null = null
   private pendingBrowserRequestId: string | null = null
 
-  constructor(private readonly options: StreamRegistryOptions) {}
+  constructor(private readonly options: req.StreamRegistryOptions) {}
 
   subscribe(
     method: string,
     params: unknown,
-    listener: RpcStreamingListener,
-    subscribeOptions?: RpcStreamSubscribeOptions
+    listener: req.RpcStreamingListener,
+    subscribeOptions?: req.RpcStreamSubscribeOptions
   ): () => void {
     const id = this.options.nextId()
-    const stream: StreamRequest = {
+    const stream: req.StreamRequest = {
       method,
       params,
       envelope: subscribeOptions?.envelope,
       listener,
       onBinaryFrame: subscribeOptions?.onBinaryFrame,
-      holdReplay: subscribeOptions?.holdReplay
+      holdReplay: subscribeOptions?.holdReplay,
+      onSent: subscribeOptions?.onSent
     }
     this.streams.set(id, stream)
     if (method === 'browser.screencast') {
@@ -86,7 +82,7 @@ export class RpcClientStreamRegistry {
     }
   }
 
-  private resendHeld(id: string, stream: StreamRequest): void {
+  private resendHeld(id: string, stream: req.StreamRequest): void {
     if (
       this.streams.get(id) === stream &&
       !stream.sent &&
@@ -98,7 +94,7 @@ export class RpcClientStreamRegistry {
   }
 
   // A failed write means the socket is gone; every stream then waits for the next connection.
-  private replay(id: string, stream: StreamRequest): boolean {
+  private replay(id: string, stream: req.StreamRequest): boolean {
     stream.sent = this.send(id, stream)
     if (!stream.sent) {
       this.markForReplay()
@@ -267,7 +263,7 @@ export class RpcClientStreamRegistry {
     }
   }
 
-  private sendServerSubscriptionUnsubscribe(stream: StreamRequest): void {
+  private sendServerSubscriptionUnsubscribe(stream: req.StreamRequest): void {
     if (!stream.subscriptionId) {
       return
     }
@@ -282,9 +278,13 @@ export class RpcClientStreamRegistry {
     return this.options.sendFrame({ id: this.options.nextId(), method, params, envelope })
   }
 
-  private send(id: string, stream: StreamRequest): boolean {
+  private send(id: string, stream: req.StreamRequest): boolean {
     const { method, params, envelope } = stream
-    return this.options.sendFrame({ id, method, params, envelope })
+    const sent = this.options.sendFrame({ id, method, params, envelope })
+    if (sent) {
+      stream.onSent?.()
+    }
+    return sent
   }
 
   private remove(id: string): void {
@@ -318,7 +318,7 @@ export class RpcClientStreamRegistry {
   }
 
   /** Removed first, so neither the listener's dispose nor a replay can name a host-ended stream. */
-  private finish(id: string, stream: StreamRequest, result: unknown): void {
+  private finish(id: string, stream: req.StreamRequest, result: unknown): void {
     const listener = stream.cancelled ? undefined : stream.listener
     this.remove(id)
     listener?.(result)

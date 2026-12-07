@@ -10,6 +10,8 @@ export type RpcStreamSubscribeOptions = {
   envelope?: RpcEnvelopeFields
   // The owner decides when a new connection may re-send this stream (a page waits for its verdict).
   holdReplay?: RpcStreamReplayHold
+  // Called when the physical transport actually writes the subscribe frame to the wire.
+  onSent?: () => void
 }
 
 // Asked when a new connection would re-send the stream; true means the owner calls resend once it may talk.
@@ -22,6 +24,7 @@ export type StreamRequest = {
   listener?: RpcStreamingListener
   onBinaryFrame?: (frame: BrowserScreencastFrame) => void
   holdReplay?: RpcStreamReplayHold
+  onSent?: () => void
   subscriptionId?: string
   cancelled?: boolean
   sent?: boolean

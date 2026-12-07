@@ -296,11 +296,14 @@ export function createStableLogicalRpcClient(
           record.listener(result)
         }
       },
-      record.options
+      {
+        ...record.options,
+        onSent: () => {
+          record.options?.onSent?.()
+          terminalSub.stripTerminalSubscribeIntentForReplay(record)
+        }
+      }
     )
-    if (session.getState() === 'connected') {
-      terminalSub.stripTerminalSubscribeIntentForReplay(record)
-    }
   }
 
   function resumeHeld(record: SubscriptionRecord): void {
@@ -324,11 +327,6 @@ export function createStableLogicalRpcClient(
     }
     state = next
     if (next === 'connected') {
-      for (const record of subscriptions.values()) {
-        if (record.disposePhysical !== null) {
-          terminalSub.stripTerminalSubscribeIntentForReplay(record)
-        }
-      }
       connectionPath.clearAfterConnected()
     }
     stateListeners.forEach((listener) => listener(next))
