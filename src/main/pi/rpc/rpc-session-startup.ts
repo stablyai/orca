@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
@@ -189,7 +190,7 @@ export class PiRpcSessionStartup {
 
   assertLive(signal: AbortSignal, allowExited = false): void {
     const failure = this.failedCause()
-    if (failure && !allowExited) {
+    if (failure && !(allowExited && failure instanceof JsonlRpcAgentExitError)) {
       throw failure
     }
     if (signal.aborted || (!allowExited && this.connection.closed) || !this.isCurrent()) {

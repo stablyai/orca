@@ -26,6 +26,7 @@ export class PiRpcTurns {
   private turn = 0
   private active?: string
   private settling = false
+  private turnSettling = false
   readonly compaction = new PiRpcCompaction(this.context)
   private stopped = false
   private ended = false
@@ -67,14 +68,15 @@ export class PiRpcTurns {
       refused: () => {
         if (this.active) {
           this.settling = true
-          this.probe()
+          this.turnSettling = false
+          this.idleCheck.schedule(this.revision)
         }
       }
     })
   }
 
   get settlingTurn(): boolean {
-    return this.settling
+    return this.settling && this.turnSettling
   }
 
   get holdsDispatch(): boolean {
@@ -186,7 +188,7 @@ export class PiRpcTurns {
         }
         this.refreshUsage()
         if (this.settling) {
-          this.probe()
+          this.idleCheck.schedule(this.revision)
         }
         return
       case 'auto_retry_start':
@@ -251,7 +253,8 @@ export class PiRpcTurns {
       return
     }
     this.settling = true
-    this.probe()
+    this.turnSettling = true
+    this.idleCheck.schedule(this.revision)
   }
 
   commandRejected(): void {
@@ -280,10 +283,6 @@ export class PiRpcTurns {
     this.failure = undefined
     this.stopped = false
     this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])
-  }
-
-  private probe(): void {
-    this.idleCheck.schedule(this.revision)
   }
 
   private finish(interruptedUnknown = false): void {

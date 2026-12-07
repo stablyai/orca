@@ -1,5 +1,6 @@
 import { stopAgentSessionProviderRoot } from '../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { randomUUID } from 'node:crypto'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as provider from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import * as acquisition from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -40,7 +41,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly retiring = new Set<Promise<void>>()
   private readonly retiringHistory = new Set<Promise<void>>()
   private readonly endings = new AgentSessionStartEndings()
-  private readonly ended = new Map<string, string>()
+  private readonly ended = new BoundedMap<string, string>({ maxEntries: 512 })
   readonly atRestCommands: PiRpcSessionAdapterDeps['atRestCommands']
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
@@ -128,6 +129,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
           : new provider.AgentSessionPreSpawnError(error)
       }
       this.endings.retire(id, session.generation)
+      this.ended.delete(id)
       const result = await session.close(false).catch(() => null)
       const exited = piStartExitError(error, session.connection, result)
       if (exited) {

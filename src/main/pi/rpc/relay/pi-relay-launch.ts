@@ -54,7 +54,7 @@ export async function releaseUnusedPiRelay(
   if (!relayed) {
     return
   }
-  const dir = probeDir ?? (relayed.reattached ? null : (relayed.probeDirectory ?? null))
+  const dir = probeDir ?? relayed.probeDirectory ?? null
   trackPiProbeFolder(dir, false)
   const closed = await relayed.managed.close().catch(() => null)
   if (closed?.root === 'exited' && dir) {
@@ -69,17 +69,9 @@ export async function preparePiRelayOrAdmit(
   spec: ProviderProcessLaunch,
   signal: AbortSignal
 ): Promise<{ relayed: PiRelayedProcess | null; releaseAdmission?: () => void }> {
-  const relayed = deps.openConnection
-    ? null
-    : await launchRelayedPiAgent(
-        {
-          acquire: input,
-          abandoned: () => signal.aborted,
-          managedExtensionsEnabled: deps.managedExtensionsEnabled?.() === true
-        },
-        launch,
-        spec
-      )
+  const managedExtensionsEnabled = deps.managedExtensionsEnabled?.() === true
+  const opts = { acquire: input, abandoned: () => signal.aborted, managedExtensionsEnabled }
+  const relayed = deps.openConnection ? null : await launchRelayedPiAgent(opts, launch, spec)
   if (relayed) {
     return { relayed }
   }
@@ -92,12 +84,10 @@ export async function preparePiRelayOrAdmit(
 }
 
 export const piLaunchKey = (l: PiRpcResolvedLaunch, managedExt = false): string => {
-  const { command, prefixArgs, extraArgs, tools, skillDirs, instructionsFile, cwd } = l
+  const { command, prefixArgs, extraArgs, tools, skillDirs, instructionsFile, cwd, botTools } = l
   const data = [command, prefixArgs, extraArgs, tools, skillDirs, instructionsFile, cwd]
-  return createHash('sha256')
-    .update(JSON.stringify([...data, l.botTools?.servers, managedExt]))
-    .digest('hex')
-    .slice(0, 24)
+  const raw = JSON.stringify([...data, botTools?.servers, managedExt])
+  return createHash('sha256').update(raw).digest('hex').slice(0, 24)
 }
 
 const launchNote = (key: string, folder: string | null): string =>
@@ -214,22 +204,17 @@ export async function launchRelayedPiAgent(
     }
     await launch.release?.().catch(() => undefined)
   }
-  if (input.abandoned()) {
-    await releaseUnusedPiRelay(relayed, relayed.reattached ? null : probeDir)
-    throw new AgentSessionPreSpawnError(new Error('Pi closed while starting'))
-  }
   const { key, probeFolder } = parsePiLaunchNote(relayed.child.attachResult?.launchNote)
   const dir = bgDir && probeFolder ? join(dirname(bgDir), probeFolder) : null
   const probeDirectory = relayed.reattached ? dir : probeDir
+  if (input.abandoned()) {
+    await releaseUnusedPiRelay(relayed, probeDirectory)
+    throw new AgentSessionPreSpawnError(new Error('Pi closed while starting'))
+  }
   trackPiProbeFolder(probeDirectory, true)
   const freshOwed = relayed.reattached && (key !== launchKey || launch.forkFile !== undefined)
-  return {
-    ...relayed,
-    agentExited,
-    probeDirectory,
-    freshOwed,
-    setReplyPrefix: (p) => {
-      replyPrefix = p
-    }
+  const setReplyPrefix = (p: string) => {
+    replyPrefix = p
   }
+  return { ...relayed, agentExited, probeDirectory, freshOwed, setReplyPrefix }
 }
