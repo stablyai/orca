@@ -255,17 +255,21 @@ describe('phone structured option picks over real RPC', { timeout: 60_000 }, () 
     ])
   })
 
-  it('still updates the global last pick for a regular chat on the phone', async () => {
+  it('leaves the global default and bot model unchanged for a regular chat pick on the phone', async () => {
     const desktop = await startDesktop({
       globalModel: 'claude-opus-4-6',
       botModel: 'claude-sonnet-4-6'
     })
     const app = await connectApp(desktop.offer)
     const sentParams: unknown[] = []
+    let rpcSettled = false
     const page = await openPage(
-      appClientWith(app, (send) => (method, params, options) => {
+      appClientWith(app, (send) => async (method, params, options) => {
         if (method === 'settings.mutateNativeChatSessionOptions') {
           sentParams.push(params)
+          const response = await send(method, params, options)
+          rpcSettled = true
+          return response
         }
         return send(method, params, options)
       })
@@ -277,9 +281,8 @@ describe('phone structured option picks over real RPC', { timeout: 60_000 }, () 
       controller.settle(op, { kind: 'accepted', options: { model: 'claude-haiku-4-5' } })
     })
 
-    await vi.waitFor(() => expect(desktop.readGlobalModel()).toBe('claude-haiku-4-5'), {
-      timeout: 10_000
-    })
+    await vi.waitFor(() => expect(rpcSettled).toBe(true), { timeout: 10_000 })
+    expect(desktop.readGlobalModel()).toBe('claude-opus-4-6')
     expect(desktop.readBotModel()).toBe('claude-sonnet-4-6')
     expect(sentParams).toEqual([
       {
@@ -291,7 +294,7 @@ describe('phone structured option picks over real RPC', { timeout: 60_000 }, () 
     ])
   })
 
-  it('retries once without sessionId when an older desktop rejects sessionId with invalid_argument', async () => {
+  it('does not retry without sessionId when an older desktop rejects sessionId with invalid_argument', async () => {
     const desktop = await startDesktop({
       globalModel: 'claude-opus-4-6',
       botModel: 'claude-sonnet-4-6'
@@ -328,36 +331,8 @@ describe('phone structured option picks over real RPC', { timeout: 60_000 }, () 
         agent: 'claude',
         picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }],
         sessionId: BOT_SESSION_ID
-      },
-      {
-        type: 'apply-picks',
-        agent: 'claude',
-        picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }]
       }
     ])
-    expect(desktop.readGlobalModel()).toBe('claude-haiku-4-5')
-
-    // If the retry itself also gets invalid_argument, stop after that single retry.
-    const repeatedParams: unknown[] = []
-    const alwaysRejects = await openPage(
-      appClientWith(app, (send) => async (method, params, options) => {
-        if (method === 'settings.mutateNativeChatSessionOptions') {
-          repeatedParams.push(params)
-          return invalidArgument
-        }
-        return send(method, params, options)
-      })
-    )
-
-    await persistMobileStructuredOptionPicks({
-      client: alwaysRejects,
-      agent: 'claude',
-      picks: [{ modelId: 'claude-sonnet-4-6', optionId: 'model', value: 'claude-sonnet-4-6' }],
-      sessionId: BOT_SESSION_ID
-    })
-
-    expect(repeatedParams).toHaveLength(2)
-    expect(repeatedParams[0]).toMatchObject({ sessionId: BOT_SESSION_ID })
-    expect(repeatedParams[1]).not.toHaveProperty('sessionId')
+    expect(desktop.readGlobalModel()).toBe('claude-opus-4-6')
   })
 })
