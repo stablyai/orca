@@ -61,6 +61,7 @@ let woke: { to: string; type: string }[] = []
 let usageLimitContinue: { state: 'scheduled' } | undefined
 let currentWorkRunning = false
 let closeWorkOnCall = 0
+let scheduleContinueOnWorkCall = 0
 let currentWorkCalls = 0
 let lookAroundSession: string | null = null
 let journalClosed = false
@@ -252,7 +253,7 @@ function refusedSendFailure(
   }
 }
 
-function runtime() {
+function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] }) {
   const bot = makeTestBot({
     id: 'bot-1',
     name: 'Bot',
@@ -262,7 +263,7 @@ function runtime() {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only members read on this path.
   return {
-    bots: { list: () => [bot], setHome: async () => bot },
+    bots: { list: options?.botList ?? (() => [bot]), setHome: async () => bot },
     getOrchestrationDb: () => db,
     ensureStructuredAgentSessionHost: async () => {},
     notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }),
@@ -318,6 +319,7 @@ beforeEach(() => {
   usageLimitContinue = undefined
   currentWorkRunning = false
   closeWorkOnCall = 0
+  scheduleContinueOnWorkCall = 0
   currentWorkCalls = 0
   lookAroundSession = null
   journalClosed = false
@@ -384,6 +386,9 @@ beforeEach(() => {
     readUsageLimitContinue: async () => usageLimitContinue,
     currentWork: async (sessionId: string): Promise<ObservedWork> => {
       currentWorkCalls += 1
+      if (scheduleContinueOnWorkCall > 0 && currentWorkCalls >= scheduleContinueOnWorkCall) {
+        usageLimitContinue = { state: 'scheduled' }
+      }
       if (journalClosed || (closeWorkOnCall > 0 && currentWorkCalls >= closeWorkOnCall)) {
         throw new AgentSessionJournalError('journal_closed', 'closed')
       }
@@ -620,4 +625,60 @@ it('skips usage-limit continues, worker chats, Home Chat, background/automation 
   closeWorkOnCall = 2
   await settleBotRequestFailure(runtime(), failedTurn(SIDE, tRej))
   expect(homeMail()).toHaveLength(0)
+  closeWorkOnCall = 0
+
+  // 7. usage-limit continue becomes scheduled while waiting for the Home lock
+  currentWorkCalls = 0
+  scheduleContinueOnWorkCall = 1
+  await settleBotRequestFailure(runtime(), failedTurn(SIDE, tRej))
+  expect(homeMail()).toHaveLength(0)
+  scheduleContinueOnWorkCall = 0
+  usageLimitContinue = undefined
+})
+
+it('falls back to owner Home when a teammate share is revoked before the teammate Home lock runs', async () => {
+  db.recordBotConversationActsFor(SIDE, {
+    actsFor: [
+      { kind: 'person', source: 'orca', userId: 'acct-tm', role: 'member', workspaceId: null }
+    ]
+  })
+  const itemId = writeTurn(SIDE, 'turn-revoked-share', 'completed', 'failure')
+  const withShare = makeTestBot({
+    id: 'bot-1',
+    name: 'Bot',
+    agent: 'codex',
+    folderWorkspaceId: FOLDER,
+    chatSessionId: HOME,
+    shares: [
+      {
+        kind: 'account',
+        shareId: 'share-1',
+        accountId: 'acct-tm',
+        email: 'tm@example.com',
+        addedAt: 1,
+        acceptedAt: 1
+      }
+    ]
+  })
+  const withoutShare = makeTestBot({
+    id: 'bot-1',
+    name: 'Bot',
+    agent: 'codex',
+    folderWorkspaceId: FOLDER,
+    chatSessionId: HOME,
+    shares: []
+  })
+  let listCalls = 0
+  // First 3 list() calls see the active share (botOfSession, alertBotSideChatFailure entry, latestBot);
+  // call 4 inside withChat sees the revoked share -> bot_not_shared -> fallback to owner Home.
+  const rt = runtime({
+    botList: () => {
+      listCalls += 1
+      return [listCalls <= 3 ? withShare : withoutShare]
+    }
+  })
+
+  await settleBotRequestFailure(rt, failedTurn(SIDE, itemId))
+  expect(homeMail()).toHaveLength(1)
+  expect(homeMail()[0]!.to_handle).toBe(`orca_session_id:${HOME}`)
 })

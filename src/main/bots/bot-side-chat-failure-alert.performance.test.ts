@@ -12,12 +12,16 @@ import { readJournalDomainPromptItem } from '../native-chat/agent-session-journa
 import { journalDomainNewestTurn } from '../native-chat/agent-session-journal/journal-domain-input-populations'
 import { readJournalDomainItems } from '../native-chat/agent-session-journal/journal-sql-item-reads'
 import { JournalSqlStatusContext } from '../native-chat/agent-session-journal/journal-sql-status-context'
-import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
+import {
+  JournalSqlScope,
+  type JournalSqlReadWork
+} from '../native-chat/agent-session-journal/journal-sql-scope'
+import { readJournalSqlWork } from '../native-chat/agent-session-journal/journal-sql-work-read'
 import { readJournalDomainTurnAttribution } from '../native-chat/agent-session-journal/journal-domain-turn-attribution'
 import { readJournalDomainOperationWindow } from '../native-chat/agent-session-journal/journal-domain-operation-window'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { StructuredAgentSessionObservedWork } from '../native-chat/agent-session-wire/observations/structured-agent-session-observed-work'
+import { StructuredAgentSessionObservedWork } from '../native-chat/agent-session-wire/observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { settleBotRequestFailure } from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
@@ -27,13 +31,10 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
-import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type {
   AgentJournalMessageItem,
-  AgentJournalRenderItem,
   AgentJournalSnapshot
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from './bot.test-fixture'
@@ -50,11 +51,6 @@ afterEach(() => {
     rmSync(dirs.pop()!, { recursive: true, force: true })
   }
 })
-
-type ObservedWork = Pick<
-  StructuredAgentSessionObservedWork,
-  'working' | 'activeTurn' | 'publishedLatestTurn'
->
 
 function runAtScale(historicalFailures: number) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-side-chat-perf-'))
@@ -142,36 +138,12 @@ function runAtScale(historicalFailures: number) {
   journalDb.exec('COMMIT')
   const itemId = agentJournalItemKey(identity)
 
-  let examinedRows = 0
+  const readWork: JournalSqlReadWork = { rows: 0, decodedBytes: 0 }
   let currentWorkReads = 0
   let listAutomationRunsCalls = 0
   let showAutomationCalls = 0
 
-  const makeScope = () => {
-    const scope = new JournalSqlScope(journalDb, SIDE, 'epoch')
-    const original = scope.examined.bind(scope)
-    scope.examined = <T extends SqliteRow>(row: T) => {
-      examinedRows += 1
-      return original(row)
-    }
-    return scope
-  }
-  const latest = (() => {
-    const scope = new JournalSqlScope(journalDb, SIDE, 'epoch')
-    const row = journalDb
-      .prepare(
-        `SELECT item_id, payload_json FROM journal_items
-         WHERE session_id = ? AND epoch = 'epoch' AND hidden = 0 AND turn_marker = 1
-         ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
-      )
-      .get(SIDE)!
-    const parsed = scope.decode<AgentJournalRenderItem>(row.payload_json)
-    return {
-      itemId: String(row.item_id),
-      observedAt: parsed.observedAt,
-      turn: readAgentJournalTurn(parsed.body)!
-    }
-  })()
+  const makeScope = () => new JournalSqlScope(journalDb, SIDE, 'epoch', readWork)
 
   const records = [
     {
@@ -198,13 +170,32 @@ function runAtScale(historicalFailures: number) {
       }
     },
     readUsageLimitContinue: async () => undefined,
-    currentWork: async (): Promise<ObservedWork> => {
+    currentWork: async (): Promise<StructuredAgentSessionObservedWork> => {
       currentWorkReads += 1
-      return {
-        working: () => false,
-        activeTurn: () => null,
-        publishedLatestTurn: () => latest
+      const answer = readJournalSqlWork(new JournalSqlStatusContext(makeScope(), 'state'), {
+        authority: {
+          handle: 'thread',
+          record: {
+            currentFence: 1,
+            ownerObservation: { claimStatus: 'released', handoffStage: null, unreconciled: false }
+          },
+          child: null,
+          handingOver: [],
+          continuingUnadmitted: [],
+          finalizing: [],
+          openedThrough: { epoch: 'epoch', sequence: 0 },
+          operationalRevision: 1
+        },
+        operation: { kind: 'state' }
+      })
+      if (answer.result.kind !== 'state') {
+        throw new Error('expected work state')
       }
+      return new StructuredAgentSessionObservedWork(
+        { cursor: () => answer.cursor },
+        answer.result.state,
+        answer.cursor
+      )
     },
     journalReads: async () => ({
       item: async (id: string) => new JournalSqlStatusContext(makeScope()).displayed(id),
@@ -219,13 +210,9 @@ function runAtScale(historicalFailures: number) {
         return res.kind === 'named-turn' ? res.turn : { scope: null, removed: false }
       },
       turnAttribution: async (turnId: string, through: number) =>
-        readJournalDomainTurnAttribution(
-          new JournalSqlScope(journalDb, SIDE, 'epoch'),
-          turnId,
-          through
-        ),
+        readJournalDomainTurnAttribution(makeScope(), turnId, through),
       operationWindow: async (anchors: Parameters<typeof readJournalDomainOperationWindow>[1]) =>
-        readJournalDomainOperationWindow(new JournalSqlScope(journalDb, SIDE, 'epoch'), anchors)
+        readJournalDomainOperationWindow(makeScope(), anchors)
     })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the read surface used here.
@@ -296,7 +283,7 @@ function runAtScale(historicalFailures: number) {
         await Promise.all(
           Array.from({ length: 50 }, () => settleBotRequestFailure(runtime, failure))
         )
-        const firstExamined = examinedRows
+        const firstExamined = readWork.rows
         const firstWorkReads = currentWorkReads
         // Replays after insert hit db.getMessageById and perform zero journal/work reads.
         await settleBotRequestFailure(runtime, failure)
@@ -309,7 +296,7 @@ function runAtScale(historicalFailures: number) {
           mailCount,
           notified,
           firstExamined,
-          afterReplayExamined: examinedRows,
+          afterReplayExamined: readWork.rows,
           firstWorkReads,
           afterReplayWorkReads: currentWorkReads,
           listAutomationRunsCalls,

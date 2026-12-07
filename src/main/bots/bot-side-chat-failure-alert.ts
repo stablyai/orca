@@ -87,15 +87,19 @@ function isNewerPromptAfter(
   )
 }
 
+function isAutomationMessage(item: AgentJournalRenderItem | null): boolean {
+  return (
+    item?.body.kind === 'message' &&
+    (item.body.origin === 'automation-run' || item.body.automationRun !== undefined)
+  )
+}
+
 function isAutomationOwnChatPrompt(
   runtime: Pick<OrcaRuntimeService, 'showAutomation'>,
   firstPrompt: AgentJournalRenderItem | null,
   lastPrompt: AgentJournalRenderItem | null
 ): boolean {
-  if (
-    firstPrompt?.body.kind !== 'message' ||
-    (firstPrompt.body.origin !== 'automation-run' && firstPrompt.body.automationRun === undefined)
-  ) {
+  if (!isAutomationMessage(firstPrompt) || firstPrompt?.body.kind !== 'message') {
     return false
   }
   const run = firstPrompt.body.automationRun
@@ -103,24 +107,20 @@ function isAutomationOwnChatPrompt(
   if (run?.wait) {
     return false
   }
-  if (run?.automation.id) {
-    try {
-      return runtime.showAutomation(run.automation.id).bot?.runsIn !== 'chat'
-    } catch {
-      // Deleted automation: if a non-automation follow-up prompt ran later, do not silence it.
-      if (
-        lastPrompt &&
-        lastPrompt.itemId !== firstPrompt.itemId &&
-        lastPrompt.body.kind === 'message' &&
-        lastPrompt.body.origin !== 'automation-run' &&
-        lastPrompt.body.automationRun === undefined
-      ) {
-        return false
-      }
-      return true
-    }
+  if (!run?.automation.id) {
+    return true
   }
-  return true
+  try {
+    return runtime.showAutomation(run.automation.id).bot?.runsIn !== 'chat'
+  } catch {
+    // Deleted automation: if a non-automation follow-up prompt ran later, do not silence it.
+    return !(
+      lastPrompt &&
+      lastPrompt.itemId !== firstPrompt.itemId &&
+      lastPrompt.body.kind === 'message' &&
+      !isAutomationMessage(lastPrompt)
+    )
+  }
 }
 
 async function isEligibleLatestFailure(
@@ -250,45 +250,62 @@ export async function alertBotSideChatFailure(
     if (!(await isEligibleLatestFailure(runtime, host, failure))) {
       return
     }
-    const homeOf = botHomeOfChat(runtime, currentBot, failure.sessionId)
-    // Hold the Home lock through freshness recheck and insert so a Home reset cannot retire it mid-flight.
-    const notifiedTo = await runtimeBotChats(runtime).withChat(
-      currentBot.id,
-      homeOf,
-      async (home) => {
-        if (!(await isEligibleLatestFailure(runtime, host, failure))) {
-          return null
-        }
-        const liveBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
-        if (!liveBot) {
-          return null
-        }
-        const homeSessionId = botChatTakingMailNow(runtime, liveBot, home)?.sessionId ?? home
-        if (
-          !isOrcaSessionId(homeSessionId) ||
-          rootOf(homeSessionId) === root ||
-          db.getMessageById(id) ||
-          chatWorkerDispatches(failure.sessionId, db).length > 0
-        ) {
-          return null
-        }
-        const from = formatOrcaSessionAddress(root)
-        const rawTitle =
-          record?.conversationName?.trim() || store?.getRecord(root)?.conversationName?.trim()
-        const title = rawTitle ? inlineUntrusted(rawTitle, 120) : null
-        const label = title ? `"${title}"` : 'an untitled side chat'
-        const subject = title ? `Side chat failed: ${title}` : 'Side chat failed'
-        const detail = reason?.trim() || 'The turn failed without a recorded reason.'
-        const body = [
-          `A turn in ${label} (${from}) failed and will not auto-retry.`,
-          `Reason: ${detail}`,
-          'Look at the chat or send a message to retry.'
-        ].join('\n')
-        const to = formatOrcaSessionAddress(homeSessionId)
-        db.insertMessage({ id, from, to, type: 'status', subject, body })
-        return to
+    const latestBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+    if (!latestBot) {
+      return
+    }
+    const sendInHome = async (home: string): Promise<string | null> => {
+      if (
+        (await host.readUsageLimitContinue(failure.sessionId))?.state === 'scheduled' ||
+        !(await isEligibleLatestFailure(runtime, host, failure))
+      ) {
+        return null
       }
-    )
+      const liveBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+      if (!liveBot) {
+        return null
+      }
+      const homeSessionId = botChatTakingMailNow(runtime, liveBot, home)?.sessionId ?? home
+      if (
+        !isOrcaSessionId(homeSessionId) ||
+        rootOf(homeSessionId) === root ||
+        db.getMessageById(id) ||
+        chatWorkerDispatches(failure.sessionId, db).length > 0
+      ) {
+        return null
+      }
+      const from = formatOrcaSessionAddress(root)
+      const rawTitle =
+        record?.conversationName?.trim() || store?.getRecord(root)?.conversationName?.trim()
+      const title = rawTitle ? inlineUntrusted(rawTitle, 120) : null
+      const label = title ? `"${title}"` : 'an untitled side chat'
+      const subject = title ? `Side chat failed: ${title}` : 'Side chat failed'
+      const detail = reason?.trim() || 'The turn failed without a recorded reason.'
+      const body = [
+        `A turn in ${label} (${from}) failed and will not auto-retry.`,
+        `Reason: ${detail}`,
+        'Look at the chat or send a message to retry.'
+      ].join('\n')
+      const to = formatOrcaSessionAddress(homeSessionId)
+      db.insertMessage({ id, from, to, type: 'status', subject, body })
+      return to
+    }
+    const chats = runtimeBotChats(runtime)
+    // Hold the Home lock through freshness recheck and insert so a Home reset cannot retire it mid-flight.
+    const runInHome = async (target: ReturnType<typeof botHomeOfChat>): Promise<string | null> => {
+      try {
+        return await chats.withChat(currentBot.id, target, sendInHome)
+      } catch (error) {
+        if (error instanceof Error && error.message === 'bot_not_found') {
+          return null
+        }
+        if (target !== 'owner' && error instanceof Error && error.message === 'bot_not_shared') {
+          return runInHome('owner')
+        }
+        throw error
+      }
+    }
+    const notifiedTo = await runInHome(botHomeOfChat(runtime, latestBot, failure.sessionId))
     if (notifiedTo) {
       runtime.notifyMessageArrived(notifiedTo, 'status')
     }
