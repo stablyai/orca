@@ -265,28 +265,27 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     context?: TerminalIdentityReadContext,
     rows = this.getAgentStatusSnapshotFn?.() ?? []
   ) {
-    // One facts view per fleet read; per-pane raw lookups refreshed the facts source each pane.
-    const dependencies = context
-      ? this.agentOrchestrationDependencies({
-          paneOf: (pty) => context.paneOf(pty),
-          issueLeafHandle: (leaf) => this.issueHandle(leaf, context),
-          issuePtyHandle: (pty) => this.issuePtyHandle(pty, context),
-          getWorktreeId: (handle) => this.getTerminalWorktreeIdForHandle(handle, context),
-          getHandleForPaneKey: (pane) => this.getTerminalHandleForPaneKey(pane, context),
-          getPaneKey: (handle) => this.getPaneKeyForTerminalHandle(handle, context),
-          getDispatchAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle, context),
-          getSessionRecords: () => readAgentOrchestrationProjectionRecords(context)
-        })
-      : this.agentOrchestrationDependencies()
+    // One facts view per fleet read; per-pane raw lookups refreshed surfaces/facts on every row.
+    const readContext = context ?? this.createTerminalIdentityReadContext()
+    const dependencies = this.agentOrchestrationDependencies({
+      paneOf: (pty) => readContext.paneOf(pty),
+      issueLeafHandle: (leaf) => this.issueHandle(leaf, readContext),
+      issuePtyHandle: (pty) => this.issuePtyHandle(pty, readContext),
+      getWorktreeId: (handle) => this.getTerminalWorktreeIdForHandle(handle, readContext),
+      getHandleForPaneKey: (pane) => this.getTerminalHandleForPaneKey(pane, readContext),
+      getPaneKey: (handle) => this.getPaneKeyForTerminalHandle(handle, readContext),
+      getDispatchAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle, readContext),
+      getSessionRecords: () => readAgentOrchestrationProjectionRecords(readContext)
+    })
     return readCapturedOrchestrationFleetAgentStatusSnapshot(
       {
         getAgentStatusSnapshotFn: () => rows,
         readObservedAgentStatusPaneIdentityFn: (pane) =>
           this.readObservedAgentStatusPaneIdentityFn(pane),
         getAgentStatusTerminalHandleForPaneKey: (pane) =>
-          this.getTerminalHandleForPaneKey(pane, context) ?? undefined,
+          this.getTerminalHandleForPaneKey(pane, readContext) ?? undefined,
         getTerminalProcessIncarnation: (handle) =>
-          this.getTerminalProcessIncarnation(handle, context)
+          this.getTerminalProcessIncarnation(handle, readContext)
       },
       dependencies
     )

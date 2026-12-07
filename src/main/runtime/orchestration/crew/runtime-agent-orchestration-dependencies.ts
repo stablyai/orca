@@ -1,5 +1,5 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { mainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
+import { captureMainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
 import { captureOrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import {
   mintAgentStatusFleetEvidence,
@@ -29,26 +29,27 @@ export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends Orca
 
   protected agentOrchestrationDependencies(bound?: Partial<RuntimeAgentOrchestrationDependencies>) {
     return {
-      captureTerminalCandidates: () =>
-        captureOrchestrationTerminalCandidates({
+      captureTerminalCandidates: () => {
+        const ptysForPane = ORCA_LAYOUT_OWNER_IS_MAIN
+          ? captureMainSurfacesPtysForPane(this)
+          : (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
+        return captureOrchestrationTerminalCandidates({
           leaves: this.leaves,
           ptys: this.ptysById,
           leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
           leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
           capturePaneOf: () => this.captureTerminalPaneReader(),
+          ptysForPane,
           ...(ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                ptysForPane: (pane: string) => mainSurfacesPtysForPane(this, pane)
-              }
+            ? {}
             : {
-                ptysForPane: (pane: string) =>
-                  this.terminalIdentity.paneCandidates.ptysForPane(pane),
                 paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty)
               }),
           makePaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
           issueLeaf: (leaf) => this.issueHandle(leaf),
           issuePty: (pty) => this.issuePtyHandle(pty)
-        }),
+        })
+      },
       getDb: () => this.getOrchestrationDbIfAvailable(),
       getLeaves: () => this.leaves.values(),
       getPtys: () => this.ptysById.values(),

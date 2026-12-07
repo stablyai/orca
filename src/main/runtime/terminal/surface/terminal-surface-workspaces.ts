@@ -16,14 +16,7 @@ import type { WorkspaceLayout } from '../../../../shared/workspace-layout/worksp
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import { bindingOf } from './pane-live-facts'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
-import {
-  collectRuntimeSpillCandidates,
-  hasActualRuntimeSpill,
-  pairedRuntimeHostOfBinding,
-  spilledTerminalTab
-} from './terminal-surface-routing'
-
-export { pairedRuntimeHostOfBinding, spilledTerminalTab }
+import { collectRuntimeSpillCandidates, hasActualRuntimeSpill } from './terminal-surface-routing'
 
 export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
 

@@ -1,7 +1,10 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TerminalIdentityReadContext } from '../../../terminal/query/terminal-identity-read-context'
 import { ptyRecordForPaneKey } from '../../../terminal/query/pty-pane-record'
-import { mainSurfacesPtysForPane } from '../../../terminal/surface/main-terminal-surfaces'
+import {
+  captureMainSurfacesPtysForPane,
+  mainSurfacesPtysForPane
+} from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
 import { RuntimeSleptAgentWakes } from './slept-agent-wake-runtime'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
@@ -41,7 +44,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     reverse: this.handleByPtyId,
     leaves: this.leaves,
     ptys: this.ptysById,
-    capturePaneOf: () => this.captureTerminalPaneReader()
+    capturePaneOf: () => this.captureTerminalPaneReader(),
+    leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
+    capturePtysForPane: ORCA_LAYOUT_OWNER_IS_MAIN
+      ? () => captureMainSurfacesPtysForPane(this)
+      : () => (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
   })
 
   protected getPtyRecordForPaneKey(

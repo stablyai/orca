@@ -81,11 +81,18 @@ export function captureOrchestrationTerminalCandidates(source: {
     for (const id of ptysFor(pane)) {
       const pty = source.ptys.get(id)
       const address = pty && paneOf(pty)
-      if (pty && address) {
-        const records = panes.get(address) ?? []
-        records.push(pty)
-        panes.set(address, records)
+      if (!pty || !address) {
+        continue
       }
+      const matchesPane = parsed
+        ? parsePaneKey(address)?.leafId === parsed.leafId
+        : address === pane
+      if (!matchesPane) {
+        continue
+      }
+      const records = panes.get(address) ?? []
+      records.push(pty)
+      panes.set(address, records)
     }
     const groups = [...panes].map(([paneKey, ptys]) => ({
       paneKey,

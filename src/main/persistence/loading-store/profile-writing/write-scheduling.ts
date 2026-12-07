@@ -18,7 +18,6 @@ import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
-import { invalidateWorktreeHostMetaIndex } from '../worktree-metadata/worktree-host-meta-projection'
 
 export type StateWriteOptions = {
   /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
@@ -229,14 +228,6 @@ function scheduleDomainSave(
     }
   }
   runtime.automationListProjectionCache = null
-  if (
-    dirtyDomains === undefined ||
-    dirtyDomains.includes('worktreeMeta') ||
-    dirtyDomains.includes('worktreeMetaByIdentity') ||
-    dirtyDomains.includes('worktreeIdentityAliases')
-  ) {
-    invalidateWorktreeHostMetaIndex(runtime)
-  }
   if (
     !options?.preservesWorktreeMetaKeys &&
     (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta'))

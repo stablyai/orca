@@ -3,11 +3,11 @@ import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout
 import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { isPaneSleepRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
-  pairedRuntimeHostOfBinding,
   terminalHoldsPane,
   type MainTerminalSurfaces,
   type BoundTerminal
 } from './terminal-surface-index'
+import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
 // Read pane copies only in the window-owned branch; main-owned builds use layout alone. Delete these copies with the legacy branch (L80).
 
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'

@@ -2,7 +2,6 @@
 // 1. WorkspaceLayoutProjection stays incremental across multiple host partitions and scoped route checks.
 // 2. twinRepoRouteListingToken keeps worktree listing refreshes from invalidating TerminalSurfaceIndex / MainOwnedSessionRows.
 // 3. Redundant local workspace copies in runtime partitions do not disable WorkspaceSurfaceCache.
-// 4. getAllWorktreeMetaForHost stays exact across 366 repos x 8 hosts x 2,768 meta rows with index invalidation.
 
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -20,12 +19,6 @@ import {
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import {
-  getAllWorktreeMetaForHost,
-  invalidateWorktreeHostMetaIndex,
-  trackIndexedWorktreeHostMetaRuntime
-} from '../../../persistence/loading-store/worktree-metadata/worktree-host-meta-projection'
 import { MobileSessionSnapshotsByWorktree } from '../../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { WorkspaceViewReports } from '../../view-facts/workspace-view-reports'
 import { RuntimeWorkspaceSessionController } from '../../workspaces/session-hosts/runtime-workspace-session-controller'
@@ -129,34 +122,11 @@ function buildPartitionSession(
   return session
 }
 
-function makeWorktreeMeta(
-  displayName: string,
-  sortOrder: number,
-  overrides: Partial<WorktreeMeta> = {}
-): WorktreeMeta {
-  return {
-    displayName,
-    comment: '',
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder,
-    lastActivityAt: 0,
-    ...overrides
-  }
-}
-
 function seedMultiHostScaleProfile() {
   const repos: Repo[] = []
   const repoById = new Map<string, Repo[]>()
   const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
   const worktreesByHost = new Map<ExecutionHostId, string[]>()
-  const worktreeMeta: Record<string, WorktreeMeta> = {}
-  const worktreeIdentityAliases: Record<string, string[]> = {}
-  const worktreeMetaByIdentity: Record<string, WorktreeMeta> = {}
 
   const addRepo = (repo: Repo) => {
     repos.push(repo)
@@ -183,12 +153,6 @@ function seedMultiHostScaleProfile() {
     for (let w = 0; w < count; w += 1) {
       const wtId = `${repoId}::/local/${repoId}/wt-${w}`
       localWts.push(wtId)
-      if (Object.keys(worktreeMeta).length < 2000) {
-        const meta = makeWorktreeMeta(`w-${w}`, w)
-        worktreeMeta[wtId] = meta
-        worktreeIdentityAliases[`${LOCAL_EXECUTION_HOST_ID}|${wtId}`] = [`id-local-${wtId}`]
-        worktreeMetaByIdentity[`id-local-${wtId}`] = { ...meta, hostId: LOCAL_EXECUTION_HOST_ID }
-      }
     }
   }
   worktreesByHost.set(LOCAL_EXECUTION_HOST_ID, localWts)
@@ -216,12 +180,6 @@ function seedMultiHostScaleProfile() {
       for (let w = 0; w < count; w += 1) {
         const wtId = `${repoId}::/remote/${targetId}/${repoId}/wt-${w}`
         hostWts.push(wtId)
-        if (Object.keys(worktreeMeta).length < 2768) {
-          const meta = makeWorktreeMeta(`rw-${w}`, w, { hostId })
-          worktreeMeta[wtId] = meta
-          worktreeIdentityAliases[`${hostId}|${wtId}`] = [`id-${hostId}-${wtId}`]
-          worktreeMetaByIdentity[`id-${hostId}-${wtId}`] = meta
-        }
       }
     }
     worktreesByHost.set(hostId, hostWts)
@@ -232,10 +190,7 @@ function seedMultiHostScaleProfile() {
     repos,
     repoById,
     sessions,
-    worktreesByHost,
-    worktreeMeta,
-    worktreeIdentityAliases,
-    worktreeMetaByIdentity
+    worktreesByHost
   }
 }
 
@@ -693,53 +648,5 @@ describe('multi-partition steady-state perf contracts (366 repos, ~3,900 worktre
     const tokenC = twinRepoRouteListingToken(twinStore, [{ id: localWs, hostId: 'ssh:target-1' }])
     expect(tokenA).toBe(tokenB)
     expect(tokenC).not.toBe(tokenA)
-  })
-
-  it('matches full scan for indexed getAllWorktreeMetaForHost across 366 repos, 8 hosts, and 2,768 meta entries including invalidation', () => {
-    const profile = seedMultiHostScaleProfile()
-    const state = {
-      worktreeMeta: profile.worktreeMeta,
-      worktreeIdentityAliases: profile.worktreeIdentityAliases,
-      worktreeMetaByIdentity: profile.worktreeMetaByIdentity
-    }
-    const trackedRuntime = { state }
-    trackIndexedWorktreeHostMetaRuntime(trackedRuntime)
-
-    // Verify indexed lookups match untracked full scans across all 366 repos and all 8 hosts
-    for (const repo of profile.repos) {
-      const hostId: ExecutionHostId = repo.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-      const indexed = getAllWorktreeMetaForHost(trackedRuntime, hostId, repo.id)
-      const fullScan = getAllWorktreeMetaForHost({ state }, hostId, repo.id)
-      expect(indexed).toEqual(fullScan)
-    }
-    for (const hostId of HOST_IDS) {
-      const indexed = getAllWorktreeMetaForHost(trackedRuntime, hostId)
-      const fullScan = getAllWorktreeMetaForHost({ state }, hostId)
-      expect(Object.keys(indexed).sort()).toEqual(Object.keys(fullScan).sort())
-    }
-
-    // Mutate worktreeMeta + aliases + worktreeMetaByIdentity, invalidate, and verify parity again
-    const addedId = 'repo-local-0::/local/repo-local-0/wt-new'
-    const addedMeta = makeWorktreeMeta('new', 99, {
-      isPinned: true,
-      hostId: LOCAL_EXECUTION_HOST_ID
-    })
-    state.worktreeMeta[addedId] = addedMeta
-    state.worktreeIdentityAliases[`${LOCAL_EXECUTION_HOST_ID}|${addedId}`] = ['id-added']
-    state.worktreeMetaByIdentity['id-added'] = addedMeta
-    invalidateWorktreeHostMetaIndex(trackedRuntime)
-
-    const afterAddIndexed = getAllWorktreeMetaForHost(
-      trackedRuntime,
-      LOCAL_EXECUTION_HOST_ID,
-      'repo-local-0'
-    )
-    const afterAddFull = getAllWorktreeMetaForHost(
-      { state },
-      LOCAL_EXECUTION_HOST_ID,
-      'repo-local-0'
-    )
-    expect(afterAddIndexed[addedId]).toEqual(addedMeta)
-    expect(afterAddIndexed).toEqual(afterAddFull)
   })
 })

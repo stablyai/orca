@@ -156,9 +156,8 @@ export function reconcileStaleWindowGraphLeaves(ctx: StaleWindowGraphLeavesConte
 
 /** Adopts pre-allocated handles, issues dispatch handles, and delivers queued mailbox messages for newly writable leaves. */
 export function settleInstalledWindowGraphLeaves(args: {
-  leaves: ReadonlyMap<string, RuntimeLeafRecord>
-  leavesByPtyId?: ReadonlyMap<string, readonly RuntimeLeafRecord[]>
-  getLeafKey?: (tabId: string, leafId: string) => string
+  leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>
+  getLeafKey: (tabId: string, leafId: string) => string
   previousLeaves: ReadonlyMap<string, RuntimeLeafRecord>
   graphWasReady: boolean
   hasOrchestrationDb: boolean
@@ -168,7 +167,6 @@ export function settleInstalledWindowGraphLeaves(args: {
   deliverPendingMessagesForPty: (ptyId: string) => void
 }): void {
   const {
-    leaves,
     leavesByPtyId,
     getLeafKey,
     previousLeaves,
@@ -179,34 +177,25 @@ export function settleInstalledWindowGraphLeaves(args: {
     issueHandle,
     deliverPendingMessagesForPty
   } = args
-  const settleLeaf = (leafKey: string, leaf: RuntimeLeafRecord): void => {
-    if (!leaf.ptyId) {
-      return
-    }
-    adoptPreAllocatedHandle(leaf)
-    if (hasDispatchContexts) {
-      issueHandle(leaf)
-    }
-    const previousLeaf = previousLeaves.get(leafKey)
-    // A pane newly showing a terminal can bind it to the pane's Run or Dispatch mailbox.
-    if (
-      hasOrchestrationDb &&
-      leaf.writable &&
-      (!graphWasReady || previousLeaf?.ptyId !== leaf.ptyId || !previousLeaf.writable)
-    ) {
-      deliverPendingMessagesForPty(leaf.ptyId)
-    }
-  }
-  if (leavesByPtyId && getLeafKey) {
-    for (const group of leavesByPtyId.values()) {
-      for (const leaf of group) {
-        settleLeaf(getLeafKey(leaf.tabId, leaf.leafId), leaf)
+  for (const group of leavesByPtyId.values()) {
+    for (const leaf of group) {
+      if (!leaf.ptyId) {
+        continue
+      }
+      adoptPreAllocatedHandle(leaf)
+      if (hasDispatchContexts) {
+        issueHandle(leaf)
+      }
+      const previousLeaf = previousLeaves.get(getLeafKey(leaf.tabId, leaf.leafId))
+      // A pane newly showing a terminal can bind it to the pane's Run or Dispatch mailbox.
+      if (
+        hasOrchestrationDb &&
+        leaf.writable &&
+        (!graphWasReady || previousLeaf?.ptyId !== leaf.ptyId || !previousLeaf.writable)
+      ) {
+        deliverPendingMessagesForPty(leaf.ptyId)
       }
     }
-    return
-  }
-  for (const [leafKey, leaf] of leaves) {
-    settleLeaf(leafKey, leaf)
   }
 }
 

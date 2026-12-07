@@ -23,7 +23,6 @@ import {
 } from './projected-workspaces-by-worktree'
 import {
   assembleWorkspaceSurfaces,
-  pairedRuntimeHostOfBinding,
   sameItems,
   sessionRowInputs,
   sameRoutes,
@@ -50,7 +49,7 @@ import {
   type TerminalSurfaceIndexDeps
 } from './terminal-surface-routing'
 
-export { pairedRuntimeHostOfBinding, terminalHoldsPane, type BoundTerminal }
+export { terminalHoldsPane, type BoundTerminal }
 
 /** Main's terminal surfaces, in the window graph's shape so the graph's readers take them as is. */
 export type MainTerminalSurfaces = {

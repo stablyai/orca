@@ -36,7 +36,6 @@ import type { ProfileStatePersistenceAuthority } from './profile-writing/profile
 import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
-import { trackIndexedWorktreeHostMetaRuntime } from './worktree-metadata/worktree-host-meta-projection'
 
 export type DurableProfileStateMutation<T> = {
   value: T
@@ -156,6 +155,5 @@ export class StoreRuntimeState {
     }
     this.orcadMigrationBlobRoot = join(dirname(this.dataFile), 'orcad-migration-blobs')
     this.orcadTerminalRestoreHints = new OrcadTerminalRestoreHintStore(this.orcadMigrationBlobRoot)
-    trackIndexedWorktreeHostMetaRuntime(this)
   }
 }

@@ -16,6 +16,10 @@ import {
 } from '../../../../shared/workspace-session/workspace-session-contested-primary-host'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import {
+  failMainLayoutCacheOracle,
+  isMainLayoutCacheOracleEnabled
+} from '../../terminal/surface/layout-cache-oracle-gate'
 
 export type CachedWorktreeHost = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 
@@ -95,27 +99,31 @@ export function resolveTwinRepoSessionHostId(
 }
 
 const NO_TWIN_LISTINGS_ROUTE_TOKEN = 'no-twin-listings'
+const EMPTY_TWIN_REPOS: ReadonlySet<string> = new Set()
+
+type TwinRepoTokenStore = {
+  getRepos?: () => readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
+  onStateWritten?: (listener: (domains?: readonly string[]) => void) => (() => void) | undefined
+}
+
+type CachedTwinRepoSet = {
+  twins: ReadonlySet<string>
+  twinKey: string
+  dirty: boolean
+}
+
+const twinRepoSetByStore = new WeakMap<TwinRepoTokenStore, CachedTwinRepoSet>()
 const twinListingTokenCache = new WeakMap<
   readonly CachedWorktreeHost[],
   { twinKey: string; token: string }
 >()
 
-/** Stable token that moves only when twin-repo worktrees' listed hosts change; non-twin listings cannot re-home any workspace. */
-export function twinRepoRouteListingToken(
-  store: {
-    getRepos?: () => readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
-  } | null,
-  cachedWorktrees: readonly CachedWorktreeHost[] | null | undefined
-): unknown {
-  if (!cachedWorktrees || cachedWorktrees.length === 0) {
-    return NO_TWIN_LISTINGS_ROUTE_TOKEN
-  }
-  const repos = store?.getRepos?.()
-  if (!repos) {
-    return cachedWorktrees
-  }
+function computeTwinRepoSet(repos: readonly Pick<Repo, 'id'>[]): {
+  twins: ReadonlySet<string>
+  twinKey: string
+} {
   if (repos.length < 2) {
-    return NO_TWIN_LISTINGS_ROUTE_TOKEN
+    return { twins: EMPTY_TWIN_REPOS, twinKey: '' }
   }
   const seen = new Set<string>()
   const twins = new Set<string>()
@@ -126,10 +134,75 @@ export function twinRepoRouteListingToken(
       seen.add(repo.id)
     }
   }
+  return twins.size === 0
+    ? { twins: EMPTY_TWIN_REPOS, twinKey: '' }
+    : { twins, twinKey: [...twins].sort().join('\u0000') }
+}
+
+function readTwinRepoSet(
+  store: TwinRepoTokenStore
+): { twins: ReadonlySet<string>; twinKey: string } | null {
+  let entry = twinRepoSetByStore.get(store)
+  if (!entry) {
+    if (typeof store.onStateWritten !== 'function') {
+      const repos = store.getRepos?.()
+      return repos ? computeTwinRepoSet(repos) : null
+    }
+    const created: CachedTwinRepoSet = { twins: EMPTY_TWIN_REPOS, twinKey: '', dirty: true }
+    store.onStateWritten((domains) => {
+      if (!domains || domains.includes('repos')) {
+        created.dirty = true
+      }
+    })
+    twinRepoSetByStore.set(store, created)
+    entry = created
+  }
+  if (entry.dirty) {
+    const repos = store.getRepos?.()
+    if (!repos) {
+      return null
+    }
+    const next = computeTwinRepoSet(repos)
+    entry.twins = next.twins
+    entry.twinKey = next.twinKey
+    entry.dirty = false
+  } else if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
+    const freshRepos = store.getRepos?.()
+    if (freshRepos) {
+      const fresh = computeTwinRepoSet(freshRepos)
+      if (fresh.twinKey !== entry.twinKey) {
+        failMainLayoutCacheOracle('twinRepoRouteListingToken.twins', `cached=${entry.twinKey}`, [
+          `cached=${entry.twinKey}`,
+          `fresh=${fresh.twinKey}`
+        ])
+      }
+    }
+  }
+  return entry
+}
+
+/** Stable token that moves only when twin-repo worktrees' listed hosts change; non-twin listings cannot re-home any workspace. */
+export function twinRepoRouteListingToken(
+  store: TwinRepoTokenStore | null,
+  cachedWorktrees: readonly CachedWorktreeHost[] | null | undefined
+): unknown {
+  if (!cachedWorktrees || cachedWorktrees.length === 0) {
+    return NO_TWIN_LISTINGS_ROUTE_TOKEN
+  }
+  if (!store) {
+    return cachedWorktrees
+  }
+  const twinState = readTwinRepoSet(store)
+  if (!twinState) {
+    return cachedWorktrees
+  }
+  const { twins, twinKey } = twinState
   if (twins.size === 0) {
     return NO_TWIN_LISTINGS_ROUTE_TOKEN
   }
-  const twinKey = [...twins].sort().join('\u0000')
   const cached = twinListingTokenCache.get(cachedWorktrees)
   if (cached && cached.twinKey === twinKey) {
     return cached.token
