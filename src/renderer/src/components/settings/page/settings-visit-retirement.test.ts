@@ -42,6 +42,7 @@ function mountVisit(confirm: ReturnType<typeof heldConfirm>['confirm']) {
     setHighlightedSettingsTarget: vi.fn(),
     setGeneralSubPage: vi.fn(),
     setMcpServerSubPage: vi.fn(),
+    setProjectSubPage: vi.fn(),
     releaseNativeAccounts: vi.fn()
   }
   const hook = renderHook(() => {
@@ -68,10 +69,13 @@ function mountVisit(confirm: ReturnType<typeof heldConfirm>['confirm']) {
       {
         activeSectionId: 'general',
         generalSubPage: null,
+        settingsProjectList: [],
+        settingsNavigationTarget: null,
         setActiveSectionId: effects.setActiveSectionId,
         setGeneralSubPage: effects.setGeneralSubPage,
         setHighlightedSettingsTarget: effects.setHighlightedSettingsTarget,
         setMcpServerSubPage: effects.setMcpServerSubPage,
+        setProjectSubPage: effects.setProjectSubPage,
         setPendingNavRequestTick: effects.setPendingNavRequestTick,
         setSettingsSearchQuery: effects.setSettingsSearchQuery,
         settingsSearchQuery: 'theme',
@@ -98,6 +102,7 @@ const NO_EFFECTS = {
   setHighlightedSettingsTarget: 0,
   setGeneralSubPage: 0,
   setMcpServerSubPage: 0,
+  setProjectSubPage: 0,
   releaseNativeAccounts: 0
 }
 
