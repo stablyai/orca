@@ -8,6 +8,8 @@ import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-
 import { sleptNothing } from './worktree-terminal-sleep-result'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import { withoutCwdGuesses } from './worktree-pty-collection'
+import { partitionWorktreeSleepPtys } from './worktree-sleep-orphan-ptys'
+import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
 
@@ -31,21 +33,25 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         this.ptysById,
         this.getLivePtyIdsForWorktree(worktree.id, list, fresh, fence)
       )
+    const refreshLiveness = async () => {
+      const resolvedWorktrees = includeTargetResolvedWorktree(
+        [...(await this.getResolvedWorktreeMap()).values()],
+        worktree
+      )
+      const refreshedPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(
+        resolvedWorktrees,
+        worktree.id,
+        sleepDeadline
+      )
+      if (!refreshedPtyLiveness) {
+        throw new Error('terminal_liveness_unavailable')
+      }
+      return { resolvedWorktrees, refreshedPtyLiveness }
+    }
     const existingSleepState = this.terminalSleepStateByHostWorktree.get(key)
     if (existingSleepState?.phase === 'sleeping') {
       try {
-        const resolvedWorktrees = includeTargetResolvedWorktree(
-          [...(await this.getResolvedWorktreeMap()).values()],
-          worktree
-        )
-        const refreshedPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(
-          resolvedWorktrees,
-          worktree.id,
-          sleepDeadline
-        )
-        if (!refreshedPtyLiveness) {
-          throw new Error('terminal_liveness_unavailable')
-        }
+        const { refreshedPtyLiveness } = await refreshLiveness()
         if (liveHere(refreshedPtyLiveness).size === 0) {
           releaseMutation()
           return sleptNothing()
@@ -74,29 +80,33 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
     let fullyCommitted = false
     const settleReversibleStops = new Map<string, (stopped: boolean) => void>()
     try {
-      const resolvedWorktrees = includeTargetResolvedWorktree(
-        [...(await this.getResolvedWorktreeMap()).values()],
-        worktree
-      )
-      const refreshedPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(
-        resolvedWorktrees,
-        worktree.id,
-        sleepDeadline
-      )
-      if (!refreshedPtyLiveness) {
-        throw new Error('terminal_liveness_unavailable')
-      }
+      const { resolvedWorktrees, refreshedPtyLiveness } = await refreshLiveness()
       const livePtyIds = liveHere(refreshedPtyLiveness)
       // Why under the lock: any other live terminal here is a user's, and no spawn can slip in now.
       if (soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)) {
         return sleptNothing(livePtyIds)
       }
+      const { wakeablePtyIds, orphanedPtyIds } = partitionWorktreeSleepPtys({
+        listWorkspaceId,
+        livePtyIds,
+        ptysById: this.ptysById,
+        session: this.getWorkspaceSessionForWorktree(listWorkspaceId),
+        mobileTabs: this.mobileSessionTabsByWorktree.get(listWorkspaceId)?.tabs,
+        topology: {
+          graphSequence: this.graphSequence,
+          ptyIdHoldingPane: (tabId, leafId) =>
+            this.leaves.get(this.getLeafKey(tabId, leafId))?.ptyId
+        },
+        getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+        paneOfPty: (pty) => this.paneOfPty(pty),
+        mainHoldsTerminal: (ptyId) => mainHoldsTerminal(this, ptyId)
+      })
       generation = ++this.terminalSleepGeneration
-      for (const ptyId of livePtyIds) {
+      for (const ptyId of wakeablePtyIds) {
         pendingPtyIds.add(ptyId)
         terminalHandlesByPtyId[ptyId] = this.getTerminalHandlesForPtyId(ptyId)
       }
-      const liveTerminalHandles = handlesOf(livePtyIds)
+      const liveTerminalHandles = handlesOf(wakeablePtyIds)
       this.terminalSleepStateByHostWorktree.set(key, {
         worktreeId: listWorkspaceId,
         generation,
@@ -110,7 +120,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         worktreeId: listWorkspaceId,
         generation,
         phase: 'started',
-        ptyIds: [...livePtyIds].sort(),
+        ptyIds: [...wakeablePtyIds].sort(),
         terminalHandles: liveTerminalHandles
       })
       if (committedPtyIds.size > 0) {
@@ -137,7 +147,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         return sleptNothing()
       }
       // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
-      const resumeCapture = await this.sleepResumeRecords.capture(listWorkspaceId, livePtyIds)
+      const resumeCapture = await this.sleepResumeRecords.capture(listWorkspaceId, wakeablePtyIds)
       const ptyController = this.ptyController
       if (!ptyController?.stopAndWait) {
         throw new Error('terminal_worktree_sleep_unavailable')
@@ -147,19 +157,21 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       // Before the stop: an exit wait settling on it must not take the pane for an Agent-slept one.
       this.noteWorkspaceSleepStops(orderedLivePtyIds)
       for (const ptyId of orderedLivePtyIds) {
-        settleReversibleStops.set(
-          ptyId,
-          this.intentionalPtyStops.mark(
+        if (!orphanedPtyIds.has(ptyId)) {
+          settleReversibleStops.set(
             ptyId,
-            'reversible',
-            this.ptysById.get(ptyId)?.incarnationId ?? null
+            this.intentionalPtyStops.mark(
+              ptyId,
+              'reversible',
+              this.ptysById.get(ptyId)?.incarnationId ?? null
+            )
           )
-        )
+        }
       }
       const stopResults = await Promise.allSettled(
         orderedLivePtyIds.map(async (ptyId) => {
           const stopped = await stopAndWait(ptyId, {
-            keepHistory: true,
+            keepHistory: !orphanedPtyIds.has(ptyId),
             deadlineMs: teardownRpcDeadline(sleepDeadline)
           })
           settleReversibleStops.get(ptyId)?.(stopped)
@@ -178,17 +190,21 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         worktree.id,
         sleepDeadline
       )
-      if (!postStopLiveness) {
+      const commitWakeableStops = async (stoppedPtyIds: readonly string[]): Promise<void> => {
+        const wakeableStopped = stoppedPtyIds.filter((ptyId) => !orphanedPtyIds.has(ptyId))
         this.commitWorktreeTerminalSleepPtys({
           worktreeId: listWorkspaceId,
           generation,
-          ptyIds: successfulStopPtyIds,
+          ptyIds: wakeableStopped,
           pendingPtyIds,
           committedPtyIds,
           terminalHandlesByPtyId
         })
         // Why: the stops were acknowledged and their hook rows are gone; a retry has nothing to capture.
-        await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, successfulStopPtyIds)
+        await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, wakeableStopped)
+      }
+      if (!postStopLiveness) {
+        await commitWakeableStops(successfulStopPtyIds)
         if (failedStopIndex !== -1) {
           const failedStop = stopResults[failedStopIndex]
           throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
@@ -208,15 +224,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       const provenStoppedPtyIds = orderedLivePtyIds.filter(
         (ptyId) => !remainingLivePtyIds.has(ptyId)
       )
-      this.commitWorktreeTerminalSleepPtys({
-        worktreeId: listWorkspaceId,
-        generation,
-        ptyIds: provenStoppedPtyIds,
-        pendingPtyIds,
-        committedPtyIds,
-        terminalHandlesByPtyId
-      })
-      await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, provenStoppedPtyIds)
+      await commitWakeableStops(provenStoppedPtyIds)
       if (failedStopIndex !== -1 && remainingLivePtyIds.size > 0) {
         const failedStop = stopResults[failedStopIndex]
         console.error('[runtime] worktree terminal sleep physical stop failed', {

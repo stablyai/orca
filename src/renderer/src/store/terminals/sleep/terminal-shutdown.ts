@@ -10,6 +10,7 @@ import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identit
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { createTerminalShutdownGuardController } from './terminal-shutdown-guards'
+import { stopUnattachedWorktreePtys } from './terminal-shutdown-orphans'
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
@@ -120,6 +121,19 @@ export function createTerminalShutdownActions(
             if (rendererStop.failure) {
               guards.settlePartialRendererStop(rendererStop.stoppedPtyIds)
               throw rendererStop.failure.reason
+            }
+            if (!runtimeEnvironmentId && !backendOwnsPtyTeardown) {
+              const unattachedStop = await stopUnattachedWorktreePtys({
+                attachedPtyIds: rendererShutdownPtyIds,
+                keepIdentifiers,
+                tabs,
+                terminalLayoutsByTabId: get().terminalLayoutsByTabId,
+                worktreeId
+              })
+              if (unattachedStop.failure) {
+                guards.settlePartialRendererStop(rendererStop.stoppedPtyIds)
+                throw unattachedStop.failure.reason
+              }
             }
           }
         } catch (error) {
