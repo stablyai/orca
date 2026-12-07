@@ -1,119 +1,69 @@
-import { stat } from 'node:fs/promises'
-import type { HookListenerState } from '../../listener-state'
+import { readAntigravityUserPromptWithStatCache } from './antigravity-transcript-prefetch-scope'
 import {
-  deletePaneScopedCacheEntry,
-  movePaneScopedMapEntries
-} from '../../pane-scoped-cache-entries'
-import { readLastUserPromptFromTranscriptAsync } from '../../transcript-lines'
-import { rememberAntigravityTranscriptPrompt } from './antigravity-transcript-prefetch-scope'
+  areAllAntigravityReadSlotsAbandoned,
+  isAntigravityTranscriptPathStalled,
+  registerAntigravityPrefetchController,
+  registerAntigravityQueuedAbortable,
+  retireAntigravityPaneTranscripts,
+  settleRetiredAntigravityTranscriptReads,
+  withAntigravityTranscriptReadSlot,
+  type AntigravityReadSlotOptions
+} from './antigravity-transcript-read-slots'
 
-// Why: an open stalled by Windows real-time AV holds a libuv thread (4 by default); leave threads free for other work.
-const MAX_CONCURRENT_TRANSCRIPT_READS = 2
-
-type SlotWaiter = {
-  owner: string | undefined
-  wanted: () => boolean
-  grant: (granted: boolean) => void
-}
-
-let readsInFlight = 0
-const slotQueue = new Set<SlotWaiter>()
-const queuedByOwner = new Map<string, Set<SlotWaiter>>()
-
-function enqueueWaiter(waiter: SlotWaiter): void {
-  slotQueue.add(waiter)
-  if (waiter.owner !== undefined) {
-    const owned = queuedByOwner.get(waiter.owner) ?? new Set()
-    owned.add(waiter)
-    queuedByOwner.set(waiter.owner, owned)
-  }
-}
-
-function settleWaiter(waiter: SlotWaiter, granted: boolean): void {
-  slotQueue.delete(waiter)
-  if (waiter.owner !== undefined) {
-    const owned = queuedByOwner.get(waiter.owner)
-    owned?.delete(waiter)
-    if (owned?.size === 0) {
-      queuedByOwner.delete(waiter.owner)
-    }
-  }
-  waiter.grant(granted)
-}
-
-/** Settles queued Antigravity transcript reads whose pane retired, or every queued read on server stop. */
-export function settleRetiredAntigravityTranscriptReads(owner?: string): void {
-  if (owner !== undefined) {
-    for (const waiter of queuedByOwner.get(owner) ?? []) {
-      settleWaiter(waiter, false)
-    }
-    return
-  }
-  for (const waiter of slotQueue) {
-    settleWaiter(waiter, false)
-  }
-}
-
-/** Ends, moves, or clears a pane's Antigravity transcript state and settles its queued async reads. */
-export function retireAntigravityPaneTranscripts(
-  state: HookListenerState,
-  paneKey?: string,
-  movedTo?: string
-): void {
-  if (paneKey !== undefined && movedTo !== undefined) {
-    movePaneScopedMapEntries(state.antigravityCompletedTranscriptByPaneKey, paneKey, movedTo)
-    movePaneScopedMapEntries(state.antigravityChildWorkByPaneKey, paneKey, movedTo)
-    settleRetiredAntigravityTranscriptReads(movedTo)
-  } else if (paneKey === undefined) {
-    state.antigravityCompletedTranscriptByPaneKey.clear()
-    state.antigravityChildWorkByPaneKey.clear()
-    state.antigravityTranscriptCache.origins.clear()
-    state.antigravityTranscriptCache.prompts.clear()
-  } else {
-    deletePaneScopedCacheEntry(state.antigravityCompletedTranscriptByPaneKey, paneKey)
-    deletePaneScopedCacheEntry(state.antigravityChildWorkByPaneKey, paneKey)
-  }
-  settleRetiredAntigravityTranscriptReads(paneKey)
-}
-
-function releaseSlot(): void {
-  for (const next of slotQueue) {
-    const granted = next.wanted()
-    settleWaiter(next, granted)
-    if (granted) {
-      return
-    }
-  }
-  readsInFlight -= 1
-}
-
-async function withTranscriptReadSlot<T>(
-  owner: string | undefined,
-  wanted: () => boolean,
-  run: () => Promise<T>,
-  fallback: T
-): Promise<T> {
-  if (!wanted()) {
-    return fallback
-  }
-  if (readsInFlight < MAX_CONCURRENT_TRANSCRIPT_READS) {
-    readsInFlight += 1
-  } else {
-    const granted = await new Promise<boolean>((grant) => enqueueWaiter({ owner, wanted, grant }))
-    if (!granted) {
-      return fallback
-    }
-  }
-  try {
-    return wanted() ? await run() : fallback
-  } finally {
-    releaseSlot()
-  }
+export {
+  isAntigravityTranscriptPathStalled,
+  readAntigravityUserPromptWithStatCache,
+  registerAntigravityPrefetchController,
+  retireAntigravityPaneTranscripts,
+  settleRetiredAntigravityTranscriptReads,
+  type AntigravityReadSlotOptions
 }
 
 type CoalescedRead<T> = {
   wantedFns: Set<() => boolean>
+  anyWanted: () => boolean
+  abandoned: boolean
+  onCallerCancelled: () => void
   promise: Promise<T>
+}
+
+function attachCoalescedCaller<T>(
+  entry: CoalescedRead<T>,
+  wanted: () => boolean,
+  fallback: T,
+  signal: AbortSignal | undefined
+): Promise<T> {
+  if (!signal) {
+    return entry.promise.finally(() => {
+      entry.wantedFns.delete(wanted)
+    })
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const finish = (cb: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      signal.removeEventListener('abort', onAbort)
+      entry.wantedFns.delete(wanted)
+      cb()
+    }
+    const onAbort = (): void =>
+      finish(() => {
+        entry.onCallerCancelled()
+        resolve(fallback)
+      })
+    if (signal.aborted) {
+      onAbort()
+      return
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    entry.promise.then(
+      (value) => finish(() => resolve(value)),
+      (error) => finish(() => reject(error))
+    )
+  })
 }
 
 /** For content that never changes once written: shares one in-flight async read per path so bursts or stalled AV opens never pile onto libuv. */
@@ -124,14 +74,24 @@ export function createCoalescedAntigravityReader<T>() {
     owner: string | undefined,
     wanted: () => boolean,
     run: (keepReading: () => boolean) => Promise<T>,
-    fallback: T
+    fallback: T,
+    options?: AntigravityReadSlotOptions
   ): Promise<T> => {
+    const signal = options?.signal
+    const path = options?.path ?? key
+    if (!wanted() || signal?.aborted || isAntigravityTranscriptPathStalled(path)) {
+      return Promise.resolve(fallback)
+    }
     const existing = inFlightReads.get(key)
     if (existing) {
+      if (existing.abandoned || !existing.anyWanted()) {
+        return Promise.resolve(fallback)
+      }
       existing.wantedFns.add(wanted)
-      return existing.promise.finally(() => {
-        existing.wantedFns.delete(wanted)
-      })
+      return attachCoalescedCaller(existing, wanted, fallback, signal)
+    }
+    if (areAllAntigravityReadSlotsAbandoned()) {
+      return Promise.resolve(fallback)
     }
     const wantedFns = new Set<() => boolean>([wanted])
     const anyWanted = (): boolean => {
@@ -142,85 +102,190 @@ export function createCoalescedAntigravityReader<T>() {
       }
       return false
     }
-    const promise = withTranscriptReadSlot(
+    const entryController = new AbortController()
+    const promise = withAntigravityTranscriptReadSlot(
       owner,
       anyWanted,
       () => run(anyWanted),
-      fallback
+      fallback,
+      { ...options, path, signal: entryController.signal }
     ).finally(() => {
       if (inFlightReads.get(key) === entry) {
         inFlightReads.delete(key)
       }
     })
-    const entry: CoalescedRead<T> = { wantedFns, promise }
+    const entry: CoalescedRead<T> = {
+      wantedFns,
+      anyWanted,
+      abandoned: false,
+      onCallerCancelled: () => {
+        if (!anyWanted()) {
+          entry.abandoned = true
+          entryController.abort()
+        }
+      },
+      promise
+    }
     inFlightReads.set(key, entry)
-    return promise.finally(() => {
-      wantedFns.delete(wanted)
-    })
+    return attachCoalescedCaller(entry, wanted, fallback, signal)
   }
+}
+
+type SerializedEntry<T> = {
+  owner: string | undefined
+  path: string
+  wanted: () => boolean
+  options?: AntigravityReadSlotOptions
+  run: (keepReading: () => boolean) => Promise<T>
+  fallback: T
+  resolve: (value: T) => void
+  reject: (reason: unknown) => void
+  cleanup: () => void
+  settled: boolean
+}
+
+type SerializedPathState<T> = {
+  active: { abandoned: boolean; controller: AbortController } | null
+  queue: Set<SerializedEntry<T>>
 }
 
 /** For content that grows: a hook never takes a read begun before it arrived, so same-path reads run one at a time, each for its own hook. */
 export function createSerializedAntigravityReader<T>() {
-  const tails = new Map<string, Promise<T>>()
+  const paths = new Map<string, SerializedPathState<T>>()
+
+  const settleQueued = (
+    key: string,
+    state: SerializedPathState<T>,
+    entry: SerializedEntry<T>
+  ): void => {
+    if (entry.settled) {
+      return
+    }
+    entry.settled = true
+    state.queue.delete(entry)
+    entry.cleanup()
+    if (state.queue.size === 0 && state.active === null && paths.get(key) === state) {
+      paths.delete(key)
+    }
+    entry.resolve(entry.fallback)
+  }
+
+  const startNext = (key: string, state: SerializedPathState<T>): void => {
+    while (state.queue.size > 0) {
+      const next = state.queue.values().next().value
+      if (!next) {
+        break
+      }
+      state.queue.delete(next)
+      next.cleanup()
+      const signal = next.options?.signal
+      if (
+        next.settled ||
+        !next.wanted() ||
+        signal?.aborted ||
+        isAntigravityTranscriptPathStalled(next.path)
+      ) {
+        if (!next.settled) {
+          next.settled = true
+          next.resolve(next.fallback)
+        }
+        continue
+      }
+      const controller = new AbortController()
+      const active = { abandoned: false, controller }
+      state.active = active
+      const settle = (fn: () => void): void => {
+        if (!next.settled) {
+          next.settled = true
+          fn()
+        }
+      }
+      const onActiveAbort = (): void => {
+        active.abandoned = true
+        controller.abort()
+        for (const queued of state.queue) {
+          settleQueued(key, state, queued)
+        }
+        settle(() => next.resolve(next.fallback))
+      }
+      signal?.addEventListener('abort', onActiveAbort, { once: true })
+      withAntigravityTranscriptReadSlot(
+        next.owner,
+        next.wanted,
+        () => next.run(next.wanted),
+        next.fallback,
+        { ...next.options, path: next.path, signal: controller.signal }
+      )
+        .then(
+          (value) => {
+            signal?.removeEventListener('abort', onActiveAbort)
+            settle(() => next.resolve(value))
+          },
+          (error) => {
+            signal?.removeEventListener('abort', onActiveAbort)
+            settle(() => next.reject(error))
+          }
+        )
+        .finally(() => {
+          if (state.active === active) {
+            state.active = null
+            startNext(key, state)
+          }
+        })
+      return
+    }
+    if (state.active === null && state.queue.size === 0 && paths.get(key) === state) {
+      paths.delete(key)
+    }
+  }
+
   return (
     key: string,
     owner: string | undefined,
     wanted: () => boolean,
     run: (keepReading: () => boolean) => Promise<T>,
-    fallback: T
+    fallback: T,
+    options?: AntigravityReadSlotOptions
   ): Promise<T> => {
-    const read = (): Promise<T> =>
-      withTranscriptReadSlot(owner, wanted, () => run(wanted), fallback)
-    const previous = tails.get(key)
-    const tail: Promise<T> = (previous ? previous.then(read, read) : read()).finally(() => {
-      if (tails.get(key) === tail) {
-        tails.delete(key)
+    const signal = options?.signal
+    const path = options?.path ?? key
+    if (!wanted() || signal?.aborted || isAntigravityTranscriptPathStalled(path)) {
+      return Promise.resolve(fallback)
+    }
+    let state = paths.get(key)
+    if (state?.active?.abandoned) {
+      return Promise.resolve(fallback)
+    }
+    if (!state) {
+      state = { active: null, queue: new Set() }
+      paths.set(key, state)
+    }
+    const targetState = state
+    return new Promise<T>((resolve, reject) => {
+      const entry: SerializedEntry<T> = {
+        owner,
+        path,
+        wanted,
+        options,
+        run,
+        fallback,
+        resolve,
+        reject,
+        cleanup: () => {},
+        settled: false
+      }
+      targetState.queue.add(entry)
+      if (targetState.active === null) {
+        startNext(key, targetState)
+        return
+      }
+      const cancelQueued = (): void => settleQueued(key, targetState, entry)
+      signal?.addEventListener('abort', cancelQueued, { once: true })
+      const unregisterOwner = registerAntigravityQueuedAbortable(owner, cancelQueued)
+      entry.cleanup = () => {
+        signal?.removeEventListener('abort', cancelQueued)
+        unregisterOwner()
       }
     })
-    tails.set(key, tail)
-    return tail
   }
-}
-
-export async function readAntigravityUserPromptWithStatCache(
-  state: HookListenerState,
-  transcriptPath: string,
-  keepReading: () => boolean
-): Promise<string | undefined> {
-  const stats = await stat(transcriptPath).catch(() => undefined)
-  if (!stats?.isFile() || !keepReading()) {
-    return undefined
-  }
-  const cached = state.antigravityTranscriptCache.prompts.get(transcriptPath)
-  if (
-    cached &&
-    cached.ino === stats.ino &&
-    cached.size === stats.size &&
-    cached.mtimeMs === stats.mtimeMs
-  ) {
-    return cached.prompt
-  }
-  // Why: Windows reports ino 0 on some network and FAT volumes, which proves nothing about file identity.
-  const incremental =
-    cached !== undefined && cached.ino !== 0 && cached.ino === stats.ino && stats.size > cached.size
-  let hadError = false
-  const found = await readLastUserPromptFromTranscriptAsync(
-    transcriptPath,
-    keepReading,
-    incremental ? cached.size : undefined,
-    () => {
-      hadError = true
-    }
-  )
-  const prompt = found ?? (incremental && !hadError ? cached.prompt : undefined)
-  if (!hadError && keepReading()) {
-    rememberAntigravityTranscriptPrompt(state, transcriptPath, {
-      ino: stats.ino,
-      size: stats.size,
-      mtimeMs: stats.mtimeMs,
-      prompt
-    })
-  }
-  return prompt
 }
