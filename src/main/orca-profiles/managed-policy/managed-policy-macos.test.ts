@@ -7,7 +7,8 @@ import {
   getMacOsManagedPreferencesPaths,
   readMacOsForcedManagedValues,
   readMacOsManagedPolicy,
-  readMacOsManagedPolicyAfterDeniedInspection
+  readMacOsManagedPolicyAfterDeniedInspection,
+  selectForcedPolicyValues
 } from './managed-policy-macos'
 
 const tempDirs: string[] = []
@@ -83,6 +84,39 @@ describe('readMacOsManagedPolicy file checks', () => {
       source: 'macos-mdm',
       error: 'Managed preferences file must be a root-owned, non-writable regular file.'
     })
+  })
+})
+
+describe('selectForcedPolicyValues', () => {
+  it('keeps a forced key spelled the way the profile deploys it', async () => {
+    // MDM payloads commonly use PascalCase; the readable-plist path accepts any casing, so the
+    // cfprefsd fallback has to return the same policy for the same dictionary.
+    const forced = selectForcedPolicyValues({ RequireSignIn: true, AllowedOrgIds: ['org_acme'] })
+    expect(await readMacOsManagedPolicyAfterDeniedInspection(async () => forced)).toEqual({
+      status: 'active',
+      policy: {
+        requireSignIn: true,
+        allowedOrgIds: ['org_acme'],
+        offlineGraceHours: 72,
+        source: 'macos-mdm'
+      }
+    })
+  })
+
+  it('drops forced keys that are not policy fields so user preferences stay out', () => {
+    expect(
+      selectForcedPolicyValues({
+        requireSignIn: true,
+        theme: 'dark',
+        RequireSignIn_typo: false
+      })
+    ).toEqual({ requireSignIn: true })
+  })
+
+  it('returns none when the only forced keys are not policy fields', async () => {
+    expect(
+      await readMacOsManagedPolicyAfterDeniedInspection(async () => ({ theme: 'dark' }))
+    ).toEqual({ status: 'none' })
   })
 })
 

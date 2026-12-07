@@ -41,23 +41,34 @@ function convert(value) {
   return unwrapped
 }
 
+// A deployed profile may spell a key in any casing (MDM payloads commonly use PascalCase) while
+// CFPreferencesAppValueIsForced answers for one exact spelling at a time, so probe the lowercase
+// and PascalCase spellings of every policy key.
+function keySpellings(key) {
+  if (key === 'allowedOrgIds') return [key, 'AllowedOrgIds', 'allowedOrgIDs', 'AllowedOrgIDs']
+  return [key, key.charAt(0).toUpperCase() + key.slice(1)]
+}
+
 function run(argv) {
   var domain = argv[0]
   var keys = JSON.parse(argv[1])
   var store = $.NSUserDefaults.alloc.initWithSuiteName($(domain))
   var values = {}
   for (var i = 0; i < keys.length; i++) {
-    var key = keys[i]
-    var forced = false
-    try {
-      forced = $.CFPreferencesAppValueIsForced($(key), $(domain)) === true
-    } catch (e) {
-      forced = false
+    var spellings = keySpellings(keys[i])
+    for (var s = 0; s < spellings.length; s++) {
+      var key = spellings[s]
+      var forced = false
+      try {
+        forced = $.CFPreferencesAppValueIsForced($(key), $(domain)) === true
+      } catch (e) {
+        forced = false
+      }
+      if (!forced) continue
+      var value = store.objectForKey($(key))
+      if (value === null || value === undefined) continue
+      values[key] = convert(value)
     }
-    if (!forced) continue
-    var value = store.objectForKey($(key))
-    if (value === null || value === undefined) continue
-    values[key] = convert(value)
   }
   return JSON.stringify(values)
 }
@@ -108,6 +119,22 @@ export async function readMacOsForcedManagedValues(
   }
 }
 
+/**
+ * Keeps only the forced values whose key names a policy field, matching casing the way the parser
+ * does. A deployed profile that spells `RequireSignIn` still enforces sign-in when the plist is
+ * unreadable, and ordinary user preferences still never become policy.
+ */
+export function selectForcedPolicyValues(forced: Record<string, unknown>): Record<string, unknown> {
+  const allowed = new Set(MACOS_MANAGED_POLICY_KEYS.map((key) => key.toLowerCase()))
+  const selected: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(forced)) {
+    if (allowed.has(key.toLowerCase())) {
+      selected[key] = value
+    }
+  }
+  return selected
+}
+
 async function runJxaManagedValues(): Promise<Record<string, unknown> | null> {
   const result = await runProcess({
     program: '/usr/bin/osascript',
@@ -130,7 +157,7 @@ async function runJxaManagedValues(): Promise<Record<string, unknown> | null> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }
-    return parsed as Record<string, unknown>
+    return selectForcedPolicyValues(parsed as Record<string, unknown>)
   } catch {
     return null
   }
