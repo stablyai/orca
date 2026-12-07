@@ -47,7 +47,8 @@ const written = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  experimentalJujutsu: true
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */

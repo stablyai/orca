@@ -77,6 +77,7 @@ import { NOTIFICATION_METHODS } from './notifications/notifications'
 import { SESSION_TAB_OPEN_FILE_METHOD } from './session-tabs/session-tab-open-file-method'
 import { FILE_METHODS } from './files/files'
 import { GIT_METHODS } from './source-control/git/git'
+import { JJ_METHODS } from './source-control/jj/jj-methods'
 import { CLIPBOARD_METHODS } from './clipboard/clipboard'
 import { ORCAD_TERMINAL_CENSUS_METHODS } from './orcad/orcad-terminal-census'
 import { SESSION_TERMINAL_SCROLLBACK_METHODS } from './terminal/session-terminal-scrollback'
@@ -187,6 +188,7 @@ const SERVICE_RPC_METHODS = [
   ...NOTIFICATION_METHODS,
   ...FILE_METHODS,
   ...GIT_METHODS,
+  ...JJ_METHODS,
   ...CLIPBOARD_METHODS,
   ...TERMINAL_ORPHAN_METHODS,
   ...TERMINAL_METHODS,

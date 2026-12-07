@@ -81,6 +81,7 @@ const FILESYSTEM_GIT_REMOTE_CHANNELS = [
   'git:rebaseFromBase'
 ] as const
 const FILESYSTEM_GIT_DIFF_CHANNELS = ['git:branchDiff', 'git:commitDiff'] as const
+const FILESYSTEM_JJ_CHANNELS = ['jj:workspaceState', 'jj:refreshWorkspace'] as const
 const FILESYSTEM_GIT_INDEX_CHANNELS = [
   'git:stage',
   'git:resolveConflict',
@@ -182,6 +183,12 @@ export function registerFilesystemHandlers(
     const { registerFilesystemGitDiffHandlers } =
       await import('./source-control/filesystem-git-diff-handlers')
     registerFilesystemGitDiffHandlers(context, ipc)
+  })
+
+  clearChannels(FILESYSTEM_JJ_CHANNELS)
+  registerLazyIpcHandleGroup(FILESYSTEM_JJ_CHANNELS, async (ipc) => {
+    const { registerFilesystemJjHandlers } = await import('./source-control/filesystem-jj-handlers')
+    registerFilesystemJjHandlers(context, ipc)
   })
 
   clearChannels(FILESYSTEM_GIT_INDEX_CHANNELS)

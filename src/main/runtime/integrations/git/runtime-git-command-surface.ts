@@ -53,6 +53,8 @@ type RuntimeGitCommandName =
   | 'getRuntimeGitRemoteFileUrl'
   | 'getRuntimeGitRemoteCommitUrl'
   | 'getRuntimeGitBlame'
+  | 'getRuntimeJjWorkspaceState'
+  | 'refreshRuntimeJjWorkspace'
 
 export type RuntimeGitCommandSurface = Pick<RuntimeGitCommands, RuntimeGitCommandName>
 
@@ -115,6 +117,8 @@ export function installRuntimeGitCommandSurface(
     discardRuntimeGitPath: commands.discardRuntimeGitPath.bind(commands),
     getRuntimeGitRemoteFileUrl: commands.getRuntimeGitRemoteFileUrl.bind(commands),
     getRuntimeGitRemoteCommitUrl: commands.getRuntimeGitRemoteCommitUrl.bind(commands),
-    getRuntimeGitBlame: commands.getRuntimeGitBlame.bind(commands)
+    getRuntimeGitBlame: commands.getRuntimeGitBlame.bind(commands),
+    getRuntimeJjWorkspaceState: commands.getRuntimeJjWorkspaceState.bind(commands),
+    refreshRuntimeJjWorkspace: commands.refreshRuntimeJjWorkspace.bind(commands)
   } satisfies RuntimeGitCommandSurface)
 }

@@ -131,6 +131,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     streamingNames: ['files.watch']
   }),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
+  group(['jj.'], async () => (await import('./source-control/jj/jj-methods')).JJ_METHODS),
   group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS),
   group(
     ['notifications.'],

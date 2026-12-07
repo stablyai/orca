@@ -36,6 +36,8 @@ export type RuntimeGitTarget = {
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
   getRuntimeSettings(): SourceControlAiSettingsInput
+  /** This host's own `experimentalJujutsu` setting; absent means jj writes are refused. */
+  getJjSettings?(): { experimentalJujutsu?: boolean } | null
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */
   getWorktreeLinkedIssue?(worktreeId: string): number | null | undefined

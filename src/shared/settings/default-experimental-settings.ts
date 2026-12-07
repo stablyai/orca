@@ -12,6 +12,7 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalWorktreeCardV2: true,
   // New profiles only; saved profiles without a choice keep both off (keepAppRailAndActivityCenterOffForExistingProfiles).
   experimentalAppRail: true,
+  experimentalJujutsu: false,
   experimentalActivityCenter: true,
   experimentalEphemeralVms: false,
   experimentalWslHosts: true,
