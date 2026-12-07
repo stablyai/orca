@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({
-  createdNotifications: [] as Record<string, unknown>[]
-}))
+const state = vi.hoisted(() => {
+  const createdNotifications: Record<string, unknown>[] = []
+  return { createdNotifications }
+})
 
 vi.mock('electron', () => {
   class FakeNotification {
@@ -61,16 +62,12 @@ beforeEach(() => {
 
 describe('chrome.notifications option bounds', () => {
   it('trims buttons to the first two entries and strips extra button fields', () => {
+    const first = { title: 'First', extra: 'drop-me' }
     const sanitized = sanitizeNotificationOptions({
       type: 'basic',
       title: 'Alert',
       message: 'Body',
-      buttons: [
-        { title: 'First', extra: 'drop-me' } as { title: string },
-        { title: 'Second' },
-        { title: 'Third' },
-        { title: 'Fourth' }
-      ]
+      buttons: [first, { title: 'Second' }, { title: 'Third' }, { title: 'Fourth' }]
     })
 
     expect(sanitized.buttons).toEqual([{ title: 'First' }, { title: 'Second' }])

@@ -70,7 +70,7 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
     urlEquals: (value) => plain === value,
     urlPrefix: (value) => plain.startsWith(value),
     urlSuffix: (value) => plain.endsWith(value),
-    // Why: Chromium rejects invalid or unsupported RE2 regexes for both filters instead of failing open.
+    // Why: an invalid regex matches nothing for either condition, as in Chromium.
     urlMatches: (value) => matchesBrowserExtensionFilterPattern(value, plain),
     originAndPathMatches: (value) =>
       matchesBrowserExtensionFilterPattern(value, toOriginAndPath(url))

@@ -52,7 +52,7 @@ describe('installBrowserExtensionInertApis storage.managed', () => {
   it('returns an empty plain object for objects whose toJSON produces undefined or non-objects', async () => {
     const { managed } = installManagedStorage()
     await expect(managed.get({ toJSON: () => undefined })).resolves.toEqual({})
-    await expect(managed.get(new Date())).resolves.toEqual({})
+    await expect(managed.get(new Date(0))).resolves.toEqual({})
     await expect(managed.get({ toJSON: () => 'scalar' })).resolves.toEqual({})
     await expect(managed.get({ toJSON: () => [1, 2] })).resolves.toEqual({})
     await expect(managed.get({ toJSON: () => null })).resolves.toEqual({})
