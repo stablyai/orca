@@ -140,7 +140,7 @@ export async function startLocalWorker(args: {
     createsWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
-    repoSelector: creationTarget?.repoSelector,
+    creationTarget,
     agent,
     launchReceipt: launch.receipt
   })

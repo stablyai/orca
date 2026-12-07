@@ -23,6 +23,8 @@ import {
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import { refuseWorkerNameInUse, type WorkerNameClaim } from './worker-name-claim'
+import { adoptedTaskNeedsReopen } from './adopted-task-reopen'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -73,10 +75,12 @@ export function createStartingWorkerDispatch(
     forMessageId?: string
     /** Its worker, and the workers under it, start as chats; a retry or follow-up keeps its earlier start's. */
     chatLineage?: boolean
+    nameClaim?: WorkerNameClaim
   }
 ): { dispatch: DispatchContextRow; worker: WorkerDispatchRow; task: TaskRow } {
   this.db.exec('BEGIN IMMEDIATE')
   try {
+    refuseWorkerNameInUse(this, params.nameClaim)
     if (params.followUpOf) {
       assertWorkerFollowUpUnclaimed(this, params.followUpOf)
     }
@@ -109,8 +113,13 @@ export function createStartingWorkerDispatch(
         .run(receipt.callerFingerprint, receipt.requestId, receipt.method, receipt.payloadHash)
     }
     const adopted = params.adoptTaskId ? this.getTask(params.adoptTaskId) : undefined
-    if (adopted && !params.retryOf) {
-      reopenSettledAdoptedTask(this, adopted, params.taskRunId)
+    if (adopted && !params.retryOf && adoptedTaskNeedsReopen(this, adopted, params.taskRunId)) {
+      transitionLifecycleWithDb(this.db, {
+        entity: 'task',
+        id: adopted.id,
+        from: adopted.status,
+        to: 'ready'
+      })
     }
     const task = params.taskId
       ? this.getTask(params.taskId)
@@ -287,31 +296,4 @@ export function attachWorkerDispatchStart(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     createStartingWorkerDispatch
   })
-}
-
-/** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */
-function reopenSettledAdoptedTask(
-  db: OrchestrationDb,
-  task: TaskRow,
-  runId: string | undefined
-): void {
-  if (task.run_id !== runId) {
-    throw taskNotFoundError(`Task ${task.id} was not found in Run ${runId ?? ''}.`, {
-      taskId: task.id
-    })
-  }
-  const latest = db.getDispatchContext(task.id)
-  const worker = latest ? db.getWorkerDispatch(latest.id) : undefined
-  const settled = worker
-    ? ['succeeded', 'failed', 'stopped', 'abandoned'].includes(worker.state)
-    : !latest || ['completed', 'failed', 'circuit_broken'].includes(latest.status)
-  // A pending Task still waits on its dependencies; the ordinary promotion readies it.
-  if (settled && task.status !== 'ready' && task.status !== 'pending') {
-    transitionLifecycleWithDb(db.db, {
-      entity: 'task',
-      id: task.id,
-      from: task.status,
-      to: 'ready'
-    })
-  }
 }
