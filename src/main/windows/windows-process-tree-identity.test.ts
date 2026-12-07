@@ -17,7 +17,7 @@ vi.mock('./windows-process-table', () => ({
 import {
   snapshotWindowsProcessTree,
   terminateWindowsProcessTreeMembers,
-  verifyWindowsProcessTreeGone,
+  verdictForWindowsProcessTreeRows,
   windowsProcessDescendants
 } from './windows-process-tree-identity'
 
@@ -73,7 +73,7 @@ describe('snapshotWindowsProcessTree', () => {
   })
 })
 
-describe('verifyWindowsProcessTreeGone', () => {
+describe('verdictForWindowsProcessTreeRows', () => {
   const snapshot = { root: ROOT, members: [{ pid: 11, born: 1_001 }] }
 
   it.each([
@@ -82,11 +82,20 @@ describe('verifyWindowsProcessTreeGone', () => {
     ['a member pid names a later process', [row(11, 4, 5_000), row(20, 11, 5_001)], 'exited'],
     ['a member started a child after the snapshot', [row(20, 11, 2_000)], 'live'],
     ['the exited root left a child', [row(21, ROOT.pid, 2_000)], 'live'],
-    ['a member pid has an unknown age', [row(11, 4)], 'unverifiable'],
-    ['the table cannot be read', null, 'unverifiable']
-  ] as const)('%s', async (_case, rows, verdict) => {
-    table.rows = rows === null ? null : [...rows]
-    expect(await verifyWindowsProcessTreeGone(snapshot)).toBe(verdict)
+    ['a member pid has an unknown age', [row(11, 4)], 'unverifiable']
+  ] as const)('%s', (_case, rows, verdict) => {
+    expect(verdictForWindowsProcessTreeRows(snapshot, rows)).toBe(verdict)
+  })
+
+  it('keeps earlier births when an expanded member reuses a dead member pid', () => {
+    const expanded = {
+      root: ROOT,
+      members: [
+        { pid: 11, born: 1_001 },
+        { pid: 11, born: 1_020 }
+      ]
+    }
+    expect(verdictForWindowsProcessTreeRows(expanded, [row(20, 11, 1_010)])).toBe('live')
   })
 })
 

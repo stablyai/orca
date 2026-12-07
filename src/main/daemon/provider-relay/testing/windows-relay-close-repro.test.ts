@@ -24,6 +24,10 @@ type OsBoundary = {
   terminated: number[]
   /** Pids whose TerminateProcess is denied. */
   unkillable: number[]
+  /** Pids removed from processTable only on the next table read after TerminateProcess (async kernel teardown). */
+  delayedRemoval: Set<number>
+  /** Hook invoked when TerminateJobObject runs. */
+  onTerminateJob: (() => void) | null
   spawned: { kill: () => boolean } | null
 }
 
@@ -40,6 +44,8 @@ const osBoundary = vi.hoisted((): OsBoundary => ({
   onTableRead: null,
   terminated: [],
   unkillable: [],
+  delayedRemoval: new Set<number>(),
+  onTerminateJob: null,
   spawned: null
 }))
 
@@ -50,6 +56,7 @@ vi.mock('../../../windows/windows-job-object', () => ({
     isProcessInJob: () => true,
     terminateJob: () => {
       osBoundary.terminatedJobs += 1
+      osBoundary.onTerminateJob?.()
       return true
     },
     releaseJob: () => {
@@ -88,8 +95,9 @@ vi.mock('@orca/process-host', async (importOriginal) => {
       const stdout = new PassThrough()
       const stderr = new PassThrough()
       let exited = false
+      const pid = 42_420 + osBoundary.spawnCount
       const child = Object.assign(new EventEmitter(), {
-        pid: 42_420 + osBoundary.spawnCount,
+        pid,
         stdin,
         stdout,
         stderr,
@@ -163,6 +171,8 @@ afterEach(async () => {
   osBoundary.onTableRead = null
   osBoundary.terminated = []
   osBoundary.unkillable = []
+  osBoundary.delayedRemoval.clear()
+  osBoundary.onTerminateJob = null
   osBoundary.spawned = null
   vi.restoreAllMocks()
   forgetListedProviderRelayChat(CHAT_KEY)
@@ -291,7 +301,9 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       if (osBoundary.unkillable.includes(pid)) {
         throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' })
       }
-      osBoundary.processTable = osBoundary.processTable.filter((row) => row.pid !== pid)
+      if (!osBoundary.delayedRemoval.delete(pid)) {
+        osBoundary.processTable = osBoundary.processTable.filter((row) => row.pid !== pid)
+      }
       return true
     })
   })
@@ -337,10 +349,17 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
 
   async function forceClose(host: ProviderRelayHost, relayId: string): Promise<boolean> {
     // Only the close's own deadlines run on the fake clock; the spool's file I/O stays real.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     try {
-      const closing = host.close(relayId, undefined)
+      let settled = false
+      const closing = host.close(relayId, undefined).finally(() => {
+        settled = true
+      })
       await vi.advanceTimersByTimeAsync(GRACEFUL_EXIT_MS)
+      for (let step = 0; !settled && step < 40; step += 1) {
+        await vi.advanceTimersByTimeAsync(50)
+      }
+      expect(settled).toBe(true)
       return await closing
     } finally {
       vi.useRealTimers()
@@ -480,6 +499,76 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     expect(await forceClose(host, relayId)).toBe(true)
     expect(taskkills).toBe(0)
     expect(osBoundary.terminated).toEqual([BASH.pid, SLEEP.pid])
+    await host.dispose()
+  })
+
+  it('expands an in-job member’s later breakaway child before terminating the Windows job', async () => {
+    const { host, relayId } = await spawnRelay()
+    const inJobChild = { pid: 9_005, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
+    const breakawayChild = { pid: 9_006, ppid: BASH.pid, name: 'node.exe', creationTimeMs: 1_005 }
+    osBoundary.taskkill = () => {
+      // Both children started after the snapshot; BASH and inJobChild stay in the job, breakawayChild does not.
+      osBoundary.processTable = [SELF, BASH, SLEEP, inJobChild, breakawayChild]
+      return false
+    }
+    osBoundary.onTerminateJob = () => {
+      osBoundary.processTable = osBoundary.processTable.filter(
+        (row) => row.pid !== BASH.pid && row.pid !== inJobChild.pid
+      )
+    }
+    expect(await forceClose(host, relayId)).toBe(true)
+    expect(osBoundary.terminatedJobs).toBe(1)
+    expect(osBoundary.terminated).toEqual([SLEEP.pid, breakawayChild.pid])
+    expect(host.list([relayId]).relays).toEqual([])
+    await host.dispose()
+  })
+
+  it('waits briefly for an asynchronously terminated Windows member to leave the process table', async () => {
+    const { host, relayId } = await spawnRelay()
+    osBoundary.delayedRemoval.add(SLEEP.pid)
+    let postKillReads = 0
+    osBoundary.taskkill = () => {
+      osBoundary.processTable = [SELF, SLEEP]
+      osBoundary.spawned?.kill()
+      osBoundary.onTableRead = () => {
+        if (!osBoundary.terminated.includes(SLEEP.pid)) {
+          return
+        }
+        postKillReads += 1
+        // First post-kill verification read still sees the just-terminated process; the follow-up read sees it gone.
+        if (postKillReads >= 2) {
+          osBoundary.processTable = [SELF]
+        }
+      }
+      return false
+    }
+    expect(await forceClose(host, relayId)).toBe(true)
+    expect(host.list([relayId]).relays).toEqual([])
+    await host.dispose()
+  })
+
+  it('waits briefly for an asynchronously terminated Windows job process to leave the process table', async () => {
+    const { host, relayId } = await spawnRelay()
+    const inJobChild = { pid: 9_005, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
+    let postJobReads = 0
+    osBoundary.taskkill = () => {
+      osBoundary.processTable = [SELF, inJobChild]
+      osBoundary.spawned?.kill()
+      osBoundary.onTableRead = () => {
+        if (osBoundary.terminatedJobs === 0) {
+          return
+        }
+        postJobReads += 1
+        if (postJobReads >= 2) {
+          osBoundary.processTable = [SELF]
+        }
+      }
+      return false
+    }
+    expect(await forceClose(host, relayId)).toBe(true)
+    expect(osBoundary.terminated).toEqual([])
+    expect(osBoundary.terminatedJobs).toBe(1)
+    expect(host.list([relayId]).relays).toEqual([])
     await host.dispose()
   })
 })

@@ -29,7 +29,11 @@ async function verifySingleRelay(
   chatKey: string,
   relay: KeptProviderRelay,
   instance: string
-): Promise<{ verdict: ProviderRelayRunLiveness; relayGone: boolean } | null> {
+): Promise<{
+  verdict: ProviderRelayRunLiveness
+  relayGone: boolean
+  treeCloseUnproven: boolean
+} | null> {
   const { channel, info } = relay
   const settleObservation = captureProviderRelayObservation(instance, info.relayId)
   const listed = await withTimeout(
@@ -47,14 +51,14 @@ async function verifySingleRelay(
   const current = listed.relays.find((entry) => entry.relayId === info.relayId)
   if (!current) {
     settleObservation?.()
-    return { verdict: 'gone', relayGone: true }
+    return { verdict: 'gone', relayGone: true, treeCloseUnproven: false }
   }
   if (!keptProviderRelayOutstanding(current)) {
-    return { verdict: 'gone', relayGone: true }
+    return { verdict: 'gone', relayGone: true, treeCloseUnproven: false }
   }
   return sharedProviderRelayPartEnded(chatKey, current)
-    ? { verdict: 'gone', relayGone: false }
-    : { verdict: 'kept', relayGone: false }
+    ? { verdict: 'gone', relayGone: false, treeCloseUnproven: false }
+    : { verdict: 'kept', relayGone: false, treeCloseUnproven: current.treeCloseUnproven === true }
 }
 
 /**
@@ -92,9 +96,13 @@ export async function settleEndedKeptProviderRelay(
   const needsVerification = !endedUnattachable || info.treeCloseUnproven === true || endedSince
   let verdict: ProviderRelayRunLiveness
   let relayGone = false
+  let treeCloseUnproven = info.treeCloseUnproven === true
   if (closed !== null) {
     verdict = closed ? 'gone' : 'kept'
     relayGone = closed
+    if (!closed) {
+      treeCloseUnproven = true
+    }
   } else if (!needsVerification) {
     verdict = 'gone'
     relayGone = !providerRelayAgentShared(info.agent)
@@ -104,15 +112,21 @@ export async function settleEndedKeptProviderRelay(
     if (single !== null) {
       verdict = single.verdict
       relayGone = single.relayGone
+      treeCloseUnproven = single.treeCloseUnproven
     } else {
       verdict = await providerRelayRunGate(chatKey, 'unknown')
     }
   }
   if (verdict !== 'gone') {
-    throw new KeptProviderRelayUnreachableError(
-      chatKey,
-      options.newerRefused === true && verdict === 'kept' ? 'newer-orca' : 'unreachable'
-    )
+    const reason =
+      options.newerRefused === true && verdict === 'kept'
+        ? 'newer-orca'
+        : (info.exit !== null || endedSince) && treeCloseUnproven && verdict === 'kept'
+          ? 'tree-close-unproven'
+          : !endedUnattachable && options.connected && verdict === 'kept'
+            ? 'attach-failed'
+            : 'unreachable'
+    throw new KeptProviderRelayUnreachableError(chatKey, reason)
   }
   forgetKeptProviderRelay(chatKey, relay)
   forgetProviderRelayRunVerdict(chatKey)

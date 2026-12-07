@@ -117,6 +117,17 @@ export class ProviderRelayWindowsJobs {
     void managed.exitPromise.then(() => this.settleExitedJob(relayId, held))
   }
 
+  /** Ends the relay's job once taskkill has finished (or been skipped), before tree verification. */
+  terminateForClose(relayId: string): boolean {
+    const held = this.held.get(relayId)
+    const relay = held?.relay ?? this.relays.get(relayId)
+    if (!held || relay?.closeRequested === false) {
+      return false
+    }
+    this.held.delete(relayId)
+    return this.end(relayId, held)
+  }
+
   /** Associates the relay created right after `adopt` before any later `relays.clear()`. */
   bindRelay(relayId: string, relay: RelayView): void {
     const held = this.held.get(relayId)
@@ -146,10 +157,12 @@ export class ProviderRelayWindowsJobs {
     }
   }
 
-  private end(relayId: string, held: HeldJob): void {
-    if (held.job.terminate() && held.owned) {
+  private end(relayId: string, held: HeldJob): boolean {
+    const terminated = held.job.terminate()
+    if (terminated && held.owned) {
       this.ended.add(relayId)
     }
+    return terminated
   }
 
   /**
