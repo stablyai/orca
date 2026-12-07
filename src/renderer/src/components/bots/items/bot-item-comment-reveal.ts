@@ -106,9 +106,33 @@ export function useScrollToInitialBotItemQuestion(
 
   // The question scrolled to; `final` once the fresh read has confirmed it (or that there is none).
   const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
+  // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
+  const readerMoved = useRef(false)
+  useEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller) {
+      return
+    }
+    const moved = (): void => {
+      readerMoved.current = true
+    }
+    const kinds = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    for (const kind of kinds) {
+      scroller.addEventListener(kind, moved, { passive: true })
+    }
+    return () => {
+      for (const kind of kinds) {
+        scroller.removeEventListener(kind, moved)
+      }
+    }
+  }, [scrollRef])
   useLayoutEffect(() => {
     const done = settled.current
     if (done?.final || !eventsRead || !activityMounted) {
+      return
+    }
+    if (done && readerMoved.current) {
+      settled.current = { questionId, final: true }
       return
     }
     if (done && done.questionId === questionId) {
@@ -132,12 +156,13 @@ export function useScrollToInitialBotItemQuestion(
       return
     }
     settled.current = { questionId, final: refreshed }
-    // Why: a card taller than the room below the header would hide its question and quick replies; show its end.
+    // Why: a card taller than the room below the header (less the 8px inset) would hide its question and quick
+    // replies; show its end.
     const scroller = scrollRef.current
     const room = scroller
       ? scroller.clientHeight - (Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
       : Number.POSITIVE_INFINITY
-    scrollMessageToTop(target, target.offsetHeight > room ? 'end' : undefined, 8)
+    scrollMessageToTop(target, target.offsetHeight > room - 8 ? 'end' : undefined, 8)
   }, [
     questionId,
     eventsRead,
