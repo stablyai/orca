@@ -327,7 +327,7 @@ describe('bot SQLite partial/covering index query plans', () => {
     ).toBe(true)
   })
 
-  it('seeks stale Planned items via idx_items_planned_activity without temp B-tree sorting', () => {
+  it('seeks stale Planned items via partial planned-activity indexes without temp B-tree sorting', () => {
     const path = tempDbPath('bot-items-planned.sqlite')
     const store = BotItemsStore.open(path)
     disposables.push(store)
@@ -341,13 +341,31 @@ describe('bot SQLite partial/covering index query plans', () => {
       skipCounts: true,
       limit: 12
     })
-    const plannedSql = String(prepare.mock.calls.at(-1)?.[0])
+    const everyoneSql = String(prepare.mock.calls.at(-1)?.[0])
+    store.list({
+      botId: BOT.botId,
+      statuses: ['planned'],
+      actsForAccounts: null,
+      order: 'asc',
+      activeAtMost: 1_000,
+      skipCounts: true,
+      limit: 12
+    })
+    const ownerSql = String(prepare.mock.calls.at(-1)?.[0])
     prepare.mockRestore()
 
     const db = new SyncDatabase(path)
     disposables.push({ dispose: () => db.close() })
-    const plan = explainPlan(db, plannedSql, BOT.botId, 1_000, 12)
-    expect(plan.some((line) => line.includes('USING INDEX idx_items_planned_activity'))).toBe(true)
-    expect(plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+    const everyonePlan = explainPlan(db, everyoneSql, BOT.botId, 1_000, 12)
+    expect(
+      everyonePlan.some((line) => line.includes('USING INDEX idx_items_planned_activity'))
+    ).toBe(true)
+    expect(everyonePlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+
+    const ownerPlan = explainPlan(db, ownerSql, BOT.botId, 1_000, 12)
+    expect(
+      ownerPlan.some((line) => line.includes('USING INDEX idx_items_planned_owner_activity'))
+    ).toBe(true)
+    expect(ownerPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
   })
 })
