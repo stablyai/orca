@@ -21,7 +21,10 @@ import type { StructuredAgentCreateSupportReason } from '../../shared/agent-sess
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import {
+  AgentLaunchSurfaceUnavailableError,
+  refuseChatOnlyTerminal
+} from './agent-launch-surface-refusal'
 import {
   DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
@@ -83,7 +86,13 @@ const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunc
   }
 
 /** Apply shared feasibility policy to facts available before resolving the workspace. */
-export function decideAgentLaunchMode(args: {
+export function decideAgentLaunchMode(
+  args: Parameters<typeof decideLaunchMode>[0]
+): AgentLaunchModeReceipt {
+  return refuseChatOnlyTerminal(args.placement.agent, decideLaunchMode(args))
+}
+
+function decideLaunchMode(args: {
   placement: AgentLaunchModePlacement
   settings: AgentLaunchModeSettings | null | undefined
   terminalOnly?: boolean

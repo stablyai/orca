@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Input } from '../../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,10 +12,17 @@ type Props = {
 export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): React.JSX.Element {
   const t = useTranslate()
   const saved = settings.customAcpAgentName ?? ''
-  const [draft, setDraft] = useState(saved)
+  // Null until the user types, so a newer saved name shows and an untouched field never writes.
+  const [draft, setDraft] = useState<string | null>(null)
+  const cancelled = useRef(false)
   const commit = (): void => {
-    const name = draft.trim()
-    if (name !== saved) {
+    const name = draft?.trim()
+    setDraft(null)
+    if (cancelled.current) {
+      cancelled.current = false
+      return
+    }
+    if (name !== undefined && name !== saved) {
       void updateSettings({ customAcpAgentName: name || undefined })
     }
   }
@@ -25,7 +32,7 @@ export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): Re
         {t('settings.agents.customAcpName', 'Name')}
       </span>
       <Input
-        value={draft}
+        value={draft ?? saved}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -33,7 +40,7 @@ export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): Re
             e.currentTarget.blur()
           }
           if (e.key === 'Escape') {
-            setDraft(saved)
+            cancelled.current = true
             e.currentTarget.blur()
           }
         }}
