@@ -307,7 +307,13 @@ export function useMobileNativeChatComposerMenu(input: {
     skillToken,
     skillCount: skillTokens.size,
     rows,
-    submitRow: rows.find((row) => !(row.kind === 'skill' && row.unavailableReason)),
+    submit: () => {
+      const row = rows.find((item) => !(item.kind === 'skill' && item.unavailableReason))
+      if (row) {
+        pick(row)
+      }
+      return rows.length > 0
+    },
     pick,
     openSlashMenu,
     openFileMenu,

@@ -164,7 +164,6 @@ export function PickerOptionButton({
                 ? 'cursor-default'
                 : 'hover:bg-accent hover:text-accent-foreground hover:[--muted-foreground:var(--accent-foreground)]',
               selected &&
-                !unavailable &&
                 'border-border bg-accent text-accent-foreground [--muted-foreground:var(--accent-foreground)]',
               className
             )
