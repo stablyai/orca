@@ -250,6 +250,27 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
   resolveGate()
   await pending
   expect(coldRace.has('chat-race')).toBe(false)
+
+  // Direct read(id, true) invalidated by forget/clear while awaiting returns null without caching.
+  let resolveDirect!: () => void
+  const directGate = new Promise<void>((resolve) => {
+    resolveDirect = resolve
+  })
+  const coldDirect = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readSavedCut: async () => {
+      await directGate
+      return { turnItemId: 't-stale', resetsAt: RESET_AT, chain: 0 }
+    },
+    logger: { warn: () => {} } as never,
+    switchReset: (_id, cut) => cut
+  })
+  const directPending = coldDirect.read('chat-direct', true)
+  coldDirect.clear()
+  resolveDirect()
+  expect(await directPending).toBeNull()
+  expect(coldDirect.has('chat-direct')).toBe(false)
 })
 
 it('classifies positive candidates once across multi-pass draining instead of re-querying every pass', async () => {

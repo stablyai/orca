@@ -54,7 +54,10 @@ export class UsageLimitColdCuts {
     if (!this.cuts.has(id) && cold) {
       const gen = this.generation
       const cut = await this.deps.readSavedCut(id)
-      if (gen === this.generation && !this.deps.sessions.has(id)) {
+      if (gen !== this.generation) {
+        return null
+      }
+      if (!this.deps.sessions.has(id)) {
         this.cuts.set(id, cut)
         this.candidates.delete(id)
         this.failures.delete(id)
