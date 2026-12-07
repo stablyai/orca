@@ -27,7 +27,7 @@ import {
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
 import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
 import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
-import { tabApplySubscribeOptions } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import * as sub from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
 export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
   const {
@@ -179,9 +179,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
 
       const followsHost = result.navigationIntent === 'follow'
       if (followsHost) {
-        pendingSelectionRef.current = withoutPendingHandle(
-          pendingSelectionRef.current?.kind === 'launched' ? null : pendingSelectionRef.current
-        )
+        sub.clearPendingTerminalSelection(scope, true)
         pendingBrowserFocusPageIdRef.current = null
       } else {
         const pending = pendingSelectionRef.current
@@ -256,6 +254,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           return outcome
         } else {
           pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
+          scope.explicitOpenHandlesRef.current.delete(pendingActiveTerminalHandle)
         }
       }
       terminalDiagnosticsRef.current.tabsApplied(result, nextTabs, active, selectionSource)
@@ -285,7 +284,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
             isInitialRouteOpen ||
             pendingActiveTerminalHandle === nextHandle ||
             (pendingActiveSessionTabId !== null && active.id === pendingActiveSessionTabId)
-          subscribeToTerminal(nextHandle, tabApplySubscribeOptions(explicit, followsHost))
+          subscribeToTerminal(nextHandle, sub.tabApplySubscribeOptions(explicit, followsHost))
         }
       }
       return outcome

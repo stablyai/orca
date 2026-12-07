@@ -269,6 +269,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       previousConnState,
       subscribedHandles: terminalUnsubsRef.current,
       explicitOpenHandles: scope.explicitOpenHandlesRef.current,
+      isPendingSelected: (h) => pendingSelectionWantsHandle(pendingSelectionRef.current, h),
       canResume: (handle) => terminalResume.canResume(handle),
       unsubscribeTerminal,
       subscribeToTerminal

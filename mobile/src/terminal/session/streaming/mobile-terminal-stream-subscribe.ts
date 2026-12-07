@@ -1,4 +1,9 @@
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import {
+  pendingSelectionHandle,
+  withoutPendingHandle,
+  type PendingSessionSelection
+} from '../../../session/tabs/pending-session-selection'
 import type { TerminalWebViewHandle } from '../../webview/terminal-webview-contract'
 
 /** A retired stream stays retired even when a cache clear reuses its numeric sequence. */
@@ -69,12 +74,34 @@ export function tabApplySubscribeOptions(
   return !followsHost && isExplicitSelection ? { intent: 'user' } : undefined
 }
 
+export function clearPendingTerminalSelection(
+  scope: {
+    pendingSelectionRef: { current: PendingSessionSelection | null }
+    explicitOpenHandlesRef: { current: Set<string> }
+    visibleTerminalHandlesRef?: { current: readonly string[] }
+  },
+  clearLaunched = false
+): void {
+  const current = scope.pendingSelectionRef.current
+  const dropped =
+    clearLaunched && current?.kind === 'launched'
+      ? current.surface.handle
+      : pendingSelectionHandle(current)
+  scope.pendingSelectionRef.current = withoutPendingHandle(
+    clearLaunched && current?.kind === 'launched' ? null : current
+  )
+  if (dropped && !scope.visibleTerminalHandlesRef?.current.includes(dropped)) {
+    scope.explicitOpenHandlesRef.current.delete(dropped)
+  }
+}
+
 export function reconcileVisibleTerminalSubscriptions(args: {
   visible: readonly string[]
   connState: string
   previousConnState: string
   subscribedHandles: ReadonlyMap<string, unknown>
   explicitOpenHandles: Set<string>
+  isPendingSelected?: (handle: string) => boolean
   canResume: (handle: string) => boolean
   unsubscribeTerminal: (handle: string) => void
   subscribeToTerminal: (handle: string, options?: MobileTerminalSubscribeOptions) => void
@@ -86,7 +113,7 @@ export function reconcileVisibleTerminalSubscriptions(args: {
     }
   }
   for (const handle of args.explicitOpenHandles) {
-    if (!args.visible.includes(handle)) {
+    if (!args.visible.includes(handle) && !args.isPendingSelected?.(handle)) {
       args.explicitOpenHandles.delete(handle)
     }
   }
