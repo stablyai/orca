@@ -17,6 +17,7 @@ import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topolo
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
+import { repoWorktreeHostScope } from '../../../../../../orchestration/terminal-authority/release/terminal-less-worker-release'
 
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
 export type WorkerWorktreeCreationTarget = {
@@ -155,15 +156,20 @@ export async function createWorkerWorktree(args: {
   setupReceipt: WorkerSetupReceipt
 }> {
   const { runtime, db, dispatchId, requestedWorktree, target, params, effects } = args
-  const setupDecision = resolveUnattendedSetupDecision(
-    await runtime.showRepo(target.repoSelector),
-    params.setup
-  )
+  const repo = await runtime.showRepo(target.repoSelector)
+  const setupDecision = resolveUnattendedSetupDecision(repo, params.setup)
   let terminalCreation: RuntimeTerminalCreate | undefined
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
+      // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
+      db.recordWorkerStage({
+        dispatchId,
+        stage: 'worktree_creating',
+        terminalHandle: terminal.handle,
+        effects
+      })
     },
     repoSelector: target.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
@@ -215,12 +221,15 @@ export async function createWorkerWorktree(args: {
     kind: 'worktree',
     action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
     id: created.worktree.id,
-    name: created.worktree.displayName
+    name: created.worktree.displayName,
+    createdAt: created.worktree.createdAt ?? Date.now(),
+    hostScope: repoWorktreeHostScope(repo)
   })
   db.recordWorkerStage({
     dispatchId,
     stage: 'worktree_created',
     worktreeId: created.worktree.id,
+    ...(terminalHandle ? { terminalHandle } : {}),
     effects,
     residualResources: effects
   })
