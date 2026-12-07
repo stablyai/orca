@@ -57,6 +57,5 @@ export function createRuntimeBotPrWatch(runtime: OrcaRuntimeService, store: Stor
     store.onSettingsChanged((u) => void ('botsEnabled' in u && prWatch.onBotsOrSettingsChanged()))
   ]
   const stop = prWatch.dispose.bind(prWatch)
-  prWatch.dispose = () => (unsubs.splice(0).forEach((u) => u()), stop())
-  return prWatch
+  return Object.assign(prWatch, { dispose: () => (unsubs.splice(0).forEach((u) => u()), stop()) })
 }

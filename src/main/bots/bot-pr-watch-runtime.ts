@@ -132,6 +132,7 @@ export class BotPrWatchRuntime {
             pr,
             eventKind: parsed.event,
             event: ev,
+            externalId: d.conversation.externalId,
             now: this.now(),
             signal: this.ac.signal,
             isWatchActive: (uid) => this.ownsPr(d.botId, pr, uid),

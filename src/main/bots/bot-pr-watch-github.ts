@@ -47,6 +47,10 @@ export const resolveDeliveryPrSubject = (parsed: string | undefined, e: BotPrWat
   (e.subject ? tr.normalizePrWatchSubject(e.subject) : null) ??
   (e.url ? tr.normalizePrWatchSubject(e.url) : null) ??
   (e.place && e.pr ? tr.normalizePrWatchSubject(`${e.place}#${e.pr.number}`) : null)
+const GH_INST = /^github:(\d+):/,
+  EXT_INST = /^(?:github:)?(\d+):/
+export const githubInstallationId = (e: BotPrWatchEventPayload, extId?: string) =>
+  (GH_INST.exec(e.subject ?? '') ?? GH_INST.exec(e.place ?? '') ?? EXT_INST.exec(extId ?? ''))?.[1]
 export const buildPrWatchRunEvent = (
   pr: string,
   event: tr.BotPrWatchEventKind,
@@ -118,11 +122,11 @@ export async function fetchGitHubPrMeta(pr: string, signal?: AbortSignal): Promi
     return null
   }
   try {
-    const opts = { timeout: 5_000, idempotent: true, ...(signal ? { signal } : {}) }
-    const { stdout } = await ghExecFileAsync(
-      ['api', `repos/${repo}/pulls/${num}`, '--jq', PR_JQ],
-      opts
-    )
+    const { stdout } = await ghExecFileAsync(['api', `repos/${repo}/pulls/${num}`, '--jq', PR_JQ], {
+      timeout: 5_000,
+      idempotent: true,
+      ...(signal ? { signal } : {})
+    })
     const raw: unknown = JSON.parse(stdout.trim()),
       m =
         raw && typeof raw === 'object' && !Array.isArray(raw) ? new Map(Object.entries(raw)) : null,
@@ -151,8 +155,7 @@ export function createBotPrWatchMetaCache(
     delete: (pr: string) => void fresh.delete(pr),
     clear: () => (fresh.clear(), inflight.clear()),
     fetch(pr: string, sha: string | null, bypass = false): Promise<Meta> {
-      void (bypass && fresh.delete(pr))
-      const hit = !bypass ? fresh.get(pr) : undefined
+      const hit = bypass ? (fresh.delete(pr), undefined) : fresh.get(pr)
       if (
         hit &&
         now() - hit.fetchedAt <= PR_WATCH_FRESH_CACHE_MS &&
@@ -178,10 +181,8 @@ export function createPrLaneQueue() {
   const lanes = new Map<string, Promise<void>>()
   return <T>(pr: string, op: () => Promise<T>): Promise<T> => {
     const next = (lanes.get(pr) ?? Promise.resolve()).catch(() => undefined).then(op),
-      tail = next.then(
-        () => undefined,
-        () => undefined
-      )
+      noop = () => undefined,
+      tail = next.then(noop, noop)
     lanes.set(pr, tail)
     return (void tail.finally(() => void (lanes.get(pr) === tail && lanes.delete(pr))), next)
   }

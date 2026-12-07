@@ -1,5 +1,5 @@
 // Serialized PR-watch delivery admission, item revalidation, crash-safe persistence, and wake dispatch.
-import type { Bot } from '../../shared/bot-types'
+import { gitHubMembersOf, type Bot } from '../../shared/bot-types'
 import * as aep from '../automations/automation-event-prompt'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotRunFields } from './bot-run-message-body'
@@ -28,6 +28,7 @@ export type BotPrWatchDeliveryCtx = {
   pr: string
   eventKind: tr.BotPrWatchEventKind
   event: gh.BotPrWatchEventPayload
+  externalId?: string
   now: number
   signal: AbortSignal
   isWatchActive: (itemUid: string) => boolean
@@ -52,7 +53,9 @@ export async function admitBotPrWatchDelivery(
   ctx: BotPrWatchDeliveryCtx
 ): Promise<boolean> {
   const { store, botId, pr, eventKind, event, now, signal } = ctx,
-    runEv = gh.buildPrWatchRunEvent(pr, eventKind, event)
+    runEv = gh.buildPrWatchRunEvent(pr, eventKind, event),
+    inst = gh.githubInstallationId(event, ctx.externalId),
+    askerOf = (b: Bot) => aep.automationEventAsker(runEv, gitHubMembersOf(b.members, inst))
   let watches: tr.BotPrWatchRecord[] = [],
     watch: tr.BotPrWatchRecord | undefined,
     headSha = event.pr?.headSha ?? null,
@@ -65,17 +68,16 @@ export async function admitBotPrWatchDelivery(
         snap.hasExplicit
       )
     bot = snap.eligible.get(botId)
-    asker = bot ? aep.automationEventAsker(runEv, bot.members) : 'other'
-    const ev = {
-      event: eventKind,
-      actor: event.actor,
-      asker,
-      prHeadSha: headSha,
-      occurredAt: event.occurredAt
-    }
+    asker = bot ? askerOf(bot) : 'other'
     return {
       watch: watch!,
-      event: ev,
+      event: {
+        event: eventKind,
+        actor: event.actor,
+        asker,
+        prHeadSha: headSha,
+        occurredAt: event.occurredAt
+      },
       settings: deps.settings(),
       isSingleOwner: Boolean(bot && owner?.botId === botId),
       hasOtherOwner: Boolean(owner && owner.botId !== botId),
@@ -123,13 +125,14 @@ export async function admitBotPrWatchDelivery(
   let decision = pol.preDraftRejection(cur)
   if (!decision) {
     const bypass = eventKind === 'pr_closed' || eventKind === 'pr_pushed',
+      hintSha = headSha ?? watch.headSha,
       c = !bypass ? gh.lookupCachedPr(deps.githubCache().pr, pr) : null,
       fresh =
         c &&
         now - c.fetchedAt <= gh.PR_WATCH_FRESH_CACHE_MS &&
         (c.data.state === 'open' || c.data.state === 'draft') &&
         (watch.draft === null || c.fetchedAt > watch.updatedAt)
-    if (fresh && (!headSha || c.data.headSha?.toLowerCase() === headSha.toLowerCase())) {
+    if (fresh && (!hintSha || c.data.headSha?.toLowerCase() === hintSha.toLowerCase())) {
       prIsDraft = c.data.state === 'draft'
       headSha ??= c.data.headSha ?? null
     } else if (
@@ -137,16 +140,18 @@ export async function admitBotPrWatchDelivery(
       watch.draftCheckedAt === null ||
       now - watch.draftCheckedAt >= tr.PR_WATCH_DRAFT_RETRY_COOLDOWN_MS
     ) {
-      const live = await ctx.fetchMeta(pr, headSha, bypass || watch.draft === true),
+      const live = await ctx.fetchMeta(pr, hintSha, bypass || watch.draft === true),
         r = await reload(watch.itemUid)
       if (r !== 'ok') {
         return r === 'ack'
       }
       synced = true
       if (!live) {
-        if (input().isSingleOwner && !watch.pausedReason) {
-          await store.prWatchUpdate(botId, pr, { draftCheckedAt: now })
-        }
+        void (
+          input().isSingleOwner &&
+          !watch.pausedReason &&
+          (await store.prWatchUpdate(botId, pr, { draftCheckedAt: now }))
+        )
       } else if (
         eventKind === 'pr_closed'
           ? live.state === 'open'
@@ -160,7 +165,7 @@ export async function admitBotPrWatchDelivery(
     }
     decision = pol.evaluateBotPrWatchEvent({ ...input(), prIsDraft })
   }
-  if (!synced && (decision.kind === 'wake' || decision.kind === 'pause')) {
+  if (!synced && decision.kind !== 'drop') {
     const r = await reload(watch.itemUid)
     if (r !== 'ok') {
       return r === 'ack'
@@ -200,10 +205,7 @@ export async function admitBotPrWatchDelivery(
       list.map(async (w) => {
         const ex = { lastKey: event.key, itemUid: w.itemUid, pausedReason: paused },
           rb = rollback(w),
-          min = {
-            lastKey: w.lastKey,
-            ...(paused !== null ? { pausedReason: w.pausedReason } : {})
-          },
+          min = { lastKey: w.lastKey, ...(paused ? { pausedReason: w.pausedReason } : {}) },
           upd = (p: tr.BotPrWatchPatch, e: tr.BotPrWatchPatch) =>
             store.prWatchUpdate(w.botId, pr, p, e).catch(() => null),
           r = await upd(rb, { ...ex, ownerEventId: w.ownerEventId }),
@@ -214,8 +216,7 @@ export async function admitBotPrWatchDelivery(
   if (decision.kind === 'pause') {
     if (!signal.aborted && ctx.snapshot().eligible.has(botId)) {
       try {
-        await deps.handOffItem(watch.itemUid, decision.handOffMessage)
-        return true
+        return (await deps.handOffItem(watch.itemUid, decision.handOffMessage), true)
       } catch (err) {
         warn(err)
       }
@@ -229,8 +230,7 @@ export async function admitBotPrWatchDelivery(
       !signal.aborted &&
       cur &&
       !s.hasExplicit &&
-      (!pol.isPrWatchComment(eventKind) ||
-        aep.automationEventAsker(runEv, cur.members) !== 'other') &&
+      (!pol.isPrWatchComment(eventKind) || askerOf(cur) !== 'other') &&
       (Boolean(term) || ctx.isWatchActive(watch!.itemUid))
     )
   }
@@ -238,8 +238,7 @@ export async function admitBotPrWatchDelivery(
     delays = deps.wakeRetryDelaysMs ?? [250, 1_000]
   for (let i = 0; stillWanted(); i++) {
     try {
-      await deps.wakeBot(bot!, watch.chatId, msg, run)
-      return true
+      return (await deps.wakeBot(bot!, watch.chatId, msg, run), true)
     } catch (err) {
       warn(err)
       if (
