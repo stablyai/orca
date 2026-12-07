@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 
@@ -13,19 +14,30 @@ export async function resolveClaudeStructuredLaunchHome(
   return (await prepareClaudeLaunchAccount(router, env, recordHome)).home
 }
 
-async function claudeTranscriptExists(input: {
+type ClaudeTranscriptPresence = 'present' | 'absent' | 'unknown'
+
+async function claudeTranscriptPresence(input: {
   providerSessionId: string
   claudeConfigDir: string
   cwd?: string
-}): Promise<boolean> {
-  const path = await resolveSessionFilePath('claude', input.providerSessionId, {
-    claudeProjectsDir: join(input.claudeConfigDir, 'projects'),
-    cwd: input.cwd
-  })
-  return path !== null
+}): Promise<ClaudeTranscriptPresence> {
+  try {
+    const path = await resolveSessionFilePath('claude', input.providerSessionId, {
+      claudeProjectsDir: join(input.claudeConfigDir, 'projects'),
+      cwd: input.cwd,
+      strictErrors: true
+    })
+    return path !== null ? 'present' : 'absent'
+  } catch (error) {
+    // An incomplete read is not proof the file is gone. WSL refusals still fail the launch.
+    if (error instanceof WslTranscriptFsError) {
+      throw error
+    }
+    return 'unknown'
+  }
 }
 
-/** A stored leaf implies resume; refuse known history in another account instead of starting fresh. */
+/** Resume while this account still has the transcript. A missing file starts fresh; another account's copy is refused. */
 export async function claudeLaunchResumesTranscript(input: {
   router: ClaudeProfileRouter | undefined
   leafUuid: string | null
@@ -34,16 +46,24 @@ export async function claudeLaunchResumesTranscript(input: {
   recordHome: string
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
-  /** Ephemeral runs write no transcript, so a missing file starts fresh even with a saved leaf. */
+  /** Ephemeral runs write no transcript, so an unreadable folder still starts fresh. */
   ephemeral?: boolean
-  hasTranscript?: typeof claudeTranscriptExists
+  hasTranscript?: (lookup: {
+    providerSessionId: string
+    claudeConfigDir: string
+    cwd?: string
+  }) => Promise<boolean>
 }): Promise<boolean> {
   const { router, providerSessionId, claudeConfigDir, cwd } = input
-  if (!input.ephemeral && !router && input.leafUuid !== null) {
-    return true
+  const presence = async (home: string): Promise<ClaudeTranscriptPresence> => {
+    if (!input.hasTranscript) {
+      return claudeTranscriptPresence({ providerSessionId, claudeConfigDir: home, cwd })
+    }
+    const found = await input.hasTranscript({ providerSessionId, claudeConfigDir: home, cwd })
+    return found ? 'present' : 'absent'
   }
-  const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
-  if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
+  const here = await presence(claudeConfigDir)
+  if (here === 'present') {
     return true
   }
   if (input.leafUuid === null) {
@@ -52,14 +72,23 @@ export async function claudeLaunchResumesTranscript(input: {
   const otherHomes = router
     ? [input.recordHome, ...router.accountHomes(), router.systemDefaultHome()]
     : []
+  let otherUnreadable = false
   for (const home of otherHomes.filter((home) => home !== claudeConfigDir)) {
-    if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd })) {
+    const found = await presence(home)
+    if (found === 'present') {
       throw new AgentSessionPreSpawnError(
         new Error('claude transcript is not in the selected account'),
         { reason: 'historyInOtherAccount' }
       )
     }
+    if (found === 'unknown') {
+      otherUnreadable = true
+    }
   }
-  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
-  return !input.ephemeral
+  // An unreadable folder may still hold the file; --session-id would collide with it.
+  // Ephemeral runs never write one, so an unread folder still starts fresh.
+  if ((here === 'unknown' || otherUnreadable) && !input.ephemeral) {
+    return true
+  }
+  return false
 }
