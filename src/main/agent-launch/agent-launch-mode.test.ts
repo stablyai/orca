@@ -19,5 +19,8 @@ describe('decideAgentLaunchMode', () => {
     const message = caught instanceof Error ? caught.message : ''
     expect(message).toContain('Start it in a terminal instead')
     expect(message).toContain('orca orchestration worker-start --on <server>')
+    expect(message).toContain('supervised worker')
+    expect(message).toContain('terminal worker')
+    expect(message).not.toContain('managed chat')
   })
 })

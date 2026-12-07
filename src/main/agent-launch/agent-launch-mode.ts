@@ -285,7 +285,7 @@ function unavailableLaunchMode(
   if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
     const alternative =
       reason === 'client_cannot_render_chat'
-        ? 'Start it in a terminal instead, or use `orca orchestration worker-start --on <server>` to start a managed chat session on a paired server.'
+        ? 'Start it in a terminal instead, or for supervised work on a paired server, a coordinator can use `orca orchestration worker-start --on <server>` (starts a supervised worker that can run as a terminal worker rather than a chat; the receipt reports the mode).'
         : 'Start it in a terminal instead.'
     throw new AgentLaunchSurfaceUnavailableError(
       `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. ${alternative}`,
