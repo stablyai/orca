@@ -9,6 +9,7 @@ import {
   parseWindowsGpuPreferenceState,
   planWindowsGpuPreference,
   serializeWindowsGpuPreferenceState,
+  windowsGpuPreferenceStateKey,
   type WindowsGpuPreferenceOwnership,
   type WindowsGpuPreferenceRegistryAction
 } from './windows-gpu-preference-plan'
@@ -50,17 +51,22 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
   if (entries === null) {
     return
   }
-  const plan = planWindowsGpuPreference(preference, current, entries[exePath] ?? null)
+  const stateKey = windowsGpuPreferenceStateKey(exePath)
+  const plan = planWindowsGpuPreference(preference, current, entries[stateKey] ?? null)
   if (plan.ownership !== null && plan.action.kind !== 'none') {
-    // Record the original before overwriting it, describing the value still in the registry,
-    // so neither a crash nor a failed reg.exe makes Orca's own value look like the user's.
+    // Record the original and both the value in the registry and the one being written,
+    // so a failed reg.exe or a crash on either side of it still recognises Orca's value.
     writeState(
       statePath,
-      withOwnership(entries, exePath, { previous: plan.ownership.previous, written: current ?? '' })
+      withOwnership(entries, stateKey, {
+        previous: plan.ownership.previous,
+        written: current ?? '',
+        pendingWritten: plan.ownership.written
+      })
     )
   }
   await applyAction(exePath, plan.action)
-  writeState(statePath, withOwnership(entries, exePath, plan.ownership))
+  writeState(statePath, withOwnership(entries, stateKey, plan.ownership))
 }
 
 /** undefined = unreadable; null = no value for this exe. */
@@ -110,11 +116,11 @@ function writeState(
 
 function withOwnership(
   entries: Record<string, WindowsGpuPreferenceOwnership>,
-  exePath: string,
+  stateKey: string,
   ownership: WindowsGpuPreferenceOwnership | null
 ): Record<string, WindowsGpuPreferenceOwnership> {
-  const { [exePath]: _removed, ...rest } = entries
-  return ownership === null ? rest : { ...rest, [exePath]: ownership }
+  const { [stateKey]: _removed, ...rest } = entries
+  return ownership === null ? rest : { ...rest, [stateKey]: ownership }
 }
 
 async function applyAction(

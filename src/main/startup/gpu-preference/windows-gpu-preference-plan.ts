@@ -4,6 +4,8 @@ import type { GpuPreference } from '../../../shared/settings/gpu-preference'
 export type WindowsGpuPreferenceOwnership = {
   previous: string | null
   written: string
+  /** Value reg.exe was asked to write; set only until that write is confirmed. */
+  pendingWritten?: string
 }
 
 export type WindowsGpuPreferenceRegistryAction =
@@ -93,7 +95,7 @@ export function planWindowsGpuPreference(
   const desiredFlag = windowsGpuPreferenceFlag(preference)
   const currentFlag = readGpuPreferenceFlag(current)
   // A GpuPreference changed in Windows Settings since Orca wrote it belongs to the user again.
-  const stillOurs = owned !== null && currentFlag === readGpuPreferenceFlag(owned.written)
+  const stillOurs = owned !== null && isOrcaFlag(currentFlag, owned)
   if (desiredFlag !== null) {
     if (currentFlag === desiredFlag && current !== null) {
       return {
@@ -112,14 +114,30 @@ export function planWindowsGpuPreference(
     return { action: { kind: 'none' }, ownership: null }
   }
   // Restores the original GpuPreference (or its absence) and keeps flags Windows owns.
-  const restored = withGpuPreferenceFlag(current, readGpuPreferenceFlag(owned.previous))
-  if (restored === current) {
+  const previousFlag = readGpuPreferenceFlag(owned.previous)
+  if (previousFlag === currentFlag) {
+    // Already the original choice; leave the value exactly as it is.
     return { action: { kind: 'none' }, ownership: null }
   }
+  const restored = withGpuPreferenceFlag(current, previousFlag)
   return {
     action: restored === null ? { kind: 'delete' } : { kind: 'set', data: restored },
     ownership: null
   }
+}
+
+/** Orca's value is the one it confirmed or, after an interrupted sync, the one it was writing. */
+function isOrcaFlag(currentFlag: string | null, owned: WindowsGpuPreferenceOwnership): boolean {
+  return (
+    currentFlag === readGpuPreferenceFlag(owned.written) ||
+    (owned.pendingWritten !== undefined &&
+      currentFlag === readGpuPreferenceFlag(owned.pendingWritten))
+  )
+}
+
+/** Registry value names are case-insensitive, so state entries are keyed by the lower-case exe path. */
+export function windowsGpuPreferenceStateKey(exePath: string): string {
+  return exePath.toLowerCase()
 }
 
 /** Ownership keyed by exe path; null means the file is not a readable state file, so nothing may be written over it. */
@@ -145,9 +163,14 @@ export function parseWindowsGpuPreferenceState(
       exePath.length > 0 &&
       isRecord(entry) &&
       (entry.previous === null || typeof entry.previous === 'string') &&
-      typeof entry.written === 'string'
+      typeof entry.written === 'string' &&
+      (entry.pendingWritten === undefined || typeof entry.pendingWritten === 'string')
     ) {
-      entries[exePath] = { previous: entry.previous, written: entry.written }
+      entries[windowsGpuPreferenceStateKey(exePath)] = {
+        previous: entry.previous,
+        written: entry.written,
+        ...(entry.pendingWritten === undefined ? {} : { pendingWritten: entry.pendingWritten })
+      }
     }
   }
   return entries

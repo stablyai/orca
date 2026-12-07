@@ -4,6 +4,7 @@ import {
   planWindowsGpuPreference,
   readGpuPreferenceFlag,
   serializeWindowsGpuPreferenceState,
+  windowsGpuPreferenceStateKey,
   withGpuPreferenceFlag
 } from './windows-gpu-preference-plan'
 
@@ -95,6 +96,45 @@ describe('planWindowsGpuPreference', () => {
     })
   })
 
+  describe('after an interrupted sync (interim state: written = old value, pendingWritten = new)', () => {
+    const user = `${SWAP}GpuPreference=0;`
+    const interim = { previous: user, written: `${SWAP}${POWER}`, pendingWritten: `${SWAP}${PERF}` }
+
+    it('still owns the new value when the crash came after a successful write', () => {
+      expect(planWindowsGpuPreference('high-performance', `${SWAP}${PERF}`, interim)).toEqual({
+        action: { kind: 'none' },
+        ownership: { previous: user, written: `${SWAP}${PERF}` }
+      })
+      expect(planWindowsGpuPreference('auto', `${SWAP}${PERF}`, interim)).toEqual({
+        action: { kind: 'set', data: user },
+        ownership: null
+      })
+    })
+
+    it('still owns the old value when reg.exe failed, and retries', () => {
+      expect(planWindowsGpuPreference('high-performance', `${SWAP}${POWER}`, interim)).toEqual({
+        action: { kind: 'set', data: `${SWAP}${PERF}` },
+        ownership: { previous: user, written: `${SWAP}${PERF}` }
+      })
+    })
+
+    it('drops ownership when the user picked a third value', () => {
+      const third = `${SWAP}GpuPreference=3;`
+      expect(planWindowsGpuPreference('auto', third, interim)).toEqual({
+        action: { kind: 'none' },
+        ownership: null
+      })
+    })
+  })
+
+  it('does not rewrite a value that already has the original GpuPreference', () => {
+    const owned = { previous: 'GpuPreference = 1 ;', written: POWER }
+    expect(planWindowsGpuPreference('auto', `${POWER}${SWAP}`, owned)).toEqual({
+      action: { kind: 'none' },
+      ownership: null
+    })
+  })
+
   it('does not claim a matching value it did not write', () => {
     expect(planWindowsGpuPreference('high-performance', `${SWAP}${PERF}`, null)).toEqual({
       action: { kind: 'none' },
@@ -106,12 +146,22 @@ describe('planWindowsGpuPreference', () => {
 describe('windows gpu preference state', () => {
   it('round-trips ownership and refuses unreadable files', () => {
     const entries = {
-      'C:\\Orca\\Orca.exe': { previous: null, written: PERF },
-      'C:\\Old\\Orca.exe': { previous: SWAP, written: `${SWAP}${POWER}` }
+      'c:\\orca\\orca.exe': { previous: null, written: PERF },
+      'c:\\old\\orca.exe': { previous: SWAP, written: SWAP, pendingWritten: `${SWAP}${POWER}` }
     }
     expect(parseWindowsGpuPreferenceState(serializeWindowsGpuPreferenceState(entries))).toEqual(
       entries
     )
+    // Registry value names ignore case, so entries are keyed by the lower-case exe path.
+    expect(
+      parseWindowsGpuPreferenceState(
+        serializeWindowsGpuPreferenceState({
+          'C:\\Orca\\Orca.exe': { previous: null, written: PERF }
+        })
+      )
+    ).toEqual({
+      [windowsGpuPreferenceStateKey('C:\\Orca\\Orca.exe')]: { previous: null, written: PERF }
+    })
     expect(
       parseWindowsGpuPreferenceState(
         '{"schemeVersion":1,"entries":{"a":{"previous":1,"written":"x"},"b":{"previous":null,"written":"y"}}}'
