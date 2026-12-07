@@ -1,6 +1,11 @@
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
+import {
+  visibleAccountHostId,
+  type VisibleAccountSurfaceState
+} from '../../../lib/workspace/ownership/visible-account-surface'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
+import { runtimeRpcTargetForAuthorityKey } from '../../../runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isWslHostRuntimeEnvironment,
@@ -48,7 +53,10 @@ type RemoteAntigravitySyncTarget = {
 
 type PendingSyncJob = RemoteAntigravitySyncTarget & { enabled: boolean }
 
-export type RemoteAntigravitySyncState = {
+export type RemoteAntigravitySyncState = Omit<
+  Partial<VisibleAccountSurfaceState>,
+  'runtimeEnvironments'
+> & {
   runtimeEnvironments?: readonly PublicKnownRuntimeEnvironment[]
   runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeEnvironmentStatus>
 }
@@ -111,6 +119,20 @@ function sameSyncTargetIdentity(
   )
 }
 
+function focusedRemoteEnvironmentId(state: RemoteAntigravitySyncState): string | null {
+  const hostId = visibleAccountHostId({
+    ...state,
+    activeView: state.activeView ?? 'terminal',
+    activePendingCreationId: state.activePendingCreationId ?? null,
+    pendingWorktreeCreations: state.pendingWorktreeCreations ?? {}
+  })
+  if (!hostId) {
+    return null
+  }
+  const target = runtimeRpcTargetForAuthorityKey(hostId)
+  return target?.kind === 'environment' ? target.environmentId : null
+}
+
 function selectRemoteAntigravitySyncTargets(
   state: RemoteAntigravitySyncState
 ): RemoteAntigravitySyncTarget[] {
@@ -128,22 +150,23 @@ function selectRemoteAntigravitySyncTargets(
       : []
   }
 
-  // Desktop only syncs to connected headless remote hosts (never WSL hosts, which desktop owns
-  // locally, and never paired desktop hosts, whose own local opt-out must stay intact per #54524).
-  const targets: RemoteAntigravitySyncTarget[] = []
-  for (const environment of environments) {
-    if (isWslHostRuntimeEnvironment(environment)) {
-      continue
-    }
-    const statusEntry = statusByEnv?.get(environment.id)
-    if (isRuntimeHostContactRevoked(statusEntry)) {
-      continue
-    }
-    if (isHeadlessRemoteHost(statusEntry?.status ?? null)) {
-      targets.push(buildTarget(environment, statusEntry))
-    }
+  // Desktop only syncs to the single focused connected headless remote host (never broadcasting
+  // to other headless hosts, never WSL hosts, and never paired desktop hosts per #54524).
+  const focusedEnvironmentId = focusedRemoteEnvironmentId(state)
+  if (!focusedEnvironmentId) {
+    return []
   }
-  return targets
+  const environment = environments.find((env) => env.id === focusedEnvironmentId)
+  if (!environment || isWslHostRuntimeEnvironment(environment)) {
+    return []
+  }
+  const statusEntry = statusByEnv?.get(environment.id)
+  if (isRuntimeHostContactRevoked(statusEntry)) {
+    return []
+  }
+  return isHeadlessRemoteHost(statusEntry?.status ?? null)
+    ? [buildTarget(environment, statusEntry)]
+    : []
 }
 
 function responseAppliedAntigravity(
@@ -209,8 +232,8 @@ async function syncAntigravityUsageOnHost(job: PendingSyncJob): Promise<void> {
     }
   }
 
-  // Pre-#54408 host (e.g. v1.4.287): settings.get omits antigravityUsageEnabled, while
-  // settings.update accepts it and immediately triggers/discards Antigravity usage polling.
+  // Pre-#54408 host (e.g. v1.4.287): turning OFF clears legacy antigravityUsageEnabled, while
+  // turning ON never enables legacy polling without the v1.4.287 disclaimer confirmation.
   const legacyTasks: Promise<unknown>[] = []
   if (nextItems !== null && Array.isArray(currentItems)) {
     legacyTasks.push(
@@ -224,9 +247,11 @@ async function syncAntigravityUsageOnHost(job: PendingSyncJob): Promise<void> {
       )
     )
   }
-  legacyTasks.push(
-    callRuntimeRpc(target, 'settings.update', { antigravityUsageEnabled: job.enabled }, rpcOptions)
-  )
+  if (!job.enabled) {
+    legacyTasks.push(
+      callRuntimeRpc(target, 'settings.update', { antigravityUsageEnabled: false }, rpcOptions)
+    )
+  }
   await Promise.all(legacyTasks)
 }
 
@@ -268,8 +293,8 @@ function enqueueSyncTargets(
 }
 
 /**
- * Sync an explicit Antigravity status-bar toggle to connected headless remote hosts (or the active
- * host on paired web) without clobbering other status-bar items or paired desktop opt-outs.
+ * Sync an explicit Antigravity status-bar toggle to the focused headless remote host (or the
+ * active host on paired web) without clobbering other hosts' opt-outs or other status-bar items.
  */
 export function syncRemoteAntigravityUsageToggle(
   state: RemoteAntigravitySyncState,

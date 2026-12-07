@@ -10,7 +10,10 @@ import {
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import { waitForCodexThreadClosings } from '../../app-server/codex-thread-closings'
+import {
+  waitForCodexThreadClosings,
+  waitForCodexWriterRelease
+} from '../../app-server/codex-thread-closings'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -29,6 +32,7 @@ export type CodexOpenedThread = {
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  ephemeral?: true
 }
 
 function nonEmptyString(value: unknown): string | null {
@@ -61,6 +65,18 @@ function isCodexArchivedThreadError(
   )
 }
 
+function isCodexActiveWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32600 &&
+    /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
 /** Set keys merge after Codex's inheritance filter, preserving Orca identity under inherit = core. */
 function shellEnvironmentSetConfig(
   env: Record<string, string> | undefined
@@ -82,6 +98,7 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    ephemeral?: boolean
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -102,6 +119,7 @@ export async function openCodexThread(
         ...threadSettings,
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
+        ...(launch.ephemeral ? { ephemeral: true } : {}),
         ...(launch.model ? { model: launch.model } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
@@ -130,6 +148,7 @@ export async function openCodexThread(
       )
     }
     let retriedClosing = false
+    let retriedWriter = false
     const resume = (): Promise<unknown> =>
       requestResume().catch(async (error: unknown) => {
         if (
@@ -141,7 +160,12 @@ export async function openCodexThread(
         ) {
           retriedClosing = true
           await waitForCodexThreadClosings(resumeThreadId, signal)
-          return requestResume()
+          return resume()
+        }
+        if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
+          retriedWriter = true
+          await waitForCodexWriterRelease(resumeThreadId, signal)
+          return resume()
         }
         throw error
       })
@@ -169,13 +193,7 @@ export async function openCodexThread(
       })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (
-        isCodexAppServerRequestError(error) &&
-        error.method === 'thread/resume' &&
-        error.code === -32600 &&
-        /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] ===
-          resumeThreadId
-      ) {
+      if (isCodexActiveWriterError(error, resumeThreadId)) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
@@ -217,11 +235,15 @@ export async function openCodexThread(
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
+  const ephemeral =
+    thread.ephemeral === true ||
+    (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),
     thread,
+    ...(ephemeral ? { ephemeral: true as const } : {}),
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'
       ? { historyMode: thread.historyMode }
       : {}),

@@ -22,6 +22,7 @@ import { deliverAntigravityInstructions } from '../launch/acp-instructions'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
 import { acpSharedServerSpec } from './acp-shared-server-key'
+import { MAX_PAUSED_QUEUE_BYTES } from './acp-shared-server-lease-state'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
 
@@ -580,9 +581,9 @@ describe('AcpSharedServerPool', () => {
     lease1.resumeReading()
     expect(updates1).toEqual(['text'])
 
-    // Refused session/close drains S0 while keeping live sibling lease2 healthy, and immediately
-    // lets a new open launch S1; closing lease2 then stops drained S0 immediately.
-    expect(await lease1.close()).toBe(true)
+    // Refused session/close drains S0 without claiming proven exit while sibling lease2 keeps S0
+    // live, and still lets a new open launch S1; closing lease2 then stops drained S0 immediately.
+    expect(await lease1.close()).toBe(false)
     expect(spawned[0]!.process.rootVerdict).toBe('live')
     expect(lease2.closed).toBe(false)
 
@@ -693,15 +694,13 @@ describe('AcpSharedServerPool', () => {
       }
     })
     l1Over.pauseReading()
-    const big = 'x'.repeat(2_200_000)
-    spawned[0]!.agent.notify('session/update', {
-      sessionId: sOver.sessionId,
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
-    })
-    spawned[0]!.agent.notify('session/update', {
-      sessionId: sOver.sessionId,
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
-    })
+    const big = 'x'.repeat(Math.floor(MAX_PAUSED_QUEUE_BYTES / 4))
+    for (let i = 0; i < 5; i += 1) {
+      spawned[0]!.agent.notify('session/update', {
+        sessionId: sOver.sessionId,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
+      })
+    }
     await vi.waitFor(() => expect(l1OverflowErr?.message).toMatch(/paused notification buffer/))
     spawned[0]!.agent.notify('session/update', {
       sessionId: s2.sessionId,

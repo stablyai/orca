@@ -139,11 +139,23 @@ export async function admitImmediateDispatchDelivery(
   if (!hold) {
     return false
   }
-  throw new OrchestrationError(
-    isPermanentlyUnreadableHold(hold) ? 'recipient_unreachable' : 'recipient_busy',
-    describeImmediateDeliveryRefusal(to, hold),
-    { effectsApplied: false, hold: hold.kind }
-  )
+  const code = isPermanentlyUnreadableHold(hold) ? 'recipient_unreachable' : 'recipient_busy'
+  const msg = describeImmediateDeliveryRefusal(to, hold)
+  throw new OrchestrationError(code, msg, { effectsApplied: false, hold: hold.kind })
+}
+
+export function admitPointToPointDelivery(
+  ctx: { runtime: OrcaRuntimeService; revalidateLegacyCoordinator?: () => string },
+  to: string,
+  params: { type?: string; delivery?: 'queue' | 'immediate' },
+  federated: boolean,
+  dispatchId?: string
+): boolean | Promise<boolean> {
+  const type = params.type ?? 'status'
+  const { runtime } = ctx
+  return !federated && params.delivery === 'immediate'
+    ? admitImmediateDispatchDelivery(ctx, to, type, dispatchId)
+    : admitQueuedTerminalDelivery(runtime, runtime.getOrchestrationDb(), to, type, federated)
 }
 
 export function finishPointToPointReceipt(
@@ -155,14 +167,11 @@ export function finishPointToPointReceipt(
   type?: string
 ): unknown {
   const db = runtime.getOrchestrationDb()
-  followThroughWorkerReport(
-    runtime,
-    db,
-    type === 'worker_done' ? settledDispatchId(sent.receipt) : undefined
-  )
-  const receipt =
-    federated || type === 'worker_done' || type === 'heartbeat'
-      ? sent.receipt
-      : withDeliveryHoldWarning(sent.receipt, runtime, db, to, takenByWaiter)
+  const settled = type === 'worker_done' ? settledDispatchId(sent.receipt) : undefined
+  followThroughWorkerReport(runtime, db, settled)
+  const skip = federated || type === 'worker_done' || type === 'heartbeat'
+  const receipt = skip
+    ? sent.receipt
+    : withDeliveryHoldWarning(sent.receipt, runtime, db, to, takenByWaiter)
   return sent.finishPublication ? sent.finishPublication(receipt) : receipt
 }

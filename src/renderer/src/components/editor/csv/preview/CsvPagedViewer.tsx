@@ -15,6 +15,8 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { formatCsvPreviewError } from '../csv-preview-error-message'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
+const CSV_SNIFF_PREFIX_BYTES = 64 * 1024
+
 export default function CsvPagedViewer({
   file,
   filePath,
@@ -33,11 +35,17 @@ export default function CsvPagedViewer({
   useEffect(() => {
     let canceled = false
     setSniff(null)
-    void readRuntimeFileRange(file.readArgs, 0, Math.min(file.snapshot.size, 64 * 1024))
+    void readRuntimeFileRange(
+      file.readArgs,
+      0,
+      Math.min(file.snapshot.size, CSV_SNIFF_PREFIX_BYTES)
+    )
       .then((bytes) => {
         if (!canceled) {
           setSniff({
-            delimiter: detectCsvDelimiter(filePath, new TextDecoder().decode(bytes)),
+            delimiter: detectCsvDelimiter(filePath, new TextDecoder().decode(bytes), {
+              truncated: file.snapshot.size > CSV_SNIFF_PREFIX_BYTES
+            }),
             error: null
           })
         }

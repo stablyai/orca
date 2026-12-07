@@ -13,6 +13,7 @@ import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
+  type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
@@ -27,7 +28,11 @@ import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobil
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
-import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import {
+  scaledType,
+  stylesSheet
+} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { typography } from '../theme/mobile-theme'
 import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
@@ -39,6 +44,8 @@ import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/tr
 import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
+import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
+import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
@@ -137,16 +144,22 @@ export const MobileBotGroupReader = memo(function Reader({
 
 export function MobileBotGroupTurn({
   turn,
+  line,
+  detached,
   session,
+  fontScale,
   onStop,
   onReply,
   client,
   folderId
 }: {
   turn: BotGroupTurn
+  line?: BotGroupMessage
+  detached?: true
   client: RpcClient
   folderId?: string
   session?: MobileBotGroupSession
+  fontScale: number
   onStop: () => void
   onReply: () => void
 }) {
@@ -161,10 +174,16 @@ export function MobileBotGroupTurn({
       (session ? session.groupTurnItems(turn.operationId, turn.workerDispatchIds) : []),
     [turn.frozenItems, session?.groupTurnItems, turn.operationId, turn.workerDispatchIds]
   )
+  const canHide = Boolean(line || detached)
+  const quiet = useMemo(
+    () => canHide && isQuietBotGroupWake(turn, items, detached),
+    [canHide, turn, items, detached]
+  )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const queued = session?.queued.holds(turn.operationId)
-  const working = clock?.state === 'running' && !turn.revoked
+  const finished = turn.reply != null
+  const working = !finished && clock?.state === 'running' && !turn.revoked
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
   const rawMessages = useMemo(
     () => transcript.messages(items).filter((message) => message.role !== 'user'),
@@ -202,7 +221,7 @@ export function MobileBotGroupTurn({
     }),
     [turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
   )
-  const settled = clock !== null && !working
+  const settled = finished || (clock !== null && !working)
   const undrawn = useMemo(() => {
     const turnKeys = messages.map(() => turn.operationId)
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
@@ -215,15 +234,15 @@ export function MobileBotGroupTurn({
     () =>
       nativeChatTurnFold({
         rows: messages.map((message) =>
-          nativeChatTurnFoldRow(message, turn.operationId, undefined)
+          nativeChatTurnFoldRow(message, turn.operationId, undefined, true)
         ),
         settledTurnKeys: new Set(settled ? [turn.operationId] : []),
         expandedTurnKeys: new Set(expanded ? [turn.operationId] : [])
       }),
     [messages, turn.operationId, settled, expanded]
   )
-  // The answer a member asked for closes what shows, unless the shown words already said it: folding
-  // may hide the prose that held it.
+  // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
+  // journal, so prose that folding hid is not drawn again.
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
@@ -233,10 +252,14 @@ export function MobileBotGroupTurn({
             !undrawn.has(index) &&
             !isAgentSessionReplyBoundary(message)
         ),
-        { operationId: turn.operationId, answer: turn.answer }
+        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
+        messages
       ),
-    [messages, fold, undrawn, turn.operationId, turn.answer]
+    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply]
   )
+  if (quiet) {
+    return null
+  }
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.
     <MobileNativeChatRowOverlaysHost
@@ -247,12 +270,13 @@ export function MobileBotGroupTurn({
       <MobileNativeChatVisualContext.Provider value={visuals}>
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
+            {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
             <View style={styles.turn}>
               <MobileNativeChatTurnStatus
                 pendingLabel={
-                  turn.revoked && clock?.state !== 'completed'
+                  turn.revoked && !finished && clock?.state !== 'completed'
                     ? t('bots.groups.memberRemoved', 'Member removed')
-                    : !clock
+                    : !clock && !finished
                       ? queued
                         ? t('chat.queuedMessages.queuedState', 'Queued')
                         : turn.error
@@ -264,13 +288,14 @@ export function MobileBotGroupTurn({
                 workedSeconds={clock && working ? null : (clock?.durationMs ?? 0) / 1000}
                 verdict={clock?.outcome}
                 expanded={expanded}
+                fontScale={fontScale}
                 onToggleExpanded={
                   fold.foldableTurnKeys.has(turn.operationId)
                     ? () => setExpanded(!expanded)
                     : undefined
                 }
                 trailing={
-                  !turn.revoked && !turn.error && (working || !clock) ? (
+                  !settled && !turn.revoked && !turn.error ? (
                     // The chat's Stop glyph, in the time line's 24pt box.
                     <Pressable
                       accessibilityRole="button"
@@ -292,7 +317,13 @@ export function MobileBotGroupTurn({
                 }
               />
               {turn.error ? (
-                <Text style={[styles.notice, styles.turnNotice]}>
+                <Text
+                  style={[
+                    styles.notice,
+                    styles.turnNotice,
+                    scaledType(typography.metaSize, fontScale, 4)
+                  ]}
+                >
                   {botCodedText(turn.error, turn.failure, t)}
                 </Text>
               ) : null}
@@ -300,6 +331,7 @@ export function MobileBotGroupTurn({
                 <MobileNativeChatMessage
                   key={message.id}
                   message={message}
+                  fontScale={fontScale}
                   activeTurnIsWorking={working}
                   mayStillGrow={working}
                   withoutMeta
@@ -318,7 +350,7 @@ export function MobileBotGroupTurn({
                       messages.findLast((message) => message.timestamp)?.timestamp ??
                       (clock?.state === 'completed' ? clock.completedAt : null)
                     }
-                    fontScale={1}
+                    fontScale={fontScale}
                   />
                   <Pressable
                     accessibilityRole="button"

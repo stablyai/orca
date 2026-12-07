@@ -1,21 +1,37 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
+
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { buildHostBotSections } from '../../bots/host-bot-sections'
 import { hostBotsKey } from '../../bots/host-bots-read'
 import { phoneBotSchema, type PhoneBot } from '../../bots/host-bots-operations'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import { NO_HOST_LIST_INPUT, HOST_LIST_TARGET } from '../../host-screen/catalog/host-list-queries'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { homeBotRows } from './home-bot-rows'
-import type { HomeComputerBots } from './home-bots-query'
+import {
+  HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS,
+  homeBotsQuery,
+  homeRelayedBotGroupsQuery,
+  type HomeComputerBots
+} from './home-bots-query'
 import { foldComputerRead } from './home-computer-record'
+import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only invoke t(key, fallback).
 const t = ((_key: string, fallback: string) => fallback) as Translate
@@ -364,5 +380,376 @@ describe('relayed bot groups across Home and Host lists', () => {
     expect(
       result.listedIdentities.has(composeWorktreeHostIdentity(SERVER, groupHomeRow.worktreeId))
     ).toBe(true)
+  })
+
+  it('publishes paired computer bots and local groups without calling relayed bots.groups.list', async () => {
+    const localBot = makeBot('b-local', 'LocalBot', 'fw-b-local')
+    const serverBot = makeBot('b-srv', 'ServerBot', 'fw-b-srv')
+    const localGroup = makeGroup('g-local', 'Local Room', 'fw-g-local', ['b-local'])
+    const localKey = hostBotsKey('mac-1', LOCAL_EXECUTION_HOST_ID)
+    const serverKey = hostBotsKey('mac-1', SERVER)
+
+    const client = createFakeRpcClient({
+      getGeneration: () => 1,
+      getLastConnectedAt: () => 100
+    })
+    const seenGroupListHosts: unknown[] = []
+    client.sendRequest = vi.fn(
+      async (
+        method: string,
+        _params?: unknown,
+        options?: SendRequestOptions
+      ): Promise<RpcResponse> => {
+        const execHost = options?.envelope?.executionHost
+        if (method === 'status.get') {
+          return {
+            id: 'status-1',
+            ok: true,
+            result: {
+              capabilities: [
+                BOTS_MOBILE_RUNTIME_CAPABILITY,
+                MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY
+              ],
+              hostDescriptor: { installationId: 'inst-mac' }
+            }
+          }
+        }
+        if (method === MOBILE_RELAY_HOSTS_LIST_METHOD) {
+          return {
+            id: 'relay-1',
+            ok: true,
+            result: {
+              hosts: [
+                {
+                  hostId: SERVER,
+                  label: 'Studio Mac',
+                  health: 'available',
+                  installationId: 'inst-studio',
+                  relay: 'ready'
+                }
+              ]
+            }
+          }
+        }
+        if (method === 'bots.list') {
+          return {
+            id: `bots-${String(execHost ?? 'local')}`,
+            ok: true,
+            result: {
+              botsEnabled: true,
+              bots: execHost === SERVER ? [serverBot] : [localBot],
+              hideBotCreatedWorkspaces: false,
+              botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
+              waits: {},
+              needsYou: {}
+            }
+          }
+        }
+        if (method === 'bots.groups.list') {
+          seenGroupListHosts.push(execHost)
+          if (execHost === SERVER) {
+            // A stalled relay would hang homeBotsQuery if it were awaited here.
+            return await new Promise<RpcResponse>(() => {})
+          }
+          return { id: 'groups-local', ok: true, result: { groups: [localGroup] } }
+        }
+        if (method === 'bots.accessRequests.list') {
+          return { id: 'access-1', ok: true, result: { requests: [] } }
+        }
+        return { id: 'other', ok: false, error: { code: 'method_not_found', message: method } }
+      }
+    )
+
+    const read = await homeBotsQuery.fetch(
+      client,
+      HOST_LIST_TARGET,
+      NO_HOST_LIST_INPUT,
+      undefined,
+      { live: false, previousFromStore: false, hostId: 'mac-1' }
+    )
+
+    expect(seenGroupListHosts).toEqual([undefined])
+    expect(read.groupsByKey[localKey]).toEqual([localGroup])
+    expect(serverKey in read.groupsByKey).toBe(false)
+    expect(read.answers.map((entry) => entry.key)).toEqual([localKey, serverKey])
+  })
+
+  it('skips duplicate, direct-paired, switched-off, and empty relays when selecting relayed group targets', () => {
+    const serverBot = makeBot('b-srv', 'ServerBot', 'fw-b-srv')
+    const localKey1 = hostBotsKey('mac-1', LOCAL_EXECUTION_HOST_ID)
+    const localKey2 = hostBotsKey('mac-2', LOCAL_EXECUTION_HOST_ID)
+    const directKey = hostBotsKey('direct-srv', LOCAL_EXECUTION_HOST_ID)
+    const offHostKey = hostBotsKey('mac-off', LOCAL_EXECUTION_HOST_ID)
+
+    const winnerRelayHost: ExecutionHostId = 'runtime:winner-srv'
+    const dupRelayHost: ExecutionHostId = 'runtime:dup-srv'
+    const directRelayHost: ExecutionHostId = 'runtime:direct-srv'
+    const emptyRelayHost: ExecutionHostId = 'runtime:empty-srv'
+    const emptyWithKeptRelayHost: ExecutionHostId = 'runtime:empty-kept-srv'
+    const offRelayHost: ExecutionHostId = 'runtime:off-srv'
+
+    const mac1Read: HomeComputerBots = {
+      answers: [
+        {
+          key: localKey1,
+          pairedHostId: 'mac-1',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          installationId: 'inst-mac-1',
+          answer: botsAnswer([])
+        },
+        {
+          key: hostBotsKey('mac-1', winnerRelayHost),
+          pairedHostId: 'mac-1',
+          executionHost: winnerRelayHost,
+          serverLabel: 'Winner Server',
+          installationId: 'inst-winner',
+          answer: botsAnswer([serverBot])
+        },
+        {
+          key: hostBotsKey('mac-1', directRelayHost),
+          pairedHostId: 'mac-1',
+          executionHost: directRelayHost,
+          serverLabel: 'Direct Server',
+          installationId: 'inst-direct',
+          answer: botsAnswer([serverBot])
+        },
+        {
+          key: hostBotsKey('mac-1', emptyRelayHost),
+          pairedHostId: 'mac-1',
+          executionHost: emptyRelayHost,
+          serverLabel: 'Empty Server',
+          installationId: 'inst-empty',
+          answer: botsAnswer([])
+        },
+        {
+          key: hostBotsKey('mac-1', emptyWithKeptRelayHost),
+          pairedHostId: 'mac-1',
+          executionHost: emptyWithKeptRelayHost,
+          serverLabel: 'Empty Kept Server',
+          installationId: 'inst-empty-kept',
+          answer: botsAnswer([])
+        }
+      ],
+      groupsByKey: { [localKey1]: [] },
+      accessRequests: {},
+      epoch: 'epoch-1',
+      readAt: 2000
+    }
+    const mac2Read: HomeComputerBots = {
+      answers: [
+        {
+          key: localKey2,
+          pairedHostId: 'mac-2',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          installationId: 'inst-mac-2',
+          answer: botsAnswer([])
+        },
+        {
+          key: hostBotsKey('mac-2', dupRelayHost),
+          pairedHostId: 'mac-2',
+          executionHost: dupRelayHost,
+          serverLabel: 'Winner Server via Mac 2',
+          installationId: 'inst-winner',
+          answer: botsAnswer([serverBot])
+        }
+      ],
+      groupsByKey: { [localKey2]: [] },
+      accessRequests: {},
+      epoch: 'epoch-2',
+      readAt: 1000
+    }
+    const directRead: HomeComputerBots = {
+      answers: [
+        {
+          key: directKey,
+          pairedHostId: 'direct-srv',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          installationId: 'inst-direct',
+          answer: botsAnswer([serverBot])
+        }
+      ],
+      groupsByKey: { [directKey]: [] },
+      accessRequests: {},
+      epoch: 'epoch-3',
+      readAt: 1000
+    }
+    const macOffRead: HomeComputerBots = {
+      answers: [
+        {
+          key: offHostKey,
+          pairedHostId: 'mac-off',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          installationId: 'inst-mac-off',
+          answer: { ...botsAnswer([]), enabled: false }
+        },
+        {
+          key: hostBotsKey('mac-off', offRelayHost),
+          pairedHostId: 'mac-off',
+          executionHost: offRelayHost,
+          serverLabel: 'Switched-off Server',
+          installationId: 'inst-off',
+          answer: botsAnswer([serverBot])
+        }
+      ],
+      groupsByKey: { [offHostKey]: [] },
+      accessRequests: {},
+      epoch: 'epoch-4',
+      readAt: 1000
+    }
+
+    const emptyKeptKey = hostBotsKey('mac-1', emptyWithKeptRelayHost)
+    const targets = selectHomeRelayedGroupTargets({
+      hosts: [{ id: 'mac-1' }, { id: 'mac-2' }, { id: 'direct-srv' }, { id: 'mac-off' }],
+      hostStates: {
+        'mac-1': 'connected',
+        'mac-2': 'connected',
+        'direct-srv': 'connected',
+        'mac-off': 'connected'
+      },
+      unreachableHosts: new Set(),
+      botsByHost: {
+        'mac-1': mac1Read,
+        'mac-2': mac2Read,
+        'direct-srv': directRead,
+        'mac-off': macOffRead
+      },
+      freshHosts: new Set(['mac-1', 'mac-2', 'direct-srv', 'mac-off']),
+      kept: {
+        'mac-1': {
+          answers: [],
+          groupsByKey: {
+            [emptyKeptKey]: [makeGroup('g-stale', 'Stale Room', 'fw-g-stale', ['b-old'])]
+          },
+          lastActivity: {}
+        }
+      },
+      hydrated: new Set(['mac-1', 'mac-2', 'direct-srv', 'mac-off'])
+    })
+
+    expect(targets).toEqual([
+      {
+        key: hostBotsKey('mac-1', winnerRelayHost),
+        pairedHostId: 'mac-1',
+        executionHost: winnerRelayHost
+      },
+      {
+        key: emptyKeptKey,
+        pairedHostId: 'mac-1',
+        executionHost: emptyWithKeptRelayHost
+      }
+    ])
+  })
+
+  it('fetches relayed bot groups with bounded timeout, signals only on relayHostsChanged, and merges resolved rooms into Home rows', async () => {
+    expect(homeRelayedBotGroupsQuery.signal?.events).toEqual(['relayHostsChanged'])
+    expect(homeRelayedBotGroupsQuery.retry).toBe(false)
+
+    const localBot = makeBot('b-local', 'LocalBot', 'fw-b-local')
+    const serverBot = makeBot('b-srv', 'ServerBot', 'fw-b-srv')
+    const localGroup = makeGroup('g-local', 'Local Room', 'fw-g-local', ['b-local'])
+    const serverGroup = makeGroup('g-srv', 'Studio Room', 'fw-g-srv', ['b-srv'])
+    const localKey = hostBotsKey('mac-1', LOCAL_EXECUTION_HOST_ID)
+    const serverKey = hostBotsKey('mac-1', SERVER)
+
+    const client = createFakeRpcClient({
+      getGeneration: () => 2,
+      getLastConnectedAt: () => 500
+    })
+    const seenOptions: (SendRequestOptions | undefined)[] = []
+    client.sendRequest = vi.fn(
+      async (
+        _method: string,
+        _params?: unknown,
+        options?: SendRequestOptions
+      ): Promise<RpcResponse> => {
+        seenOptions.push(options)
+        return { id: 'groups-srv', ok: true, result: { groups: [serverGroup] } }
+      }
+    )
+
+    const relayed = await homeRelayedBotGroupsQuery.fetch(
+      client,
+      { exec: SERVER },
+      NO_HOST_LIST_INPUT,
+      undefined,
+      { live: false, previousFromStore: false, hostId: 'mac-1' }
+    )
+    expect(seenOptions).toEqual([
+      { timeoutMs: HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS, envelope: { executionHost: SERVER } }
+    ])
+    expect(relayed.groups).toEqual([serverGroup])
+
+    const rawRead: HomeComputerBots = {
+      answers: [
+        {
+          key: localKey,
+          pairedHostId: 'mac-1',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          installationId: 'inst-mac',
+          answer: botsAnswer([localBot])
+        },
+        {
+          key: serverKey,
+          pairedHostId: 'mac-1',
+          executionHost: SERVER,
+          serverLabel: 'Studio Mac',
+          installationId: 'inst-studio',
+          answer: botsAnswer([serverBot])
+        }
+      ],
+      groupsByKey: { [localKey]: [localGroup] },
+      accessRequests: {},
+      epoch: relayed.epoch,
+      readAt: 1000
+    }
+
+    const targets = [{ key: serverKey, pairedHostId: 'mac-1', executionHost: SERVER }]
+    // Stale-epoch relayed answers are ignored.
+    const ignored = mergeHomeRelayedBotGroups({
+      reads: { 'mac-1': rawRead },
+      freshHosts: new Set(['mac-1']),
+      targets,
+      results: [{ ...relayed, epoch: 'older-epoch' }]
+    })
+    expect(serverKey in (ignored['mac-1']?.groupsByKey ?? {})).toBe(false)
+
+    // Matching-epoch relayed answers merge into reads and render as Home rows.
+    const merged = mergeHomeRelayedBotGroups({
+      reads: { 'mac-1': rawRead },
+      freshHosts: new Set(['mac-1']),
+      targets,
+      results: [relayed]
+    })
+    expect(serverKey in (merged['mac-1']?.groupsByKey ?? {})).toBe(true)
+    expect(merged['mac-1']?.groupsByKey[serverKey]).toEqual([serverGroup])
+
+    const rows = homeBotRows({
+      hosts: [{ id: 'mac-1', name: 'My Mac' }],
+      hostStates: { 'mac-1': 'connected' },
+      unreachableHosts: new Set(),
+      botsByHost: merged,
+      freshHosts: new Set(['mac-1']),
+      kept: {},
+      hydrated: new Set(['mac-1']),
+      worktreeInfo: {},
+      now: 2000,
+      t
+    }).rows.filter((row) => row.kind === 'group')
+
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          title: 'Local Room',
+          pairedHostId: 'mac-1',
+          executionHost: LOCAL_EXECUTION_HOST_ID
+        }),
+        expect.objectContaining({
+          title: 'Studio Room',
+          pairedHostId: 'mac-1',
+          executionHost: SERVER,
+          hostLabel: 'Studio Mac'
+        })
+      ])
+    )
   })
 })

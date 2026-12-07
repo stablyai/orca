@@ -1,5 +1,5 @@
 import type { BotGroup } from './bot-group-schema'
-import { getBotHomes, type BotHomeOwner } from './bot-homes'
+import { getBotHomes, type BotHomeOwner, type BotPlacedAt } from './bot-homes'
 
 type BotHomeWorkspace = Parameters<typeof getBotHomes>[1][number]
 
@@ -13,12 +13,17 @@ export function getBotSidebarEntries<
   B extends BotHomeOwner & { id: string },
   G extends BotHomeOwner & { id: string },
   W extends BotHomeWorkspace
->(bots: readonly B[], groups: readonly G[], workspaces: readonly W[]): BotSidebarEntry<B, G, W>[] {
+>(
+  bots: readonly B[],
+  groups: readonly G[],
+  workspaces: readonly W[],
+  placedAt?: BotPlacedAt<BotHomeOwner>
+): BotSidebarEntry<B, G, W>[] {
   const owners = [
     ...bots.map((bot) => ({ ...bot, entry: { kind: 'bot' as const, bot } })),
     ...groups.map((group) => ({ ...group, entry: { kind: 'group' as const, group } }))
   ]
-  return getBotHomes(owners, workspaces).map(({ bot: { entry }, home }) =>
+  return getBotHomes(owners, workspaces, placedAt).map(({ bot: { entry }, home }) =>
     entry.kind === 'bot'
       ? { kind: 'bot', id: entry.bot.id, bot: entry.bot, home }
       : { kind: 'group', id: entry.group.id, group: entry.group, home }

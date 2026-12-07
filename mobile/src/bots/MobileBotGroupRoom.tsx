@@ -6,7 +6,7 @@ import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
 import { useMemo, useState } from 'react'
-import { Keyboard, Pressable, Text, View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { ChevronLeft, Ellipsis, ListChecks } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
@@ -107,7 +107,11 @@ export function MobileBotGroupRoom({
     visible && connected,
     setError
   )
-  const { data, group: anyRoomGroup, apply, bots, timeline, readers } = transcript
+  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const botFolderById = useMemo(
+    () => new Map(bots.map((bot) => [bot.id, bot.folderWorkspaceId] as const)),
+    [bots]
+  )
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
@@ -223,25 +227,29 @@ export function MobileBotGroupRoom({
         />
       ) : null}
       <MobileNativeChatComposerMenuHost style={styles.grow}>
-        <MobileBotGroupTranscript client={client} roomId={roomId} data={data} members={faces}>
-          {data?.hasEarlier ? (
-            <Pressable accessibilityRole="button" onPress={() => void transcript.loadEarlier()}>
-              <Text style={styles.notice}>
-                {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
-              </Text>
-            </Pressable>
-          ) : null}
-          {timeline.map((row) => (
-            <MobileBotGroupPost
-              key={row.kind === 'turn' ? `turn:${row.turn.operationId}` : `post:${row.message.id}`}
-              row={row}
-              client={client}
-              bots={bots}
-              sessions={sessions}
-              onStop={(botId) => void stop(botId)}
-              onReply={(botId) => group && setDraft(botGroupReplyDraft(botId, draft, group, bots))}
-            />
-          ))}
+        <MobileBotGroupTranscript
+          client={client}
+          roomId={roomId}
+          data={data}
+          members={faces}
+          onLoadEarlier={() => void transcript.loadEarlier()}
+        >
+          {(fontScale) =>
+            transcript.timeline.map((message) => (
+              <MobileBotGroupPost
+                key={message.id}
+                message={message}
+                client={client}
+                botFolderById={botFolderById}
+                sessions={sessions}
+                fontScale={fontScale}
+                onStop={(botId) => void stop(botId)}
+                onReply={(botId) =>
+                  group && setDraft(botGroupReplyDraft(botId, draft, group, bots))
+                }
+              />
+            ))
+          }
         </MobileBotGroupTranscript>
         {group ? (
           <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />

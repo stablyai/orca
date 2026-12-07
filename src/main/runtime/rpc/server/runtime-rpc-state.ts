@@ -9,8 +9,10 @@ import {
 import type { RpcTransport } from '../transport'
 import type { WebSocket } from 'ws'
 import type { DeviceRegistry } from './pairing/device-registry'
+import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { RuntimeClientConnectionLog } from './runtime-rpc-client-connection-log'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
+import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { RuntimeHostDescriptor } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import type { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
 import type { AuthenticatedMobileSocket, MobileSocketWiring } from '../mobile/mobile-socket-wiring'
@@ -23,6 +25,8 @@ import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-deskt
 import type { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { RelayRevokeOutbox } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
+import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { RuntimeBinaryMessageRouter } from './runtime-binary-message-router'
 import { eraseRpcMethods, isStreamingMethod, type RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
@@ -51,6 +55,7 @@ import {
   type PairingOfferUnavailable,
   DEFAULT_WS_PORT
 } from './runtime-rpc-pairing-types'
+import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import { DeclaredDesktopClients } from './pairing/declared-desktop-clients'
 import { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'
@@ -90,7 +95,9 @@ export class RuntimeRpcState {
   protected readonly specializedLongPollCap: number
   protected readonly relayRevokeOutbox: RelayRevokeOutbox
   protected readonly pushUnregisterOutbox: PushUnregisterOutbox
+  protected readonly phoneCredentialOutbox: BotSharePhoneCredentialOutbox
   protected deviceRegistry: DeviceRegistry | null = null
+  protected botShareDevices: BotShareDeviceStore | null = null
   protected e2eeKeypair: E2EEKeypair | null = null
   protected hostDescriptor: RuntimeHostDescriptor | null = null
   protected pairingInitializationFailure: PairingOfferUnavailable | null = null
@@ -108,6 +115,7 @@ export class RuntimeRpcState {
   protected detachPairedServerRows: (() => void) | null = null
   protected detachRelayHostsChanges: (() => void) | null = null
   protected readonly declaredDesktopClients = new DeclaredDesktopClients()
+  protected readonly relayedRuntimeClients = new RelayedRuntimeClients()
   protected readonly authenticatedSourceRecorder: AuthenticatedSourceRecorder
   // Why: lets an automatic mint install a provider whose launch-time construction failed.
   protected mobileRelayPairingProviderInstaller: (() => Promise<unknown>) | null = null
@@ -121,6 +129,17 @@ export class RuntimeRpcState {
   } | null = null
   protected mobilePairingOfferGeneration = 0
   protected onUnpairedDeviceAuthFailure: (() => void) | null = null
+  protected onDesktopPairingNotification:
+    | ((notification: DesktopPairingNotification) => void)
+    | null = null
+
+  protected emitDesktopPairingNotification(notification: DesktopPairingNotification): void {
+    try {
+      this.onDesktopPairingNotification?.(notification)
+    } catch (error) {
+      console.error('[runtime] Failed to report desktop pairing notification:', error)
+    }
+  }
   protected onPairedDevicesChanged: (() => void) | null = null
   protected unpairedDeviceAuthThrottle: UnpairedDeviceAuthThrottle | null = null
   protected readonly binaryMessageRouter = new RuntimeBinaryMessageRouter()
@@ -200,6 +219,11 @@ export class RuntimeRpcState {
     this.specializedLongPollCap = Math.max(1, Math.floor(longPollCap * SPECIALIZED_LONG_POLL_SHARE))
     this.relayRevokeOutbox = new RelayRevokeOutbox(userDataPath)
     this.pushUnregisterOutbox = new PushUnregisterOutbox(userDataPath)
+    this.phoneCredentialOutbox = new BotSharePhoneCredentialOutbox(
+      userDataPath,
+      () => this.runtime.getConnectorCloud(),
+      teamSharingOn
+    )
     this.authenticatedSourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
     this.runtime.configureNotificationDismissalStore(userDataPath)
   }

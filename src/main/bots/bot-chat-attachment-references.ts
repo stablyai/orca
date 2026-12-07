@@ -8,6 +8,46 @@ import {
 } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { TidyUpChat } from './bot-memory-tidy-up'
 
+const UPLOAD_CHECK_CONCURRENCY = 4
+
+async function findExpiredUploads(
+  root: string,
+  referenced: ReadonlySet<string>
+): Promise<Set<string>> {
+  const expired = new Set<string>()
+  if (referenced.size === 0) {
+    return expired
+  }
+  const queue = Array.from(referenced)
+  let next = 0
+  const workers = Math.min(UPLOAD_CHECK_CONCURRENCY, queue.length)
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (next < queue.length) {
+        const uploadId = queue[next++]!
+        if (!(await isAgentSessionAttachmentUploadStored(root, uploadId))) {
+          expired.add(uploadId)
+        }
+      }
+    })
+  )
+  return expired
+}
+
+/** `text` with each reference to an upload no longer in the store at `root` cut down to its file
+ *  name, matched by the store's exact root as the claim reads it. */
+export async function withoutExpiredAttachmentReferencesInText(
+  root: string,
+  text: string
+): Promise<string> {
+  const referenced = agentSessionAttachmentTextReferences(root, text)
+  if (referenced.size === 0) {
+    return text
+  }
+  const expired = await findExpiredUploads(root, referenced)
+  return expired.size === 0 ? text : withoutAgentSessionAttachmentUploads(root, text, expired)
+}
+
 /** The chats with each reference to an upload no longer in the store at `root` cut down to its file
  *  name, matched by the store's exact root as the claim reads it. */
 export async function withoutExpiredAttachmentReferences(
@@ -22,14 +62,7 @@ export async function withoutExpiredAttachmentReferences(
       }
     }
   }
-  const expired = new Set<string>()
-  await Promise.all(
-    Array.from(referenced, async (uploadId) => {
-      if (!(await isAgentSessionAttachmentUploadStored(root, uploadId))) {
-        expired.add(uploadId)
-      }
-    })
-  )
+  const expired = await findExpiredUploads(root, referenced)
   if (expired.size === 0) {
     return chats
   }

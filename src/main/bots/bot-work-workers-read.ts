@@ -1,11 +1,8 @@
 // A bot's work rows' workers as orchestration reads them now, in one batch.
 import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
-import {
-  batchReadDispatchWorkerRows,
-  batchResolveWorkerLineages
-} from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
-import { readServerOwnedWorker } from './bot-work-server-owned-worker'
+import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
@@ -15,26 +12,20 @@ export async function readWorkers(
   runtime: BotWorkRuntime,
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
-  lineageOf?: Map<string, WorkerLineage>,
-  { includeModelWait = true }: { includeModelWait?: boolean } = {}
+  lineageOf?: Map<string, WorkerLineage>
 ): Promise<Map<string, BotWorkWorker | null>> {
-  const db = runtime.getOrchestrationDb()
-  // Batch-resolve every lineage and its Tasks/WorkerDispatches/FederatedDispatches up front to avoid
-  // per-dispatch N+1 synchronous SQLite queries inside MessagePort microtasks.
-  const { lineages, dispatches } = batchResolveWorkerLineages(db, dispatchIds)
-  const latestTaskIds: string[] = []
-  for (const id of dispatchIds) {
-    const lineage = lineages.get(id)
-    if (lineage) {
-      lineageOf?.set(id, lineage)
-      latestTaskIds.push(lineage.latest.task_id)
-    }
+  if (dispatchIds.length === 0) {
+    return new Map()
   }
-  const latestIds = [...new Set(dispatchIds.flatMap((id) => lineages.get(id)?.latest.id ?? []))]
-  const prefetched = batchReadDispatchWorkerRows(db, latestIds, {
-    existingDispatches: dispatches,
-    extraTaskIds: latestTaskIds
+  const db = runtime.getOrchestrationDb()
+  // Every lineage and its Tasks/WorkerDispatches/FederatedDispatches in one batch on the reader thread:
+  // no per-dispatch N+1 queries, and none of them on the runtime's thread.
+  const { lineages, rows: prefetched } = await orchestrationReader().read(db, 'workerLineageRows', {
+    dispatchIds
   })
+  for (const [id, lineage] of lineages) {
+    lineageOf?.set(id, lineage)
+  }
   const latestOf = new Map(
     dispatchIds.map((id) => {
       const latest = lineages.get(id)?.latest
@@ -46,19 +37,17 @@ export async function readWorkers(
     await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
-    prefetched,
-    includeModelWait
+    prefetched
   })
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
+  const remoteCandidateIds: string[] = []
   for (const [dispatchId, latest] of latestOf) {
     if (!latest) {
-      const owned =
-        latest === null
-          ? null
-          : await readServerOwnedWorker(runtime, dispatchId).catch(() => undefined)
-      if (owned !== undefined) {
-        workers.set(dispatchId, owned)
+      if (latest === null) {
+        workers.set(dispatchId, null)
+      } else {
+        remoteCandidateIds.push(dispatchId)
       }
       continue
     }
@@ -75,7 +64,6 @@ export async function readWorkers(
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),
-      ...(read?.modelWait ? { modelWait: read.modelWait } : {}),
       stopped: durable?.state === 'stopped' || durable?.state === 'abandoned',
       // Only the start itself: a continued worker ran, whatever its newest follow-up did.
       startFailed:
@@ -88,6 +76,16 @@ export async function readWorkers(
       startedAt: read?.startedAt ?? Date.now(),
       settledAt: read?.settledAt ?? null
     })
+  }
+  if (remoteCandidateIds.length > 0) {
+    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds).catch(
+      () => undefined
+    )
+    if (remoteWorkers) {
+      for (const [id, worker] of remoteWorkers) {
+        workers.set(id, worker)
+      }
+    }
   }
   return workers
 }

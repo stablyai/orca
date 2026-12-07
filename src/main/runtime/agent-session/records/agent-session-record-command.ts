@@ -41,6 +41,7 @@ import {
 import {
   setAgentSessionRecordConversationName,
   setAgentSessionRecordUserName,
+  type AgentSessionUserNameExpectation,
   type AgentSessionUserNameWrite
 } from './agent-session-record-conversation-name'
 import {
@@ -56,7 +57,13 @@ type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>
 
 export type AgentSessionRecordCommand =
   | { kind: 'name'; name: string | null; now: number }
-  | { kind: 'user-name'; name: string; write: AgentSessionUserNameWrite; now: number }
+  | {
+      kind: 'user-name'
+      name: string
+      write: AgentSessionUserNameWrite
+      now: number
+      expectation?: AgentSessionUserNameExpectation
+    }
   | {
       kind: 'name-if-current'
       name: string | null
@@ -128,7 +135,13 @@ export function applyAgentSessionRecordCommand(
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break
     case 'user-name': {
-      const result = setAgentSessionRecordUserName(record, command.name, command.write, command.now)
+      const result = setAgentSessionRecordUserName(
+        record,
+        command.name,
+        command.write,
+        command.now,
+        command.expectation
+      )
       return { record: result.record, result }
     }
     case 'name-if-current':

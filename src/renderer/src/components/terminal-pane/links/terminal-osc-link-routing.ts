@@ -3,7 +3,7 @@ import type {
   HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
 } from '@/lib/browser/navigation/http-link-destinations'
 import { resolveFileLinkPath } from './files/terminal-file-link-target'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import { extractUncShareHost } from '../../../../../shared/file-access/unc-host'
 import {
   isWindowsFileLinkHost,
   toWindowsHostDrivePath
@@ -63,13 +63,15 @@ export function handleOscLink(
   const cwd = deps.startupCwd || deps.worktreePath
   // Why: stripped before classifying, so a bare `/E:/` drive root stays a non-link.
   const linkText = toWindowsHostDrivePath(rawText, cwd, deps.worktreePath)
+  const workspaceUncHost =
+    navigator.userAgent.includes('Windows') && !deps.runtimeEnvironmentId
+      ? extractUncShareHost(deps.worktreePath)
+      : null
   const target = classifyTerminalOscLinkTarget(linkText, {
     windowsPathsFirst: isWindowsFileLinkHost(cwd, deps.worktreePath),
-    // Reject foreign file hosts except standard Windows UNC file://server/share paths.
-    allowUncHost:
-      navigator.userAgent.includes('Windows') &&
-      isWindowsAbsolutePathLike(deps.worktreePath) &&
-      !deps.runtimeEnvironmentId
+    // Permit only the workspace's own non-WSL SMB host; WSL paths are always allowed.
+    allowUncHost: false,
+    allowedUncHost: workspaceUncHost
   })
   if (target?.kind === 'url') {
     return finish(

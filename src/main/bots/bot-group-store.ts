@@ -1,4 +1,4 @@
-import type { BotGroupReplyOrder, LegacyBotGroup } from '../../shared/bots/bot-group-schema'
+import type { LegacyBotGroup } from '../../shared/bots/bot-group-schema'
 import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
 import type {
@@ -16,7 +16,6 @@ import {
   listBotGroups,
   listLegacyBotGroups,
   putBotGroup,
-  runBotGroupTransaction,
   setBotGroupLatest,
   setBotGroupSidebarOrder,
   type BotGroupLatestOrder,
@@ -37,40 +36,40 @@ import {
   listPendingBotGroupTurns,
   markBotGroupOperationsDelivered,
   retargetBotGroupMessage,
+  runBotGroupTransaction,
   updateBotGroupMessage
 } from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
 import {
+  bindBotGroupPeerMail,
+  getBotGroupPeerMailOperation
+} from '../runtime/orchestration/db/bot-groups/bot-group-peer-mail-db'
+import {
   deleteBotGroupReplyIntent,
-  hasBotGroupMailReplyWake,
   listBotGroupReplyIntents,
-  listBotGroupRoomReplyWakes,
-  postBotGroupReply,
   reserveBotGroupReplyIntent,
-  storedBotGroupReplyOrder,
-  type BotGroupReplyIntent
-} from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
+  storedBotGroupReplyOrder
+} from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
+import { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
 type BotGroupStoreBackendKeys =
+  | keyof typeof botGroupReplyDbMethods
   | 'ensureBotGroupTables'
   | 'listBotGroups'
   | 'listBotGroupListing'
   | 'setBotGroupSidebarOrder'
   | 'setBotGroupLatest'
+  | 'storedBotGroupReplyOrder'
+  | 'reserveBotGroupReplyIntent'
+  | 'listBotGroupReplyIntents'
+  | 'deleteBotGroupReplyIntent'
   | 'listLegacyBotGroups'
   | 'getBotGroup'
   | 'putBotGroup'
   | 'deleteBotGroup'
   | 'listBotGroupMessages'
   | 'listBotGroupRoomMessages'
-  | 'listBotGroupRoomReplyWakes'
-  | 'postBotGroupReply'
-  | 'reserveBotGroupReplyIntent'
-  | 'deleteBotGroupReplyIntent'
-  | 'listBotGroupReplyIntents'
-  | 'storedBotGroupReplyOrder'
-  | 'hasBotGroupMailReplyWake'
   | 'getBotGroupMessage'
   | 'getBotGroupRemoteAskMessage'
   | 'getBotGroupOperationMessage'
@@ -78,6 +77,8 @@ type BotGroupStoreBackendKeys =
   | 'retargetBotGroupMessage'
   | 'bindBotGroupWorker'
   | 'getBotGroupWorkerOperation'
+  | 'bindBotGroupPeerMail'
+  | 'getBotGroupPeerMailOperation'
   | 'listPendingBotGroupTurns'
   | 'getBotGroupPendingContext'
   | 'markBotGroupOperationsDelivered'
@@ -96,8 +97,9 @@ function isBotGroupStoreBackend(
 }
 
 function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
-  const conn = { db }
+  const conn = { db, ...botGroupReplyDbMethods }
   return {
+    ...conn,
     ensureBotGroupTables: () => ensureBotGroupTables.call(conn),
     listBotGroups: () => listBotGroups.call(conn),
     listBotGroupListing: () => listBotGroupListing.call(conn),
@@ -105,6 +107,10 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       setBotGroupSidebarOrder.call(conn, groupId, sidebarOrder),
     setBotGroupLatest: (groupId, latest, order) =>
       setBotGroupLatest.call(conn, groupId, latest, order),
+    storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
+    reserveBotGroupReplyIntent: (...args) => reserveBotGroupReplyIntent.call(conn, ...args),
+    listBotGroupReplyIntents: (...args) => listBotGroupReplyIntents.call(conn, ...args),
+    deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
     listLegacyBotGroups: () => listLegacyBotGroups.call(conn),
     getBotGroup: (id) => getBotGroup.call(conn, id),
     putBotGroup: (group) => putBotGroup.call(conn, group),
@@ -113,14 +119,6 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
     listBotGroupRoomMessages: (groupId, threadId, limit, beforeSequence) =>
       listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
-    listBotGroupRoomReplyWakes: (...args) => listBotGroupRoomReplyWakes.call(conn, ...args),
-    reserveBotGroupReplyIntent: (intent) => reserveBotGroupReplyIntent.call(conn, intent),
-    deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
-    listBotGroupReplyIntents: (order) => listBotGroupReplyIntents.call(conn, order),
-    storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
-    hasBotGroupMailReplyWake: (sessionId) => hasBotGroupMailReplyWake.call(conn, sessionId),
-    postBotGroupReply: (message, operationId, order) =>
-      postBotGroupReply.call(conn, message, operationId, order),
     getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
     getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
     getBotGroupOperationMessage: (operationId) =>
@@ -132,6 +130,9 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     bindBotGroupWorker: (dispatchId, operationId) =>
       bindBotGroupWorker.call(conn, dispatchId, operationId),
     getBotGroupWorkerOperation: (dispatchId) => getBotGroupWorkerOperation.call(conn, dispatchId),
+    bindBotGroupPeerMail: (messageId, operationId) =>
+      bindBotGroupPeerMail.call(conn, messageId, operationId),
+    getBotGroupPeerMailOperation: (messageId) => getBotGroupPeerMailOperation.call(conn, messageId),
     listPendingBotGroupTurns: () => listPendingBotGroupTurns.call(conn),
     getBotGroupPendingContext: (operationId) => getBotGroupPendingContext.call(conn, operationId),
     markBotGroupOperationsDelivered: (operationIds) =>
@@ -180,6 +181,14 @@ export class BotGroupStore {
     const previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
     this.lastReplyOrder = Math.max(Date.now(), previous + 1)
     return this.lastReplyOrder
+  }
+
+  pendingReplyIntents(...args: Parameters<typeof listBotGroupReplyIntents>) {
+    return this.backend.listBotGroupReplyIntents(...args)
+  }
+
+  deleteReplyIntent(order: number): void {
+    this.backend.deleteBotGroupReplyIntent(order)
   }
 
   /**
@@ -248,28 +257,11 @@ export class BotGroupStore {
     return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
   }
 
-  roomReplyWakes(...args: Parameters<typeof listBotGroupRoomReplyWakes>) {
-    return this.backend.listBotGroupRoomReplyWakes(...args)
+  get roomReplies(): Pick<BotGroupStoreBackend, keyof typeof botGroupReplyDbMethods> {
+    return this.backend
   }
-
-  postReply(message: BotGroupMessage, operationId: string, order: BotGroupReplyOrder): void {
-    this.backend.postBotGroupReply(message, operationId, order)
-  }
-
-  reserveReplyIntent(intent: BotGroupReplyIntent): BotGroupReplyIntent {
-    return this.backend.reserveBotGroupReplyIntent(intent)
-  }
-
-  deleteReplyIntent(order: number): void {
-    this.backend.deleteBotGroupReplyIntent(order)
-  }
-
-  pendingReplyIntents(afterOrder: number): BotGroupReplyIntent[] {
-    return this.backend.listBotGroupReplyIntents(afterOrder)
-  }
-
-  hasMailReplyWake(sessionId: string): boolean {
-    return this.backend.hasBotGroupMailReplyWake(sessionId)
+  reserveReplyIntent(...args: Parameters<typeof reserveBotGroupReplyIntent>) {
+    return this.backend.reserveBotGroupReplyIntent(...args)
   }
 
   message(id: string): BotGroupMessage | null {
@@ -303,6 +295,16 @@ export class BotGroupStore {
   /** The group operation that started this worker. */
   workerOperation(dispatchId: string): string | null {
     return this.backend.getBotGroupWorkerOperation(dispatchId)
+  }
+
+  /** Links a cross-machine message sent by a member to the room turn that sent it. */
+  bindPeerMail(messageId: string, operationId: string): void {
+    this.backend.bindBotGroupPeerMail(messageId, operationId)
+  }
+
+  /** The group operation that sent this cross-machine message. */
+  peerMailOperation(messageId: string): string | null {
+    return this.backend.getBotGroupPeerMailOperation(messageId)
   }
 
   /** Every turn, in any group, whose native admission is still owed. */

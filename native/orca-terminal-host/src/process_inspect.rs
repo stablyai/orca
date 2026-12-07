@@ -221,23 +221,91 @@ unsafe impl Sync for OwnedWinJobHandle {}
 
 #[cfg(windows)]
 impl OwnedWinJobHandle {
-    /// Creates a non-kill-on-close Job Object and assigns an already-open child process handle
-    /// directly while CREATE_SUSPENDED so no fast descendant can escape the per-PTY job.
-    pub fn create_and_assign_handle(proc_handle: *mut std::ffi::c_void) -> Option<Self> {
+    /// Creates a non-kill-on-close Job Object, optionally applies `JOB_OBJECT_LIMIT_ACTIVE_PROCESS`
+    /// and `JOB_OBJECT_LIMIT_BREAKAWAY_OK`, and assigns an already-open child process handle while
+    /// CREATE_SUSPENDED so no fast descendant can escape the per-PTY job or process ceiling.
+    pub fn create_and_assign_handle(
+        proc_handle: *mut std::ffi::c_void,
+        active_process_limit: Option<u32>,
+        allow_breakaway: bool,
+    ) -> Option<Self> {
         use std::ffi::c_void;
         if proc_handle.is_null() {
             return None;
         }
+        const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS: u32 = 9;
+        const JOB_OBJECT_LIMIT_ACTIVE_PROCESS: u32 = 0x0000_0008;
+        const JOB_OBJECT_LIMIT_BREAKAWAY_OK: u32 = 0x0000_0800;
+        #[repr(C)]
+        struct IoCounters {
+            read_operation_count: u64,
+            write_operation_count: u64,
+            other_operation_count: u64,
+            read_transfer_count: u64,
+            write_transfer_count: u64,
+            other_transfer_count: u64,
+        }
+        #[repr(C)]
+        struct JobObjectBasicLimitInformation {
+            per_process_user_time_limit: i64,
+            per_job_user_time_limit: i64,
+            limit_flags: u32,
+            minimum_working_set_size: usize,
+            maximum_working_set_size: usize,
+            active_process_limit: u32,
+            affinity: usize,
+            priority_class: u32,
+            scheduling_class: u32,
+        }
+        #[repr(C)]
+        struct JobObjectExtendedLimitInformation {
+            basic_limit_information: JobObjectBasicLimitInformation,
+            io_info: IoCounters,
+            process_memory_limit: usize,
+            job_memory_limit: usize,
+            peak_process_memory_used: usize,
+            peak_job_memory_used: usize,
+        }
         extern "system" {
             fn CreateJobObjectW(security_attrs: *mut c_void, name: *const u16) -> *mut c_void;
+            fn SetInformationJobObject(
+                job: *mut c_void,
+                info_class: u32,
+                info: *const c_void,
+                info_len: u32,
+            ) -> i32;
             fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
             fn CloseHandle(object: *mut c_void) -> i32;
         }
-        // SAFETY: Win32 Job Object creation and direct assignment to our owned child process handle.
+        // SAFETY: Win32 Job Object creation, extended limit configuration, and assignment to our owned child handle.
         unsafe {
             let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
             if job.is_null() {
                 return None;
+            }
+            let mut limit_flags: u32 = 0;
+            let mut active_limit: u32 = 0;
+            if let Some(limit) = active_process_limit.filter(|&l| l > 0) {
+                limit_flags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+                active_limit = limit;
+            }
+            if allow_breakaway {
+                limit_flags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+            }
+            if limit_flags != 0 {
+                let mut info: JobObjectExtendedLimitInformation = std::mem::zeroed();
+                info.basic_limit_information.limit_flags = limit_flags;
+                info.basic_limit_information.active_process_limit = active_limit;
+                if SetInformationJobObject(
+                    job,
+                    JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+                    (&info as *const JobObjectExtendedLimitInformation).cast::<c_void>(),
+                    std::mem::size_of::<JobObjectExtendedLimitInformation>() as u32,
+                ) == 0
+                {
+                    let _ = CloseHandle(job);
+                    return None;
+                }
             }
             if AssignProcessToJobObject(job, proc_handle) == 0 {
                 let _ = CloseHandle(job);
@@ -273,7 +341,7 @@ impl OwnedWinJobHandle {
         let mut capacity: usize = 32;
         for _ in 0..6 {
             // Layout: DWORD NumberOfAssignedProcesses, DWORD NumberOfProcessIdsInList, ULONG_PTR ProcessIdList[capacity]
-            let header_usize_count = 1; // 8 bytes on 64-bit (two u32s)
+            let header_usize_count = (2 * std::mem::size_of::<u32>()).div_ceil(std::mem::size_of::<usize>());
             let mut buf: Vec<usize> = vec![0usize; header_usize_count + capacity];
             let byte_len = (buf.len() * std::mem::size_of::<usize>()) as u32;
             let mut ret_len: u32 = 0;
@@ -327,6 +395,103 @@ impl Drop for OwnedWinJobHandle {
             let _ = CloseHandle(self.handle);
         }
     }
+}
+
+/// Assigns this `orca-terminal-host` process to a process-lifetime kill-on-close Win32 Job Object
+/// so an abrupt host/daemon crash reaps all ConPTY descendants automatically without `node-pty`.
+#[cfg(windows)]
+pub fn assign_current_process_to_kill_on_close_job(allow_breakaway: bool) -> bool {
+    use std::ffi::c_void;
+    use std::sync::{Mutex, OnceLock};
+
+    static HOST_JOB: OnceLock<Mutex<Option<(OwnedWinJobHandle, bool)>>> = OnceLock::new();
+    let slot = HOST_JOB.get_or_init(|| Mutex::new(None));
+    let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, prev_allow_breakaway)) = guard.as_ref() {
+        return allow_breakaway || !*prev_allow_breakaway;
+    }
+
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS: u32 = 9;
+    const JOB_OBJECT_LIMIT_BREAKAWAY_OK: u32 = 0x0000_0800;
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x0000_2000;
+    #[repr(C)]
+    struct IoCounters {
+        read_operation_count: u64,
+        write_operation_count: u64,
+        other_operation_count: u64,
+        read_transfer_count: u64,
+        write_transfer_count: u64,
+        other_transfer_count: u64,
+    }
+    #[repr(C)]
+    struct JobObjectBasicLimitInformation {
+        per_process_user_time_limit: i64,
+        per_job_user_time_limit: i64,
+        limit_flags: u32,
+        minimum_working_set_size: usize,
+        maximum_working_set_size: usize,
+        active_process_limit: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+    }
+    #[repr(C)]
+    struct JobObjectExtendedLimitInformation {
+        basic_limit_information: JobObjectBasicLimitInformation,
+        io_info: IoCounters,
+        process_memory_limit: usize,
+        job_memory_limit: usize,
+        peak_process_memory_used: usize,
+        peak_job_memory_used: usize,
+    }
+    extern "system" {
+        fn CreateJobObjectW(security_attrs: *mut c_void, name: *const u16) -> *mut c_void;
+        fn SetInformationJobObject(
+            job: *mut c_void,
+            info_class: u32,
+            info: *const c_void,
+            info_len: u32,
+        ) -> i32;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(object: *mut c_void) -> i32;
+    }
+
+    // SAFETY: Creates a kill-on-close Win32 Job Object and assigns the current host process to it.
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
+        if job.is_null() {
+            return false;
+        }
+        let mut info: JobObjectExtendedLimitInformation = std::mem::zeroed();
+        info.basic_limit_information.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            | if allow_breakaway {
+                JOB_OBJECT_LIMIT_BREAKAWAY_OK
+            } else {
+                0
+            };
+        if SetInformationJobObject(
+            job,
+            JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+            (&info as *const JobObjectExtendedLimitInformation).cast::<c_void>(),
+            std::mem::size_of::<JobObjectExtendedLimitInformation>() as u32,
+        ) == 0
+        {
+            let _ = CloseHandle(job);
+            return false;
+        }
+        if AssignProcessToJobObject(job, GetCurrentProcess()) == 0 {
+            let _ = CloseHandle(job);
+            return false;
+        }
+        *guard = Some((OwnedWinJobHandle { handle: job }, allow_breakaway));
+        true
+    }
+}
+
+#[cfg(not(windows))]
+pub fn assign_current_process_to_kill_on_close_job(_allow_breakaway: bool) -> bool {
+    false
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]

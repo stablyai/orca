@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFile, mkdtemp } from 'node:fs/promises'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
@@ -32,23 +33,22 @@ export async function importCookiesFromFirefox(
 ): Promise<BrowserCookieImportResult> {
   diag(`importCookiesFromFirefox: partition="${targetPartition}"`)
 
-  const tmpDir = mkdtempSync(join(tmpdir(), 'orca-cookie-import-'))
+  const tmpDir = await mkdtemp(join(tmpdir(), 'orca-cookie-import-'))
   const tmpCookiesPath = join(tmpDir, 'cookies.sqlite')
 
   try {
-    copyFileSync(browser.cookiesPath, tmpCookiesPath)
+    await copyFile(browser.cookiesPath, tmpCookiesPath)
     for (const suffix of ['-wal', '-shm'] as const) {
       const sidecar = browser.cookiesPath + suffix
-      if (existsSync(sidecar)) {
-        try {
-          copyFileSync(sidecar, tmpCookiesPath + suffix)
-        } catch {
-          /* Sidecars may disappear while Firefox updates its database. */
-        }
+      try {
+        await copyFile(sidecar, tmpCookiesPath + suffix)
+      } catch {
+        /* Sidecars may be absent or disappear while Firefox updates its database. */
       }
     }
   } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true })
+    // A lock outlasting the retries only orphans the temp dir.
+    await removeTree(tmpDir).catch(() => {})
     const code = isMacPrivacyDenial(err) ? 'macFullDiskAccess' : 'databaseCopyFailed'
     return browserCookieImportFailure(code, { browser: 'Firefox' })
   }
@@ -68,18 +68,21 @@ export async function importCookiesFromFirefox(
         const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
           ? ', isPartitionedAttributeSet'
           : ''
+        // Why: Firefox 142 (cookie schema 16) began storing expiry in milliseconds; ESR 140 still writes seconds.
+        const expirySeconds =
+          'CASE WHEN (SELECT user_version FROM pragma_user_version) >= 16 THEN expiry / 1000.0 ELSE expiry END'
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/host/value are guarded below.
         rows = db
           .prepare(
-            `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
+            `SELECT name, value, host, path, ${expirySeconds} AS expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
           )
           .all() as FirefoxRow[]
       } finally {
         db.close()
       }
     } finally {
-      // Windows cannot delete the copied snapshot while SQLite still holds it open.
-      rmSync(tmpDir, { recursive: true, force: true })
+      // Windows cannot delete the copied snapshot while SQLite, or an AV scan, still holds it.
+      await removeTree(tmpDir).catch(() => {})
     }
 
     diag(`  Firefox source has ${rows.length} cookies`)

@@ -4,7 +4,10 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
+import type {
+  AgentBrowserTab,
+  ExternalChromiumBrowserSession
+} from './external-chromium-browser-session'
 import {
   externalChromiumTabInfo,
   type ExternalChromiumPageRecord
@@ -155,7 +158,7 @@ export class ExternalChromiumTabRegistry {
     if (!page || (worktreeId && page.worktreeId !== worktreeId)) {
       throw new BrowserError('browser_tab_not_found', 'Browser tab was not found in this worktree.')
     }
-    if (await this.session.selectPage(page.agentPageId)) {
+    if ((await this.session.selectPage(page.agentPageId)).switched) {
       this.onTabSwitched?.()
     }
     this.setActivePage(page)
@@ -211,7 +214,13 @@ export class ExternalChromiumTabRegistry {
   }
 
   async describePage(page: ExternalChromiumPageRecord): Promise<Record<string, unknown>> {
-    const tabs = await this.session.readTabs()
+    return this.describePageFromTabs(page, await this.session.readTabs())
+  }
+
+  describePageFromTabs(
+    page: ExternalChromiumPageRecord,
+    tabs: readonly AgentBrowserTab[]
+  ): Record<string, unknown> {
     const scopedTabs = tabs.filter(
       (tab) => this.pagesByAgentId.get(tab.tabId)?.worktreeId === page.worktreeId
     )

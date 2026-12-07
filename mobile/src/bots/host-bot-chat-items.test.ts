@@ -46,14 +46,30 @@ const item = (worktreeId: string, isActive = false): WorkspaceListItem => ({
   view: {}
 })
 
-function items(activeId: string | null): string[] {
+function items(activeId: string | null, closedWithChild = false): string[] {
   const branches: HostBotWorkerBranch[] = ['theirs', 'mine'].map((id) => ({
     id,
     lines: [item(id, id === activeId)]
   }))
+  if (closedWithChild) {
+    const local = item('theirs')
+    branches[0].lines = [
+      { ...local, row: { ...local.row, hostId: 'local' } },
+      item('child', activeId === 'child')
+    ]
+    branches.push({
+      id: 'theirs',
+      lines: [{ ...local, row: { ...local.row, hostId: 'runtime:remote' } }]
+    })
+  }
   const result = hostBotChatItems({
     tree: {
-      chats: [chat('greeting', true, ['mine']), chat('elsewhere', false, ['theirs'])],
+      chats: [
+        chat('greeting', true, ['mine']),
+        closedWithChild
+          ? { ...chat('elsewhere', false, []), closed: true, live: 'idle' }
+          : chat('elsewhere', false, ['theirs'])
+      ],
       workspaceChats: { mine: 'greeting', theirs: 'elsewhere' }
     },
     branches,
@@ -75,5 +91,10 @@ describe('hostBotChatItems', () => {
 
   it('still shows the open workspace when no listed chat has it', () => {
     expect(items('theirs')).toEqual(['greeting', 'mine', 'theirs'])
+  })
+
+  it('keeps only the branch with the active worker child after its chat closes', () => {
+    expect(items('child', true)).toEqual(['greeting', 'mine', 'theirs', 'child'])
+    expect(items('mine', true)).toEqual(['greeting', 'mine'])
   })
 })

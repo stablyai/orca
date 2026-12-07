@@ -1,64 +1,119 @@
 import type { BotGroup, BotGroupMessage } from './bot-group'
 import type { BotGroupPostedReply } from './bot-group-schema'
-import type { BotGroupReplyRefresh } from './bot-group-command-schemas'
+import type { BotGroupReplyRange } from './bot-group-command-schemas'
 
 export type BotGroupTranscript = {
   group: BotGroup
   messages: BotGroupMessage[]
-  /** Replies whose wakes are outside the page, and newly posted replies in retained history. */
   replies?: BotGroupPostedReply[]
-  repliesNeedPruning?: boolean
+  nextReply?: BotGroupReplyRange['after']
   replyCursor?: number
+  beforeSequence?: number
   hasEarlier: boolean
 }
 
-/** A refresh can pick up replies posted in pages the reader has kept. */
-export function botGroupReplyRefresh(
-  data: BotGroupTranscript | null,
-  groupId: string,
-  threadId: string | undefined
-): BotGroupReplyRefresh | undefined {
-  const last = data?.messages.at(-1)
-  return last?.groupId === groupId && last.threadId === threadId && data?.replyCursor !== undefined
-    ? { afterId: data.replyCursor, throughSequence: last.sequence, revision: data.group.revision }
-    : undefined
+export type ReadRoom = (query: {
+  beforeSequence?: number
+  includeReplies: true
+  replyRange?: BotGroupReplyRange
+}) => Promise<BotGroupTranscript>
+
+export async function readBotGroupTranscript(
+  read: ReadRoom,
+  current: BotGroupTranscript | null,
+  beforeSequence?: number,
+  isCurrent = () => true
+): Promise<BotGroupTranscript> {
+  const result = await read({ beforeSequence, includeReplies: true })
+  const page = beforeSequence === undefined ? result : { ...result, beforeSequence }
+  const { messages, replyCursor: throughId } = page
+  const first = messages[0]?.sequence
+  const last = messages.at(-1)?.sequence
+  if (!first || !last || !throughId) {
+    return page
+  }
+  const retained =
+    beforeSequence === undefined &&
+    current?.group.hostId === page.group.hostId &&
+    current.group.id === page.group.id &&
+    sameMembers(current.group, page.group) &&
+    (current.messages.at(-1)?.sequence ?? 0) >= first
+      ? current
+      : null
+  const range: BotGroupReplyRange = {
+    first: retained?.messages[0]?.sequence ?? first,
+    last,
+    afterId: retained?.replyCursor,
+    throughId
+  }
+  const replies: BotGroupPostedReply[] = []
+  while ((range.afterId ?? 0) < range.throughId && isCurrent()) {
+    const batch = await read({ includeReplies: true, replyRange: range })
+    replies.push(...(batch.replies ?? []))
+    if (!batch.nextReply) {
+      break
+    }
+    range.after = batch.nextReply
+  }
+  return replies.length ? { ...page, replies } : page
 }
 
-function mergeReplies(
-  current: BotGroupTranscript,
-  { page, loadingEarlier }: Extract<BotGroupTranscriptAction, { kind: 'recent' | 'earlier' }>
+export function earlierBotGroupPage(
+  read: ReadRoom,
+  apply: (action: BotGroupTranscriptAction) => void,
+  setError: (message: string) => void,
+  isCurrent: () => boolean
 ) {
-  // An earlier request already in flight can still bring in the anchor of a newly committed reply.
-  const first = loadingEarlier
-    ? 0
-    : Math.min(current.messages[0]?.sequence ?? Infinity, page.messages[0]?.sequence ?? Infinity)
-  if (!page.replies?.length) {
-    const replies =
-      current.repliesNeedPruning && !loadingEarlier
-        ? current.replies?.filter((reply) => reply.order.after >= first)
-        : current.replies
-    return { replies, repliesNeedPruning: current.repliesNeedPruning && loadingEarlier }
+  let loading = false
+  return async (data: BotGroupTranscript | null) => {
+    if (!isCurrent() || loading || !data?.hasEarlier) {
+      return
+    }
+    loading = true
+    const before = data.messages[0]?.sequence
+    const page = await readBotGroupTranscript(read, null, before, isCurrent).catch(
+      (error: unknown) => isCurrent() && setError(String(error))
+    )
+    loading = false
+    if (page && isCurrent()) {
+      apply({ kind: 'earlier', page })
+    }
+  }
+}
+
+function mergeReplies(current: BotGroupTranscript, incoming: BotGroupTranscript) {
+  if (!incoming.replies?.length) {
+    return current.replies
   }
   const byOperation = new Map(current.replies?.map((reply) => [reply.turn.operationId, reply]))
-  for (const reply of page.replies) {
-    byOperation.set(reply.turn.operationId, reply)
-  }
-  const replies = [...byOperation.values()].filter((reply) => reply.order.after >= first)
-  return { replies, repliesNeedPruning: loadingEarlier }
+  incoming.replies.forEach((reply) => byOperation.set(reply.turn.operationId, reply))
+  return [...byOperation.values()]
 }
 
 export type BotGroupTranscriptAction =
   /** The latest page from a read. */
-  | { kind: 'recent'; page: BotGroupTranscript; loadingEarlier?: boolean }
+  | { kind: 'recent'; page: BotGroupTranscript }
   /** An older page, loaded on request. */
-  | { kind: 'earlier'; page: BotGroupTranscript; loadingEarlier?: boolean }
+  | { kind: 'earlier'; page: BotGroupTranscript }
   | { kind: 'sent'; message: BotGroupMessage }
   | { kind: 'group'; group: BotGroup }
 
 function upsert(
-  messages: readonly BotGroupMessage[],
+  messages: BotGroupMessage[],
   incoming: readonly BotGroupMessage[]
 ): BotGroupMessage[] {
+  const offset = messages.length - incoming.length
+  if (
+    offset >= 0 &&
+    incoming.every((post, index) => {
+      const prior = messages[offset + index]
+      return (
+        post === prior || (post.id === prior.id && JSON.stringify(post) === JSON.stringify(prior))
+      )
+    })
+  ) {
+    return messages
+  }
   const byId = new Map(messages.map((message) => [message.id, message]))
   for (const message of incoming) {
     byId.set(message.id, message)
@@ -111,18 +166,21 @@ export function reduceBotGroupTranscript(
             ...current,
             group,
             messages: upsert(current.messages, page.messages),
-            ...mergeReplies(current, action),
+            replies: mergeReplies(current, page),
             replyCursor: page.replyCursor
           }
-        : { ...page, ...mergeReplies({ ...page, replies: undefined }, action) }
+        : page
     }
     case 'earlier':
-      return accepted === 'same'
+      return accepted === 'same' &&
+        action.page.beforeSequence === current.messages[0]?.sequence &&
+        group.id === current.group.id &&
+        group.hostId === current.group.hostId
         ? {
             ...current,
             hasEarlier: action.page.hasEarlier,
             messages: upsert(current.messages, action.page.messages),
-            ...mergeReplies(current, action)
+            replies: mergeReplies(current, action.page)
           }
         : current
     case 'group':

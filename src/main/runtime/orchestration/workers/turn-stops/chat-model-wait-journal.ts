@@ -1,5 +1,13 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { isRunningAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-sql-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+
+type JournalSeed = {
+  abort: AbortController
+  changed: Set<string>
+}
 
 export type ChatModelWaitJournal = {
   /** Reports one commit's changed rows and removals, or null on journal replacement. */
@@ -9,49 +17,116 @@ export type ChatModelWaitJournal = {
       items: readonly AgentJournalRenderItem[] | null,
       removedIds?: readonly string[]
     ) => void,
-    onRunningTool: (item: AgentJournalRenderItem) => void
+    onSeed: (state: 'ready' | 'ended') => void
   ) => () => void
 }
 
 export const hostJournal: ChatModelWaitJournal = {
-  observe: (sessionId, onItems, onRunningTool) => {
+  observe: (sessionId, onItems, onSeed) => {
     const warn = (error: unknown) =>
       console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
-    let seed: { abort: AbortController; changed: Set<string> } | undefined
-    const release = getStructuredAgentSessionHost()?.observeConversationPublications(sessionId, {
+    let seed: JournalSeed | undefined
+    const start = async (journal: SqlAgentSessionJournal): Promise<void> => {
+      const current: JournalSeed = { abort: new AbortController(), changed: new Set() }
+      seed = current
+      const { signal } = current.abort
+      try {
+        const running = await journal.reads.runningTurn({ signal, root: true })
+        if (signal.aborted) {
+          return
+        }
+        if (running) {
+          const turnChanged = current.changed.has(running.item.itemId)
+          // The tool scan reads changes committed while the running turn was being looked up.
+          current.changed.clear()
+          if (!turnChanged) {
+            onItems([running.item])
+          }
+          // A shortened wait drops the helpers it names, so it is read whole after the scan.
+          const shortenedWaits: string[] = []
+          await journal.reads.visitItems(
+            { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
+            (id, _sequence, body, _attribution, item) => {
+              if (
+                !signal.aborted &&
+                !current.changed.has(id) &&
+                isRootAgentJournalItem(item) &&
+                item.turnScope?.kind === 'turn' &&
+                item.turnScope.turnItemId === running.item.itemId
+              ) {
+                if (item.shortened && body.kind === 'tool-call' && body.name === 'wait_agent') {
+                  shortenedWaits.push(id)
+                } else {
+                  onItems([item])
+                }
+              }
+            }
+          )
+          for (const id of shortenedWaits) {
+            if (signal.aborted) {
+              return
+            }
+            const whole = await journal.reads.item(id)
+            if (signal.aborted) {
+              return
+            }
+            // A change committed meanwhile was reported by its own publication.
+            if (whole && !current.changed.has(id)) {
+              onItems([whole])
+            }
+          }
+        }
+        if (!signal.aborted) {
+          onSeed('ready')
+        }
+      } catch (error) {
+        if (!signal.aborted) {
+          warn(error)
+        }
+      } finally {
+        if (seed === current) {
+          seed = undefined
+        }
+      }
+    }
+    const host = getStructuredAgentSessionHost()
+    if (!host) {
+      onSeed('ended')
+      return () => {}
+    }
+    const release = host.observeConversationPublications(sessionId, {
       next: ({ kind, journal, commit }) => {
-        if (kind === 'reset') {
+        if (kind === 'reset' || kind === 'detach' || kind === 'end') {
           seed?.abort.abort()
-          seed = journal ? { abort: new AbortController(), changed: new Set() } : undefined
-          const current = seed
+          seed = undefined
           onItems(null)
-          if (journal && current && !current.abort.signal.aborted) {
-            const { signal } = current.abort
-            void journal.reads
-              .visitItems(
-                { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
-                (id, _sequence, _body, _attribution, item) => {
-                  if (!signal.aborted && !current.changed.has(id)) {
-                    onRunningTool(item)
-                  }
-                }
-              )
-              .catch((error: unknown) => {
-                if (!signal.aborted) {
-                  warn(error)
-                }
-              })
-              .finally(() => {
-                if (seed === current) {
-                  seed = undefined
-                }
-              })
+          if (kind === 'end') {
+            onSeed('ended')
+          } else if (journal) {
+            void start(journal)
           }
         } else if (commit?.publication) {
           const { items, removedItemIds } = commit.publication
-          if (seed) {
-            for (const { itemId } of items) {
-              seed.changed.add(itemId)
+          const newTurn = items.some(
+            (item) =>
+              item.revision === 1 &&
+              isRootAgentJournalItem(item) &&
+              isRunningAgentJournalTurn(item.body)
+          )
+          if (newTurn) {
+            seed?.abort.abort()
+            seed = undefined
+          } else if (seed) {
+            for (const item of items) {
+              if (
+                item.revision > 1 &&
+                isRootAgentJournalItem(item) &&
+                (item.body.kind === 'tool-call' ||
+                  item.body.kind === 'turn' ||
+                  item.body.kind === 'status')
+              ) {
+                seed.changed.add(item.itemId)
+              }
             }
             for (const id of removedItemIds ?? []) {
               seed.changed.add(id)
@@ -60,13 +135,16 @@ export const hostJournal: ChatModelWaitJournal = {
           if (items.length || removedItemIds?.length) {
             onItems(items, removedItemIds)
           }
+          if (newTurn) {
+            onSeed('ready')
+          }
         }
       },
       error: warn
     })
     return () => {
       seed?.abort.abort()
-      release?.()
+      release()
     }
   }
 }

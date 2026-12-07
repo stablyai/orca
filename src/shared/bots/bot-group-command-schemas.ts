@@ -21,19 +21,25 @@ export const BotGroupCreate = lazyZodSchema(() =>
   })
 )
 
-const BotGroupReplyRefreshSchema = lazyZodSchema(() =>
+export const BotGroupReplyPosition = lazyZodSchema(() =>
+  z.object({ anchor: z.number().int().nonnegative(), id: z.number().int().nonnegative() })
+)
+const BotGroupReplyRangeSchema = lazyZodSchema(() =>
   z.object({
-    afterId: z.number().int().nonnegative(),
-    revision: z.number().int().positive(),
-    throughSequence: z.number().int().positive()
+    first: z.number().int().positive(),
+    last: z.number().int().positive(),
+    afterId: z.number().int().nonnegative().optional(),
+    throughId: z.number().int().nonnegative(),
+    after: BotGroupReplyPosition.optional()
   })
 )
-export type BotGroupReplyRefresh = z.infer<typeof BotGroupReplyRefreshSchema>
+export type BotGroupReplyRange = z.infer<typeof BotGroupReplyRangeSchema>
 
 export const BotGroupRead = lazyZodSchema(() =>
   Room.extend({
     beforeSequence: z.number().int().positive().optional(),
-    replyRefresh: BotGroupReplyRefreshSchema.optional()
+    includeReplies: z.boolean().optional(),
+    replyRange: BotGroupReplyRangeSchema.optional()
   })
 )
 

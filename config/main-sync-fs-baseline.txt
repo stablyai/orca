@@ -5,7 +5,6 @@
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
 6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
-2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 6 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 1 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
@@ -19,7 +18,6 @@
 2 src/main/ai-vault/scan-service/session-scanner-service-entry-path.ts
 1 src/main/ai-vault/scan-service/session-scanner-service-spawn.ts
 3 src/main/ai-vault/scanners/omp/omp-session-root.ts # small fixed profile-dir probes mirroring OMP dirs.ts; one readdir + per-profile candidate checks, not a per-file sweep
-1 src/main/ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation.ts
 4 src/main/amp/hook-service.ts
 2 src/main/amp/managed-plugin-install-status.ts
 3 src/main/antigravity/native-file-credentials.ts
@@ -32,7 +30,6 @@
 1 src/main/bots/bot-tool-secret-scrub.ts
 1 src/main/bots/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
 1 src/main/bots/bot-tools-claude.ts
-2 src/main/bots/bot-work-runtime.ts
 1 src/main/browser-passwords/browser-password-chromium-import.ts
 2 src/main/browser-passwords/browser-password-vault-file.ts
 2 src/main/browser/agent-browser/helper-process/agent-browser-binary.ts
@@ -46,10 +43,9 @@
 2 src/main/browser/cookies/chromium/chromium-cookie-path.ts
 4 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 1 src/main/browser/cookies/chromium/import-cookies.ts
-2 src/main/browser/cookies/sources/browser-cookie-detection.ts
-6 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
+1 src/main/browser/cookies/sources/browser-cookie-detection.ts
 1 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
-5 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
+1 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
 11 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 1 src/main/browser/downloads/browser-download-destination.ts
 2 src/main/browser/electron-fixtures/popup-identity-electron-probe.ts
@@ -81,7 +77,6 @@
 1 src/main/claude-accounts/profiles/setup/claude-profile-setup-worker.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts
 12 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
-2 src/main/claude-accounts/runtime-auth/keychain.ts
 1 src/main/claude-accounts/runtime-auth/runtime-paths.ts
 7 src/main/claude-accounts/sign-in/claude-account-folder.ts
 3 src/main/claude/agent-view/agent-view-install.ts
@@ -114,7 +109,7 @@
 5 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
 6 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 1 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
-6 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
+3 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
 8 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-core.ts # +1 stat only before deleting a mirror login on a system logout, so an unreadable auth.json is not taken for one (#45264)
 5 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-provenance.ts
 23 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
@@ -190,7 +185,7 @@
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-endpoint-adoption.ts
 1 src/main/daemon/launch/daemon-generation-liveness.ts
-2 src/main/daemon/launch/daemon-launch-paths.ts
+1 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
 2 src/main/daemon/launch/daemon-protocol-cleanup.ts
 11 src/main/daemon/launch/daemon-spawner.ts
@@ -203,13 +198,11 @@
 2 src/main/daemon/process-scopes/terminal-scopes.ts
 1 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
 1 src/main/daemon/providers/adapter/daemon-pty-session-inventory.ts
-1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
 2 src/main/daemon/pty-subprocess/spawn-preflight.ts
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
-1 src/main/devin/hook-config-json.ts
-2 src/main/dsh/dsh-hook-packages.ts
+4 src/main/devin/hook-config-json.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 7 src/main/emulator/android/scrcpy-server-download.ts
@@ -319,7 +312,7 @@
 1 src/main/orcad/host-runtime/orcad-host-adapters.ts
 2 src/main/orcad/instance-lock/orcad-data-root-locality.ts
 3 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
-3 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
+2 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
 16 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 4 src/main/orcad/instance-lock/orcad-instance-lock.ts
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
@@ -364,7 +357,7 @@
 8 src/main/persistence/profile-state/legacy-json/profile-state-recovery.ts
 6 src/main/persistence/profile-state/legacy-json/profile-state-versioned-export.ts
 2 src/main/persistence/profile-state/offline-access/profile-state-active-location.ts
-6 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
+5 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
 2 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
 5 src/main/persistence/profile-state/recovery/profile-state-database-quarantine.ts
 9 src/main/persistence/profile-state/recovery/profile-state-database-recovery.ts
@@ -379,7 +372,6 @@
 1 src/main/persistence/profile-state/writer/profile-state-writer-worker-path.ts
 2 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 1 src/main/persistence/tracking-repos/worktree-metadata-normalization.ts
-1 src/main/persistence/window-save-divergence.ts
 8 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
 5 src/main/pi/managed-extensions/titlebar-extension-service.ts
 3 src/main/plugins/appearance/plugin-appearance-service.ts
@@ -433,7 +425,6 @@
 7 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 1 src/main/runtime/client/navigation/desktop-chat-creation-history.ts
 9 src/main/runtime/host-instance-identity.ts
-3 src/main/runtime/hosts/platform-probe/host-descriptor.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
 5 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
 1 src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts
@@ -441,6 +432,7 @@
 1 src/main/runtime/rpc/methods/bots-tools.ts
 1 src/main/runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle.ts
 1 src/main/runtime/rpc/server/network-source-policy-store.ts
+1 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # one read at pairing-identity load (startup), beside the device registry; writes are async
 2 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts
 2 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
 1 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts

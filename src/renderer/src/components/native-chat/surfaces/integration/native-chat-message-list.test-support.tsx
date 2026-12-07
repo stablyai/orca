@@ -1,7 +1,7 @@
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 
-/** Stands in for the transcript: renders each message's delivery notice or quiet "Sending…". */
+/** Stands in for the transcript: renders each message's delivery notice; a send in flight draws none. */
 export function DeliveryNoticesMock({
   notices
 }: {
@@ -10,8 +10,8 @@ export function DeliveryNoticesMock({
   return (
     <div data-testid="message-list">
       {[...(notices ?? [])].map(([id, notice]) => (
-        <div key={id} data-message-id={id}>
-          <span>{notice.sending ? 'Sending…' : notice.text}</span>
+        <div key={id} data-message-id={id} data-sending={notice.sending ? true : undefined}>
+          <span>{notice.text}</span>
         </div>
       ))}
     </div>

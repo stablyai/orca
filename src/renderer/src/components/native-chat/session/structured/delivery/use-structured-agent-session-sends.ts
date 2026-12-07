@@ -11,6 +11,7 @@ import type { AgentJournalSubmission } from '../../../../../../../shared/agent-s
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionQueueRequest,
+  structuredAgentSessionSendSteers,
   type StructuredAgentSessionQueueDelivery
 } from '../../../queue/structured-agent-session-queue-request'
 import {
@@ -120,6 +121,9 @@ export function useStructuredAgentSessionSends(args: {
         return false
       }
       const delivery = structuredAgentSessionQueueRequest(queue, request?.alternate)
+      const sendsTargetSelection = Boolean(
+        request?.targetSelection && !structuredAgentSessionSendSteers(isWorking, Boolean(delivery))
+      )
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
@@ -129,10 +133,12 @@ export function useStructuredAgentSessionSends(args: {
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),
         ...(request?.callerKeepsText ? { callerKeepsText: request.callerKeepsText } : {}),
+        ...(request?.replyCustody ? { replyCustody: request.replyCustody } : {}),
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
         ...(delivery ? { delivery } : {}),
+        ...(sendsTargetSelection ? { targetSelection: request?.targetSelection } : {}),
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})

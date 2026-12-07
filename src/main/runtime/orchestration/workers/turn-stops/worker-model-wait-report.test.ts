@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -84,7 +84,7 @@ describe('the model-wait notice', () => {
     const body: AgentJournalItemBody = {
       kind: 'status',
       tone: 'warning',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fixture injects unsanitized journal text to test redaction.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inject hostile saved retry text to exercise redaction after the read.
       text: words as AgentSessionFailureSentence,
       failure: { kind: 'providerRetrying' }
     }
@@ -108,6 +108,7 @@ describe('the model-wait notice', () => {
     )
     watch.observe(SESSION, 'working')
     feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
+    await vi.advanceTimersByTimeAsync(0)
 
     const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
     // The retry is recorded passively on the dispatch without inserting mail or waking the coordinator.

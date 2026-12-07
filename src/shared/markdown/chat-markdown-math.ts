@@ -12,8 +12,9 @@ import type {
 import type { Processor } from 'unified'
 import type { VFile } from 'vfile'
 import {
-  endsDollarAmount,
+  dollarAmountWordScanner,
   isCitationBracketMath,
+  isDollarAmount,
   markdownMathCloser,
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
@@ -34,7 +35,6 @@ declare module 'micromark-util-types' {
 }
 
 const lineEnding = (code: Code): boolean => code !== null && code < -2
-const digit = (code: Code): code is number => code !== null && code >= 48 && code <= 57
 /** The character a code stands for; tabs, virtual spaces and line endings read as a space. */
 const charOf = (code: Code): string | undefined =>
   code === null ? undefined : code < 0 ? ' ' : String.fromCharCode(code)
@@ -59,6 +59,7 @@ function construct(flow: boolean): Construct {
     let candidate: Token
     let closeSize = 0
     let closePrevious: string | undefined
+    let isPriceProse: ((char: string) => boolean) | undefined
     const continuation: Construct = {
       partial: true,
       tokenize(e, yes, no) {
@@ -131,25 +132,13 @@ function construct(flow: boolean): Construct {
       return opener.startsWith('$') ? afterOpen(code) : between
     }
     function afterOpen(code: Code): State | undefined {
-      if (opener === '$' && rejectsSingleDollarOpen(charOf(code))) {
-        return nok(code)
-      }
-      if (opener === '$' && digit(code)) {
-        effects.enter('chatMathData')
-        return leadingNumber(code)
+      if (opener === '$') {
+        if (rejectsSingleDollarOpen(charOf(code))) {
+          return nok(code)
+        }
+        isPriceProse = dollarAmountWordScanner()
       }
       return between(code)
-    }
-    function leadingNumber(code: Code): State | undefined {
-      if (digit(code) || code === 44 || code === 46) {
-        effects.consume(code)
-        body += String.fromCharCode(code)
-        return leadingNumber
-      }
-      if (endsDollarAmount(charOf(code))) {
-        return nok(code)
-      }
-      return data(code)
     }
     function between(code: Code): State | undefined {
       if (code === null) {
@@ -162,10 +151,12 @@ function construct(flow: boolean): Construct {
         if (opener === '\\(') {
           return exhausted(code)
         }
+        if (addToBody(code)) {
+          return nok(code)
+        }
         effects.enter('lineEnding')
         effects.consume(code)
         effects.exit('lineEnding')
-        body += '\n'
         return between
       }
       if (code === 36 && opener.startsWith('$')) {
@@ -198,7 +189,10 @@ function construct(flow: boolean): Construct {
         body += '$'.repeat(closeSize)
         return between(code)
       }
-      if (opener === '$' && rejectsSingleDollarClose(closePrevious, charOf(code))) {
+      if (
+        opener === '$' &&
+        (rejectsSingleDollarClose(closePrevious, charOf(code)) || isDollarAmount(body))
+      ) {
         return nok(code)
       }
       effects.exit('chatMathMarker')
@@ -227,8 +221,10 @@ function construct(flow: boolean): Construct {
       if (!flow && code === 96) {
         return exhausted(code)
       }
+      if (addToBody(code)) {
+        return nok(code)
+      }
       effects.consume(code)
-      body += code < 0 ? ' ' : String.fromCharCode(code)
       escaped = code === 92
       return data
     }
@@ -240,10 +236,18 @@ function construct(flow: boolean): Construct {
       if (!flow && code === 96) {
         return exhausted(code)
       }
+      if (addToBody(code)) {
+        return nok(code)
+      }
       effects.consume(code)
-      body += code < 0 ? ' ' : String.fromCharCode(code)
       escaped = !escaped && code === 92
       return data
+    }
+    /** True once the `$` body is a price with a bare word, which no closer can make math. */
+    function addToBody(code: number): boolean {
+      const char = lineEnding(code) ? '\n' : code < 0 ? ' ' : String.fromCharCode(code)
+      body += char
+      return isPriceProse?.(char) === true
     }
     function finish(code: Code): State | undefined {
       if ((!flow && !token.chatMath?.closed) || isCitationBracketMath(opener, body)) {

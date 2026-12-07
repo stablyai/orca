@@ -1,4 +1,7 @@
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from '@/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-shell'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -69,7 +72,7 @@ export function resolveSshHostReportedPlatform(
 function lastRuntimeHostStatus(statuses: RuntimeStatuses, executionHostId: string | null) {
   const host = parseExecutionHostId(executionHostId)
   return host?.kind === 'runtime'
-    ? lastVerifiedRuntimeStatus(statuses.get(host.environmentId))
+    ? lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))
     : null
 }
 

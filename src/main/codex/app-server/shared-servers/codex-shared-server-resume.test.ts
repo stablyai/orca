@@ -28,3 +28,34 @@ it('retries a refused resume when the previous lease finishes unloading the thre
   await expect(opened).resolves.toMatchObject({ threadId })
   expect(attempts()).toHaveLength(2)
 })
+
+it('resumes on a dedicated server after the old shared writer releases', async () => {
+  vi.useFakeTimers()
+  const { connect, pool, servers } = fakeCodex('later', 'exited', true, {
+    deferUnloads: true,
+    rejectOtherWriters: true
+  })
+  const original = await pool.open(launch(), chat().handlers, { sessionId: 'a', skillRoots: [] })
+  const threadId = await startThread(original)
+  const shared = servers[0]!
+  const dedicated = await connect(launch())
+  const attempts = () => servers[1]!.requests.filter(({ method }) => method === 'thread/resume')
+  shared.handlers.onNotification?.('turn/started', { threadId, turn: { id: 'turn-1' } })
+
+  const releasing = original.close()
+  const resumed = openCodexThread(
+    dedicated,
+    { cwd: '/work', resumeThreadId: threadId },
+    null
+  ).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(attempts()).toHaveLength(1)
+
+  await vi.advanceTimersByTimeAsync(3_000)
+  await expect(releasing).resolves.toBe(true)
+  expect(attempts()).toHaveLength(1)
+
+  shared.finishUnload(threadId)
+  await expect(resumed).resolves.toMatchObject({ threadId })
+  expect(attempts()).toHaveLength(2)
+})

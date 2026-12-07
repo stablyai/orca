@@ -1,6 +1,7 @@
 import { orchestrationCheckRunFlag } from '../formatting/message-formatting'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { AgentSessionUsageLimitContinue } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
+import { TERMINAL_TURN_STOP_HOLD_MS } from '../../../terminal/stop/terminal-turn-stops'
 import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 /** Why mail to a worker is not delivered right now, read from the same gates that hold it, so a send
@@ -17,8 +18,12 @@ export type MailboxDeliveryHold =
       resuming?: boolean
       workspaceName?: string
     }
+  /** Orca pressed the worker's Stop key for `send --interrupt` and holds its typing until that turn ends. */
+  | { kind: 'stopping' }
   /** A terminal dialog only a person can answer. */
   | { kind: 'prompt' }
+  /** agy's feedback survey replaced its composer and would take typed mail as its answer. */
+  | { kind: 'feedback-survey' }
   /** Typed text in the worker's terminal that delivery would submit with the mail. */
   | { kind: 'draft' }
   /** The worker's terminal is still restoring after a restart, so a draft cannot be ruled out yet. */
@@ -123,8 +128,12 @@ export function describeMailboxDeliveryHold(
       return hold.failed
         ? `Queued. Orca couldn't resume ${hold.agentName} in ${hold.workspaceName ?? 'its workspace'} because the agent didn't reconnect; open its tab to try again. The message is waiting.`
         : `Queued. Open ${hold.openTab ? 'its tab' : (hold.workspaceName ?? 'its workspace')} to resume ${hold.agentName}; the message is waiting.`
+    case 'stopping':
+      return `Queued. The message waits for ${recipient}'s current turn to end (${TERMINAL_TURN_STOP_HOLD_MS / 1000} seconds at most), then is delivered as normal mail.`
     case 'prompt':
       return `Queued. ${recipient} is at a prompt that needs a person; delivery is held while it stays open.`
+    case 'feedback-survey':
+      return `Queued. ${recipient} is showing agy's feedback survey, which would take typed input as its answer; delivery is held until a person answers or skips it.`
     case 'draft':
       return `Queued. ${recipient}'s terminal has typed text that is not sent yet; delivery is held until it is sent or cleared.`
     case 'restoring':
@@ -185,8 +194,10 @@ export function describeUnreadableMailboxRefusal(
 
 const STATIC_IMMEDIATE_HOLD_REASONS = {
   busy: 'it is busy with an active turn',
+  stopping: 'it is stopping its current turn',
   'unreadable-chat': 'its chat session state could not be verified as idle',
   prompt: 'it is waiting at a prompt that needs a person',
+  'feedback-survey': 'its terminal is showing a feedback survey',
   draft: 'its terminal has unsent typed text',
   restoring: 'its terminal is still restoring',
   'busy-program': 'its terminal is running another program',
@@ -218,6 +229,7 @@ export function describeImmediateDeliveryRefusal(
 
 const CORROBORATED_TERMINAL_HOLDS = new Set<MailboxDeliveryHold['kind']>([
   'prompt',
+  'feedback-survey',
   'draft',
   'blocked',
   'overlay'

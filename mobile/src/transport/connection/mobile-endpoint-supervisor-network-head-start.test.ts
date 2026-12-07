@@ -338,3 +338,61 @@ describe('direct-grace head start across network changes', () => {
     }
   })
 })
+
+describe('LAN preference on the network where LAN last worked', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('holds Relay while a dropped LAN socket redials, and dials it only once the head start runs out', async () => {
+    vi.useFakeTimers()
+    const h = createHarness()
+    try {
+      await h.supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      h.logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(2_499)
+      expect(h.openRelay).not.toHaveBeenCalled()
+      h.logical.publishState('connected')
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(h.openRelay).not.toHaveBeenCalled()
+      expect(h.logical.getActivePath()).toBe('lan')
+
+      h.logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(h.openRelay).toHaveBeenCalledTimes(1)
+      expect(h.logical.getActivePath()).toBe('relay')
+    } finally {
+      h.supervisor.stop()
+    }
+  })
+
+  it('resumes a suspended Relay over LAN once a return probe saw LAN answer', async () => {
+    vi.useFakeTimers()
+    const h = createHarness()
+    try {
+      await h.supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      h.logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(h.logical.getActivePath()).toBe('relay')
+
+      // The first return probe answers inside the dwell, so Relay stays until the app leaves.
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(h.logical.getActivePath()).toBe('relay')
+      h.supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(h.logical.getState()).toBe('disconnected')
+
+      const relayDials = h.openRelay.mock.calls.length
+      h.supervisor.setForeground(true)
+      h.supervisor.nudge('app-resume')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.logical.getActivePath()).toBe('lan')
+      expect(h.logical.getState()).toBe('connected')
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(h.openRelay).toHaveBeenCalledTimes(relayDials)
+    } finally {
+      h.supervisor.stop()
+    }
+  })
+})

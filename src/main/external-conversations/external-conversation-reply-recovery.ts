@@ -19,6 +19,8 @@ import type {
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import { fillRecoveredTurn } from './external-conversation-reply-turn-fill'
 import { heldHeads } from './external-conversation-reply-empty-retry'
+import { reportConversationFor } from './external-conversation-report-claim'
+import type { ExternalConversationLinkStore } from './external-conversation-links'
 import {
   claimCut,
   expectOf,
@@ -260,13 +262,19 @@ export class ConnectorReplyRecovery {
   /** A continuation about to be sent for a cut of this chat (Phase 1 §1.4): claimCut. */
   async claimFor(
     sessionId: string,
-    cut: JournalConnectorReplyCut
+    cut: JournalConnectorReplyCut,
+    store?: ExternalConversationLinkStore
   ): Promise<AgentJournalConnectorClaim | undefined> {
     const journal = this.deps.journal()
     const chat = this.deps.chat()
     return journal && chat
-      ? await claimCut(journal, chat, sessionId, cut, (submission) =>
-          this.rejectionOf(sessionId, submission)
+      ? await claimCut(
+          journal,
+          chat,
+          sessionId,
+          cut,
+          (submission) => this.rejectionOf(sessionId, submission),
+          store ? (id) => reportConversationFor(store, id) : undefined
         )
       : undefined
   }

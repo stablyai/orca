@@ -1,6 +1,6 @@
-import { RateLimitServiceState } from './service-state'
+import { RateLimitServicePublication } from './service-publication'
 
-export abstract class RateLimitServiceFetchControl extends RateLimitServiceState {
+export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {
@@ -111,6 +111,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     }
     this.activeFetchAbortControllers.clear()
     this.abortAntigravityUsageFetch()
+    this.antigravityTargetUsageReads.abortAll()
   }
 
   protected clearQueuedFetches(): void {
