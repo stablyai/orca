@@ -21925,6 +21925,7 @@
         "working": "Arbeitet…",
         "stopping": "Wird gestoppt…",
         "waitingFor": "Warten auf {{agent}}…",
+        "sendingTo": "Wird an {{agent}} gesendet…",
         "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",
         "sendAfterStop": "Nachricht zur Bearbeitung nach dem Stopp senden",
         "thinking": "Denkt nach",

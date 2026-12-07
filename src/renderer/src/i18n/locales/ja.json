@@ -20823,6 +20823,7 @@
         "working": "処理中…",
         "stopping": "停止中…",
         "waitingFor": "{{agent}} の応答を待っています…",
+        "sendingTo": "{{agent}} に送信しています…",
         "queueAfterStop": "停止後に実行するメッセージをキューに追加",
         "sendAfterStop": "停止後に実行するメッセージを送信",
         "thinking": "思考中",

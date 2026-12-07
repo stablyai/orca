@@ -21935,6 +21935,7 @@
         "working": "Çalışıyor…",
         "stopping": "Durduruluyor…",
         "waitingFor": "{{agent}} bekleniyor…",
+        "sendingTo": "Gönderiliyor: {{agent}}…",
         "queueAfterStop": "Durduktan sonra işlenecek bir mesajı sıraya alın",
         "sendAfterStop": "Durduktan sonra işlenecek bir mesaj gönderin",
         "thinking": "Düşünüyor",

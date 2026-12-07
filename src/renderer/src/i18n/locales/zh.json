@@ -20781,6 +20781,8 @@
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
         "toggleDetails": "切换回合详情",
+        "waitingFor": "正在等待 {{agent}}…",
+        "sendingTo": "正在发送给 {{agent}}…",
         "compacting": "正在压缩上下文…",
         "rateLimitedRetryingInAttempts": "已达到速率限制 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
         "rateLimitedRetryingIn": "已达到速率限制 · {{duration}}后重试",

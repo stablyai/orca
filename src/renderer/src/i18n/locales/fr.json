@@ -21678,6 +21678,7 @@
         "working": "Fonctionnement…",
         "stopping": "Arrêt en cours…",
         "waitingFor": "En attente : {{agent}}…",
+        "sendingTo": "Envoi à {{agent}}…",
         "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
         "sendAfterStop": "Envoyez un message pour l'exécuter après l'arrêt",
         "thinking": "Réflexion en cours",
