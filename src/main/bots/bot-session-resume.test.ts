@@ -14,7 +14,8 @@ const HELLO: AgentJournalMessageItem = {
   blocks: [{ type: 'text', text: 'hi' }]
 }
 
-/** A bot chat whose agent resumes; a turn says whether it carried SOUL.md and what its row names. */
+/** A bot chat whose agent resumes; a turn says whether it carried SOUL.md and what its row names.
+ *  `write` takes a path from the home, so `../OWNER.md` is the file beside every home. */
 function bot(soul: string, memory: string) {
   const files = new Map([
     [join(FOLDER, 'SOUL.md'), soul],
@@ -29,7 +30,7 @@ function bot(soul: string, memory: string) {
   }
   const context = createBotTurnContext(fs)
   const launch = async (chain: unknown[]) => {
-    await botSessionInstructions(
+    const instructions = await botSessionInstructions(
       context,
       [{ id: 'b1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
       {
@@ -45,6 +46,7 @@ function bot(soul: string, memory: string) {
     )
     // The launch's read of memory/ lands after it.
     await new Promise((resolve) => setTimeout(resolve, 0))
+    return instructions ?? ''
   }
   return {
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
@@ -60,6 +62,12 @@ function bot(soul: string, memory: string) {
         soulSent: plan?.text.includes(files.get(join(FOLDER, 'SOUL.md')) ?? '') ?? false,
         named: plan?.note ? (botContextNoteOf(plan.note)?.changed ?? []) : []
       }
+    },
+    /** What a turn the agent took carried. */
+    turnText: async () => {
+      const plan = await context.plan('s1', HELLO)
+      plan?.given(TAKEN)
+      return plan?.text ?? ''
     }
   }
 }
@@ -88,4 +96,31 @@ it('a resumed agent is sent its files again, and the row names only a file that 
   const restarted = bot('Be brief.', '- 2026-11-01 ships on Fridays')
   await restarted.resumed()
   expect(await restarted.turn()).toEqual({ soulSent: true, named: ['soul', 'memory'] })
+})
+
+it('gives every chat the OWNER.md beside the homes, ahead of SOUL.md, and a running chat its changes', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  chat.write('../OWNER.md', 'Answer in Korean.\n')
+  expect(await chat.started()).toMatch(
+    /\n\n## OWNER\.md\n\n\[Orca: [^\n]+\]\n\nAnswer in Korean\.\n\n## SOUL\.md\n\nBe brief\.\n\n/
+  )
+  expect(await chat.turnText()).not.toContain('OWNER.md')
+  chat.write('../OWNER.md', 'Answer in French.')
+  expect(await chat.turnText()).toContain('Answer in French.')
+  expect(await chat.turnText()).not.toContain('OWNER.md')
+
+  // A resumed agent keeps what it held, which Orca no longer knows: it is sent the file again.
+  await chat.resumed()
+  expect(await chat.turnText()).toContain('Answer in French.')
+  // Removed while the agent was stopped; SOUL.md and MEMORY.md, sent again too, are not empty.
+  chat.write('../OWNER.md', '')
+  await chat.resumed()
+  expect(await chat.turnText()).toContain('(empty)')
+  expect(await chat.turnText()).not.toContain('OWNER.md')
+
+  // Most owners keep none: their chats hear nothing of it, at a start or after a resume.
+  const none = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  expect(await none.started()).not.toContain('OWNER.md')
+  await none.resumed()
+  expect(await none.turnText()).not.toContain('OWNER.md')
 })

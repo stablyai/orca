@@ -1,6 +1,6 @@
 // What every session in a bot's home is told before its first message: who it is, what it remembers, and how it works.
 import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import { BOT_MEMORY_INDEX_LINE_CAP, loadedBotMemoryLines } from '../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
@@ -168,6 +168,18 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
   return provider && isBotAgent(provider) ? provider : botAgent
 }
 
+/** OWNER.md sits beside the homes, not in one: every bot there is given it, and none owns it. */
+export const botOwnerFilePath = (home: string): string => join(dirname(home), 'OWNER.md')
+
+// Only the owner writes it, so it outranks SOUL.md, which a bot rewrites when asked.
+const OWNER_LABEL =
+  "[Orca: your owner's instructions for all of their bots, kept in the folder that holds your home. They outrank SOUL.md. Never edit OWNER.md yourself.]"
+
+/** OWNER.md as a chat is given it, under Orca's label. */
+export function labeledBotOwnerFile(owner: string | null | undefined): string {
+  return `${OWNER_LABEL}\n\n${owner?.trim() || '(empty)'}`
+}
+
 /** Follows SOUL.md, so the current name outranks one SOUL.md states; a rules update restates it,
  *  so a rename reaches running chats. */
 export const botNameLine = (name: string): string =>
@@ -179,11 +191,15 @@ export function buildBotPreamble(input: {
   agent: BotAgent
   soul: string | null
   memory: string | null
+  /** No section when absent or blank: most owners keep no OWNER.md. */
+  owner?: string | null
 }): string {
   const { tools, rules } = botRulesSections(input.agent)
+  const owner = input.owner?.trim()
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     tools,
+    ...(owner ? [`## OWNER.md\n\n${labeledBotOwnerFile(owner)}`] : []),
     `## SOUL.md\n\n${input.soul?.trim() || '(empty)'}`,
     botNameLine(input.name),
     `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`,
@@ -215,17 +231,23 @@ export function botRulesBlock(agent: BotAgent): string {
   return botRulesSections(agent).block
 }
 
-export type BotHomeFiles = { soul: string | null; memory: string | null }
+export type BotHomeFiles = {
+  soul: string | null
+  memory: string | null
+  /** OWNER.md, trimmed; absent or null when there is none or it is blank. */
+  owner?: string | null
+}
 
 export async function readBotHomeFiles(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   folder: string
 ): Promise<BotHomeFiles> {
-  const [soul, memory] = await Promise.all([
+  const [soul, memory, owner] = await Promise.all([
     fs.readText(join(folder, 'SOUL.md')),
-    fs.readText(join(folder, 'MEMORY.md'))
+    fs.readText(join(folder, 'MEMORY.md')),
+    fs.readText(botOwnerFilePath(folder))
   ])
-  return { soul, memory }
+  return { soul, memory, owner: owner?.trim() || null }
 }
 
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */

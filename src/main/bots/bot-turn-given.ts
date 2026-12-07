@@ -1,6 +1,10 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import type { BotMemoryTopics } from './bot-turn-memory-update'
-import { botMemoryKnown, botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
+import {
+  botMemoryKnown,
+  botOwnerUpdateText,
+  botTurnFingerprint as fingerprint
+} from './bot-turn-memory-update'
 import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
@@ -15,6 +19,8 @@ export type BotTurnGiven = BotTurnSkills & {
   folder: string
   soul: string | null
   memory: string | null
+  /** OWNER.md as the agent has it; null: unknown, so the next turn sends it, even when it is gone. */
+  owner: string | null
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
@@ -38,6 +44,11 @@ export type BotTurnGiven = BotTurnSkills & {
   orcaRules: BotTurnRules
 }
 
+const NO_OWNER_FILE = fingerprint(null)
+// Most owners keep no OWNER.md, so a resume leaves it unknown only for a chat that had one.
+const resumedOwner = (prior: BotTurnGiven | undefined): string | null =>
+  prior === undefined || prior.owner === NO_OWNER_FILE ? NO_OWNER_FILE : null
+
 /** What a launch gave its agent: the files when `delivered`, and nothing yet of memory/ or turns. */
 export function launchedBotTurnGiven(launch: {
   botId: string
@@ -56,6 +67,7 @@ export function launchedBotTurnGiven(launch: {
     folder: launch.folder,
     soul: delivered ? fingerprint(files.soul) : null,
     memory: delivered ? fingerprint(files.memory) : null,
+    owner: delivered ? fingerprint(files.owner ?? null) : resumedOwner(prior),
     memoryText: delivered ? botMemoryKnown(null, files.memory) : null,
     lastHad: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? null,
@@ -73,4 +85,14 @@ export function launchedBotTurnGiven(launch: {
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }
+}
+
+/** What a chat holding OWNER.md as `had` is told of the file now (null: nothing new), and what it
+ *  holds once it took that. */
+export function botOwnerUpdate(
+  had: string | null,
+  owner: string | null | undefined
+): { owner: string; text: string | null } {
+  const now = fingerprint(owner ?? null)
+  return { owner: now, text: now === had ? null : botOwnerUpdateText(owner) }
 }

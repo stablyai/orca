@@ -24,7 +24,7 @@ import {
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
-import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
+import { type BotTurnGiven as Given, botOwnerUpdate, launchedBotTurnGiven } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
 import {
   besideTurn,
@@ -185,6 +185,7 @@ export function createBotTurnContext(
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
       const others = recent && recent.key !== entry.recentChats ? recent.text : null
       const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul) : null
+      const ownerNow = botOwnerUpdate(entry.owner, files.owner)
       // The row names only a file that differs from what the chat last had, not a resume's resend.
       const hadSoul = entry.soul ?? entry.lastHad.soul
       const hadMemory = entry.memory ?? entry.lastHad.memory
@@ -193,7 +194,8 @@ export function createBotTurnContext(
         ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
       ]
       const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [soulNow, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
+      const fileUpdates = [ownerNow.text, soulNow, memoryNow, topicsNow]
+      const updates = [...fileUpdates, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0) {
         return withOrcaRules(sessionId, entry, held, null)
       }
@@ -204,6 +206,7 @@ export function createBotTurnContext(
           : {}),
         given: withNoteGiven(unanswered, () =>
           update(sessionId, {
+            owner: ownerNow.owner,
             soul,
             memory,
             memoryText: botMemoryKnown(entry.memoryText, files.memory),

@@ -118,6 +118,16 @@ By default, only you can ask your bot. To let teammates ask it from Slack, Linea
 
 Before you add anyone, read [Security](/docs/bots/security). Consider switching the bot to **Ask for approval**, if its agent supports it; see [Permissions](/docs/bots/security#permissions).
 
+## Give every bot the same instructions
+
+A bot's purpose is its own. For instructions all your bots should follow, such as which language to answer in or "never merge without asking me", create a file named `OWNER.md` in the folder that holds your bots' folders (`~/.orca/bots/OWNER.md`).
+
+- Every bot on that computer is given it when a chat starts, ahead of its own purpose, whichever agent it runs on. A chat that is already open is given your edits on its next turn.
+- Bots are told to follow it over their own purpose, and never to edit it.
+- It stays on that computer: a [server you've paired with Orca](/docs/remote-servers) has its own.
+
+Without the file, nothing changes.
+
 ## What runs without you asking
 
 Besides your asks and automations, a bot does two small jobs on its own. Both use your agent's plan:
