@@ -123,6 +123,7 @@ export class PiRpcTurns {
       case 'agent_start': {
         // A run Pi starts while idle (an extension wake) opens with its own prompt.
         const idle = !this.active
+        this.adopted = undefined
         this.touch()
         this.open(at)
         // From idle, the send this run takes opened the turn; it joined none.
@@ -242,7 +243,7 @@ export class PiRpcTurns {
   }
 
   interruptAdopted(turn: string): void {
-    if (!this.ended && this.active === turn && !this.settling) {
+    if (!this.ended && this.active === turn && this.adopted === 'idle' && !this.settling) {
       this.finish(true)
     }
   }
@@ -252,8 +253,7 @@ export class PiRpcTurns {
       this.finish()
       return
     }
-    this.settling = true
-    this.turnSettling = true
+    this.settling = this.turnSettling = true
     this.idleCheck.schedule(this.revision)
   }
 
@@ -295,9 +295,8 @@ export class PiRpcTurns {
         ? [{ type: 'turn.end', at: Date.now(), state: 'interrupted' }]
         : piTurnEndEvents(this.active, this.stopped, this.failure)
     )
-    this.active = undefined
+    this.active = this.adopted = undefined
     this.settling = false
-    this.adopted = undefined
     this.messages.reset()
     this.deps.idle()
     this.deps.turnEnded?.()

@@ -19,7 +19,10 @@ import {
   PI_BACKGROUND_WORK_DIR_ENV,
   PI_BACKGROUND_WORK_STATUS_KEY
 } from '../background-work/rpc-background-work-bridge-source'
-import { trackPiProbeFolder } from '../background-work/rpc-background-work-bridge'
+import {
+  piBackgroundWorkProbesDir,
+  trackPiProbeFolder
+} from '../background-work/rpc-background-work-bridge'
 import {
   PI_RPC_BACKGROUND_COMMANDS_CHANNEL,
   PI_RPC_SUBAGENTS_CHANNEL
@@ -49,16 +52,15 @@ export const keptPiStartTime =
 
 export async function releaseUnusedPiRelay(
   relayed: (RelayedProviderProcess & { probeDirectory?: string | null }) | null,
-  probeDir?: string | null
+  probeDir = relayed?.probeDirectory ?? null
 ): Promise<void> {
   if (!relayed) {
     return
   }
-  const dir = probeDir ?? relayed.probeDirectory ?? null
-  trackPiProbeFolder(dir, false)
+  trackPiProbeFolder(probeDir, false)
   const closed = await relayed.managed.close().catch(() => null)
-  if (closed?.root === 'exited' && dir) {
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  if (closed?.root === 'exited' && probeDir) {
+    await rm(probeDir, { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
@@ -89,33 +91,24 @@ export const piLaunchKey = (l: PiRpcResolvedLaunch, managedExt = false): string 
   const raw = JSON.stringify([...data, botTools?.servers, managedExt])
   return createHash('sha256').update(raw).digest('hex').slice(0, 24)
 }
-
 const launchNote = (key: string, folder: string | null): string =>
   folder && PROBE_RE.test(folder) && key.length + folder.length + 5 <= 128
     ? `k=${key} p=${folder}`
     : `k=${key}`
-
 export function parsePiLaunchNote(note: string | undefined) {
   const words = note?.split(' ') ?? []
+  const k = words.find((w) => w.startsWith('k=') && w.length > 2)?.slice(2) ?? null
   const p = words.find((w) => w.startsWith('p=') && PROBE_RE.test(w.slice(2)))?.slice(2) ?? null
-  return {
-    key: words.find((w) => w.startsWith('k=') && w.length > 2)?.slice(2) ?? null,
-    probeFolder: p
-  }
+  return { key: k, probeFolder: p }
 }
-
 export function isOwnPiReply(line: string, prefix: string | null): boolean {
   if (!prefix || !line.includes(prefix)) {
     return false
   }
   try {
     const p: unknown = JSON.parse(line)
-    return (
-      isObj(p) &&
-      p.type === 'response' &&
-      typeof p.id === 'string' &&
-      (p.id.startsWith(`orca-${prefix}-`) || p.id.startsWith(`orca-optional-${prefix}-`))
-    )
+    const id = isObj(p) && p.type === 'response' && typeof p.id === 'string' ? p.id : ''
+    return id.startsWith(`orca-${prefix}-`) || id.startsWith(`orca-optional-${prefix}-`)
   } catch {
     return false
   }
@@ -159,12 +152,8 @@ export async function launchRelayedPiAgent(
   const launchKey = piLaunchKey(launch, input.managedExtensionsEnabled === true)
   const bgDir = launch.backgroundWork?.directory ?? null
   let probeDir = bgDir
-  const keep: ProviderRelayKeepSpec = {
-    answers: [],
-    lines: [...KEEP_LINES],
-    outstanding: [],
-    note: launchNote(launchKey, bgDir ? basename(bgDir) : null)
-  }
+  const note = launchNote(launchKey, bgDir ? basename(bgDir) : null)
+  const keep: ProviderRelayKeepSpec = { answers: [], lines: [...KEEP_LINES], outstanding: [], note }
   let replyPrefix: string | null = null
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
@@ -205,7 +194,8 @@ export async function launchRelayedPiAgent(
     await launch.release?.().catch(() => undefined)
   }
   const { key, probeFolder } = parsePiLaunchNote(relayed.child.attachResult?.launchNote)
-  const dir = bgDir && probeFolder ? join(dirname(bgDir), probeFolder) : null
+  const probes = bgDir ? dirname(bgDir) : piBackgroundWorkProbesDir()
+  const dir = probes && probeFolder ? join(probes, probeFolder) : null
   const probeDirectory = relayed.reattached ? dir : probeDir
   if (input.abandoned()) {
     await releaseUnusedPiRelay(relayed, probeDirectory)
@@ -213,8 +203,6 @@ export async function launchRelayedPiAgent(
   }
   trackPiProbeFolder(probeDirectory, true)
   const freshOwed = relayed.reattached && (key !== launchKey || launch.forkFile !== undefined)
-  const setReplyPrefix = (p: string) => {
-    replyPrefix = p
-  }
+  const setReplyPrefix = (p: string) => void (replyPrefix = p)
   return { ...relayed, agentExited, probeDirectory, freshOwed, setReplyPrefix }
 }

@@ -34,13 +34,13 @@ export function piTurnEndEvents(
   stopped: boolean,
   failure?: AgentSessionFailureFact
 ): ProviderTimelineEvent[] {
-  const outcome = stopped ? 'cancellation' : failure ? 'failure' : 'success'
   const out: ProviderTimelineEvent[] = []
-  if (outcome === 'failure' && failure) {
+  if (!stopped && failure) {
     const words = agentSessionFailureWords(failure, { agentName: 'Pi', surface: 'row' })
     const body = { kind: 'status' as const, tone: 'error' as const, ...words }
     out.push({ type: 'item.close', item: `error:${active}`, body })
   }
+  const outcome = stopped ? 'cancellation' : failure ? 'failure' : 'success'
   const state = stopped ? 'interrupted' : 'completed'
   out.push({ type: 'turn.end', at: Date.now(), state, outcome })
   return out
@@ -127,16 +127,16 @@ export async function reattachKeptPiSession(
   assertLive(signal)
   const release = () => {
     feedKeptPiLines(relayed.child, (frame) => dialogs.receive(frame))
-    relayed.child.releaseOutput()
+    return relayed.child.drainOutput()
   }
-  if (relayed.agentExited) {
+  if (relayed.agentExited || relayed.child.exited !== null) {
     const prev = launch.previous
     if (!prev || prev.handle.transport !== 'jsonl-rpc' || prev.handle.agent !== 'pi') {
       throw new Error('agent_kept_running_unrestorable')
     }
     await adoptKeptTurn(session, work, signal, hooks, 'ended')
     assertLive(signal)
-    release()
+    void release()
     const base = { linkId: randomUUID(), origin: 'resumed' as const, mintedAtFence: input.fence }
     return { link: { ...prev, ...base, observedAt: Date.now() }, reportedOptions: {} }
   }
@@ -148,13 +148,8 @@ export async function reattachKeptPiSession(
   }
   const sameFork = launch.forkFile === state.sessionFile
   relayed.freshOwed ||= sameFork
-  const base = piRpcProviderLink(
-    sameFork ? { ...launch, forkFile: undefined } : launch,
-    state.sessionFile,
-    input.fence,
-    randomUUID(),
-    Date.now()
-  )
+  const src = sameFork ? { ...launch, forkFile: undefined } : launch
+  const base = piRpcProviderLink(src, state.sessionFile, input.fence, randomUUID(), Date.now())
   const prev = launch.previous?.handle
   const cursor = prev?.nativeId === state.sessionFile ? prev.resumeCursor : undefined
   const link = cursor ? { ...base, handle: { ...base.handle, resumeCursor: cursor } } : base
@@ -165,16 +160,27 @@ export async function reattachKeptPiSession(
   const mode = active ? undefined : 'idle'
   const adopted = await adoptKeptTurn(session, work, signal, hooks, mode, state.isCompacting)
   assertLive(signal)
-  release()
+  await wait(release(), signal)
+  assertLive(signal)
   if (!active && adopted !== null) {
     await wait(settleRelayedReplay(relayed.child), signal)
     assertLive(signal)
-    const settle = () => {
-      if (!connection.closed && hooks.isCurrent() && relayed.child.replayAcked()) {
+    const settle = (ms = 250) => {
+      if (connection.closed || !hooks.isCurrent() || !turns.working) {
+        return
+      }
+      if (relayed.child.replayAcked()) {
         turns.interruptAdopted(adopted)
+      } else if (ms <= 4_000) {
+        const next = () =>
+          void relayed.child.settle().then(
+            () => settle(ms * 2),
+            () => {}
+          )
+        setTimeout(next, ms).unref?.()
       }
     }
-    void (relayed.child.replayAcked() ? settle() : relayed.child.settle().then(settle, () => {}))
+    settle()
   }
   const model = state.model ? piModelOptionId(state.model.provider, state.model.id) : ''
   const effort = state.thinkingLevel

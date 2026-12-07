@@ -15,6 +15,14 @@ export type PiBackgroundWorkLaunch = {
   directory: string
 }
 
+export function piBackgroundWorkProbesDir(): string | null {
+  try {
+    return join(getAppEnvironment().getPath('userData'), 'pi-native-chat', 'probes')
+  } catch {
+    return null
+  }
+}
+
 /** Write the bridge once per content change; null leaves the chat without idle protection, never unlaunched. */
 export async function ensurePiBackgroundWorkBridge(
   onFailed: (error: unknown) => void,

@@ -75,7 +75,7 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
       await window.__store?.getState().updateSettings({
         nativeChatProviders: { claude: true, codex: true, pi: true },
         defaultTuiAgent: 'pi',
-        agentCmdOverrides: { pi: wrapperPath }
+        agentCmdOverrides: { pi: `"${wrapperPath}"` }
       })
     }, stub.wrapperPath)
 

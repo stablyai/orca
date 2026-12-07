@@ -26,32 +26,18 @@ import { piSessionKeptOutgrown, piSessionRelayOpenWork } from './pi-relay-reatta
 const FILE = join(tmpdir(), 'pi-relay-test-session.jsonl')
 const noop = () => {}
 const handle = { transport: 'jsonl-rpc', agent: 'pi', nativeId: FILE } as const
-const prevLink = {
-  linkId: 'p1',
-  handle,
-  origin: 'created' as const,
-  mintedAtFence: 1,
-  observedAt: 100
-}
+const base = { linkId: 'p1', handle, origin: 'created' as const }
+const prevLink = { ...base, mintedAtFence: 1, observedAt: 100 }
 const idOf = (sessionId: string) =>
   ({ sessionId, workspaceId: 'ws-1', hostId: 'local', agent: 'pi', providerHandle: null }) as const
-const launchOf = (over?: Partial<PiRpcResolvedLaunch>): PiRpcResolvedLaunch => ({
-  command: 'pi',
-  cwd: tmpdir(),
-  fullAccess: true,
-  previous: prevLink,
-  sessionFile: FILE,
-  ...over
-})
-const attachOf = (over?: Partial<ProviderRelayAttachResult>): ProviderRelayAttachResult => ({
-  replayThroughSeq: 0,
-  pending: [],
-  maxClientRequestId: null,
-  initializeResultSent: false,
-  stderrTail: '',
-  exit: null,
-  ...over
-})
+const launchOf = (over?: Partial<PiRpcResolvedLaunch>): PiRpcResolvedLaunch => {
+  const base = { command: 'pi', cwd: tmpdir(), fullAccess: true, previous: prevLink }
+  return { ...base, sessionFile: FILE, ...over }
+}
+const attachOf = (over?: Partial<ProviderRelayAttachResult>): ProviderRelayAttachResult => {
+  const base = { replayThroughSeq: 0, pending: [], maxClientRequestId: null }
+  return { ...base, initializeResultSent: false, stderrTail: '', exit: null, ...over }
+}
 const stateReply = (id: string, isStreaming: boolean) => {
   const data = { sessionFile: FILE, isStreaming, isCompacting: false, pendingMessageCount: 0 }
   return JSON.stringify({ id, type: 'response', command: 'get_state', success: true, data })
@@ -132,12 +118,8 @@ function makeReattached(
       return { accepted: true as const }
     }
   }
-  const keptWork = async () => ({
-    turnId: `p:${id}:run%3Agen-1%3A1`,
-    turnItemId: 't1',
-    userItemId: 'u1',
-    startedAt: 1000
-  })
+  const turnId = `p:${id}:run%3Agen-1%3A1`
+  const keptWork = async () => ({ turnId, turnItemId: 't1', userItemId: 'u1', startedAt: 1 })
   const logger = recordingStructuredAgentSessionLogger().logger
   const session = new PiRpcSession(
     { identity: idOf(id), fence: 2, spawnToken: 't', events },
@@ -180,10 +162,7 @@ describe('Pi relay launch and reattach invariants', () => {
         ensureConnected: async () => {},
         ensureConnectedWithin: async () => true,
         getDaemonIdentity: () => id,
-        onEvent: (fn: (raw: unknown) => void) => {
-          onEv = fn
-          return noop
-        },
+        onEvent: (fn: (raw: unknown) => void) => ((onEv = fn), noop),
         onConnectionClosed: () => noop,
         request: async (m: string, p?: Record<string, unknown>) => {
           if (m === 'relayClose') {
@@ -205,11 +184,12 @@ describe('Pi relay launch and reattach invariants', () => {
     const bg = { extension: '/ext.ts', directory: join(probes, `${process.pid}-abc123`) }
     const launch = launchOf({ backgroundWork: bg })
     const spec = { command: 'pi', args: ['--mode', 'rpc'], cwd: tmpdir(), env: {} }
-    const run = (id: string, managed?: boolean) => {
-      const opts = { acquire: { identity: idOf(id) }, abandoned: () => false }
-      const full = { ...opts, managedExtensionsEnabled: managed }
-      return piRelay.launchRelayedPiAgent(full, launch, spec)
-    }
+    const run = (id: string, managedExtensionsEnabled?: boolean) =>
+      piRelay.launchRelayedPiAgent(
+        { acquire: { identity: idOf(id) }, abandoned: () => false, managedExtensionsEnabled },
+        launch,
+        spec
+      )
     route(false)
     expect(await run('v70')).toBeNull()
     route(true)
@@ -218,7 +198,7 @@ describe('Pi relay launch and reattach invariants', () => {
     const dumped = JSON.stringify(spawned)
     const keptDir = join(probes, '8888-abc123')
     const deadDir = join(probes, '99999999-dead')
-    expect(dumped).toContain(keptDir)
+    expect(dumped).toContain(JSON.stringify(keptDir))
     expect(dumped).toContain(PI_BACKGROUND_WORK_DIR_ENV)
     expect(piRelay.parsePiLaunchNote(dumped.match(/"note":"([^"]+)"/)?.[1])).toEqual({
       key: piRelay.piLaunchKey(launch, true),
@@ -263,12 +243,9 @@ describe('Pi relay launch and reattach invariants', () => {
     expect(m.text()).toContain('"state":"interrupted"')
     await m.session.close()
 
-    const runEnded = async (
-      id: string,
-      frames: unknown[],
-      exit: { code: number | null; signal: string | null }
-    ) => {
+    const runEnded = async (id: string, frames: unknown[], signal: string | null) => {
       const evs: StructuredAgentSessionLifecycleEvent[] = []
+      const exit = { code: signal ? null : 0, signal }
       const r = makeReattached(id, {
         agentExited: true,
         onLifecycle: (ev) => evs.push(ev),
@@ -292,20 +269,21 @@ describe('Pi relay launch and reattach invariants', () => {
       { type: 'agent_end' },
       { type: 'agent_settled' }
     ]
-    const e = await runEnded('end', endFrames, { code: 0, signal: null })
+    const e = await runEnded('end', endFrames, null)
     expect(e.writes).toEqual([])
     expect(e.text()).toContain('"state":"completed"')
     const tool = { type: 'tool_execution_start', toolCallId: 't1', toolName: 'bash', args: {} }
-    const k = await runEnded('kill', [tool], { code: null, signal: 'SIGKILL' })
+    const k = await runEnded('kill', [tool], 'SIGKILL')
     expect(k.acks).toContainEqual([3, undefined])
 
     let current = true
-    const st = makeReattached('stale', {
-      freshOwed: true,
-      attach: () => attachOf(),
-      isCurrent: () => current
-    })
+    const opts = { freshOwed: true, attach: () => attachOf(), isCurrent: () => current }
+    const st = makeReattached('stale', opts)
     await st.relayed.child.start(0)
+    st.session.turns.markAdopted('t-0', 'idle')
+    st.session.turns.receive({ type: 'agent_start' })
+    st.session.turns.interruptAdopted('t-0')
+    expect(st.session.turns.working).toBe(true)
     st.session.turns.markAdopted('t-1')
     st.session.turns.commandCompleted()
     expect(piSessionRelayOpenWork(st.session, true)?.turn).toEqual([])
@@ -315,8 +293,8 @@ describe('Pi relay launch and reattach invariants', () => {
     st.sink().line('relayData', 1, stateReply(reqId, false))
     await expect(opening).rejects.toThrow('Pi closed while starting')
     st.session.fail(new Error('sink failed'))
-    const liveCheck = () => st.session.startup.assertLive(new AbortController().signal, true)
-    expect(liveCheck).toThrow('sink failed')
+    const live = () => st.session.startup.assertLive(new AbortController().signal, true)
+    expect(live).toThrow('sink failed')
     st.session.openedLink = prevLink
     st.relayed.child.releaseOutput()
     await vi.waitFor(() => expect(st.relayed.child.replayAcked()).toBe(true))
