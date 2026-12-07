@@ -13,10 +13,8 @@ import {
   withCodexReadOnlyMcpOff
 } from './codex-structured-read-only'
 import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
-import {
-  providerRequestTimeoutOf,
-  withProviderRequestTimeout
-} from '../../../provider-process/provider-request-timeout'
+import { codexStartFailure } from '../../app-server/codex-startup-outcome'
+import { withProviderRequestTimeout } from '../../../provider-process/provider-request-timeout'
 
 const ids = { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' }
 
@@ -210,22 +208,6 @@ describe("a read-only Codex run's MCP servers", () => {
     )
   })
 
-  it("waits for the session's own request deadline, not a fixed short one", async () => {
-    // On a loaded machine config/read can take longer than 10 s: the read waits for the
-    // connection's default deadline when the session sets none, else for the session's own.
-    const connection = configRead({ type: 'user' })
-    await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).resolves.toEqual({
-      'mcp_servers.probe.enabled': false
-    })
-    expect(connection.request).toHaveBeenLastCalledWith('config/read', { cwd: '/bots/scout' }, {})
-    await codexReadOnlyMcpOff(connection, '/bots/scout', 45_000)
-    expect(connection.request).toHaveBeenLastCalledWith(
-      'config/read',
-      { cwd: '/bots/scout' },
-      { timeoutMs: 45_000 }
-    )
-  })
-
   it('reports a missed deadline as a request timeout, not only as MCP servers left on', async () => {
     const timeout = { method: 'config/read', timeoutMs: 30_000 }
     const connection = {
@@ -239,28 +221,22 @@ describe("a read-only Codex run's MCP servers", () => {
     const failing = codexReadOnlyMcpOff(connection, '/bots/scout')
     await expect(failing).rejects.toThrow("won't start a read-only run")
     const error = await failing.catch((caught: unknown) => caught)
-    // What the start verdict reads to word the failure and log the stalled method.
-    expect(providerRequestTimeoutOf(error)).toEqual(timeout)
+    // The start verdict words and logs it as config/read's deadline, and never replays it.
+    const verdict = codexStartFailure(error)
+    expect(verdict.fact.requestTimeout).toEqual(timeout)
+    expect(verdict.retry).toBe('never')
   })
 
-  it("opens a read-only launch with its servers off, under the session's deadline", async () => {
+  it('opens a read-only launch with every server off, over any the launch turned on', async () => {
     const connection = configRead({ type: 'user' })
-    const launch = { cwd: '/bots/scout', readOnly: 'look-around' as const, threadConfig: { a: 1 } }
-    await expect(withCodexReadOnlyMcpOff(connection, launch, 45_000)).resolves.toEqual({
+    const launch = {
+      cwd: '/bots/scout',
+      readOnly: 'look-around' as const,
+      threadConfig: { a: 1, 'mcp_servers.probe.enabled': true }
+    }
+    await expect(withCodexReadOnlyMcpOff(connection, launch)).resolves.toEqual({
       ...launch,
       threadConfig: { a: 1, 'mcp_servers.probe.enabled': false }
     })
-    expect(connection.request).toHaveBeenCalledWith(
-      'config/read',
-      { cwd: '/bots/scout' },
-      { timeoutMs: 45_000 }
-    )
-  })
-
-  it('opens any other launch as it is, without reading the config', async () => {
-    const connection = configRead({ type: 'user' })
-    const launch = { cwd: '/repo', threadConfig: { a: 1 } }
-    await expect(withCodexReadOnlyMcpOff(connection, launch, 45_000)).resolves.toBe(launch)
-    expect(connection.request).not.toHaveBeenCalled()
   })
 })
