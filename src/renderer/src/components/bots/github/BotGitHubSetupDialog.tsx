@@ -237,7 +237,7 @@ function BotGitHubSetupFlow({
                 cancelButton
               )}
               {step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
-                <BotHostSignInButton bot={bot} onClose={onClose} />
+                <BotHostSignInButton bot={bot} onClose={closeGitHubInstall} />
               ) : step.code === 'github_off' ? null : (
                 <Button onClick={() => void refreshBotGitHub(bot.hostId)}>
                   {t('bots.github.setup.retry', 'Try again')}
