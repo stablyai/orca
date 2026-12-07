@@ -119,6 +119,7 @@ export async function prepareAntigravityCopySlot(input: {
         await removeParentCopy()
         return
       }
+      await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
       await stageAntigravitySessionMigration(
         slotDir,
         canonical,

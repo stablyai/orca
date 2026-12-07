@@ -338,7 +338,7 @@ describe('antigravity per-chat session store', () => {
       env: { HOME: userHome },
       assertCurrent: () => undefined
     })
-    expect(slotArgs?.args[0]).toBe('--app-data-dir')
+    expect(slotArgs?.args?.[0]).toBe('--app-data-dir')
     const parentSlot = antigravitySessionSlotDir(dataDir, 'chat-parent')
     expect(
       resolveAntigravityBrainDir({
