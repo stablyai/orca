@@ -92,7 +92,7 @@ export function MobileNativeChatEventRow({
   badge?: MobileNativeChatEventBadge | null
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children?: ReactNode | ((open: boolean) => ReactNode)
-  /** In place of `children`: a long name truncates on its own and can't hide what follows it. */
+  /** In place of `children` and `subtitle`: a long name truncates alone, never hiding what follows. */
   words?: { before: string; name: string; after?: string }
   /** The words as plain text: the row button's name, with the time. */
   label: string
@@ -150,23 +150,40 @@ export function MobileNativeChatEventRow({
             {icon}
           </MobileNativeChatEventIcon>
         </View>
-        {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
-        <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
-          {words ? (
-            <View pointerEvents={toggles ? 'none' : 'auto'} style={styles.split}>
-              <Text numberOfLines={1} style={[styles.words, styles.before, type]}>
-                {words.before}
+        {words ? (
+          // Fills the row so the name's half is of the row, not of its words; the action follows them.
+          <View pointerEvents="box-none" style={styles.split}>
+            <Text
+              pointerEvents={toggles ? 'none' : 'auto'}
+              numberOfLines={1}
+              accessibilityLabel={[words.before, words.name, words.after].filter(Boolean).join(' ')}
+              style={[styles.words, styles.before, type]}
+            >
+              {words.before}
+            </Text>
+            <Text
+              aria-hidden
+              pointerEvents="none"
+              numberOfLines={1}
+              style={[styles.name, words.after ? styles.splitName : styles.after, type]}
+            >
+              {words.name}
+            </Text>
+            {words.after ? (
+              <Text
+                aria-hidden
+                pointerEvents="none"
+                numberOfLines={1}
+                style={[styles.words, styles.after, type]}
+              >
+                {words.after}
               </Text>
-              <Text numberOfLines={1} style={[styles.name, styles.splitName, type]}>
-                {words.name}
-              </Text>
-              {words.after ? (
-                <Text numberOfLines={1} style={[styles.words, styles.after, type]}>
-                  {words.after}
-                </Text>
-              ) : null}
-            </View>
-          ) : (
+            ) : null}
+            {action ? <View style={[styles.action, line]}>{action}</View> : null}
+          </View>
+        ) : (
+          // box-none keeps a subtitle's own buttons tappable over the row's button.
+          <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
             <Text
               pointerEvents={toggles ? 'none' : 'auto'}
               numberOfLines={wordsLines}
@@ -174,13 +191,13 @@ export function MobileNativeChatEventRow({
             >
               {typeof children === 'function' ? children(toggles && open) : children}
             </Text>
-          )}
-          {subtitle}
-        </View>
-        {action ? (
+            {subtitle}
+          </View>
+        )}
+        {action && !words ? (
           <View style={subtitle ? styles.trailing : [styles.action, line]}>{action}</View>
         ) : null}
-        {subtitle ? null : <View pointerEvents="none" style={styles.spacer} />}
+        {subtitle || words ? null : <View pointerEvents="none" style={styles.spacer} />}
         {toggles ? (
           <View
             pointerEvents="none"
@@ -240,10 +257,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
   name: { color: colors.textPrimary },
   // As the desktop's row: the name gets at most half, so what follows it keeps the rest. A gap, not
-  // a space, since a line's edge spaces don't hold on every platform.
-  split: { flexDirection: 'row', minWidth: 0, gap: spacing.xs },
+  // a space, since a line's edge spaces don't hold on every platform; the margin stands for the spacer.
+  split: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginRight: spacing.sm + spacing.xsm,
+    overflow: 'hidden'
+  },
   before: { flexShrink: 0 },
-  splitName: { flexShrink: 1, maxWidth: '50%' },
+  // Fixed at its width up to half the row: the subject gives way first.
+  splitName: { flexShrink: 0, maxWidth: '50%' },
   after: { flexShrink: 1, minWidth: 0 },
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
