@@ -368,8 +368,9 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
 
 describe('lock fd opens', () => {
   // macOS's /bin/sh (bash 3.2) spins at 100% CPU forever at the next `exit` after `command exec N<file`,
-  // and the spinning shell outlives its parent. The fds are opened by a subshell probe and a plain exec.
-  it('never opens a lock fd with `command exec`', () => {
+  // and the spinning shell outlives its parent. A plain `exec` only dups an fd a brace group opened,
+  // because a failed redirection on `exec` itself exits a POSIX shell before the caller's fallback.
+  it('never opens a lock fd with `command exec`, and `exec` only dups an open fd', () => {
     const lock = '/tmp/orca-lock-holder-x/.install-lock'
     const steal = posixHolderStealParts(lock, first, { dirKey: '1:2', token: 't-first' })
     for (const command of [
@@ -380,7 +381,33 @@ describe('lock fd opens', () => {
       steal.claimCheck
     ]) {
       expect(command).not.toContain('command exec')
-      expect(command).toMatch(/\( exec \d[<>]+[^)]* \) 2>\/dev\/null && exec \d/u)
+      expect(command).toMatch(/\{ exec \d[<>]&\d; \} 2>\/dev\/null \d(<|>>)/u)
+      expect(command).not.toMatch(/(^|[^(] )exec \d(<|>>)[^&]/u)
     }
   })
+
+  // The holder resolves through /proc/self/fd/2, so it opens only where stderr is open: a probe of
+  // the open in a quiet subshell would pass, and a later `exec` of the same path, with this shell's
+  // stderr closed, would fail and exit dash or bash --posix with a generic status.
+  const posixShells = [['dash'], ['bash', '--posix'], ['busybox', 'sh']].filter(
+    ([shell]) => spawnSync('/bin/sh', ['-c', `command -v ${shell}`]).status === 0
+  )
+  it.runIf(hasFlock && existsSync('/proc/self/fd/2') && posixShells.length > 0)(
+    'gives a displaced fence 75 when the open that keeps the fd fails after a probe would pass',
+    () => {
+      const lock = lockOwnedBy(second.token)
+      symlinkSync('/proc/self/fd/2', join(lock, INSTALL_LOCK_HOLDER_FILENAME))
+      for (const [shell, ...args] of posixShells) {
+        const fenced = `${installLockFenceStatement(lock, first)} echo RAN`
+        const result = spawnSync(shell, [...args, '-c', `exec 2>&-; ${fenced}`], {
+          encoding: 'utf8'
+        })
+        expect({ shell, code: result.status, stdout: result.stdout.trim() }).toEqual({
+          shell,
+          code: 75,
+          stdout: ''
+        })
+      }
+    }
+  )
 })
