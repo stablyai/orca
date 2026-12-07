@@ -170,6 +170,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       stampsActsFor: true,
       author: chatAuthorOf(ctx.callerScope),
       placedByWindow: ctx.caller?.kind === 'desktop',
+      ...(ctx.pairedDeviceId ? { initialSetupClaim: { creatorDeviceId: ctx.pairedDeviceId } } : {}),
       ...(capture ? { capture } : {}),
       ...('tabPlacement' in params && params.tabPlacement
         ? { tabPlacement: params.tabPlacement }

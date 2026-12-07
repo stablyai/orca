@@ -4,15 +4,27 @@ import { projectAgentSessionTabsSnapshot } from '../../../../shared/remote-runti
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { beginCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
+import { provisionWorktreeTerminals } from '../../workspaces/startup/runtime-worktree-terminal-provisioning'
+import {
+  INITIAL_SETUP_PAIRED_CREATE_TTL_MS,
+  resolveInitialSetupTabOwner
+} from '../../workspaces/startup/initial-setup-tab-reservation'
+
+class ProvisioningTestRuntime extends OrcaRuntimeService {
+  provisioningHost() {
+    return this.getWorktreeTerminalProvisioningHost()
+  }
+}
 
 const WORKTREE = 'repo-1::/wt/app'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const TERMINAL_TAB = `term-1::${LEAF}`
 const [A, B, FORK] = ['chat-a', 'chat-b', 'chat-fork'].map((id) => `agent-session:${id}`)
 
-function createRuntime(): OrcaRuntimeService {
+function createRuntime(): ProvisioningTestRuntime {
   const repo: Repo = { id: 'repo-1', path: '/wt', displayName: 'wt', badgeColor: '', addedAt: 0 }
-  const runtime = new OrcaRuntimeService(
+  const runtime = new ProvisioningTestRuntime(
     partialRuntimeStore({
       getRepo: (id) => (id === repo.id ? repo : undefined),
       getRepos: () => [repo]
@@ -186,58 +198,198 @@ describe('host-appended chat tab mark', () => {
     expect(stored(runtime).appended).toEqual([A, D])
   })
 
-  it('attaches replacesSetupTabId once to the first activated chat and drops it after window placement', async () => {
+  it('binds reserved Setup replacement to its agent-launch or paired-create owner across provisioning and publication', async () => {
     const runtime = createRuntime()
-    await publishWindowOrder(runtime, ['setup-tab-1'], 1)
-    runtime.initialSetupTabIdByWorktree.set(WORKTREE, 'setup-tab-1')
+    const createdPaneTabIds: string[] = []
+    const baseHost = runtime.provisioningHost()
+    const provisioningHost = {
+      ...baseHost,
+      canSpawn: () => true,
+      createTerminal: async (
+        _selector: string,
+        opts: Parameters<typeof baseHost.createTerminal>[1]
+      ) => {
+        if (opts.tabId) {
+          createdPaneTabIds.push(opts.tabId)
+        }
+        return {
+          handle: `term-${createdPaneTabIds.length}`,
+          tabId: opts.tabId ?? 'fallback',
+          paneKey: `${opts.tabId ?? 'fallback'}::${opts.leafId ?? LEAF}`,
+          ptyId: `pty-${createdPaneTabIds.length}`
+        }
+      },
+      getPtyId: () => undefined
+    }
 
-    openChat(runtime, 'chat-a')
-    expect(runtime.initialSetupTabIdByWorktree.get(WORKTREE)).toBe('setup-tab-1')
-
-    // Reset snapshot to only setup-tab-1 before testing the first activated chat.
-    await publishWindowOrder(runtime, ['term-1'], 2)
-    runtime.mobileSessionTabsByWorktree.set(WORKTREE, {
-      ...runtime.mobileSessionTabsByWorktree.get(WORKTREE)!,
-      tabs: runtime.mobileSessionTabsByWorktree
-        .get(WORKTREE)!
-        .tabs.filter((tab) => tab.type !== 'agent-session')
+    // 1. agent-launch owner: unrelated chat cannot steal reservation; eligible() refusal preserves it; matching launchId consumes it.
+    const launch = beginCreatedWorkspaceLaunch(runtime, 'claude')
+    launch.onWorkspaceCreated(WORKTREE)
+    await provisionWorktreeTerminals(provisioningHost, {
+      worktreeSelector: `id:${WORKTREE}`,
+      worktreeId: WORKTREE,
+      worktreePath: '/wt/app',
+      setup: { runnerScriptPath: '/tmp/setup.sh', envVars: {} },
+      hasStartupTerminal: false,
+      callerProvidesSurface: true,
+      initialSetupOwner: resolveInitialSetupTabOwner({ promisedAgentChat: true }),
+      setupCommandPlatform: 'posix'
     })
+    const launchSetupTabId = createdPaneTabIds[0]
+    expect(launchSetupTabId).toBeDefined()
 
-    runtime.projectStructuredAgentSessionTab({
-      workspaceId: WORKTREE,
-      sessionId: 'chat-a',
-      agent: 'claude',
-      activate: true
-    })
-    const chatATab = runtime.mobileSessionTabsByWorktree
-      .get(WORKTREE)
-      ?.tabs.find((tab) => tab.id === A)
-    expect(chatATab?.type === 'agent-session' ? chatATab.replacesSetupTabId : undefined).toBe(
-      'setup-tab-1'
-    )
-    expect(runtime.initialSetupTabIdByWorktree.has(WORKTREE)).toBe(false)
-
-    // Second activated chat does not inherit the mark.
+    // Unrelated chat during wait-for-setup does not claim the agent-launch reservation.
     runtime.projectStructuredAgentSessionTab({
       workspaceId: WORKTREE,
       sessionId: 'chat-b',
       agent: 'claude',
-      activate: true
+      activate: true,
+      creatorDeviceId: 'other-device'
     })
-    const chatBTab = runtime.mobileSessionTabsByWorktree
+    const bystander = runtime.mobileSessionTabsByWorktree
       .get(WORKTREE)
       ?.tabs.find((tab) => tab.id === B)
-    expect(
-      chatBTab?.type === 'agent-session' ? chatBTab.replacesSetupTabId : undefined
-    ).toBeUndefined()
+    expect(bystander?.type === 'agent-session' ? bystander.replacesSetupTabId : undefined).toBe(
+      undefined
+    )
+    expect(runtime.initialSetupTabByWorktree.get(WORKTREE)?.tabId).toBe(launchSetupTabId)
 
-    // Once the window publishes the placed chat, the host drops replacesSetupTabId.
-    await publishWindowOrder(runtime, ['term-1', A], 3)
-    const afterPlace = runtime.mobileSessionTabsByWorktree
+    // Launch release clears an unconsumed reservation on cancel/failure.
+    launch.release()
+    expect(runtime.initialSetupTabByWorktree.has(WORKTREE)).toBe(false)
+
+    // Fresh workspace for positive launch claim, eligible() rejection preservation, and consumption.
+    const wt2 = 'repo-1::/wt/app-2'
+    const launch2 = beginCreatedWorkspaceLaunch(runtime, 'claude')
+    launch2.onWorkspaceCreated(wt2)
+    await provisionWorktreeTerminals(provisioningHost, {
+      worktreeSelector: `id:${wt2}`,
+      worktreeId: wt2,
+      worktreePath: '/wt/app-2',
+      setup: { runnerScriptPath: '/tmp/setup.sh', envVars: {} },
+      hasStartupTerminal: false,
+      callerProvidesSurface: true,
+      initialSetupOwner: resolveInitialSetupTabOwner({ promisedAgentChat: true }),
+      setupCommandPlatform: 'posix'
+    })
+    const launch2SetupTabId = createdPaneTabIds[1]
+    expect(() =>
+      runtime.projectStructuredAgentSessionTab({
+        workspaceId: wt2,
+        sessionId: 'chat-a',
+        agent: 'claude',
+        activate: true,
+        initialSetupLaunchId: launch2.launchId,
+        eligible: () => false
+      })
+    ).toThrow('Chat tab publication was superseded')
+    expect(runtime.initialSetupTabByWorktree.get(wt2)?.tabId).toBe(launch2SetupTabId)
+
+    runtime.projectStructuredAgentSessionTab({
+      workspaceId: wt2,
+      sessionId: 'chat-a',
+      agent: 'claude',
+      activate: true,
+      initialSetupLaunchId: launch2.launchId
+    })
+    const launchChat = runtime.mobileSessionTabsByWorktree
+      .get(wt2)
+      ?.tabs.find((tab) => tab.id === A)
+    expect(launchChat?.type === 'agent-session' ? launchChat.replacesSetupTabId : undefined).toBe(
+      launch2SetupTabId
+    )
+    expect(runtime.initialSetupTabByWorktree.has(wt2)).toBe(false)
+
+    // 2. paired-create 2-RPC owner: requires matching creatorDeviceId + agent within TTL, cleared once window lists the chat.
+    const wt3 = 'repo-1::/wt/app-3'
+    await provisionWorktreeTerminals(provisioningHost, {
+      worktreeSelector: `id:${wt3}`,
+      worktreeId: wt3,
+      worktreePath: '/wt/app-3',
+      setup: { runnerScriptPath: '/tmp/setup.sh', envVars: {} },
+      hasStartupTerminal: false,
+      callerProvidesSurface: true,
+      initialSetupOwner: resolveInitialSetupTabOwner({
+        createdWithAgent: 'claude',
+        creatorProvenance: { kind: 'paired-device', deviceId: 'dev-a' }
+      }),
+      setupCommandPlatform: 'posix'
+    })
+    const expiredReservation = runtime.initialSetupTabByWorktree.get(wt3)
+    if (expiredReservation?.kind === 'paired-create') {
+      runtime.initialSetupTabByWorktree.set(wt3, {
+        ...expiredReservation,
+        createdAt: expiredReservation.createdAt - INITIAL_SETUP_PAIRED_CREATE_TTL_MS - 1
+      })
+    }
+    runtime.projectStructuredAgentSessionTab({
+      workspaceId: wt3,
+      sessionId: 'chat-b',
+      agent: 'claude',
+      activate: true,
+      creatorDeviceId: 'dev-a'
+    })
+    const expiredTab = runtime.mobileSessionTabsByWorktree
+      .get(wt3)
+      ?.tabs.find((tab) => tab.id === B)
+    expect(expiredTab?.type === 'agent-session' ? expiredTab.replacesSetupTabId : undefined).toBe(
+      undefined
+    )
+
+    // Fresh paired-create with matching device + agent claims and clears on window listing.
+    const runtime4 = createRuntime()
+    const host4 = runtime4.provisioningHost()
+    const wt4Tabs: string[] = []
+    await provisionWorktreeTerminals(
+      {
+        ...host4,
+        canSpawn: () => true,
+        createTerminal: async (_selector, opts) => {
+          if (opts.tabId) {
+            wt4Tabs.push(opts.tabId)
+          }
+          return {
+            handle: 'term-4',
+            tabId: opts.tabId ?? 'fallback',
+            paneKey: `${opts.tabId ?? 'fallback'}::${opts.leafId ?? LEAF}`,
+            ptyId: 'pty-4'
+          }
+        },
+        getPtyId: () => undefined
+      },
+      {
+        worktreeSelector: `id:${WORKTREE}`,
+        worktreeId: WORKTREE,
+        worktreePath: '/wt/app',
+        setup: { runnerScriptPath: '/tmp/setup.sh', envVars: {} },
+        hasStartupTerminal: false,
+        callerProvidesSurface: true,
+        initialSetupOwner: resolveInitialSetupTabOwner({
+          createdWithAgent: 'claude',
+          creatorProvenance: { kind: 'paired-device', deviceId: 'dev-a' }
+        }),
+        setupCommandPlatform: 'posix'
+      }
+    )
+    runtime4.projectStructuredAgentSessionTab({
+      workspaceId: WORKTREE,
+      sessionId: 'chat-a',
+      agent: 'claude',
+      activate: true,
+      creatorDeviceId: 'dev-a'
+    })
+    const claimed = runtime4.mobileSessionTabsByWorktree
       .get(WORKTREE)
       ?.tabs.find((tab) => tab.id === A)
-    expect(
-      afterPlace?.type === 'agent-session' ? afterPlace.replacesSetupTabId : undefined
-    ).toBeUndefined()
+    expect(claimed?.type === 'agent-session' ? claimed.replacesSetupTabId : undefined).toBe(
+      wt4Tabs[0]
+    )
+    await publishWindowOrder(runtime4, ['term-1', A], 1)
+    const afterPlace = runtime4.mobileSessionTabsByWorktree
+      .get(WORKTREE)
+      ?.tabs.find((tab) => tab.id === A)
+    expect(afterPlace?.type === 'agent-session' ? afterPlace.replacesSetupTabId : undefined).toBe(
+      undefined
+    )
   })
 })

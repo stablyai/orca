@@ -4,6 +4,10 @@ import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/c
 import { buildObservedSetupCommand } from '../../orchestration/workers/launch/setup-completion-signal'
 import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup/setup-runner-command'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  reserveInitialSetupPane,
+  type ReserveInitialSetupTab
+} from './initial-setup-tab-reservation'
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
@@ -25,8 +29,6 @@ export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
   keepPaneOnStartFailure?: true
 }
 
-type ReservedSetupPane = { pane: { tabId: string; leafId: string }; release: () => void }
-
 export type WorktreeTerminalProvisioningHost = {
   canSpawn: () => boolean
   createTerminal: (
@@ -45,7 +47,7 @@ export type WorktreeTerminalProvisioningHost = {
   ) => Promise<readonly { tabId: string }[] | null>
   getPtyId: (handle: string) => string | undefined
   recordSetupCompletionToken: (ptyId: string, token: string) => void
-  reserveInitialSetupTab?: (worktreeId: string) => ReservedSetupPane | undefined
+  reserveInitialSetupTab?: ReserveInitialSetupTab
 }
 
 export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
@@ -60,6 +62,7 @@ export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
   hasStartupTerminal: boolean
   setupOnly?: boolean
   callerProvidesSurface?: boolean
+  initialSetupOwner?: Parameters<ReserveInitialSetupTab>[1]
   startupNeedsTerminal?: boolean
   setupCommandPlatform: 'windows' | 'posix'
   observeSetupCompletion?: boolean
@@ -211,7 +214,7 @@ export async function provisionWorktreeTerminals(
   }
   let setupSpawned = false
   let setupTerminalHandle: string | null = null
-  let reservedSetupPane: ReservedSetupPane | undefined
+  let reservedSetupPane: ReturnType<ReserveInitialSetupTab>
   let shellSkippedForSetup = false
   let failed = false
   try {
@@ -265,12 +268,7 @@ export async function provisionWorktreeTerminals(
           args.setup.shell
         )
       const env = { ...args.setup.envVars, ...observed?.env }
-      reservedSetupPane =
-        args.callerProvidesSurface &&
-        !args.hasStartupTerminal &&
-        defaultTabTerminals.handles.length === 0
-          ? host.reserveInitialSetupTab?.(args.worktreeId)
-          : undefined
+      reservedSetupPane = reserveInitialSetupPane(host, args, defaultTabTerminals.handles.length)
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
         ...(args.setup.cwd && { cwd: args.setup.cwd }),
         title: host.getSetupTerminalTitle?.() ?? 'Setup',

@@ -115,22 +115,20 @@ describe('initial paired-create chat over untouched Setup tab', () => {
   beforeEach(reset)
   afterEach(reset)
 
-  it('activates the initial chat in a background workspace that only holds its untouched Setup tab', () => {
-    const next = applyLocalStructuredSessionTabSnapshots(
+  it('activates the initial chat only when the background workspace holds solely its untouched Setup tab', () => {
+    const promoted = applyLocalStructuredSessionTabSnapshots(
       backgroundSetupState(),
       [initialChatSnapshot(SETUP_TAB_ID)],
       undefined,
       2000
     )
-    expect(next.activeWorktreeId).toBe(OTHER_WORKTREE_ID)
-    expect(next.activeTabId).toBe('other-active-tab')
-    expect(next.groupsByWorktree[WORKTREE_ID]?.[0]?.activeTabId).toBe(CHAT_LOCAL_ID)
-    expect(next.activeTabIdByWorktree[WORKTREE_ID]).toBe(CHAT_LOCAL_ID)
-    expect(next.activeTabTypeByWorktree[WORKTREE_ID]).toBe('agent-session')
-  })
+    expect(promoted.activeWorktreeId).toBe(OTHER_WORKTREE_ID)
+    expect(promoted.activeTabId).toBe('other-active-tab')
+    expect(promoted.groupsByWorktree[WORKTREE_ID]?.[0]?.activeTabId).toBe(CHAT_LOCAL_ID)
+    expect(promoted.activeTabIdByWorktree[WORKTREE_ID]).toBe(CHAT_LOCAL_ID)
+    expect(promoted.activeTabTypeByWorktree[WORKTREE_ID]).toBe('agent-session')
 
-  it('keeps the existing Setup tab active when the user is viewing it, focused it, or another tab differs', () => {
-    const cases = [
+    const guardedCases = [
       backgroundSetupState({ activeWorktreeId: WORKTREE_ID }),
       backgroundSetupState({ lastFocusedAt: 1500 }),
       backgroundSetupState({ recentTabIds: [SETUP_TAB_ID] }),
@@ -151,17 +149,17 @@ describe('initial paired-create chat over untouched Setup tab', () => {
         }
       })
     ]
-    for (const initial of cases) {
+    for (const initial of guardedCases) {
       reset()
       const expectedTabId = initial.groupsByWorktree[WORKTREE_ID]?.[0]?.activeTabId
-      const next = applyLocalStructuredSessionTabSnapshots(
+      const kept = applyLocalStructuredSessionTabSnapshots(
         initial,
         [initialChatSnapshot(SETUP_TAB_ID)],
         undefined,
         2000
       )
-      expect(next.groupsByWorktree[WORKTREE_ID]?.[0]?.activeTabId).toBe(expectedTabId)
-      expect(next.activeTabTypeByWorktree[WORKTREE_ID]).toBe('terminal')
+      expect(kept.groupsByWorktree[WORKTREE_ID]?.[0]?.activeTabId).toBe(expectedTabId)
+      expect(kept.activeTabTypeByWorktree[WORKTREE_ID]).toBe('terminal')
     }
   })
 })

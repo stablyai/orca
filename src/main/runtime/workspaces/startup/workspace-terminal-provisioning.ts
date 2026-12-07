@@ -13,6 +13,11 @@ import {
   navigationTargetsHost,
   type RuntimeNavigationTarget
 } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { readCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
+import type {
+  InitialSetupTabOwner,
+  InitialSetupTabReservation
+} from './initial-setup-tab-reservation'
 
 export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends OrcaRuntimeWithActivateManagedWorktree {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
@@ -73,7 +78,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
         this.setupCompletionTokenByPtyId.set(ptyId, token),
-      reserveInitialSetupTab: (worktreeId) => this.reserveInitialSetupTab(worktreeId)
+      reserveInitialSetupTab: (worktreeId, owner) => this.reserveInitialSetupTab(worktreeId, owner)
     }
   }
 
@@ -135,14 +140,22 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
         this.setupCompletionTokenByPtyId.set(ptyId, token),
-      reserveInitialSetupTab: (worktreeId) => this.reserveInitialSetupTab(worktreeId)
+      reserveInitialSetupTab: (worktreeId, owner) => this.reserveInitialSetupTab(worktreeId, owner)
     }
   }
 
-  readonly initialSetupTabIdByWorktree = new Map<string, string>()
+  readonly initialSetupTabByWorktree = new Map<string, InitialSetupTabReservation>()
+
+  releaseInitialSetupTabForLaunch(worktreeId: string, launchId: string): void {
+    const existing = this.initialSetupTabByWorktree.get(worktreeId)
+    if (existing?.kind === 'agent-launch' && existing.launchId === launchId) {
+      this.initialSetupTabByWorktree.delete(worktreeId)
+    }
+  }
 
   private reserveInitialSetupTab(
-    worktreeId: string
+    worktreeId: string,
+    owner: InitialSetupTabOwner
   ): { pane: { tabId: string; leafId: string }; release: () => void } | undefined {
     if (
       this.mobileSessionTabsByWorktree
@@ -151,22 +164,32 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
     ) {
       return undefined
     }
+    let reservation: InitialSetupTabReservation
     const tabId = randomUUID()
+    if (owner.kind === 'agent-launch') {
+      const launch = readCreatedWorkspaceLaunch(this, worktreeId)
+      if (!launch) {
+        return undefined
+      }
+      reservation = { kind: 'agent-launch', tabId, launchId: launch.launchId }
+    } else {
+      reservation = { ...owner, tabId }
+    }
     const leafId = randomUUID()
-    this.initialSetupTabIdByWorktree.delete(worktreeId)
-    this.initialSetupTabIdByWorktree.set(worktreeId, tabId)
-    while (this.initialSetupTabIdByWorktree.size > 256) {
-      const oldest = this.initialSetupTabIdByWorktree.keys().next().value
+    this.initialSetupTabByWorktree.delete(worktreeId)
+    this.initialSetupTabByWorktree.set(worktreeId, reservation)
+    while (this.initialSetupTabByWorktree.size > 256) {
+      const oldest = this.initialSetupTabByWorktree.keys().next().value
       if (oldest === undefined) {
         break
       }
-      this.initialSetupTabIdByWorktree.delete(oldest)
+      this.initialSetupTabByWorktree.delete(oldest)
     }
     return {
       pane: { tabId, leafId },
       release: () => {
-        if (this.initialSetupTabIdByWorktree.get(worktreeId) === tabId) {
-          this.initialSetupTabIdByWorktree.delete(worktreeId)
+        if (this.initialSetupTabByWorktree.get(worktreeId)?.tabId === tabId) {
+          this.initialSetupTabByWorktree.delete(worktreeId)
         }
       }
     }

@@ -11,7 +11,9 @@ export type InitialSurfaceLaunch = NonNullable<
 type AgentLaunchRuntimeOwner = Pick<
   AgentLaunchExecution['runtime'],
   'getStructuredAgentSessionCreateSupport'
->
+> & {
+  releaseInitialSetupTabForLaunch?: (worktreeId: string, launchId: string) => void
+}
 
 const liveLaunches = new WeakMap<AgentLaunchRuntimeOwner, Map<string, InitialSurfaceLaunch>>()
 
@@ -19,6 +21,7 @@ export function beginCreatedWorkspaceLaunch(
   runtime: AgentLaunchRuntimeOwner,
   agent: TuiAgent
 ): {
+  launchId: string
   onWorkspaceCreated: (worktreeId: string) => void
   createdWorktreeId: () => string | undefined
   release: () => void
@@ -26,6 +29,7 @@ export function beginCreatedWorkspaceLaunch(
   const launch: InitialSurfaceLaunch = { launchId: randomUUID(), agent }
   let worktreeId: string | undefined
   return {
+    launchId: launch.launchId,
     onWorkspaceCreated: (createdId) => {
       worktreeId = createdId
       let byWorktree = liveLaunches.get(runtime)
@@ -48,6 +52,7 @@ export function beginCreatedWorkspaceLaunch(
       if (byWorktree.size === 0) {
         liveLaunches.delete(runtime)
       }
+      runtime.releaseInitialSetupTabForLaunch?.(worktreeId, launch.launchId)
     }
   }
 }
