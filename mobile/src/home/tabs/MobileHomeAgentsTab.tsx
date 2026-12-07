@@ -168,8 +168,8 @@ export function MobileHomeAgentsTab(props: {
         setPaging((current) => ({ ...current }))
       },
       onToggleSection: (entry) => {
-        if (entry.toggleKey) {
-          toggleDisclosure(entry.toggleKey)
+        for (const key of entry.toggleKeys) {
+          toggleDisclosure(key)
         }
         setPaging((current) => toggleAgentListSection(current, entry))
       },

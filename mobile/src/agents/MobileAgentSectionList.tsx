@@ -119,7 +119,7 @@ export function MobileAgentSectionList(props: {
           host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
           nameDesktop={props.nameDesktop}
           first={section.key === listWindow.sections[0]?.key}
-          onToggle={section.toggleKey ? () => actions.onToggleSection(section) : undefined}
+          onToggle={section.toggleKeys[0] ? () => actions.onToggleSection(section) : undefined}
           onClear={section.section.kind === 'done' ? props.onClearDone : undefined}
         />
       </View>
