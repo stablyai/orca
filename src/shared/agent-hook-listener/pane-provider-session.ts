@@ -19,6 +19,7 @@ import { isDshSubagentProviderSession } from './providers/dsh/dsh-events'
 import { isHermesRootSessionEvent, withHermesPaneSessionId } from './providers/hermes/hermes-events'
 import { readString } from './tool-input-preview'
 import { readFirstTranscriptRecord } from './transcript-reader'
+import { namesAgyPane } from './providers/antigravity/antigravity-event-rules'
 import {
   antigravityTranscriptReadsPrefetched,
   classifyAndCacheAntigravityTranscriptOrigin,
@@ -137,7 +138,7 @@ function readPaneProviderSession(
       return owner
     }
   }
-  if (source === 'antigravity' && antigravityTranscriptOrigin !== 'root') {
+  if (source === 'antigravity' && !namesAgyPane(eventName, antigravityTranscriptOrigin)) {
     return null
   }
   const continued = continuedProviderSession(

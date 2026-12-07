@@ -20,6 +20,7 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { withAntigravityTerminalConversation } from '../../../antigravity/antigravity-terminal-conversation'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -136,7 +137,15 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     isRoot: !connectionId && input.codexRuntime !== 'wsl' && process.getuid?.() === 0,
     env: [env, process.env]
   })
-  const launchCommand = rootLaunch?.command ?? viewedCommand
+  const launchCommand =
+    launchAgent === 'antigravity' &&
+    isLocalHostShell &&
+    process.platform !== 'win32' &&
+    !input.preAdoptedStablePane &&
+    env.ORCA_AGENT_LAUNCH_TOKEN &&
+    viewedCommand
+      ? await withAntigravityTerminalConversation(viewedCommand, env)
+      : (rootLaunch?.command ?? viewedCommand)
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,

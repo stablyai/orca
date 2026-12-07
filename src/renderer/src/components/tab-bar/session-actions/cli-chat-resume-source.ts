@@ -1,11 +1,16 @@
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStore } from '@/store/index'
 
 import {
   collectAgentPaneConversations,
   resolvePaneLastAgentConversation
 } from '../../../lib/agent-session/identity/pane-agent-conversations'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   adoptsCliConversations,
   type CliConversationRowAgent
@@ -21,6 +26,23 @@ export type CliChatResumeSource = {
   executionHostId: ExecutionHostId
   /** The host predates chat resume: show the action disabled and ask for an update. */
   hostUpdateRequired?: true
+}
+
+export async function refreshAntigravityCliChatResumeSource(
+  source: CliChatResumeSource
+): Promise<CliChatResumeSource | null> {
+  if (source.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return source
+  }
+  // agy can repaint the resumed conversation before its throttled status callback reaches Orca.
+  await new Promise<void>((resolve) => setTimeout(resolve, 750))
+  const current = resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
+    tab: { id: source.tabId, worktreeId: source.workspaceId },
+    paneKey: source.paneKey
+  })
+  return current?.agent === source.agent && current.executionHostId === source.executionHostId
+    ? current
+    : null
 }
 
 export function resolveCliChatResumeSource(

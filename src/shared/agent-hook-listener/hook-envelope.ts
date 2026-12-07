@@ -8,6 +8,8 @@ import type { HookListenerState } from './listener-state'
 import { parseAgentHookJson } from './request-body'
 import { readFirstString } from './interactive-tool'
 import { readString } from './tool-input-preview'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
+import { readHookAgentProcess } from '../agent-status/process/agent-process-presence'
 
 // Only known process-exit reasons prove session death; /clear, /resume and unknown reasons do not.
 const CLAUDE_EXIT_SESSION_END_REASONS = new Set([
@@ -160,7 +162,8 @@ export function parseHookEnvelope(
   state: HookListenerState,
   source: AgentHookSource,
   body: unknown,
-  expectedEnv: string
+  expectedEnv: string,
+  isReplay = false
 ): ParsedHookEnvelope | null {
   if (typeof body !== 'object' || body === null) {
     return null
@@ -212,6 +215,14 @@ export function parseHookEnvelope(
     ('hookEventName' in hookPayload ? hookPayload.hookEventName : undefined) ??
     // Only jcode uses event for lifecycle; other providers may use it for unrelated data.
     (source === 'jcode' && 'event' in hookPayload ? hookPayload.event : undefined)
+  const launchToken = readEnvelopeString(record, 'launchToken')
+  if (
+    source === 'antigravity' &&
+    eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT &&
+    (!launchToken || isReplay || !readHookAgentProcess(source, record.agentProcess))
+  ) {
+    return null
+  }
   return {
     record,
     paneKey,
@@ -219,6 +230,6 @@ export function parseHookEnvelope(
     hookPayloadRecord: hookPayload as Record<string, unknown>,
     tabId,
     worktreeId: readEnvelopeString(record, 'worktreeId'),
-    launchToken: readEnvelopeString(record, 'launchToken')
+    launchToken
   }
 }

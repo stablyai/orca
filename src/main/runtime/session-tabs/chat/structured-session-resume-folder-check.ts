@@ -8,9 +8,43 @@ import {
   resolveAdoptedTranscriptFolder,
   adoptionChecksFolder
 } from '../../../native-chat/agent-session-journal/history-import/adopted-transcript-source'
+import { prepareAntigravityImport } from '../../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
+import {
+  LEGACY_IMPORT_BLOCK_LIMITS,
+  MAX_LEGACY_IMPORT_RETAINED_BYTES
+} from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends StructuredSessionWorkspaceScope {
+  async assertAntigravityAdoptionTranscript(
+    worktreeSelector: string,
+    providerSessionId: string
+  ): Promise<void> {
+    const source = await this.findStructuredResumeTranscript(
+      worktreeSelector,
+      'antigravity',
+      providerSessionId
+    )
+    if (!source) {
+      throw agentSessionRefusalError('agent_session_identity_required', {
+        reason: 'transcriptNotFound'
+      })
+    }
+    const transcript = await prepareAntigravityImport(
+      providerSessionId,
+      { filePath: source.transcriptPath },
+      LEGACY_IMPORT_BLOCK_LIMITS,
+      MAX_LEGACY_IMPORT_RETAINED_BYTES
+    )
+    if (!transcript.ok || transcript.items.length === 0) {
+      throw agentSessionRefusalError('agent_session_identity_required', {
+        reason:
+          transcript.ok && transcript.sourceEmpty ? 'transcriptNotFound' : 'transcriptUnreadable'
+      })
+    }
+  }
+
   /** Create's other-folder refusal for a resume, asked before a client closes the terminal running
    *  the conversation. Finds the transcript as create does; anything else is left to create. */
   async assertStructuredAdoptionFolder(

@@ -1,4 +1,5 @@
 import { join, resolve, win32 } from 'node:path'
+import { lstat } from 'node:fs/promises'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -22,7 +23,11 @@ const ALLOWED_BOOLEAN_FLAGS = new Map<string, string>([
   ['disable_telemetry', '--disable-telemetry']
 ])
 
-export type AntigravityCliUserSettings = { toolPermission?: string }
+export type AntigravityCliUserSettings = {
+  toolPermission?: string
+  hasStatusLine?: true
+  hasTitle?: true
+}
 
 function expandHomePath(
   value: string,
@@ -63,9 +68,14 @@ async function readBoundedFile(filePath: string): Promise<string | null> {
 export async function readAntigravityCliSettings(
   homePath: string
 ): Promise<AntigravityCliUserSettings | null> {
-  const text = await readBoundedFile(join(homePath, '.gemini', 'antigravity-cli', 'settings.json'))
+  const settingsPath = join(homePath, '.gemini', 'antigravity-cli', 'settings.json')
+  const text = await readBoundedFile(settingsPath)
   if (text === null) {
-    return null
+    return lstat(settingsPath).then(
+      () => null,
+      (error: unknown) =>
+        error instanceof Error && 'code' in error && error.code === 'ENOENT' ? {} : null
+    )
   }
   let parsed: unknown
   try {
@@ -77,7 +87,11 @@ export async function readAntigravityCliSettings(
     return null
   }
   const raw = 'toolPermission' in parsed ? parsed.toolPermission : undefined
-  return typeof raw === 'string' && raw.trim() ? { toolPermission: raw.trim() } : {}
+  return {
+    ...(typeof raw === 'string' && raw.trim() ? { toolPermission: raw.trim() } : {}),
+    ...('statusLine' in parsed ? { hasStatusLine: true as const } : {}),
+    ...('title' in parsed ? { hasTitle: true as const } : {})
+  }
 }
 
 /** Whether the user's host `antigravity-cli/settings.json` sets `toolPermission: "always-proceed"`. */

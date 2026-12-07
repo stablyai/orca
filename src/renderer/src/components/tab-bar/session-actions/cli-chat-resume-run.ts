@@ -19,7 +19,11 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { resolveCliChatResumeSource, type CliChatResumeSource } from './cli-chat-resume-source'
+import {
+  refreshAntigravityCliChatResumeSource,
+  resolveCliChatResumeSource,
+  type CliChatResumeSource
+} from './cli-chat-resume-source'
 import {
   recoverMissingConversation,
   reportCliChatResumeFailure,
@@ -54,12 +58,15 @@ export async function runCliChatResume(
   source: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
-  const key = keyFor(source)
-  if (pending.has(key) || source.hostUpdateRequired) {
+  const current =
+    source.agent === 'antigravity' ? await refreshAntigravityCliChatResumeSource(source) : source
+  if (!current) {
     return
   }
+  source = current
+  const key = keyFor(source)
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
-  if (!target) {
+  if (pending.has(key) || source.hostUpdateRequired || !target) {
     return
   }
   const controller = new AbortController()

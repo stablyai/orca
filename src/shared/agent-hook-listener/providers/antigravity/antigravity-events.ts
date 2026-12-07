@@ -16,6 +16,7 @@ import {
 } from './antigravity-transcript-prefetch-scope'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
+  ANTIGRAVITY_TUI_CONVERSATION_EVENT,
   isAntigravityChildConversationHook,
   isAntigravityStopCanceled,
   isAntigravityStopFailed,
@@ -82,6 +83,23 @@ export function normalizeAntigravityEvent(
   const conversationId = readFirstString(hookPayload, ['conversationId', 'conversation_id'])
   const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
   const lastStatus = state.lastStatusByPaneKey.get(paneKey)
+  if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+    if (
+      !conversationId ||
+      (lastStatus?.source === 'antigravity' && lastStatus.providerSession?.id === conversationId)
+    ) {
+      return null
+    }
+    state.antigravityChildWorkByPaneKey.delete(paneKey)
+    state.antigravityCompletedTranscriptByPaneKey.delete(paneKey)
+    state.lastPromptByPaneKey.delete(paneKey)
+    return normalizeAgentStatusPayload({
+      agentType: 'antigravity',
+      state: 'done',
+      prompt: '',
+      sessionBoundary: true
+    })
+  }
   const knownRootId =
     (!existingWork?.subagentParentProvisional ? existingWork?.subagentParent : undefined) ??
     (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)

@@ -6,6 +6,46 @@ import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../agent-status/tra
 import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeAntigravityEvent } from './antigravity-events'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './antigravity-event-rules'
+
+it('replaces a terminal conversation before another invocation and ignores a replay', () => {
+  const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
+  const state = createHookListenerState()
+  const incoming = (conversationId: string, isReplay = false) =>
+    normalizeHookPayload(
+      state,
+      'antigravity',
+      {
+        paneKey,
+        env: 'production',
+        launchToken: 'test-launch',
+        agentProcess: { pid: 123, platform: 'darwin', startTime: 'Mon Dec 7 02:34:39 2026' },
+        hook_event_name: ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+        payload: { conversationId }
+      },
+      'production',
+      { isReplay }
+    )
+  const first = incoming('conversation-a')
+  if (!first) {
+    throw new Error('The first conversation was not reported')
+  }
+  expect(first.providerSession?.id).toBe('conversation-a')
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    first,
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+  state.lastPromptByPaneKey.set(paneKey, 'Earlier prompt')
+  expect(incoming('conversation-a')).toBeNull()
+  expect(incoming('conversation-b', true)).toBeNull()
+  expect(incoming('conversation-b')).toMatchObject({
+    providerSession: { key: 'conversation_id', id: 'conversation-b' },
+    payload: { state: 'done', prompt: '', sessionBoundary: true }
+  })
+  expect(state.lastPromptByPaneKey.has(paneKey)).toBe(false)
+})
 
 it('distinguishes a quota stop from a successful turn that mentions the same error', () => {
   const state = createHookListenerState()

@@ -3,6 +3,12 @@ import { readFirstString } from '../../interactive-tool'
 import type { AntigravityChildWork } from '../../listener-event'
 import type { AntigravityTranscriptOrigin } from './antigravity-transcript-prefetch-scope'
 
+export const ANTIGRAVITY_TUI_CONVERSATION_EVENT = 'TuiConversationChanged'
+
+export function namesAgyPane(event: unknown, origin: AntigravityTranscriptOrigin): boolean {
+  return origin === 'root' || event === ANTIGRAVITY_TUI_CONVERSATION_EVENT
+}
+
 export function isAntigravityChildConversationHook(
   hookPayload: Record<string, unknown>,
   conversationId: string | undefined,
