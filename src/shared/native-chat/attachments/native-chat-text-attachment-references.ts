@@ -67,13 +67,7 @@ export function chatTextAttachmentName(path: string, pastedText = 'Pasted text')
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
 }
 
-const TRAILING_HSPACE = /[ \t]+$/
-const LEADING_HSPACE = /^[ \t]+/
-const ENDS_WITH_NEWLINE = /\r?\n$/
-const ENDS_WITH_BLANK_LINE = /\r?\n[ \t]*\r?\n$/
-const STARTS_WITH_NEWLINE = /^\r?\n/
-const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)+/
-const TRAILING_BLANK_LINES = /(?:\r?\n[ \t]*)+$/
+const EDGE_BLANK_LINES = /^(?:[ \t]*\r?\n)+|(?:\r?\n[ \t]*)+$/g
 
 function isAttachmentCardPath(path: string): boolean {
   return (
@@ -93,37 +87,6 @@ function scanAttachmentParts(text: string): ChatAttachmentPart[] | null {
   return nativeChatTextAttachmentParts(prose, true, isAttachmentCardPath)
 }
 
-function joinAcrossRemovedToken(left: string, right: string, isLast: boolean): string {
-  const leftTrimmed = left.replace(TRAILING_HSPACE, '')
-  const rightTrimmed = right.replace(LEADING_HSPACE, '')
-  const leftAtLineStart = leftTrimmed === '' || ENDS_WITH_NEWLINE.test(leftTrimmed)
-  const rightAtLineEnd = rightTrimmed === '' || STARTS_WITH_NEWLINE.test(rightTrimmed)
-
-  if (leftAtLineStart && rightAtLineEnd) {
-    if (leftTrimmed === '') {
-      return rightTrimmed.replace(LEADING_BLANK_LINES, '')
-    }
-    if (rightTrimmed === '') {
-      return isLast ? leftTrimmed.replace(TRAILING_BLANK_LINES, '') : leftTrimmed
-    }
-    const afterLine = rightTrimmed.replace(STARTS_WITH_NEWLINE, '')
-    return ENDS_WITH_BLANK_LINE.test(leftTrimmed)
-      ? leftTrimmed + afterLine.replace(LEADING_BLANK_LINES, '')
-      : leftTrimmed + afterLine
-  }
-  if (leftAtLineStart) {
-    return leftTrimmed + rightTrimmed
-  }
-  if (rightAtLineEnd) {
-    if (rightTrimmed === '' && !isLast) {
-      return left.length > leftTrimmed.length || right.length > 0 ? `${leftTrimmed} ` : leftTrimmed
-    }
-    return leftTrimmed + rightTrimmed
-  }
-  const hadSpace = left.length > leftTrimmed.length || right.length > rightTrimmed.length
-  return hadSpace ? `${leftTrimmed} ${rightTrimmed}` : leftTrimmed + rightTrimmed
-}
-
 /** Carded attachment paths and the display text with their `@` tokens dropped (single scan). */
 export function nativeChatAttachmentDisplay(text: string): { text: string; paths: string[] } {
   const parts = scanAttachmentParts(text)
@@ -131,28 +94,41 @@ export function nativeChatAttachmentDisplay(text: string): { text: string; paths
     return { text, paths: [] }
   }
   const seen = new Set<string>()
-  const kept: string[] = []
+  const touchedLines = new Set<number>()
+  let stripped = ''
   let offset = 0
-  let current = ''
+  let line = 0
   for (const part of parts) {
     const nextOffset = offset + part.text.length
     if (part.path) {
       seen.add(part.path)
-      kept.push(current)
-      current = ''
+      touchedLines.add(line)
     } else {
-      current += text.slice(offset, nextOffset)
+      const chunk = text.slice(offset, nextOffset)
+      stripped += chunk
+      for (let i = chunk.indexOf('\n'); i !== -1; i = chunk.indexOf('\n', i + 1)) {
+        line += 1
+      }
     }
     offset = nextOffset
   }
   if (seen.size === 0) {
     return { text, paths: [] }
   }
-  kept.push(current)
-  let display = kept[0] ?? ''
-  for (let i = 1; i < kept.length; i += 1) {
-    display = joinAcrossRemovedToken(display, kept[i]!, i === kept.length - 1)
-  }
+  const display = stripped
+    .split('\n')
+    .flatMap((entry, index) => {
+      if (!touchedLines.has(index)) {
+        return [entry]
+      }
+      const tidied = entry
+        .replace(/\r$/, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim()
+      return tidied ? [tidied] : []
+    })
+    .join('\n')
+    .replace(EDGE_BLANK_LINES, '')
   return { text: display, paths: [...seen] }
 }
 

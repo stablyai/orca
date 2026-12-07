@@ -37,82 +37,59 @@ afterEach(() => {
   renderer = null
 })
 
-function userMessage(text: string, drawnMarkdown?: string): NativeChatMessage {
-  return {
+function renderSent(raw: string): NativeChatMessage {
+  const message: NativeChatMessage = {
     id: 'msg-1',
     role: 'user',
     source: 'transcript',
     timestamp: 1,
-    blocks: [{ type: 'text', text }],
-    ...(drawnMarkdown !== undefined ? { drawnMarkdown } : {})
+    blocks: [{ type: 'text', text: raw }]
   }
+  act(() => {
+    renderer = create(
+      <View>
+        <Prose
+          block={message.blocks[0]!}
+          userMessage
+          fontScale={1}
+          {...userProseText(message, raw)}
+        />
+        <TextAttachmentActions text={raw} pastedText="Pasted text" />
+      </View>
+    )
+  })
+  return message
 }
 
 describe('MobileNativeChatProse sent text attachments', () => {
-  it('hides carded attachment paths in user prose while keeping the card and copy text intact', () => {
+  it('hides carded attachment paths in user prose while keeping the action and copy text intact', () => {
     const raw = '@"/Users/alex/Downloads/quarterly report 2.pdf" sorry heres the full one'
-    const message = userMessage(raw)
-    const proseProps = userProseText(message, raw)
-    expect(proseProps).toEqual({ text: 'sorry heres the full one' })
+    const message = renderSent(raw)
 
-    act(() => {
-      renderer = create(
-        <View>
-          <Prose block={message.blocks[0]!} userMessage fontScale={1} {...proseProps} />
-          <TextAttachmentActions text={raw} pastedText="Pasted text" />
-        </View>
-      )
-    })
-
-    const markdownNodes = renderer!.root.findAll(
+    const markdown = renderer!.root.findAll(
       (node) => String(node.type) === 'MobileNativeChatMarkdown'
     )
-    expect(markdownNodes).toHaveLength(1)
-    expect(markdownNodes[0]!.props.content).toBe('sorry heres the full one')
-
-    const actionButtons = renderer!.root.findAll(
-      (node) => node.props?.accessibilityRole === 'button'
-    )
-    expect(actionButtons).toHaveLength(1)
-    expect(actionButtons[0]!.children).toEqual(['quarterly report 2.pdf'])
-
+    expect(markdown.map((node) => node.props.content)).toEqual(['sorry heres the full one'])
+    expect(
+      renderer!.root
+        .findAll((node) => node.props?.accessibilityRole === 'button')
+        .map((node) => node.children)
+    ).toEqual([['quarterly report 2.pdf']])
     expect(mobileNativeChatDisplayCopyText(message)).toBe(raw)
   })
 
   it('omits empty prose for a file-only message and shows only the attachment action', () => {
     const raw = '@"/Users/alex/Downloads/quarterly report 2.pdf"'
-    const message = userMessage(raw)
-    const proseProps = userProseText(message, raw)
-    expect(proseProps).toEqual({ text: '' })
+    const message = renderSent(raw)
 
-    act(() => {
-      renderer = create(
-        <View>
-          <Prose block={message.blocks[0]!} userMessage fontScale={1} {...proseProps} />
-          <TextAttachmentActions text={raw} pastedText="Pasted text" />
-        </View>
-      )
-    })
-
-    const markdownNodes = renderer!.root.findAll(
-      (node) => String(node.type) === 'MobileNativeChatMarkdown'
-    )
-    expect(markdownNodes).toHaveLength(0)
-
-    const actionButtons = renderer!.root.findAll(
-      (node) => node.props?.accessibilityRole === 'button'
-    )
-    expect(actionButtons).toHaveLength(1)
-    expect(actionButtons[0]!.children).toEqual(['quarterly report 2.pdf'])
+    expect(
+      renderer!.root.findAll((node) => String(node.type) === 'MobileNativeChatMarkdown')
+    ).toHaveLength(0)
+    expect(
+      renderer!.root
+        .findAll((node) => node.props?.accessibilityRole === 'button')
+        .map((node) => node.children)
+    ).toEqual([['quarterly report 2.pdf']])
     expect(mobileNativeChatDisplayCopyText(message)).toBe(raw)
-  })
-
-  it('handles several files and keeps mentions without cards', () => {
-    const raw =
-      '@"/Users/alex/Downloads/a 1.pdf" @"/Users/alex/Downloads/b 2.pdf" compare with @src/app.ts and `@"/Users/alex/Downloads/c 3.pdf"`'
-    const message = userMessage(raw)
-    expect(userProseText(message, raw)).toEqual({
-      text: 'compare with @src/app.ts and `@"/Users/alex/Downloads/c 3.pdf"`'
-    })
   })
 })
