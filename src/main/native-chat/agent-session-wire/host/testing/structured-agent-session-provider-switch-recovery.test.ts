@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -540,21 +541,23 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     )
     await current.settleAccepted(firstCodex.id, 'codex-1')
     await waitForIdleLoop(current)
-    // Release the resting Codex lease cleanly, then simulate a crash before divider append & handoff clear.
+    // Simulate a crash after the first Codex turn was accepted in the journal, before handoff was cleared on the record.
     await current.crashRestartHostFromDisk()
     await current.host.collaboratorsForTests().runtimeState.reconcileLeases(SESSION)
-    await current.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: {
-        provider: 'codex',
-        accountHome: codexHome,
-        handoff: {
-          ...recAfterSwitch.providerHandoff!,
-          dividerItemId: 'harness-switch:healed-divider'
-        },
-        switchedAtPosition: recAfterSwitch.providerSwitchedAt,
-        now: recAfterSwitch.updatedAt + 50
+    await withTestAgentSessionDatabase(current.root, (db) => {
+      const row = db
+        .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
+        .get(SESSION)
+      const persisted = JSON.parse(String(row!.record_json))
+      persisted.providerHandoff = {
+        ...recAfterSwitch.providerHandoff!,
+        dividerItemId: 'harness-switch:healed-divider'
       }
+      persisted.providerSwitchedAtFence = recAfterSwitch.providerSwitchedAtFence
+      db.prepare('UPDATE agent_session_records SET record_json = ? WHERE session_id = ?').run(
+        JSON.stringify(persisted),
+        SESSION
+      )
     })
 
     await current.crashRestartHostFromDisk()
