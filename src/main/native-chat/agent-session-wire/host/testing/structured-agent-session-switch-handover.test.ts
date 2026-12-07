@@ -30,9 +30,7 @@ afterEach(async () => {
   rig = undefined
 })
 
-async function createRig(
-  overrides: Parameters<typeof createQueuedMessageTestRig>[0] = {}
-): Promise<QueuedMessageTestRig> {
+async function createRig(overrides: Parameters<typeof createQueuedMessageTestRig>[0] = {}) {
   const { hostDeps, ...rest } = overrides
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
@@ -40,54 +38,49 @@ async function createRig(
     ...rest,
     hostDeps: {
       isProviderSwitchReleased: () => gate.released,
-      resolveSwitchAccountHome: async (agent) =>
-        agent === 'codex' ? codexHome : agent === 'pi' ? piHome : claudeHome,
+      resolveSwitchAccountHome: async (a) =>
+        a === 'codex' ? codexHome : a === 'pi' ? piHome : claudeHome,
       ...hostDeps
     }
   })
   return rig
 }
 
-async function appendAssistantReply(
-  current: QueuedMessageTestRig,
-  text: string,
-  turnId: string
-): Promise<void> {
-  current
-    .providerEvents()
-    .appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-reply` },
-      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  await current.host.flushStreamedEvents(SESSION)
+async function appendAssistantReply(c: QueuedMessageTestRig, text: string, turnId: string) {
+  c.providerEvents().appendItem(
+    { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-reply` },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+    { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await c.host.flushStreamedEvents(SESSION)
 }
 
-async function listDividers(current: QueuedMessageTestRig) {
-  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+async function listDividers(c: QueuedMessageTestRig) {
+  const page = await c.host.history({ sessionId: SESSION, direction: 'tail' })
   if (!page.ok) {
     throw new Error('history refused')
   }
   return page.page.items.filter(
-    (item) =>
-      item.body.kind === 'status' &&
-      item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+    (i) =>
+      i.body.kind === 'status' &&
+      i.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
   )
 }
 
 function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): string {
   return call[0].body.blocks
-    .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
-    .map((block) => block.text)
+    .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+    .map((b) => b.text)
     .join('\n')
 }
 
-function card(current: QueuedMessageTestRig, messageId: string) {
-  return current.host
-    .collaboratorsForTests()
-    .sessions.get(SESSION)!
-    .journal.queuedMessages.get(messageId)
-}
+const card = (c: QueuedMessageTestRig, id: string) =>
+  c.host.collaboratorsForTests().sessions.get(SESSION)!.journal.queuedMessages.get(id)
+
+const waitIdle = (c: QueuedMessageTestRig) =>
+  eventually(() =>
+    expect(c.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)).toBe(false)
+  )
 
 describe('send-bound in-chat switching at handover', () => {
   it('1. idle switch admits an ordinary submission, switches at handover, writes one divider, and hands off context once', async () => {
@@ -103,29 +96,24 @@ describe('send-bound in-chat switching at handover', () => {
     }).result
     expect(sent).toMatchObject({ ok: true, value: { submission: { dispatchState: 'pending' } } })
     expect(sent.ok && 'queued' in sent.value).toBe(false)
-
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(await listDividers(current)).toHaveLength(1)
-    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain(
-      'Claude inspected auth.ts.'
-    )
-    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain('Continue on Codex')
-    expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
-
-    const codexId = current.dispatch.mock.calls[before]![0].clientMessageId
-    await current.settleAccepted(codexId, 'codex-1')
+    const firstCodex = current.dispatch.mock.calls[before]!
+    expect(dispatchedText(firstCodex)).toContain('Claude inspected auth.ts.')
+    expect(dispatchedText(firstCodex)).toContain('Continue on Codex')
+    expect(firstCodex[0].executionOptions?.model).toBe('gpt-6.2-sol')
+    await current.settleAccepted(firstCodex[0].clientMessageId, 'codex-1')
     expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
-
+    const fence = current.store.getConversation(SESSION)!.currentFence
     const followUp = await current.send('Second Codex turn', undefined, {
-      fence: current.store.getConversation(SESSION)!.currentFence,
+      fence,
       targetSelection: { agent: 'codex' }
     }).result
     expect(followUp).toMatchObject({ ok: true, value: { submission: {} } })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
-    expect(dispatchedText(current.dispatch.mock.calls[before + 1]!)).not.toContain(
-      'Claude inspected auth.ts.'
-    )
+    const secondCodex = current.dispatch.mock.calls[before + 1]!
+    expect(dispatchedText(secondCodex)).not.toContain('Claude inspected auth.ts.')
     expect(await listDividers(current)).toHaveLength(1)
   })
 
@@ -143,12 +131,10 @@ describe('send-bound in-chat switching at handover', () => {
       throw new Error('expected queued cards')
     }
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-
     await current.settleAccepted(running, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('gpt-6.2-sol')
-
     await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'codex-1')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(3))
     expect(current.dispatch.mock.calls[2]![0].executionOptions?.model).toBeUndefined()
@@ -172,7 +158,6 @@ describe('send-bound in-chat switching at handover', () => {
     })
     expect(current.dispatch.mock.calls).toHaveLength(before)
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-
     await current.settleAccepted(running, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
@@ -180,13 +165,9 @@ describe('send-bound in-chat switching at handover', () => {
   })
 
   it('4. Send now replies without waiting on account lookup, then switches and dispatches at handover', async () => {
-    let releaseAccount: (home: typeof codexHome) => void = () => {}
-    const accountReady = new Promise<typeof codexHome>((resolve) => {
-      releaseAccount = resolve
-    })
-    const current = await createRig({
-      hostDeps: { resolveSwitchAccountHome: () => accountReady }
-    })
+    const { promise: accountReady, resolve: releaseAccount } =
+      Promise.withResolvers<typeof codexHome>()
+    const current = await createRig({ hostDeps: { resolveSwitchAccountHome: () => accountReady } })
     const running = await current.workingSend()
     const queued = await current.send('Send now on Codex', 'queue-if-active', {
       carried: { model: 'claude-opus-4-8' },
@@ -197,12 +178,10 @@ describe('send-bound in-chat switching at handover', () => {
     }
     expect(await current.stop()).toMatchObject({ ok: true })
     const before = current.dispatch.mock.calls.length
-
     const sendNowReply = await current.sendNow(queued.value.queued.messageId)
     expect(sendNowReply).toMatchObject({ ok: true, value: { submission: {} } })
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(current.dispatch.mock.calls).toHaveLength(before)
-
     releaseAccount(codexHome)
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
@@ -451,6 +430,69 @@ describe('send-bound in-chat switching at handover', () => {
       'Claude context before crash.'
     )
     expect(await listDividers(current)).toHaveLength(1)
+  })
+
+  it('announces onMessageAdmitted once when a claimed switch card becomes ready after the provider already matches', async () => {
+    const { promise: acct, resolve: release } = Promise.withResolvers<typeof codexHome>()
+    const onMessageAdmitted = vi.fn()
+    const c = await createRig({
+      hostDeps: { onMessageAdmitted, resolveSwitchAccountHome: () => acct }
+    })
+    const run = await c.workingSend()
+    await c.send('For Codex', 'queue-if-active', { targetSelection: { agent: 'codex' } }).result
+    onMessageAdmitted.mockClear()
+    const before = c.dispatch.mock.calls.length
+    await c.settleAccepted(run, 'running')
+    await waitIdle(c)
+    expect(onMessageAdmitted).not.toHaveBeenCalled()
+    let switched = false
+    const orig = c.store.updateRecord.bind(c.store)
+    vi.spyOn(c.store, 'updateRecord').mockImplementation(async (id, cmd) => {
+      const res = await orig(id, cmd)
+      const cur = c.store.getRecord(id)
+      if (!switched && cur?.lease.claimStatus === 'released' && cur.provider === 'claude') {
+        switched = true
+        const commit = {
+          provider: 'codex' as const,
+          accountHome: codexHome,
+          switchBoundaryOperationId: 'ext',
+          now: 1
+        }
+        await orig(id, { kind: 'commit-provider-switch', commit })
+      }
+      return res
+    })
+    release(codexHome)
+    await eventually(() => expect(c.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(switched).toBe(true)
+    expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the unaccepted switch divider intact when updateRecord fails during switch-back', async () => {
+    const c = await createRig()
+    const first = await c.workingSend()
+    await appendAssistantReply(c, 'History on Claude.', 'turn-1')
+    await c.settleAccepted(first, 'first')
+    c.failNextStart(new AgentSessionAcquisitionRefusal('Codex offline', 'notSignedIn'))
+    await c.send('Try Codex', undefined, { targetSelection: { agent: 'codex' } }).result
+    await eventually(async () => expect(await listDividers(c)).toHaveLength(1))
+    await waitIdle(c)
+    let dividersAtWrite = -1
+    const orig = c.store.updateRecord.bind(c.store)
+    vi.spyOn(c.store, 'updateRecord').mockImplementation(async (id, cmd) => {
+      if (cmd.kind === 'commit-provider-switch') {
+        dividersAtWrite = (await listDividers(c)).length
+        throw new Error('db write failed')
+      }
+      return orig(id, cmd)
+    })
+    const fence = c.store.getConversation(SESSION)!.currentFence
+    await c.send('Back on Claude', undefined, { fence, targetSelection: { agent: 'claude' } })
+      .result
+    await eventually(() => expect(dividersAtWrite).not.toBe(-1))
+    expect(dividersAtWrite).toBe(1)
+    expect(c.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listDividers(c)).toHaveLength(1)
   })
 
   it('10. gate off drops targetSelection, never switches, and behaves identically to main', async () => {

@@ -1,6 +1,5 @@
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionFailureFact,
   providerDiagnostic
@@ -28,6 +27,10 @@ import {
   queuedPickApprovalRefusal,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
+import {
+  announceSwitchMessageAdmitted,
+  consumeDeferredMessageAdmitted
+} from './structured-agent-session-message-admitted'
 
 export async function resolveQueuedStructuredAgentSessionTarget(
   context: ProviderSwitchHostContext,
@@ -67,6 +70,7 @@ async function failSwitch(
   submission: AgentJournalSubmission,
   reason: string
 ): Promise<'continue'> {
+  consumeDeferredMessageAdmitted(session.journal, submission.clientMessageId)
   const detail = providerDiagnostic(reason, 'person')
   const words = agentSessionFailureWords(
     agentSessionFailureFact('providerRejected', {
@@ -195,10 +199,15 @@ export function createHostSwitchHandoverHooks(
       const target = submission.targetSelection
       const released =
         input.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const session = target && released ? input.sessions.get(sessionId) : undefined
+      const session = target ? input.sessions.get(sessionId) : undefined
       let record = session ? input.deps.store.getRecord(sessionId) : null
-      if (!target || !session || !record || target.agent === record.provider) {
+      const id = submission.clientMessageId
+      const ready = async (rec: AgentSessionRecord, onlyDeferred = true): Promise<'ready'> => {
+        await announceSwitchMessageAdmitted(input.deps, session!, rec, id, onlyDeferred)
         return 'ready'
+      }
+      if (!target || !session || !record || !released || target.agent === record.provider) {
+        return session && record ? ready(record) : 'ready'
       }
       const ctx = getContext()
       if (!session.child && record.lease.unreconciled && ctx.reconcileLeases) {
@@ -210,7 +219,7 @@ export function createHostSwitchHandoverHooks(
         }
         record = ctx.deps.store.getRecord(sessionId)
         if (!record || target.agent === record.provider) {
-          return 'ready'
+          return record ? ready(record) : 'ready'
         }
       }
       if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
@@ -265,7 +274,7 @@ export function createHostSwitchHandoverHooks(
       }
       if (target.agent === latest.provider) {
         lookups.delete(sessionId)
-        return 'ready'
+        return ready(latest)
       }
       const latestRefusal = refusalFor(ctx, latest, target.agent)
       if (latestRefusal) {
@@ -283,19 +292,7 @@ export function createHostSwitchHandoverHooks(
           latest.permissionMode
         )
       })
-      const body = await session.journal.reads.itemBody(
-        agentJournalSubmissionKey(submission.clientMessageId)
-      )
-      if (body?.kind === 'message') {
-        ctx.deps.onMessageAdmitted?.({
-          sessionId,
-          workspaceId: updated.location.workspaceId,
-          clientMessageId: submission.clientMessageId,
-          body,
-          joinsRunningTurn: false
-        })
-      }
-      return 'ready'
+      return ready(updated, false)
     },
     clearSession: (sessionId: string) => {
       lookups.delete(sessionId)

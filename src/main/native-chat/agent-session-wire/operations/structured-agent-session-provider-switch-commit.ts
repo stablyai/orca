@@ -136,15 +136,6 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
-  let publishedJournal = false
-  // Tombstone before restoring or switching back so a crash never leaves a stale divider.
-  if ((restorePrevious || fromProvider === target.provider) && hadDividerId) {
-    await session.journal.appendTombstone(
-      { provider: 'orca', clientMessageId: hadDividerId },
-      { fence: record.lease.runtimeFence }
-    )
-    publishedJournal = true
-  }
   // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
   const switchedAtPosition = session.journal.physicalCursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
@@ -167,6 +158,7 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
+  let publishedJournal = false
   if (hasHistory && !restorePrevious && dividerItemId) {
     await appendHarnessSwitchDivider(session.journal, {
       dividerItemId,
@@ -175,6 +167,12 @@ export async function commitProviderSwitchOnRecord(
       toModel: target.options?.model,
       fence: updated.lease.runtimeFence
     })
+    publishedJournal = true
+  } else if ((restorePrevious || fromProvider === target.provider) && hadDividerId) {
+    await session.journal.appendTombstone(
+      { provider: 'orca', clientMessageId: hadDividerId },
+      { fence: updated.lease.runtimeFence }
+    )
     publishedJournal = true
   }
   if (publishedJournal) {
