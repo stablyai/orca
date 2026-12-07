@@ -87,7 +87,7 @@ SHA256_PIN="${SHA256_PIN,,}"
 [[ $PORT =~ ^[0-9]{1,5}$ ]] || die 'Port must be 1-65535.'
 ((10#$PORT > 0 && 10#$PORT <= 65535)) || die 'Port must be 1-65535.'
 
-for command_name in curl python3 tar sha256sum flock mktemp mv ln; do
+for command_name in curl python3 tar sha256sum flock mktemp mv ln timeout realpath; do
   command -v "$command_name" >/dev/null 2>&1 || die "Missing required command: $command_name"
 done
 
@@ -127,6 +127,16 @@ if [[ $ACTION == list || $ACTION == status ]]; then
   exit 0
 fi
 
+if ((SERVICE)); then
+  # Pin the same default profile for both the service manager and the readiness probe.
+  config_home="$(realpath -m -- "$(dirname -- "$DATA_DIR")")"
+  DATA_DIR="$config_home/orca"
+  [[ -z ${ORCA_USER_DATA_PATH:-} || $(realpath -m -- "$ORCA_USER_DATA_PATH") == "$DATA_DIR" ]] ||
+    die 'Custom ORCA_USER_DATA_PATH is not supported by service mode; use the default profile.'
+  export XDG_CONFIG_HOME="$config_home"
+  export ORCA_USER_DATA_PATH="$DATA_DIR"
+  unset ORCA_PAIRING_CODE ORCA_REMOTE_PAIRING ORCA_ENVIRONMENT
+fi
 mkdir -p "$ROOT" "$RELEASES" "$BIN_DIR" "$STATE_DIR/backups"
 [[ ! -e $CURRENT || -L $CURRENT ]] || die "Refusing to replace non-symlink $CURRENT"
 [[ ! -e $PREVIOUS || -L $PREVIOUS ]] || die "Refusing to replace non-symlink $PREVIOUS"
@@ -136,11 +146,9 @@ exec 9>"$ROOT/.installer.lock"
 flock -n 9 || die 'Another Orca installer is running.'
 
 # Preserve service parameters across updates unless explicitly overridden.
-RESTORE_PORT="$PORT"; RESTORE_BIND="$BIND"; RESTORE_PAIR="${PAIR:-$BIND}"
 if [[ -f $OPTIONS ]]; then
   mapfile -t saved < "$OPTIONS"
   ((${#saved[@]} == 3)) || die 'Malformed saved service options.'
-  RESTORE_PORT="${saved[0]}"; RESTORE_BIND="${saved[1]}"; RESTORE_PAIR="${saved[2]}"
   ((PORT_SET)) || PORT="${saved[0]}"
   ((BIND_SET)) || BIND="${saved[1]}"
   ((PAIR_SET)) || PAIR="${saved[2]}"
@@ -156,53 +164,150 @@ PY
 if ((SERVICE)); then
   command -v systemctl >/dev/null 2>&1 || die 'systemd is unavailable; use --no-service.'
   systemctl --user show-environment >/dev/null 2>&1 || die 'No systemd user manager; use --no-service.'
-  # Official `serve service install` rewrites its unit. Never adopt an unknown unit.
-  effective_existing="$(systemctl --user show orca-serve.service -p ExecStart --value 2>/dev/null || true)"
-  if [[ -n $effective_existing && ! -f $MARKER ]]; then
-    die 'An existing Orca user service is present and not managed by this installer; migrate explicitly.'
+  mkdir -p "$(dirname -- "$UNIT")"
+  # All install roots share this service and must hold the same lock through cleanup.
+  exec 8>"$(dirname -- "$UNIT")/.orca-serve-installer.lock"
+  flock -n 8 || die 'Another installer is configuring the Orca user service.'
+  load_state="$(systemctl --user show orca-serve.service -p LoadState --value)" ||
+    [[ $load_state == not-found ]] || die 'Could not inspect existing Orca service.'
+  effective_existing=''
+  if [[ $load_state != not-found ]]; then
+    effective_existing="$(systemctl --user show orca-serve.service -p FragmentPath --value)" ||
+      die 'Could not inspect existing Orca service.'
+    [[ -n $effective_existing ]] || die 'Existing Orca service has no unit file; inspect it before installing.'
   fi
-  if [[ -e $UNIT || -L $UNIT ]]; then
-    [[ -f $MARKER ]] || die "Existing service $UNIT is not managed by this installer; migrate explicitly."
-    [[ $effective_existing == *"$CLI"* ]] || die 'Existing service has a different executable; refusing to replace it.'
+  if [[ -e $UNIT || -L $UNIT || -n $effective_existing ]]; then
+    [[ -f $MARKER && -f $UNIT && ! -L $UNIT && $effective_existing == "$UNIT" ]] ||
+      die 'Existing Orca service is not managed by this installer; migrate explicitly.'
+    effective_command="$(systemctl --user show orca-serve.service -p ExecStart --value)"
+    [[ $effective_command == *"path=$CLI ;"* ]] ||
+      die 'Existing service has a different executable; refusing to replace it.'
+    effective_env="$(systemctl --user show orca-serve.service -p Environment --value)"
+    python3 - "$DATA_DIR" "$effective_env" <<'PYENV' ||
+import shlex, sys
+paths = [entry for entry in shlex.split(sys.argv[2]) if entry.startswith("ORCA_USER_DATA_PATH=")]
+sys.exit(paths != [f"ORCA_USER_DATA_PATH={sys.argv[1]}"])
+PYENV
+      die 'Managed service uses a different profile; rerun with its original XDG_CONFIG_HOME.'
   elif [[ -f $MARKER ]]; then
     die 'Previously managed unit disappeared; inspect service before re-installing.'
   fi
-elif [[ -f $MARKER ]] && systemctl --user is-active --quiet orca-serve.service 2>/dev/null; then
-  die 'Managed Orca service is running; update it without --no-service.'
+elif [[ -f $MARKER ]]; then
+  die 'This installation owns a service; update it without --no-service.'
 fi
 
 old_current=''; old_previous=''
 [[ ! -L $CURRENT ]] || old_current="$(readlink "$CURRENT")"
 [[ ! -L $PREVIOUS ]] || old_previous="$(readlink "$PREVIOUS")"
 
-TMP=''; STAGE=''; TX_STARTED=0; SERVICE_CREATED=0
+TMP=''; STAGE=''; TX_DIR=''; TX_STARTED=0; SERVICE_CREATED=0; WAS_ACTIVE=0; WAS_ENABLED=0; LAUNCHER_CREATED=0
+service_ready() {
+  local status cgroup
+  systemctl --user is-active --quiet orca-serve.service || return 1
+  cgroup="$(systemctl --user show orca-serve.service -p ControlGroup --value)" || return 1
+  [[ -n $cgroup ]] || return 1
+  status="$(timeout 3 "$CLI" status --json 2>/dev/null)" || return 1
+  # Require the profile's ready runtime to belong to this unit, not another Orca instance.
+  python3 - "$cgroup" "$status" <<'PYSTATUS'
+import json, sys
+from pathlib import Path
+try:
+    result = json.loads(sys.argv[2])['result']
+    runtime, pid = result['runtime'], result['app']['pid']
+    if runtime['state'] != 'ready' or runtime['reachable'] is not True or type(pid) is not int or pid <= 0:
+        sys.exit(1)
+    groups = Path(f'/proc/{pid}/cgroup').read_text().splitlines()
+    sys.exit(not any(line.split(':', 2)[-1] == sys.argv[1] for line in groups))
+except (KeyError, TypeError, ValueError, OSError):
+    sys.exit(1)
+PYSTATUS
+}
+
+wait_ready() {
+  local deadline=$((SECONDS + 30))
+  while ((SECONDS < deadline)); do
+    if service_ready; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+atomic_link() {
+  local destination="$1" value="$2" temp
+  temp="$(mktemp -d -- "${destination}.new.XXXXXXXX")" || return 1
+  if ! ln -s -- "$value" "$temp/link" || ! mv -Tf -- "$temp/link" "$destination"; then
+    rm -f -- "$temp/link"
+    rmdir -- "$temp"
+    return 1
+  fi
+  rmdir -- "$temp" || true
+}
+
+restore_link() {
+  if [[ -n $2 ]]; then atomic_link "$1" "$2"; else rm -f -- "$1"; fi
+}
+
+restore_unit() {
+  local temp
+  temp="$(mktemp -- "${UNIT}.restore.XXXXXXXX")" || return 1
+  if ! cp -p -- "$TX_DIR/old-unit" "$temp" || ! mv -Tf -- "$temp" "$UNIT"; then
+    rm -f -- "$temp"
+    return 1
+  fi
+}
+
 cleanup() {
-  local code=$?
+  local code=$? links_ok=1 unit_ok=1
   trap - EXIT
   if ((code != 0 && TX_STARTED)); then
-    log 'Activation failed; reverting binary links and attempting to restore service.' >&2
     set +e
-    if [[ -n $old_current ]]; then atomic_link "$CURRENT" "$old_current"; else rm -f -- "$CURRENT"; fi
-    if [[ -n $old_previous ]]; then atomic_link "$PREVIOUS" "$old_previous"; else rm -f -- "$PREVIOUS"; fi
-    if ((SERVICE_CREATED)); then
-      "$RELEASES/$target_version/bin/orca-ide" serve service uninstall >/dev/null 2>&1
-      rm -f "$MARKER" "$OPTIONS"
-    elif ((SERVICE)) && [[ -n $old_current && -f $MARKER ]]; then
-      "$CLI" serve service install --command "$CLI" --port "$RESTORE_PORT" --bind "$RESTORE_BIND" --pairing-address "$RESTORE_PAIR" --refuse-public >/dev/null 2>&1
+    log 'Activation failed; attempting recovery. User data is not rolled back.' >&2
+    if ((SERVICE)) && [[ -f $UNIT ]] && ! systemctl --user stop orca-serve.service; then
+      unit_ok=0
     fi
-    log 'Old binary restored; database state was NOT rolled back.' >&2
+    if ((LAUNCHER_CREATED)); then rm -f -- "$BIN_DIR/orca-ide"; fi
+    restore_link "$CURRENT" "$old_current" || links_ok=0
+    restore_link "$PREVIOUS" "$old_previous" || links_ok=0
+    if ((links_ok)); then
+      log 'Previous binary links restored.' >&2
+    else
+      log 'Recovery failed: inspect current and previous binary links.' >&2
+    fi
+    if ((SERVICE_CREATED)); then
+      if [[ -e $UNIT || -L $UNIT ]]; then
+        systemctl --user disable orca-serve.service || unit_ok=0
+        rm -f -- "$UNIT" || unit_ok=0
+        systemctl --user daemon-reload || unit_ok=0
+      fi
+      rm -f -- "$MARKER" || unit_ok=0
+    elif ((SERVICE)); then
+      if ! restore_unit || ! systemctl --user daemon-reload; then
+        unit_ok=0
+      else
+        if ((! WAS_ENABLED)); then systemctl --user disable orca-serve.service || unit_ok=0; fi
+        if ((WAS_ACTIVE)); then
+          if ((links_ok)) && systemctl --user start orca-serve.service && wait_ready; then
+            log 'Previous Orca service is ready.' >&2
+          else
+            unit_ok=0
+          fi
+        fi
+      fi
+    fi
+    if ((SERVICE && !unit_ok)); then
+      log 'Service recovery incomplete; inspect systemctl --user status orca-serve.service.' >&2
+    fi
   fi
   [[ -z $TMP || ! -d $TMP ]] || rm -rf -- "$TMP"
   [[ -z $STAGE || ! -d $STAGE ]] || rm -rf -- "$STAGE"
+  if [[ -n $TX_DIR && -d $TX_DIR ]]; then
+    if ((unit_ok)); then rm -rf -- "$TX_DIR"
+    else log "Recovery files kept in $TX_DIR." >&2
+    fi
+  fi
   exit "$code"
 }
 trap cleanup EXIT
-
-atomic_link() {
-  local destination="$1" value="$2" temp="${1}.new.$$"
-  ln -s -- "$value" "$temp"
-  mv -Tf -- "$temp" "$destination"
-}
 
 if [[ $ACTION == rollback ]]; then
   [[ -L $PREVIOUS ]] || die 'No previous version available.'
@@ -240,6 +345,8 @@ PY
   [[ $VERSION == latest || $VERSION == "$target_version" ]] || die 'Release version mismatch.'
 
   if [[ ! -x $RELEASES/$target_version/bin/orca-ide ]]; then
+    [[ ! -e $RELEASES/$target_version && ! -L $RELEASES/$target_version ]] ||
+      die "Incomplete cached release at $RELEASES/$target_version; inspect and move it aside before retrying."
     log "Downloading Orca Server v$target_version ($ARCH)"
     curl -fL --retry 3 --connect-timeout 15 "$asset_url" -o "$TMP/$asset"
     if [[ $digest =~ ^sha256:([[:xdigit:]]{64})$ ]]; then
@@ -290,7 +397,7 @@ PY
     actual="$("$STAGE/bin/orca-ide" --version)" || die 'New CLI failed version check.'
     [[ $actual == *"$target_version"* ]] || die "New binary version mismatch: $actual"
     printf '%s\n' "${expected,,}" > "$STAGE/.archive-sha256"
-    mv "$STAGE" "$RELEASES/$target_version"
+    mv -T -- "$STAGE" "$RELEASES/$target_version"
     STAGE=''
   else
     [[ -z $SHA256_PIN || ( -f $RELEASES/$target_version/.archive-sha256 && $(cat "$RELEASES/$target_version/.archive-sha256") == "$SHA256_PIN" ) ]] || die 'Cached version has no matching SHA256 record.'
@@ -299,16 +406,43 @@ PY
 fi
 
 # No-op update must not interrupt agents; initial --no-service to --service does register.
-if [[ $old_current == "releases/$target_version" && ( $SERVICE -eq 0 || -f $MARKER ) && $OPTIONS_EXPLICIT == 0 ]]; then
+if [[ $old_current == "releases/$target_version" && $OPTIONS_EXPLICIT == 0 ]] &&
+  { ((SERVICE == 0)) || { [[ -f $MARKER ]] && service_ready; }; }; then
   log "Already using Orca Server v$target_version; no restart"
   exit 0
 fi
 
-# Stop an existing managed service before snapshotting its writable profile.
-# From this point an error must restore the old service, even if switching never began.
-if ((SERVICE)) && [[ -f $MARKER ]]; then
-  TX_STARTED=1
-  systemctl --user stop orca-serve.service || die 'Cannot stop the existing managed service.'
+if ((SERVICE)); then
+  target_cli="$RELEASES/$target_version/bin/orca-ide"
+  plan="$(timeout 10 "$target_cli" serve service install --dry-run --json --command "$target_cli" \
+    --port "$PORT" --bind "$BIND" --pairing-address "$PAIR" --refuse-public)" ||
+    die 'The selected release could not plan service setup; use --no-service on a separate install root.'
+  python3 - "$UNIT" "$plan" <<'PYPLAN' || die 'The selected CLI would write an unexpected service unit.'
+import json, sys
+try:
+    plan = json.loads(sys.argv[2])['result']
+    sys.exit(not (plan['dryRun'] is True and plan['unitPath'] == sys.argv[1] and
+                  plan['name'] == 'orca-serve.service'))
+except (KeyError, TypeError, ValueError):
+    sys.exit(1)
+PYPLAN
+  TX_DIR="$(mktemp -d -- "$ROOT/.activate.XXXXXXXX")"
+  printf '%s\n%s\n%s\n' "$PORT" "$BIND" "$PAIR" > "$TX_DIR/options"
+  if [[ -f $MARKER ]]; then
+    # Keep the saved unit verbatim, including local edits to an installer-managed unit.
+    cp -p -- "$UNIT" "$TX_DIR/old-unit"
+    enable_state="$(systemctl --user is-enabled orca-serve.service || true)"
+    case "$enable_state" in
+      enabled) WAS_ENABLED=1 ;;
+      disabled) ;;
+      *) die 'Cannot preserve this managed service enablement state; inspect it before updating.' ;;
+    esac
+    if systemctl --user is-active --quiet orca-serve.service; then WAS_ACTIVE=1; fi
+    TX_STARTED=1
+    systemctl --user stop orca-serve.service || die 'Cannot stop the existing managed service.'
+  else
+    SERVICE_CREATED=1
+  fi
 fi
 if [[ -n $old_current && -d $DATA_DIR && $SERVICE -eq 1 ]]; then
   backup="$STATE_DIR/backups/orca-$(date +%Y%m%d-%H%M%S)-$$.tar.gz"
@@ -322,24 +456,23 @@ fi
 atomic_link "$CURRENT" "releases/$target_version"
 
 if ((SERVICE)); then
-  if [[ ! -f $MARKER ]]; then SERVICE_CREATED=1; fi
-  "$CLI" serve service install --command "$CLI" --port "$PORT" --bind "$BIND" --pairing-address "$PAIR" --refuse-public
-  # Service install should activate it. Fail/restore on a non-running service.
-  systemctl --user is-active --quiet orca-serve.service || die 'Official Orca service failed to start.'
-  sleep 1
-  systemctl --user is-active --quiet orca-serve.service || die 'Orca user service stopped unexpectedly.'
-  printf '%s\n%s\n%s\n' "$PORT" "$BIND" "$PAIR" > "$OPTIONS.new.$$"
-  mv -f "$OPTIONS.new.$$" "$OPTIONS"
-  : > "$MARKER"
+  timeout 110 "$CLI" serve service install --command "$CLI" --port "$PORT" --bind "$BIND" --pairing-address "$PAIR" --refuse-public ||
+    die 'Official Orca service installation failed.'
+  wait_ready || die 'The new Orca runtime did not become ready.'
 fi
 
 # Make `orca-ide` discoverable without overriding GNOME Orca or another CLI.
 if [[ ! -e $BIN_DIR/orca-ide && ! -L $BIN_DIR/orca-ide ]]; then
   ln -s "$CLI" "$BIN_DIR/orca-ide"
+  LAUNCHER_CREATED=1
 elif [[ -L $BIN_DIR/orca-ide && $(readlink "$BIN_DIR/orca-ide") == "$CLI" ]]; then
   :
 else
   log "Keeping existing $BIN_DIR/orca-ide (not owned by this installer)"
+fi
+if ((SERVICE)); then
+  : > "$MARKER"
+  mv -Tf -- "$TX_DIR/options" "$OPTIONS"
 fi
 TX_STARTED=0
 log "Orca Server v$target_version installed: $CLI"

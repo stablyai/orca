@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -21,7 +22,7 @@ function write(path, content, mode) {
 }
 
 function executable(path, body) {
-  write(path, '#!/usr/bin/env bash\nset -eu\n' + body + '\n', 0o700)
+  write(path, `#!/usr/bin/env bash\nset -eu\n${body}\n`, 0o700)
 }
 
 function fixture() {
@@ -42,7 +43,7 @@ function fixture() {
     home,
     root,
     shims,
-    unitDir,
+    unit: join(unitDir, 'orca-serve.service'),
     current: join(root, 'current'),
     previous: join(root, 'previous'),
     release(version, body = 'exit 0') {
@@ -51,17 +52,28 @@ function fixture() {
       executable(join(bin, 'orca-ide'), body)
     },
     run(...args) {
+      return this.runWithEnv({}, ...args)
+    },
+    runWithEnv(overrides, ...args) {
       return spawnSync('bash', [installer, ...args], {
         encoding: 'utf8',
-        timeout: 10_000,
+        timeout: 44_000,
         env: {
           HOME: home,
-          PATH: shims + ':' + process.env.PATH,
+          PATH: `${shims}:${process.env.PATH}`,
           XDG_CONFIG_HOME: config,
           XDG_STATE_HOME: join(home, 'state'),
           ORCA_SERVER_HOME: root,
           ORCA_BIN_DIR: join(home, 'bin'),
-          FIXTURE: home
+          FIXTURE: home,
+          FIXTURE_PID: String(process.pid),
+          FIXTURE_CGROUP: readFileSync('/proc/self/cgroup', 'utf8')
+            .trim()
+            .split('\n')[0]
+            .split(':')
+            .slice(2)
+            .join(':'),
+          ...overrides
         }
       })
     }
@@ -87,9 +99,8 @@ describe.skipIf(process.platform !== 'linux')('standalone Orca server installer'
         assets: [
           {
             name: asset,
-            browser_download_url:
-              'https://github.com/stablyai/orca/releases/download/v1.4.295/' + asset,
-            digest: 'sha256:' + '0'.repeat(64)
+            browser_download_url: `https://github.com/stablyai/orca/releases/download/v1.4.295/${asset}`,
+            digest: `sha256:${'0'.repeat(64)}`
           }
         ]
       })
@@ -116,32 +127,165 @@ describe.skipIf(process.platform !== 'linux')('standalone Orca server installer'
     expect(existsSync(join(f.root, 'releases', '1.4.295'))).toBe(false)
   })
 
-  it('restores the active and previous versions when the target service fails to start', () => {
+  it('rejects an incomplete cached release without switching the active link', () => {
     const f = fixture()
-    f.release('1.4.295', 'echo restored >> "$FIXTURE/service.log"')
-    f.release('1.4.294', 'echo failed >> "$FIXTURE/service.log"; exit 1')
-    symlinkSync('releases/1.4.295', f.current)
-    symlinkSync('releases/1.4.294', f.previous)
-    writeFileSync(join(f.unitDir, 'orca-serve.service'), '')
-    writeFileSync(join(f.root, '.managed-service'), '')
+    f.release('1.4.294')
+    symlinkSync('releases/1.4.294', f.current)
+    mkdirSync(join(f.root, 'releases', '1.4.295'))
+    const bin = join(f.home, 'bundle', 'bin')
+    mkdirSync(bin, { recursive: true })
+    executable(join(bin, 'orca-ide'), 'echo 1.4.295')
+    const archive = join(f.home, 'release.tar.gz')
+    execFileSync('tar', ['-czf', archive, '-C', f.home, 'bundle'])
+    releaseMetadata(f, createHash('sha256').update(readFileSync(archive)).digest('hex'))
+
+    const result = f.run('--no-service', '--version', '1.4.295')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Incomplete cached release')
+    expect(readlinkSync(f.current)).toBe('releases/1.4.294')
+  })
+
+  it(
+    'restores links, options and the old service when the new runtime never becomes ready',
+    { timeout: 48_000 },
+    () => {
+      const f = fixture()
+      const originalUnit = '# original unit with local configuration\n'
+      const options = join(f.root, '.service-options')
+      serviceManager(f)
+      f.release('1.4.294', serviceCli(true))
+      f.release('1.4.295', serviceCli(false))
+      symlinkSync('releases/1.4.294', f.current)
+      symlinkSync('releases/1.4.293', f.previous)
+      writeFileSync(f.unit, originalUnit)
+      writeFileSync(options, '6768\n127.0.0.1\n127.0.0.1\n')
+      writeFileSync(join(f.root, '.managed-service'), '')
+      writeFileSync(join(f.home, 'active'), '')
+      releaseMetadata(f)
+
+      const result = f.run('--version', '1.4.295', '--port', '7768')
+      expect(result.error).toBeUndefined()
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('The new Orca runtime did not become ready')
+      expect(result.stderr).toContain('Previous Orca service is ready')
+      expect(readlinkSync(f.current)).toBe('releases/1.4.294')
+      expect(readlinkSync(f.previous)).toBe('releases/1.4.293')
+      expect(readFileSync(f.unit, 'utf8')).toBe(originalUnit)
+      expect(readFileSync(options, 'utf8')).toBe('6768\n127.0.0.1\n127.0.0.1\n')
+      expect(existsSync(join(f.home, 'active'))).toBe(true)
+    }
+  )
+
+  it('refuses a custom profile before touching an unrelated user unit', () => {
+    const f = fixture()
+    writeFileSync(f.unit, 'existing unmanaged unit')
+    const result = f.runWithEnv({ ORCA_USER_DATA_PATH: join(f.home, 'other-profile') })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Custom ORCA_USER_DATA_PATH')
+    expect(readFileSync(f.unit, 'utf8')).toBe('existing unmanaged unit')
+    expect(existsSync(f.current)).toBe(false)
+  })
+
+  it('does not publish the failed target when renaming the current link fails', () => {
+    const f = fixture()
+    f.release('1.4.294')
+    f.release('1.4.295')
+    symlinkSync('releases/1.4.294', f.current)
+    symlinkSync('releases/1.4.293', f.previous)
+    releaseMetadata(f)
     executable(
-      join(f.shims, 'systemctl'),
+      join(f.shims, 'mv'),
       [
-        'case "$2" in',
-        '  show) echo "$FIXTURE/orca/current/bin/orca-ide";;',
-        '  show-environment|stop) exit 0;;',
-        '  *) exit 2;;',
-        'esac'
+        'if [[ ${!#} == "$FIXTURE/orca/current" && ! -f $FIXTURE/rename-failed ]]; then',
+        '  touch "$FIXTURE/rename-failed"; exit 1',
+        'fi',
+        'exec /bin/mv "$@"'
       ].join('\n')
     )
 
-    const result = f.run('--rollback')
+    const result = f.run('--no-service', '--version', '1.4.295')
     expect(result.status).toBe(1)
+    expect(readlinkSync(f.current)).toBe('releases/1.4.294')
+    expect(readlinkSync(f.previous)).toBe('releases/1.4.293')
+  })
+
+  it('installs a new unit and commits only after the runtime is ready', () => {
+    const f = fixture()
+    serviceManager(f)
+    f.release('1.4.295', serviceCli(true))
+    releaseMetadata(f)
+
+    const result = f.run('--version', '1.4.295')
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
     expect(readlinkSync(f.current)).toBe('releases/1.4.295')
-    expect(readlinkSync(f.previous)).toBe('releases/1.4.294')
-    expect(readFileSync(join(f.home, 'service.log'), 'utf8').trim().split('\n')).toEqual([
-      'failed',
-      'restored'
-    ])
+    expect(existsSync(join(f.root, '.managed-service'))).toBe(true)
   })
 })
+
+function releaseMetadata(f, hash) {
+  const asset = 'orca-server-linux-x64.tar.gz'
+  writeFileSync(
+    join(f.home, 'release.json'),
+    JSON.stringify({
+      tag_name: 'v1.4.295',
+      assets: [
+        {
+          name: asset,
+          browser_download_url: `https://github.com/stablyai/orca/releases/download/v1.4.295/${asset}`,
+          ...(hash ? { digest: `sha256:${hash}` } : {})
+        }
+      ]
+    })
+  )
+  executable(
+    join(f.shims, 'curl'),
+    [
+      'while (($#)); do',
+      '  case "$1" in -o) out=$2; shift;; https://api.github.com/*) api=1;; esac',
+      '  shift',
+      'done',
+      'if [[ ${api:-0} == 1 ]]; then cp "$FIXTURE/release.json" "$out";',
+      'else cp "$FIXTURE/release.tar.gz" "$out"; fi'
+    ].join('\n')
+  )
+}
+
+function serviceCli(ready) {
+  return [
+    'if [[ $1 == status ]]; then',
+    `  printf '{"result":{"app":{"pid":%s},"runtime":{"state":"${ready ? 'ready' : 'starting'}","reachable":true}}}\\n' "$FIXTURE_PID"`,
+    'elif [[ " $* " == *" --dry-run "* ]]; then',
+    '  [[ -x $0 ]]',
+    '  printf \'{"result":{"dryRun":true,"name":"orca-serve.service","unitPath":"%s/.config/systemd/user/orca-serve.service"}}\\n\' "$HOME"',
+    'else',
+    '  echo changed > "$HOME/.config/systemd/user/orca-serve.service"',
+    '  touch "$FIXTURE/active"',
+    'fi'
+  ].join('\n')
+}
+
+function serviceManager(f) {
+  executable(
+    join(f.shims, 'systemctl'),
+    [
+      'unit="$HOME/.config/systemd/user/orca-serve.service"',
+      'case "$2" in',
+      '  show) case "$5" in',
+      '    LoadState) if [[ -f $unit ]]; then echo loaded; else echo not-found; exit 1; fi;;',
+      '    FragmentPath) echo "$unit";;',
+      '    ExecStart) printf "{ path=%s/orca/current/bin/orca-ide ; }\\n" "$HOME";;',
+      '    Environment) printf "ORCA_USER_DATA_PATH=%s/config/orca\\n" "$HOME";;',
+      '    ControlGroup) echo "$FIXTURE_CGROUP";;',
+      '    *) exit 2;;',
+      '  esac;;',
+      '  is-active) [[ -f $FIXTURE/active ]];;',
+      '  is-enabled) echo enabled;;',
+      '  stop) rm -f "$FIXTURE/active";;',
+      '  start) touch "$FIXTURE/active";;',
+      '  show-environment|daemon-reload|disable) exit 0;;',
+      '  *) exit 2;;',
+      'esac'
+    ].join('\n')
+  )
+}

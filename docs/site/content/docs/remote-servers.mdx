@@ -229,7 +229,7 @@ bash config/scripts/orcad-distribution/server-artifact/install-orca-server.sh
 
 Run the same command again for an on-demand update, or pass `--version X.Y.Z`, `--no-service`, or `--rollback`. The installer checks the archive's SHA256 checksum and uses the existing Orca systemd user service command by default. The listener binds to loopback unless you explicitly set `--bind`. For a private address, set both `--bind` and `--pairing-address` and use a trusted private network.
 
-The installer does not adopt an existing manual installation or rewrite an unmanaged service. Rollback switches binaries, not user data. For independent checksum pinning, pass `--sha256`.
+The installer does not adopt an existing manual installation or rewrite an unmanaged service. Service mode uses the default profile under your original `XDG_CONFIG_HOME` (or `~/.config`); use the same configuration directory for updates. Use a separate install root for binary-only testing if this installation already manages a service. The installer checks that the new runtime answers before reporting success and tries to restore the old service if activation fails. Rollback switches binaries, not user data. For independent checksum pinning, pass `--sha256`.
 
 ### `orca serve` as a service
 
