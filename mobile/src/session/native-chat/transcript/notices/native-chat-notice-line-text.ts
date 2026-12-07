@@ -76,7 +76,10 @@ export function noticeLineText(
       'modelUnavailable',
       'providerUnavailable',
       'providerSafetyStopped',
-      'providerResponseFailed'
+      'providerResponseFailed',
+      'compactionFailed',
+      'compactionUnconfirmed',
+      'sessionRestoredWithHistory'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
           (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)

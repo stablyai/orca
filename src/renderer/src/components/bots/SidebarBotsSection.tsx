@@ -5,6 +5,7 @@ import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -88,7 +89,6 @@ export function SidebarBotsSection({
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
   const [editingSquad, setEditingSquad] = useState<BotSquadDialogMode | null>(null)
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null)
-  const squads = useAppStore((s) => s.botSquads)
   const toggleBotSquadFold = useAppStore((s) => s.toggleBotSquadFold)
   // Bots and groups share one list and one order; the folded header shows bots only.
   const savedEntries = useMemo(
@@ -130,8 +130,9 @@ export function SidebarBotsSection({
   const searchOpen = search.open
   // Only the saved order can be dragged, as for workspaces.
   const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
-  const hasEntries = savedEntries.length > 0 || squads.length > 0
-  const cardHidden = useAppStore((s) => s.settings?.botsOnboardingCardHidden === true)
+  const hasEntries = useAppStore((s) => savedEntries.length > 0 || s.botSquads.length > 0)
+  // The first-bot card waits until every host has answered this session with no bot.
+  const knownNoBot = useKnownNoBot(!hasEntries)
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
   const collapsed = savedCollapsed && !searchOpen
@@ -288,7 +289,7 @@ export function SidebarBotsSection({
                 </div>
               )
             ) : displayRows.length === 0 ? (
-              collapsed || hasRequests || cardHidden ? null : (
+              collapsed || hasRequests || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : collapsed ? null : (

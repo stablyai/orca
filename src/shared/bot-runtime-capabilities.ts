@@ -83,6 +83,9 @@ export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
 // too: a host shows Waiting only to a client that reads it, and as In progress to one that doesn't.
 export const BOTS_ITEM_WAITING_CAPABILITY = 'bots.item-waiting.v1' as const
 
+/** This client can display Needs you items after the age cutoff. */
+export const BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY = 'bots.persistent-needs-you.v1' as const
+
 // Clients send this when they draw an item's `wait_ended` events; an older client draws an unknown event
 // as a blank line, so the host leaves those events out of its reads.
 export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const

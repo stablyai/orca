@@ -22,12 +22,8 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
     if (options?.invalidateGitScans !== false) {
       runWorktreeChangeInvalidators(repoId)
     }
-    if (options) {
-      const { sortOrders: _sortOrders, ...notifierOptions } = options
-      this.notifier?.worktreesChanged(repoId, undefined, notifierOptions)
-    } else {
-      this.notifier?.worktreesChanged(repoId)
-    }
+    // Invalidators already ran above when requested; avoid running them a second time in the window notifier.
+    this.notifier?.worktreesChanged(repoId, undefined, { invalidateGitScans: false })
     this.emitClientEvent({
       type: 'worktreesChanged',
       repoId,

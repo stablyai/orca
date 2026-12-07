@@ -362,6 +362,10 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   admittedSendCount = (sessionId: string) => this.transactions.admittedSendCount(sessionId)
 
+  queueTail = (): Promise<unknown> => this.transactions.queueTail()
+
+  drain = (): Promise<void> => this.transactions.drain()
+
   commitOperationReceipt = (receipt: JournalOperationReceipt) =>
     this.transactions.commitReceipt(receipt)
 

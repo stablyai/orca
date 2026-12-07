@@ -114,7 +114,8 @@ function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefi
 }
 
 /** Keeps form field identity while presenting choices and text on the existing question card.
- *  With `writeIns`, a choice field also takes typed text as its value (added to an array's). */
+ *  With `writeIns`, a choice field without a text companion also takes typed text as its value
+ *  (added to an array's). */
 export function acpFormElicitationPresentation(
   params: unknown,
   { writeIns = false }: { writeIns?: boolean } = {}
@@ -169,7 +170,8 @@ export function acpFormElicitationPresentation(
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
-    const writeIn = writeIns && property.type !== 'boolean'
+    // A text companion already carries typed text, which the choice field's schema would reject.
+    const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
     const ownText = [property.title, property.description].filter(Boolean)
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
@@ -196,7 +198,10 @@ export function acpFormElicitationPresentation(
               ...(typeof property.default === 'string'
                 ? { multiline: true, initialValue: property.default }
                 : {}),
-              ...(property.description ? { placeholder: property.description } : {})
+              ...(property.description ? { placeholder: property.description } : {}),
+              ...(isNumberField(property) || property.format !== undefined
+                ? { typedValue: true as const }
+                : {})
             }
           }
         : {})

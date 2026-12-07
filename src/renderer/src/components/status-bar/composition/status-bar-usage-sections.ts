@@ -17,6 +17,8 @@ export type StatusBarUsageSection = {
   labelFirst?: boolean
 }
 
+const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
+
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
   // Why 'all': the status bar keeps its original headline, Fable included.
   const headline = getUsageHeadlineSection(p, t, 'all')
@@ -52,10 +54,11 @@ export function getStatusBarUsageSections(
     return getHeadlineSections(p, t)
   }
   if (p.buckets?.length) {
-    // Antigravity pool names vary by account tier.
+    // Antigravity pool names vary by account tier; Gemini's experimental pools stay hidden.
     const buckets = p.buckets.filter(
       (bucket) =>
         p.provider === 'antigravity' ||
+        STATUS_BAR_BUCKET_NAMES.has(bucket.name) ||
         isCursorUsageBucket(bucket.name) ||
         (p.provider === 'copilot' && bucket.name === COPILOT_AIC_BUCKET_NAME)
     )
