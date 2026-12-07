@@ -91,14 +91,24 @@ describe('xterm IME composition tail', () => {
     expect(renderedTail(term)).toBe('foo bar  baz')
   })
 
-  it('extends the tail past a gap once the preedit outgrows it', async () => {
+  it('keeps ordinary same-fill spaces in the insertion preview as the preedit grows', async () => {
     const term = await openTerminal('$ echo foo   bar', '$ echo '.length)
 
     compose(term, 'n')
-    expect(renderedTail(term)).toBe('foo')
+    expect(renderedTail(term)).toBe('foo   bar')
 
     dispatchComposition(term, 'compositionupdate', 'nihao')
     expect(renderedTail(term)).toBe('foo   bar')
+  })
+
+  it('keeps the full tail when the preedit exactly fills the padding before a divider', async () => {
+    const term = await openTerminal('$ echo foo   │ side draft', '$ echo '.length)
+
+    compose(term, 'ni')
+    expect(renderedTail(term)).toBe('foo')
+
+    dispatchComposition(term, 'compositionupdate', 'hao')
+    expect(renderedTail(term)).toBe('foo   │ side draft')
   })
 
   it('ends the tail at padding that paints the same colour through another encoding', async () => {
