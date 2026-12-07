@@ -15,6 +15,8 @@ export type TaskFolderSourceControlRouteState = {
   route: TaskFolderSourceControlRoute | null
   /** Shown instead of the panel when the workspace's host runs an Orca without the RPCs. */
   updateHostMessage: string | null
+  /** The host's support is not known yet, so neither the panel nor a fallback message shows. */
+  pending: boolean
 }
 
 /** Route a Task Folder's unified Source Control to the host that owns its checkouts; `null` is no Task Folder. */
@@ -43,11 +45,16 @@ export function useTaskFolderSourceControlRoute(
     [target, worktreeId]
   )
   if (!route) {
-    return { route: null, updateHostMessage: null }
+    return { route: null, updateHostMessage: null, pending: false }
+  }
+  // Hold calls until support is proven: an older host would answer them with method-not-found.
+  if (route.target.kind === 'environment' && capability === 'unknown') {
+    return { route: null, updateHostMessage: null, pending: true }
   }
   if (route.target.kind === 'environment' && capability === 'unsupported') {
     return {
       route: null,
+      pending: false,
       updateHostMessage: t(
         'sourceControl.multiRepo.updateHost',
         "Update Orca on {{host}} to see this Task Folder's repositories here",
@@ -55,5 +62,5 @@ export function useTaskFolderSourceControlRoute(
       )
     }
   }
-  return { route, updateHostMessage: null }
+  return { route, updateHostMessage: null, pending: false }
 }

@@ -134,6 +134,28 @@ describe('Task Folder Source Control on the workspace host', () => {
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
+  it("holds a WSL host's calls until it is known to serve them", async () => {
+    mocks.capability = 'unknown'
+    mocks.model = folderTaskModel('runtime:wsl-env')
+    renderPanel()
+
+    await Promise.resolve()
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+    expect(mocks.getMultiRepoStatus).not.toHaveBeenCalled()
+    expect(screen.queryByText('All repos')).toBeNull()
+    expect(screen.queryByText('Source Control is only available for Git repositories')).toBeNull()
+  })
+
+  it('has no unified panel for a Task Folder on a direct SSH host', async () => {
+    mocks.model = folderTaskModel('ssh:box')
+    renderPanel()
+
+    await screen.findByText('Source Control is only available for Git repositories')
+    expect(screen.queryByText('All repos')).toBeNull()
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+    expect(mocks.getMultiRepoStatus).not.toHaveBeenCalled()
+  })
+
   it('asks for an Orca update on a host without the Task Folder RPCs', async () => {
     mocks.capability = 'unsupported'
     mocks.model = folderTaskModel('runtime:wsl-env')

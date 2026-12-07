@@ -1,4 +1,7 @@
-import { isRemoteExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  isRemoteExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host/execution-host'
 import { WorktreeSelector } from '../../../../../../shared/rpc-contract/source-control/git-core-params'
 import {
   GitTaskFolderCommitMember,
@@ -19,7 +22,8 @@ async function resolveLocalTaskFolderWorktreeId(
   runtime: OrcaRuntimeService,
   selector: string
 ): Promise<string> {
-  const worktree = await runtime.showManagedWorktree(selector)
+  // Require this host's own row: an id shared with an SSH twin must not resolve to the twin.
+  const worktree = await runtime.showManagedWorktree(selector, LOCAL_EXECUTION_HOST_ID)
   if (isRemoteExecutionHostId(worktree.hostId)) {
     throw new Error('Task Folder Source Control is not available for this workspace host')
   }

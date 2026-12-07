@@ -46,6 +46,9 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
         </div>
       )
     }
+    if (taskFolder.pending) {
+      return <div className="h-full" />
+    }
     return (
       <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
         {taskFolder.updateHostMessage ??

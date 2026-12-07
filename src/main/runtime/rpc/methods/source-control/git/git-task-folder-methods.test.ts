@@ -6,6 +6,9 @@ import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcContext } from '../../../core'
 import { GIT_TASK_FOLDER_METHODS } from './git-task-folder-methods'
+import { OrcaRuntimeService } from '../../../../orca-runtime'
+import { partialRuntimeStore } from '../../../../construction/test-context/runtime-store-partial-fixture'
+import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 
 const execFileAsync = promisify(execFile)
 
@@ -82,7 +85,7 @@ describe('Task Folder Source Control RPCs', () => {
       runtime
     )
 
-    expect(runtime.showManagedWorktree).toHaveBeenCalledWith('id:folder::task')
+    expect(runtime.showManagedWorktree).toHaveBeenCalledWith('id:folder::task', 'local')
     expect(snapshot).toMatchObject({
       repositories: [{ rootPath: memberPath, changes: [{ path: 'new.txt' }] }]
     })
@@ -112,5 +115,71 @@ describe('Task Folder Source Control RPCs', () => {
     await expect(
       callMethod('git.taskFolderStatus', { worktree: 'id:folder::task' }, runtime)
     ).rejects.toThrow('not available for this workspace host')
+  })
+
+  it("resolves a folder project's Task Folder through the host's own workspace lookup", async () => {
+    const anchor = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-tf-anchor-')))
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-tf-task-')))
+    tempDirs.push(anchor, root)
+    const memberPath = path.join(root, 'api')
+    await initGitRepo(memberPath)
+    await fs.writeFile(path.join(memberPath, 'new.txt'), 'hello\n', 'utf8')
+    const repo = {
+      id: 'anchor',
+      path: anchor,
+      displayName: 'anchor',
+      badgeColor: 'blue',
+      addedAt: 1,
+      kind: 'folder' as const
+    }
+    // A folder project's Task Folder is an instance row of the anchor folder, rooted elsewhere.
+    const worktreeId = `anchor::${anchor}::workspace:task-1`
+    const rows: Record<string, WorktreeMeta> = {
+      [worktreeId]: {
+        instanceId: 'task-1',
+        hostId: 'local',
+        displayName: 'test-work',
+        comment: '',
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
+        taskFolderRoot: root,
+        taskFolderMembers: [
+          {
+            memberId: 'api',
+            displayName: 'api',
+            kind: 'git',
+            sourcePath: memberPath,
+            checkoutPath: memberPath,
+            relativePath: 'api'
+          }
+        ]
+      }
+    }
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getRepos: () => [repo],
+        getRepo: (id) => (id === repo.id ? repo : undefined),
+        getAllWorktreeMeta: () => rows,
+        getWorktreeMeta: (id) => rows[id],
+        getWorktreeMetaForHost: (id, host) => (host === 'local' ? rows[id] : undefined),
+        setWorktreeMeta: (target, updates) => (rows[target.id] = { ...rows[target.id], ...updates })
+      })
+    )
+
+    const snapshot = await callMethod(
+      'git.taskFolderStatus',
+      { worktree: `id:${worktreeId}` },
+      runtime
+    )
+
+    expect(snapshot).toMatchObject({
+      repositories: [{ rootPath: memberPath, changes: [{ path: 'new.txt' }] }]
+    })
   })
 })
