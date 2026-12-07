@@ -266,6 +266,17 @@ function formatAutomationRunFollowUp(
   return `${prefix}: ${command.join(' ')}`
 }
 
+function formatAutomationRunTimestamps(run: AutomationRun): string[] {
+  if (run.launchedAt != null) {
+    return [`launchedAt: ${new Date(run.launchedAt).toISOString()}`]
+  }
+  // Only show the older dispatch timestamp when the run's status confirms handoff.
+  if (run.dispatchedAt != null && (run.status === 'dispatched' || run.status === 'completed')) {
+    return [`dispatchedAt: ${new Date(run.dispatchedAt).toISOString()}`]
+  }
+  return []
+}
+
 export function formatAutomationRun(
   result: { run: AutomationRun },
   target: AutomationRunFollowUpTarget = {}
@@ -278,9 +289,7 @@ export function formatAutomationRun(
     `status: ${result.run.status}`,
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
-    ...(result.run.launchedAt != null
-      ? [`launchedAt: ${new Date(result.run.launchedAt).toISOString()}`]
-      : []),
+    ...formatAutomationRunTimestamps(result.run),
     ...(result.run.workspaceId ? [`workspaceId: ${result.run.workspaceId}`] : []),
     ...(result.run.terminalSessionId ? [`terminalSessionId: ${result.run.terminalSessionId}`] : []),
     ...(result.run.terminalPaneKey ? [`terminalPaneKey: ${result.run.terminalPaneKey}`] : []),
@@ -318,9 +327,14 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
     return 'No automation runs found.'
   }
   return result.runs
-    .map(
-      (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.launchedAt != null ? `\nlaunchedAt: ${new Date(run.launchedAt).toISOString()}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+    .map((run) =>
+      [
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}`,
+        columnField(run.title),
+        ...formatAutomationRunTimestamps(run),
+        ...(run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(run)}`] : []),
+        ...(run.error ? [`error: ${run.error}`] : [])
+      ].join('\n')
     )
     .join('\n\n')
 }
