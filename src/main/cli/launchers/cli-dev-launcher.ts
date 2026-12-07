@@ -89,16 +89,18 @@ export function buildWindowsDevLauncher(
   userDataPath: string
 ): string {
   return `@echo off
-setlocal
+setlocal DisableDelayedExpansion
 set "ELECTRON=${escapeWindowsBatchValue(execPathValue)}"
 set "CLI=${escapeWindowsBatchValue(cliEntryPath)}"
 set "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"
+setlocal EnableDelayedExpansion
 if not defined ORCA_APP_EXECUTABLE (
-  set "ORCA_APP_EXECUTABLE=%ELECTRON%"
+  set "ORCA_APP_EXECUTABLE=!ELECTRON!"
   set "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"
 )
-set "ORCA_NODE_OPTIONS=%NODE_OPTIONS%"
-set "ORCA_NODE_REPL_EXTERNAL_MODULE=%NODE_REPL_EXTERNAL_MODULE%"
+set "ORCA_NODE_OPTIONS=!NODE_OPTIONS!"
+set "ORCA_NODE_REPL_EXTERNAL_MODULE=!NODE_REPL_EXTERNAL_MODULE!"
+setlocal DisableDelayedExpansion
 set NODE_OPTIONS=
 set NODE_REPL_EXTERNAL_MODULE=
 set ELECTRON_RUN_AS_NODE=1
@@ -108,7 +110,7 @@ set ELECTRON_RUN_AS_NODE=1
 
 export function buildWindowsForwarder(launcherPath: string): string {
   return `@echo off
-setlocal
+setlocal DisableDelayedExpansion
 set "ORCA_LAUNCHER=${escapeWindowsBatchValue(launcherPath)}"
 "%ORCA_LAUNCHER%" %*
 `

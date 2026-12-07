@@ -124,31 +124,37 @@ export async function readCheckoutMarkerIdentity(
   }
 }
 
+function assertAcceptedMarker(
+  worktreePath: string,
+  state: CheckoutMarkerState,
+  gitdir: string | undefined
+): void {
+  if (state.kind !== 'absent' && (state.kind !== 'file' || state.identity !== gitdir)) {
+    throw differentCheckoutAtPathError(worktreePath)
+  }
+}
+
 export async function captureAcceptedCheckoutGuard(
   worktreePath: string,
-  options: LocalWorktreeFilesystemOptions = {}
+  options: LocalWorktreeFilesystemOptions = {},
+  accepted?: Pick<AcceptedCheckoutGuard, 'gitdir'>
 ): Promise<AcceptedCheckoutGuard> {
   const initial = await readCheckoutMarkerState(worktreePath, options)
-  if (initial.kind === 'other') {
+  if (accepted) {
+    assertAcceptedMarker(worktreePath, initial, accepted.gitdir)
+  } else if (initial.kind === 'other') {
     throw unconfirmedCheckoutAtPathError(worktreePath)
   }
   const gitdir = initial.kind === 'file' ? initial.identity : undefined
-  const forbidAnyMarker = initial.kind === 'absent'
   return {
     gitdir,
-    markerOptions: {
-      ...(gitdir !== undefined ? { expectedMarker: gitdir } : {}),
-      ...(forbidAnyMarker ? { forbidAnyMarker: true } : {})
-    },
-    verify: async () => {
-      const current = await readCheckoutMarkerState(worktreePath, options)
-      if (current.kind === 'absent') {
-        return
-      }
-      if (forbidAnyMarker || current.kind !== 'file' || current.identity !== gitdir) {
-        throw differentCheckoutAtPathError(worktreePath)
-      }
-    }
+    markerOptions: gitdir === undefined ? { forbidAnyMarker: true } : { expectedMarker: gitdir },
+    verify: async () =>
+      assertAcceptedMarker(
+        worktreePath,
+        await readCheckoutMarkerState(worktreePath, options),
+        gitdir
+      )
   }
 }
 

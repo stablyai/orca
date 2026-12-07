@@ -19,6 +19,7 @@ import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
+import { injectTerminalProjectEnv } from './terminal-project-env'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -218,6 +219,15 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
+    if (input.getSettings?.()?.experimentalRustTerminalHost === true) {
+      spawnOptions.useRustPtyHost = true
+    }
+    await injectTerminalProjectEnv({
+      store: input.store,
+      worktreeId: args.worktreeId,
+      spawnOptions,
+      env
+    })
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

@@ -16,6 +16,7 @@ import {
   moveBotSidebarGroup,
   removeBotSidebarGroup
 } from '../../../../shared/bots/bot-sidebar-group-parents'
+import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   BotSidebarFolderCreateParams,
@@ -28,10 +29,18 @@ import {
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
+export function readRuntimeBotSidebar(runtime: RpcContext['runtime']) {
+  let botSidebarView
+  try {
+    botSidebarView = normalizeBotSidebarView(runtime.getUIState().botSidebarView)
+  } catch {
+    botSidebarView = normalizeBotSidebarView(undefined)
+  }
+  return { botSidebarView, botSidebarFolders: readRuntimeBotSidebarFolders(runtime) }
+}
+
 /** Safely reads folder organization from a runtime whose desktop UI store may be unavailable. */
-export function readRuntimeBotSidebarFolders(
-  runtime: RpcContext['runtime']
-): BotSidebarFolderState {
+function readRuntimeBotSidebarFolders(runtime: RpcContext['runtime']): BotSidebarFolderState {
   try {
     const getUIState = runtime.getUIState
     if (typeof getUIState !== 'function') {

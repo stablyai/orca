@@ -8,6 +8,11 @@ import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { buildBody, postHookEvent } from '../../agent-hooks/server/testing/server.test-fixtures'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import {
+  countNeedsYouForBadge,
+  subscribeNeedsYouBadgeChanges,
+  WaitingPanesTracker
+} from '../../runtime/push/needs-you-badge-count'
 import type { PtyLayoutTarget } from '../../runtime/terminal/layout/terminal-layout-state'
 import { B, C, O, rig, settleTeammateRig, SCOPE, TEAMMATE } from './teammate-tabs.test-support'
 import {
@@ -313,9 +318,21 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
   const ownersFeed: string[] = []
   const everyPane: string[] = []
   const pluginsFeed: string[] = []
+  const badgeSource = {
+    getAgentStatusSnapshotFn: () => hooks.server.getStatusSnapshot(),
+    getAgentStatusRowsForPane: (paneKey: string) => hooks.server.getStatusSnapshotForPane(paneKey),
+    agentTransitions: r.runtime.agentTransitions
+  }
+  const badgeWaitingPanes = new WaitingPanesTracker()
+  const badgeChanged = vi.fn()
   const stops = [
     r.runtime.agentTransitions.subscribeHostLists((change) => ownersFeed.push(change.paneKey)),
     r.runtime.agentTransitions.subscribe((change) => everyPane.push(change.paneKey)),
+    subscribeNeedsYouBadgeChanges(badgeSource, {
+      isActive: () => true,
+      onChange: badgeChanged,
+      waitingPanes: badgeWaitingPanes
+    }),
     // What the plugin host forwards of each accepted row.
     hooks.server.subscribeEnrichedStatus((row) => {
       const event = projectPluginAgentStatusChangedPayload(row, null)
@@ -352,10 +369,21 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
         .getStatusSnapshotForPane(makePaneKey(matesTab!, matesLeaf!))
         .map((row) => row.worktreeId)
     ).toEqual([r.runtime['ptysById'].get(mates.ptyId)!.worktreeId])
+    // A teammate's waiting terminal raises neither owner alerts nor the owner's app-icon badge.
+    const matesWaitingPane = makePaneKey(matesTab!, matesLeaf!)
+    hooks.report({ paneKey: matesWaitingPane, worktreeId: r.workspace, state: 'waiting' })
+    expect(badgeChanged).not.toHaveBeenCalled()
+    expect((await countNeedsYouForBadge(badgeSource)).count).toBe(0)
+    expect(
+      (await countNeedsYouForBadge(badgeSource, Date.now, { waitingPanes: badgeWaitingPanes }))
+        .count
+    ).toBe(0)
+
     const matesPane = runAgent(mates.id)
     await chatTabCommandsSettled()
     expect(everyPane).toContain(matesPane)
     expect(ownersFeed).toEqual([])
+    expect(badgeChanged).not.toHaveBeenCalled()
     // As a paired computer's agent would: named by the Home, never their own workspace's key.
     expect(pluginsFeed).toContain(`${matesPane} in ${r.workspace}`)
     expect(pluginsFeed.every((event) => event.endsWith(` in ${r.workspace}`))).toBe(true)
@@ -368,9 +396,22 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
     hooks.report({ paneKey: strayPane, worktreeId: r.workspace, state: 'working' })
     expect(everyPane).not.toContain(strayPane)
     expect(ownersFeed).toEqual([])
+    const [ownersTab, ownersLeaf] = owners.id.split('::')
+    hooks.report({
+      paneKey: makePaneKey(ownersTab!, ownersLeaf!),
+      worktreeId: r.workspace,
+      state: 'waiting'
+    })
+    expect(badgeChanged).toHaveBeenCalled()
+    expect((await countNeedsYouForBadge(badgeSource)).count).toBe(1)
+    expect(
+      (await countNeedsYouForBadge(badgeSource, Date.now, { waitingPanes: badgeWaitingPanes }))
+        .count
+    ).toBe(1)
     const ownersPane = runAgent(owners.id)
     expect(ownersFeed).toContain(ownersPane)
     expect(pluginsFeed).toEqual([
+      `${ownersPane} in ${r.workspace}`,
       `${ownersPane} in ${r.workspace}`,
       `${ownersPane} in ${r.workspace}`
     ])

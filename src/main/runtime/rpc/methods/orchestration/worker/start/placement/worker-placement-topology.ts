@@ -150,6 +150,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
       ? undefined
       : parentPermission?.mode
+  // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
   const options =
     support && inheritedMode !== undefined
       ? {

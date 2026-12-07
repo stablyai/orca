@@ -19,6 +19,7 @@ import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
+import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -41,11 +42,11 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { listedBotsFacts, listedNeedsYouFacts, readRuntimeBotSidebarView } from './bots-list-facts'
+import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
-import { readRuntimeBotSidebarFolders } from './bots-sidebar-folders'
+import { readRuntimeBotSidebar } from './bots-sidebar-folders'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -79,7 +80,7 @@ export const BOT_METHODS = [
     // githubEvents2: whether it sends GitHub's newer events and label=, for trigger-options.
     // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
     // githubCiFinished: whether it sends github.ci_finished, for trigger-options and watch-pr.
-    // waits: each bot's waits still waiting, for its row; needsYou: its unstale Needs you items, for phones.
+    // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
     // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
     // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
     // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
@@ -90,12 +91,13 @@ export const BOT_METHODS = [
       const listing = runtime.bots.listing()
       const share = botShareScopedView(context)
       const scope = botShareScopeOf(context)
+      const legacy = needsLegacyBotCounts(context)
       if (share && scope) {
         // None of this host's own state; the teammate's own Needs you count.
         return {
           bots: share['bots.list'](listing.bots),
           botsEnabled: listing.botsEnabled,
-          ...(await listedNeedsYouFacts(runtime, scope))
+          ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
         }
       }
       const webhooks = runtime.getWebhooks()
@@ -108,9 +110,8 @@ export const BOT_METHODS = [
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
         // The host's Bot options and folder organization, so a phone lists its bots as this sidebar does.
-        botSidebarView: readRuntimeBotSidebarView(runtime),
-        botSidebarFolders: readRuntimeBotSidebarFolders(runtime),
-        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),
+        ...readRuntimeBotSidebar(runtime),
+        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
           threadReplies: false,
@@ -317,7 +318,13 @@ export const BOT_METHODS = [
       })
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
-      return { sessionId: empty ?? (await startBotSession(runtime, onAgent, { actsFor })) }
+      if (empty === null) {
+        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
+      }
+      await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
+        console.error('[bots] reused chat tab was not opened:', error)
+      )
+      return { sessionId: empty }
     }
   })
 ]

@@ -265,8 +265,10 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
   protected abstract checkDeliverySettledAndArmRecheck(
     ptyId: string,
-    reservedByMailbox?: ReadonlyMap<string, ReadonlySet<string> | undefined>
-  ): boolean
+    reservedByMailbox?: ReadonlyMap<string, ReadonlySet<string> | undefined>,
+    deliveryTakesOver?: boolean
+  ): boolean | 'stopping'
+  protected abstract retireTerminalTurnStop(ptyId: string): void
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
   abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
   protected abstract resolveOrchestrationPointerSubmitTarget(
@@ -282,9 +284,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     resource: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>
   ): boolean
   abstract isSetupTerminalRunning(handle: string): boolean
-  protected abstract getWorkspaceSessionForWorktree(
-    worktreeId: string
-  ): WorkspaceSessionState | null
+  protected abstract getWorkspaceSessionForWorktree(id: string): WorkspaceSessionState | null
   protected abstract getTrackedDisplayTitleForPty(ptyId: string): string | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void

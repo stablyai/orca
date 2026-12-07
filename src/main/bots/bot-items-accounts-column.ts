@@ -6,7 +6,16 @@ import { BOT_PR_WATCH_MIGRATION_SQL } from './bot-pr-watch-tables'
 // the owner's, which every older row and every older build's insert reads as. Added at open, not as a
 // step, so builds without write floors keep writing the file.
 const ITEMS_ACCOUNTS_COLUMN_SQL = 'ALTER TABLE items ADD COLUMN acts_for_accounts TEXT'
-const PREVIEW_VERSION = 5
+
+/** Partial covering indexes for `BotItemsReads.needsYou` (both unscoped and people-scoped). */
+export const NEEDS_YOU_COVERING_INDEXES_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
+    ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id, acts_for_accounts)
+    WHERE status = 'needs_you';
+  CREATE INDEX IF NOT EXISTS idx_items_needs_you_snoozed
+    ON items(owner_bot_id, snoozed_until, last_activity_at, others_last_event_id, acts_for_accounts)
+    WHERE status = 'needs_you' AND snoozed_until IS NOT NULL;
+`
 
 function ensureBotItemsReassignColumns(db: SyncDatabase): void {
   for (const [name, definition] of [
@@ -44,6 +53,23 @@ export const SHARING_PREVIEW_CATCHUP_STEP: SqliteMigration = {
   }
 }
 
+/** Step 8: include acts_for_accounts in the Needs you covering indexes so scoped Needs you counts
+ *  stay covering-index scans; additive and idempotent for files stamped by older builds. */
+export const BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: 'SELECT 1',
+  apply: (db) => {
+    if (!hasItemsAccountsColumn(db)) {
+      db.exec(ITEMS_ACCOUNTS_COLUMN_SQL)
+    }
+    db.exec(`
+      DROP INDEX IF EXISTS idx_items_needs_you_covering;
+      DROP INDEX IF EXISTS idx_items_needs_you_snoozed;
+      ${NEEDS_YOU_COVERING_INDEXES_SQL}
+    `)
+  }
+}
+
 function hasItemsAccountsColumn(db: SyncDatabase): boolean {
   return !!db
     .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")
@@ -57,23 +83,6 @@ export function ensureItemsAccountsColumn(db: SyncDatabase): void {
       // Another opener may have added it while this one waited for the lock.
       if (!hasItemsAccountsColumn(db)) {
         db.exec(ITEMS_ACCOUNTS_COLUMN_SQL)
-      }
-    })
-  }
-}
-
-/** Builds without write floors open any file above 4 read-only. A preview's version-5 file is a
- *  version-4 file plus the column, so it goes back to 4, once; its column and rows stay. */
-export function returnPreviewAccountsStep(db: SyncDatabase, knownSteps: number): void {
-  if (knownSteps !== PREVIEW_VERSION - 1) {
-    return
-  }
-  const isPreviewFile = (): boolean =>
-    Number(db.pragma('user_version', { simple: true })) === PREVIEW_VERSION
-  if (isPreviewFile()) {
-    inWriteTransaction(db, () => {
-      if (isPreviewFile()) {
-        db.exec(`PRAGMA user_version = ${PREVIEW_VERSION - 1}`)
       }
     })
   }

@@ -2,8 +2,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
 import {
-  buildWindowsDispatchBriefPointer,
-  resolveBriefPointerCliCommand,
+  buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../workers/launch/dispatch-brief-delivery'
 import { sendAgentTurn } from '../../turn-delivery/send-agent-turn'
@@ -146,9 +145,11 @@ export async function dispatchTaskToWorker(params: {
       turn: usesBriefPointer
         ? {
             purpose: 'dispatch-brief-pointer',
-            body: buildWindowsDispatchBriefPointer(
+            body: buildWindowsDispatchBriefPointerForTarget(
               dispatch.id,
-              resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
+              cliTarget,
+              devMode,
+              runtime
             ),
             operationId: dispatch.id
           }

@@ -16,10 +16,7 @@ import {
   NativeChatCodeBlock,
   NativeChatPlainCodeBlock
 } from '../../markdown/code/NativeChatCodeBlock'
-import {
-  NATIVE_CHAT_ROW_LANDING_RING,
-  NATIVE_CHAT_ROW_LANDING_RING_HANGING
-} from './native-chat-row-landing-ring'
+import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
@@ -61,7 +58,6 @@ export function NativeChatAssistantMessageRow({
     continuesTurn = false,
     endsResponse,
     latestResponse = true,
-    actionsHang = false,
     runtimeContext,
     fork
   } = props
@@ -101,7 +97,12 @@ export function NativeChatAssistantMessageRow({
       className={cn(
         'group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground',
         NATIVE_CHAT_ROW_LANDING_RING,
-        showControls && actionsHang && NATIVE_CHAT_ROW_LANDING_RING_HANGING,
+        // While an earlier reply's actions show in the gap below, its ring takes them in too.
+        showControls &&
+          !latestResponse &&
+          (fork?.pendingItemId === message.id
+            ? 'can-hover:after:-bottom-4'
+            : 'can-hover:hover:after:-bottom-4 can-hover:has-[:focus-visible]:after:-bottom-4'),
         isSystem && 'text-xs text-chat-foreground-faint'
       )}
     >
@@ -144,14 +145,19 @@ export function NativeChatAssistantMessageRow({
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
+          // Where a pointer hovers, an earlier reply's row takes no height: a 16px strip in the block
+          // gap below, shown on hover or keyboard focus (or while its fork is pending). It spans the
+          // row, so a pointer moving down from anywhere on the reply keeps it shown. Its 24px buttons
+          // overhang the strip evenly, so while shown it sits above the next row, and their focus
+          // rings draw inside them rather than over the reply's last line.
           className={cn(
             'w-fit select-none',
             !latestResponse &&
-              fork?.pendingItemId !== message.id &&
-              'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
-            // They hang into the gap below only above the next turn's opening row. Never in a
-            // section, which keeps them inside its border.
-            actionsHang && '-mb-1'
+              'can-hover:absolute can-hover:inset-x-0 can-hover:top-full can-hover:h-4 can-hover:w-auto can-hover:[&_button]:ring-inset group-hover:z-10 [.group:has(:focus-visible)_&]:z-10',
+            !latestResponse &&
+              (fork?.pendingItemId === message.id
+                ? 'z-10'
+                : 'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100')
           )}
         />
       ) : null}

@@ -37,6 +37,9 @@ export type NativeChatToolRunAsides = {
   after: readonly React.JSX.Element[]
 }
 
+/** Work rows of one kind sit the transcript's small gap apart. */
+const WORK_ROWS_CLASS = 'flex flex-col gap-2'
+
 /** Stable empty default: a fresh array literal per render breaks memoization. */
 const NO_SUBAGENT_GROUPS: NativeChatSubagentGroupBlock[] = []
 const NO_BACKGROUND_TASKS: NativeChatBackgroundTaskBlock[] = []
@@ -142,12 +145,16 @@ export function NativeChatToolRun({
 
   // Standalone rosters/tasks have no tool calls for a header to summarize.
   if (blocks.length === 0) {
-    return standaloneRows.length > 0 ? <div className={spacing}>{standaloneRows}</div> : null
+    return standaloneRows.length > 0 ? (
+      <div className={cn(spacing, WORK_ROWS_CLASS)}>{standaloneRows}</div>
+    ) : null
   }
 
   return (
     <div className={spacing}>
-      {standaloneRows}
+      {standaloneRows.length > 0 ? (
+        <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
+      ) : null}
       {hasAskCall ? (
         <NativeChatAwaitingInputRow
           subject={askSubject}

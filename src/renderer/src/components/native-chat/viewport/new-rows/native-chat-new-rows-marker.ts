@@ -6,7 +6,7 @@ import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
-import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
+import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import { compareAgentJournalPositions } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { AgentJournalPosition } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { useAppStore } from '@/store'
@@ -139,6 +139,8 @@ export type NativeChatNewRowsMarkerState = NativeChatNewRowsMarkerPlacement & {
   /** The reader has just come back: bring the marker into view, once. */
   arriving: boolean
   onArrived: () => void
+  /** The reader pressed or typed on the conversation since this arrival committed, rendered yet or not. */
+  actedSinceArrival: () => boolean
   onDismiss: () => void
 }
 
@@ -191,6 +193,8 @@ type Seen = {
   /** Stands until the reader answers. */
   missed: NativeChatMissedRows | null
   arriving: boolean
+  /** The reader pressed on the conversation while away: that press is what brought them back. */
+  pressedAway: boolean
 }
 
 /** The reader looks away: an unanswered marker whose row still stands is kept, as they may be midway through it. */
@@ -203,7 +207,14 @@ function leaving(
   const marked =
     nativeChatNewRowsMarkerPlacement([...slots, ...waitingSlots], seen.missed, expandedTurnKeys) !==
     undefined
-  return { ...seen, watching: false, left: marked ? null : nativeChatLeftAt(slots, waitingSlots) }
+  return {
+    ...seen,
+    watching: false,
+    left: marked ? null : nativeChatLeftAt(slots, waitingSlots),
+    // A reveal still waiting for its frame belongs to the return the reader just left.
+    arriving: false,
+    pressedAway: false
+  }
 }
 
 export function useNativeChatNewRowsMarker(
@@ -222,32 +233,36 @@ export function useNativeChatNewRowsMarker(
   index: number
   /** The reader answered the conversation, so nothing in it is news to them. */
   dismiss: () => void
+  /** The reader pressed or typed on the conversation: their return keeps their place. */
+  readerActed: () => void
 } {
   // Off tracks nothing, so nothing is ever marked.
   const enabled = useAppStore((state) => nativeChatMarksNewMessages(state.settings))
-  const focused = useOrcaWindowForegroundFocused(enabled && isShowingLatest)
-  const watching = !enabled || focused
+  // Why main's report: focus inside a browser pane's webview leaves the document without focus and
+  // fires no blur, so the document's own focus would count a reader still in Orca as away.
+  const active = useWindowActive(enabled && isShowingLatest)
+  const watching = !enabled || active
   const kept = useNativeChatViewMemory<Seen>(
     memoryKey === undefined ? undefined : `new-rows:${memoryKey}`,
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [seenState, setSeen] = useState<Seen>(
-    () => kept.saved ?? { watching, left: null, missed: null, arriving: false }
+    () => kept.saved ?? { watching, left: null, missed: null, arriving: false, pressedAway: false }
   )
   let seen = seenState
   // A transcript key that changes mid-view takes that transcript's own kept place, never this one's.
   const [seenKey, setSeenKey] = useState(memoryKey)
   if (seenKey !== memoryKey) {
-    seen = kept.saved ?? { watching, left: null, missed: null, arriving: false }
+    seen = kept.saved ?? { watching, left: null, missed: null, arriving: false, pressedAway: false }
     setSeenKey(memoryKey)
     setSeen(seen)
   }
   const { write: keep } = kept
   // With marking off nothing is tracked, so nothing is kept.
   useEffect(() => keep(enabled ? seen : undefined), [enabled, keep, seen])
-  const latest = useRef({ enabled, seen, slots, waitingSlots, expandedTurnKeys })
+  const latest = useRef({ enabled, seen, slots, waitingSlots, expandedTurnKeys, isShowingLatest })
   useLayoutEffect(() => {
-    latest.current = { enabled, seen, slots, waitingSlots, expandedTurnKeys }
+    latest.current = { enabled, seen, slots, waitingSlots, expandedTurnKeys, isShowingLatest }
   })
   // Why: a hidden view runs no effects, so where the reader left is kept as it hides, before a release. Layout, so
   // a key change keeps the old transcript's own place: this cleanup runs before `latest` takes the new one.
@@ -268,13 +283,15 @@ export function useNativeChatNewRowsMarker(
   )
   if (!enabled) {
     if (!seen.watching || seen.left !== null || seen.missed !== null) {
-      setSeen({ watching, left: null, missed: null, arriving: false })
+      setSeen({ watching, left: null, missed: null, arriving: false, pressedAway: false })
     }
   } else if (seen.watching !== watching) {
     const all = [...slots, ...waitingSlots]
     if (watching) {
       const missed = seen.left ? nativeChatMissedRows(all, seen.left) : seen.missed
-      setSeen({ watching, left: null, missed, arriving: seen.left !== null && missed !== null })
+      // A press that brought the reader back acts on what is under the pointer, so the view stays put.
+      const arriving = seen.left !== null && missed !== null && !seen.pressedAway
+      setSeen({ watching, left: null, missed, arriving, pressedAway: false })
     } else {
       setSeen(leaving(seen, slots, waitingSlots, expandedTurnKeys))
     }
@@ -292,6 +309,29 @@ export function useNativeChatNewRowsMarker(
       held.missed === null && held.left === null ? held : { ...held, missed: null, left: null }
     )
   }, [])
+  // Why: a press reported by a visual's frame renders at default priority, possibly after the arrival
+  // frame, so it is counted as it happens. The count at the arrival is taken in the same task as the
+  // commit that shows it, so no press can land between the two.
+  const acts = useRef(0)
+  const actsAtArrival = useRef(0)
+  useLayoutEffect(() => {
+    if (seen.arriving) {
+      actsAtArrival.current = acts.current
+    }
+  }, [seen.arriving])
+  const actedSinceArrival = useCallback(() => acts.current !== actsAtArrival.current, [])
+  const readerActed = useCallback(() => {
+    acts.current += 1
+    // Read at the press: React may run the updater after the chat has become current.
+    const showingLatest = latest.current.isShowingLatest
+    setSeen((held) => {
+      if (held.watching) {
+        return held.arriving ? { ...held, arriving: false } : held
+      }
+      // Only the window is inactive while the chat shows the latest, so this press brings the window back.
+      return held.pressedAway || !showingLatest ? held : { ...held, pressedAway: true }
+    })
+  }, [])
   const onArrived = useCallback(() => {
     setSeen((held) => (held.arriving ? { ...held, arriving: false } : held))
   }, [])
@@ -299,9 +339,9 @@ export function useNativeChatNewRowsMarker(
   const marker = useMemo(
     () =>
       key && place
-        ? { key, place, arriving: seen.arriving, onArrived, onDismiss: dismiss }
+        ? { key, place, arriving: seen.arriving, onArrived, onDismiss: dismiss, actedSinceArrival }
         : undefined,
-    [key, place, seen.arriving, onArrived, dismiss]
+    [key, place, seen.arriving, onArrived, dismiss, actedSinceArrival]
   )
-  return { marker, index: nativeChatSlotIndexOf(slots, key), dismiss }
+  return { marker, index: nativeChatSlotIndexOf(slots, key), dismiss, readerActed }
 }
