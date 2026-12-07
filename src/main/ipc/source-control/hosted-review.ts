@@ -110,10 +110,13 @@ async function resolveHostedReviewWorktreePath(
     return resolvedWorktreePath
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  const repoWorktrees =
-    Object.keys(localGitOptions).length > 0
-      ? await listRepoWorktreeGraph(repo, localGitOptions)
-      : await listRepoWorktreeGraph(repo)
+  // Why: a write refuses on a failed listing with Git's own error, not a false "does not belong".
+  const listing = { strict: membership === 'live' }
+  const repoWorktrees = await listRepoWorktreeGraph(
+    repo,
+    Object.keys(localGitOptions).length > 0 ? localGitOptions : undefined,
+    listing
+  )
   if (!repoWorktrees.some((worktree) => resolve(worktree.path) === resolvedWorktreePath)) {
     throw new Error('Access denied: worktree does not belong to repository')
   }
