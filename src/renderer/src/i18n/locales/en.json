@@ -2891,6 +2891,18 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "pressAndHold": {
+      "label": "Holding down a key",
+      "description": "Repeat suits terminal tools like Vim. The accent menu lets you pick characters like é. Applies to all of Orca after a restart.",
+      "repeat": "Repeat the character",
+      "accentMenu": "Show the accent menu",
+      "restartDescription": "Restart Orca to apply the key hold change.",
+      "keyword": {
+        "accent": "accent",
+        "keyRepeat": "key repeat",
+        "pressAndHold": "press and hold"
+      }
     }
   },
   "menu": {

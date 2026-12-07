@@ -15,6 +15,10 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
+import type {
+  PressAndHoldMode,
+  PressAndHoldModeState
+} from '../../shared/keybindings/macos-press-and-hold-mode'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 
 export type AppApi = {
@@ -32,6 +36,10 @@ export type AppApi = {
   restartAsAdministrator: () => Promise<void>
   /** Append filenames to this base: Vite /@fs in dev, file:// resources when packaged. */
   getFeatureWallAssetBaseUrl: () => Promise<string>
+  /** Local packaged Mac only; null elsewhere. `active` is the mode this launch runs with. */
+  getPressAndHoldMode?: () => Promise<PressAndHoldModeState | null>
+  /** Writes ApplePressAndHoldEnabled for Orca's bundle; applies on next launch. */
+  setPressAndHoldMode?: (mode: PressAndHoldMode) => Promise<PressAndHoldModeState | null>
   /** Drops macOS vibrancy while an opaque theme image covers it; no-op otherwise. */
   setWindowMaterialSuppressed: (suppressed: boolean) => Promise<void>
   /** Uses app.exit(0), bypassing normal quit handling. */

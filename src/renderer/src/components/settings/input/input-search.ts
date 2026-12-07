@@ -1,8 +1,29 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+
+export const getMacPressAndHoldSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.pressAndHold.label', 'Holding down a key'),
+  description: translate(
+    'settings.pressAndHold.description',
+    'Repeat suits terminal tools like Vim. The accent menu lets you pick characters like é. Applies to all of Orca after a restart.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('settings.pressAndHold.keyword.accent', 'accent'),
+    ...translateSearchKeyword('settings.pressAndHold.keyword.keyRepeat', 'key repeat'),
+    ...translateSearchKeyword('settings.pressAndHold.keyword.pressAndHold', 'press and hold'),
+    ...translateSearchKeyword('auto.components.settings.input.search.b51d47ceb7', 'input'),
+    ...translateSearchKeyword('auto.components.settings.input.search.886597d6b3', 'macos')
+  ]
+}))
+
+// Desktop Mac only; dev builds and failed probes still hide the row, which search cannot know synchronously.
+const canShowMacPressAndHold = (): boolean =>
+  navigator.userAgent.includes('Mac') && !isWebClientLocation()
 
 export const getInputPaneSearchEntries = createLocalizedCatalog(() => [
+  ...(canShowMacPressAndHold() ? [getMacPressAndHoldSearchEntry()] : []),
   {
     title: translate(
       'auto.components.settings.input.search.0e98af0293',

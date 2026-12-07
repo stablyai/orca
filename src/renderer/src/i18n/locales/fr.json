@@ -1648,6 +1648,18 @@
       "composioKey": "Clé Composio",
       "composioKeyDescription": "Une clé pour tous les bots de cet ordinateur, pour les applications que vous connectez via Composio. Vos connexions aux applications sont conservées par Composio."
     },
+    "pressAndHold": {
+      "label": "Maintien d’une touche",
+      "description": "La répétition convient aux outils de terminal comme Vim. Le menu des accents permet de choisir des caractères comme é. S’applique à tout Orca après un redémarrage.",
+      "repeat": "Répéter le caractère",
+      "accentMenu": "Afficher le menu des accents",
+      "restartDescription": "Redémarrez Orca pour appliquer le changement de maintien des touches.",
+      "keyword": {
+        "accent": "accent",
+        "keyRepeat": "répétition des touches",
+        "pressAndHold": "appui prolongé"
+      }
+    },
     "windowMaterial": {
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",
       "off": "Opaque",

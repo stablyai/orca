@@ -16,6 +16,10 @@ import {
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
+import type {
+  PressAndHoldMode,
+  PressAndHoldModeState
+} from '../../shared/keybindings/macos-press-and-hold-mode'
 
 export const appApi = {
   getSystemLanguageDetection: (browserPreferences?: readonly string[]) =>
@@ -41,6 +45,10 @@ export const appApi = {
     ),
   getFeatureWallAssetBaseUrl: (): Promise<string> =>
     ipcRenderer.invoke('app:getFeatureWallAssetBaseUrl'),
+  getPressAndHoldMode: (): Promise<PressAndHoldModeState | null> =>
+    ipcRenderer.invoke('app:getPressAndHoldMode'),
+  setPressAndHoldMode: (mode: PressAndHoldMode): Promise<PressAndHoldModeState | null> =>
+    ipcRenderer.invoke('app:setPressAndHoldMode', mode),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),
   relaunch: (): Promise<void> =>

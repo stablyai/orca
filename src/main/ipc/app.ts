@@ -244,6 +244,21 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     return readMacKeyboardLayoutSnapshot()
   })
 
+  ipcMain.handle('app:getPressAndHoldMode', async () => {
+    const { readPressAndHoldModeState } =
+      await import('../window/desktop-integration/macos-press-and-hold-default')
+    return readPressAndHoldModeState()
+  })
+
+  ipcMain.handle('app:setPressAndHoldMode', async (event, mode: unknown) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return null
+    }
+    const { writePressAndHoldMode } =
+      await import('../window/desktop-integration/macos-press-and-hold-default')
+    return writePressAndHoldMode(mode)
+  })
+
   ipcMain.handle('app:setWindowMaterialSuppressed', (event, suppressed: unknown) => {
     const window = isTrustedUIRenderer(event.sender)
       ? BrowserWindow.fromWebContents(event.sender)
