@@ -20,14 +20,12 @@ export const NativeChatUploadProgressBar = ({
 }: {
   progress: number
   className: string
-  label?: string
+  label: string
 }) => (
   <span
     role="progressbar"
     aria-label={label}
     aria-valuenow={progress}
-    aria-valuemin={0}
-    aria-valuemax={100}
     className={cn('overflow-hidden rounded-full bg-muted/85', className)}
   >
     <span
@@ -78,7 +76,11 @@ export function NativeChatFileCard({
           <span className="truncate text-sm text-chat-foreground">{name}</span>
           <span className="truncate text-xs">{meta}</span>
           {progress !== undefined ? (
-            <NativeChatUploadProgressBar progress={progress} className="mt-1 block h-1 w-full" />
+            <NativeChatUploadProgressBar
+              progress={progress}
+              label={name}
+              className="mt-1 block h-1 w-full"
+            />
           ) : null}
         </span>
       )}

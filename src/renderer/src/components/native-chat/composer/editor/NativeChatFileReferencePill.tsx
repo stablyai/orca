@@ -97,6 +97,7 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
         uploadProgress !== undefined ? (
           <NativeChatUploadProgressBar
             progress={uploadProgress}
+            label={label}
             className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 rounded-none"
           />
         ) : undefined
