@@ -234,7 +234,7 @@ describe('multi-element browser selection, clipboard copy/cut, and keyboard guar
     expect(result.current.grab.state).toBe('awaiting')
     expect(result.current.grabAnnotations.pendingAnnotationPayload).toBe(second)
     act(() => {
-      result.current.grabAnnotations.handleNavigateGrabSelection('up')
+      result.current.grabAnnotations.handleNavigateGrabSelection?.('up')
     })
     await waitFor(() =>
       expect(result.current.grabAnnotations.pendingAnnotationPayload?.target.selector).toBe(
@@ -268,6 +268,106 @@ describe('multi-element browser selection, clipboard copy/cut, and keyboard guar
     await waitFor(() => expect(result.current.grabAnnotations.selectedPayloads).toHaveLength(0))
     expect(clipboardWrites).toHaveLength(2)
     expect(clipboardWrites[1]).toContain('Selector: button.primary')
+  })
+
+  it('does not clear a newer selection or pending card when an earlier async Cut finishes', async () => {
+    const clipboardResolvers: (() => void)[] = []
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        ui: {
+          writeClipboardText: (text: string) =>
+            new Promise<void>((resolve) => {
+              clipboardWrites.push(text)
+              clipboardResolvers.push(resolve)
+            })
+        }
+      }
+    })
+
+    const waiters: ((result: BrowserGrabResult) => void)[] = []
+    const transport: BrowserGuestToolsTransport = {
+      setGrabMode: async () => ({ ok: true }),
+      awaitGrabSelection: () => new Promise<BrowserGrabResult>((resolve) => waiters.push(resolve)),
+      cancelGrab: async () => true,
+      grabPickedElementPresent: async () => true,
+      captureSelectionScreenshot: async () => ({ ok: false, reason: 'none' }),
+      extractHoverPayload: async () => ({ ok: false, reason: 'none' }),
+      setAnnotationViewportBridge: async () => true,
+      onGrabPolicyRetired: () => () => {},
+      onGrabModeToggle: () => () => {},
+      onGrabActionShortcut: () => () => {}
+    }
+
+    const { result } = renderHook(() => {
+      const grab = useGrabMode('page-1', transport, false)
+      const grabAnnotations = useBrowserPageGrabAnnotations({
+        browserTabId: 'page-1',
+        isActive: true,
+        grab,
+        containerRef: { current: null },
+        guestSurfaceRef: { current: null },
+        setBrowserOverlayViewport: () => {},
+        browserAnnotationsLength: 0
+      })
+      return { grab, grabAnnotations }
+    })
+
+    act(() => {
+      result.current.grabAnnotations.startGrabIntent('annotate')
+    })
+    await waitFor(() => expect(waiters).toHaveLength(1))
+
+    const first = makePayload('button.primary', 'button', 'Start trial')
+    const second = makePayload('h1.title', 'h1', 'Pricing')
+    act(() => {
+      waiters.shift()!({ opId: 'op-1', kind: 'selected', payload: first, additive: true })
+    })
+    await waitFor(() => expect(result.current.grabAnnotations.selectedPayloads).toHaveLength(1))
+    await waitFor(() => expect(waiters).toHaveLength(1))
+
+    // Start Cut while clipboard IPC stays pending.
+    act(() => {
+      expect(result.current.grabAnnotations.handleCutSelectedElements()).toBe(true)
+    })
+    expect(clipboardResolvers).toHaveLength(1)
+
+    // User makes a newer selection and opens the pending annotation card before clipboard IPC resolves.
+    act(() => {
+      waiters.shift()!({ opId: 'op-2', kind: 'selected', payload: second, additive: true })
+    })
+    await waitFor(() => expect(result.current.grabAnnotations.selectedPayloads).toHaveLength(2))
+    act(() => {
+      result.current.grabAnnotations.handleOpenPendingFromSelection()
+    })
+    expect(result.current.grabAnnotations.pendingAnnotationPayload).toBe(second)
+
+    // Completing the stale Cut must leave the newer selection and pending card intact.
+    await act(async () => {
+      clipboardResolvers.shift()!()
+      await Promise.resolve()
+    })
+    expect(result.current.grabAnnotations.selectedPayloads.map((p) => p.target.selector)).toEqual([
+      'button.primary',
+      'h1.title'
+    ])
+    expect(result.current.grabAnnotations.pendingAnnotationPayload).toBe(second)
+
+    // Cut still clears surviving chips and pending card if the grab stream transitions into error.
+    await waitFor(() => expect(waiters).toHaveLength(1))
+    act(() => {
+      waiters.shift()!({ opId: 'op-err', kind: 'error', reason: 'Connection lost' })
+    })
+    await waitFor(() => expect(result.current.grab.state).toBe('error'))
+    act(() => {
+      expect(result.current.grabAnnotations.handleCutSelectedElements()).toBe(true)
+    })
+    await act(async () => {
+      clipboardResolvers.shift()!()
+      await Promise.resolve()
+    })
+    expect(result.current.grabAnnotations.selectedPayloads).toEqual([])
+    expect(result.current.grabAnnotations.pendingAnnotationPayload).toBeNull()
   })
 })
 
@@ -458,7 +558,7 @@ describe('pending annotation card continuity across retargeting and anchor chip 
       latestApi = {
         startAnnotate: () => grabAnnotations.startGrabIntent('annotate'),
         openPending: grabAnnotations.handleOpenPendingFromSelection,
-        navigateUp: () => grabAnnotations.handleNavigateGrabSelection('up')
+        navigateUp: () => grabAnnotations.handleNavigateGrabSelection?.('up')
       }
       const annotationSend: Parameters<typeof BrowserGuestAnnotateOverlays>[0]['annotationSend'] = {
         browserAnnotations: [],

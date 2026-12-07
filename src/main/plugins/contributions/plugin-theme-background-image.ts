@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { parsePluginAppThemeArtifact } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
 import type {
@@ -7,7 +7,10 @@ import type {
 } from '../../../shared/plugins/artifacts/plugin-theme-background'
 import { pluginInstalledImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import { PLUGIN_THEME_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
-import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
+import {
+  isInsidePluginRoot,
+  readContainedPluginArtifactText
+} from '../artifacts/plugin-contained-artifact'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 const THEME_BACKGROUND_SLOT = /^theme-(0|[1-9]\d{0,2})(-video)?$/
@@ -43,8 +46,19 @@ export async function resolvePluginThemeBackground(
 // Why per file: a dev URL is otherwise fixed, so the renderer keeps the image it decoded before an
 // edit; keying on the folder's edit count would also refetch it, and restart a video, on unrelated saves.
 async function devFileVersion(rootDir: string, path: string): Promise<string> {
-  const file = await stat(resolve(rootDir, ...path.split(/[\\/]/))).catch(() => null)
-  return file ? `${file.ino}-${file.size}-${file.mtimeMs}-${file.ctimeMs}` : 'missing'
+  try {
+    const [rootReal, artifactReal] = await Promise.all([
+      realpath(resolve(rootDir)),
+      realpath(resolve(rootDir, ...path.split(/[\\/]/)))
+    ])
+    if (!isInsidePluginRoot(rootReal, artifactReal)) {
+      return 'missing'
+    }
+    const file = await stat(artifactReal)
+    return file.isFile() ? `${file.ino}-${file.size}-${file.mtimeMs}-${file.ctimeMs}` : 'missing'
+  } catch {
+    return 'missing'
+  }
 }
 
 /** The file behind a `theme-<index>` (image) or `theme-<index>-video` URL slot, re-read from the

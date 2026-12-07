@@ -1,10 +1,25 @@
 import type { AppState } from '@/store/types'
 import { getBrowserWorkspaceRemoteOwnerEnvironmentIds } from '../ownership/remote-browser-tab-ownership'
+import {
+  isLiveEnvironment,
+  type RuntimeEnvironmentCatalogState
+} from '../../web-session-tabs-sync/identity/mirror-row-ownership'
 
-type BrowserWorkspaceTabCloseState = Pick<
+export type BrowserWorkspaceTabCloseState = Pick<
   AppState,
   'browserPagesByWorkspace' | 'remoteBrowserPageHandlesByPageId'
->
+> &
+  RuntimeEnvironmentCatalogState &
+  Partial<Pick<AppState, 'runtimeEnvironmentCatalogHydrated'>>
+
+/** A failed paired-server read settles the catalog with an empty list, so it proves no server gone. */
+function isKnownEnvironment(state: BrowserWorkspaceTabCloseState, environmentId: string): boolean {
+  return (
+    isLiveEnvironment(state, environmentId) ||
+    (state.runtimeEnvironmentCatalogHydrated === false &&
+      !state.removedRuntimeEnvironmentIds?.has(environmentId))
+  )
+}
 
 export type BrowserWorkspaceTabClosePlan = {
   /**
@@ -53,8 +68,10 @@ export function planBrowserWorkspaceTabClose({
   const hasPages = pages.length > 0
   const ownerEnvironmentIds = getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
   if (ownerEnvironmentIds.length > 0) {
-    const activeEnvironmentIds = ownerEnvironmentIds.filter((environmentId) =>
-      isEnvironmentActive(environmentId)
+    // A server Orca no longer knows can never answer the close, so it must not hold the tab open.
+    const activeEnvironmentIds = ownerEnvironmentIds.filter(
+      (environmentId) =>
+        isEnvironmentActive(environmentId) && isKnownEnvironment(state, environmentId)
     )
     // When all owners disconnect, renderer teardown prevents an inert close.
     return activeEnvironmentIds.length === 0

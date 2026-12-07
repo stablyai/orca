@@ -150,9 +150,7 @@ export async function installOnJournal(
     get: store.getRecord,
     list: store.listRecords,
     endPooledRunPart: (sessionId, workload) =>
-      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload }),
-    markRestartByProof: (sessionId, relayId) =>
-      store.updateRecord(sessionId, { kind: 'restart-by-proof', relayId })
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
   if (deps.attentionDelivery) {
     const installed = host

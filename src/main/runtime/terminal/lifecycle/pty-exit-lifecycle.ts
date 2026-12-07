@@ -111,6 +111,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     if (processDeathCertified) {
       // An unverifiable exit keeps the facet tracked until a certified exit or prune.
       this.clearLiveProgramStatusFacet(ptyId)
+      void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
     for (const paneKey of exitPaneKeys) {
       if (this.paneHasSuccessorProcess(paneKey, ptyId, exitIncarnationId)) {

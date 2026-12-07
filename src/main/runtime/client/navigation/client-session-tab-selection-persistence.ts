@@ -114,6 +114,23 @@ export function hydrateClientSessionTabSelections(
   }
 }
 
+function mergeClosedTabIds(
+  primary: ReadonlySet<string>,
+  secondary: ReadonlySet<string>,
+  activeTabId: string | null
+): ReadonlySet<string> {
+  if (secondary.size === 0) {
+    return primary
+  }
+  const merged = new Set(primary)
+  for (const tabId of secondary) {
+    if (tabId !== activeTabId) {
+      merged.add(tabId)
+    }
+  }
+  return merged
+}
+
 export function migrateClientSessionTabWorktree(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
   oldWorktreeId: string,
@@ -123,12 +140,35 @@ export function migrateClientSessionTabWorktree(
   let changed = false
   for (const [clientNavigationId, statesByWorktree] of statesByClient) {
     const state = statesByWorktree.get(oldWorktreeId)
-    if (state) {
-      statesByWorktree.set(newWorktreeId, state)
-      statesByWorktree.delete(oldWorktreeId)
-      onMigrated(clientNavigationId, state)
-      changed = state.shouldPersist || changed
+    if (!state) {
+      continue
     }
+    const existing = statesByWorktree.get(newWorktreeId)
+    let next: StoredClientSessionTabSelection
+    if (!existing) {
+      next = state
+    } else {
+      // Explicit picks beat unpicked projections; break ties by newer revision, then canonical key.
+      const preferOld =
+        state.shouldPersist !== existing.shouldPersist
+          ? state.shouldPersist
+          : state.revision > existing.revision
+      const winner = preferOld ? state : existing
+      const loser = preferOld ? existing : state
+      next = {
+        ...winner,
+        revision: Math.max(existing.revision, state.revision),
+        closedTabIds: mergeClosedTabIds(
+          winner.closedTabIds,
+          loser.closedTabIds,
+          winner.selection.activeTabId
+        )
+      }
+    }
+    statesByWorktree.set(newWorktreeId, next)
+    statesByWorktree.delete(oldWorktreeId)
+    onMigrated(clientNavigationId, next)
+    changed = state.shouldPersist || changed
   }
   return changed
 }
