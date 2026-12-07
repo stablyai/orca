@@ -29,6 +29,7 @@ import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import { modelFallbackNotice } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback-notice'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
@@ -195,6 +196,35 @@ function beginAccountSwitch(
               stamp,
               until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
             })
+          }
+          // Marked before the next sweep sends Continue, so that send already runs on the fallback.
+          for (const chat of moved?.modelFallback?.chats ?? []) {
+            const from = chat.record.options?.model
+            if (!from || !isCurrent(chat)) {
+              continue
+            }
+            const fallback = {
+              from,
+              to: moved!.modelFallback!.to,
+              turnItemId: chat.cut.turnItemId,
+              at: now
+            }
+            await store
+              .updateRecord(chat.id, { kind: 'model-fallback', fallback, now })
+              .then(() =>
+                writeStructuredAgentSessionOrcaNote(
+                  host,
+                  chat.id,
+                  `model-fallback:${chat.cut.turnItemId}`,
+                  {
+                    kind: 'status',
+                    text: modelFallbackNotice(chat.record.provider, fallback),
+                    tone: 'notice',
+                    presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+                  }
+                )
+              )
+              .catch(warn)
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
             const { id, cut } = moved

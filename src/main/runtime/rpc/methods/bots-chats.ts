@@ -8,7 +8,7 @@ import type { AgentSessionConversationView } from '../../../../shared/agent-sess
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, botChatRunFields } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -272,7 +272,8 @@ export function botChatRecordRow(
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
     home: homeOf !== undefined,
-    ...(homeOf ? { homeOf } : {})
+    ...(homeOf ? { homeOf } : {}),
+    ...botChatRunFields(record)
   }
 }
 

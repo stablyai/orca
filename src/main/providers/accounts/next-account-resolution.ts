@@ -17,6 +17,10 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  modelUsageWindow,
+  type ModelUsageWindow
+} from '../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -45,6 +49,8 @@ export type AccountCandidate = {
   id: string
   label: string
   reserveCrunch?: true
+  /** No account had room for the chats' model: this one has room for their fallback model. */
+  modelFallback?: true
 }
 
 export function hostCooldownAccountKey(
@@ -68,10 +74,13 @@ function freshAccountReading(
   return reading && now - reading.updatedAt <= STALE_THRESHOLD_MS ? reading : null
 }
 
-const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =>
-  chats.some(({ record }) => /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? ''))
-    ? 'fableWeekly'
-    : undefined
+const recoveryModelWindow = (
+  provider: OrderedAccountProvider,
+  chats: readonly { record: AgentSessionRecord }[]
+): ModelUsageWindow | undefined =>
+  chats
+    .map(({ record }) => modelUsageWindow(provider, record.options?.model))
+    .find((window) => window !== undefined)
 
 /** Finds a signed-in account with reachable history at an existing quota switch point. */
 export async function selectNextHostAccount(input: {
@@ -82,6 +91,8 @@ export async function selectNextHostAccount(input: {
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly { record: AgentSessionRecord; transcriptPath?: string }[]
+  /** The model every model-metered chat falls back to when no account has room for its own. */
+  fallbackModel?: string | undefined
   now: number
   assertCurrent?: () => void
 }): Promise<AccountCandidate | undefined> {
@@ -106,86 +117,104 @@ export async function selectNextHostAccount(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const modelWindow = recoveryModelWindow(provider, input.affectedChats)
   const names = settings.managedAccountDisplayNames
-
-  let allPrimarySpent = true
-  for (const account of candidates) {
-    input.assertCurrent?.()
-    if (paused.has(account.id)) {
-      continue
-    }
-    const reserve = isAccountInReserve(tiers, account.id)
-    if (reserve && !reserveAllowed && !allPrimarySpent) {
-      continue
-    }
-    const runtime =
-      'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
-    const canReadLogin =
-      runtime !== 'wsl' &&
-      (provider !== 'claude' || router !== undefined) &&
-      !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
-    if (!canReadLogin) {
-      continue
-    }
-    const login =
-      'managedHomePath' in account
-        ? {
-            home: account.managedHomePath,
-            checkLogin: () => hasCodexSubscription(account),
-            covered: false
-          }
-        : await readClaudeLogin?.(account)
-    if (!login) {
-      continue
-    }
-    const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
-    if (candidateKey === sourceKey || (cooldowns?.[candidateKey] ?? 0) > now) {
-      continue
-    }
-    currentHome ??=
-      (await canonicalPath(activeAccount.home)) ??
-      normalizeRuntimePathForComparison(activeAccount.home)
-    if (
-      currentHome === normalizeRuntimePathForComparison(login.home) ||
-      currentHome === (await resolveHome(login.home))
-    ) {
-      continue
-    }
-    const reading = freshAccountReading(observations, login.covered ? null : account.id, now)
-    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
-      continue
-    }
-    if (!reserve) {
-      allPrimarySpent = false
-    }
-    if (tiers && !hasVerifiedAccountRoom(reading, now, modelWindow)) {
-      continue
-    }
-    const failure = reading?.usageMetadata?.failureKind
-    const authRejected =
-      (failure === 'stale-token' || failure === 'missing-credentials') &&
-      reading !== null &&
-      account.lastAuthenticatedAt <= reading.updatedAt
-    if (authRejected || (await login.checkLogin?.()) !== true) {
-      continue
-    }
-    history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
-    if (history === 'blocked') {
-      return undefined
-    }
-    const canOpen =
-      history === 'reachable' ||
-      (typeof history === 'object' &&
-        history.projects === (await resolveHome(join(login.home, 'projects'))))
-    if (!canOpen) {
-      continue
-    }
-    return {
-      id: account.id,
-      label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email,
-      ...(reserve && !reserveAllowed ? { reserveCrunch: true } : {})
-    }
+  const fallbackWindow = modelUsageWindow(provider, input.fallbackModel)
+  const preferred = await pick(modelWindow)
+  if (
+    preferred !== undefined ||
+    !input.fallbackModel ||
+    modelWindow === undefined ||
+    fallbackWindow === modelWindow
+  ) {
+    return preferred || undefined
   }
-  return undefined
+  const fallback = await pick(fallbackWindow)
+  return fallback ? { ...fallback, modelFallback: true } : undefined
+
+  /** Null: the chats' history cannot be read, so no account can open them. */
+  async function pick(
+    modelWindow: ModelUsageWindow | undefined
+  ): Promise<AccountCandidate | null | undefined> {
+    let allPrimarySpent = true
+    for (const account of candidates) {
+      input.assertCurrent?.()
+      if (paused.has(account.id)) {
+        continue
+      }
+      const reserve = isAccountInReserve(tiers, account.id)
+      if (reserve && !reserveAllowed && !allPrimarySpent) {
+        continue
+      }
+      const runtime =
+        'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
+      const canReadLogin =
+        runtime !== 'wsl' &&
+        (provider !== 'claude' || router !== undefined) &&
+        !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
+      if (!canReadLogin) {
+        continue
+      }
+      const login =
+        'managedHomePath' in account
+          ? {
+              home: account.managedHomePath,
+              checkLogin: () => hasCodexSubscription(account),
+              covered: false
+            }
+          : await readClaudeLogin?.(account)
+      if (!login) {
+        continue
+      }
+      const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
+      if (candidateKey === sourceKey || (cooldowns?.[candidateKey] ?? 0) > now) {
+        continue
+      }
+      currentHome ??=
+        (await canonicalPath(activeAccount.home)) ??
+        normalizeRuntimePathForComparison(activeAccount.home)
+      if (
+        currentHome === normalizeRuntimePathForComparison(login.home) ||
+        currentHome === (await resolveHome(login.home))
+      ) {
+        continue
+      }
+      const reading = freshAccountReading(observations, login.covered ? null : account.id, now)
+      if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+        continue
+      }
+      if (!reserve) {
+        allPrimarySpent = false
+      }
+      // A model's own window is only known from a fresh reading; an unread account is no target.
+      if ((tiers || modelWindow) && !hasVerifiedAccountRoom(reading, now, modelWindow)) {
+        continue
+      }
+      const failure = reading?.usageMetadata?.failureKind
+      const authRejected =
+        (failure === 'stale-token' || failure === 'missing-credentials') &&
+        reading !== null &&
+        account.lastAuthenticatedAt <= reading.updatedAt
+      if (authRejected || (await login.checkLogin?.()) !== true) {
+        continue
+      }
+      history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
+      if (history === 'blocked') {
+        return null
+      }
+      const canOpen =
+        history === 'reachable' ||
+        (typeof history === 'object' &&
+          history.projects === (await resolveHome(join(login.home, 'projects'))))
+      if (!canOpen) {
+        continue
+      }
+      return {
+        id: account.id,
+        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email,
+        ...(reserve && !reserveAllowed ? { reserveCrunch: true } : {})
+      }
+    }
+    return undefined
+  }
 }

@@ -20,6 +20,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { structuredSendFallbackModel } from '../options/structured-agent-session-model-fallback'
 import {
   filterSupportedSwitchOptions,
   queuedPickApprovalRefusal
@@ -145,10 +146,19 @@ export async function admitStructuredAgentSessionSend(
     }
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
-  const captured =
-    pendingSwitch || staleOptionsAgent || staleSwitchFence
-      ? { options: undefined }
-      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
+  const skipsOptions = Boolean(pendingSwitch || staleOptionsAgent || staleSwitchFence)
+  const chosen = params.selection ?? params.options
+  const fallbackModel = skipsOptions
+    ? undefined
+    : await structuredSendFallbackModel(context.deps, record, chosen?.model, () => context.now())
+  const withFallback = fallbackModel ? { ...chosen, model: fallbackModel } : chosen
+  const captured = skipsOptions
+    ? { options: undefined }
+    : captureStructuredExecutionOptions(
+        ctx,
+        params.selection ? params.options : withFallback,
+        params.selection ? withFallback : undefined
+      )
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }

@@ -40,6 +40,8 @@ export const BotLaunchSchema = lazyZodSchema(() =>
 
 export type BotLaunch = z.infer<typeof BotLaunchSchema>
 
+export const BotFallbackModelSchema = ChoiceValue
+
 /** The bot's launch as a new chat's seed options, or undefined when nothing seedable is picked.
  *  Values are the picker's encoded strings (fast mode is "true"), as a saved seed's are. */
 export function botLaunchSeedOptions(

@@ -1,6 +1,7 @@
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { ChatModelFallback } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 export function replaceAgentSessionRecordOptions(
@@ -34,10 +35,29 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
-  return replaceAgentSessionRecordOptions(record, {
+  const picked = replaceAgentSessionRecordOptions(record, {
     ...at,
     options: { ...record.options, [key]: value }
   })
+  if (key !== 'model') {
+    return picked
+  }
+  // A model pick is the person's choice: it ends any fallback Orca made.
+  const { modelFallback: _fallback, ...rest } = picked
+  return rest
+}
+
+/** Orca's move off the chat's model at a usage limit, or (null) its end; `options` keeps the pick. */
+export function markAgentSessionModelFallback(
+  record: AgentSessionRecord,
+  fallback: ChatModelFallback | null,
+  now: number
+): AgentSessionRecord {
+  const { modelFallback: previous, ...rest } = record
+  if (!fallback) {
+    return previous ? { ...rest, updatedAt: now } : record
+  }
+  return { ...rest, modelFallback: fallback, updatedAt: now }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */

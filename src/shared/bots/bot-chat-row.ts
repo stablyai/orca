@@ -1,3 +1,5 @@
+import type { AgentSessionRecord } from '../agent-session/lifecycle/agent-session-record'
+import { chatModelState } from '../agent-session/options/model-fallback/chat-model-fallback'
 import type { BotHomeOf } from './bot-home-of'
 
 /** How a chat is printed and named in `--chat`; `--chat` takes it with or without the prefix. */
@@ -20,7 +22,24 @@ export type BotChatRow = {
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */
   reason?: BotChatUnreachable
+  /** The model picked for the chat and the one its next send runs on; they differ only while a
+   *  usage limit keeps the chat on its fallback. Absent from an older host. */
+  model?: { preferred: string | null; effective: string | null; fallbackSince?: number }
+  /** The saved account the chat last ran on; absent on the system default or before any run. */
+  accountId?: string
 }
 
 /** Why one of a bot's chats takes no mail, from the delivery check's own refusal. */
 export type BotChatUnreachable = 'ended' | 'other-host' | 'unverifiable'
+
+/** A chat row's model and account, from the chat's own record. */
+export function botChatRunFields(
+  record: Pick<AgentSessionRecord, 'options' | 'modelFallback' | 'launchedAccount'>
+): Pick<BotChatRow, 'model' | 'accountId'> {
+  const { preferred, effective, fallback } = chatModelState(record)
+  const accountId = record.launchedAccount?.accountId
+  return {
+    model: { preferred, effective, ...(fallback ? { fallbackSince: fallback.at } : {}) },
+    ...(accountId ? { accountId } : {})
+  }
+}

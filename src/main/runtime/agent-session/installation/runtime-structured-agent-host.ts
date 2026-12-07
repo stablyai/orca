@@ -42,6 +42,7 @@ import type {
   AccountSwitchStatePatch
 } from '../../../providers/accounts/automatic-account-switch'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
+import { botFallbackModel } from '../../../../shared/bots/bot-fallback-model'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
@@ -228,6 +229,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
             return recovery.transcriptPath
           },
           canPrepare: selection.accountMutationIdle,
+          fallbackModel: (record) => botFallbackModel(store.getBots?.() ?? [], record),
           select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
         })
       },

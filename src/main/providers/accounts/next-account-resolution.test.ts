@@ -312,6 +312,76 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
   )
 })
 
+it('picks by the chat model from usage reads and falls back only when no account has room for it', async () => {
+  await withClaudeAccounts(
+    ['active', 'full', 'failed', 'unread', 'room'],
+    ['active', 'full', 'failed', 'unread', 'room'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      const fable = (accountId: string, usedPercent: number): ProviderRateLimits => ({
+        ...sessionReading(accountId, 10, 1),
+        fableWeekly: {
+          usedPercent,
+          resetsAt: NOW + 24 * HOUR,
+          windowMinutes: 10080,
+          resetDescription: null
+        }
+      })
+      const failed: ProviderRateLimits = {
+        ...fable('failed', 0),
+        status: 'error',
+        error: 'rate limited'
+      }
+      const pick = (readings: ProviderRateLimits[], model: string, fallbackModel?: string) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: indexAccountUsageObservations(
+            null,
+            readings.map((rateLimits) => ({
+              accountId: rateLimits.usageMetadata?.readingAccount?.accountId ?? '',
+              rateLimits
+            }))
+          ),
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'active', home: homeOf('active') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-model',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('active') },
+                options: { model }
+              }),
+              transcriptPath
+            }
+          ],
+          ...(fallbackModel ? { fallbackModel } : {}),
+          now: NOW
+        })
+
+      // Full, failed and unread accounts are no target for a Fable chat; the one with room is.
+      const readings = [fable('full', 100), failed, fable('room', 3)]
+      await expect(pick(readings, 'fable', 'opus')).resolves.toEqual({
+        id: 'room',
+        label: 'room@example.test'
+      })
+      // No Fable room anywhere: the chat waits unless a fallback model is set.
+      const spent = [fable('full', 100), failed, fable('room', 100)]
+      await expect(pick(spent, 'fable')).resolves.toBeUndefined()
+      await expect(pick(spent, 'fable', 'opus')).resolves.toEqual({
+        id: 'full',
+        label: 'full@example.test',
+        modelFallback: true
+      })
+      // A chat on a model with no window of its own is judged by the shared windows alone.
+      await expect(pick(spent, 'opus', 'sonnet')).resolves.toEqual({
+        id: 'full',
+        label: 'full@example.test'
+      })
+    }
+  )
+})
+
 it('skips paused destinations, still switches away from a paused active account, returns undefined when none remain, and restores eligibility on resume', async () => {
   await withClaudeAccounts(
     ['a', 'b', 'c'],

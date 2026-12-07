@@ -1,5 +1,6 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { sharedModelFallback } from '../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -43,6 +44,8 @@ export type AutomaticAccountSwitchCut = {
 export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & {
   movedTo?: string
   reserveCrunch?: true
+  /** No account had room for these chats' model, so they continue on `to`. */
+  modelFallback?: { to: string; chats: readonly AutomaticAccountSwitchCut[] }
 }
 export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
@@ -72,6 +75,8 @@ type Deps = {
     assertCurrent: () => void
   ) => Promise<string | undefined>
   canPrepare: () => boolean
+  /** The model a chat may continue on when no account has room for its own; absent: it waits. */
+  fallbackModel?: (record: AgentSessionRecord) => string | undefined
   select: (
     id: string,
     beforeCommit: (stillIdle: () => boolean) => void
@@ -205,6 +210,7 @@ export async function switchAccountAfterLimit(
         return
       }
     }
+    const modelFallback = sharedModelFallback(provider, affected, deps.fallbackModel)
     const candidate = await selectNextHostAccount({
       provider,
       settings: deps.settings(),
@@ -213,6 +219,7 @@ export async function switchAccountAfterLimit(
       launchEnv,
       activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
       affectedChats,
+      fallbackModel: modelFallback?.to,
       now,
       assertCurrent
     })
@@ -270,7 +277,8 @@ export async function switchAccountAfterLimit(
           ? {
               ...trigger,
               movedTo: candidate.label,
-              ...(candidate.reserveCrunch ? { reserveCrunch: true } : {})
+              ...(candidate.reserveCrunch ? { reserveCrunch: true } : {}),
+              ...(candidate.modelFallback && modelFallback ? { modelFallback } : {})
             }
           : undefined
       } catch (error) {

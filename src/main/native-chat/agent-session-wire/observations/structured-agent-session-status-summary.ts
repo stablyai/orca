@@ -26,6 +26,7 @@ import { structuredStatusSummariesEqual } from './structured-agent-session-statu
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
 import { pendingProviderSwitchSummary } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { activeChatModelFallback } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 
 export function structuredAgentSessionStatusSummary({
   sessionId,
@@ -72,9 +73,9 @@ export function structuredAgentSessionStatusSummary({
   const fastMode = record?.options?.fastMode
   const serviceTier = record?.options?.serviceTier
   const interactionMode = record?.options?.interactionMode
-  const fallbackModel = session.child
-    ? structuredAgentSessionRuntimeFallbackModel(session.child)
-    : undefined
+  const fallbackModel =
+    (session.child ? structuredAgentSessionRuntimeFallbackModel(session.child) : undefined) ??
+    (record ? activeChatModelFallback(record)?.to : undefined)
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   const pendingProviderSwitch = pendingProviderSwitchSummary(record?.pendingProviderSwitch)
   return {

@@ -42,6 +42,7 @@ import {
 } from './accounts/agent-session-account-home'
 
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
+import type { ChatModelFallback } from '../options/model-fallback/chat-model-fallback'
 import {
   hasValidOptionalProviderSwitchFields,
   isAgentSessionOptions,
@@ -139,6 +140,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   options?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
+  /** Set while a usage limit keeps the chat off `options.model`, which stays the person's pick.
+   *  A malformed one is dropped on read. */
+  modelFallback?: ChatModelFallback
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
   /** The newest async question row the person skipped; it and every earlier question stop
    *  waiting on them, on every device. A malformed one is dropped on read. */

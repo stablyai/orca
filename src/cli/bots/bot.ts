@@ -112,6 +112,35 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     }
     printResult(result, json, () => 'Forgot it.')
   },
+  'bot set': async ({ flags, client, json }) => {
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const model = getOptionalStringFlag(flags, 'model')
+    const fallbackModel = getOptionalStringFlag(flags, 'fallback-model')
+    const clearFallback = flags.has('no-fallback-model')
+    if (!selector) {
+      throw new RuntimeClientError('invalid_argument', 'Missing --bot')
+    }
+    if (!model && !fallbackModel && !clearFallback) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --model, --fallback-model or --no-fallback-model'
+      )
+    }
+    const bot = await findBot(client, selector)
+    const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+      botId: bot.id,
+      updates: {
+        ...(model && model !== bot.launch?.model ? { launch: { ...bot.launch, model } } : {}),
+        ...(fallbackModel ? { fallbackModel } : clearFallback ? { fallbackModel: null } : {})
+      }
+    })
+    printResult(result, json, ({ bot: saved }) =>
+      [
+        `${saved.name}: model ${saved.launch?.model ?? '(chat default)'}`,
+        `fallback ${saved.fallbackModel ?? '(none: a chat waits for room)'}`
+      ].join(', ')
+    )
+  },
   'bot chats': async ({ flags, client, json }) => {
     const selector = getOptionalStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

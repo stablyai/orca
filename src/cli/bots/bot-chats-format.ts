@@ -28,6 +28,20 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       ...(chat.self ? ['(this chat)'] : []),
       ...(ownerHome && !chat.closed ? [`<- where --to ${address} lands`] : [])
     ].join('  '),
+    ...(chat.model?.effective || chat.accountId
+      ? [
+          [
+            ...(chat.model?.effective
+              ? [
+                  chat.model.effective === chat.model.preferred
+                    ? `  model: ${chat.model.effective}`
+                    : `  model: ${chat.model.effective} (fallback from ${chat.model.preferred})`
+                ]
+              : []),
+            ...(chat.accountId ? [`  account: ${chat.accountId}`] : [])
+          ].join('')
+        ]
+      : []),
     ...(asked ? [`  last asked: ${asked}`] : []),
     ...(said ? [`  last said:  ${said}`] : [])
   ].join('\n')
