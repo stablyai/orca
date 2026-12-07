@@ -1,4 +1,5 @@
 import type { AgentJournalMessageItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { mobileDraftImageOfBlock } from '../../input/queued-messages/mobile-queued-message-edit-draft'
@@ -8,12 +9,16 @@ import {
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { setMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
 
+export type MobileReturnedMessageBlocks =
+  | AgentJournalMessageItem['blocks']
+  | readonly NativeChatBlock[]
+
 /** Append a sent message's text and images after what is typed; stable chip ids keep a repeat from doubling them. */
 export function returnMobileNativeChatMessageToComposer(
   scopeKey: string,
   /** Unique to this message, so its images never collide with ones already attached. */
   attachmentIdPrefix: string,
-  blocks: AgentJournalMessageItem['blocks']
+  blocks: MobileReturnedMessageBlocks
 ): void {
   const imageIds: string[] = []
   const images = blocks.flatMap((block, index) => {
