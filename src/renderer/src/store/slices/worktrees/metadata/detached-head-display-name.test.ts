@@ -57,6 +57,39 @@ describe('deriveGitIdentityDisplayName', () => {
     ).toBe('main')
   })
 
+  it('keeps the remembered title across a second non-branch ref', () => {
+    const onMain = makeWorktree({ displayName: 'main' })
+    expect(
+      deriveGitIdentityDisplayName(onMain, onMain.id, 'refs/custom/head', 'refs/custom/head')
+    ).toBe('main')
+
+    const onFirstRef = makeWorktree({
+      branch: 'refs/custom/head',
+      displayName: 'main'
+    })
+    expect(
+      deriveGitIdentityDisplayName(
+        onFirstRef,
+        onFirstRef.id,
+        'refs/custom/other',
+        'refs/custom/other'
+      )
+    ).toBe('main')
+
+    const onSecondRef = makeWorktree({
+      branch: 'refs/custom/other',
+      displayName: 'main'
+    })
+    expect(
+      deriveGitIdentityDisplayName(
+        onSecondRef,
+        onSecondRef.id,
+        'refs/heads/feature',
+        'refs/heads/feature'
+      )
+    ).toBe('feature')
+  })
+
   it('renames from a non-branch ref onto a later local branch', () => {
     const onMain = makeWorktree({ displayName: 'main' })
     expect(

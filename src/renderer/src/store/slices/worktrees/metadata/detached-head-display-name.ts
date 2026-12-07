@@ -34,7 +34,7 @@ export function deriveGitIdentityDisplayName(
   const landedOnNonBranchRef = nextBranch !== '' && nextBranchName === ''
   if ((identityBranch === null || landedOnNonBranchRef) && wasAutoDerived) {
     detachedHeadAutoDerivedDisplayNames.set(worktreeId, worktree.displayName)
-  } else if (identityBranch !== undefined) {
+  } else if (identityBranch !== undefined && !landedOnNonBranchRef) {
     detachedHeadAutoDerivedDisplayNames.delete(worktreeId)
   }
   return nextDisplayName
