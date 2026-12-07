@@ -305,11 +305,12 @@ it('batches multi-pane cold starts, external-writer rebuilds, and mid-chain inva
 
   // External connection: unrelated writes do zero work; watched writes rebuild in constant queries.
   const dir = mkdtempSync(join(tmpdir(), 'orca-worker-history-ext-'))
+  let conn1: OrchestrationDb | undefined
+  let conn2: OrchestrationDb | undefined
   try {
     const dbPath = join(dir, 'orchestration.db')
-    const conn1 = new OrchestrationDb(dbPath)
-    const conn2 = new OrchestrationDb(dbPath)
-    dbs.push(conn1, conn2)
+    conn1 = new OrchestrationDb(dbPath)
+    conn2 = new OrchestrationDb(dbPath)
     const extRun = conn1.createRun({
       objective: 'ext',
       coordinatorHandle: null,
@@ -399,6 +400,8 @@ it('batches multi-pane cold starts, external-writer rebuilds, and mid-chain inva
     expect(afterWatched).toEqual({ paneReads: 3, lineageReads: 2 })
     expect(extResult.workers.some((row) => row.identity === `dispatch:${nextD.id}`)).toBe(true)
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    conn2?.close()
+    conn1?.close()
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })
