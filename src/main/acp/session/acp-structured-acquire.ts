@@ -146,7 +146,8 @@ export async function acquireAcpStructuredSession(input: {
               update: event.notification.update,
               live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
               resumed: session?.resumed === true,
-              renamesSession: session?.turns?.renamesSession === true,
+              requestedRenameTitle:
+                session?.turns?.requestedRenameTitle(options.readCommands()) ?? null,
               providerTitle: deps.providerTitle,
               onTitleChanged: deps.onTitleChanged,
               persisted: persistedTitle

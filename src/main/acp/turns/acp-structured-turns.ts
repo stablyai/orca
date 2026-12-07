@@ -6,7 +6,7 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
-import { acpPromptRenamesSession } from '../timeline/acp-session-title'
+import { acpPromptRequestedRenameTitle } from '../timeline/acp-session-title'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
@@ -104,10 +104,10 @@ export class AcpStructuredTurns {
     return this.flight.running
   }
 
-  get renamesSession(): boolean {
+  requestedRenameTitle(availableCommands?: readonly { name: string }[]): string | null {
     return (
-      acpPromptRenamesSession(this.flight.active?.send.prompt) ||
-      acpPromptRenamesSession(this.flight.steering?.send.prompt)
+      acpPromptRequestedRenameTitle(this.flight.steering?.send.prompt, availableCommands) ??
+      acpPromptRequestedRenameTitle(this.flight.active?.send.prompt, availableCommands)
     )
   }
 

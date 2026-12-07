@@ -2,24 +2,37 @@ import { normalizeAgentSessionConversationName } from '../../../shared/agent-ses
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 
-const ACP_RENAME_COMMAND = /^\s*\/(?:rename|name)\s+\S/i
+const ACP_RENAME_COMMAND = /^\s*\/(rename|name)\s+([\s\S]+)$/i
 
 export type PersistedAcpProviderTitle = {
   providerSessionId: string
   title: string
 }
 
-export function acpPromptRenamesSession(prompt: readonly ContentBlock[] | undefined): boolean {
+export function acpPromptRequestedRenameTitle(
+  prompt: readonly ContentBlock[] | undefined,
+  availableCommands?: readonly { name: string }[]
+): string | null {
   if (!prompt) {
-    return false
+    return null
   }
   for (let i = prompt.length - 1; i >= 0; i -= 1) {
     const block = prompt[i]
     if (block?.type === 'text') {
-      return ACP_RENAME_COMMAND.test(block.text)
+      const match = ACP_RENAME_COMMAND.exec(block.text)
+      if (!match) {
+        return null
+      }
+      if (
+        match[1].toLowerCase() === 'name' &&
+        !availableCommands?.some((command) => command.name.toLowerCase() === 'name')
+      ) {
+        return null
+      }
+      return normalizeAgentSessionConversationName(match[2])
     }
   }
-  return false
+  return null
 }
 
 export class AcpSessionTitleTracker {
@@ -36,11 +49,11 @@ export class AcpSessionTitleTracker {
   observe(
     providerSessionId: string,
     title: string,
-    options: { live: boolean; force?: boolean }
+    options: { live: boolean; matchesRequestedRename?: boolean }
   ): string | null {
     const previous = this.titles.get(providerSessionId)
     this.titles.set(providerSessionId, title)
-    if (!options.live || (title === previous && !options.force)) {
+    if (!options.live || (title === previous && !options.matchesRequestedRename)) {
       return null
     }
     return title
@@ -54,7 +67,7 @@ export function observeAcpSessionTitle(input: {
   update: SessionUpdate
   live: boolean
   resumed: boolean
-  renamesSession: boolean
+  requestedRenameTitle: string | null
   providerTitle?: AcpStructuredSessionAdapterDeps['providerTitle']
   onTitleChanged?: AcpStructuredSessionAdapterDeps['onTitleChanged']
   persisted: PersistedAcpProviderTitle | null
@@ -66,7 +79,7 @@ export function observeAcpSessionTitle(input: {
     update,
     live,
     resumed,
-    renamesSession,
+    requestedRenameTitle,
     providerTitle,
     onTitleChanged
   } = input
@@ -83,15 +96,17 @@ export function observeAcpSessionTitle(input: {
       tracker.seed(providerSessionId, saved)
     }
   }
+  const matchesRequestedRename =
+    requestedRenameTitle !== null && normalized === requestedRenameTitle
   // Seed baseline on a title-less resume without firing so stale snapshots never clobber Orca names.
   const seedsResumedBaseline =
-    live && resumed && !tracker.knows(providerSessionId) && !renamesSession
+    live && resumed && !tracker.knows(providerSessionId) && !matchesRequestedRename
   const observed = tracker.observe(providerSessionId, normalized, {
     live: live && !seedsResumedBaseline,
-    force: renamesSession
+    matchesRequestedRename
   })
   if (observed !== null) {
-    onTitleChanged?.(sessionId, observed, { explicitRename: renamesSession })
+    onTitleChanged?.(sessionId, observed, { explicitRename: requestedRenameTitle !== null })
   }
   const knownPersisted =
     input.persisted?.providerSessionId === providerSessionId

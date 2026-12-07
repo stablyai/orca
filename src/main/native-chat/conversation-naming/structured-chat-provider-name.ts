@@ -2,7 +2,10 @@ import { normalizeAgentSessionConversationName } from '../../../shared/agent-ses
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 
 export function createStructuredChatProviderNamer(
-  deps: Pick<StructuredChatNamingDeps, 'getStore' | 'getSettings' | 'workerTaskTitle'>,
+  deps: Pick<
+    StructuredChatNamingDeps,
+    'getStore' | 'getSettings' | 'workerTaskTitle' | 'isWorkerChat'
+  >,
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void
 ): (sessionId: string, name: string) => Promise<boolean> {
@@ -16,7 +19,8 @@ export function createStructuredChatProviderNamer(
       normalized === null ||
       deps.getSettings().nativeChatAutoName === false ||
       record.conversationNameSource === 'user' ||
-      (!record.providerContextBoundary && deps.workerTaskTitle(record))
+      (!record.providerContextBoundary &&
+        (deps.isWorkerChat?.(record) || deps.workerTaskTitle(record)))
     ) {
       return false
     }
