@@ -5,6 +5,7 @@ import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtim
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { findPerforceProjectRow } from '@/lib/perforce-project-row'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID,
@@ -231,7 +232,7 @@ function workspaceOfFile(
     return null
   }
   let best: FileWorkspace | null = null
-  for (const worktree of Object.values(state.worktreesByRepo ?? {}).flat()) {
+  for (const worktree of Object.values(selectWorktreesByRepo(state) ?? {}).flat()) {
     const repo = folderRepoOf(state, worktree)
     if (
       !repo ||

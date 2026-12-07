@@ -1,5 +1,9 @@
 import { useAppStore } from '@/store'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { blockRemovalForUnsavedFiles } from '../sidebar/workspace-actions/deletion/removal-unsaved-files'
 import { getPerforceCopyName } from '../../../../shared/worktree/perforce-copy-worktree'
 import type { PerforceCopyDeleteTarget } from './perforce-copy-target'
@@ -11,8 +15,8 @@ import type { PerforceCopyDeleteTarget } from './perforce-copy-target'
 export function blockCopyDeleteForUnsavedFiles(copy: PerforceCopyDeleteTarget): boolean {
   const state = useAppStore.getState()
   const worktrees = [
-    ...(state.worktreesByRepo[copy.repoId] ?? []),
-    ...(state.detectedWorktreesByRepo[copy.repoId]?.worktrees ?? [])
+    ...(selectWorktreesByRepo(state)[copy.repoId] ?? []),
+    ...(selectDetectedWorktreesByRepo(state)[copy.repoId]?.worktrees ?? [])
   ].filter(
     (worktree) =>
       worktreeBelongsToHost(worktree, copy.hostId) &&
