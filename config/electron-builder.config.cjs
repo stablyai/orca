@@ -132,10 +132,7 @@ const {
 const {
   thinMacFatResourceBinaries
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
-const {
-  clearStaleCompileCacheForPack,
-  generateNodeCompileCache
-} = require('./scripts/generate-node-compile-cache.cjs')
+const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -488,8 +485,6 @@ module.exports = {
     orcadTemplateDir = join(__dirname, '..', orcadTemplateExtraResource.from),
     ensureProviderExec = ensureBundledProviderExec
   ) => {
-    // Restore write bits on any prior read-only compile cache before electron-builder cleans appOutDir.
-    clearStaleCompileCacheForPack(context)
     // The template is the server every SSH host gets, so a dark test template must never ship.
     assertNotDarkBuild([join(__dirname, '..', 'out', 'main'), mobileWebBundleDir, orcadTemplateDir])
     assertPackagedNativeVariantsInstalled(context.electronPlatformName, context.arch)

@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
-  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -15,11 +14,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  copyPrivateTree,
-  makeDirectoriesWritable,
-  shareTree
-} from './artifact-storage/reflink-copy/space-sharing-copy.mjs'
 
 const require = createRequire(import.meta.url)
 const {
@@ -74,20 +68,13 @@ afterEach(() => {
   while (tempRoots.length > 0) {
     const dir = tempRoots.pop()
     if (existsSync(dir)) {
-      if (process.platform !== 'win32') {
-        try {
-          makeDirectoriesWritable(dir)
-        } catch {
-          // Best-effort restore for cleanup.
-        }
-      }
       rmSync(dir, { recursive: true, force: true })
     }
   }
 })
 
 describe('generate-node-compile-cache', () => {
-  it('skips darwin packages, leaves no node-compile-cache dir, and never chmods darwin to 0555', async () => {
+  it('skips darwin packages and leaves no node-compile-cache dir', async () => {
     expect(
       resolveGenerationCommandPrefix('darwin', 'arm64', {
         hostPlatform: 'darwin',
@@ -126,139 +113,29 @@ describe('generate-node-compile-cache', () => {
 
     expect(result).toEqual({ skipped: true })
     expect(existsSync(join(resourcesDir, 'node-compile-cache'))).toBe(false)
-
-    // Guard against darwin chmod even if validateAndLockCompileCache is invoked directly.
-    const darwinCache = join(root, 'darwin-validate-check')
-    const tagDir = join(darwinCache, 'v24.23.0-arm64-540de6a9')
-    mkdirSync(tagDir, { recursive: true })
-    writeFileSync(join(darwinCache, '.ready'), '')
-    writeFileSync(join(tagDir, 'deadbeef'), 'entry')
-    validateAndLockCompileCache(darwinCache, { platform: 'darwin', arch: 'arm64' })
-    if (process.platform !== 'win32') {
-      expect(lstatSync(darwinCache).mode & 0o200).toBe(0o200)
-      expect(lstatSync(tagDir).mode & 0o200).toBe(0o200)
-    }
-  })
-
-  it('recovers copyPrivateTree when a failing reflink leaves a partial 0555 cache directory', () => {
-    const root = makeTempDir('orca-reflink-recovery-')
-    const src = join(root, 'src')
-    const dst = join(root, 'dst')
-    const srcTag = join(src, 'resources', 'node-compile-cache', 'v24.23.0-x64-540de6a9')
-    mkdirSync(srcTag, { recursive: true })
-    writeFileSync(join(srcTag, 'deadbeef'), 'compiled-bytes')
-
-    const result = copyPrivateTree(src, dst, {
-      platform: 'linux',
-      unprotect: () => {},
-      reflink: (_sourcePath, destinationPath) => {
-        const partialTag = join(
-          destinationPath,
-          'resources',
-          'node-compile-cache',
-          'v24.23.0-x64-540de6a9'
-        )
-        mkdirSync(partialTag, { recursive: true })
-        const partialFile = join(partialTag, 'deadbeef')
-        writeFileSync(partialFile, 'partial')
-        if (process.platform !== 'win32') {
-          chmodSync(partialFile, 0o444)
-          chmodSync(partialTag, 0o555)
-          chmodSync(join(destinationPath, 'resources', 'node-compile-cache'), 0o555)
-        }
-        throw new Error('simulated mid-copy ENOSPC/EXDEV')
-      }
-    })
-
-    expect(result.mechanism).toBeNull()
-    expect(result.copyError).toBeInstanceOf(Error)
-    expect(
-      readFileSync(
-        join(dst, 'resources', 'node-compile-cache', 'v24.23.0-x64-540de6a9', 'deadbeef'),
-        'utf8'
-      )
-    ).toBe('compiled-bytes')
   })
 
   it.skipIf(process.platform === 'win32')(
-    'preserves 0444 source file permissions when failed hardlink cleanup removes a partial 0555 dir',
+    'normalizes Linux cache entries to 0755/0644 so non-root fpm succeeds and root-owned deb/rpm caches are world-readable',
     () => {
-      const root = makeTempDir('orca-hardlink-cleanup-')
-      const src = join(root, 'src')
-      const dst = join(root, 'dst')
-      const srcTag = join(src, 'resources', 'node-compile-cache', 'v24.23.0-x64-540de6a9')
-      const srcFile = join(srcTag, 'deadbeef')
-      mkdirSync(srcTag, { recursive: true })
-      writeFileSync(srcFile, 'readonly-source')
-      chmodSync(srcFile, 0o444)
+      const root = makeTempDir('orca-cache-linux-modes-')
+      const cacheDir = join(root, 'node-compile-cache')
+      const tagDir = join(cacheDir, 'v24.23.0-x64-540de6a9')
+      const entryFile = join(tagDir, 'deadbeef')
+      const tempFile = join(tagDir, 'deadbeef.Ab12Cd')
+      mkdirSync(tagDir, { recursive: true })
+      writeFileSync(join(cacheDir, '.ready'), '')
+      writeFileSync(entryFile, 'bytecode')
+      writeFileSync(tempFile, 'interrupted')
+      chmodSync(entryFile, 0o600)
 
-      expect(() =>
-        shareTree(src, dst, {
-          platform: 'linux',
-          reflink: () => {
-            throw new Error('no reflink')
-          },
-          hardlink: (_sourcePath, destinationPath) => {
-            const dstTag = join(
-              destinationPath,
-              'resources',
-              'node-compile-cache',
-              'v24.23.0-x64-540de6a9'
-            )
-            mkdirSync(dstTag, { recursive: true })
-            linkSync(srcFile, join(dstTag, 'deadbeef'))
-            chmodSync(dstTag, 0o555)
-            chmodSync(join(destinationPath, 'resources', 'node-compile-cache'), 0o555)
-            throw new Error('simulated mid-hardlink failure')
-          }
-        })
-      ).toThrow(/Could not share storage/)
-
-      expect(existsSync(dst)).toBe(false)
-      expect(lstatSync(srcFile).mode & 0o777).toBe(0o444)
-    }
-  )
-
-  it.skipIf(process.platform !== 'linux')(
-    'terminates a closed-stdio grandchild that ignores SIGTERM when the leader exits on timeout',
-    async () => {
-      const root = makeTempDir('orca-cache-closed-stdio-gc-')
-      const resourcesDir = join(root, 'resources')
-      mkdirSync(resourcesDir, { recursive: true })
-      const grandchildPidFile = join(root, 'grandchild.pid')
-      const exePath = join(root, 'orca-ide')
-
-      writeFileSync(
-        exePath,
-        `#!${process.execPath}
-const { spawn } = require('node:child_process')
-const gc = spawn(process.execPath, ['-e', ${JSON.stringify(
-          `const fs = require('node:fs');
-process.on('SIGTERM', () => {});
-fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(process.pid));
-setInterval(() => {}, 1000);`
-        )}], { stdio: 'ignore' })
-process.on('SIGTERM', () => process.exit(0))
-setInterval(() => {}, 1000)
-`,
-        { mode: 0o755 }
-      )
-
-      await expect(
-        generateNodeCompileCache({
-          appOutDir: root,
-          resourcesDir,
-          platform: 'linux',
-          arch: process.arch,
-          productFilename: 'Orca',
-          executableName: 'orca-ide',
-          timeoutMs: 1_200,
-          killEscalationMs: 250
-        })
-      ).rejects.toThrow(/timed out/)
-
-      const grandchildPid = Number(await waitForFile(grandchildPidFile, 2_000))
-      expect(await waitForPidExit(grandchildPid, 3_000)).toBe(true)
+      const result = validateAndLockCompileCache(cacheDir, { platform: 'linux', arch: 'x64' })
+      expect(result).toEqual({ tagDirName: 'v24.23.0-x64-540de6a9', entryCount: 1 })
+      expect(existsSync(join(cacheDir, '.ready'))).toBe(false)
+      expect(existsSync(tempFile)).toBe(false)
+      expect(lstatSync(cacheDir).mode & 0o777).toBe(0o755)
+      expect(lstatSync(tagDir).mode & 0o777).toBe(0o755)
+      expect(lstatSync(entryFile).mode & 0o777).toBe(0o644)
     }
   )
 
@@ -312,6 +189,49 @@ setInterval(() => {}, 1000)
       expect(existsSync(cacheDir)).toBe(false)
       expect(process.listenerCount('SIGTERM')).toBe(beforeSigterm)
       expect(process.listenerCount('exit')).toBe(beforeExit)
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'terminates a closed-stdio grandchild that ignores SIGTERM when the leader exits on timeout',
+    async () => {
+      const root = makeTempDir('orca-cache-closed-stdio-gc-')
+      const resourcesDir = join(root, 'resources')
+      mkdirSync(resourcesDir, { recursive: true })
+      const grandchildPidFile = join(root, 'grandchild.pid')
+      const exePath = join(root, 'orca-ide')
+
+      writeFileSync(
+        exePath,
+        `#!${process.execPath}
+const { spawn } = require('node:child_process')
+const gc = spawn(process.execPath, ['-e', ${JSON.stringify(
+          `const fs = require('node:fs');
+process.on('SIGTERM', () => {});
+fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(process.pid));
+setInterval(() => {}, 1000);`
+        )}], { stdio: 'ignore' })
+process.on('SIGTERM', () => process.exit(0))
+setInterval(() => {}, 1000)
+`,
+        { mode: 0o755 }
+      )
+
+      await expect(
+        generateNodeCompileCache({
+          appOutDir: root,
+          resourcesDir,
+          platform: 'linux',
+          arch: process.arch,
+          productFilename: 'Orca',
+          executableName: 'orca-ide',
+          timeoutMs: 1_200,
+          killEscalationMs: 250
+        })
+      ).rejects.toThrow(/timed out/)
+
+      const grandchildPid = Number(await waitForFile(grandchildPidFile, 2_000))
+      expect(await waitForPidExit(grandchildPid, 3_000)).toBe(true)
     }
   )
 

@@ -96,7 +96,8 @@ function createGenerationEnv(scratchDir, parentEnv = process.env) {
   return env
 }
 
-function setTreeWritable(rootDir, writable) {
+// Node's uv_fs_mkstemp writes 0o600; 0o755/0o644 lets non-root fpm package deb/rpm while keeping root-owned installs world-readable and AppImage read-only.
+function normalizeLinuxCachePermissions(rootDir) {
   if (!existsSync(rootDir)) {
     return
   }
@@ -106,19 +107,13 @@ function setTreeWritable(rootDir, writable) {
       return
     }
     if (stats.isDirectory()) {
-      if (writable) {
-        chmodSync(target, 0o755)
-      }
+      chmodSync(target, 0o755)
       for (const entry of readdirSync(target)) {
         walk(join(target, entry))
       }
-      if (!writable) {
-        // Explicit 0o555/0o444 so root-owned deb/rpm installs stay world-readable while denying writes.
-        chmodSync(target, 0o555)
-      }
       return
     }
-    chmodSync(target, writable ? 0o644 : 0o444)
+    chmodSync(target, 0o644)
   }
   walk(rootDir)
 }
@@ -136,29 +131,9 @@ function removeCompileCacheDir(cacheDir) {
     return
   }
   if (process.platform !== 'win32') {
-    setTreeWritable(cacheDir, true)
+    normalizeLinuxCachePermissions(cacheDir)
   }
   rmSync(cacheDir, { recursive: true, force: true })
-}
-
-function clearStaleCompileCacheForPack(context) {
-  if (!context?.appOutDir || !context?.electronPlatformName) {
-    return
-  }
-  const resourcesDir =
-    context.electronPlatformName === 'darwin'
-      ? context.packager?.appInfo?.productFilename
-        ? join(
-            context.appOutDir,
-            `${context.packager.appInfo.productFilename}.app`,
-            'Contents',
-            'Resources'
-          )
-        : null
-      : join(context.appOutDir, 'resources')
-  if (resourcesDir) {
-    removeCompileCacheDir(join(resourcesDir, COMPILE_CACHE_DIRNAME))
-  }
 }
 
 // Wait for exiting Chromium child processes to release Orca.exe on Windows before resEdit rewrites PE resources.
@@ -382,9 +357,8 @@ function validateAndLockCompileCache(cacheDir, { platform, arch }) {
   }
 
   rmSync(join(cacheDir, READY_MARKER), { force: true })
-  // Only Linux locks cache dirs to 0o555/0o444 (AppImage is a single file; deb/rpm install root-owned).
   if (platform === 'linux') {
-    setTreeWritable(cacheDir, false)
+    normalizeLinuxCachePermissions(cacheDir)
   }
   return { tagDirName: tagName, entryCount: remaining.length }
 }
@@ -488,7 +462,6 @@ async function generateNodeCompileCache({
 }
 
 module.exports = {
-  clearStaleCompileCacheForPack,
   createGenerationEnv,
   generateNodeCompileCache,
   resolveGenerationCommandPrefix,
