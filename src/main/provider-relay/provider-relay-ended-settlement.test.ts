@@ -688,4 +688,62 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(host.list([relayId]).relays).toHaveLength(1)
     expect(host.list([relayId]).relays[0].attached).toBe(false)
   })
+
+  // fault-A review: two spawn-only sends of the same chat fired concurrently would each settle
+  // the shared kept relay and each start an agent for the chat: two live writers. The chat's
+  // spawn-only settle-and-spawn sequences now run one at a time, and the later one rechecks the
+  // settled state inside its spawn fence: the earlier send's live agent refuses it.
+  it('starts exactly one agent when two spawn-only sends of one chat land concurrently', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-spawn-race-${Date.now()}`
+    chatKeys.push(chatKey)
+    let childStdout: PassThrough | null = null
+    const { dir, host, calls } = await createTestHost({
+      prefix: 'orca-relay-spawn-race-',
+      // One close proves the tree: the kept relay settles on the first spawn-only send's settle,
+      // leaving the concurrent second send to find the chat already settled and already spawned.
+      closeResults: [{ root: 'exited', tree: 'exited' }],
+      keepStdoutOpenOnExit: true,
+      onCreated: (stdout) => {
+        childStdout = stdout
+      }
+    })
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    childStdout!.write('{"type":"unread-tail"}\n')
+    const record = relayedRecord(chatKey, relayId, 'claude', 'tok-spawn-race')
+    installProviderRelayRunGate((key) =>
+      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+    )
+    // The chat's agent runs under the app (kept row placed), then ends with its tree proven.
+    const initial = await launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
+    )
+    expect(initial).not.toBeNull()
+    await initial!.managed.close()
+
+    // Both sends go out at once: one settles and spawns; the other must refuse, not start a
+    // second writer for the same chat.
+    calls.length = 0
+    const first = launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
+    )
+    let second: unknown
+    const secondOutcome = launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
+    ).then(
+      (value) => (second = value),
+      (error) => (second = error)
+    )
+    const spawned = await first
+    await secondOutcome
+    expect(spawned).not.toBeNull()
+    expect(second).toBeInstanceOf(KeptProviderRelayUnreachableError)
+    // The chat has exactly one live writer: one spawn, the old relay gone.
+    expect(calls.filter((call) => call === 'relaySpawn')).toHaveLength(1)
+    expect(host.list([relayId]).relays).toHaveLength(0)
+    expect(host.sessionCounts().runningRelays).toBe(1)
+  })
 })

@@ -149,9 +149,12 @@ async function decide(
     return 'gone'
   }
   // Terminal case: its start can't answer, and this app's own kept row for the same relay under
-  // that same unreachable start already records the root's exit. The start saw the exit before it
-  // died; where the process proof can never complete (no start-time table, a reused pid, a probe
-  // past its deadline) the recorded exit converges the run instead of holding it at 'unknown'.
+  // that same unreachable start already records the root's exit with the tree's close proven.
+  // The start saw the exit and the close before it died, so the recorded exit converges the run
+  // instead of holding it at 'unknown' where a process proof may never complete (no start-time
+  // table, a reused pid, a probe past its deadline). A root exit whose close left the tree
+  // unproven is not such evidence: it falls through to the process proof below instead of
+  // forgetting a possibly-live subtree.
   if (client === null && keptSnapshotRecordsExit(record, placement)) {
     settleProviderRelay(placement.daemon.instance, placement.relayId)
     forget()
@@ -206,7 +209,9 @@ export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRu
 /**
  * The app's kept row for this run's relay names the same relay under the now-unreachable start
  * and its snapshot already records the agent root's exit: that start saw the exit before it
- * died.
+ * died. A root exit whose close left the descendant tree unproven (treeCloseUnproven) is not
+ * terminal evidence: the subtree may still be live under an unreachable start, so such a
+ * snapshot never settles here — only both processes independently proven gone does.
  */
 function keptSnapshotRecordsExit(
   record: ProviderRelayRunRecord,
@@ -217,7 +222,8 @@ function keptSnapshotRecordsExit(
     kept !== undefined &&
     kept.daemonInstance === placement.daemon.instance &&
     kept.info.relayId === placement.relayId &&
-    kept.info.exit !== null
+    kept.info.exit !== null &&
+    kept.info.treeCloseUnproven !== true
   )
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { spawn } from 'node:child_process'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
@@ -111,6 +112,109 @@ async function loadFreshModules(client: DaemonClient) {
   })
   return { relays, inventory, ownership }
 }
+
+describe('unreachable daemon start settling only on proven evidence', () => {
+  // A daemon start that can't answer (connection timeout, lost endpoint) is not dead: its agents
+  // may still be live behind it. The kept snapshot's root exit settles the run only with the tree
+  // close proven; an unproven close stays unknown until both processes are independently proven
+  // gone. No fake verdict here: the pids are the test process's own (alive) or a real child's
+  // (dead), probed against the real process table.
+
+  async function loadUnreachable() {
+    vi.resetModules()
+    const relays = await import('./app-provider-relays')
+    const inventory = await import('./provider-relay-launch-inventory')
+    const channel = await import('./provider-relay-channel')
+    const client = makeFakeClient({
+      instance: 'never-connected',
+      startedAtMs: 1,
+      onRelayList: () => ({ daemonInstance: 'never-connected', relays: [] })
+    })
+    relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+    // No client ever names this start: instanceClient resolves null for it.
+    relays.installProviderRelayRoute({
+      current: async () => client,
+      all: async () => [],
+      appVersion: '1.4.290',
+      idleStopMs: () => null
+    })
+    return { relays, inventory, channel, client }
+  }
+
+  it('keeps a tree-close-unproven root exit unknown while the processes are still live', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const { relays, inventory, channel, client } = await loadUnreachable()
+    const instance = 'unreachable-live-start'
+    const relay = makeRelay('r-unproven', 'chat-unproven', {
+      exit: { code: 0, signal: null },
+      treeCloseUnproven: true
+    })
+    inventory.rememberKeptProviderRelay('chat-unproven', {
+      channel: channel.providerRelayChannel(client),
+      info: relay,
+      daemonInstance: instance
+    })
+    const record = makeRecord('chat-unproven', instance, relay.relayId, startedAtMs)
+    // Daemon and agent pids are the test process's own: the table proves them live, so no
+    // independent proof exists for the unproven subtree. Pre-fix this settled 'gone'.
+    expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+    expect(inventory.keptProviderRelay('chat-unproven')).toBeDefined()
+  })
+
+  it('settles a root exit whose close proved the tree, even with unreachable start', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const { relays, inventory, channel, client } = await loadUnreachable()
+    const instance = 'unreachable-proven-start'
+    // Same root exit, but the close ladder proved the descendants gone: terminal evidence.
+    const relay = makeRelay('r-proven', 'chat-proven', { exit: { code: 0, signal: null } })
+    inventory.rememberKeptProviderRelay('chat-proven', {
+      channel: channel.providerRelayChannel(client),
+      info: relay,
+      daemonInstance: instance
+    })
+    const record = makeRecord('chat-proven', instance, relay.relayId, startedAtMs)
+    expect(await relays.providerRelayRunLiveness(record)).toBe('gone')
+    expect(inventory.keptProviderRelay('chat-proven')).toBeUndefined()
+  })
+
+  it('settles an unproven close only when both processes are independently proven gone', async () => {
+    // A real dead pid: the child's, gone after its exit.
+    const child = spawn(process.execPath, ['-e', 'setImmediate(() => {})'], { stdio: 'ignore' })
+    const deadPid = child.pid
+    expect(deadPid).toBeGreaterThan(0)
+    await new Promise<void>((resolve) => child.on('exit', () => resolve()))
+
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const { relays, inventory, channel, client } = await loadUnreachable()
+    const instance = 'unreachable-dead-start'
+    const relay = makeRelay('r-dead', 'chat-dead', {
+      exit: { code: 0, signal: null },
+      treeCloseUnproven: true
+    })
+    inventory.rememberKeptProviderRelay('chat-dead', {
+      channel: channel.providerRelayChannel(client),
+      info: relay,
+      daemonInstance: instance
+    })
+    const record: Parameters<typeof relays.providerRelayRunLiveness>[0] = {
+      ...makeRecord('chat-dead', instance, relay.relayId, startedAtMs),
+      lastRunPlacement: {
+        fence: 1,
+        kind: 'relayed',
+        daemon: { instance, pid: deadPid, startedAtMs },
+        relayId: relay.relayId,
+        agent: {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          pid: deadPid,
+          processStartTimeMs: startedAtMs,
+          spawnToken: 'dead-pid-token'
+        }
+      }
+    }
+    expect(await relays.providerRelayRunLiveness(record)).toBe('gone')
+    expect(inventory.keptProviderRelay('chat-dead')).toBeUndefined()
+  })
+})
 
 describe('targeted provider relay liveness lookup', () => {
   afterEach(() => {
