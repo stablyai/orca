@@ -504,7 +504,6 @@
 3 src/renderer/src/components/task-page/use-task-page-source-summary.ts
 1 src/renderer/src/components/task-page/use-task-page-store-bindings.ts
 5 src/renderer/src/components/task-page/use-task-page-workspace-actions.ts
-2 src/renderer/src/components/terminal-pane/chat/use-covered-terminal-focus-handoff.ts
 2 src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts
 1 src/renderer/src/components/terminal-pane/context-menu/use-terminal-context-menu-trigger.ts
 12 src/renderer/src/components/terminal-pane/context-menu/use-terminal-pane-context-menu.ts

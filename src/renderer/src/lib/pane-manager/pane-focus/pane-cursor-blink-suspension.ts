@@ -4,15 +4,18 @@ export type CursorBlinkSuspensionReason = 'visibility' | 'chat-cover'
 
 type DecPrivateModes = {
   cursorBlink?: boolean
+  cursorStyle?: 'block' | 'underline' | 'bar'
 }
 
 type ParkedCursorBlinkState = {
   reasons: Set<CursorBlinkSuspensionReason>
   option: boolean
-  hadDecModeOverride: boolean
+  decMode: boolean | undefined
+  decModesRef: DecPrivateModes | undefined
+  csiDisposable: { dispose(): void } | undefined
 }
 
-/** Retained hidden/covered WebGL panes can blink without a DOM blur, redrawing full rows. Track reasons so overlapping hides only resume once every hold clears, and honor DECSCUSR overrides without clobbering resets emitted while hidden. */
+/** Retained hidden/covered WebGL panes can blink without a DOM blur, redrawing full rows. Track reasons so overlapping hides only resume once every hold clears, and intercept DECSCUSR while suspended so resets, steady commands, and blinking updates survive intact. */
 const parkedCursorBlink = new WeakMap<Terminal, ParkedCursorBlinkState>()
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -21,7 +24,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isDecPrivateModes(value: unknown): value is DecPrivateModes {
   return (
-    isRecord(value) && (value.cursorBlink === undefined || typeof value.cursorBlink === 'boolean')
+    isRecord(value) &&
+    (value.cursorBlink === undefined || typeof value.cursorBlink === 'boolean') &&
+    (value.cursorStyle === undefined ||
+      value.cursorStyle === 'block' ||
+      value.cursorStyle === 'underline' ||
+      value.cursorStyle === 'bar')
   )
 }
 
@@ -66,6 +74,35 @@ function syncRendererCursorBlink(terminal: unknown): void {
   }
 }
 
+function applySuspendedDecscusr(
+  terminal: Terminal,
+  state: ParkedCursorBlinkState,
+  params: (number | number[])[]
+): boolean {
+  const first = params.length === 0 ? 1 : params[0]
+  const ps = typeof first === 'number' ? first : 0
+  const decModes = getDecPrivateModes(terminal)
+  state.decModesRef = decModes
+  if (ps === 0) {
+    state.decMode = undefined
+    return false
+  }
+  const wantsBlink = ps % 2 === 1
+  state.decMode = wantsBlink
+  if (!wantsBlink || !decModes) {
+    return false
+  }
+  if (ps === 1) {
+    decModes.cursorStyle = 'block'
+  } else if (ps === 3) {
+    decModes.cursorStyle = 'underline'
+  } else if (ps === 5) {
+    decModes.cursorStyle = 'bar'
+  }
+  decModes.cursorBlink = false
+  return true
+}
+
 export function suspendTerminalCursorBlink(
   terminal: Terminal,
   reason: CursorBlinkSuspensionReason = 'visibility'
@@ -75,7 +112,8 @@ export function suspendTerminalCursorBlink(
     existing.reasons.add(reason)
     const decModes = getDecPrivateModes(terminal)
     if (decModes?.cursorBlink === true) {
-      existing.hadDecModeOverride = true
+      existing.decMode = true
+      existing.decModesRef = decModes
       decModes.cursorBlink = false
       syncRendererCursorBlink(terminal)
     }
@@ -84,11 +122,24 @@ export function suspendTerminalCursorBlink(
   const decModes = getDecPrivateModes(terminal)
   const option = terminal.options.cursorBlink === true
   const decMode = typeof decModes?.cursorBlink === 'boolean' ? decModes.cursorBlink : undefined
-  parkedCursorBlink.set(terminal, {
+  const state: ParkedCursorBlinkState = {
     reasons: new Set([reason]),
     option,
-    hadDecModeOverride: decMode === true
-  })
+    decMode,
+    decModesRef: decModes,
+    csiDisposable: undefined
+  }
+  if (typeof terminal.parser?.registerCsiHandler === 'function') {
+    try {
+      state.csiDisposable = terminal.parser.registerCsiHandler(
+        { intermediates: ' ', final: 'q' },
+        (params) => applySuspendedDecscusr(terminal, state, params)
+      )
+    } catch {
+      // Disposed terminals can ignore CSI registration.
+    }
+  }
+  parkedCursorBlink.set(terminal, state)
   if (decModes && decMode === true) {
     decModes.cursorBlink = false
   }
@@ -113,10 +164,10 @@ export function resumeTerminalCursorBlink(
     return
   }
   parkedCursorBlink.delete(terminal)
+  state.csiDisposable?.dispose()
   const decModes = getDecPrivateModes(terminal)
-  // Only restore DECSCUSR blink if it still holds our forced false; CSI 0 SP q resets to undefined while hidden.
-  if (decModes && state.hadDecModeOverride && decModes.cursorBlink === false) {
-    decModes.cursorBlink = true
+  if (decModes && decModes === state.decModesRef && state.decMode !== undefined) {
+    decModes.cursorBlink = state.decMode
   }
   terminal.options.cursorBlink = state.option
   if (!state.option && decModes?.cursorBlink === true) {
@@ -134,13 +185,6 @@ export function setTerminalCursorBlinkOption(terminal: Terminal, enabled: boolea
   terminal.options.cursorBlink = enabled
 }
 
-export function isTerminalCursorBlinkSuspended(
-  terminal: Terminal,
-  reason?: CursorBlinkSuspensionReason
-): boolean {
-  const state = parkedCursorBlink.get(terminal)
-  if (!state) {
-    return false
-  }
-  return reason === undefined ? true : state.reasons.has(reason)
+export function isTerminalCursorBlinkSuspended(terminal: Terminal): boolean {
+  return parkedCursorBlink.has(terminal)
 }
