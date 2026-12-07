@@ -1,0 +1,107 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { installBotHomeTabPlacement } from './bot-home-tab-placement'
+import type * as BotHomeTabModule from '../../../../shared/bots/bot-home-tab'
+
+const BOT_COUNT = 6
+
+const homeLookups = vi.hoisted(() => {
+  const workspaces: string[] = []
+  return { workspaces }
+})
+
+vi.mock('@/lib/bot-catalog', () => ({
+  readBots: () =>
+    Array.from({ length: 6 }, (_, index) => ({
+      id: `bot-${index}`,
+      hostId: 'local',
+      chatSessionId: `home-${index}`,
+      folderWorkspaceId: `ws-${index}`
+    })),
+  readBotsEnabled: () => true,
+  subscribeToBotChanges: () => () => {}
+}))
+
+vi.mock('../../../../shared/bots/bot-home-tab', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotHomeTabModule>()
+  return {
+    ...actual,
+    selectLocalBotHomeTabs: (...args: Parameters<typeof actual.selectLocalBotHomeTabs>) => {
+      homeLookups.workspaces.push(args[1].folderWorkspaceId)
+      return actual.selectLocalBotHomeTabs(...args)
+    }
+  }
+})
+
+function terminalTab(worktreeId: string, id: string): Tab {
+  return {
+    id,
+    entityId: id,
+    groupId: `group-${worktreeId}`,
+    worktreeId,
+    contentType: 'terminal',
+    label: 'shell',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+}
+
+function seedBotWorkspaces(): Record<string, Tab[]> {
+  const tabs: Record<string, Tab[]> = {}
+  for (let index = 0; index < BOT_COUNT; index++) {
+    const worktreeId = folderWorkspaceKey(`ws-${index}`)
+    tabs[worktreeId] = [terminalTab(worktreeId, `tab-${index}`)]
+  }
+  useAppStore.setState({ workspaceSessionReady: true, unifiedTabsByWorktree: tabs })
+  return tabs
+}
+
+describe('installBotHomeTabPlacement', () => {
+  afterEach(() => {
+    homeLookups.workspaces.length = 0
+    useAppStore.setState(useAppStore.getInitialState(), true)
+  })
+
+  it('revisits only the bot whose workspace tabs changed', () => {
+    const tabs = seedBotWorkspaces()
+    const stop = installBotHomeTabPlacement()
+    expect(new Set(homeLookups.workspaces).size).toBe(BOT_COUNT)
+    homeLookups.workspaces.length = 0
+
+    const edited = folderWorkspaceKey('ws-2')
+    useAppStore.setState({
+      unifiedTabsByWorktree: { ...tabs, [edited]: [{ ...tabs[edited]![0]!, label: 'renamed' }] }
+    })
+
+    expect(new Set(homeLookups.workspaces)).toEqual(new Set(['ws-2']))
+    stop()
+  })
+
+  it('revisits nobody for a tab change outside every bot workspace', () => {
+    const tabs = seedBotWorkspaces()
+    const stop = installBotHomeTabPlacement()
+    homeLookups.workspaces.length = 0
+
+    useAppStore.setState({
+      unifiedTabsByWorktree: { ...tabs, 'wt-plain': [terminalTab('wt-plain', 'tab-plain')] }
+    })
+
+    expect(homeLookups.workspaces).toEqual([])
+    stop()
+  })
+
+  it('revisits every bot when workspace records change', () => {
+    seedBotWorkspaces()
+    const stop = installBotHomeTabPlacement()
+    homeLookups.workspaces.length = 0
+
+    useAppStore.setState({ projectGroups: [] })
+
+    expect(new Set(homeLookups.workspaces).size).toBe(BOT_COUNT)
+    stop()
+  })
+})

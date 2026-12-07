@@ -67,10 +67,13 @@ export function botHomeTabMove(
       }
 }
 
-function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
+/** Which bot homes a pass revisits; null revisits every bot. */
+type PlacementScope = ((worktreeId: string) => boolean) | null
+
+function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope): void {
   for (const bot of readBots()) {
     const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-    if (!bot.chatSessionId) {
+    if (!bot.chatSessionId || (scope && !scope(worktreeId))) {
       continue
     }
     // Its host publishes Home's place and pin; moving it here too would fight that host's snapshots.
@@ -133,19 +136,27 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
   }
 }
 
-function createBotHomeTabPlacer(store: StoreApi<AppState>): () => void {
+function createBotHomeTabPlacer(store: StoreApi<AppState>): (scope?: PlacementScope) => void {
   let running = false
-  return () => {
+  return (scope = null) => {
     if (running || !readBotsEnabled()) {
       return
     }
     running = true
     try {
-      placeBotHomeTabsOnce(store)
+      placeBotHomeTabsOnce(store, scope)
     } finally {
       running = false
     }
   }
+}
+
+function layoutChanged(state: AppState, previous: AppState, worktreeId: string): boolean {
+  return (
+    state.unifiedTabsByWorktree[worktreeId] !== previous.unifiedTabsByWorktree[worktreeId] ||
+    state.groupsByWorktree[worktreeId] !== previous.groupsByWorktree[worktreeId] ||
+    state.layoutByWorktree[worktreeId] !== previous.layoutByWorktree[worktreeId]
+  )
 }
 
 /** Puts Home back after any change to tabs, groups or splits, whatever made it: drags, closes, restores, opens. */
@@ -153,9 +164,6 @@ export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppSto
   const place = createBotHomeTabPlacer(store)
   const stopStore = store.subscribe((state, previous) => {
     if (
-      state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
-      state.groupsByWorktree !== previous.groupsByWorktree ||
-      state.layoutByWorktree !== previous.layoutByWorktree ||
       state.workspaceSessionReady !== previous.workspaceSessionReady ||
       // Hostless chats are claimed from these records, which can arrive after the tabs.
       selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
@@ -164,9 +172,16 @@ export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppSto
         previous.restoredRuntimeHostIdByWorkspaceSessionKey
     ) {
       place()
+    } else if (
+      state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
+      state.groupsByWorktree !== previous.groupsByWorktree ||
+      state.layoutByWorktree !== previous.layoutByWorktree
+    ) {
+      // A tab edit or drag elsewhere leaves every bot's Home where it was; revisit only homes it touched.
+      place((worktreeId) => layoutChanged(state, previous, worktreeId))
     }
   })
-  const stopBots = subscribeToBotChanges(place)
+  const stopBots = subscribeToBotChanges(() => place())
   place()
   return () => {
     stopStore()
