@@ -24,6 +24,8 @@ type ReprovingReaper = {
   capture: () => Promise<void>
   refresh: () => Promise<void>
   reap: () => Promise<DescendantTreeVerdict>
+  /** Read-only re-verification: reprove consumes this, never reap. */
+  reverify: () => Promise<DescendantTreeVerdict>
   readonly treeVerdict: DescendantTreeVerdict
   readonly forcedReapAttempted: boolean
 }
@@ -37,6 +39,10 @@ function controllableReaper(initial: DescendantTreeVerdict): ReprovingReaper {
     reap: async () => {
       reaper.reaps += 1
       return 'exited'
+    },
+    reverify: async () => {
+      reaper.reaps += 1
+      return reaper.verdict
     },
     get treeVerdict(): DescendantTreeVerdict {
       return reaper.verdict

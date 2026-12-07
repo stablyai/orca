@@ -1,58 +1,83 @@
 /**
- * A2 reprove transition through the production reaper: after the root's exit only the reaper's
- * own reap advances treeVerdict from the retained snapshot, so reprove settles an ended relay
- * exactly when that ladder reaches 'exited'. Faked verdicts never touch treeVerdict here: the
- * reaper is the real createClaudeChildTreeReaper and the close state is the real
- * ProviderRelayCloseState; only what a fresh table read reports for one reap attempt is scripted.
+ * A2 reprove through the production verification chain: the real createClaudeChildTreeReaper, the
+ * real ProviderRelayCloseState, and the real read-only observational ladder
+ * (reprove → tree.reverify → verifyDescendantSnapshotReadonly). Only the process-table seams are
+ * scripted — the close-time capture and the fresh-table reads at reprove time — because a real
+ * `ps` walk cannot observe the fixture PIDs. The signal-sending module is spied wholesale so the
+ * suite proves, against production code, that reprove never sends a signal to a live descendant,
+ * never calls reap, and settles only on evidence the close-path ladder itself would accept.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProviderChild } from '../../provider-process/provider-child'
-import type { DescendantTreeVerdict } from '../../pty/process-retirement/pty-descendant-exit-verification'
+import type { ProcessTableCapture } from '../../pty/process-retirement/pty-descendant-fresh-table'
+import {
+  sendDescendantSignal,
+  type ProcessTableReader
+} from '../../pty/process-retirement/pty-descendant-termination'
 import type { ProcessTableRow } from '../../pty/process-retirement/pty-process-table-parser'
+import type * as TerminationModule from '../../pty/process-retirement/pty-descendant-termination'
 import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import { ProviderRelayCloseState } from './provider-relay-close-state'
 import type { ProviderRelay } from './provider-relay'
 import { reproveRelayTreeExited } from './provider-relay-reprove'
 
+vi.mock('../../pty/process-retirement/pty-descendant-termination', async (importOriginal) => {
+  const actual = await importOriginal<typeof TerminationModule>()
+  return { ...actual, sendDescendantSignal: vi.fn() }
+})
+
 type ReapableChild = Pick<ProviderChild, 'pid' | 'kill' | 'leaderExited'>
 
+const ROOT_PID = 42_990
+const DESCENDANT_PID = 43_000
+
 const DESCENDANT: ProcessTableRow = {
-  pid: 43_000,
-  ppid: 42_990,
-  pgid: 42_990,
+  pid: DESCENDANT_PID,
+  ppid: ROOT_PID,
+  pgid: ROOT_PID,
   startedAt: 'child-start'
 }
 
-/** The real reaper, scripted only on what the process table says at each capture/read. */
-function scriptedReaper(reads: {
-  descendants: ProcessTableRow[]
-  /** Fresh table read for the retained snapshot: what the read now proves. */
-  tableVerdict: () => DescendantTreeVerdict
-}): { reaper: ReturnType<typeof createClaudeChildTreeReaper>; rootExited: () => void } {
-  let exited = false
-  const child: ReapableChild = { pid: 42_990, kill: () => {}, leaderExited: false }
-  const reaper = createClaudeChildTreeReaper(child, {
-    site: 'reprove-transition',
-    platform: 'linux',
-    exited: () => exited,
-    captureDescendants: async () => ({
-      root: { pid: 42_990, startedAt: 'root-start' },
-      rootPgid: 42_990,
-      descendants: reads.descendants,
-      capturedAtMs: 1
-    }),
-    // The production verification of the retained snapshot against a fresh table.
-    terminateDescendants: async () => reads.tableVerdict()
-  })
-  return { reaper, rootExited: () => (exited = true) }
+/** What a fresh table read reports, per successive read; beyond the script the last entry repeats. */
+function scriptedFreshTable(reads: ProcessTableRow[][]): ProcessTableReader {
+  let call = 0
+  return Object.assign(
+    async (): Promise<ProcessTableCapture> => {
+      const index = Math.min(call, reads.length - 1)
+      call += 1
+      // Reads start after the close-time capture (capturedAtMs: 1) and are strictly fresh.
+      return { rows: reads[index], capturedAtMs: 1_000 + call * 100 }
+    },
+    { deadlineAllowanceMs: () => 0 }
+  )
 }
 
-function endedRelay(reaper: ReturnType<typeof createClaudeChildTreeReaper>): {
+function endedFixture(
+  captureRows: ProcessTableRow[],
+  platform: NodeJS.Platform = 'linux'
+): {
   relay: ProviderRelay
   closeState: ProviderRelayCloseState
+  reapSpy: ReturnType<typeof vi.spyOn>
+  rootExited: () => void
+  capture: () => Promise<void>
 } {
+  let exited = false
+  const child: ReapableChild = { pid: ROOT_PID, kill: () => {}, leaderExited: false }
+  const reaper = createClaudeChildTreeReaper(child, {
+    site: 'reprove-transition',
+    platform,
+    exited: () => exited,
+    captureDescendants: async () => ({
+      root: { pid: ROOT_PID, startedAt: 'root-start' },
+      rootPgid: ROOT_PID,
+      descendants: captureRows,
+      capturedAtMs: 1
+    })
+  })
+  const reapSpy = vi.spyOn(reaper, 'reap')
   const closeState = new ProviderRelayCloseState()
-  const relay = {
+  const bare = {
     live: false,
     disposed: false,
     attachment: null,
@@ -60,46 +85,150 @@ function endedRelay(reaper: ReturnType<typeof createClaudeChildTreeReaper>): {
     closeState
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reprove reads only these ProviderRelay members.
-  return { relay: relay as unknown as ProviderRelay, closeState }
+  const relay = bare as unknown as ProviderRelay
+  return {
+    relay,
+    closeState,
+    reapSpy,
+    rootExited: () => (exited = true),
+    capture: () => reaper.capture()
+  }
 }
 
-describe('reprove settles an ended relay through the reaper verdict ladder', () => {
-  it('advances an unproven close to exited once the table proves the retained descendants gone', async () => {
-    let tableNow: DescendantTreeVerdict = 'live'
-    const { reaper, rootExited } = scriptedReaper({
-      descendants: [DESCENDANT],
-      tableVerdict: () => tableNow
-    })
+describe('reprove re-verifies the retained snapshot read-only, never terminating anything', () => {
+  it('preserves an identity-matched live descendant: no settle, zero signals, reap untouched', async () => {
+    const fixture = endedFixture([DESCENDANT])
+    // Captured while the root lived; the close then could not prove the still-live descendant.
+    await fixture.capture()
+    fixture.rootExited()
+    fixture.closeState.proveTreeExited({ root: 'exited', tree: 'live' })
+    expect(fixture.closeState.treeCloseUnproven).toBe(true)
 
-    // Captured while the root lived; the close then can't prove the still-live descendant.
-    await reaper.capture()
-    rootExited()
-    const { relay, closeState } = endedRelay(reaper)
-    closeState.proveTreeExited({ root: 'exited', tree: 'live' })
-    expect(closeState.treeCloseUnproven).toBe(true)
+    // The descendant is still running under the same identity: the observation reports 'live'.
+    const reproveDeps = { readTable: scriptedFreshTable([[DESCENDANT]]), verifyMs: 250 }
+    expect(await reproveRelayTreeExited(fixture.relay, reproveDeps)).toBe(false)
+    expect(fixture.closeState.settled).toBe(false)
+    expect(fixture.closeState.treeCloseUnproven).toBe(true)
+    expect(fixture.reapSpy).not.toHaveBeenCalled()
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
+  })
 
-    // The descendant still runs: the recheck is honest, the relay stays unproven.
-    expect(await reproveRelayTreeExited(relay)).toBe(false)
-    expect(reaper.treeVerdict).toBe('live')
-    expect(closeState.treeCloseUnproven).toBe(true)
+  it('settles a naturally exited tree: two fresh absences prove exit through the shared ladder', async () => {
+    const fixture = endedFixture([DESCENDANT])
+    await fixture.capture()
+    fixture.rootExited()
+    fixture.closeState.proveTreeExited({ root: 'exited', tree: 'live' })
 
-    // The descendant exits on its own: the next recheck proves the tree and settles the close.
-    tableNow = 'exited'
-    expect(await reproveRelayTreeExited(relay)).toBe(true)
-    expect(reaper.treeVerdict).toBe('exited')
-    expect(closeState.settled).toBe(true)
+    const reproveDeps = {
+      readTable: scriptedFreshTable([[], []]),
+      verifyMs: 2_000
+    }
+    expect(await reproveRelayTreeExited(fixture.relay, reproveDeps)).toBe(true)
+    expect(fixture.closeState.settled).toBe(true)
+    expect(fixture.reapSpy).not.toHaveBeenCalled()
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
+  })
+
+  it('stays retryable while reads keep failing, and sends no compensating signal', async () => {
+    const fixture = endedFixture([DESCENDANT])
+    await fixture.capture()
+    fixture.rootExited()
+    fixture.closeState.proveTreeExited({ root: 'exited', tree: 'live' })
+
+    const reproveDeps = {
+      readTable: Object.assign(
+        async () => {
+          throw new Error('table gone')
+        },
+        {
+          deadlineAllowanceMs: () => 0
+        }
+      ),
+      verifyMs: 150
+    }
+    expect(await reproveRelayTreeExited(fixture.relay, reproveDeps)).toBe(false)
+    expect(fixture.closeState.settled).toBe(false)
+    expect(fixture.reapSpy).not.toHaveBeenCalled()
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
+  })
+
+  it('treats duplicate rows for a snapshot PID as proof of nothing', async () => {
+    const fixture = endedFixture([DESCENDANT])
+    await fixture.capture()
+    fixture.rootExited()
+    fixture.closeState.proveTreeExited({ root: 'exited', tree: 'live' })
+
+    const reused: ProcessTableRow = { ...DESCENDANT, startedAt: 'reused-start' }
+    const reproveDeps = {
+      readTable: scriptedFreshTable([
+        [DESCENDANT, reused],
+        [DESCENDANT, reused]
+      ]),
+      verifyMs: 150
+    }
+    expect(await reproveRelayTreeExited(fixture.relay, reproveDeps)).toBe(false)
+    expect(fixture.closeState.settled).toBe(false)
+    expect(fixture.reapSpy).not.toHaveBeenCalled()
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
+  })
+
+  it('never counts a PID-reused row as the original descendant, and exits only via fresh absences', async () => {
+    const fixture = endedFixture([DESCENDANT])
+    await fixture.capture()
+    fixture.rootExited()
+    fixture.closeState.proveTreeExited({ root: 'exited', tree: 'live' })
+
+    // Same PID, different start identity: the identity filter excludes it, so the original is
+    // absent — and the reused row itself never proves liveness. Fail-closed phase: after that one
+    // absence the table goes unreadable, so no second fresh absence can be collected and the
+    // close stays retryable. The healthy phase settles only via the shared two-fresh-absence rule.
+    const reused: ProcessTableRow = { ...DESCENDANT, startedAt: 'reused-start' }
+    let call = 0
+    const flakyTable = Object.assign(
+      async (): Promise<ProcessTableCapture> => {
+        call += 1
+        if (call === 1) {
+          return { rows: [reused], capturedAtMs: 1_100 }
+        }
+        throw new Error('table gone')
+      },
+      { deadlineAllowanceMs: () => 0 }
+    )
+    expect(
+      await reproveRelayTreeExited(fixture.relay, { readTable: flakyTable, verifyMs: 150 })
+    ).toBe(false)
+    expect(fixture.closeState.settled).toBe(false)
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
+
+    const settledDeps = { readTable: scriptedFreshTable([[reused], []]), verifyMs: 2_000 }
+    expect(await reproveRelayTreeExited(fixture.relay, settledDeps)).toBe(true)
+    expect(fixture.closeState.settled).toBe(true)
+    expect(fixture.reapSpy).not.toHaveBeenCalled()
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
+  })
+
+  it('keeps a Windows relay listed honestly: no snapshot exists and no tree is addressable', async () => {
+    // Windows never snapshots; the held root is gone, so a read-only walk is impossible and a
+    // taskkill would be exactly the kill reprove must never send. Unknown stays unknown.
+    const fixture = endedFixture([DESCENDANT], 'win32')
+    fixture.rootExited()
+    await fixture.capture()
+    fixture.closeState.proveTreeExited({ root: 'exited', tree: 'live' })
+    expect(fixture.closeState.treeCloseUnproven).toBe(true)
+    const reproveDeps = { readTable: scriptedFreshTable([[]]), verifyMs: 150 }
+    expect(await reproveRelayTreeExited(fixture.relay, reproveDeps)).toBe(false)
+    expect(fixture.closeState.treeCloseUnproven).toBe(true)
+    expect(fixture.reapSpy).not.toHaveBeenCalled()
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
   })
 
   it('never settles where no snapshot survived the root exit', async () => {
-    const { reaper, rootExited } = scriptedReaper({
-      descendants: [DESCENDANT],
-      tableVerdict: () => 'exited'
-    })
-    rootExited()
-    await reaper.capture() // The root already exited: a missing snapshot is final.
-    const { relay } = endedRelay(reaper)
-    // No retained evidence, a fresh walk is impossible: the close stays retryable, not guessed.
-    expect(await reproveRelayTreeExited(relay)).toBe(false)
-    expect(reaper.treeVerdict).toBe('unverifiable')
+    const fixture = endedFixture([DESCENDANT])
+    fixture.rootExited()
+    await fixture.capture() // The root already exited: a missing snapshot is final.
+    const reproveDeps = { readTable: scriptedFreshTable([[]]), verifyMs: 150 }
+    expect(await reproveRelayTreeExited(fixture.relay, reproveDeps)).toBe(false)
+    expect(fixture.reapSpy).not.toHaveBeenCalled()
+    expect(sendDescendantSignal).not.toHaveBeenCalled()
   })
 })

@@ -1,25 +1,29 @@
 import type { ProviderRelay } from './provider-relay'
 import type { ProviderRelayHost } from './provider-relay-host'
+import type { VerifyDescendantSnapshotReadonlyDeps } from '../../pty/process-retirement/pty-descendant-observation'
 
 /** Fault A2 (upstream issue stablyai/orca#57697): an ended relay whose root close could not prove
- * its descendant tree. Re-check the process table: once the tree is proven gone the close settles
- * and the relay can leave the listing. Live/unproven trees stay retryable; the unknown hang length
- * is recorded honestly, never bounded by fiat.
+ * its descendant tree. Re-verify the retained snapshot read-only: once the tree is proven gone
+ * the close settles and the relay can leave the listing. A still-alive descendant is reported as
+ * 'live' and stays running — reprove never terminates anything. Unverifiable evidence (missing
+ * snapshot, duplicate PIDs, unreadable table, a single absence) stays retryable; the unknown hang
+ * length is recorded honestly, never bounded by fiat.
  *
- * The recheck runs the reaper's reap, not its refresh: after the root's exit refresh is a no-op and
- * only reap advances treeVerdict from the retained snapshot against a fresh table. A reaper that
- * reaps nothing (no captured snapshot, a still-live tree) stays unverifiable or live, so the relay
- * stays listed exactly as before. */
-export async function reproveRelayTreeExited(relay: ProviderRelay): Promise<boolean> {
+ * The recheck runs the reaper's reverify, never its reap: reap's verification ladder terminates
+ * identity-matched live descendants (SIGTERM escalating to SIGKILL) and kills the root, which
+ * would murder an agent that is still working. reverify observes the same retained snapshot with
+ * the same exit-evidence rules and sends zero signals; Windows trees (which never snapshot and
+ * whose held root is gone) honestly stay 'unverifiable' here. */
+export async function reproveRelayTreeExited(
+  relay: ProviderRelay,
+  deps?: VerifyDescendantSnapshotReadonlyDeps
+): Promise<boolean> {
   if (relay.live || relay.disposed || relay.attachment !== null) {
     return false
   }
   const tree = relay.options.tree
-  if (tree === undefined) {
-    return false
-  }
-  await tree.reap()
-  if (tree.treeVerdict !== 'exited') {
+  const verdict = await tree?.reverify?.(deps)
+  if (verdict !== 'exited') {
     return false
   }
   return relay.closeState.settleReprovedTree()
