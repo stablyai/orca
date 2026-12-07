@@ -22985,7 +22985,7 @@
         "unavailableState": "Statut indisponible",
         "needsYou": "En attente de votre réponse",
         "worker": "Worker",
-        "agent": "Agent",
+        "agent": "Sous-agent",
         "command": "Commande",
         "workflow": "Flux de travail",
         "monitor": "Moniteur",

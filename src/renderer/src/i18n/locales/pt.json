@@ -24243,7 +24243,7 @@
         "unavailableState": "Status indisponível",
         "needsYou": "Aguardando você",
         "worker": "Worker",
-        "agent": "Agente",
+        "agent": "Subagente",
         "command": "Comando",
         "workflow": "Fluxo de trabalho",
         "monitor": "Monitor",

@@ -21688,7 +21688,7 @@
         "unavailableState": "状态不可用",
         "needsYou": "等待你处理",
         "worker": "工作者",
-        "agent": "智能体",
+        "agent": "子代理",
         "command": "命令",
         "workflow": "工作流程",
         "monitor": "监控任务",

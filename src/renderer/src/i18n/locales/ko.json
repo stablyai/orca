@@ -22350,7 +22350,7 @@
         "unavailableState": "상태를 확인할 수 없음",
         "needsYou": "사용자 대기 중",
         "worker": "워커",
-        "agent": "에이전트",
+        "agent": "하위 에이전트",
         "command": "명령",
         "workflow": "워크플로",
         "monitor": "모니터",

@@ -22585,7 +22585,7 @@
         "unavailableState": "Estado no disponible",
         "needsYou": "Esperando tu respuesta",
         "worker": "Trabajador",
-        "agent": "Agente",
+        "agent": "Subagente",
         "command": "Comando",
         "workflow": "Flujo de trabajo",
         "monitor": "Monitor",
