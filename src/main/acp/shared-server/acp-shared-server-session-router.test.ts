@@ -18,7 +18,7 @@ import { PooledRelayServers } from '../../provider-relay/provider-relay-pooled-s
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { sendAcpTurnPrompt, type AcpInFlightTurn } from '../turns/acp-structured-turn-settlement'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
-import { AcpLeaseEventDispatcher } from './acp-shared-server-lease-state'
+import { AcpLeaseEventDispatcher, MAX_PAUSED_QUEUE_BYTES } from './acp-shared-server-lease-state'
 import { AcpSharedServerSessionRouter } from './acp-shared-server-session-router'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
@@ -117,8 +117,8 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     router.enqueueSettlement('sOver', () => {
       priorSettled = true
     })
-    // Exceed 4 MiB paused byte cap across 3 notifications, followed by a permission request.
-    const big = 'x'.repeat(2 * 1024 * 1024)
+    // Exceed paused byte cap across 3 notifications, followed by a permission request.
+    const big = 'x'.repeat(Math.ceil(MAX_PAUSED_QUEUE_BYTES / 2))
     router.routeNotification('session/update', { sessionId: 'sOver', big })
     router.routeNotification('session/update', { sessionId: 'sOver', big })
     router.routeNotification('session/update', { sessionId: 'sOver', big })

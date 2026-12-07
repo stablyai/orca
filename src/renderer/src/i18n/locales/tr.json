@@ -2374,7 +2374,7 @@
         "hideDetails": "Ayrıntıları gizle",
         "showDetails": "Ayrıntıları göster",
         "hide": "Gizle",
-        "details": "Ayrıntılar",
+        "details": "Detay",
         "copyDetails": "Ayrıntıları kopyala",
         "copied": "Kopyalandı",
         "copyFailed": "Ayrıntılar kopyalanamadı.",
@@ -4138,8 +4138,7 @@
         "workspaceSection": "Çalışma alanı",
         "noWorkspaceYet": "Henüz yok",
         "issueDescriptionLabel": "Sorun açıklaması",
-        "namedUserUpdatedIssue": "{{name}} sorunu güncelledi · {{time}}",
-        "someoneUpdatedIssue": "Birisi sorunu güncelledi · {{time}}"
+        "issueUpdated": "{{time}} güncellendi"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Çalışma alanı başlat",
@@ -23371,9 +23370,7 @@
         "stepBlocked": "Görseller arasında geçmek için notları kapatın ya da temizleyin",
         "title": "Notlar",
         "undo": "Geri al",
-        "zoom": "Yakınlaştırma",
         "zoomIn": "Yakınlaştır",
-        "zoomOut": "Uzaklaştır",
         "annotateTooLarge": "Bu görsel not çizmek için çok büyük (33 megapikselden fazla).",
         "imageNotReady": "Görsel henüz hazır değil.",
         "closeNoMessageBox": "Not eklenecek mesaj kutusu yok.",
@@ -26502,6 +26499,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Henüz güncelleme yok"
+    },
     "installOnQuit": {
       "title": "Güncelleme yüklenmeye hazır",
       "summary": "Orca'dan çıkın. Yüklemeden sonra yeniden açın.",

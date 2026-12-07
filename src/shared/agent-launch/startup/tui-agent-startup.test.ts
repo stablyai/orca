@@ -59,6 +59,45 @@ describe('argv prompt separator (#48072)', () => {
     )
   })
 
+  describe.each<[AgentStartupShell, (arg: string) => string]>([
+    ['posix', (arg) => `'${arg}'`],
+    ['powershell', (arg) => `'${arg}'`],
+    ['cmd', (arg) => `"${arg}"`]
+  ])('Codex separator on %s', (shell, quote) => {
+    const codexLaunch = (prompt: string, cmdOverride?: string, agentArgs = '') =>
+      buildAgentStartupPlan({
+        agent: 'codex',
+        prompt,
+        cmdOverrides: cmdOverride ? { codex: cmdOverride } : {},
+        platform: shell === 'posix' ? 'darwin' : 'win32',
+        shell,
+        agentArgs
+      })?.launchCommand
+    const inputArgs =
+      shell === 'posix' ? ` ${quote('-c')} ${quote('disable_paste_burst=true')}` : ''
+
+    it('separates dash and subcommand prompts', () => {
+      expect(codexLaunch('- [ ] add tests')).toBe(
+        `codex${inputArgs} ${quote('--')} ${quote('- [ ] add tests')}`
+      )
+      expect(codexLaunch('exec')).toBe(`codex${inputArgs} ${quote('--')} ${quote('exec')}`)
+      // `--image` takes 1.. values, so without `--` it also swallows the prompt.
+      expect(codexLaunch('exec', undefined, '-i a.png')).toBe(
+        `codex${inputArgs} ${quote('-i')} ${quote('a.png')} ${quote('--')} ${quote('exec')}`
+      )
+    })
+
+    it('adds no second `--` when the override already ends Codex options', () => {
+      expect(codexLaunch('fix it', 'codex --')).toBe(`codex -- ${quote('fix it')}`)
+    })
+
+    it('ignores a wrapper `--` before codex', () => {
+      expect(codexLaunch('- [ ] add tests', 'mise exec -- codex')).toBe(
+        `mise exec -- codex ${quote('--')} ${quote('- [ ] add tests')}`
+      )
+    })
+  })
+
   it('adds no separator when a Claude override wrapper is not claude itself', () => {
     // Happy appends `--settings <hooks.json>` after the forwarded args.
     expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'happy')).toBe(
