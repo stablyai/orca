@@ -33,7 +33,7 @@ type PurgeStore = {
   getRepos(): readonly (Pick<Repo, 'id' | 'kind'> & Partial<Pick<Repo, 'path'>>)[]
   getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
   getAllWorkspaceSessionPartitionIds(): WorkspaceSessionPartitionId[]
-  removeWorkspaceSessionStateForWorktree(target: HostWorktreeTarget): void
+  removeWorkspaceSessionStateForWorktrees(targets: readonly HostWorktreeTarget[]): void
 }
 
 const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
@@ -86,6 +86,8 @@ function dropInvalidWorkspaces(
   store: PurgeStore,
   keysToDrop: (session: WorkspaceSessionState) => readonly string[]
 ): void {
+  const targets: HostWorktreeTarget[] = []
+  const modifiedSessions: WorkspaceSessionState[] = []
   for (const hostId of store.getAllWorkspaceSessionPartitionIds()) {
     // A missing paired-host catalog cannot prove its workspaces invalid.
     if (ownedByPairedHost(hostId)) {
@@ -96,11 +98,17 @@ function dropInvalidWorkspaces(
     if (keys.length === 0) {
       continue
     }
+    const executionHostId = executionHostOfPartition(hostId)
     for (const key of keys) {
-      store.removeWorkspaceSessionStateForWorktree(
-        hostWorktreeTarget({ id: key, hostId: executionHostOfPartition(hostId) })
-      )
+      targets.push(hostWorktreeTarget({ id: key, hostId: executionHostId }))
     }
+    modifiedSessions.push(session)
+  }
+  if (targets.length === 0) {
+    return
+  }
+  store.removeWorkspaceSessionStateForWorktrees(targets)
+  for (const session of modifiedSessions) {
     persistedKeysByRepoCache.delete(session)
   }
 }
