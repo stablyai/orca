@@ -26930,17 +26930,7 @@
       "addEmoji": "Agregar emoji",
       "addEmojiTooltip": "Agregar emoji (o escribe :)",
       "noEmojiFound": "No se encontraron emojis",
-      "labels": "Etiquetas: {{labels}}",
-      "peek": {
-        "closed": "cerrado",
-        "open": "abierto",
-        "merged": "fusionado",
-        "draft": "borrador",
-        "failing": "fallando",
-        "running": "en curso",
-        "cancelled": "cancelado",
-        "passing": "superado"
-      }
+      "labels": "Etiquetas: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Actualiza el tiempo de ejecución remoto para cambiar los enlaces del espacio de trabajo",

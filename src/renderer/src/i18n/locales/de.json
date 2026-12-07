@@ -26411,17 +26411,7 @@
       "addEmoji": "Emoji hinzufügen",
       "addEmojiTooltip": "Emoji hinzufügen (oder : eingeben)",
       "noEmojiFound": "Kein Emoji gefunden",
-      "labels": "Labels: {{labels}}",
-      "peek": {
-        "closed": "geschlossen",
-        "open": "offen",
-        "merged": "gemergt",
-        "draft": "Entwurf",
-        "failing": "fehlschlagend",
-        "running": "ausstehend",
-        "cancelled": "abgebrochen",
-        "passing": "erfolgreich"
-      }
+      "labels": "Labels: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs zu ändern",

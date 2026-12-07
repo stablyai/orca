@@ -26419,16 +26419,6 @@
       "linkedCount_other": "{{count}} bağlantılı",
       "linkedCount_one": "{{count}} bağlantılı",
       "labels": "Etiketler: {{labels}}",
-      "peek": {
-        "closed": "kapatıldı",
-        "open": "açık",
-        "merged": "merge edildi",
-        "draft": "taslak",
-        "failing": "başarısız",
-        "running": "beklemede",
-        "cancelled": "iptal edildi",
-        "passing": "başarılı"
-      },
       "addEmoji": "Emoji ekle",
       "addEmojiTooltip": "Emoji ekle (veya : yaz)",
       "noEmojiFound": "Emoji bulunamadı"
