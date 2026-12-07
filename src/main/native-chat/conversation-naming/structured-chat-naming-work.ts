@@ -3,6 +3,10 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 export type NamingRequest = { record: AgentSessionRecord; automatic: boolean; firstPrompt?: string }
 type NamingJob = { desired?: NamingRequest; executing?: NamingRequest; preparing: boolean }
 
+const sameRecord = (a: AgentSessionRecord, b: AgentSessionRecord) =>
+  a.conversationName === b.conversationName &&
+  a.providerContextBoundary?.operationId === b.providerContextBoundary?.operationId
+
 export function createStructuredChatNamingWork(deps: {
   applicable: (request: NamingRequest) => boolean
   prepare: (
@@ -83,7 +87,7 @@ export function createStructuredChatNamingWork(deps: {
     rebaseDesiredRecord(previous: AgentSessionRecord, record: AgentSessionRecord) {
       const job = jobs.get(previous.sessionId)
       for (const request of [job?.desired, job?.executing]) {
-        if (request?.record === previous) {
+        if (request && sameRecord(request.record, previous)) {
           request.record = record
         }
       }

@@ -34,7 +34,6 @@ const FAILURE_OUTPUT_ENTRIES = 32
 const waitFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
 type NamingRunFailure = Exclude<StructuredChatNameGeneration, null | { name: string }>
-
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
   const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
   const attempted = new Map<string, string | null>()
@@ -81,7 +80,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       const name = await generateName(
         request.record,
         firstPrompt,
-        request.record.conversationName ?? '',
         request.automatic ? GENERATION_RETRY_DELAYS_MS : [],
         () => applicable(request)
       )
@@ -101,9 +99,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     failures.delete(sessionId),
     failureOutputs.delete(sessionId)
   )
-  const fail = (record: AgentSessionRecord, forName: string, failure: NamingRunFailure) => {
+  const fail = (record: AgentSessionRecord, failure: NamingRunFailure) => {
     const message = sliceAtCodeUnitLimit(failure.error, NAMING_ERROR_LIMIT)
     const failedAt = Math.max(now(), (failures.get(record.sessionId)?.failure.failedAt ?? 0) + 1)
+    const forName = deps.getStore()?.getRecord(record.sessionId)?.conversationName ?? ''
     failures.set(record.sessionId, {
       context: contextId(record),
       failure: { message, failedAt, forName, messageCode: failure.errorCode }
@@ -123,7 +122,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
   async function generateName(
     record: AgentSessionRecord,
     firstPrompt: string,
-    forName: string,
     retryDelays: readonly number[],
     stillCurrent: () => boolean
   ): Promise<string | null> {
@@ -149,7 +147,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       const delay = retryDelays[attempt]
       if (delay === undefined) {
         if (stillCurrent()) {
-          fail(record, forName, failure)
+          fail(record, failure)
         }
         return null
       }
@@ -160,7 +158,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     return null
   }
-
   async function setName(store: NamingStore, record: AgentSessionRecord, name: string) {
     const named = await store.compareAndSetConversationName(
       record.sessionId,
@@ -173,7 +170,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       refresh(named.location.workspaceId, named.sessionId)
     }
   }
-
   const generationStillCurrent = (store: NamingStore, record: AgentSessionRecord) => {
     const current = store.getRecord(record.sessionId)
     return (
@@ -183,7 +179,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       contextId(current) === contextId(record)
     )
   }
-
   async function prepare(
     request: NamingRequest,
     desiredRequest: () => NamingRequest | undefined
@@ -230,7 +225,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       ? request
       : null
   }
-
   const observe = (
     summary: AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
@@ -253,7 +247,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       warn(summary.sessionId, error)
     }
   }
-
   const naming: StructuredAgentSessionConversationNaming = {
     publishName: refresh,
     activeSessionIds: work.activeSessionIds,
@@ -292,7 +285,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
             record,
             deps.readJournalFirstPrompt,
             () => generationStillCurrent(store, record),
-            (seeded) => work.rebaseDesiredRecord(record, seeded)
+            (seeded) => work.rebaseDesiredRecord(record, seeded),
+            (error) => warn(sessionId, error)
           )
           if (seeded) {
             record = seeded

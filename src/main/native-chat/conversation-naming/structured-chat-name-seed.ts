@@ -32,16 +32,22 @@ export async function seedReleasedStructuredChatName(
   record: AgentSessionRecord,
   readJournalFirstPrompt: (sessionId: string) => Promise<string>,
   stillCurrent: () => boolean,
-  onSeeded: (record: AgentSessionRecord) => void
+  onSeeded: (record: AgentSessionRecord) => void,
+  onError: (error: unknown) => void
 ) {
-  const firstPrompt = await readJournalFirstPrompt(record.sessionId)
-  const seeded =
-    hasStructuredChatPromptText(firstPrompt) && stillCurrent()
-      ? seedStructuredChatName(store, record, firstPrompt)
-      : null
-  const named = await seeded
-  if (named) {
-    onSeeded(named)
+  try {
+    const firstPrompt = await readJournalFirstPrompt(record.sessionId)
+    const seeded =
+      hasStructuredChatPromptText(firstPrompt) && stillCurrent()
+        ? seedStructuredChatName(store, record, firstPrompt)
+        : null
+    const named = await seeded
+    if (named) {
+      onSeeded(named)
+    }
+    return named
+  } catch (error) {
+    onError(error)
+    return null
   }
-  return named
 }

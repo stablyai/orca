@@ -96,7 +96,7 @@ async function autoName(
 }
 
 async function resetName(
-  submitted: string,
+  submitted: string | Error,
   settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {}
 ) {
   let record = agentSessionRecordFixture({
@@ -115,14 +115,22 @@ async function resetName(
         record = { ...record, conversationName: name ?? undefined }
         return record
       },
-      setUserConversationName: async () => {
+      setUserConversationName: async (_id, name) => {
+        if (record.conversationNameSource !== 'user' || record.conversationName !== name) {
+          return { record, applied: false }
+        }
         record = { ...record, conversationName: undefined, conversationNameSource: undefined }
         return { record, applied: true }
       }
     }),
     getSettings: () => settings,
     readFirstPrompt: async () => '',
-    readJournalFirstPrompt: async () => submitted,
+    readJournalFirstPrompt: async () => {
+      if (submitted instanceof Error) {
+        throw submitted
+      }
+      return submitted
+    },
     workerTaskTitle: () => null,
     generate: async (_record, prompt) => {
       generatedFrom.push(prompt)
@@ -132,7 +140,7 @@ async function resetName(
     logger: createStructuredAgentSessionLogger(),
     wait: async () => {}
   })
-  const result = await naming.setUserName(SESSION, '', 'release')
+  const result = await naming.setUserName(SESSION, 'User title', 'release')
   await new Promise((resolve) => setTimeout(resolve, 0))
   return { name: result?.name, generatedFrom }
 }
@@ -202,6 +210,13 @@ describe('automatic naming of a hand-off chat', () => {
     })
   })
 
+  it('keeps an applied reset when its seed prompt cannot be read', async () => {
+    expect(await resetName(new Error('journal unavailable'))).toEqual({
+      name: null,
+      generatedFrom: []
+    })
+  })
+
   it('keeps an explicit regeneration requested while reset is seeding', async () => {
     const submitted = 'Plan the release'
     let record = agentSessionRecordFixture({
@@ -227,7 +242,10 @@ describe('automatic naming of a hand-off chat', () => {
           record = { ...record, conversationName: name ?? undefined }
           return record
         },
-        setUserConversationName: async () => {
+        setUserConversationName: async (_id, name) => {
+          if (record.conversationNameSource !== 'user' || record.conversationName !== name) {
+            return { record, applied: false }
+          }
           record = { ...record, conversationName: undefined, conversationNameSource: undefined }
           return { record, applied: true }
         }
@@ -245,8 +263,9 @@ describe('automatic naming of a hand-off chat', () => {
       logger: createStructuredAgentSessionLogger(),
       wait: async () => {}
     })
-    const reset = naming.setUserName(SESSION, '', 'release')
+    const reset = naming.setUserName(SESSION, 'User title', 'release')
     await Promise.resolve()
+    record = { ...record }
     expect(naming.regenerate(SESSION)).toBe(true)
     reads[1]?.(submitted)
     await generating
