@@ -3,10 +3,19 @@ import { useAppStore } from '../../../store'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useTranslate } from '@/i18n/use-translate'
-import { getTightestUsageSection, usedSections } from '../usage/usage-headline-sections'
+import {
+  getTightestUsageSection,
+  getTopScopedSection,
+  usedSections
+} from '../usage/usage-headline-sections'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { formatUsagePercentageLabel } from '../usage/usage-percentage-label'
+import {
+  formatBareUsagePercentage,
+  formatScopedUsageTitle,
+  formatUsagePercentageLabel
+} from '../usage/usage-percentage-label'
+import { getUsageHealthTone } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 
@@ -70,12 +79,23 @@ export function AccountUsageGauge({
   }
   const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
   const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
-  return (
-    <div
-      role="img"
-      aria-label={poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel}
-      className={`flex items-center justify-end gap-2 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
-    >
+  const secondary = limits.provider === 'antigravity' ? getTopScopedSection(limits, t) : null
+  const secondaryPoolLabel = secondary
+    ? formatSummaryPoolGroupLabel(limits, secondary.window)
+    : null
+  // Show the other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
+  const showSecondary =
+    secondary !== null &&
+    secondaryPoolLabel !== null &&
+    (getUsageHealthTone(secondary.window.usedPercent) === 'urgent' ||
+      getUsageHealthTone(headline.window.usedPercent) === 'urgent')
+  const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
+  const ariaLabel =
+    showSecondary && secondary && secondaryPoolLabel
+      ? `${primaryAria} · ${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
+      : primaryAria
+  const gaugeRow = (
+    <div className="flex w-full min-w-0 items-center justify-end gap-2">
       {poolLabel ? (
         <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
           {poolLabel}
@@ -91,8 +111,26 @@ export function AccountUsageGauge({
       <UsageValue
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="w-9 text-right text-xs font-medium"
+        className="w-9 shrink-0 text-right text-xs font-medium"
       />
+    </div>
+  )
+  return (
+    <div
+      role="img"
+      aria-label={ariaLabel}
+      className={`flex min-w-0 flex-col items-end ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+    >
+      {gaugeRow}
+      {showSecondary && secondary && secondaryPoolLabel ? (
+        <span
+          data-usage-secondary-pool
+          title={formatScopedUsageTitle(limits, secondary, display, t)}
+          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
+        >
+          {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
+        </span>
+      ) : null}
     </div>
   )
 }

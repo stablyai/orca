@@ -5,6 +5,7 @@ import {
 } from './rate-limit-window-localized-label'
 import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -28,9 +29,13 @@ export function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection
   )
 }
 
-/** Windows that limit one model or tool (Fable, ZCode MCP), never the provider's ordinary requests. */
+/** Windows that limit one model or tool (Fable, ZCode MCP, Antigravity 3P), never the provider's primary pool. */
 export function isScopedUsageWindow(p: ProviderRateLimits, window: RateLimitWindow): boolean {
-  return window === p.fableWeekly || (p.provider === 'zcode' && window === p.monthly)
+  return (
+    window === p.fableWeekly ||
+    (p.provider === 'zcode' && window === p.monthly) ||
+    (p.provider === 'antigravity' && isAntigravitySecondaryBucket(p.buckets, window))
+  )
 }
 
 export function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
@@ -84,8 +89,10 @@ export function shortUsageLabel(
 }
 
 /**
- * Which windows a headline may come from. 'primary' (roster, account rows) skips Fable/MCP so they
- * never stand in for a missing primary reading; 'all' (status bar) keeps its original any-window pick.
+ * Which windows a headline may come from. 'primary' (roster, account rows) skips scoped pools
+ * (Fable, ZCode MCP, Antigravity 3P) so they never stand in for a primary reading; 'all' (status
+ * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity) still
+ * prefer it in getUsageHeadlineSection.
  */
 export type UsageHeadlineScope = 'primary' | 'all'
 
@@ -135,6 +142,12 @@ export function getUsageHeadlineSection(
     )
     if (primary) {
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }
+    }
+  }
+  if (p.provider === 'antigravity' && scope === 'all') {
+    const primary = getTightestUsageSection(p, t, 'primary')
+    if (primary) {
+      return primary
     }
   }
   return getTightestUsageSection(p, t, scope)

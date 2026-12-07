@@ -4,9 +4,11 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
+  clampUsedPercent,
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { formatPlanLabel } from './usage-roster-formatting'
@@ -46,16 +48,57 @@ export type UsageFormatValueOptions = {
   locale?: string
 }
 
+function pickAntigravityWindow(
+  buckets: NonNullable<ProviderRateLimits['buckets']>,
+  minutes: number
+): RateLimitWindow | null {
+  let tightest: RateLimitWindow | null = null
+  for (const bucket of selectAntigravitySummaryBuckets(buckets)) {
+    if (
+      bucket.windowMinutes === minutes &&
+      (!tightest || clampUsedPercent(bucket.usedPercent) > clampUsedPercent(tightest.usedPercent))
+    ) {
+      tightest = bucket
+    }
+  }
+  return tightest
+}
+
 const WINDOW_KEYS: readonly [
   key: string,
   minutes: number | null,
   pick: (p: ProviderRateLimits) => RateLimitWindow | null | undefined
 ][] = [
-  ['5h', 300, (p) => p.session],
-  ['7d', 10080, (p) => p.weekly],
+  [
+    '5h',
+    300,
+    (p) =>
+      p.provider === 'antigravity' && p.buckets?.length
+        ? pickAntigravityWindow(p.buckets, 300)
+        : p.session
+  ],
+  [
+    '7d',
+    10080,
+    (p) =>
+      p.provider === 'antigravity' && p.buckets?.length
+        ? pickAntigravityWindow(p.buckets, 10080)
+        : p.weekly
+  ],
   ['fable', null, (p) => p.fableWeekly],
   ['30d', 43200, (p) => p.monthly]
 ]
+
+/** Reset timestamps for every window placeholder a template can read, so countdown clocks stay aligned. */
+export function getUsageFormatResetTimestamps(
+  p: ProviderRateLimits
+): (number | null | undefined)[] {
+  return WINDOW_KEYS.map(([, minutes, pick]) => {
+    const candidate = pick(p)
+    const window = minutes === null || candidate?.windowMinutes === minutes ? candidate : null
+    return window?.resetsAt
+  })
+}
 
 /** Window percentage in the user's Used/Remaining preference. */
 function percent(window: RateLimitWindow, display: UsagePercentageDisplay): string {

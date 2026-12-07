@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { runProcess } from '@orca/process-host'
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
+import { parseAntigravityUsageEnvelope } from './antigravity-usage-response'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
   ANTIGRAVITY_USAGE_PROXY_PROBE_URLS
@@ -669,4 +670,57 @@ it('latches unsupported /usage on billed model-turn stdout even if cancelled con
   })
   expect(second.status).toBe('unavailable')
   expect(usageSpawns).toBe(1)
+})
+
+it('derives session/weekly rollups from Gemini buckets without letting exhausted 3P buckets overwrite them', () => {
+  const reading = parseAntigravityUsageEnvelope({
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              {
+                id: 'gemini-weekly',
+                name: 'Weekly Limit Remaining',
+                window: 'weekly',
+                remaining_fraction: 0.26,
+                reset_time: '2026-12-10T15:00:00Z',
+                disabled: false
+              }
+            ]
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [
+              {
+                id: '3p-weekly',
+                name: 'Weekly Limit Remaining',
+                window: 'weekly',
+                remaining_fraction: 0,
+                reset_time: '2026-12-09T15:00:00Z',
+                disabled: false
+              },
+              {
+                id: '3p-5h',
+                name: 'Five Hour Limit Remaining',
+                window: '5h',
+                remaining_fraction: 0.5,
+                reset_time: '2026-12-06T14:00:00Z',
+                disabled: false
+              }
+            ]
+          }
+        ]
+      }
+    }
+  })
+
+  expect(reading?.weekly?.usedPercent).toBe(74)
+  expect(reading?.weekly?.resetsAt).toBe(Date.parse('2026-12-10T15:00:00Z'))
+  // 3p-5h must not leak into session when Gemini has no 5h bucket.
+  expect(reading?.session).toBeNull()
+  expect(reading?.buckets).toHaveLength(3)
 })

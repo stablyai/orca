@@ -20,7 +20,7 @@ export type StatusBarUsageSection = {
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
-  // Why 'all': the status bar keeps its original headline, Fable included.
+  // Why 'all': the status bar keeps Claude Fable in its headline, while Cursor/Copilot/Antigravity still pick their primary pool.
   const headline = getUsageHeadlineSection(p, t, 'all')
   if (!headline) {
     return []

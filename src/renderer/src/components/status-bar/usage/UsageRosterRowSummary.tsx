@@ -22,20 +22,27 @@ import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 function ScopedUsageFlag({
   p,
   section,
-  display
+  display,
+  className
 }: {
   p: ProviderRateLimits
   section: UsageSection
   display: UsagePercentageDisplay
+  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = formatSummaryPoolGroupLabel(p, section.window) ?? section.label
   return (
     <span
       data-usage-scoped-urgent
       title={formatScopedUsageTitle(p, section, display, t)}
-      className="shrink-0 text-[11px] text-muted-foreground"
+      className={
+        className
+          ? `shrink-0 text-2xs tabular-nums text-muted-foreground ${className}`
+          : 'shrink-0 text-2xs tabular-nums text-muted-foreground'
+      }
     >
-      {`${section.label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
+      {`${label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
     </span>
   )
 }
@@ -85,9 +92,17 @@ export function UsageRosterRowSummary({
     )
   }
   const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
-  const scoped = getUrgentScopedSection(p, t)
-  // Why: a nearly spent headline needs its own reset more than a scoped flag the Detailed line repeats.
-  const showScoped = scoped !== null && getUsageHealthTone(headline.window.usedPercent) !== 'urgent'
+  const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
+  const urgentScoped = getUrgentScopedSection(p, t)
+  // For Antigravity, when the primary pool is spent but the other pool still has room, surface it too.
+  const alternateScoped =
+    p.provider === 'antigravity' && headlineUrgent ? getTopScopedSection(p, t) : null
+  const scoped = !headlineUrgent
+    ? urgentScoped
+    : alternateScoped && getUsageHealthTone(alternateScoped.window.usedPercent) !== 'urgent'
+      ? alternateScoped
+      : null
+  const showScoped = scoped !== null
   const resetsAt = validResetAt(headline.window.resetsAt)
   const resetLabel =
     resetsAt === null
@@ -96,20 +111,35 @@ export function UsageRosterRowSummary({
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
-      {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
-          {poolLabel}
-        </span>
-      ) : null}
       {showScoped && scoped ? (
-        <ScopedUsageFlag p={p} section={scoped} display={display} />
+        <>
+          <ScopedUsageFlag
+            p={p}
+            section={scoped}
+            display={display}
+            className={poolLabel ? '@max-[380px]:hidden' : undefined}
+          />
+          {poolLabel ? (
+            <span
+              aria-hidden="true"
+              className="text-2xs text-muted-foreground/50 @max-[380px]:hidden"
+            >
+              ·
+            </span>
+          ) : null}
+        </>
       ) : resetLabel ? (
         <span
           data-usage-reset
           aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
-          className="text-[11px] text-muted-foreground @max-[340px]:hidden"
+          className="text-2xs text-muted-foreground @max-[340px]:hidden"
         >
           {resetLabel}
+        </span>
+      ) : null}
+      {poolLabel ? (
+        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
+          {poolLabel}
         </span>
       ) : null}
       <UsageBar
