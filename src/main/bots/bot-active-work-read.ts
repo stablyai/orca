@@ -1,6 +1,12 @@
 // Reads a bot's live work for any of its turns: open items and the work record, cached for a few
 // seconds per bot, since the work record checks each worker it lists.
-import type { BotItem } from '../../shared/bots/bot-items'
+import {
+  BOT_ITEM_DAY_MS,
+  BOT_ITEM_DEFAULT_STALE_DAYS,
+  BOT_ITEM_PLANNED_STALE_FACTOR,
+  type BotItem
+} from '../../shared/bots/bot-items'
+import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
@@ -13,17 +19,26 @@ const WORKING_READ = 12
 /** Needs you items are read whole, a page at a time, so the oldest ask is never the one cut. */
 const PAGE = 100
 
-type Listed = Pick<BotItemRecord, 'number' | 'lastActivityAt'>
+type Listed = Pick<BotItemRecord, 'number' | 'lastActivityAt'> &
+  Partial<Pick<BotItemRecord, 'snoozedUntil'>>
 type Shown = Parameters<typeof botActiveWorkSection>[0][number]
+
+export type BotActiveWorkItemOptions = {
+  order?: 'desc' | 'asc'
+  activeAtMost?: number
+  skipCounts?: boolean
+}
 
 export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   items: (
-    status: 'needs_you' | 'working' | 'waiting',
+    status: 'needs_you' | 'working' | 'waiting' | 'planned',
     limit: number,
-    cursor?: { at: number; number: number }
+    cursor?: { at: number; number: number },
+    options?: BotActiveWorkItemOptions
   ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
+  staleDays?: number | null
 }
 
 type Cached = { at: number; section: Promise<BotActiveWorkSection>; pending: boolean }
@@ -57,20 +72,57 @@ export function createBotActiveWorkReader() {
         })
         needsYou.push(...page.items)
       }
-      const [working, waiting, workers] = await Promise.all([
+      const staleDays =
+        reads.staleDays === undefined ? BOT_ITEM_DEFAULT_STALE_DAYS : reads.staleDays
+      const plannedCutoff =
+        staleDays === null
+          ? null
+          : startedAt - staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * BOT_ITEM_DAY_MS
+      const emptyPlanned: { items: R[]; counts: Partial<Record<BotItem['status'], number>> } = {
+        items: [],
+        counts: {}
+      }
+      const [working, waiting, planned, workers] = await Promise.all([
         reads.items('working', WORKING_READ),
         reads.items('waiting', WORKING_READ),
+        plannedCutoff === null
+          ? Promise.resolve(emptyPlanned)
+          : reads.items('planned', WORKING_READ, undefined, {
+              order: 'asc',
+              activeAtMost: plannedCutoff,
+              skipCounts: true
+            }),
         reads.workers()
       ])
-      const items = await reads.views([...needsYou, ...working.items, ...waiting.items])
+      // Filter before views() so non-stale or snoozed Planned rows never pay link/worker hydration.
+      const stalePlanned =
+        plannedCutoff === null
+          ? []
+          : planned.items.filter(
+              (item) =>
+                item.lastActivityAt <= plannedCutoff &&
+                (item.snoozedUntil == null || item.snoozedUntil <= plannedCutoff)
+            )
+      const seen = new Set<number>()
+      const toView = [...needsYou, ...working.items, ...waiting.items, ...stalePlanned].filter(
+        (item) => !seen.has(item.number) && (seen.add(item.number), true)
+      )
+      const items = toView.length === 0 ? [] : await reads.views(toView)
+      const plannedTotal =
+        planned.counts.planned ??
+        working.counts.planned ??
+        waiting.counts.planned ??
+        page.counts.planned ??
+        0
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
           Math.max(0, (working.counts.working ?? 0) - working.items.length) +
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
+        unreadPlanned: Math.max(0, plannedTotal - stalePlanned.length),
         now: startedAt,
-        workingItemNumbers: new Set(working.items.map(({ number }) => number))
+        staleDays
       })
     })()
     const entry: Cached = { at: startedAt, section, pending: true }
@@ -112,12 +164,22 @@ export function readBotActiveWork(
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
-  return reader(`${botId}\n${scopeKey(scope)}`, {
-    items: (status, limit, cursor) =>
-      runtime.botItems
-        .store()
-        .list({ botId, statuses: [status], ...people, limit, ...(cursor ? { cursor } : {}) }),
+  const bot = runtime.bots?.list().find((entry) => entry.id === botId)
+  const staleDays = botItemStaleDays(bot?.itemsStale)
+  return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}`, {
+    items: (status, limit, cursor, options) =>
+      runtime.botItems.store().list({
+        botId,
+        statuses: [status],
+        ...people,
+        limit,
+        ...(cursor ? { cursor } : {}),
+        ...(options?.order ? { order: options.order } : {}),
+        ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
+        ...(options?.skipCounts ? { skipCounts: true } : {})
+      }),
     views: (items) => runtime.botItems.views(items),
-    workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : [])
+    workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
+    staleDays
   })
 }

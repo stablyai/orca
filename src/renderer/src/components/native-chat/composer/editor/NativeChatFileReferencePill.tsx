@@ -47,7 +47,7 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
       ? () => open.open(path, liveText)
       : null
   const openFile = open && !stored && open.canOpen(path) ? () => open.open(path) : null
-  // An unsaved paste opens from memory; stored files without a preview fall through to the link handler.
+  // An unsaved paste opens from memory; stored files open through the link handler.
   const canOpen = Boolean(
     openPreview ||
     openFile ||

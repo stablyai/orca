@@ -1,7 +1,6 @@
 import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
-import { getWorktreeGitHubPRUrl } from '../../../../shared/worktree/github-linked-item-url'
 import {
   blockedWslDistroForPath,
   wslDistroForPath
@@ -14,7 +13,7 @@ import {
   type HostPRReadRequest
 } from './host-pr-cache-recording'
 import {
-  eligibleHostPRBackfillNumber,
+  eligibleHostPRBackfillTarget,
   noteBoundedBackfillTime,
   readHostPRForBackfill,
   waitBoundedBackfill,
@@ -116,25 +115,19 @@ export function createHostPRCache(deps: {
     }
     const worktreeIds = requestedWorktreeIds ? new Set(requestedWorktreeIds) : null
     const at = now()
-    for (const times of [attemptedAt, checkedAt]) {
-      for (const [key, time] of times) {
-        if (at - time >= HOST_PR_BACKFILL_TTL_MS) {
-          times.delete(key)
-        }
-      }
-    }
-    const targets: BackfillTarget[] = []
+    const prCache = deps.store.getGitHubCache().pr
+    const candidates: { sortAt: number; target: BackfillTarget }[] = []
     const pending: Promise<void>[] = []
     const seen = new Set<string>()
-    const blockedWslByRepoPath = new Map<string, boolean>()
     for (const { worktree, repo } of withOwnerRepos(worktrees, repos)) {
-      if (targets.length >= HOST_PR_BACKFILL_MAX_PER_RUN || signal?.aborted) {
+      if (signal?.aborted) {
         break
       }
-      const linkedPR = eligibleHostPRBackfillNumber(worktree, repo, worktreeIds)
-      if (!repo || linkedPR === null) {
+      const eligible = eligibleHostPRBackfillTarget(worktree, repo, worktreeIds, prCache)
+      if (!repo || eligible === null) {
         continue
       }
+      const { linkedPR, linkedPRUrl } = eligible
       const key = hostPRCacheKey(repo, worktree.branch)
       if (!key) {
         continue
@@ -152,26 +145,48 @@ export function createHostPRCache(deps: {
       if (isFreshOrFinal(key, attemptKey, linkedPR, at)) {
         continue
       }
-      if (wslDistroForPath(repo.path)) {
-        let blocked = blockedWslByRepoPath.get(repo.path)
+      const entry = prCache[key]
+      const fetchedAt =
+        entry?.data?.number === linkedPR && Number.isFinite(entry.fetchedAt)
+          ? entry.fetchedAt
+          : -Infinity
+      // Keep expired attempt/check timestamps in the bounded maps so >16 open PRs rotate oldest-first across passes.
+      const sortAt = Math.max(
+        fetchedAt,
+        attemptedAt.get(attemptKey) ?? -Infinity,
+        checkedAt.get(attemptKey) ?? -Infinity
+      )
+      candidates.push({
+        sortAt,
+        target: {
+          attemptKey,
+          cacheKey: key,
+          repo,
+          branch: worktree.branch,
+          linkedPR,
+          head: worktree.head || null,
+          ...(linkedPRUrl ? { linkedPRUrl } : {})
+        }
+      })
+    }
+    candidates.sort((a, b) => (a.sortAt === b.sortAt ? 0 : a.sortAt < b.sortAt ? -1 : 1))
+    const targets: BackfillTarget[] = []
+    const blockedWslByRepoPath = new Map<string, boolean>()
+    for (const { target } of candidates) {
+      if (targets.length >= HOST_PR_BACKFILL_MAX_PER_RUN || signal?.aborted) {
+        break
+      }
+      if (wslDistroForPath(target.repo.path)) {
+        let blocked = blockedWslByRepoPath.get(target.repo.path)
         if (blocked === undefined) {
-          blocked = (await blockedWslDistroForPath(repo.path)) !== null
-          blockedWslByRepoPath.set(repo.path, blocked)
+          blocked = (await blockedWslDistroForPath(target.repo.path)) !== null
+          blockedWslByRepoPath.set(target.repo.path, blocked)
         }
         if (blocked) {
           continue
         }
       }
-      const linkedPRUrl = getWorktreeGitHubPRUrl(worktree, linkedPR)
-      targets.push({
-        attemptKey,
-        cacheKey: key,
-        repo,
-        branch: worktree.branch,
-        linkedPR,
-        head: worktree.head || null,
-        ...(linkedPRUrl ? { linkedPRUrl } : {})
-      })
+      targets.push(target)
     }
     return { targets, pending }
   }

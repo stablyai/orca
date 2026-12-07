@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveChromiumCookiesPath } from '../chromium/chromium-cookie-path'
 import {
@@ -43,6 +43,30 @@ export function detectSafari(): DetectedBrowser | null {
   return null
 }
 
+async function resolveChromiumCookiesPathAsync(profileDir: string): Promise<string | null> {
+  for (const candidate of [join(profileDir, 'Network', 'Cookies'), join(profileDir, 'Cookies')]) {
+    try {
+      await access(candidate)
+      return candidate
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return null
+}
+
+async function hasChromiumLoginDataAsync(profileDir: string): Promise<boolean> {
+  for (const fileName of ['Login Data', 'Login Data For Account']) {
+    try {
+      await access(join(profileDir, fileName))
+      return true
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return false
+}
+
 export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
@@ -50,22 +74,40 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
     if (!root) {
       continue
     }
-    const profiles = discoverProfiles(root)
-    for (const profile of profiles) {
-      const profileDir = join(root, profile.directory)
-      const cookiesPath = resolveChromiumCookiesPath(profileDir)
-      if (cookiesPath) {
-        detected.push({
-          family: browser.family,
-          label: browser.label,
-          keychainService: browser.keychainService,
-          keychainAccount: browser.keychainAccount,
-          cookiesPath,
-          profiles,
-          selectedProfile: profile.directory
-        })
-        break
-      }
+    const candidates = discoverProfiles(root)
+    const probed = await Promise.all(
+      candidates.map(async (profile) => {
+        const profileDir = join(root, profile.directory)
+        const [cookiesPath, hasLoginData] = await Promise.all([
+          resolveChromiumCookiesPathAsync(profileDir),
+          hasChromiumLoginDataAsync(profileDir)
+        ])
+        return { profile, cookiesPath, hasLoginData }
+      })
+    )
+    const withCookies = probed.filter(
+      (
+        entry
+      ): entry is {
+        profile: (typeof candidates)[number]
+        cookiesPath: string
+        hasLoginData: boolean
+      } => entry.cookiesPath !== null
+    )
+    if (withCookies.length > 0) {
+      // Keep password-only profiles visible for password import while defaulting cookies to one with a Cookies DB.
+      const eligibleProfiles = probed
+        .filter((entry) => entry.cookiesPath !== null || entry.hasLoginData)
+        .map((entry) => entry.profile)
+      detected.push({
+        family: browser.family,
+        label: browser.label,
+        keychainService: browser.keychainService,
+        keychainAccount: browser.keychainAccount,
+        cookiesPath: withCookies[0].cookiesPath,
+        profiles: eligibleProfiles,
+        selectedProfile: withCookies[0].profile.directory
+      })
     }
   }
 
