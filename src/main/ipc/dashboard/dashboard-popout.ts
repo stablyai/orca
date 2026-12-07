@@ -56,7 +56,7 @@ export function registerDashboardPopoutHandlers(
         settings.experimentalAgentDashboardMode !== 'popout')
     ) {
       lastSnapshot = null
-      closeDashboardPopout()
+      closeDashboardPopout('agents')
     }
   })
 
