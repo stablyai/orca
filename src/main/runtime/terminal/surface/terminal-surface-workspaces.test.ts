@@ -331,6 +331,7 @@ describe('multi-host small fixture with active layout-cache oracles (<= 64 works
 
     let localSession = emptyMultiHostSession()
     addTerminal(localSession, ws, 'tab-local-0', [leaf(10)])
+    addTerminal(localSession, ws, 'tab-local-keep', [leaf(12)])
     addTerminal(localSession, otherWs, 'tab-other-0', [leaf(11)])
     const runtimeSession = emptyMultiHostSession()
     addTerminal(runtimeSession, ws, 'tab-local-0', [leaf(10)])
@@ -356,7 +357,11 @@ describe('multi-host small fixture with active layout-cache oracles (<= 64 works
 
     // Initially tab-local-0 is held in local, so the runtime copy is redundant (no spill).
     const initial = index.surfaces()
-    expect(initial.tabs.map((tab) => tab.tabId)).toEqual(['tab-local-0', 'tab-other-0'])
+    expect(initial.tabs.map((tab) => tab.tabId)).toEqual([
+      'tab-local-keep',
+      'tab-local-0',
+      'tab-other-0'
+    ])
 
     // Close tab-local-0 in local: removedHeldTabOrPty must bail out of incremental assembly and unmask the runtime spill.
     const closed = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, localSession, {
