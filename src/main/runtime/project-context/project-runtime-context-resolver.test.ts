@@ -147,4 +147,43 @@ describe('resolveProjectRuntimeContext', () => {
       vi.useRealTimers()
     }
   })
+
+  it('omits sealed project secrets from agent environments while keeping them in user terminals', async () => {
+    const sealedProject: Project = {
+      ...sampleProject,
+      config: {
+        ...sampleProject.config,
+        secretDeclarations: [
+          { name: 'NPM_TOKEN', required: true, stage: 'both', agentExposure: 'direct' },
+          { name: 'DATABASE_URL', required: true, stage: 'runtime', agentExposure: 'sealed' }
+        ]
+      }
+    }
+    const store: ProjectRuntimeContextStore = {
+      ...makeStore(),
+      getProjects: () => [sealedProject]
+    }
+    const resolveSecrets = makeSecretResolver()
+
+    const agentCtx = await resolveProjectRuntimeContext({
+      store,
+      projectId: 'proj_acme',
+      principal: { kind: 'agent' },
+      resolveSecrets
+    })
+    expect(agentCtx.env).toEqual({ APP_ENV: 'development', NPM_TOKEN: 'val:npm' })
+    expect(agentCtx.env.DATABASE_URL).toBeUndefined()
+
+    const userCtx = await resolveProjectRuntimeContext({
+      store,
+      projectId: 'proj_acme',
+      principal: { kind: 'user-terminal' },
+      resolveSecrets
+    })
+    expect(userCtx.env).toEqual({
+      APP_ENV: 'development',
+      NPM_TOKEN: 'val:npm',
+      DATABASE_URL: 'val:db'
+    })
+  })
 })

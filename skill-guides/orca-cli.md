@@ -2,15 +2,19 @@
 name: orca-cli
 description: >-
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
-  "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
-  "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
-  "ask/tell/message another agent" (including an agent on a paired Orca server), or
-  "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
-  external web page renders while working in Orca, unless the user or project names another
-  browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
-  worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only
-  when a visible window needs GUI control that a CLI, filesystem, or API cannot do.
+  comments, Orca's embedded browser, sealed CLI Vault (`orca cli`), sealed Global/Project/Folder
+  secrets (`orca secrets`), saved API keys (`orca keys` / `orca http`), and OS Agent Secret Shield
+  (`orca sandbox`) through the `orca` CLI. Use when the user says "$orca-cli", "Orca worktree",
+  "child worktree", "spawn codex/claude in a worktree", "read/wait/send Orca terminal", "handoff"
+  / "handover" / "give this to another agent", "ask/tell/message another agent" (including an agent
+  on a paired Orca server), "Orca browser", or when a task needs authenticated CLIs (aws, gh,
+  gcloud, sentry, twilio, stripe, eas, vercel, fly, supabase, kubectl, docker, custom), sealed
+  `.env` secrets, or saved API keys without reading raw credentials. Also use for opening, testing,
+  screenshotting, or checking how a local or external web page renders while working in Orca,
+  unless the user or project names another browser tool; plain HTTP or API calls (curl, fetch) do
+  not need it. Prefer it over raw git worktree, ad hoc PTYs, or Computer Use when Orca state is
+  involved. Use Computer Use only when a visible window needs GUI control that a CLI, filesystem,
+  or API cannot do.
 ---
 
 # Orca CLI
@@ -358,6 +362,16 @@ it before publishing.
 
 When a task needs an API key, do not ask the user to paste it: run `ORCA keys list --json` for the keys they saved in Orca, then call the API with `ORCA http --key <name> <url> --json`, or run a script that sends its API calls through Orca with `ORCA keys run --key <name> -- <command>`. Neither you nor the script ever sees the value. Load `references/api-keys.md` before the first call.
 
+## CLI Vault, Sealed Secrets & Agent Shield
+
+Orca seals authenticated CLI profiles (`aws`, `gh`, `gcloud`, `sentry`, `twilio`, `stripe`, `eas`, `vercel`, `fly`, `supabase`, `kubectl`, `docker`, and custom CLIs) and Global / Project / Folder secrets (`.env` replacement) in the OS keychain so agents can use them without ever reading raw credentials.
+
+- Authenticated CLIs: `ORCA cli list --json`, then `ORCA cli run --profile <name> -- <args...>`.
+- Sealed secrets (`Folder > Project > Global`): `ORCA secrets list --json`, then `ORCA secrets run -- <command> [args...]`.
+- OS Agent Secret Shield (Bubblewrap / Seatbelt): `ORCA cli shield-status --json` and `ORCA sandbox run -- <command>`.
+
+Never read `~/.aws`, `~/.config/gh`, `~/.config/gcloud`, `~/.config/sentry`, `~/.twilio-cli`, `~/.config/stripe`, `.env`, or Orca vault files directly, and never ask the user to paste secrets in chat. Load `references/cli-vault.md` (or the `orca-cli-vault` skill) before the first call.
+
 ## Built-In Browser
 
 The built-in browser is the tab surface embedded in Orca and scoped to a worktree. It is not Chrome, Edge, Safari, or Orca's own app UI. Use it for web pages, local and external alike, unless the user or project names another browser tool (for example in `CLAUDE.md`, `AGENTS.md` or an installed browser skill); then use that tool. For an existing Chrome, Edge, or Safari window or Orca's own app chrome and settings, use the desktop-control tool the user has set up, or Computer Use when none is set up and the task needs OS/window-level control. Desktop control asked for by name is `ORCA computer ...`, never a browser command.
@@ -411,6 +425,7 @@ This guide covers worktrees, terminals, and handoffs on its own. At a gate below
 | Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries              | `references/browser.md`          |
 | Creating, editing, running, or inspecting scheduled automations                                                              | `references/automations.md`      |
 | Calling an API or running a script with an API key the user saved in Orca (`keys list`, `http --key`, `keys run`)            | `references/api-keys.md`         |
+| Running authenticated CLIs (`cli list`, `cli run`), sealed `.env` secrets (`secrets list`, `secrets run`), or `sandbox run`  | `references/cli-vault.md`        |
 | Running as a bot: which command reaches Slack, Linear or GitHub, finds a place, starts an automation or hands over a webhook | `references/bots.md`             |
 | Using a card when a chart, structured table or visual comparison clarifies a Slack message                                   | `references/slack-cards.md`      |
 | Running as a bot that uses or sets up an app through Composio, or starts on its events                                       | `references/composio.md`         |

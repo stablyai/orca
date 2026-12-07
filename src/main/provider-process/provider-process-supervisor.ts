@@ -1,4 +1,5 @@
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
+import { wrapLaunchWithAgentSecretShield } from '../cli-vault/agent-secret-shield-runtime'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
 import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
@@ -299,21 +300,23 @@ export function createProviderSpawnSpec(
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   const supervised = platform !== 'win32'
+  const effective = supervised ? wrapLaunchWithAgentSecretShield(launch) : launch
+  const ownerArgs = [
+    '--cli-input-fd7',
+    String(stdinEndGraceMs),
+    String(sigtermGraceMs),
+    lifetime,
+    closeRequest,
+    '--',
+    effective.command,
+    ...effective.args
+  ]
   return {
-    program: supervised ? (ownerExecutable ?? resolveProviderExecPath(platform)) : launch.command,
-    args: supervised
-      ? [
-          '--cli-input-fd7',
-          String(stdinEndGraceMs),
-          String(sigtermGraceMs),
-          lifetime,
-          closeRequest,
-          '--',
-          launch.command,
-          ...launch.args
-        ]
-      : launch.args,
-    command: launch.command,
+    program: supervised
+      ? (ownerExecutable ?? resolveProviderExecPath(platform))
+      : effective.command,
+    args: supervised ? ownerArgs : effective.args,
+    command: effective.command,
     env: resolveProviderChildEnv(launch, baseEnv),
     cwd: launch.cwd ?? process.cwd(),
     detached: supervised,

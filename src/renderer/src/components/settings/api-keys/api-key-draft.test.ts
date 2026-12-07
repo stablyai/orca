@@ -5,16 +5,16 @@ import { apiKeyDraftOf, apiKeyFieldsOf, withApiKeyMethod } from './api-key-draft
 const ask = { mode: 'ask' } as const
 
 describe('the API key form draft', () => {
-  it('starts a new key with GET, HEAD and POST and a limit of 100', () => {
+  it('starts a new key with GET, HEAD and POST and no daily limit', () => {
     const draft = apiKeyDraftOf(null)
     expect(draft).toMatchObject({
       methods: ['GET', 'HEAD', 'POST'],
-      limited: true,
+      limited: false,
       dailyLimit: '100'
     })
     expect(apiKeyFieldsOf(draft, ask)).toMatchObject({
       allowedMethods: ['GET', 'HEAD', 'POST'],
-      dailyLimit: 100
+      dailyLimit: null
     })
   })
 
@@ -39,7 +39,7 @@ describe('the API key form draft', () => {
   })
 
   it('sends a limit that is not a whole number as NaN, for main to refuse by name', () => {
-    const draft = { ...apiKeyDraftOf(null), dailyLimit: '1e3' }
+    const draft = { ...apiKeyDraftOf(null), limited: true, dailyLimit: '1e3' }
     expect(apiKeyFieldsOf(draft, ask).dailyLimit).toBeNaN()
     expect(apiKeyFieldsOf({ ...draft, dailyLimit: ' 25 ' }, ask).dailyLimit).toBe(25)
   })

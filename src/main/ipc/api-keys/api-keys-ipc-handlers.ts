@@ -16,6 +16,7 @@ import type {
   ApiKeyStoreResult
 } from '../../../shared/api-keys/api-keys-types'
 import { readBrowserPasswordAgentAccess } from '../../../shared/browser/passwords/browser-password-agent-access'
+import { normalizeVaultScope } from '../../../shared/agent-secrets/vault-scope'
 import { readApiKeyMethods } from '../../../shared/api-keys/api-key-use-limits'
 import { confirmBrowserPasswordOwner } from '../../browser-passwords/browser-password-reauth'
 import { apiKeyAuditLog } from '../../api-keys/api-key-audit-log'
@@ -72,6 +73,7 @@ function readFields(raw: Record<string, unknown>): ApiKeyFields | null {
     return null
   }
   const envName = text(raw.envName).trim()
+  const scope = raw.scope !== undefined ? normalizeVaultScope(raw.scope) : undefined
   return {
     name: text(raw.name),
     service: text(raw.service),
@@ -82,7 +84,8 @@ function readFields(raw: Record<string, unknown>): ApiKeyFields | null {
     agentAccess,
     // The store refuses no method at all, or a limit out of range.
     allowedMethods,
-    dailyLimit
+    dailyLimit,
+    ...(scope && scope.kind !== 'global' ? { scope } : {})
   }
 }
 

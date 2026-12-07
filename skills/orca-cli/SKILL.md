@@ -2,15 +2,19 @@
 name: orca-cli
 description: >-
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
-  "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
-  "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
-  "ask/tell/message another agent" (including an agent on a paired Orca server), or
-  "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
-  external web page renders while working in Orca, unless the user or project names another
-  browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
-  worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only
-  when a visible window needs GUI control that a CLI, filesystem, or API cannot do.
+  comments, Orca's embedded browser, sealed CLI Vault (`orca cli`), sealed Global/Project/Folder
+  secrets (`orca secrets`), saved API keys (`orca keys` / `orca http`), and OS Agent Secret Shield
+  (`orca sandbox`) through the `orca` CLI. Use when the user says "$orca-cli", "Orca worktree",
+  "child worktree", "spawn codex/claude in a worktree", "read/wait/send Orca terminal", "handoff"
+  / "handover" / "give this to another agent", "ask/tell/message another agent" (including an agent
+  on a paired Orca server), "Orca browser", or when a task needs authenticated CLIs (aws, gh,
+  gcloud, sentry, twilio, stripe, eas, vercel, fly, supabase, kubectl, docker, custom), sealed
+  `.env` secrets, or saved API keys without reading raw credentials. Also use for opening, testing,
+  screenshotting, or checking how a local or external web page renders while working in Orca,
+  unless the user or project names another browser tool; plain HTTP or API calls (curl, fetch) do
+  not need it. Prefer it over raw git worktree, ad hoc PTYs, or Computer Use when Orca state is
+  involved. Use Computer Use only when a visible window needs GUI control that a CLI, filesystem,
+  or API cannot do.
 ---
 
 # Orca CLI

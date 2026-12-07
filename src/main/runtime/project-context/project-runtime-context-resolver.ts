@@ -14,6 +14,11 @@ import {
   isAllowedProjectSecretEnvName,
   mergeSecretDeclarations
 } from '../../credentials/project-secrets/project-runtime-secret-env'
+import {
+  readGlobalSecretsSafe,
+  resolveLayeredPlainEnvVars,
+  resolveLayeredSecrets
+} from '../../credentials/project-secrets/scoped-secret-resolution'
 import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
 
 export type ProjectRuntimePrincipal =
@@ -30,6 +35,8 @@ export type ResolveProjectRuntimeContextArgs = {
   store: ProjectRuntimeContextStore | undefined
   repoId?: string
   projectId?: string
+  /** Optional working directory for matching folder-scoped env vars and secrets. */
+  cwd?: string
   principal: ProjectRuntimePrincipal
   stage?: 'build' | 'runtime'
   /** Optional wall-clock budget for external secret resolution so interactive terminals never hang. */
@@ -131,8 +138,11 @@ function filterDeclarationsForPrincipal(
   declarations: readonly ProjectSecretDeclaration[],
   principal: ProjectRuntimePrincipal
 ): ProjectSecretDeclaration[] {
-  if (principal.kind !== 'bot') {
+  if (principal.kind === 'user-terminal') {
     return [...declarations]
+  }
+  if (principal.kind === 'agent') {
+    return declarations.filter((decl) => decl.agentExposure !== 'sealed')
   }
   if (!principal.isOwnerTurn) {
     return []
@@ -207,13 +217,26 @@ export async function resolveProjectRuntimeContext(
     yamlSecrets
   )
   const effectiveDeclarations = filterDeclarationsForPrincipal(mergedDeclarations, args.principal)
+  const globalSecrets = args.resolveSecrets
+    ? { envVars: {}, secretDeclarations: [] }
+    : await readGlobalSecretsSafe()
+  const effectiveGlobalDeclarations = filterDeclarationsForPrincipal(
+    globalSecrets.secretDeclarations,
+    args.principal
+  )
 
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
-    }
-  }
+  const projectRoots = primaryMemberRepoIds
+    .map((id) => args.store?.getRepo(id)?.path)
+    .filter((p): p is string => Boolean(p))
+  const effectiveCwd = args.cwd ?? (yamlRepoId ? args.store.getRepo(yamlRepoId)?.path : undefined)
+
+  const env = resolveLayeredPlainEnvVars({
+    globalEnvVars: globalSecrets.envVars,
+    projectEnvVars: project.config?.envVars,
+    scopedEnvVars: project.config?.scopedEnvVars,
+    cwd: effectiveCwd,
+    projectRoots
+  })
 
   const baseResult = {
     project,
@@ -223,7 +246,7 @@ export async function resolveProjectRuntimeContext(
     primaryMemberRepoIds
   }
 
-  if (effectiveDeclarations.length === 0) {
+  if (effectiveDeclarations.length === 0 && effectiveGlobalDeclarations.length === 0) {
     return {
       ...baseResult,
       env,
@@ -238,11 +261,15 @@ export async function resolveProjectRuntimeContext(
     args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
 
   const settled = await resolveWithOptionalTimeout(
-    resolveFn({
+    resolveLayeredSecrets({
       projectId: project.id,
-      declarations: effectiveDeclarations,
+      projectDeclarations: effectiveDeclarations,
+      globalDeclarations: effectiveGlobalDeclarations,
       connectors: project.config?.secretConnectors,
-      stage
+      stage,
+      cwd: effectiveCwd,
+      projectRoots,
+      resolveFn
     }),
     args.timeoutMs
   )
@@ -262,16 +289,9 @@ export async function resolveProjectRuntimeContext(
     }
   }
 
-  const result = settled.value
-  for (const [key, value] of Object.entries(result.resolvedEnv)) {
-    if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
-    }
-  }
-
   const missingRequiredSecrets: string[] = []
   const failedRequiredSecrets: { name: string; error?: string }[] = []
-  for (const entry of result.entries) {
+  for (const entry of settled.value.entries) {
     if (!entry.required) {
       continue
     }
@@ -281,7 +301,11 @@ export async function resolveProjectRuntimeContext(
       failedRequiredSecrets.push({ name: entry.name, error: entry.error })
     }
   }
-
+  for (const [key, value] of Object.entries(settled.value.resolvedEnv)) {
+    if (isAllowedProjectSecretEnvName(key)) {
+      env[key] = value
+    }
+  }
   if (missingRequiredSecrets.length > 0 || failedRequiredSecrets.length > 0) {
     console.warn('[project-runtime-context] unresolved required secrets', {
       projectId: project.id,
@@ -290,12 +314,5 @@ export async function resolveProjectRuntimeContext(
       failedRequiredSecrets: failedRequiredSecrets.map((item) => item.name)
     })
   }
-
-  return {
-    ...baseResult,
-    env,
-    missingRequiredSecrets,
-    failedRequiredSecrets,
-    timedOut: false
-  }
+  return { ...baseResult, env, missingRequiredSecrets, failedRequiredSecrets, timedOut: false }
 }

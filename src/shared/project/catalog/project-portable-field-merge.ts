@@ -49,6 +49,12 @@ function mergeProjectConfigFieldWise(
     overlayAt
   )
   const envVars = pickNewerPortableField(base.envVars, overlay.envVars, baseAt, overlayAt)
+  const scopedEnvVars = pickNewerPortableField(
+    base.scopedEnvVars,
+    overlay.scopedEnvVars,
+    baseAt,
+    overlayAt
+  )
   const secretDeclarations = pickNewerPortableField(
     base.secretDeclarations,
     overlay.secretDeclarations,
@@ -75,6 +81,9 @@ function mergeProjectConfigFieldWise(
   }
   if (envVars !== undefined) {
     merged.envVars = envVars
+  }
+  if (scopedEnvVars !== undefined) {
+    merged.scopedEnvVars = scopedEnvVars
   }
   if (secretDeclarations !== undefined) {
     merged.secretDeclarations = secretDeclarations

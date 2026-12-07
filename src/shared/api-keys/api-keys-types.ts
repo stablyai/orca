@@ -12,6 +12,7 @@ import type {
   BrowserPasswordAgentAuditApproval,
   BrowserPasswordAgentAuditCaller
 } from '../browser/passwords/browser-password-agent-access'
+import type { VaultScope } from '../agent-secrets/vault-scope'
 import type { ApiKeyDayUsage, ApiKeyHttpMethod } from './api-key-use-limits'
 
 /** The same rule saved logins use: ask (default), never, or allow listed verified bots. */
@@ -44,6 +45,8 @@ export type ApiKeyEntry = {
   allowedMethods: ApiKeyHttpMethod[]
   /** Uses a day an `allow` rule covers; past it each use that day asks a person. Null: no limit. */
   dailyLimit: number | null
+  /** Optional scope (`global` when omitted, or `project` / `folder`). */
+  scope?: VaultScope
   createdAt: number
   updatedAt: number
   lastUsedAt: number | null
@@ -63,6 +66,7 @@ export type ApiKeyAgentView = {
   dailyLimit: number | null
   /** Uses so far on the user's local day. */
   usedToday: number
+  scope?: VaultScope
 }
 
 /** Fields Settings writes on add and edit. */
@@ -76,6 +80,7 @@ export type ApiKeyFields = {
   agentAccess: ApiKeyAgentAccess
   allowedMethods: ApiKeyHttpMethod[]
   dailyLimit: number | null
+  scope?: VaultScope
 }
 
 export type ApiKeyAddInput = ApiKeyFields & { value: string; note?: string }

@@ -86,9 +86,11 @@ export async function runCliMain(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
-  // Only `keys run` takes a command after `--`. Anywhere else it is refused below, before help or a
-  // group listing could print and drop it.
-  const strayCommand = trailingCommand() !== null && parsed.commandPath.join(' ') !== 'keys run'
+  // Only runner commands take a trailing command after `--`. Anywhere else it is refused below,
+  // before help or a group listing could print and drop it.
+  const trailingCommandPaths = new Set(['keys run', 'cli run', 'secrets run', 'sandbox run'])
+  const strayCommand =
+    trailingCommand() !== null && !trailingCommandPaths.has(parsed.commandPath.join(' '))
   const helpPath = strayCommand ? null : resolveHelpPath(parsed)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
@@ -118,7 +120,10 @@ export async function runCliMain(
 
   try {
     if (strayCommand) {
-      throw new RuntimeClientError('invalid_argument', '`--` is only used by `orca keys run`.')
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '`--` is only used by `orca keys run`, `orca cli run`, `orca secrets run`, and `orca sandbox run`.'
+      )
     }
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)

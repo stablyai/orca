@@ -2046,6 +2046,8 @@
     "settings.mcpServers.workspaces.none",
     "settings.mcpServers.workspaces.only",
     "settings.project.dangerZone",
+    "settings.project.secrets.notSet",
+    "settings.project.secrets.removeSecret",
     "settings.terminal.windows.10aafff216",
     "settings.terminal.windows.administratorDialogScope",
     "settings.terminal.windows.administratorDocumentation",

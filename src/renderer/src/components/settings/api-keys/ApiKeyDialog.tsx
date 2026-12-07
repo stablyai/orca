@@ -14,6 +14,7 @@ import { BrowserPasswordAgentAccessField } from '../browser/passwords/BrowserPas
 import { ApiKeyAuditList } from './ApiKeyAuditList'
 import { apiKeyDraftOf, apiKeyFieldsOf, type ApiKeyDraft } from './api-key-draft'
 import { ApiKeyUseLimitsField } from './ApiKeyUseLimitsField'
+import { VaultScopeSelector } from '../secrets-vault/VaultScopeSelector'
 
 /**
  * Runs `save` and gives its result, or null when it threw (the IPC rejected), with `busy` on until it
@@ -223,6 +224,11 @@ export function ApiKeyDialog({
             </div>
           )}
         </div>
+        <VaultScopeSelector
+          value={draft.scope}
+          onChange={(scope) => setDraft((now) => ({ ...now, scope }))}
+          disabled={saving}
+        />
         <div className="space-y-1.5">
           <label className="flex items-center gap-2 text-sm">
             <Checkbox

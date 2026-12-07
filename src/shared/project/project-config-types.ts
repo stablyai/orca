@@ -27,12 +27,22 @@ export type ProjectMember = {
 
 export type ProjectSecretStage = 'build' | 'runtime' | 'both'
 
+/**
+ * Controls whether an AI agent process inherits a resolved project secret in its own environment.
+ * - `direct`: injected into terminals and agent environments (default for backwards compatibility).
+ * - `sealed`: omitted from agent environments; agents must run approved commands via `orca secrets run`.
+ */
+export type ProjectSecretAgentExposure = 'direct' | 'sealed'
+
 /** Portable secret requirement metadata. Never carries raw values or external vault references. */
 export type ProjectSecretDeclaration = {
   name: string
   description?: string
   required?: boolean
   stage?: ProjectSecretStage
+  agentExposure?: ProjectSecretAgentExposure
+  /** Optional relative folder/sub-repo path within the project (e.g. `apps/backend`). Omit for project-wide. */
+  pathScope?: string
 }
 
 export type ProjectMcpServerOverride = {
@@ -88,6 +98,8 @@ export type ProjectConfig = {
   instructionsPath?: string
   /** Plain, non-secret environment variables injected into worktrees, agents, and hooks. */
   envVars?: Record<string, string>
+  /** Folder/sub-repo-scoped plain environment variables (relative path -> key/value map). */
+  scopedEnvVars?: Record<string, Record<string, string>>
   /** Portable secret names required by this project (values live in host-scoped secret bindings). */
   secretDeclarations?: ProjectSecretDeclaration[]
   /** OIDC / vault connector metadata for resolving project secrets without static keys. */

@@ -81,7 +81,8 @@ export function apiKeyAgentView(entry: ApiKeyEntry, now: number): ApiKeyAgentVie
     envName: apiKeyEnvName(entry),
     allowedMethods: [...entry.allowedMethods],
     dailyLimit: entry.dailyLimit,
-    usedToday: apiKeyUsesToday(entry.usage, now)
+    usedToday: apiKeyUsesToday(entry.usage, now),
+    ...(entry.scope && entry.scope.kind !== 'global' ? { scope: entry.scope } : {})
   }
 }
 

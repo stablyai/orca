@@ -9,6 +9,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { ApiKeyEntry } from '../../../../../shared/api-keys/api-keys-types'
 import { apiKeyUsesToday } from '../../../../../shared/api-keys/api-key-use-limits'
 import { ApiKeyDialog } from './ApiKeyDialog'
+import { GlobalSecretsSection } from '../cli-vault/GlobalSecretsSection'
+import { VaultScopedGroupList } from '../secrets-vault/VaultScopedGroupList'
 
 // `readAt` dates the list, so "used 3 minutes ago" reads the same on every render until it reloads.
 type Listing = { ok: true; entries: ApiKeyEntry[]; readAt: number } | { ok: false; message: string }
@@ -17,7 +19,11 @@ type Listing = { ok: true; entries: ApiKeyEntry[]; readAt: number } | { ok: fals
  * Settings > API keys: keys agents may use through Orca without seeing them. Showing or copying a
  * key asks for Touch ID or the account password first, as a saved password does.
  */
-export function ApiKeysPane(): React.JSX.Element {
+export function ApiKeysPane({
+  hideGlobalSecrets = false
+}: {
+  hideGlobalSecrets?: boolean
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const [listing, setListing] = useState<Listing | null>(null)
@@ -150,8 +156,9 @@ export function ApiKeysPane(): React.JSX.Element {
           {t('settings.apiKeys.empty', 'No API keys yet.')}
         </p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-md border border-border/60">
-          {listing.entries.map((entry) => (
+        <VaultScopedGroupList
+          items={listing.entries}
+          renderItem={(entry) => (
             <li key={entry.id} className="flex items-start gap-3 px-3 py-2">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex flex-wrap items-baseline gap-x-2">
@@ -222,9 +229,10 @@ export function ApiKeysPane(): React.JSX.Element {
                 </Button>
               </div>
             </li>
-          ))}
-        </ul>
+          )}
+        />
       )}
+      {!hideGlobalSecrets ? <GlobalSecretsSection /> : null}
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent surface="security" className="sm:max-w-lg">
           {editing !== null ? (

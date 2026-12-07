@@ -42,6 +42,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     async () => (await import('./api-keys/api-keys-rpc-methods')).API_KEYS_METHODS
   ),
   prefixRpcMethodGroup(
+    ['cliVault.', 'projectSecrets.'],
+    async () => (await import('./cli-vault/cli-vault-rpc-methods')).CLI_VAULT_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['gitlab.'],
     async () => (await import('./source-control/gitlab/gitlab')).GITLAB_METHODS
   ),

@@ -1,5 +1,15 @@
-import { CheckCircle2, Lock, MoreHorizontal, ShieldAlert, Terminal } from 'lucide-react'
-import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-config-types'
+import {
+  CheckCircle2,
+  Lock,
+  MoreHorizontal,
+  ShieldAlert,
+  ShieldCheck,
+  Terminal
+} from 'lucide-react'
+import type {
+  ProjectSecretAgentExposure,
+  ProjectSecretConnectorsConfig
+} from '../../../../../../shared/project/project-config-types'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
@@ -22,10 +32,13 @@ type ProjectSecretRowProps = {
   readiness?: ProjectSecretCheckEntry
   hasChecked: boolean
   isYamlDeclared: boolean
+  agentExposure?: ProjectSecretAgentExposure
+  pathScope?: string
   isRemoteHost: boolean
   activeHostLabel: string
   connectors?: ProjectSecretConnectorsConfig
   onEdit: () => void
+  onToggleAgentExposure?: () => void
   onClearValue: () => void
   onRemoveSecret: () => void
 }
@@ -36,10 +49,13 @@ export function ProjectSecretRow({
   readiness,
   hasChecked,
   isYamlDeclared,
+  agentExposure = 'direct',
+  pathScope,
   isRemoteHost,
   activeHostLabel,
   connectors,
   onEdit,
+  onToggleAgentExposure,
   onClearValue,
   onRemoveSecret
 }: ProjectSecretRowProps): React.JSX.Element {
@@ -133,6 +149,19 @@ export function ProjectSecretRow({
               {t('settings.project.secrets.yamlSourceBadge', 'orca.yaml')}
             </SettingsBadge>
           ) : null}
+          {agentExposure === 'sealed' ? (
+            <SettingsBadge tone="muted">
+              <ShieldCheck className="mr-1 inline size-3" />
+              {t('settings.project.secrets.sealedBadge', 'Shielded from agents')}
+            </SettingsBadge>
+          ) : null}
+          {pathScope ? (
+            <SettingsBadge tone="muted">
+              {t('settings.project.secrets.folderScopeBadge', 'folder: {{path}}', {
+                path: pathScope
+              })}
+            </SettingsBadge>
+          ) : null}
         </div>
       }
       value={sourceCell}
@@ -174,6 +203,13 @@ export function ProjectSecretRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {onToggleAgentExposure ? (
+                <DropdownMenuItem onSelect={onToggleAgentExposure}>
+                  {agentExposure === 'sealed'
+                    ? t('settings.project.secrets.allowInAgentEnv', 'Allow in agent env')
+                    : t('settings.project.secrets.shieldFromAgents', 'Shield from agents')}
+                </DropdownMenuItem>
+              ) : null}
               {summary ? (
                 <DropdownMenuItem onSelect={onClearValue}>
                   {t('settings.project.secrets.clearValue', 'Clear value')}

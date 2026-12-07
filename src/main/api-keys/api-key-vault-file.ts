@@ -7,6 +7,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
+import { normalizeVaultScope } from '../../shared/agent-secrets/vault-scope'
 import type {
   ApiKeyAttach,
   ApiKeyEntry,
@@ -169,6 +170,7 @@ function readEntry(value: unknown): ApiKeyEntry | null {
   const access = readBrowserPasswordAgentAccess(value.agentAccess)
   // Files saved before methods and a daily limit existed read with the defaults a new key gets.
   const methods = readApiKeyMethods(value.allowedMethods)
+  const scope = value.scope !== undefined ? normalizeVaultScope(value.scope) : undefined
   return {
     id: value.id,
     name: value.name,
@@ -182,6 +184,7 @@ function readEntry(value: unknown): ApiKeyEntry | null {
     dailyLimit: isApiKeyDailyLimit(value.dailyLimit)
       ? value.dailyLimit
       : API_KEY_DEFAULT_DAILY_LIMIT,
+    ...(scope && scope.kind !== 'global' ? { scope } : {}),
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     lastUsedAt: value.lastUsedAt,

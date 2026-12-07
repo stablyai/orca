@@ -3,6 +3,7 @@
  * Messages name the field, never echo a value.
  */
 import { readBrowserPasswordAgentAccess } from '../browser/passwords/browser-password-agent-access'
+import { normalizeVaultScope } from '../agent-secrets/vault-scope'
 import type { ApiKeyAttach, ApiKeyFields } from './api-keys-types'
 import { isApiKeyDailyLimit, readApiKeyMethods } from './api-key-use-limits'
 import { KNOWN_SECRET_MIN_LENGTH } from '../observability/known-secret-values'
@@ -178,6 +179,7 @@ export function checkApiKeyFields(input: ApiKeyFields): ApiKeyFieldsCheck {
   if (!isApiKeyDailyLimit(input.dailyLimit)) {
     return { ok: false, message: 'Daily limit must be a whole number from 1 to 1000000.' }
   }
+  const scope = input.scope !== undefined ? normalizeVaultScope(input.scope) : undefined
   return {
     ok: true,
     fields: {
@@ -189,7 +191,8 @@ export function checkApiKeyFields(input: ApiKeyFields): ApiKeyFieldsCheck {
       ...(envName && envName !== name ? { envName } : {}),
       agentAccess,
       allowedMethods,
-      dailyLimit: input.dailyLimit
+      dailyLimit: input.dailyLimit,
+      ...(scope && scope.kind !== 'global' ? { scope } : {})
     }
   }
 }

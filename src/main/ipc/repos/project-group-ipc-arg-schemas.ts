@@ -97,7 +97,9 @@ const ProjectSecretDeclarationIpcArgs = lazyZodSchema(() =>
     name: z.string().min(1),
     description: z.string().optional(),
     required: z.boolean().optional(),
-    stage: z.enum(['build', 'runtime', 'both']).optional()
+    stage: z.enum(['build', 'runtime', 'both']).optional(),
+    agentExposure: z.enum(['direct', 'sealed']).optional(),
+    pathScope: z.string().min(1).max(256).optional()
   })
 )
 
@@ -127,7 +129,8 @@ const ProjectConfigIpcArgs = lazyZodSchema(() =>
     instructionsPath: z.string().optional(),
     disabledSkills: z.record(z.string(), z.boolean()).optional(),
     envVars: z.record(z.string(), z.string()).optional(),
-    secretDeclarations: z.array(ProjectSecretDeclarationIpcArgs).max(100).optional(),
+    scopedEnvVars: z.record(z.string(), z.record(z.string(), z.string())).optional(),
+    secretDeclarations: z.array(ProjectSecretDeclarationIpcArgs).max(1000).optional(),
     secretConnectors: ProjectSecretConnectorsIpcArgs.optional(),
     agentDefaults: z
       .object({

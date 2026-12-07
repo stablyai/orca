@@ -19,7 +19,7 @@ it('refuses a command after `--` on a command group, instead of printing its hel
       error.mockClear()
       await main(argv)
       expect(process.exitCode).toBe(1)
-      expect(error.mock.calls.flat().join('\n')).toContain('`--` is only used by `orca keys run`.')
+      expect(error.mock.calls.flat().join('\n')).toContain('`--` is only used by `orca keys run`')
       expect(log).not.toHaveBeenCalled()
     }
   } finally {

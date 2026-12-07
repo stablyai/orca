@@ -1,6 +1,10 @@
 /** The add/edit form's state, and the fields it saves. Main checks every field again. */
 import type { ApiKeyEntry, ApiKeyFields } from '../../../../../shared/api-keys/api-keys-types'
 import {
+  GLOBAL_VAULT_SCOPE,
+  type VaultScope
+} from '../../../../../shared/agent-secrets/vault-scope'
+import {
   API_KEY_DEFAULT_DAILY_LIMIT,
   API_KEY_DEFAULT_METHODS,
   API_KEY_HTTP_METHODS,
@@ -26,6 +30,7 @@ export type ApiKeyDraft = {
   limited: boolean
   /** As typed. */
   dailyLimit: string
+  scope: VaultScope
 }
 
 export function apiKeyDraftOf(entry: ApiKeyEntry | null): ApiKeyDraft {
@@ -42,8 +47,9 @@ export function apiKeyDraftOf(entry: ApiKeyEntry | null): ApiKeyDraft {
     envName: entry?.envName ?? '',
     note: '',
     methods: [...(entry?.allowedMethods ?? API_KEY_DEFAULT_METHODS)],
-    limited: entry ? entry.dailyLimit !== null : true,
-    dailyLimit: String(entry?.dailyLimit ?? API_KEY_DEFAULT_DAILY_LIMIT)
+    limited: entry ? entry.dailyLimit !== null : false,
+    dailyLimit: String(entry?.dailyLimit ?? API_KEY_DEFAULT_DAILY_LIMIT),
+    scope: entry?.scope ?? GLOBAL_VAULT_SCOPE
   }
 }
 
@@ -90,6 +96,7 @@ export function apiKeyFieldsOf(
     ...(draft.envName.trim() ? { envName: draft.envName.trim() } : {}),
     agentAccess: savedBrowserPasswordAgentAccess(access),
     allowedMethods: [...draft.methods],
-    dailyLimit: dailyLimitOf(draft)
+    dailyLimit: dailyLimitOf(draft),
+    ...(draft.scope.kind !== 'global' ? { scope: draft.scope } : {})
   }
 }
