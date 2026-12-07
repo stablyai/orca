@@ -60,6 +60,8 @@ function seedBotWorkspaces(): Record<string, Tab[]> {
   return tabs
 }
 
+const ALL_WORKSPACES = Array.from({ length: BOT_COUNT }, (_, index) => `ws-${index}`)
+
 let stop: (() => void) | null = null
 
 describe('installBotHomeTabPlacement', () => {
@@ -73,7 +75,7 @@ describe('installBotHomeTabPlacement', () => {
   it('revisits only the bot whose workspace tabs changed', () => {
     const tabs = seedBotWorkspaces()
     stop = installBotHomeTabPlacement()
-    expect(new Set(homeLookups.workspaces).size).toBe(BOT_COUNT)
+    expect([...homeLookups.workspaces].sort()).toEqual(ALL_WORKSPACES)
     homeLookups.workspaces.length = 0
 
     const edited = folderWorkspaceKey('ws-2')
@@ -81,7 +83,7 @@ describe('installBotHomeTabPlacement', () => {
       unifiedTabsByWorktree: { ...tabs, [edited]: [{ ...tabs[edited]![0]!, label: 'renamed' }] }
     })
 
-    expect(new Set(homeLookups.workspaces)).toEqual(new Set(['ws-2']))
+    expect(homeLookups.workspaces).toEqual(['ws-2'])
   })
 
   it('revisits nobody for a tab change outside every bot workspace', () => {
@@ -103,6 +105,6 @@ describe('installBotHomeTabPlacement', () => {
 
     useAppStore.setState({ repos: [] })
 
-    expect(new Set(homeLookups.workspaces).size).toBe(BOT_COUNT)
+    expect([...homeLookups.workspaces].sort()).toEqual(ALL_WORKSPACES)
   })
 })
