@@ -119,10 +119,14 @@ describe('markdown line edits', () => {
     expect(arrowDown('```ts\nhello\n|```')).toBe('```ts\nhello\n```\n|')
     expect(arrowRight('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
     expect(arrowRight('```ts\nhello\n|```')).toBeNull()
+    expect(arrowDown('~~~\nhi\n~~~  |')).toBe('~~~\nhi\n~~~  \n|')
+    expect(arrowDown('- ```\n  x\n  ```|')).toBe('- ```\n  x\n  ```\n|')
+    expect(arrowDown('```\n```|')).toBe('```\n```\n|')
     expect(shiftArrowDown('```ts\nhello\n```|')).toBeNull()
     expect(arrowDown('```ts\nhello\n```\nafter|')).toBeNull()
     expect(arrowDown('```ts\nhello\n```|\nafter')).toBeNull()
     expect(arrowDown('```ts\nhello|')).toBeNull()
+    expect(arrowDown('```|')).toBeNull()
   })
 
   it('indents the code lines a selection covers', () => {

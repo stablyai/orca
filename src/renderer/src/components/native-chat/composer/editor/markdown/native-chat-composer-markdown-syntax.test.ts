@@ -46,16 +46,18 @@ describe('composer Markdown syntax', () => {
     expect(styled('progress\r# done').marks).toEqual([])
   })
 
-  it('leaves an unclosed fence unframed so text below is not swallowed into a code block', () => {
-    expect(styled('t\n```ts\nt').code).toEqual([])
-    expect(styled('see\n```\n**still bold**')).toMatchObject({
+  it('leaves an unclosed fence and its body plain instead of framing or parsing them as Markdown', () => {
+    expect(styled('t\n```ts\nt')).toMatchObject({ code: [], marks: [], lines: [] })
+    expect(styled('```py\n# comment\ndef __init__(self, *a, **kw):')).toMatchObject({
       code: [],
-      marks: ['strong:**still bold**']
+      marks: [],
+      lines: []
     })
-    // Once closed, only the fenced region becomes a code block; surrounding text stays untouched.
-    expect(styled('t\n```ts\nconst x = 1\n```\nt').code).toEqual([
-      { lines: [1, 3], language: 'ts', body: 'const x = 1' }
-    ])
+    // Once closed, only the fenced region becomes a code block; surrounding text stays Markdown.
+    expect(styled('t\n```ts\nconst x = 1\n```\n**after**')).toMatchObject({
+      code: [{ lines: [1, 3], language: 'ts', body: 'const x = 1' }],
+      marks: ['strong:**after**']
+    })
     // A list item's unclosed fence ends where the item does; a later closed fence still frames.
     expect(styled('- ```js\n  x\n```\nmore\n```').code).toEqual([
       { lines: [2, 4], language: '', body: 'more' }

@@ -4,7 +4,6 @@ import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import {
-  closesFence,
   fencedLines,
   openingFence,
   type FencedBlock
@@ -26,10 +25,10 @@ export type MarkdownSyntax = {
 
 type Range = { from: number; to: number }
 
-/** A fenced block by line: the opening fence, its body, and the closing fence when there is one. */
+/** A closed fenced block by line: the opening fence, its body, and its closing fence. */
 export type CodeBlock = {
   open: number
-  close: number | null
+  close: number
   /** The line's info string, which the language picker rewrites. */
   info: Range
   language: string
@@ -98,41 +97,17 @@ export function readMarkdownSyntax(
   return { syntax, blocks, chunks }
 }
 
-/** Yields non-blank runs of lines after an unclosed opening fence as ordinary Markdown chunks. */
-function* unclosedFenceTail(
-  lines: readonly { line: { start: number; end: number; text: string }; index: number }[]
-): Generator<MarkdownChunk> {
-  let open: MarkdownChunk | null = null
-  for (let i = 1; i < lines.length; i++) {
-    const { line, index } = lines[i]
-    if (line.text.trim() === '') {
-      if (open) {
-        yield open
-        open = null
-      }
-    } else if (open) {
-      open.to = line.end
-    } else {
-      open = { kind: 'markdown', line: index, from: line.start, to: line.end }
-    }
-  }
-  if (open) {
-    yield open
-  }
-}
-
 /** Blank-line separated blocks, with every closed fenced code block as its own chunk. Unclosed
- *  fences stay plain so typing ```` ``` ```` above existing text never swallows what follows. */
+ *  fences and their bodies stay plain: not framed as code and not parsed as Markdown. */
 function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
   let code: FencedBlock | null = null
-  let codeLines: { line: { start: number; end: number; text: string }; index: number }[] = []
+  let codeStart: { line: number; from: number } | null = null
   for (const { line, index, block, closes } of fencedLines(text)) {
-    // A list item's unclosed fence ends with the item without framing what it held.
+    // A list item's unclosed fence ends with the item, leaving its lines plain.
     if (code && block !== code) {
-      yield* unclosedFenceTail(codeLines)
       code = null
-      codeLines = []
+      codeStart = null
     }
     if (block) {
       if (block !== code) {
@@ -141,18 +116,12 @@ function* markdownChunks(text: string): Generator<MarkdownChunk> {
           open = null
         }
         code = block
-        codeLines = []
+        codeStart = { line: index, from: line.start }
       }
-      codeLines.push({ line, index })
       if (closes) {
-        yield {
-          kind: 'code',
-          line: codeLines[0].index,
-          from: codeLines[0].line.start,
-          to: line.end
-        }
+        yield { kind: 'code', line: codeStart!.line, from: codeStart!.from, to: line.end }
         code = null
-        codeLines = []
+        codeStart = null
       }
     } else if (line.text.trim() === '') {
       if (open) {
@@ -165,9 +134,7 @@ function* markdownChunks(text: string): Generator<MarkdownChunk> {
       open = { kind: 'markdown', line: index, from: line.start, to: line.end }
     }
   }
-  if (code) {
-    yield* unclosedFenceTail(codeLines)
-  } else if (open) {
+  if (!code && open) {
     yield open
   }
 }
@@ -178,16 +145,15 @@ function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
   const fence = openingFence(first)!
   const infoStart = first.indexOf(fence.marker) + fence.marker.length
   const info = first.slice(infoStart)
-  const closed = lines.length > 1 && closesFence(lines.at(-1)!, fence)
   const bodyFrom = chunk.from + first.length + 1
   return {
     open: chunk.line,
-    close: closed ? chunk.line + lines.length - 1 : null,
+    close: chunk.line + lines.length - 1,
     info: { from: chunk.from + infoStart, to: chunk.from + first.length },
     language: info.trim().split(/\s/)[0]?.toLowerCase() ?? '',
     body: {
       from: Math.min(bodyFrom, chunk.to),
-      to: closed ? Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1) : chunk.to
+      to: Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1)
     }
   }
 }
