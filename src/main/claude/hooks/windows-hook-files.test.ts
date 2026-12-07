@@ -27,6 +27,7 @@ import {
 } from './hook-settings'
 import { hooksRegisteredIn, refreshWindowsClaudeHookFiles } from './windows-hook-files'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { PROFILE_AT_DEFAULT_HOME_DETAIL } from './claude-profile-hook-target'
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const agentHooks = win32.join('C:\\Users\\dev', '.orca', 'agent-hooks')
@@ -108,30 +109,73 @@ describe('refreshWindowsClaudeHookFiles', () => {
     expect(mocks.publish).toHaveBeenCalledWith(exePath, { createMissing: false })
     expect(mocks.restore).toHaveBeenCalledTimes(2)
   })
+})
 
-  it('finishes the refresh and warns once when registration cannot be confirmed', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+// The warning is once per process, so each case loads a fresh module.
+describe('refreshWindowsClaudeHookFiles warning when registration is unconfirmed', () => {
+  let refresh: typeof refreshWindowsClaudeHookFiles
+  let warn: ReturnType<typeof vi.spyOn>
 
-    await refreshWindowsClaudeHookFiles(entryPath, 'payload', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    mocks.files.entry = true
+    mocks.files.exe = false
+    vi.resetModules()
+    ;({ refreshWindowsClaudeHookFiles: refresh } = await import('./windows-hook-files'))
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  })
+  afterEach(() => warn.mockRestore())
+
+  it('finishes the refresh and warns once when the check throws', async () => {
+    const throwing = (): boolean => {
       throw new Error('settings.json locked')
-    })
-    await refreshWindowsClaudeHookFiles(entryPath, 'payload', () => null)
+    }
 
-    expect(mocks.publish).toHaveBeenNthCalledWith(1, exePath, { createMissing: false })
-    expect(mocks.publish).toHaveBeenNthCalledWith(2, exePath, { createMissing: false })
+    await refresh(entryPath, 'payload', throwing)
+    await refresh(entryPath, 'payload', throwing)
+
+    expect(mocks.publish).toHaveBeenCalledWith(exePath, { createMissing: false })
     expect(mocks.restore).toHaveBeenCalledTimes(4)
     expect(warn).toHaveBeenCalledTimes(1)
-    warn.mockRestore()
+  })
+
+  it('warns when no readable settings file registers the hook but one is unreadable', async () => {
+    await refresh(entryPath, 'payload', () => null)
+
+    expect(mocks.publish).toHaveBeenCalledWith(exePath, { createMissing: false })
+    expect(mocks.restore).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, false])('does not warn when registration is confirmed as %s', async (answer) => {
+    await refresh(entryPath, 'payload', () => answer)
+
+    expect(mocks.publish).toHaveBeenCalledWith(exePath, { createMissing: answer })
+    expect(warn).not.toHaveBeenCalled()
   })
 })
 
 describe('hooksRegisteredIn', () => {
-  const status = (state: AgentHookInstallStatus['state'], managedHooksPresent: boolean) => ({
-    agent: 'claude' as const,
+  const status = (
+    state: AgentHookInstallStatus['state'],
+    managedHooksPresent: boolean,
+    detail: string | null = null
+  ): AgentHookInstallStatus => ({
+    agent: 'claude',
     state,
     configPath: 'settings.json',
     managedHooksPresent,
-    detail: null
+    detail
+  })
+
+  // A profile refused for resolving to the default home was read; it is not unreadable.
+  it('is false, not unknown, beside a profile refused as the default home', () => {
+    expect(
+      hooksRegisteredIn([
+        status('not_installed', false),
+        status('error', false, PROFILE_AT_DEFAULT_HOME_DETAIL)
+      ])
+    ).toBe(false)
   })
 
   it('is true when any settings file registers the hook, even beside an unreadable one', () => {

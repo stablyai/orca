@@ -17,6 +17,7 @@ import {
 } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import { publishBundledWindowsNativeHookExecutable } from '../../agent-hooks/installation/scripts/windows-native-hook-publish'
 import { WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
+import { PROFILE_AT_DEFAULT_HOME_DETAIL } from './claude-profile-hook-target'
 
 const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
 
@@ -99,7 +100,9 @@ export function hooksRegisteredIn(statuses: AgentHookInstallStatus[]): boolean |
   if (statuses.some((status) => status.managedHooksPresent)) {
     return true
   }
-  return statuses.some((status) => status.state === 'error') ? null : false
+  const unreadable = (status: AgentHookInstallStatus): boolean =>
+    status.state === 'error' && status.detail !== PROFILE_AT_DEFAULT_HOME_DETAIL
+  return statuses.some(unreadable) ? null : false
 }
 
 let warnedUnconfirmedRegistration = false
