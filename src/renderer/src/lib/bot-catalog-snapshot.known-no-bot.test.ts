@@ -7,18 +7,22 @@ import type * as KeptLists from './bot-host-kept-lists'
 import {
   markBotsListFailed,
   publishBots,
+  readBotHostListFailed,
   readKnownNoBot,
   setBotHostListing
 } from './bot-catalog-snapshot'
 
 const KEPT: ExecutionHostId = 'runtime:kept'
+const KEPT_FAILED: ExecutionHostId = 'runtime:kept-failed'
 const NEW: ExecutionHostId = 'runtime:new'
 
 vi.mock('./bot-host-kept-lists', async (importOriginal) => ({
   ...(await importOriginal<typeof KeptLists>()),
   keepBotHostList: () => {},
   readKeptBotHostList: (hostId: string) =>
-    hostId === KEPT ? { bots: [], threadReplies: false, webhooks: undefined, waits: {} } : null
+    hostId === KEPT || hostId === KEPT_FAILED
+      ? { bots: [], threadReplies: false, webhooks: undefined, waits: {} }
+      : null
 }))
 
 const answer = { threadReplies: false, webhooks: undefined }
@@ -53,4 +57,17 @@ it('knows there is no bot only once every listed host has answered this session 
   expect(readKnownNoBot()).toBe(false)
   publishBots([], answer, NEW)
   expect(readKnownNoBot()).toBe(true)
+})
+
+it('settles a kept host whose first read failed, so nothing waits on it', () => {
+  setBotHostListing({
+    hosts: [
+      { hostId: 'local', state: 'live' },
+      { hostId: KEPT_FAILED, state: 'live' }
+    ],
+    updateNeeded: []
+  })
+  expect(readBotHostListFailed(KEPT_FAILED)).toBe(false)
+  markBotsListFailed(KEPT_FAILED)
+  expect(readBotHostListFailed(KEPT_FAILED)).toBe(true)
 })

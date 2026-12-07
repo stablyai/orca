@@ -198,7 +198,7 @@ export function setBotHostListing(
 /** A first read that failed settles the question, so nothing waits on it for the session. */
 export function markBotsListFailed(hostId: ExecutionHostId): void {
   const entry = entryOf(hostId)
-  if (entry?.listed === 'pending') {
+  if (entry?.listed === 'pending' || entry?.listed === 'kept') {
     entry.listed = 'failed'
     listeners.forEach((listener) => listener())
   }
