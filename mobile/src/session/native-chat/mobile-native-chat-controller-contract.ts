@@ -61,6 +61,7 @@ export type MobileNativeChatController = {
   chatImagePreviewsByMessageId: Record<string, string[]>
   nativeChatSession: ReturnType<typeof useMobileNativeChatSession>
   nativeChatStructured: boolean
+  continuationEpoch?: string
   nativeChatVisualSource: MobileNativeChatVisualSource | null
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
