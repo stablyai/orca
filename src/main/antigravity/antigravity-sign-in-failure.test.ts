@@ -92,6 +92,10 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   expect(agyLoginFailure(escapedCode, { beforeLink: true })).toBe(
     'Could not start Antigravity sign-in: Failed: [redacted]'
   )
+  expect(agyLoginLogSummary('Failed: auth_code: "prefix"remainingSecret123')).toBe(
+    'Failed: [redacted]'
+  )
+  expect(agyLoginLogSummary("Failed: auth_code: 'part1'\\''part2'")).toBe('Failed: [redacted]')
   expect(agyLoginLogSummary('account alice@123.45.example.com blocked')).toBe(
     'account [redacted] blocked'
   )
