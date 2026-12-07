@@ -316,4 +316,70 @@ describe('archive hook warning state machine', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('aborts a stalled pre-modal settings review and unblocks queued successors', async () => {
+    const { promise: firstStarted, resolve: markFirstStarted } = Promise.withResolvers<void>()
+    let callCount = 0
+    const checkHooks = vi.fn(() => {
+      callCount += 1
+      if (callCount === 1) {
+        markFirstStarted()
+        return new Promise(() => {})
+      }
+      return Promise.resolve({
+        status: 'ok',
+        hasHooks: true,
+        hooks: { scripts: { setup: 'pnpm install' } },
+        mayNeedUpdate: false
+      })
+    })
+    vi.stubGlobal('window', {
+      api: {
+        hooks: { check: checkHooks },
+        ui: { set: vi.fn().mockResolvedValue(undefined) }
+      }
+    })
+    try {
+      const store = createTestStore()
+      const openModal = vi.fn((_kind: string, data?: Record<string, unknown>) => {
+        if (typeof data?.onResolve === 'function') {
+          data.onResolve('skip')
+        }
+      })
+      seedStore(store, {
+        repos: [TEST_REPO],
+        trustedOrcaHooks: {},
+        openModal,
+        closeModal: vi.fn()
+      })
+      const ac = new AbortController()
+      const stalled = reviewOrcaYamlApproval(
+        store.getState,
+        TEST_REPO.id,
+        'setup',
+        'local',
+        'settings',
+        undefined,
+        ac.signal
+      )
+      const successor = reviewOrcaYamlApproval(
+        store.getState,
+        TEST_REPO.id,
+        'setup',
+        'local',
+        'settings'
+      )
+      await firstStarted
+      ac.abort()
+      expect(await stalled).toEqual({ decision: 'skip', skipReason: 'cancelled' })
+      expect(await successor).toEqual({
+        decision: 'skip',
+        skipReason: 'declined',
+        hasSharedScript: true
+      })
+      expect(openModal).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

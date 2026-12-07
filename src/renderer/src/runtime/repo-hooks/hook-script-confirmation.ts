@@ -94,6 +94,34 @@ export function skipHookApproval(
   }
 }
 
+export const HOOK_TRUST_ABORTED = Symbol('hook-trust-aborted')
+
+export function raceHookTrustAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal
+): Promise<T | typeof HOOK_TRUST_ABORTED> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(HOOK_TRUST_ABORTED)
+  }
+  return new Promise<T | typeof HOOK_TRUST_ABORTED>((resolve, reject) => {
+    const onAbort = (): void => resolve(HOOK_TRUST_ABORTED)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(err)
+      }
+    )
+  })
+}
+
 export async function confirmScriptContent(
   state: AppState,
   repoId: string,

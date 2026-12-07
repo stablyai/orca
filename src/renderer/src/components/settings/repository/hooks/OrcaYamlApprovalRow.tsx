@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,15 +19,27 @@ async function requestSettingsOrcaYamlApproval(
   repoId: string,
   scriptKind: 'setup' | 'archive',
   hostId: ExecutionHostId,
-  setPending: (pending: boolean) => void
+  signal: AbortSignal,
+  onSettled: () => void
 ): Promise<void> {
-  setPending(true)
   try {
-    await reviewOrcaYamlApproval(useAppStore.getState, repoId, scriptKind, hostId, 'settings')
+    await reviewOrcaYamlApproval(
+      useAppStore.getState,
+      repoId,
+      scriptKind,
+      hostId,
+      'settings',
+      undefined,
+      signal
+    )
   } catch (error) {
-    console.error('Failed to review orca.yaml approval:', error)
+    if (!signal.aborted) {
+      console.error('Failed to review orca.yaml approval:', error)
+    }
   } finally {
-    setPending(false)
+    if (!signal.aborted) {
+      onSettled()
+    }
   }
 }
 
@@ -39,6 +51,14 @@ export function OrcaYamlApprovalRow({
 }: OrcaYamlApprovalRowProps): React.JSX.Element {
   const t = useTranslate()
   const [pending, setPending] = useState(false)
+  const abortRef = useRef<AbortController | null>(null)
+  useEffect(
+    () => () => {
+      abortRef.current?.abort()
+      abortRef.current = null
+    },
+    []
+  )
   const repos = useAppStore((state) => state.repos)
   const projectGroups = useAppStore((state) => state.projectGroups)
   const repoTrust = useAppStore((state) => state.trustedOrcaHooks[repoId])
@@ -66,11 +86,21 @@ export function OrcaYamlApprovalRow({
   )
 
   const handleApprove = (): void => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setPending(true)
     void requestSettingsOrcaYamlApproval(
       repoId,
       hasSharedSetup ? 'setup' : 'archive',
       hostId,
-      setPending
+      controller.signal,
+      () => {
+        if (abortRef.current === controller) {
+          abortRef.current = null
+          setPending(false)
+        }
+      }
     )
   }
 

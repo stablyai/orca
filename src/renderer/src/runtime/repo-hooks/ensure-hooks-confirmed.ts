@@ -17,7 +17,9 @@ import {
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import {
   confirmScriptContent,
+  HOOK_TRUST_ABORTED,
   isDesktopHookRepoTrusted,
+  raceHookTrustAbort,
   skipHookApproval,
   RUN_ANY,
   type HookTrustApproval,
@@ -167,27 +169,22 @@ async function readOrcaYamlHookContent(
   state: AppState,
   repoId: string,
   scriptKind: Exclude<OrcaHookTrustKind, 'issueCommand'>,
-  hostId?: ExecutionHostId,
-  runtimeOwnerEnvironmentId?: string | null,
+  ownerHostId: ExecutionHostId,
   createSource?: SetupHooksCreateSource
 ): Promise<string | null> {
   const group = state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
+  const opts = scriptKind === 'setup' && createSource ? { createSource } : {}
   const result = group
     ? await checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
-    : await checkRuntimeHooks(
-        hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
-        repoId,
-        scriptKind === 'setup' && createSource ? { createSource } : {}
-      )
-  if (result.status === 'error') {
-    return null
-  }
-  const yamlHooks = (result.hooks as OrcaHooks | null) ?? null
-  return scriptKind === 'setup'
-    ? getSetupTrustContent(yamlHooks)
-    : scriptKind === 'vmRecipe'
-      ? getVmRecipeTrustContent(yamlHooks)
-      : (yamlHooks?.scripts?.[scriptKind] ?? '').trim()
+    : await checkRuntimeHooks(ownerHostId, repoId, opts)
+  const yamlHooks = result.status === 'error' ? null : ((result.hooks as OrcaHooks | null) ?? null)
+  return result.status === 'error'
+    ? null
+    : scriptKind === 'setup'
+      ? getSetupTrustContent(yamlHooks)
+      : scriptKind === 'vmRecipe'
+        ? getVmRecipeTrustContent(yamlHooks)
+        : (yamlHooks?.scripts?.[scriptKind] ?? '').trim()
 }
 
 /** Prompt to review and approve a repo's orca.yaml script from a post-delete toast or settings. */
@@ -197,46 +194,49 @@ export function reviewOrcaYamlApproval(
   scriptKind: 'setup' | 'archive',
   hostId?: ExecutionHostId,
   review: Extract<SkippedSetupReview, 'deleted-archive' | 'settings'> = 'settings',
-  runtimeOwnerEnvironmentId?: string | null
+  runtimeOwnerEnvironmentId?: string | null,
+  signal?: AbortSignal
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
+    if (signal?.aborted) {
+      return skipHookApproval('cancelled')
+    }
     const state = getState()
     let resolvedHostId: ExecutionHostId
-    let scriptContent: string | null
+    let scriptContent: string | null | typeof HOOK_TRUST_ABORTED
     try {
       resolvedHostId = hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId)
       if (!findHookRepo(state, repoId, resolvedHostId)) {
         return skipHookApproval('inspection-failed')
       }
-      const trustCheckKind: OrcaHookTrustKind = review === 'settings' ? 'archive' : scriptKind
-      if (isDesktopHookRepoTrusted(state, repoId, 'workspace', trustCheckKind, resolvedHostId)) {
+      const trustKind: OrcaHookTrustKind = review === 'settings' ? 'archive' : scriptKind
+      if (isDesktopHookRepoTrusted(state, repoId, 'workspace', trustKind, resolvedHostId)) {
         return RUN_ANY
       }
-      scriptContent = await readOrcaYamlHookContent(
-        state,
-        repoId,
-        scriptKind,
-        resolvedHostId,
-        runtimeOwnerEnvironmentId
+      scriptContent = await raceHookTrustAbort(
+        readOrcaYamlHookContent(state, repoId, scriptKind, resolvedHostId),
+        signal
       )
     } catch {
       return skipHookApproval('inspection-failed')
     }
-    const latestState = getState()
-    // Why: if the captured owner disappeared mid-read, confirming could trust a same-ID repo on another host.
-    if (scriptContent === null || !findHookRepo(latestState, repoId, resolvedHostId)) {
-      return skipHookApproval('inspection-failed')
+    if (scriptContent === HOOK_TRUST_ABORTED || signal?.aborted) {
+      return skipHookApproval('cancelled')
     }
-    return confirmScriptContent(
-      latestState,
-      repoId,
-      scriptKind,
-      scriptContent,
-      resolvedHostId,
-      undefined,
-      undefined,
-      review
-    )
+    const latest = getState()
+    // Why: if the captured owner disappeared mid-read, confirming could trust a same-ID repo on another host.
+    return scriptContent === null || !findHookRepo(latest, repoId, resolvedHostId)
+      ? skipHookApproval('inspection-failed')
+      : confirmScriptContent(
+          latest,
+          repoId,
+          scriptKind,
+          scriptContent,
+          resolvedHostId,
+          undefined,
+          signal,
+          review
+        )
   })
 }
 
@@ -298,8 +298,7 @@ export async function ensureHooksApproved(
           state,
           repoId,
           scriptKind,
-          hostId,
-          runtimeOwnerEnvironmentId,
+          hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
           createSource
         )
         if (readContent === null) {
