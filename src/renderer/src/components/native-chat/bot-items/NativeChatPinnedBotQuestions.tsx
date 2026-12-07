@@ -11,68 +11,84 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { nativeChatPinsBotQuestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { NativeChatPinnedBotQuestion } from './NativeChatPinnedBotQuestion'
 import { pinnedBotQuestionItems } from './pinned-bot-questions'
+import { PINNED_STEP_ATTRIBUTE, usePinnedQuestionFocus } from './use-pinned-question-focus'
 
 /** With "Pin a bot's open questions" on, the questions this bot chat still waits on, kept above the
  *  message box one at a time until each is answered or its item stops needing the owner. */
 export function NativeChatPinnedBotQuestions({
   bot,
   sessionId,
-  down
+  down,
+  focusComposer
 }: {
   /** Null where the chat isn't a bot's. */
   bot: Bot | null
   sessionId: string
   /** The chat's host can't take an answer. */
   down: boolean
+  focusComposer: () => void
 }): React.JSX.Element | null {
   const pinned = useAppStore((state) => nativeChatPinsBotQuestions(state.settings))
   return pinned && bot ? (
     // Hidden, not unmounted: unfinished answers are kept, and nothing hidden reads.
     <Activity mode={down ? 'hidden' : 'visible'}>
-      <PinnedQuestions bot={bot} sessionId={sessionId} />
+      <PinnedQuestions bot={bot} sessionId={sessionId} focusComposer={focusComposer} />
     </Activity>
   ) : null
 }
 
 function PinnedQuestions({
   bot,
-  sessionId
+  sessionId,
+  focusComposer
 }: {
   bot: Bot
   sessionId: string
+  focusComposer: () => void
 }): React.JSX.Element | null {
   const { read } = useBotItems(bot)
   // A snooze that ends brings its question back.
   const now = useNow(60_000)
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<{ uid: string; index: number } | null>(null)
   const [visited, setVisited] = useState<readonly string[]>([])
   const items = read ? pinnedBotQuestionItems(bot, sessionId, read.items, now) : []
-  const found = items.findIndex((item) => item.uid === picked)
-  const index = found === -1 ? 0 : found
+  const found = items.findIndex((item) => item.uid === picked?.uid)
+  // The one answered leaves its place to the next.
+  const before = picked?.index ?? 0
+  const stay = before < items.length ? before : items.length - 1
+  const index = found === -1 ? stay : found
   const item = items[index]
+  const shownKey = item ? askKey(item) : ''
+  const focus = usePinnedQuestionFocus(
+    item ? `${shownKey}:${index}:${items.length}` : '',
+    focusComposer
+  )
+  // The one shown is the pick, so a question coming back from a snooze never takes its place.
+  if (item ? picked?.uid !== item.uid || picked.index !== index : picked) {
+    setPicked(item ? { uid: item.uid, index } : null)
+  }
+  const keys = items.map(askKey)
+  const kept = visited.filter((key) => keys.includes(key))
+  const unseen = Boolean(shownKey) && !kept.includes(shownKey)
+  if (unseen || kept.length !== visited.length) {
+    setVisited(unseen ? [...kept, shownKey] : kept)
+  }
   if (!item) {
     return null
   }
-  // The one shown is the pick, so a question coming back from a snooze never takes its place.
-  if (picked !== item.uid) {
-    setPicked(item.uid)
-  }
-  if (!visited.includes(askKey(item))) {
-    setVisited([...visited, askKey(item)])
+  const step = (by: 1 | -1): void => {
+    const next = items[index + by]
+    if (next) {
+      focus.stepped(by)
+      setPicked({ uid: next.uid, index: index + by })
+    }
   }
   const stepper =
     items.length > 1 ? (
-      <PinnedQuestionStepper
-        index={index}
-        total={items.length}
-        onStep={(step) => setPicked(items[index + step]?.uid ?? null)}
-      />
+      <PinnedQuestionStepper index={index} total={items.length} onStep={step} />
     ) : undefined
   return (
-    <div
-      className="scrollbar-sleek max-h-1/2 min-h-0 shrink-[4] overflow-y-auto"
-      data-native-chat-pinned-bot-questions=""
-    >
+    <div {...focus.dockProps} data-native-chat-pinned-bot-questions="">
       <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
         {items.map((entry) =>
           entry === item || visited.includes(askKey(entry)) ? (
@@ -121,6 +137,7 @@ function PinnedQuestionStepper({
             variant="ghost"
             size="icon-xs"
             aria-label={label}
+            {...{ [PINNED_STEP_ATTRIBUTE]: step }}
             disabled={step === 1 ? index === total - 1 : index === 0}
             onClick={() => onStep(step)}
           >

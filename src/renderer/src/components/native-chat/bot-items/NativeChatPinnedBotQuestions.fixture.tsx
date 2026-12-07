@@ -46,6 +46,10 @@ const SESSION = 'pip-home'
 const WORKSPACE_ID = folderWorkspaceKey(bot.folderWorkspaceId)
 const T0 = Date.parse('2026-11-26T09:00:00Z')
 const OWNER = { target: { kind: 'local' as const }, sessionId: SESSION, worktreeId: WORKSPACE_ID }
+const CHAT = { sessionId: SESSION, target: OWNER.target }
+// The composer is the pane's last text field.
+const focusComposer = (): void =>
+  [...document.querySelectorAll<HTMLElement>('textarea, [contenteditable="true"]')].at(-1)?.focus()
 
 type Asked = { item: BotItem; events: BotItemEvent[] }
 
@@ -74,8 +78,10 @@ function asked(number: number, title: string, ask: BotItemAsk): Asked {
   }
 }
 
-const EXPORT = (): Asked =>
-  asked(7, 'Export default', {
+// Its own number with a context: reads are cached by item across the fixtures one page renders.
+const EXPORT = (context?: string, title = 'Export default'): Asked =>
+  asked(context ? 11 : 7, title, {
+    ...(context ? { context } : {}),
     questions: [
       {
         prompt: 'CSV or JSON for the export default?',
@@ -262,7 +268,7 @@ function BotChat({ height }: { height: number }): React.JSX.Element {
           <NativeChatDockTranscript>
             <NativeChatMessageList session={session} isWorking={false} expandSignal={false} />
           </NativeChatDockTranscript>
-          <NativeChatBotAsks bot={bot} sessionId={SESSION} down={false} />
+          <NativeChatBotAsks bot={bot} chat={CHAT} focusComposer={focusComposer} />
           <NativeChatComposer
             terminalTabId={SESSION}
             paneKey={SESSION}
@@ -288,6 +294,15 @@ function pane(seeded: () => Asked[], { pinned = true, width = 720, height = 620 
 
 export const off = pane(() => [EXPORT()], { pinned: false })
 export const one = pane(() => [EXPORT()])
+export const withContext = pane(
+  () => [
+    EXPORT(
+      'The export dialog has no default yet. Support gets **two reports a week** from people who picked the wrong format, mostly spreadsheet users who got JSON. Whatever we pick can still be changed per export, and the choice is remembered on this device.',
+      'Pick the default format for scheduled and manual exports before the release'
+    )
+  ],
+  { height: 700 }
+)
 export const several = pane(() => [EXPORT(), MERGE(), NOTES()])
 export const severalLines = pane(() => [NOTES()], { height: 720 })
 export const noReplies = pane(() => [OPEN()])

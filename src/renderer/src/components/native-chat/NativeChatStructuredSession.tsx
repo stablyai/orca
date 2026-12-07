@@ -326,7 +326,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             </NativeChatDockTranscript>
             <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
               {subagents.dock}
-              <NativeChatBotAsks bot={chatBot} down={!!hostOutage} sessionId={props.sessionId} />
+              <NativeChatBotAsks bot={chatBot} chat={props} focusComposer={focusComposer} />
               {prompt ? null : (
                 <NativeChatStructuredComposerTabStrips
                   runtimeContext={imageRuntimeContext}

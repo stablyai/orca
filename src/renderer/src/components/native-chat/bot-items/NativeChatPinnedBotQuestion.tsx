@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
 import { BotItemNotSentRow } from '@/components/bots/items/BotItemNotSentRow'
 import { BotItemQuestionLines } from '@/components/bots/items/BotItemQuestionLines'
 import {
@@ -85,12 +86,10 @@ export function NativeChatPinnedBotQuestion({
     <NativeChatCardFrame
       label={item.title}
       heading={
-        <span className="flex min-w-0 items-center gap-1.5">
-          <NativeChatNeedsYouTag />
-          <span className="truncate" title={item.title}>
-            {item.title}
-          </span>
-        </span>
+        <>
+          <NativeChatNeedsYouTag className="mr-1.5" />
+          {item.title}
+        </>
       }
       trailing={
         <>
@@ -101,10 +100,13 @@ export function NativeChatPinnedBotQuestion({
         </>
       }
     >
+      {shape.body.trim() ? (
+        <BotItemMarkdown text={shape.body} className="mt-2 line-clamp-3 text-muted-foreground" />
+      ) : null}
       {/* Number keys pick a reply here; the chat would otherwise type them into the message box. */}
       <div className="mt-2" data-native-chat-typing-redirect-ignore="true">
         <BotItemQuestionLines
-          // The dock shows no body above, so the lines need no gap under one.
+          // The body is drawn clamped above, so the lines draw none.
           shape={{ ...shape, body: '' }}
           askId={askId}
           heldScope={
