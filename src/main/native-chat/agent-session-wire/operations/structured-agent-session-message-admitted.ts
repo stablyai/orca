@@ -2,6 +2,10 @@ import type { AgentSessionSendResult } from '../../../../shared/agent-session/ag
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
@@ -22,7 +26,7 @@ export async function sendTellingAdmitted(
 }
 
 /** Tells the host's listener of a message a send handed over. The drain tells a queued one when it
- *  hands it over; a recovery send brings no new message. */
+ *  hands it over, handover tells a picked one; a recovery send brings no new message. */
 function tellSentMessageAdmitted(
   deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'>,
   record: AgentSessionRecord | null,
@@ -38,9 +42,7 @@ function tellSentMessageAdmitted(
   if (
     record &&
     !('queued' in sent) &&
-    !(
-      sent.submission?.targetSelection && sent.submission.targetSelection.agent !== record.provider
-    ) &&
+    !sent.submission?.targetSelection &&
     !params.continuation &&
     params.usageLimitContinuationOfTurnItemId === undefined
   ) {
@@ -50,6 +52,34 @@ function tellSentMessageAdmitted(
       clientMessageId: sent.clientMessageId,
       body: params.body,
       joinsRunningTurn
+    })
+  }
+}
+
+/** A picked message's one admission notice: claim and send leave it to its first handover. */
+export async function tellPickedMessageAdmitted(
+  deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'> & {
+    record: (sessionId: string) => AgentSessionRecord | null
+    readWork: (sessionId: string) => JournalWorkReader
+  },
+  sessionId: string,
+  journal: Pick<AgentSessionJournal, 'reads'>,
+  submission: AgentJournalSubmission
+): Promise<void> {
+  const record = deps.record(sessionId)
+  if (!submission.targetSelection || submission.handedOverAt !== undefined || !record) {
+    return
+  }
+  const { clientMessageId } = submission
+  const body = await journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
+  if (body?.kind === 'message' && deps.onMessageAdmitted) {
+    const turn = await readContextStructuredAgentSessionTurn({ readWork: deps.readWork(sessionId) })
+    deps.onMessageAdmitted({
+      sessionId,
+      workspaceId: record.location.workspaceId,
+      clientMessageId,
+      body,
+      joinsRunningTurn: turn.activeTurnId !== null
     })
   }
 }

@@ -5,9 +5,13 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+  providerSwitchDividerItemId,
   type AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
@@ -57,11 +61,10 @@ export function buildProviderSwitchHandoff(args: {
   previousHandoff: AgentSessionProviderHandoff | undefined
   fromProvider: StructuredAgentId
   targetProvider: StructuredAgentId
-  dividerItemId: string | undefined
   switchBoundaryOperationId: string
   now: number
 }): AgentSessionProviderHandoff {
-  const { record, previousHandoff, fromProvider, targetProvider, dividerItemId, now } = args
+  const { record, previousHandoff, fromProvider, targetProvider, now } = args
   const preservedHandleChain =
     previousHandoff?.previousHandleChain ??
     (record.providerHandleChain.length > 0
@@ -79,7 +82,6 @@ export function buildProviderSwitchHandoff(args: {
     fromProvider,
     toProvider: targetProvider,
     switchedAt: now,
-    ...(dividerItemId ? { dividerItemId } : {}),
     ...(preservedHandleChain ? { previousHandleChain: preservedHandleChain } : {}),
     ...(preservedContextBoundary ? { previousContextBoundary: preservedContextBoundary } : {}),
     ...(preservedHandleChain ? { previousAccountHome: preservedAccountHome } : {}),
@@ -201,6 +203,32 @@ export async function appendHarnessSwitchDivider(
     },
     { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
+}
+
+/** Writes the divider the record's last switch owes when the journal lacks it. Idempotent. */
+export async function writeOwedProviderSwitchDivider(
+  journal: AgentSessionJournal,
+  record: Pick<AgentSessionRecord, 'providerSwitchDivider' | 'providerSwitchedAtFence' | 'lease'>
+): Promise<boolean> {
+  const divider = record.providerSwitchDivider
+  if (!divider || record.providerSwitchedAtFence === undefined) {
+    return false
+  }
+  const identity = {
+    provider: 'orca' as const,
+    clientMessageId: providerSwitchDividerItemId(record.providerSwitchedAtFence)
+  }
+  if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
+    return false
+  }
+  await appendHarnessSwitchDivider(journal, {
+    dividerItemId: identity.clientMessageId,
+    fromProvider: divider.fromAgent,
+    toProvider: divider.toAgent,
+    toModel: divider.toModel,
+    fence: record.lease.runtimeFence
+  })
+  return true
 }
 
 export async function hasConversationHistorySinceClear(

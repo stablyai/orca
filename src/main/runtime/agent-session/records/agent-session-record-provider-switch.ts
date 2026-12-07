@@ -9,7 +9,10 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionProviderHandoff } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type {
+  AgentSessionHarnessSwitchRow,
+  AgentSessionProviderHandoff
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {
@@ -18,6 +21,8 @@ export type AgentSessionProviderSwitchCommit = {
   options?: Record<string, string>
   permissionMode?: string
   handoff?: AgentSessionProviderHandoff
+  /** The transcript divider this switch owes; absent when the chat had no history. */
+  divider?: AgentSessionHarnessSwitchRow
   /** Restore the original provider's native handle chain when switching back before sending. */
   restorePrevious?: boolean
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
@@ -80,12 +85,14 @@ export function commitAgentSessionProviderSwitch(
     launchArgs: _launchArgs,
     options: _previousOptions,
     permissionMode: _previousPermissionMode,
+    providerSwitchDivider: _previousDivider,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
   const cleanOptions =
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
+  const divider = commit.divider ? { providerSwitchDivider: commit.divider } : {}
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -105,6 +112,7 @@ export function commitAgentSessionProviderSwitch(
       lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
+      ...divider,
       updatedAt: commit.now
     }
   }
@@ -125,6 +133,7 @@ export function commitAgentSessionProviderSwitch(
     ...(cleanOptions ? { options: cleanOptions } : {}),
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),
+    ...divider,
     updatedAt: commit.now
   }
 }

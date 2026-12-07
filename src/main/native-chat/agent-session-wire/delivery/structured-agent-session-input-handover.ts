@@ -26,6 +26,7 @@ import {
 } from '../startup/structured-agent-session-start-failure-row'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import { tellPickedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
 const neverReachedAgent = () => ({
@@ -76,6 +77,7 @@ export async function beginStructuredAgentSessionInputHandover(
     })
     return null
   }
+  await tellPickedMessageAdmitted(deps, sessionId, session.journal, next)
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
     {

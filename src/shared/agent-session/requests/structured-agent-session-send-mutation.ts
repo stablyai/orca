@@ -10,6 +10,7 @@ import {
   type SendBody
 } from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionAccountHome } from '../lifecycle/accounts/agent-session-account-home'
 import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operations/structured-agent-session-mutation'
 
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
@@ -30,6 +31,8 @@ export type StructuredAgentSessionTargetSelection = {
   agent: StructuredAgentId
   options?: Readonly<Record<string, string>>
   permissionMode?: string
+  /** Host-only: the picked agent's account, resolved when the message was sent. */
+  accountHome?: AgentSessionAccountHome
 }
 
 export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {

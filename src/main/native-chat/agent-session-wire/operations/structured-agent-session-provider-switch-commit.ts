@@ -14,9 +14,9 @@ import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agen
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import {
-  appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
-  hasConversationHistorySinceClear
+  hasConversationHistorySinceClear,
+  writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchHostContext = Pick<
@@ -105,39 +105,25 @@ export async function commitProviderSwitchOnRecord(
   const previousHandoff = switchRecord.isProviderHandoffBoundaryIntact(record)
     ? record.providerHandoff
     : undefined
-  const fromProvider = previousHandoff?.fromProvider ?? record.provider
   const restorePrevious = switchRecord.canRestorePreviousProviderHandleChain(
     record,
     target.provider,
     target.accountHome
   )
-  const hadDividerId = previousHandoff?.dividerItemId
-  const dividerItemId =
-    hasHistory && !restorePrevious && fromProvider !== target.provider
-      ? (hadDividerId ?? `harness-switch:${session.journal.cursor().sequence}`)
-      : undefined
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
   const handoff =
     hasHistory && !restorePrevious
       ? buildProviderSwitchHandoff({
           record,
           previousHandoff,
-          fromProvider,
+          fromProvider: previousHandoff?.fromProvider ?? record.provider,
           targetProvider: target.provider,
-          dividerItemId,
           switchBoundaryOperationId,
           now
         })
       : undefined
-  let publishedJournal = false
-  // Tombstone before restoring or switching back so a crash never leaves a stale divider.
-  if ((restorePrevious || fromProvider === target.provider) && hadDividerId) {
-    await session.journal.appendTombstone(
-      { provider: 'orca', clientMessageId: hadDividerId },
-      { fence: record.lease.runtimeFence }
-    )
-    publishedJournal = true
-  }
+  const model = target.options?.model
+  // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -146,6 +132,15 @@ export async function commitProviderSwitchOnRecord(
       options: target.options,
       permissionMode: target.permissionMode,
       handoff,
+      ...(hasHistory
+        ? {
+            divider: {
+              fromAgent: record.provider,
+              toAgent: target.provider,
+              ...(model ? { toModel: model } : {})
+            }
+          }
+        : {}),
       ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
       now
     }
@@ -157,17 +152,7 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  if (hasHistory && !restorePrevious && dividerItemId) {
-    await appendHarnessSwitchDivider(session.journal, {
-      dividerItemId,
-      fromProvider,
-      toProvider: target.provider,
-      toModel: target.options?.model,
-      fence: updated.lease.runtimeFence
-    })
-    publishedJournal = true
-  }
-  if (publishedJournal) {
+  if (await writeOwedProviderSwitchDivider(session.journal, updated)) {
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)

@@ -186,45 +186,6 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(dispatchedText(current.dispatch.mock.calls[before + 1]!)).toContain('Batch Claude')
   })
 
-  it('reopened chat starts a fresh account lookup instead of reusing a closed session flight', async () => {
-    let rejectStale: ((err: Error) => void) | undefined
-    let call = 0
-    const current = await createRig({
-      hostDeps: {
-        resolveSwitchAccountHome: () => {
-          call += 1
-          if (call === 1) {
-            return new Promise<typeof codexHome>((_resolve, reject) => {
-              rejectStale = reject
-            })
-          }
-          return Promise.resolve(codexHome)
-        }
-      }
-    })
-    const first = await current.workingSend()
-    await current.settleAccepted(first, 'first')
-
-    const s1 = await current.send('First session Codex', undefined, {
-      targetSelection: { agent: 'codex' }
-    }).result
-    expect(s1).toMatchObject({ ok: true, value: { submission: {} } })
-    await eventually(() => expect(call).toBe(1))
-
-    await current.host.close(SESSION, 'evict')
-    const before = current.dispatch.mock.calls.length
-    const s2 = await current.send('Reopened session Codex', undefined, {
-      fence: current.store.getConversation(SESSION)!.currentFence,
-      targetSelection: { agent: 'codex' }
-    }).result
-    expect(s2).toMatchObject({ ok: true, value: { submission: {} } })
-    rejectStale?.(new Error('stale failure from closed session'))
-
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-    expect(call).toBe(2)
-    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-  })
-
   it('immediate same-agent sends apply explicit targetSelection.options and preserve captured options on recovery', async () => {
     const current = await createRig({
       probeOwner: async () => ({ outcome: 'pid-absent' })
@@ -325,7 +286,7 @@ describe('send-bound in-chat switching edge invariants', () => {
     }
   })
 
-  it('switching back to fromProvider on a different account still tombstones the unaccepted switch divider', async () => {
+  it('switching back to fromProvider on a different account appends a divider back', async () => {
     const claudeAccountB = {
       variable: 'CLAUDE_CONFIG_DIR',
       path: '/private-fixture/claude-b'
@@ -359,7 +320,10 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(back).toMatchObject({ ok: true, value: { submission: {} } })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(await listDividers(current)).toHaveLength(0)
+    expect((await listDividers(current)).map((item) => item.body)).toMatchObject([
+      { harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' } },
+      { harnessSwitch: { fromAgent: 'codex', toAgent: 'claude' } }
+    ])
   })
 
   it('gate-off skips custody checks while gate-on queues picked sends when work is owed', async () => {

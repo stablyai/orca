@@ -80,7 +80,8 @@ const card = lazyZodSchema(() =>
       .object({
         agent: z.string(),
         options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional()
+        permissionMode: z.string().optional(),
+        accountHome: z.unknown().optional()
       })
       .optional()
   })

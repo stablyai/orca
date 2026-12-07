@@ -1,6 +1,7 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
+import { withPickAccountHome } from '../operations/structured-agent-session-queued-target-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
@@ -158,6 +159,10 @@ export function sendQueuedStructuredAgentMessage(
       const submissionId = operationId
       const released =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      // Send now resolves the pick's account afresh, so a card a lookup failed can be retried.
+      const pick = released
+        ? await withPickAccountHome(context.deps, ctx.sessionId, row.targetSelection)
+        : undefined
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
@@ -168,7 +173,7 @@ export function sendQueuedStructuredAgentMessage(
             payloadFingerprint: row.fingerprint,
             body: row.body,
             ...(effectiveOptions ? { options: effectiveOptions } : {}),
-            ...(released && row.targetSelection ? { targetSelection: row.targetSelection } : {}),
+            ...(pick ? { targetSelection: pick } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },

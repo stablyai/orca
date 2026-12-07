@@ -51,22 +51,35 @@ it('leaves a pick unclaimed while its chat owes work, then switches once the wor
 })
 
 it('keeps a claimed pick on the card a restart returns its send to', async () => {
-  const resolveSwitchAccountHome = vi.fn(() => new Promise<typeof codexHome>(() => {}))
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' }),
-    hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => codexHome
+    }
   })
   const current = rig
+  // Claimed, its switch not yet committed, when the host dies.
+  const update = current.store.updateRecord.bind(current.store)
+  const committing = vi
+    .spyOn(current.store, 'updateRecord')
+    .mockImplementation((id, command) =>
+      command.kind === 'commit-provider-switch' ? new Promise(() => {}) : update(id, command)
+    )
   const running = await current.workingSend()
   const picked = current.send('On Codex', 'queue-if-active', {
     targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
   })
   expect(await picked.result).toMatchObject({ ok: true })
   await current.settleAccepted(running, 'running')
-  // Claimed, its account still resolving, when the host dies.
-  await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
+  await eventually(() =>
+    expect(
+      committing.mock.calls.some(([, command]) => command.kind === 'commit-provider-switch')
+    ).toBe(true)
+  )
+  committing.mockRestore()
   await current.crashRestartHostFromDisk()
 
   await eventually(async () => {
