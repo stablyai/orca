@@ -178,7 +178,8 @@ export function sessionLaunchToolsOutdated(launched: SessionLaunchedTools): bool
  */
 export async function sessionLaunchToolsChanged(
   launched: SessionLaunchedTools,
-  delivered: ReadonlySet<string> | 'ignored' | undefined
+  delivered: ReadonlySet<string> | 'ignored' | undefined,
+  currentWorkspaceKey?: string | null
 ): Promise<boolean> {
   if (
     launched.bot &&
@@ -190,12 +191,18 @@ export async function sessionLaunchToolsChanged(
   if (!host) {
     return false
   }
+  const targetWorkspace: HostWorkspace =
+    currentWorkspaceKey !== undefined ? { key: currentWorkspaceKey } : host.workspace
+  const workspaceChanged =
+    targetWorkspace !== 'any' &&
+    host.workspace !== 'any' &&
+    targetWorkspace.key !== host.workspace.key
   const epoch = botToolsEpoch(host.folder)
-  if (epoch === host.epoch || delivered === 'ignored') {
+  if ((!workspaceChanged && epoch === host.epoch) || delivered === 'ignored') {
     host.epoch = epoch
     return false
   }
-  const now = await hostServersFor(host.agent, host.workspace, host.folder, mcpHostListAtEpoch)
+  const now = await hostServersFor(host.agent, targetWorkspace, host.folder, mcpHostListAtEpoch)
   if (!now) {
     // The list can't be read now: the next turn compares again, so a change isn't lost.
     return false
@@ -226,18 +233,25 @@ const comparedAt = new WeakMap<
  */
 export function sessionHostMcpChanges(
   launched: SessionLaunchedTools,
-  delivered: ReadonlySet<string> | 'ignored' | undefined
+  delivered: ReadonlySet<string> | 'ignored' | undefined,
+  currentWorkspaceKey?: string | null
 ): Promise<HostChanges> {
   const host = launched.host
   if (!host || delivered === 'ignored') {
     return Promise.resolve(NO_CHANGES)
   }
+  const targetWorkspace: HostWorkspace =
+    currentWorkspaceKey !== undefined ? { key: currentWorkspaceKey } : host.workspace
+  const workspaceChanged =
+    targetWorkspace !== 'any' &&
+    host.workspace !== 'any' &&
+    targetWorkspace.key !== host.workspace.key
   const epoch = botToolsEpoch(host.folder)
-  if (epoch === host.epoch) {
+  if (!workspaceChanged && epoch === host.epoch) {
     return Promise.resolve(NO_CHANGES)
   }
   const seen = comparedAt.get(host)
-  if (seen?.epoch === epoch) {
+  if (!workspaceChanged && seen?.epoch === epoch) {
     return seen.changes
   }
   // Not knowing what it got, count every server it launched with as its own.
@@ -245,22 +259,25 @@ export function sessionHostMcpChanges(
   if (got.size === 0) {
     return Promise.resolve(NO_CHANGES)
   }
-  const changes = compareHostServers(host, got).then((compared) => {
+  const changes = compareHostServers(host, targetWorkspace, got).then((compared) => {
     // A list that can't be read now is compared again on the next poll.
     if (compared === null) {
       comparedAt.delete(host)
     }
     return compared ?? NO_CHANGES
   })
-  comparedAt.set(host, { epoch, changes })
+  if (!workspaceChanged) {
+    comparedAt.set(host, { epoch, changes })
+  }
   return changes
 }
 
 async function compareHostServers(
   host: HostLaunchedTools,
+  targetWorkspace: HostWorkspace,
   got: ReadonlySet<string>
 ): Promise<HostChanges | null> {
-  const now = await hostServersFor(host.agent, host.workspace, host.folder, mcpHostListAtEpoch)
+  const now = await hostServersFor(host.agent, targetWorkspace, host.folder, mcpHostListAtEpoch)
   if (!now) {
     return null
   }

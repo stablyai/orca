@@ -5,7 +5,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
-import type { Project } from '../../shared/project/project-types'
+import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
@@ -68,6 +68,32 @@ export function getBotPrimaryProjectRepoId(
   return collectProjectLocalRepos(project, store)[0]?.id ?? project.sourceRepoIds[0] ?? null
 }
 
+/** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */
+export function resolveBotMcpWorkspaceKey(
+  bot: Pick<Bot, 'projectId'> | null | undefined,
+  runtime: {
+    listRepos?: () => readonly Repo[]
+    listProjects?: () => readonly Project[]
+    listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
+  }
+): string | null {
+  if (!bot?.projectId || !runtime.listProjects || !runtime.listRepos) {
+    return null
+  }
+  const repos = runtime.listRepos()
+  return getBotPrimaryProjectRepoId(bot, {
+    getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
+    getProjects: () => [...(runtime.listProjects?.() ?? [])],
+    getProjectHostSetups: () => [...(runtime.listVisibleProjectHostSetups?.() ?? [])]
+  })
+}
+
+function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: string }): boolean {
+  return Boolean(
+    member.sourcePath && (!member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID)
+  )
+}
+
 async function readBoundedProjectInstructions(
   primaryRootPath: string,
   instructionsPath: string
@@ -121,7 +147,7 @@ export async function buildBotBoundProjectInstructions(
   if (project.members && project.members.length > 0) {
     for (const member of project.members) {
       const repo = member.repoId ? repoById.get(member.repoId) : undefined
-      const memberPath = repo?.path ?? member.sourcePath
+      const memberPath = repo?.path ?? (isLocalMemberSource(member) ? member.sourcePath : undefined)
       const parts = [`- **${member.displayName}** (${member.kind})`]
       if (memberPath) {
         parts.push(`at \`${memberPath}\``)
@@ -147,7 +173,9 @@ export async function buildBotBoundProjectInstructions(
 
   const instructionsPath = project.config?.instructionsPath?.trim()
   const primaryRoot =
-    localRepos[0]?.path ?? project.members?.find((member) => member.sourcePath)?.sourcePath ?? null
+    localRepos[0]?.path ??
+    project.members?.find((member) => isLocalMemberSource(member))?.sourcePath ??
+    null
   if (instructionsPath && primaryRoot) {
     const content = await readBoundedProjectInstructions(primaryRoot, instructionsPath)
     if (content) {

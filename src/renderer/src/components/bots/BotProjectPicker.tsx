@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
 import { Check, Plus, Settings, X } from 'lucide-react'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../shared/project/project-types'
 import { getProjectHostIds } from '../../../../shared/project/catalog/project-compatibility-host-merge'
@@ -183,6 +186,14 @@ export function BotProjectPicker({
 
   const handleAddProjectClick = (): void => {
     setOpen(false)
+    if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+      field.addProject.handleOpenAddProjectEntryRequest({
+        id: Date.now(),
+        kind: 'browse-runtime',
+        hostId
+      })
+      return
+    }
     onAddProject?.()
   }
 

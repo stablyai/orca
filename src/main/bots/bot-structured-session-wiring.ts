@@ -115,7 +115,9 @@ export function botStructuredSessionWiring(deps: {
   const launchScans = new Map<string, readonly string[] | null>()
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
    *  Every chat that got host servers is here, so the oldest fall out past a bound. */
-  const launchedTools = new BoundedMap<string, SessionLaunchedTools>({ maxEntries: 2_000 })
+  const launchedTools = new BoundedMap<string, SessionLaunchedTools & { botId?: string }>({
+    maxEntries: 2_000
+  })
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
@@ -237,7 +239,7 @@ export function botStructuredSessionWiring(deps: {
         workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
       })
       if (launched) {
-        launchedTools.set(record.sessionId, launched)
+        launchedTools.set(record.sessionId, { ...launched, botId: bot?.id })
       } else {
         launchedTools.delete(record.sessionId)
       }
@@ -246,10 +248,12 @@ export function botStructuredSessionWiring(deps: {
     launchTools: {
       changed: async (sessionId) => {
         const launched = launchedTools.get(sessionId)
-        return (
-          launched !== undefined &&
-          (await sessionLaunchToolsChanged(launched, sessionHostMcpDelivered(sessionId)))
-        )
+        if (!launched) {
+          return false
+        }
+        const bot = launched.botId ? botById(launched.botId) : null
+        const key = bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+        return sessionLaunchToolsChanged(launched, sessionHostMcpDelivered(sessionId), key)
       },
       outdated: (sessionId) => {
         const launched = launchedTools.get(sessionId)
@@ -257,9 +261,12 @@ export function botStructuredSessionWiring(deps: {
       },
       hostChanges: async (sessionId) => {
         const launched = launchedTools.get(sessionId)
-        return launched
-          ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
-          : new Map()
+        if (!launched) {
+          return new Map()
+        }
+        const bot = launched.botId ? botById(launched.botId) : null
+        const key = bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+        return sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId), key)
       }
     },
     resolveSessionOwnSkills: async (record) => {

@@ -73,47 +73,9 @@ export function getBotProjectDisabledSkills(
   )
 }
 
-/** True only when no teammates, Orca shares/invites, or external channels (Slack/Linear/GitHub) can reach this bot. */
-export function isStrictlyOwnerOnlyBot(
-  bot: Pick<
-    Bot,
-    'members' | 'shares' | 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'
-  >
-): boolean {
-  if (bot.members.length > 0) {
-    return false
-  }
-  if ((bot.shares?.length ?? 0) > 0) {
-    return false
-  }
-  if (bot.slack || (bot.slackApps?.length ?? 0) > 0) {
-    return false
-  }
-  if (bot.linear || (bot.linearWorkspaces?.length ?? 0) > 0) {
-    return false
-  }
-  if (bot.github) {
-    return false
-  }
-  return true
-}
-
-/** Resolves a bot session's project envVars + owner-only granted secrets (never injects secrets into shared/external bots). */
+/** Resolves a bot session's project envVars. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
-  bot: Pick<
-    Bot,
-    | 'id'
-    | 'projectId'
-    | 'projectSecretGrants'
-    | 'skillProjects'
-    | 'members'
-    | 'shares'
-    | 'slack'
-    | 'slackApps'
-    | 'linear'
-    | 'linearWorkspaces'
-    | 'github'
-  > | null,
+  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<Record<string, string>> {
   if (!bot?.projectId) {
@@ -122,7 +84,7 @@ export async function resolveBotSessionEnv(
   const resolved = await resolveBotProjectRuntimeEnv({
     bot,
     store,
-    isOwnerTurn: isStrictlyOwnerOnlyBot(bot)
+    isOwnerTurn: false
   })
   return resolved.env
 }
