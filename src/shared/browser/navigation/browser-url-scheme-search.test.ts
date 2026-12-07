@@ -41,6 +41,20 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
   expect(normalizeBrowserNavigationUrl('Note: see https://example.com', 'google')).toBe(
     'https://www.google.com/search?q=Note%3A%20see%20https%3A%2F%2Fexample.com'
   )
+  expect(
+    normalizeBrowserNavigationUrl('Note: email alice@example.com about the release', 'google')
+  ).toBe(
+    'https://www.google.com/search?q=Note%3A%20email%20alice%40example.com%20about%20the%20release'
+  )
+  expect(normalizeBrowserNavigationUrl('Contact: alice@example.com', 'google')).toBe(
+    'https://www.google.com/search?q=Contact%3A%20alice%40example.com'
+  )
+  expect(normalizeBrowserNavigationUrl('error:contact alice@example.com for help', 'google')).toBe(
+    'https://www.google.com/search?q=error%3Acontact%20alice%40example.com%20for%20help'
+  )
+  expect(normalizeBrowserNavigationUrl('TypeError: cannot resolve @scope/pkg', 'google')).toBe(
+    'https://www.google.com/search?q=TypeError%3A%20cannot%20resolve%20%40scope%2Fpkg'
+  )
   expect(normalizeBrowserNavigationUrl(`line:42${'\u00a0'.repeat(30)}at foo`, 'google')).toBe(
     `https://www.google.com/search?q=line%3A42${'%C2%A0'.repeat(30)}at%20foo`
   )
@@ -76,6 +90,12 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
     'intranet:8080%09/private report',
     'admin:secret@db.internal/my table',
     'user:pass@devbox:3000/my repo',
+    'user:my secret@devbox:3000/private repo',
+    'user:my secret@devbox:3000',
+    'user:my secret@db.internal',
+    'user:my secret@[::1]:3000/private repo',
+    'user:my p@ss@devbox:3000/private repo',
+    'user:my secret@devbox:3000 /private repo',
     'ssh://user:pass@devbox/my repo',
     'postgres://admin:secret@db.internal/my table',
     'ftp://intranet/my file',
