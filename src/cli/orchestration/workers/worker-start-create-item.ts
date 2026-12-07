@@ -4,7 +4,7 @@ import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import { callerChat } from '../../automations/automation-caller-chat'
 import { callBots } from '../../bots/bot'
-import type { BotItemWriteView } from '../../bots/bot-items-format'
+import type { BotItemShowView, BotItemWriteView } from '../../bots/bot-items-format'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { CreatedItemFailureOutcome } from './worker-start-create-item-recovery'
@@ -158,6 +158,32 @@ export async function createBotItemForWorkerStart(
     ...(input.description !== undefined ? { description: input.description } : {})
   })
   return response.result.item
+}
+
+const RETAINED_ITEM_REFRESH_TIMEOUT_MS = 5_000
+
+/**
+ * Refreshes a retained item's current status after an uncertain start so a host-linked item
+ * moved to `working` is not reported as `planned`; falls back to `unconfirmed` if unreadable.
+ */
+export async function refreshRetainedBotItemStatus(
+  client: RuntimeClient,
+  item: BotItem
+): Promise<string> {
+  try {
+    const response = await client.call<BotItemShowView>(
+      'bots.items.show',
+      { ...callerChat(), item: String(item.number) },
+      { timeoutMs: RETAINED_ITEM_REFRESH_TIMEOUT_MS }
+    )
+    const status = response.result?.item?.status
+    if (!status) {
+      return 'unconfirmed'
+    }
+    return status === 'working' ? 'in_progress' : status
+  } catch {
+    return 'unconfirmed'
+  }
 }
 
 /**

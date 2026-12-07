@@ -9,7 +9,7 @@ import type { CreatedBotItemReceipt } from './worker-output'
 export type CreatedItemFailureOutcome =
   | { canceled: true }
   | { canceled: false; cancelError: string }
-  | { retained: true }
+  | { retained: true; status?: string }
 
 const CREATE_ITEM_VALUE_FLAGS = new Set([
   '--create-item-title',
@@ -114,7 +114,11 @@ export function replaceCreateItemFlagsWithItem(
 
 export function buildCreatedBotItemReceipt(
   item: BotItem,
-  options: { linkedToStartedWorker?: boolean; outcome?: CreatedItemFailureOutcome } = {}
+  options: {
+    linkedToStartedWorker?: boolean
+    status?: string
+    outcome?: CreatedItemFailureOutcome
+  } = {}
 ): CreatedBotItemReceipt {
   const { outcome } = options
   if (outcome) {
@@ -123,7 +127,7 @@ export function buildCreatedBotItemReceipt(
         number: item.number,
         uid: item.uid,
         title: item.title,
-        status: cliItemStatus(item.status),
+        status: outcome.status ?? 'unconfirmed',
         retained: true
       }
     }
@@ -140,7 +144,8 @@ export function buildCreatedBotItemReceipt(
     number: item.number,
     uid: item.uid,
     title: item.title,
-    status: options.linkedToStartedWorker ? 'in_progress' : cliItemStatus(item.status)
+    status:
+      options.status ?? (options.linkedToStartedWorker ? 'in_progress' : cliItemStatus(item.status))
   }
 }
 
