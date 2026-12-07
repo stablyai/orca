@@ -17,6 +17,7 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import { isConversationReport } from '../../external-conversations/external-conversation-turn-opener'
 import { conversationMailReadAudience } from '../../external-conversations/external-conversation-turn-state'
 
 const MAX_OWED_MAIL_STEERS = 32
@@ -120,7 +121,9 @@ function resolveMailJoinsTurn(
           stamp.conversation.externalId === binding.link.externalId
       )
     )
-  return conversationMailReadAudience(binding.link, claimed, opener) ?? true
+  const reported =
+    binding.link.bot?.kind !== 'bot-chat' && Boolean(opener && isConversationReport(opener.body))
+  return conversationMailReadAudience(binding.link, claimed || reported, opener) ?? true
 }
 
 export function selectJournalEligibleQueueCard(

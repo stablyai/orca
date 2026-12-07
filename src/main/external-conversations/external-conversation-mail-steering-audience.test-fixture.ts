@@ -77,7 +77,7 @@ export async function cleanupMailSteeringRigs() {
 }
 
 export async function createSteeringStoreEnv(options: {
-  linkKind: 'bot' | 'bot-chat'
+  linkKind: 'bot' | 'bot-chat' | 'plain'
   mirror?: boolean
 }) {
   const root = await mkdtemp(join(tmpdir(), 'orca-mail-steering-audience-'))
@@ -99,7 +99,9 @@ export async function createSteeringStoreEnv(options: {
         sessionId: STEERING_SESSION_ID,
         agent: 'claude',
         paneKey: STEERING_PANE_KEY,
-        bot: { kind: options.linkKind, botId: 'agent-demo-1' },
+        ...(options.linkKind === 'plain'
+          ? {}
+          : { bot: { kind: options.linkKind, botId: 'agent-demo-1' } }),
         place: '#eng-updates',
         createdAt: STEERING_BASE_TIME - 10_000,
         ...(options.mirror ? { mirror: true, mirrorChosen: true } : {})

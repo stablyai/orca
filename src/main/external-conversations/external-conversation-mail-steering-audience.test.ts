@@ -52,7 +52,7 @@ afterEach(cleanupMailSteeringRigs)
 
 async function createMailSteeringRig(options: {
   mailJoinsTurn: boolean
-  linkKind?: 'bot' | 'bot-chat'
+  linkKind?: 'bot' | 'bot-chat' | 'plain'
   mirror?: boolean
 }) {
   const env = await createSteeringStoreEnv({
@@ -753,24 +753,26 @@ describe('audience-matched mid-turn mail steering for linked threads', () => {
       { origin: 'delivery', message: 'PR #1045 is ready for review.' }
     ])
 
-    const steering = await createMailSteeringRig({ mailJoinsTurn: true })
-    expect(
-      (await steering.deliverMail(steering.buildWorkerReportBody('PR #1046'))).admitted.kind
-    ).toBe('sent')
+    for (const linkKind of ['bot', 'plain'] as const) {
+      const steering = await createMailSteeringRig({ mailJoinsTurn: true, linkKind })
+      expect(
+        (await steering.deliverMail(steering.buildWorkerReportBody('PR #1046'))).admitted.kind
+      ).toBe('sent')
 
-    const crossMail = await steering.deliverMail(steering.buildUnrelatedItemMailBody('item-505'))
-    expect(crossMail.admitted.kind).toBe('queued')
-    expect(crossMail.drained).toHaveLength(0)
+      const crossMail = await steering.deliverMail(steering.buildUnrelatedItemMailBody('item-505'))
+      expect(crossMail.admitted.kind).toBe('queued')
+      expect(crossMail.drained).toHaveLength(0)
 
-    const reportEnd = await steering.endActiveTurn('PR #1046 is ready for review.')
-    expect(reportEnd.drainedAfter).toHaveLength(1)
-    expect(reportEnd.drainedAfter[0]?.steer).toBe(false)
-    await steering.endActiveTurn('Handled item-505 privately.')
+      const reportEnd = await steering.endActiveTurn('PR #1046 is ready for review.')
+      expect(reportEnd.drainedAfter).toHaveLength(1)
+      expect(reportEnd.drainedAfter[0]?.steer).toBe(false)
+      await steering.endActiveTurn('Handled item-505 privately.')
 
-    const steeringOut = await steering.threadDeliverables()
-    expect(steeringOut.turnEndedWithMessage).toEqual([
-      { origin: 'delivery', message: 'PR #1046 is ready for review.' }
-    ])
+      const steeringOut = await steering.threadDeliverables()
+      expect(steeringOut.turnEndedWithMessage).toEqual([
+        { origin: 'delivery', message: 'PR #1046 is ready for review.' }
+      ])
+    }
   })
 
   it('preserves a held thread report across restart and delivers it to Slack after recovery', async () => {
