@@ -152,7 +152,7 @@ export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
 export type BotHostUpdates = BotUpdateParams['updates'] &
-  Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
+  Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers' | 'quotaPausedBelowPercent'> &
   Pick<
     Bot,
     'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
@@ -210,6 +210,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (updates.paused !== undefined && updates.quotaPausedBelowPercent === undefined) {
+    delete next.quotaPausedBelowPercent
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

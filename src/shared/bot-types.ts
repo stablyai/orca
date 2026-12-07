@@ -25,6 +25,7 @@ export {
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_SKILL_PROJECTS,
   BotItemsStaleSchema,
+  BotQuotaPausePercentSchema,
   BOT_ITEMS_STALE_CHOICES,
   BotSchema,
   type BotAgent,

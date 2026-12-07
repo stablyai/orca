@@ -6448,6 +6448,11 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "Pausar quando a cota estiver baixa",
+      "percent": "Limite de cota restante (%)",
+      "invalid": "Insira um número inteiro de 1 a 100."
+    },
     "quotaPauseLabel": "Pausar quando restar menos de 1% da cota",
     "link": {
       "updateOrca": "Atualize o Orca",

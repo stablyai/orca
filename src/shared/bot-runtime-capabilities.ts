@@ -1,5 +1,6 @@
 // Hosts with this capability let clients change a bot's low-quota pause setting.
 export const BOTS_QUOTA_PAUSE_TOGGLE_CAPABILITY = 'bots.quota-pause-toggle.v1' as const
+export const BOTS_QUOTA_PAUSE_PERCENT_CAPABILITY = 'bots.quota-pause-percent.v1' as const
 
 // Host serves bots to phones: the bot and automation routes, bots.activity and a phone's bots.update. Older hosts lack it, so the page keeps plain folder rows.
 export const BOTS_MOBILE_RUNTIME_CAPABILITY = 'bots.mobile.v1' as const
@@ -160,6 +161,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_QUOTA_PAUSE_TOGGLE_CAPABILITY,
+  BOTS_QUOTA_PAUSE_PERCENT_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY,

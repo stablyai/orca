@@ -28672,6 +28672,11 @@
     "openDiff": "Ouvrir le diff"
   },
   "bots": {
+    "quotaPause": {
+      "title": "Suspendre si le quota est faible",
+      "percent": "Seuil de quota restant (%)",
+      "invalid": "Saisissez un nombre entier de 1 à 100."
+    },
     "quotaPauseLabel": "Mettre en pause quand il reste moins de 1 % du quota",
     "deepLink": {
       "missing": "Cette conversation n'est pas ouverte sur cet ordinateur.",
@@ -28755,6 +28760,7 @@
       "tab": "Fichiers"
     },
     "paused": {
+      "quota": "Suspendu lorsque le quota restant est passé sous {{percent}} %.",
       "banner": "En pause. Rien ne s’exécute pour vous tant que vous ne le réactivez pas.",
       "resume": "Reprendre"
     },

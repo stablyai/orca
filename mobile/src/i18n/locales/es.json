@@ -6448,6 +6448,11 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "Pausar si queda poca cuota",
+      "percent": "Umbral de cuota restante (%)",
+      "invalid": "Introduce un número entero del 1 al 100."
+    },
     "quotaPauseLabel": "Pausar cuando quede menos del 1 % de la cuota",
     "link": {
       "updateOrca": "Actualiza Orca",

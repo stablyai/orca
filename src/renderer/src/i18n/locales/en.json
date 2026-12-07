@@ -29277,6 +29277,11 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "quotaPause": {
+      "title": "Pause on low quota",
+      "percent": "Remaining quota threshold (%)",
+      "invalid": "Enter a whole number from 1 to 100."
+    },
     "quotaPauseLabel": "Pause below 1% remaining quota",
     "connectorBrowser": {
       "openIn": "Open in…",
@@ -29758,6 +29763,7 @@
       "tab": "Files"
     },
     "paused": {
+      "quota": "Paused when remaining quota fell below {{percent}}%.",
       "banner": "Paused. Nothing runs for you until you turn it back on.",
       "resume": "Resume"
     },

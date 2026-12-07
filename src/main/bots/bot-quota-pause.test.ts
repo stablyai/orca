@@ -107,7 +107,12 @@ it('pauses only for the bot account, releases its final subscription and stays p
       [bot.id, true],
       [other.id, false]
     ])
-    await runtime.bots.update(bot.id, { paused: false })
+    expect(
+      (await runtime.bots.update(bot.id, { quotaPausePercent: 10 })).quotaPausedBelowPercent
+    ).toBe(1)
+    expect(
+      (await runtime.bots.update(bot.id, { paused: false })).quotaPausedBelowPercent
+    ).toBeUndefined()
     const observed = async (used: number, status: ProviderRateLimits['status'] = 'ok') => {
       const before = lookup.mock.calls.length
       rates.publish(testState.dir, used, status)
@@ -117,8 +122,11 @@ it('pauses only for the bot account, releases its final subscription and stays p
     expect(await observed(100)).toBe(false)
     expect(await observed(0, 'error')).toBe(false)
     expect(await observed(100)).toBe(false)
-    expect(await observed(99)).toBe(false)
-    expect(await observed(100)).toBe(true)
+    expect(await observed(90)).toBe(false)
+    await runtime.bots.update(other.id, { agent: 'codex' })
+    expect(await observed(90.1)).toBe(true)
+    expect(runtime.bots.list().find((b) => b.id === bot.id)?.quotaPausedBelowPercent).toBe(10)
+    expect((await runtime.bots.update(other.id, { agent: 'pi' })).paused).toBe(false)
 
     await runtime.bots.update(bot.id, { paused: false, quotaPauseEnabled: false })
     expect(rates.subscribed).toBe(false)
@@ -130,6 +138,9 @@ it('pauses only for the bot account, releases its final subscription and stays p
     await runtime.bots.update(other.id, { agent: 'codex' })
     expect(rates.subscribed).toBe(true)
     expect(runtime.bots.list().find((b) => b.id === bot.id)?.paused).toBe(true)
+    expect(
+      (await runtime.bots.update(bot.id, { paused: true })).quotaPausedBelowPercent
+    ).toBeUndefined()
   } finally {
     stop()
   }

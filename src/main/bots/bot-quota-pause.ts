@@ -1,4 +1,4 @@
-import type { Bot } from '../../shared/bot-types'
+import { DEFAULT_BOT_QUOTA_PAUSE_PERCENT, type Bot } from '../../shared/bot-types'
 import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import { lowBotQuotaWindows, type QuotaWindow } from './bot-quota-reading'
@@ -26,7 +26,8 @@ export function watchBotQuota(runtime: OrcaRuntimeService, rates: RateLimitServi
       lowBotQuotaWindows(
         reading,
         botStartOptions(() => runtime.requireStore().getSettings(), bot, true).model,
-        previous
+        previous,
+        bot.quotaPausePercent
       )
     const bots = runtime.bots
       .list()
@@ -80,7 +81,12 @@ export function watchBotQuota(runtime: OrcaRuntimeService, rates: RateLimitServi
           return null
         }
         paused = low(current)
-        return paused?.length ? { paused: true } : null
+        return paused?.length
+          ? {
+              paused: true,
+              quotaPausedBelowPercent: current.quotaPausePercent ?? DEFAULT_BOT_QUOTA_PAUSE_PERCENT
+            }
+          : null
       })
       if (paused?.length) {
         const held = accounts ?? new Map<string, QuotaWindow[]>()

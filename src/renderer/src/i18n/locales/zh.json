@@ -27870,6 +27870,11 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "quotaPause": {
+      "title": "额度不足时暂停",
+      "percent": "剩余额度阈值（%）",
+      "invalid": "请输入 1 到 100 之间的整数。"
+    },
     "quotaPauseLabel": "剩余额度低于 1% 时自动暂停",
     "connectorBrowser": {
       "openIn": "打开方式…",
@@ -30570,6 +30575,7 @@
       "action": "切换到 {{agent}}"
     },
     "paused": {
+      "quota": "上次因剩余额度低于 {{percent}}% 而暂停。",
       "banner": "已暂停。在你重新开启之前，不会为你运行任何内容",
       "resume": "恢复"
     },

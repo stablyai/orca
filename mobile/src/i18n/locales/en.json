@@ -5876,6 +5876,11 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "Pause on low quota",
+      "percent": "Remaining quota threshold (%)",
+      "invalid": "Enter a whole number from 1 to 100."
+    },
     "quotaPauseLabel": "Pause below 1% remaining quota",
     "link": {
       "updateOrca": "Update Orca",

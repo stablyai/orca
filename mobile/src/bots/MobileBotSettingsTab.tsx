@@ -20,6 +20,7 @@ import type { BotAccessRequests } from './use-bot-access-requests'
 import type { RouteBot } from './use-route-bot'
 import { readConnectionStatusProbe } from '../transport/connection/runtime-status-probe'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { MobileBotQuotaPauseRow } from './MobileBotQuotaPauseRow'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import {
@@ -333,10 +334,11 @@ export function MobileBotSettingsTab(props: {
         online={props.online}
         locked={locked}
         open={setPage}
-        setQuotaPause={
-          supportsQuota && (bot.agent === 'claude' || bot.agent === 'codex')
-            ? (quotaPauseEnabled) => void save({ quotaPauseEnabled })
-            : undefined
+        quotaPauseRow={
+          supportsQuota &&
+          (bot.agent === 'claude' || bot.agent === 'codex') && (
+            <MobileBotQuotaPauseRow key={bot.id} bot={bot} locked={locked} save={save} />
+          )
         }
         setActive={(active) => void save({ paused: !active })}
         setNotification={(key, on) =>

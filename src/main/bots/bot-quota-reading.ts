@@ -8,7 +8,8 @@ export type QuotaWindow = (typeof windows)[number]
 export function lowBotQuotaWindows(
   reading: ProviderRateLimits,
   model: string | undefined,
-  previous: QuotaWindow[] = []
+  previous: QuotaWindow[] = [],
+  percent = DEFAULT_BOT_QUOTA_PAUSE_PERCENT
 ): QuotaWindow[] | undefined {
   const now = Date.now()
   const age = now - reading.updatedAt
@@ -31,7 +32,7 @@ export function lowBotQuotaWindows(
       continue
     }
     known.push(key)
-    if (window.usedPercent > 100 - DEFAULT_BOT_QUOTA_PAUSE_PERCENT) {
+    if (window.usedPercent > 100 - percent) {
       low.push(key)
     }
   }

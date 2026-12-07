@@ -6277,6 +6277,11 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "残りクォータが少ないときに一時停止",
+      "percent": "残りクォータのしきい値（%）",
+      "invalid": "1 から 100 までの整数を入力してください。"
+    },
     "quotaPauseLabel": "残りの利用枠が 1% 未満で一時停止",
     "link": {
       "updateOrca": "Orca を更新",

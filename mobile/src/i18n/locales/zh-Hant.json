@@ -6271,6 +6271,11 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "額度不足時暫停",
+      "percent": "剩餘額度門檻（%）",
+      "invalid": "請輸入 1 到 100 之間的整數。"
+    },
     "quotaPauseLabel": "剩餘額度低於 1% 時自動暫停",
     "link": {
       "updateOrca": "更新 Orca",

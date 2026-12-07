@@ -6174,6 +6174,11 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "额度不足时暂停",
+      "percent": "剩余额度阈值（%）",
+      "invalid": "请输入 1 到 100 之间的整数。"
+    },
     "quotaPauseLabel": "剩余额度低于 1% 时自动暂停",
     "link": {
       "updateOrca": "更新 Orca",

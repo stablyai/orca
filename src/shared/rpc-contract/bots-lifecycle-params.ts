@@ -10,6 +10,7 @@ import {
   BOT_MAX_MEMBERS,
   BotMemberSchema,
   BotItemsStaleSchema,
+  BotQuotaPausePercentSchema,
   BotNameSchema,
   NewBotNameSchema,
   BotNotificationsSchema,
@@ -152,6 +153,7 @@ export const BotUpdate = lazyZodSchema(() =>
         avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
         paused: z.boolean().optional(),
         quotaPauseEnabled: z.boolean().optional(),
+        quotaPausePercent: BotQuotaPausePercentSchema.optional(),
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** null clears the override. */
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),

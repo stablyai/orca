@@ -6448,6 +6448,11 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "Suspendre si le quota est faible",
+      "percent": "Seuil de quota restant (%)",
+      "invalid": "Saisissez un nombre entier de 1 à 100."
+    },
     "quotaPauseLabel": "Mettre en pause quand il reste moins de 1 % du quota",
     "link": {
       "updateOrca": "Mettre Orca à jour",

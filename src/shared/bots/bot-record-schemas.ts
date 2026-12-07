@@ -59,6 +59,7 @@ export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((a
 export const BOT_NAME_MAX_LENGTH = 64
 export const BOT_HANDED_PAIRED_WORKSPACES_MAX = 50
 export const BOT_MAX_MEMBERS = 200
+export const BotQuotaPausePercentSchema = lazyZodSchema(() => z.number().int().min(1).max(100))
 
 const BotNameText = lazyZodSchema(() =>
   z
@@ -164,6 +165,8 @@ export const BotSchema = lazyZodSchema(() =>
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
     quotaPauseEnabled: z.boolean().optional().catch(undefined),
+    quotaPausePercent: BotQuotaPausePercentSchema.optional().catch(undefined),
+    quotaPausedBelowPercent: BotQuotaPausePercentSchema.optional().catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */

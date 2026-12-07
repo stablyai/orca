@@ -28047,6 +28047,11 @@
     "terminalUnverifiable": "Orca, WSL dağıtımı {{distro}} öğesinin çalışıp çalışmadığını denetleyemediği için bu terminali başlatmadı. Dağıtımı başlatıp yeniden deneyin."
   },
   "bots": {
+    "quotaPause": {
+      "title": "Kota azaldığında duraklat",
+      "percent": "Kalan kota eşiği (%)",
+      "invalid": "1 ile 100 arasında bir tam sayı girin."
+    },
     "quotaPauseLabel": "Kalan kota %1’in altına düştüğünde duraklat",
     "activity": {
       "title": "Etkinlik",
@@ -30685,6 +30690,7 @@
       }
     },
     "paused": {
+      "quota": "Kalan kota %{{percent}} altına düştüğünde duraklatıldı.",
       "banner": "Duraklatıldı. Yeniden açana kadar sizin için hiçbir iş çalıştırılmaz.",
       "resume": "Devam ettir"
     },

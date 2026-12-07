@@ -27705,6 +27705,11 @@
     "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。"
   },
   "bots": {
+    "quotaPause": {
+      "title": "額度不足時暫停",
+      "percent": "剩餘額度門檻（%）",
+      "invalid": "請輸入 1 到 100 之間的整數。"
+    },
     "quotaPauseLabel": "剩餘額度低於 1% 時自動暫停",
     "whoCanAsk": {
       "searching": "正在搜尋…",
@@ -27816,6 +27821,7 @@
       "tab": "檔案"
     },
     "paused": {
+      "quota": "上次因剩餘額度低於 {{percent}}% 而暫停。",
       "banner": "已暫停。在你重新開啟之前，不會替你執行任何事。",
       "resume": "繼續"
     },

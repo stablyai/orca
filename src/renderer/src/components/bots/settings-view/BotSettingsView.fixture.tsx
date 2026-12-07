@@ -21,6 +21,7 @@ import {
   setBotSettingsPlace
 } from './bot-settings-place'
 import { BotSettingsView } from './BotSettingsView'
+import { BotPausedBanner } from '../BotPausedBanner'
 const now = Date.now()
 const HOUR = 60 * 60 * 1000
 
@@ -238,6 +239,15 @@ function linkedLinear(): void {
 export const root = at('panel', null)
 export const rootNarrow = at('panel', null, 260)
 export const rootPage = at('page', null, 900)
+export const quotaThreshold = at('panel', null, 380, { ...builder, quotaPausePercent: 15 })
+function pausedBanner(quotaPausedBelowPercent?: number) {
+  return defineFixture({
+    width: 640,
+    render: () => <BotPausedBanner bot={{ ...builder, paused: true, quotaPausedBelowPercent }} />
+  })
+}
+export const quotaPause = pausedBanner(15)
+export const manualPause = pausedBanner()
 export const agent = at('panel', 'agent')
 export const permissions = at('panel', 'permissions')
 export const computer = at('panel', 'computer')

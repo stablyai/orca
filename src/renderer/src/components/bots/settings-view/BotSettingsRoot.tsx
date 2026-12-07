@@ -370,7 +370,7 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
-        <BotPauseSettings bot={bot} update={update} />
+        <BotPauseSettings key={bot.id} bot={bot} update={update} />
       </SettingsInsetGroup>
       <BotProjectBindingGroup bot={bot} update={update} />
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
