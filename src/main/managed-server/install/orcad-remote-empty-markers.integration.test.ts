@@ -20,6 +20,7 @@ import { writeOrcadPidAtomicallyCommand } from './orcad-remote-pid-marker'
 import {
   ORCAD_LAUNCH_ID_FILENAME,
   ORCAD_PID_FILENAME,
+  ORCAD_PID_MACHINE_FILENAME,
   ORCAD_READINESS_FILENAME,
   ORCAD_WINDOWS_PROCESS_FILENAME,
   orcadStagedPidFilename,
@@ -32,7 +33,10 @@ import {
   ORCAD_WINDOWS_READINESS_MARKER
 } from '../host-state/orcad-windows-host-script'
 import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import {
+  ORCAD_STOP_REQUEST_FILENAME,
+  ORCAD_STOP_REQUESTS_CAPABILITY
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { publishManagedOrcadSlotMetadata } from '../../orcad/serve-startup/orcad-slot-metadata-publish'
 import { acquireOrcadInstanceLock } from '../../orcad/instance-lock/orcad-instance-lock'
 import { ServeReadinessPublisher } from '../../server/serve-readiness'
@@ -478,12 +482,12 @@ describeOnPosix('PID marker writes', () => {
     writeFileSync(stagedReadiness, readyLine)
     writeFileSync(stagedProc, JSON.stringify({ pid: 4242, creationTimeMs: 12345 }))
 
-    // Inject two transient EPERM errors on renaming stagedProc -> targetProc; promotion must retry and succeed.
+    // Inject two transient EPERM errors on renaming into targetProc; promotion must retry and succeed.
     const transientPreload = join(root, 'transient-eperm.cjs')
     writeFileSync(
       transientPreload,
       `const fs = require('fs'); let n = 0; const orig = fs.renameSync.bind(fs);
-fs.renameSync = (a, b) => { if (a === ${JSON.stringify(stagedProc)} && n++ < 2) { const e = new Error('locked'); e.code = 'EPERM'; throw e; } return orig(a, b); };`
+fs.renameSync = (a, b) => { if (b === ${JSON.stringify(targetProc)} && n++ < 2) { const e = new Error('locked'); e.code = 'EPERM'; throw e; } return orig(a, b); };`
     )
     const okRun = spawnSync(
       process.execPath,
@@ -508,8 +512,9 @@ fs.renameSync = (a, b) => { if (a === ${JSON.stringify(stagedProc)} && n++ < 2) 
       creationTimeMs: 12345
     })
     expect(readFileSync(targetReadiness, 'utf8')).toBe(readyLine)
+    expect(existsSync(stagedProc)).toBe(false)
 
-    // Persistent EPERM on stagedProc must fail non-zero and leave canonical readiness untouched.
+    // Persistent EPERM on targetProc must fail non-zero, keep stagedProc, and leave canonical readiness untouched.
     const stagedReadiness2 = join(versionDir, orcadStagedReadinessFilename('win-2'))
     const stagedProc2 = join(versionDir, orcadStagedWindowsProcessFilename('win-2'))
     const newReadyLine = `${JSON.stringify({ type: 'orca_server_ready', boundEndpoint: 'ws://127.0.0.1:6899' })}\n`
@@ -519,7 +524,7 @@ fs.renameSync = (a, b) => { if (a === ${JSON.stringify(stagedProc)} && n++ < 2) 
     writeFileSync(
       persistPreload,
       `const fs = require('fs'); const orig = fs.renameSync.bind(fs);
-fs.renameSync = (a, b) => { if (a === ${JSON.stringify(stagedProc2)}) { const e = new Error('locked'); e.code = 'EPERM'; throw e; } return orig(a, b); };`
+fs.renameSync = (a, b) => { if (b === ${JSON.stringify(targetProc)}) { const e = new Error('locked'); e.code = 'EPERM'; throw e; } return orig(a, b); };`
     )
     const failRun = spawnSync(
       process.execPath,
@@ -539,7 +544,211 @@ fs.renameSync = (a, b) => { if (a === ${JSON.stringify(stagedProc2)}) { const e 
     )
     expect(failRun.status).not.toBe(0)
     expect(failRun.stdout).not.toContain(ORCAD_WINDOWS_READINESS_MARKER)
+    expect(existsSync(stagedProc2)).toBe(true)
     expect(readFileSync(targetReadiness, 'utf8')).toBe(readyLine)
+  })
+
+  it('POSIX readiness-wait fails instead of returning ready on promotion error and retries cleanly after partial progress', () => {
+    const oldReadiness = `${JSON.stringify({ type: 'orca_server_ready', boundEndpoint: 'ws://127.0.0.1:6800' })}\n`
+    const newReadiness = `${JSON.stringify({ type: 'orca_server_ready', boundEndpoint: 'ws://127.0.0.1:6899' })}\n`
+    const launchId = 'posix-promote-retry'
+    const canonicalReadiness = join(versionDir, ORCAD_READINESS_FILENAME)
+    const canonicalPid = join(versionDir, ORCAD_PID_FILENAME)
+    const canonicalMachine = join(versionDir, ORCAD_PID_MACHINE_FILENAME)
+    const stagedReadiness = join(versionDir, orcadStagedReadinessFilename(launchId))
+    const stagedPid = join(versionDir, orcadStagedPidFilename(launchId))
+    const stagedMachine = join(versionDir, orcadStagedPidMachineFilename(launchId))
+    writeFileSync(canonicalReadiness, oldReadiness)
+    writeFileSync(canonicalPid, '1111\n')
+    writeFileSync(stagedReadiness, newReadiness)
+    writeFileSync(stagedPid, '2222\n')
+    writeFileSync(stagedMachine, 'host-a\n')
+
+    const waitCmd = orcadReadinessWaitCommand(host, versionDir, 1, { launchId })
+    // Failure copying/renaming canonical readiness must exit non-zero, emit nothing, and keep staged files.
+    const readinessFail = spawnSync('/bin/sh', ['-c', `cp() { return 1; }; ${waitCmd}`], {
+      encoding: 'utf8'
+    })
+    expect(readinessFail.status).not.toBe(0)
+    expect(parseOrcadReadinessWaitOutput(host, readinessFail.stdout).state).toBe('pending')
+    expect(readFileSync(canonicalReadiness, 'utf8')).toBe(oldReadiness)
+    expect(readFileSync(canonicalPid, 'utf8')).toBe('1111\n')
+    expect(existsSync(stagedReadiness)).toBe(true)
+    expect(existsSync(stagedPid)).toBe(true)
+
+    // Failure after readiness promoted (e.g., PID rename fails) must fail and keep staged metadata for retry.
+    const partialFail = spawnSync(
+      '/bin/sh',
+      [
+        '-c',
+        `mv() { for a in "$@"; do if [ "$a" = ${JSON.stringify(canonicalPid)} ]; then return 1; fi; done; command mv "$@"; }; ${waitCmd}`
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(partialFail.status).not.toBe(0)
+    expect(parseOrcadReadinessWaitOutput(host, partialFail.stdout).state).toBe('pending')
+    expect(existsSync(stagedReadiness)).toBe(true)
+    expect(existsSync(stagedPid)).toBe(true)
+    expect(existsSync(stagedMachine)).toBe(true)
+    expect(existsSync(join(versionDir, ORCAD_LAUNCH_ID_FILENAME))).toBe(false)
+
+    // Retrying once the transient error clears completes every promotion and returns ready.
+    const retryOk = spawnSync('/bin/sh', ['-c', waitCmd], { encoding: 'utf8' })
+    expect(retryOk.status).toBe(0)
+    const parsed = parseOrcadReadinessWaitOutput(host, retryOk.stdout)
+    expect(parsed.state).toBe('ready')
+    if (parsed.state === 'ready') {
+      expect(parsed.readiness.boundEndpoint).toBe('ws://127.0.0.1:6899')
+    }
+    expect(readFileSync(canonicalReadiness, 'utf8')).toBe(newReadiness)
+    expect(readFileSync(canonicalPid, 'utf8')).toBe('2222\n')
+    expect(readFileSync(canonicalMachine, 'utf8')).toBe('host-a\n')
+    expect(readFileSync(join(versionDir, ORCAD_LAUNCH_ID_FILENAME), 'utf8').trim()).toBe(launchId)
+    expect(existsSync(stagedReadiness)).toBe(false)
+    expect(existsSync(stagedPid)).toBe(false)
+    expect(existsSync(stagedMachine)).toBe(false)
+  })
+
+  it('Windows readiness-wait retains staged process record and restores canonical record when readiness rename fails', () => {
+    const scriptPath = join(root, 'host-script-readiness-fail.js')
+    writeFileSync(scriptPath, ORCAD_WINDOWS_HOST_SCRIPT)
+    const launchId = 'win-ready-fail'
+    const stagedProcName = orcadStagedWindowsProcessFilename(launchId)
+    const stagedReadinessName = orcadStagedReadinessFilename(launchId)
+    const stagedProc = join(versionDir, stagedProcName)
+    const stagedReadiness = join(versionDir, stagedReadinessName)
+    const targetProc = join(versionDir, ORCAD_WINDOWS_PROCESS_FILENAME)
+    const targetReadiness = join(versionDir, ORCAD_READINESS_FILENAME)
+    const prevReadiness = `${JSON.stringify({
+      type: 'orca_server_ready',
+      boundEndpoint: 'ws://127.0.0.1:6800',
+      health: { pid: 1111, stopRequests: ORCAD_STOP_REQUESTS_CAPABILITY }
+    })}\n`
+    const candReadiness = `${JSON.stringify({
+      type: 'orca_server_ready',
+      boundEndpoint: 'ws://127.0.0.1:6899',
+      health: { pid: process.pid, stopRequests: ORCAD_STOP_REQUESTS_CAPABILITY }
+    })}\n`
+    writeFileSync(targetProc, JSON.stringify({ pid: 1111, creationTimeMs: 11111 }))
+    writeFileSync(targetReadiness, prevReadiness)
+    writeFileSync(stagedProc, JSON.stringify({ pid: process.pid, creationTimeMs: 77777 }))
+    writeFileSync(stagedReadiness, candReadiness)
+
+    const failReadinessPreload = join(root, 'fail-readiness-eperm.cjs')
+    writeFileSync(
+      failReadinessPreload,
+      `const fs = require('fs'); const orig = fs.renameSync.bind(fs);
+fs.renameSync = (a, b) => { if (b === ${JSON.stringify(targetReadiness)}) { const e = new Error('locked'); e.code = 'EPERM'; throw e; } return orig(a, b); };`
+    )
+    const failRun = spawnSync(
+      process.execPath,
+      [
+        '-r',
+        failReadinessPreload,
+        scriptPath,
+        'readiness-wait',
+        stagedReadiness,
+        '262144',
+        '1',
+        targetReadiness,
+        stagedProc,
+        targetProc
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(failRun.status).not.toBe(0)
+    expect(failRun.stdout).not.toContain(ORCAD_WINDOWS_READINESS_MARKER)
+    expect(existsSync(stagedProc)).toBe(true)
+    expect(JSON.parse(readFileSync(targetProc, 'utf8'))).toEqual({
+      pid: 1111,
+      creationTimeMs: 11111
+    })
+    expect(readFileSync(targetReadiness, 'utf8')).toBe(prevReadiness)
+
+    // Subsequent stop for the same launchId must use the retained staged record instead of failing with UNKNOWN.
+    const addonPreload = join(root, 'win-stop-after-fail-preload.cjs')
+    writeFileSync(
+      addonPreload,
+      `const Module = require('module'); const fs = require('fs'); const path = require('path');
+const origLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (typeof request === 'string' && request.endsWith(${JSON.stringify(ORCAD_WINDOWS_PROCESS_TREE_FILENAME)})) {
+    return { getProcessCreationTime: () => fs.existsSync(path.join(${JSON.stringify(versionDir)}, ${JSON.stringify(ORCAD_STOP_REQUEST_FILENAME)})) ? 99999 : 77777 };
+  }
+  return origLoad.apply(this, arguments);
+};`
+    )
+    const stopRun = spawnSync(
+      process.execPath,
+      [
+        '-r',
+        addonPreload,
+        scriptPath,
+        'stop',
+        versionDir,
+        '2',
+        '1',
+        stagedProcName,
+        stagedReadinessName
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(stopRun.status).toBe(0)
+    expect(parseOrcadStopOutcome(stopRun.stdout)).toBe('stopped')
+    expect(existsSync(stagedProc)).toBe(false)
+    expect(existsSync(stagedReadiness)).toBe(false)
+    expect(JSON.parse(readFileSync(targetProc, 'utf8'))).toEqual({
+      pid: 1111,
+      creationTimeMs: 11111
+    })
+    expect(readFileSync(targetReadiness, 'utf8')).toBe(prevReadiness)
+
+    // After a failed readiness publish, retrying readiness-wait once the lock clears promotes both files.
+    const retryId = 'win-ready-retry'
+    const retryStagedProc = join(versionDir, orcadStagedWindowsProcessFilename(retryId))
+    const retryStagedReadiness = join(versionDir, orcadStagedReadinessFilename(retryId))
+    writeFileSync(retryStagedProc, JSON.stringify({ pid: process.pid, creationTimeMs: 77777 }))
+    writeFileSync(retryStagedReadiness, candReadiness)
+    const firstAttempt = spawnSync(
+      process.execPath,
+      [
+        '-r',
+        failReadinessPreload,
+        scriptPath,
+        'readiness-wait',
+        retryStagedReadiness,
+        '262144',
+        '1',
+        targetReadiness,
+        retryStagedProc,
+        targetProc
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(firstAttempt.status).not.toBe(0)
+    expect(existsSync(retryStagedProc)).toBe(true)
+    const secondAttempt = spawnSync(
+      process.execPath,
+      [
+        scriptPath,
+        'readiness-wait',
+        retryStagedReadiness,
+        '262144',
+        '1',
+        targetReadiness,
+        retryStagedProc,
+        targetProc
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(secondAttempt.status).toBe(0)
+    expect(secondAttempt.stdout).toContain(ORCAD_WINDOWS_READINESS_MARKER)
+    expect(existsSync(retryStagedProc)).toBe(false)
+    expect(JSON.parse(readFileSync(targetProc, 'utf8'))).toEqual({
+      pid: process.pid,
+      creationTimeMs: 77777
+    })
+    expect(readFileSync(targetReadiness, 'utf8')).toBe(candReadiness)
   })
 
   it('Windows host script stop discovers and stops an unpromoted staged candidate without touching incumbent', () => {

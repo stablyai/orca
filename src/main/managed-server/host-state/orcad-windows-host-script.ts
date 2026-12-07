@@ -24,6 +24,7 @@ import {
   ORCAD_WINDOWS_HOST_STATE_OPS,
   type OrcadWindowsHostStateOp
 } from './orcad-windows-host-state-ops'
+import { ORCAD_WINDOWS_READINESS_PROMOTE_FUNCTION } from './orcad-windows-readiness-promote'
 import {
   ORCAD_READINESS_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
@@ -166,9 +167,7 @@ const ops = {
       const buffer = readHead(file, cap)
       if (buffer.includes(10) || buffer.length > cap || Date.now() >= end) {
         if (targetReadiness && buffer.includes(10) && buffer.length <= cap && buffer.toString('utf8').includes('"orca_server_ready"')) {
-          if (stagedProc && targetProc) { if (fs.existsSync(stagedProc)) renameWithRetry(stagedProc, targetProc); else if (!fs.existsSync(targetProc)) throw new Error('missing staged process record') }
-          const tmp = targetReadiness + '.tmp.' + process.pid
-          try { fs.writeFileSync(tmp, buffer); renameWithRetry(tmp, targetReadiness) } catch (error) { try { fs.unlinkSync(tmp) } catch {} throw error }
+          promoteStagedReadiness(buffer, targetReadiness, stagedProc, targetProc)
         }
         return encoded(${text(ORCAD_WINDOWS_READINESS_MARKER)}, buffer)
       }
@@ -310,6 +309,7 @@ const ops = {
 }
 
 ${ORCAD_STDIO_BRIDGE_FUNCTION}
+${ORCAD_WINDOWS_READINESS_PROMOTE_FUNCTION}
 
 ${ORCAD_WINDOWS_HOST_STATE_OPS}
 ${ORCAD_WINDOWS_HOST_FENCE_OPS}

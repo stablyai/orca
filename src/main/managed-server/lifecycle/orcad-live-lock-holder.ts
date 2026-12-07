@@ -97,9 +97,12 @@ function checkRuntimeMetadataOnly(
       reason: 'orca-runtime.json holder process incarnation could not be verified'
     }
   }
-  // A process started after orca-runtime.json was written cannot be the runtime that wrote it.
+  // Wall-clock steps shift btime/lstart without PID reuse; without tick/boot identity, fail closed.
   if (probe.startedAtMs > runtime.startedAt + START_TIME_TOLERANCE_MS) {
-    return { state: 'absent' }
+    return {
+      state: 'unverifiable',
+      reason: 'orca-runtime.json holder process start time disagrees with recorded timestamp'
+    }
   }
   return {
     state: 'live',

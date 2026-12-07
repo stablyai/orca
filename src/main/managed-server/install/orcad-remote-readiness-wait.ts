@@ -98,25 +98,28 @@ function posixReadinessWaitCommand(
   const readCanonical = `head -c ${ORCAD_READINESS_MAX_BYTES + 1} ${canonicalFile} 2>/dev/null`
   // Retried waits after a transport drop must still see readiness already promoted for this launchId.
   const alreadyPromoted = staged
-    ? `if [ ! -e ${file} ] && [ "$(cat ${canonicalLaunchId} 2>/dev/null)" = ${quotedLaunchId} ] && [ -s ${canonicalFile} ]; then ${readCanonical} || true; exit 0; fi;`
+    ? `if [ ! -e ${file} ] && [ "$(cat ${canonicalLaunchId} 2>/dev/null)" = ${quotedLaunchId} ] && [ -s ${canonicalFile} ]; then ${readCanonical} && exit 0; exit 1; fi;`
     : ''
-  const promoteStaged = staged
+  // Copy-promote all required markers before unlinking staged files or printing readiness, so partial failures can retry.
+  const promoteAndEmit = staged
     ? [
         `if [ -s ${file} ] && [ "$(${read} | wc -l)" -gt 0 ] && [ "$(${read} | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] && grep -q '"orca_server_ready"' ${file} 2>/dev/null; then`,
-        `orcad_tmp=${canonicalFile}.promote.$$;`,
-        `cp ${file} "$orcad_tmp" 2>/dev/null && chmod 600 "$orcad_tmp" 2>/dev/null && mv -f "$orcad_tmp" ${canonicalFile} 2>/dev/null || rm -f "$orcad_tmp" 2>/dev/null || true;`,
-        `if [ -s ${pidFile} ]; then mv -f ${pidFile} ${canonicalPid} 2>/dev/null || true; else rm -f ${pidFile} 2>/dev/null || true; fi;`,
-        `if [ -s ${pidMachine} ]; then mv -f ${pidMachine} ${canonicalPidMachine} 2>/dev/null || true; else rm -f ${pidMachine} 2>/dev/null || true; fi;`,
+        'orcad_promote() { orcad_tmp="$2.promote.$$"; cp "$1" "$orcad_tmp" 2>/dev/null && chmod 600 "$orcad_tmp" 2>/dev/null && mv -f "$orcad_tmp" "$2" 2>/dev/null && return 0; rm -f "$orcad_tmp" 2>/dev/null || true; return 1; };',
+        `orcad_promote ${file} ${canonicalFile} || exit 1;`,
+        `if [ -s ${pidFile} ]; then orcad_promote ${pidFile} ${canonicalPid} || exit 1; elif [ ! -s ${canonicalPid} ]; then exit 1; fi;`,
+        `if [ -s ${pidMachine} ]; then orcad_promote ${pidMachine} ${canonicalPidMachine} || exit 1; fi;`,
         ...(stagedSession && canonicalSession
           ? [
-              `if [ -s ${stagedSession} ]; then mv -f ${stagedSession} ${canonicalSession} 2>/dev/null || true; else rm -f ${stagedSession} 2>/dev/null || true; fi;`
+              `if [ -s ${stagedSession} ]; then orcad_promote ${stagedSession} ${canonicalSession} || exit 1; fi;`
             ]
           : []),
         `orcad_lid_tmp=${canonicalLaunchId}.promote.$$;`,
-        `printf '%s\\n' ${quotedLaunchId} > "$orcad_lid_tmp" 2>/dev/null && chmod 600 "$orcad_lid_tmp" 2>/dev/null && mv -f "$orcad_lid_tmp" ${canonicalLaunchId} 2>/dev/null && rm -f ${file} 2>/dev/null || rm -f "$orcad_lid_tmp" 2>/dev/null || true;`,
-        'fi;'
+        `printf '%s\\n' ${quotedLaunchId} > "$orcad_lid_tmp" 2>/dev/null && chmod 600 "$orcad_lid_tmp" 2>/dev/null && mv -f "$orcad_lid_tmp" ${canonicalLaunchId} 2>/dev/null || { rm -f "$orcad_lid_tmp" 2>/dev/null || true; exit 1; };`,
+        cleanupStaged,
+        `${readCanonical} || exit 1;`,
+        `else ${read} || true; fi;`
       ].join(' ')
-    : ''
+    : `${read} || true;`
   return [
     ...(alreadyPromoted ? [alreadyPromoted] : []),
     // Fail early only on proven exit from the launching machine; shared homes and unverified PIDs must keep waiting.
@@ -137,7 +140,7 @@ function posixReadinessWaitCommand(
     'orcad_launch_exited && { orcad_readiness_exited=1; break; };',
     'fi; orcad_readiness_polls=$((orcad_readiness_polls + 1)); sleep "$orcad_readiness_wait_step"; done;',
     `if [ "$orcad_readiness_exited" = 1 ]; then ${cleanupStaged} echo ${ORCAD_LAUNCH_EXITED_MARKER};`,
-    `else ${read} || true; ${promoteStaged} fi`
+    `else ${promoteAndEmit} fi`
   ].join(' ')
 }
 
