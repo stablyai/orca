@@ -165,28 +165,6 @@ export function confirmCreatedWorktreeSetupContent(
   })
 }
 
-async function readOrcaYamlHookContent(
-  state: AppState,
-  repoId: string,
-  scriptKind: Exclude<OrcaHookTrustKind, 'issueCommand'>,
-  ownerHostId: ExecutionHostId,
-  createSource?: SetupHooksCreateSource
-): Promise<string | null> {
-  const group = state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
-  const opts = scriptKind === 'setup' && createSource ? { createSource } : {}
-  const result = group
-    ? await checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
-    : await checkRuntimeHooks(ownerHostId, repoId, opts)
-  const yamlHooks = result.status === 'error' ? null : ((result.hooks as OrcaHooks | null) ?? null)
-  return result.status === 'error'
-    ? null
-    : scriptKind === 'setup'
-      ? getSetupTrustContent(yamlHooks)
-      : scriptKind === 'vmRecipe'
-        ? getVmRecipeTrustContent(yamlHooks)
-        : (yamlHooks?.scripts?.[scriptKind] ?? '').trim()
-}
-
 /** Prompt to review and approve a repo's orca.yaml script from a post-delete toast or settings. */
 export function reviewOrcaYamlApproval(
   getState: () => AppState,
@@ -203,7 +181,7 @@ export function reviewOrcaYamlApproval(
     }
     const state = getState()
     let resolvedHostId: ExecutionHostId
-    let scriptContent: string | null | typeof HOOK_TRUST_ABORTED
+    let scriptContent: string
     try {
       resolvedHostId = hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId)
       if (!findHookRepo(state, repoId, resolvedHostId)) {
@@ -213,19 +191,31 @@ export function reviewOrcaYamlApproval(
       if (isDesktopHookRepoTrusted(state, repoId, 'workspace', trustKind, resolvedHostId)) {
         return RUN_ANY
       }
-      scriptContent = await raceHookTrustAbort(
-        readOrcaYamlHookContent(state, repoId, scriptKind, resolvedHostId),
+      const group = state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
+      const result = await raceHookTrustAbort(
+        group
+          ? checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
+          : checkRuntimeHooks(resolvedHostId, repoId, {}),
         signal
       )
+      if (result === HOOK_TRUST_ABORTED || signal?.aborted) {
+        return skipHookApproval('cancelled')
+      }
+      // Why: malformed or empty orca.yaml returns status='ok' with hasHooks=true, hooks=null; fail closed on Approve.
+      if (result.status === 'error' || (result.hasHooks && !result.hooks)) {
+        return skipHookApproval('inspection-failed')
+      }
+      const yamlHooks = (result.hooks as OrcaHooks | null) ?? null
+      scriptContent =
+        scriptKind === 'setup'
+          ? getSetupTrustContent(yamlHooks)
+          : (yamlHooks?.scripts?.archive ?? '').trim()
     } catch {
       return skipHookApproval('inspection-failed')
     }
-    if (scriptContent === HOOK_TRUST_ABORTED || signal?.aborted) {
-      return skipHookApproval('cancelled')
-    }
     const latest = getState()
     // Why: if the captured owner disappeared mid-read, confirming could trust a same-ID repo on another host.
-    return scriptContent === null || !findHookRepo(latest, repoId, resolvedHostId)
+    return !findHookRepo(latest, repoId, resolvedHostId)
       ? skipHookApproval('inspection-failed')
       : confirmScriptContent(
           latest,
@@ -294,17 +284,26 @@ export async function ensureHooksApproved(
         if (sourcePolicy === 'local-only') {
           return RUN_ANY
         }
-        const readContent = await readOrcaYamlHookContent(
-          state,
-          repoId,
-          scriptKind,
-          hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
-          createSource
+        const group = state.projectGroups.find(
+          (entry) => projectGroupHookTrustKey(entry) === repoId
         )
-        if (readContent === null) {
+        const result = group
+          ? await checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
+          : await checkRuntimeHooks(
+              hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
+              repoId,
+              scriptKind === 'setup' && createSource ? { createSource } : {}
+            )
+        if (result.status === 'error') {
           return skipHookApproval('inspection-failed')
         }
-        scriptContent = readContent
+        const yamlHooks = (result.hooks as OrcaHooks | null) ?? null
+        scriptContent =
+          scriptKind === 'setup'
+            ? getSetupTrustContent(yamlHooks)
+            : scriptKind === 'vmRecipe'
+              ? getVmRecipeTrustContent(yamlHooks)
+              : (yamlHooks?.scripts?.[scriptKind] ?? '').trim()
       }
     } catch {
       // Fail closed: if we cannot inspect the script, we cannot trust it.

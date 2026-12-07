@@ -467,4 +467,126 @@ describe('archive hook warning state machine', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('shows an error toast on Approve when orca.yaml is malformed or empty (hasHooks true, hooks null)', async () => {
+    let unreadable = false
+    vi.stubGlobal('window', {
+      api: {
+        hooks: {
+          check: vi.fn(async () =>
+            unreadable
+              ? { status: 'ok', hasHooks: true, hooks: null, mayNeedUpdate: false }
+              : {
+                  status: 'ok',
+                  hasHooks: true,
+                  hooks: { scripts: { archive: 'rm -rf tmp' } },
+                  mayNeedUpdate: false
+                }
+          )
+        },
+        ui: { set: vi.fn().mockResolvedValue(undefined) }
+      }
+    })
+    try {
+      const store = createTestStore()
+      const openModal = vi.fn((_kind: string, data?: Record<string, unknown>) => {
+        if (typeof data?.onResolve === 'function') {
+          data.onResolve('skip')
+        }
+      })
+      seedStore(store, {
+        repos: [TEST_REPO],
+        trustedOrcaHooks: {},
+        openModal,
+        closeModal: vi.fn()
+      })
+
+      const removal = await prepareWorktreeArchiveHookRemoval(
+        store.getState,
+        TEST_REPO.id,
+        'local',
+        false
+      )
+      expect(removal.warn({ archiveHookSkipped: { reason: 'skipped' } })).toBe(true)
+      const reviewAction = toastWarningSpy.mock.calls.at(-1)?.[1]?.action
+
+      unreadable = true
+      openModal.mockClear()
+      reviewAction?.onClick()
+      await vi.waitFor(() => expect(toastErrorSpy).toHaveBeenCalledTimes(1))
+      expect(openModal).not.toHaveBeenCalled()
+
+      const direct = await reviewOrcaYamlApproval(
+        store.getState,
+        TEST_REPO.id,
+        'archive',
+        'local',
+        'deleted-archive'
+      )
+      expect(direct).toEqual({ decision: 'skip', skipReason: 'inspection-failed' })
+      expect(openModal).not.toHaveBeenCalled()
+
+      toastErrorSpy.mockClear()
+      await requestSettingsOrcaYamlApproval(
+        TEST_REPO.id,
+        'setup',
+        'local',
+        new AbortController().signal,
+        vi.fn(),
+        store.getState
+      )
+      expect(toastErrorSpy).toHaveBeenCalledTimes(1)
+      expect(openModal).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps running local archive scripts under run-both when orca.yaml is valid empty (hasHooks true, hooks null)', async () => {
+    vi.stubGlobal('window', {
+      api: {
+        hooks: {
+          check: vi.fn().mockResolvedValue({
+            status: 'ok',
+            hasHooks: true,
+            hooks: null,
+            mayNeedUpdate: false
+          })
+        },
+        ui: { set: vi.fn().mockResolvedValue(undefined) }
+      }
+    })
+    try {
+      const store = createTestStore()
+      const openModal = vi.fn()
+      const repoWithLocalArchive = {
+        ...TEST_REPO,
+        hookSettings: {
+          mode: 'auto' as const,
+          commandSourcePolicy: 'run-both' as const,
+          scripts: { setup: '', archive: 'rm -rf local-tmp' }
+        }
+      }
+      seedStore(store, {
+        repos: [repoWithLocalArchive],
+        trustedOrcaHooks: {},
+        openModal,
+        closeModal: vi.fn()
+      })
+
+      const removal = await prepareWorktreeArchiveHookRemoval(
+        store.getState,
+        repoWithLocalArchive.id,
+        'local',
+        false
+      )
+      expect(removal.skipArchive).toBe(false)
+      expect(openModal).not.toHaveBeenCalled()
+      expect(removal.warn({ archiveHookRan: true })).toBe(false)
+      expect(toastWarningSpy).not.toHaveBeenCalled()
+      expect(toastErrorSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
