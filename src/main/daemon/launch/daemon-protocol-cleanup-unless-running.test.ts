@@ -7,14 +7,15 @@ const daemon = vi.hoisted(() => ({
   pid: 4242,
   listed: null as unknown,
   requests: [] as string[],
-  alive: true
+  alive: true,
+  identified: true
 }))
 
 vi.mock('../transport/client/daemon-client', () => ({
   DaemonClient: class {
     async ensureConnected(): Promise<void> {}
     getDaemonIdentity() {
-      return { pid: daemon.pid }
+      return daemon.identified ? { pid: daemon.pid } : null
     }
     async request(type: string): Promise<unknown> {
       daemon.requests.push(type)
@@ -35,6 +36,7 @@ vi.mock('../transport/client/daemon-client', () => ({
 vi.mock('./daemon-launch-paths', () => ({ probeDaemonSocket: async () => daemon.alive }))
 
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
+import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
@@ -53,12 +55,25 @@ function listing(result: Partial<ListSessionsResult> & { alivePtys?: number }): 
 beforeEach(() => {
   daemon.requests = []
   daemon.alive = true
+  daemon.identified = true
 })
 
-it('stops a daemon that holds only ended agents', async () => {
+it('stops a daemon that holds only ended agents, counting the ones it discards', async () => {
   listing({ liveRelays: 2, runningRelays: 0 })
-  expect(await stop()).toMatchObject({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
+  expect(await stop()).toMatchObject({
+    cleaned: true,
+    killedCount: 0,
+    killedRelayCount: 0,
+    endedRelayCount: 2
+  })
   expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+})
+
+it('aborts without listing or stopping when the endpoint owner cannot be identified', async () => {
+  daemon.identified = false
+  listing({ liveRelays: 1, runningRelays: 0 })
+  await expect(stop()).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+  expect(daemon.requests).toEqual([])
 })
 
 it('never stops a daemon with a running terminal or agent, or one that cannot say', async () => {

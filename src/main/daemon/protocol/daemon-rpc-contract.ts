@@ -329,21 +329,6 @@ export function countLiveDaemonSessions(result: ListSessionsResult): number {
   )
 }
 
-/**
- * Live PTYs plus agents still running: what a stop would actually end. Ended relays kept for
- * collection don't count. Null when the daemon holds relays but doesn't say which still run.
- */
-export function countRunningDaemonWork(result: ListSessionsResult): number | null {
-  const held = countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
-  const running = result.runningRelays ?? null
-  const reported = running !== null && Number.isSafeInteger(running) && running >= 0
-  if (held > 0 && !reported) {
-    return null
-  }
-  const ptys = result.sessions.filter((session) => session.isAlive).length
-  return ptys + (held > 0 && reported ? running : 0)
-}
-
 export type ShutdownIfIdleResult = {
   retiring: boolean
 }

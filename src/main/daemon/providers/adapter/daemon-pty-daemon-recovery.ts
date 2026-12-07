@@ -12,9 +12,9 @@ import { DaemonPtyCheckpointPersistence } from '../checkpointing/daemon-pty-chec
 import type { DaemonRespawnReason } from './daemon-pty-adapter-options'
 import {
   countLiveDaemonSessions,
-  countRunningDaemonWork,
   type ListSessionsResult
 } from '../../protocol/daemon-rpc-contract'
+import { countRunningDaemonWork } from '../../protocol/daemon-running-work'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import type {
   TerminalLimitStatus,

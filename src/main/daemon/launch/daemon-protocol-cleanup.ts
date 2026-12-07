@@ -5,11 +5,8 @@ import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import {
-  countLiveDaemonSessions,
-  countRunningDaemonWork,
-  type ListSessionsResult
-} from '../protocol/daemon-rpc-contract'
+import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { countEndedDaemonRelays, countRunningDaemonWork } from '../protocol/daemon-running-work'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 
@@ -20,6 +17,8 @@ export type OrphanedDaemonCleanupResult = {
   killedCount: number
   /** Live chat relays the stop ended (v63+ daemons); kept apart so PTY counts read as before. */
   killedRelayCount?: number
+  /** `unlessRunning` only: ended relays the stop discarded along with their uncollected output. */
+  endedRelayCount?: number
 }
 
 export async function cleanupDaemonForProtocol(
@@ -55,6 +54,7 @@ export async function cleanupDaemonForProtocol(
   const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
   let killedCount = 0
   let killedRelayCount = 0
+  let endedRelayCount: number | undefined
   let didRequestShutdown = false
   let didKillStaleDaemon = false
   try {
@@ -74,9 +74,14 @@ export async function cleanupDaemonForProtocol(
       const listed = await client
         .request<ListSessionsResult>('listSessions', undefined)
         .catch(() => null)
-      // Listed and stopped on one connection, so new work has a single round trip to slip in.
-      if (options?.unlessRunning === true && (!listed || countRunningDaemonWork(listed) !== 0)) {
-        return { cleaned: false, killedCount: 0 }
+      // Checked here, not by the daemon: a stale daemon runs old code that has no such check. The
+      // listing is the last request before `shutdown`, but work started in between (for example a
+      // second Orca instance opening a terminal on this daemon) is still ended by the stop.
+      if (options?.unlessRunning === true) {
+        if (!listed || countRunningDaemonWork(listed) !== 0) {
+          return { cleaned: false, killedCount: 0 }
+        }
+        endedRelayCount = countEndedDaemonRelays(listed)
       }
       const sessions: ListSessionsResult = listed ?? { sessions: [] }
       killedCount = sessions.sessions.filter((s) => s.isAlive).length
@@ -125,7 +130,7 @@ export async function cleanupDaemonForProtocol(
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
       throw new Error('Timed out waiting for daemon self-shutdown')
     }
-    return { cleaned: true, killedCount, killedRelayCount }
+    return { cleaned: true, killedCount, killedRelayCount, ...withEnded(endedRelayCount) }
   }
 
   try {
@@ -134,7 +139,16 @@ export async function cleanupDaemonForProtocol(
     // PID cleanup must not turn successful shutdown into failure.
   }
 
-  return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount, killedRelayCount }
+  return {
+    cleaned: didRequestShutdown || didKillStaleDaemon,
+    killedCount,
+    killedRelayCount,
+    ...withEnded(endedRelayCount)
+  }
+}
+
+function withEnded(endedRelayCount: number | undefined): { endedRelayCount?: number } {
+  return endedRelayCount === undefined ? {} : { endedRelayCount }
 }
 
 async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {

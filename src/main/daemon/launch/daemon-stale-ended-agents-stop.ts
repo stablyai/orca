@@ -4,7 +4,8 @@ import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 /**
  * Stops a stale daemon that refused idle retirement yet runs no terminal or agent: its old code
  * can hold ended agents it never settles, so it would never go idle (#57828). Only the daemon the
- * pid record names is stopped.
+ * pid record names is stopped. The ended agents' uncollected output is discarded with it; those
+ * relays are what keep the daemon from retiring, so the loss is logged with a count, not avoided.
  */
 export async function stopStaleDaemonRunningNothing(
   runtimeDir: string,
@@ -14,7 +15,7 @@ export async function stopStaleDaemonRunningNothing(
     return false
   }
   try {
-    const { cleaned } = await cleanupDaemonForProtocol(
+    const { cleaned, endedRelayCount } = await cleanupDaemonForProtocol(
       runtimeDir,
       PROTOCOL_VERSION,
       pidRecord.pid,
@@ -23,7 +24,9 @@ export async function stopStaleDaemonRunningNothing(
       }
     )
     if (cleaned) {
-      console.warn('[daemon] Stopped stale daemon that ran no terminal or agent, only ended ones')
+      console.warn(
+        `[daemon] Stopped stale daemon that ran no terminal or agent; discarded ${endedRelayCount ?? 0} ended agent relay(s) with any uncollected output`
+      )
     }
     return cleaned
   } catch {
