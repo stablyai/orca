@@ -39,8 +39,12 @@ const READ_ONLY_LINE =
 const AGENT_LABEL = 'Original agent: '
 const TITLE_LABEL = 'Session: '
 
-/** The name a chat handed off before it was named records: the opening line clipped to a seed. */
-const OPENING_NAME_SEED = conversationNameSeed(CONTINUE_OPENING)
+/** The names an unnamed hand-off chat can record: either opening line clipped to a seed. */
+const OPENING_NAME_SEEDS = new Set(
+  [conversationNameSeed(CONTINUE_OPENING), conversationNameSeed(NEXT_MESSAGE_OPENING)].filter(
+    (seed): seed is string => seed !== null
+  )
+)
 
 function markdownFenceFor(value: string): string {
   const matches = value.match(/`+/g)
@@ -150,7 +154,7 @@ export function readAgentSessionContinuationSourceTitle(prompt: string): string 
     : null
   // A source chat handed off before it was named carries the opening line's seed as its title; that
   // is no name, so a later hand-off must seed from its own prompt rather than repeat the boilerplate.
-  return title && title !== defaultAgentChatLabel(agent) && title !== OPENING_NAME_SEED
+  return title && title !== defaultAgentChatLabel(agent) && !OPENING_NAME_SEEDS.has(title)
     ? title
     : null
 }

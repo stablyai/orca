@@ -231,6 +231,15 @@ describe('automatic naming of a hand-off chat', () => {
     expect((await autoName(prompt)).name).not.toBe(seed)
   })
 
+  it('ignores the next-message opening seed when chaining a hand-off', async () => {
+    const seed = conversationNameSeed(
+      'The saved chat history below provides context for the new user message that follows it.'
+    )!
+    const prompt = handOff({ sourceTitle: seed })
+    expect((await autoName(prompt)).name).toBe(conversationNameSeed(prompt.slice(0, 4000)))
+    expect((await autoName(prompt)).name).not.toBe(seed)
+  })
+
   it('keeps automatic generation for a configured conversation-name recipe', async () => {
     expect(
       await autoName('Plan the release', { name: 'Generated' }, false, {
