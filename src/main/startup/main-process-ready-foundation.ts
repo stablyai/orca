@@ -146,7 +146,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   initializeBrowserClientHostId(profile.profileDirectory)
   // Before the profile store and the fence: a conversion that rewrites the profile here leaves
   // nothing to fence.
-  if (wslHostsGateOpen()) {
+  if (process.platform === 'win32' && wslHostsGateOpen()) {
     const { runPendingWslDriveUncConversions } =
       await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
     await runPendingWslDriveUncConversions({
@@ -193,12 +193,13 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
-  state.wslMoveStartupRewriteReady = wslHostsServing()
-    ? import('../persistence/moving-wsl-projects/startup/wsl-move-startup').then(
-        ({ startWslMoveStartup }) =>
-          startWslMoveStartup(getAppEnvironment().getPath('userData'), store)
-      )
-    : Promise.resolve()
+  state.wslMoveStartupRewriteReady =
+    process.platform === 'win32' && wslHostsServing()
+      ? import('../persistence/moving-wsl-projects/startup/wsl-move-startup').then(
+          ({ startWslMoveStartup }) =>
+            startWslMoveStartup(getAppEnvironment().getPath('userData'), store)
+        )
+      : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.
   state.initialProxyApplicationReady = applyElectronProxySettings(
     nativeSettings.getSettings()
