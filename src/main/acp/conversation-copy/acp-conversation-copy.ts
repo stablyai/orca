@@ -126,11 +126,14 @@ export async function copyAcpConversation(
         { clientInfo: acpClientInfo(launch.spec) }
       )
       connection.onExit(() => {
-        releaseWindow()
         connectionExited = true
         if (deferCleanup) {
           deferCleanup = false
-          void copySlot?.cleanup().catch(() => undefined)
+          void (copySlot?.cleanup().catch(() => undefined) ?? Promise.resolve()).finally(
+            releaseWindow
+          )
+        } else if (!copySlot) {
+          releaseWindow()
         }
       })
       options.track(connection)
@@ -228,16 +231,11 @@ export async function copyAcpConversation(
     completed = true
     return result
   } finally {
+    let closed = false
     if (!connection) {
       await release?.().catch(() => undefined)
-      if (closeProven) {
-        releaseWindow()
-      }
     } else {
-      const closed = await connection.close().catch(() => false)
-      if (completed || closed || connection.exited) {
-        releaseWindow()
-      }
+      closed = await connection.close().catch(() => false)
       if (!closed) {
         closeProven = false
         deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
@@ -248,8 +246,13 @@ export async function copyAcpConversation(
     }
     if (closeProven || connectionExited) {
       await copySlot?.cleanup().catch(() => undefined)
+      if (!connection || completed || closed || connection.exited || connectionExited) {
+        releaseWindow()
+      }
     } else if (copySlot) {
       deferCleanup = true
+    } else if (completed || closed || connection?.exited) {
+      releaseWindow()
     }
   }
 }

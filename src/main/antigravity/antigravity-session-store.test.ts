@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import { resolveAntigravityBrainDir } from './antigravity-brain-paths'
 import { prepareAntigravityCopySlot } from './antigravity-session-store-hooks'
+import { findAntigravitySessionTranscript } from './antigravity-transcript-import'
 import {
   antigravityCanonicalAppDataDir,
   antigravitySessionSlotDir,
@@ -333,10 +334,11 @@ describe('antigravity per-chat session store', () => {
     expect('sharedToolProcess' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)
 
     // Go flag semantics: last --app-data-dir wins when Orca-home args precede per-chat slot args.
+    const testEnv = { HOME: userHome, USERPROFILE: userHome }
     const slotArgs = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
       sessionId: 'chat-parent',
       dataDirectory: dataDir,
-      env: { HOME: userHome },
+      env: testEnv,
       assertCurrent: () => undefined
     })
     expect(slotArgs?.args?.[0]).toBe('--app-data-dir')
@@ -344,12 +346,27 @@ describe('antigravity per-chat session store', () => {
     expect(
       resolveAntigravityBrainDir({
         args: ['acp', '--app-data-dir', 'antigravity-acp', ...(slotArgs?.args ?? [])],
-        env: { HOME: userHome }
+        env: testEnv
       })
     ).toBe(join(parentSlot, 'brain'))
 
-    // Seed parent slot DB and fork into child slot without modifying parent slot.
+    // Automatic account switch lookup finds transcripts stored only in the per-session slot.
     const parentConv = '11111111-6007-4ca0-8b42-e3223c31ac7b'
+    const slotLogDir = join(parentSlot, 'brain', parentConv, '.system_generated', 'logs')
+    await mkdir(slotLogDir, { recursive: true })
+    const slotTranscript = join(slotLogDir, 'transcript_full.jsonl')
+    await writeFile(slotTranscript, '{"step":1}\n')
+    expect(
+      await findAntigravitySessionTranscript({
+        sessionId: 'chat-parent',
+        providerSessionId: parentConv,
+        accountHome: { variable: 'GEMINI_HOME', path: geminiDir },
+        launchEnv: testEnv,
+        dataDirectory: dataDir
+      })
+    ).toBe(slotTranscript)
+
+    // Seed parent slot DB and fork into child slot without modifying parent slot.
     const childConv = '22222222-6007-4ca0-8b42-e3223c31ac7b'
     const cliConv = '33333333-6007-4ca0-8b42-e3223c31ac7b'
     await writeFile(join(parentSlot, 'conversations', `${parentConv}.db`), 'parent-db')
@@ -428,7 +445,7 @@ describe('antigravity per-chat session store', () => {
     const hooked = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
       sessionId: 'chat-discard-hook',
       dataDirectory: dataDir,
-      env: { HOME: userHome },
+      env: testEnv,
       resumeNativeId: migConv,
       assertCurrent: () => undefined
     })
