@@ -18,11 +18,14 @@ const SKILLS_FORCE_FLAG_HELP =
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot context': {
     bot: '--bot <name>           Target bot by name or id (default: calling bot chat)',
+    run: '--run <run_id>         Narrow workers to one orchestration Run',
     here: '--here                 Only items belonging to the calling chat',
     all: '--all                  Include closed items and released workers',
     'include-remote':
       '--include-remote       Include paired-server worktrees and remote worker observations',
-    limit: '--limit <n>            Maximum rows per section'
+    limit: '--limit <1-100>        Maximum rows per section (1-100)',
+    'items-cursor': '--items-cursor <c>     Continuation cursor for the items section',
+    'workers-cursor': '--workers-cursor <c>   Continuation cursor for the workers section'
   },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,

@@ -50,6 +50,7 @@ export type BotContextWorktreeSummary = {
   bot?: string
   parentWorktreeId: string | null
   liveTerminalCount: number
+  unverifiableTerminalCount?: number
   terminalVerdict: 'live' | 'unverifiable' | 'none'
   linkedPR?: { number: number; state: string; url?: string }
   linkedIssue?: number
@@ -101,6 +102,9 @@ export function summarizeWorktreeRow(
     ...(row.bot ? { bot: row.bot } : {}),
     parentWorktreeId: row.parentWorktreeId,
     liveTerminalCount: row.liveTerminalCount,
+    ...(row.unverifiableTerminalCount !== undefined
+      ? { unverifiableTerminalCount: row.unverifiableTerminalCount }
+      : {}),
     terminalVerdict: row.terminalVerdict,
     ...(row.linkedPR
       ? {
@@ -140,6 +144,7 @@ function formatWorktreeContextRow(row: RuntimeWorktreePsSummary): string {
   return [
     `${row.displayName || row.branch}`,
     `${row.repo}${row.workspaceKind === 'folder-workspace' ? ' (folder)' : ''}`,
+    `host=${row.hostId ?? 'unverifiable'}`,
     `--worktree id:${row.worktreeId}`,
     agentPart,
     ...(branchPart ? [branchPart] : []),
@@ -152,6 +157,7 @@ export function formatBotContextText(
   input: {
     botName: string
     repos: RuntimeRepoList
+    repoTotalCount: number
     worktrees: RuntimeWorktreePsSummary[]
     worktreeTotalCount: number
     worktreeTruncated: boolean
@@ -167,7 +173,11 @@ export function formatBotContextText(
 ): string {
   const sections: string[] = [`Bot: ${input.botName}`]
 
-  sections.push(`Repos (${input.repos.repos.length}):\n${formatRepoList(input.repos)}`)
+  const repoLines = [formatRepoList(input.repos)]
+  if (input.repos.repos.length < input.repoTotalCount) {
+    repoLines.push(`truncated: showing ${input.repos.repos.length} of ${input.repoTotalCount}`)
+  }
+  sections.push(`Repos (${input.repos.repos.length}):\n${repoLines.join('\n')}`)
 
   const worktreeLines =
     input.worktrees.length === 0
@@ -197,13 +207,15 @@ export function formatBotContextText(
   }
   workerLines.push(formatWorkerListScope(input.workerScope))
   if (input.workerNextCursor) {
-    workerLines.push(`More: --cursor ${input.workerNextCursor}`)
+    workerLines.push(`More: --workers-cursor ${input.workerNextCursor}`)
   }
   sections.push(`Workers (${input.workers.length}):\n${workerLines.join('\n')}`)
 
-  sections.push(
-    `Items (${input.itemsView.items.length}):\n${formatBotItemList(input.itemsView, now)}`
-  )
+  const itemsLines = [formatBotItemList({ ...input.itemsView, nextCursor: undefined }, now)]
+  if (input.itemsView.nextCursor) {
+    itemsLines.push(`More: --items-cursor ${input.itemsView.nextCursor}`)
+  }
+  sections.push(`Items (${input.itemsView.items.length}):\n${itemsLines.join('\n')}`)
 
   if (input.warnings.length > 0) {
     sections.push(`Warnings:\n${input.warnings.map((w) => `Warning: ${w}`).join('\n')}`)

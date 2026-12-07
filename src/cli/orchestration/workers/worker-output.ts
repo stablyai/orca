@@ -32,6 +32,7 @@ export type CreatedBotItemReceipt = {
   uid: string
   title: string
   status: string
+  retained?: true
   canceled?: boolean
   cancelError?: string
 }
@@ -43,6 +44,9 @@ export function formatLinkedItem(item: LinkedItem): string {
 }
 
 export function formatCreatedItem(item: CreatedBotItemReceipt, chatTitle?: string | null): string {
+  if (item.retained) {
+    return `Created item ${item.number} ${JSON.stringify(item.title)} (kept open; start outcome unconfirmed)`
+  }
   if (item.canceled === true) {
     return `Created item ${item.number} ${JSON.stringify(item.title)} (canceled after worker start failed)`
   }

@@ -118,6 +118,17 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
           ['agent', 'codex'],
           ['from', 'term_coord']
         ]
+      ],
+      [
+        'valueless --worktree operand',
+        [
+          ['create-item-title', 'Task'],
+          ['create-item-done-means', 'Done'],
+          ['spec', 'Do work'],
+          ['worktree', true],
+          ['agent', 'codex'],
+          ['from', 'term_coord']
+        ]
       ]
     ]
 
@@ -404,6 +415,150 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
       uid: 'item_uid_42',
       title: 'Fix compound dispatch',
       status: 'planned'
+    })
+  })
+
+  it('retains the item and rewrites recovery commands to --item <n> on uncertain timeout or pending dispatch', async () => {
+    const cancelCalls: unknown[] = []
+    let requestShowState: 'absent' | 'pending' = 'absent'
+    const originalCommand = [
+      'orca',
+      'orchestration',
+      'worker-start',
+      '--create-item-title',
+      'Fix compound dispatch',
+      '--create-item-done-means',
+      'PR merged and CI green',
+      '--spec',
+      'Implement the fix',
+      '--agent',
+      'codex',
+      '--from',
+      'term_coord'
+    ]
+    const client = makeClient(async (method, params) => {
+      if (method === 'bots.items.add') {
+        return {
+          id: '1',
+          ok: true,
+          result: { item: mockBotItem(55), eventId: 'e1', created: true },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      if (method === 'orchestration.workerStart') {
+        throw new RuntimeClientError('runtime_timeout', 'Request timed out', {
+          orchestrationRequestId: 'req_timeout_55',
+          originalCommand
+        })
+      }
+      if (method === 'orchestration.requestShow') {
+        if (requestShowState === 'pending') {
+          return {
+            id: '2',
+            ok: true,
+            result: {
+              requestId: 'req_timeout_55',
+              method: 'orchestration.workerStart',
+              state: 'pending',
+              receipt: { accepted: { dispatchId: 'ctx_pending_55' } }
+            },
+            _meta: { runtimeId: 'rt_1' }
+          }
+        }
+        return {
+          id: '2',
+          ok: true,
+          result: { requestId: 'req_timeout_55', state: 'absent' },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      if (method === 'bots.items.cancel') {
+        cancelCalls.push(params)
+        return {
+          id: '3',
+          ok: true,
+          result: { item: mockBotItem(55), eventId: 'e2' },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      return { id: '9', ok: true, result: {}, _meta: { runtimeId: 'rt_1' } }
+    })
+
+    // 1) Timeout with absent receipt: uncertain outcome -> do NOT cancel, rewrite retryCommand to --item 55.
+    let timeoutErr: unknown
+    try {
+      await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+        flags: new Map<string, string | boolean>([
+          ['create-item-title', 'Fix compound dispatch'],
+          ['create-item-done-means', 'PR merged and CI green'],
+          ['spec', 'Implement the fix'],
+          ['agent', 'codex'],
+          ['from', 'term_coord']
+        ]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+    } catch (error) {
+      timeoutErr = error
+    }
+
+    expect(cancelCalls).toHaveLength(0)
+    expect(timeoutErr).toBeInstanceOf(RuntimeClientError)
+    if (!(timeoutErr instanceof RuntimeClientError)) {
+      throw new Error('Expected RuntimeClientError')
+    }
+    expect(timeoutErr.message).toContain('--item 55')
+    expect(timeoutErr.message).not.toContain('--create-item-title')
+    expect(timeoutErr.data).toMatchObject({
+      createdItem: { number: 55, uid: 'item_uid_42', status: 'planned', retained: true },
+      recovery: {
+        retryCommand: [
+          'orca',
+          'orchestration',
+          'worker-start',
+          '--spec',
+          'Implement the fix',
+          '--agent',
+          'codex',
+          '--from',
+          'term_coord',
+          '--item',
+          '55',
+          '--retry-request',
+          'req_timeout_55'
+        ]
+      }
+    })
+
+    // 2) Timeout reconciliation finds pending accepted dispatch: retain item and preserve dispatchId.
+    requestShowState = 'pending'
+    let pendingErr: unknown
+    try {
+      await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+        flags: new Map<string, string | boolean>([
+          ['create-item-title', 'Fix compound dispatch'],
+          ['create-item-done-means', 'PR merged and CI green'],
+          ['spec', 'Implement the fix'],
+          ['agent', 'codex'],
+          ['from', 'term_coord']
+        ]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+    } catch (error) {
+      pendingErr = error
+    }
+
+    expect(cancelCalls).toHaveLength(0)
+    expect(pendingErr).toBeInstanceOf(RuntimeClientError)
+    if (!(pendingErr instanceof RuntimeClientError)) {
+      throw new Error('Expected RuntimeClientError')
+    }
+    expect(pendingErr.data).toMatchObject({
+      dispatchId: 'ctx_pending_55',
+      createdItem: { number: 55, uid: 'item_uid_42', status: 'planned', retained: true }
     })
   })
 })
