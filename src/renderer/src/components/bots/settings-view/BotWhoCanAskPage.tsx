@@ -91,7 +91,7 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             {t('bots.feishu.name', 'Feishu')}
           </h3>
           <p className="text-sm">
-            {feishu.state.group
+            {feishu.state.group && feishu.state.group.senders.length > 0
               ? t(
                   'bots.feishu.whoGroup',
                   'Your DM, DM allowlist members, and trusted senders in allowed groups can ask the bot. They use the bot’s normal tools and permissions; everyone else gets no response. Everyone in a group can see the bot’s replies.'
