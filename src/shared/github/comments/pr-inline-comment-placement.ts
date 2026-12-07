@@ -12,5 +12,9 @@ export function getPRInlineCommentPlacement(comment: PRComment): PRInlineComment
   if (comment.isOutdated || !comment.path || typeof comment.line !== 'number') {
     return null
   }
+  // Why: a LEFT thread's line counts the old file, so on the modified side it would sit next to unrelated code.
+  if (comment.diffSide === 'LEFT') {
+    return null
+  }
   return { path: comment.path, line: comment.line, startLine: comment.startLine }
 }

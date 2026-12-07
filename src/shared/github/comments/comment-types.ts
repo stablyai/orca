@@ -40,6 +40,8 @@ export type PRComment = {
   line?: number
   /** Start line of the review annotation range (1-based). Absent for single-line comments. */
   startLine?: number
+  /** Diff side `line` counts on: LEFT is the old file, RIGHT the new one. Absent from older hosts and non-GitHub sources. */
+  diffSide?: 'LEFT' | 'RIGHT'
   /** A thread root's last diff lines, ending on `line`; absent from older hosts and non-GitHub sources. */
   diffHunk?: string
   /** Provider-reported bot identity beats login heuristics (qodo/coderabbit use varied names). Absent when non-GitHub gh fallbacks cannot report it. */

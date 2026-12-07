@@ -210,6 +210,7 @@ const prCommentSchema = z
     isOutdated: prFlag('isOutdated'),
     line: prCount('line'),
     startLine: prCount('startLine'),
+    diffSide: salvagedOptional('diffSide', z.enum(['LEFT', 'RIGHT'])),
     diffHunk: prText('diffHunk'),
     isBot: prFlag('isBot')
   })
@@ -227,6 +228,7 @@ const prCommentSchema = z
     isOutdated: comment.isOutdated,
     line: comment.line,
     startLine: comment.startLine,
+    ...(comment.diffSide ? { diffSide: comment.diffSide } : {}),
     // Newer hosts only; absent keeps the comment's shape unchanged for older ones.
     ...(comment.diffHunk ? { diffHunk: comment.diffHunk } : {}),
     isBot: comment.isBot
