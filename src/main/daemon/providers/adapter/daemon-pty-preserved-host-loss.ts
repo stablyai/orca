@@ -1,6 +1,7 @@
 import { PROVIDER_SPAWN_PROTOCOL_VERSION } from '../../protocol/daemon-provider-process-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
+import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../protocol/daemon-provider-relay-protocol'
 import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
 import { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
@@ -94,7 +95,13 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
       .then((verdict) => {
         if (verdict === 'gone' && stillLost()) {
           this.endPreservedSessionsAsHostLoss()
-        } else if (!this.respawnAdoptionClosed && this.client.isConnected()) {
+        } else if (
+          !this.respawnAdoptionClosed &&
+          this.client.isConnected() &&
+          // Each re-attach reads its size; without getSize that is a full inventory per pane (N^2).
+          !this.getSizeUnsupported &&
+          this.protocolVersion >= GET_SIZE_PROTOCOL_VERSION
+        ) {
           // The drop detached these streams; panes re-attach as they do on the current daemon.
           const ids = [...this.sessionsAwaitingDaemonRecovery]
           for (const id of ids) {
