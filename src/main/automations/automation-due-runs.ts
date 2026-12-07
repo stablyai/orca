@@ -136,6 +136,9 @@ export async function runOnceDue(
       return null
     }
     if (automation.once?.by === undefined && !automation.bot) {
+      if (prefetchedRuns && onceClaimed(ctx.store.listAutomationRuns(automationId))) {
+        return null
+      }
       await ctx.once?.expire(automation)
       return null
     }

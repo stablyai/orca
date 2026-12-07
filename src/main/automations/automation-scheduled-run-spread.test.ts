@@ -285,11 +285,23 @@ describe('runOnceDue expiry without a deadline', () => {
     })
   })
 
-  it('still expires a non-bot wait with no --by unrun', async () => {
+  it('still expires a non-bot wait with no --by unrun, unless claimed before lane entry', async () => {
     const automation = noByWait(false)
     const { ctx, runs, expire, dispatched } = waitContext(automation)
 
-    await runOnceDue(ctx, automation.id, DTSTART + WAIT_EXPIRY_MS)
+    // A stale empty snapshot must not expire a wait claimed by an event before lane entry.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: onceClaimed reads only trigger and status
+    runs.push({
+      id: 'event-run-1',
+      automationId: automation.id,
+      trigger: 'event',
+      status: 'pending'
+    } as AutomationRun)
+    await runOnceDue(ctx, automation.id, DTSTART + WAIT_EXPIRY_MS, [])
+    expect(expire).not.toHaveBeenCalled()
+
+    runs.length = 0
+    await runOnceDue(ctx, automation.id, DTSTART + WAIT_EXPIRY_MS, [])
 
     expect(expire).toHaveBeenCalledTimes(1)
     expect(runs).toHaveLength(0)
