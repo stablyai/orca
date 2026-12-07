@@ -10,7 +10,10 @@ import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../
 import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { peerMailPairing, takesPeerMailFromHere } from '../peer-mail/peer-mail-delivery'
-import type { OrchestrationWorkerServer } from '../environment-transport'
+import type {
+  OrchestrationEnvironmentTransport,
+  OrchestrationWorkerServer
+} from '../environment-transport'
 import {
   getAnnouncedPairing,
   recordAnnouncedPairing,
@@ -199,12 +202,34 @@ export function noteAnnounced(db: OrchestrationDb, asks: PairedServerAsks, seenA
 /** The pairings this server's rows are kept under that are no longer paired: removed while this
  *  computer couldn't settle them (offline, by the CLI, or on an older build). Their rows are retired,
  *  never carried to the pairing the server answers under now, so a re-pair starts off. */
-export function removedServerRoutes(
+export async function pairedEnvironments(
+  transport: OrchestrationEnvironmentTransport | null
+): Promise<ReadonlySet<string> | null> {
+  const listed = await transport?.list?.().catch(() => undefined)
+  return listed ? new Set(listed.map((entry) => entry.environmentId)) : null
+}
+
+export async function removedServerRoutes(
   db: OrchestrationDb,
   asks: PairedServerAsks,
-  pairedEnvironments: ReadonlySet<string>
-): string[] {
-  return serverRouteEnvironments(db, asks.serverKey).filter(
+  pairedEnvironments: ReadonlySet<string>,
+  transport?: OrchestrationEnvironmentTransport | null
+): Promise<string[]> {
+  const candidates = serverRouteEnvironments(db, asks.serverKey).filter(
     (environmentId) => !pairedEnvironments.has(environmentId)
   )
+  if (!transport?.hasEnvironment || candidates.length === 0) {
+    return candidates
+  }
+  const removed: string[] = []
+  for (const environmentId of candidates) {
+    // A hidden share is absent from `transport.list()`, yet still present here.
+    const present = await Promise.resolve()
+      .then(() => transport.hasEnvironment!(environmentId))
+      .catch(() => true)
+    if (!present) {
+      removed.push(environmentId)
+    }
+  }
+  return removed
 }

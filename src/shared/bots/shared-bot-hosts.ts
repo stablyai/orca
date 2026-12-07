@@ -49,6 +49,9 @@ export type SharedBotHostView = {
   holds: boolean
   /** This device's held messages the cloud still reports, oldest first. */
   held: SharedBotHeldView[]
+  /** True when the same host is also a paired server on this computer: kept live in the catalog
+   *  for open surfaces, ownership and federation, omitted from display and mirror lists. */
+  hidden?: true
 }
 
 /** A share as a device lists it, with how that device reaches it; nothing holds while held sends

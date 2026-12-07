@@ -11,6 +11,7 @@ import {
 import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   listSharedHostEnvironments,
+  sharedHostEnvironment,
   sharedHostEnvironmentNamed,
   sharedHostKey,
   sharedHostsReady
@@ -55,8 +56,15 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
         environmentId: environment.id,
         name: environment.name
       })),
-    hasEnvironment: async (environmentId) =>
-      (await servers()).some((environment) => environment.id === environmentId),
+    hasEnvironment: async (environmentId) => {
+      await sharedHostsReady()
+      return (
+        sharedHostEnvironment(environmentId) !== null ||
+        (await listEnvironments(registryRoot())).some(
+          (environment) => environment.id === environmentId
+        )
+      )
+    },
     onEnvironmentRemoved: onRuntimeEnvironmentRemoved,
     // Loaded on first dial: the routing graph is large and most hosts never place remote workers.
     call: async (selector, method, params, timeoutMs, envelope, expectedPairingRevision, send) => {

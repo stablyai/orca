@@ -10,6 +10,7 @@ import { isRemovedRuntimeHostId } from './removed-runtime-host-rows'
 import { getEnvironmentSshStateGeneration } from '../slices/ssh/runtime-environment-ssh'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import {
+  listedSharedBotHostEnvironmentIds,
   readSharedBotHosts,
   sharedBotHostsAnswered
 } from '../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -151,7 +152,13 @@ export async function loadRuntimeHostCatalogs(
       }
       // A listed stopped host is never read; before its machine verifies, its restored owners still clear.
       if (listed) {
-        onListed?.([...environmentIds, ...relayed.map((host) => host.environmentId)])
+        onListed?.([
+          ...new Set([
+            ...environmentIds,
+            ...(listedSharedBotHostEnvironmentIds() ?? []),
+            ...relayed.map((host) => host.environmentId)
+          ])
+        ])
       }
       await Promise.all(loadableRelayedWslHostIds(relayed).map(loadHost))
     })

@@ -16,7 +16,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   agentHomeHostId,
   agentHomeOwnerHostId,
-  readSharedBotHosts,
+  sharedBotHostFor,
   subscribeSharedBotHosts
 } from './shared-bot-host-catalog'
 
@@ -61,13 +61,15 @@ function sharedHomeHost(state: ReturnType<HomeCatalogStore['getState']>): string
   if (parsed?.kind !== 'runtime' || (!person && parseWorkspaceKey(id)?.type !== 'folder')) {
     return null
   }
-  return readSharedBotHosts().some((view) => view.environmentId === parsed.environmentId)
+  return sharedBotHostFor({ kind: 'environment', environmentId: parsed.environmentId }) !== null
     ? parsed.environmentId
     : null
 }
 
 function linkOf(environmentId: string | null): string | null {
-  return readSharedBotHosts().find((view) => view.environmentId === environmentId)?.link ?? null
+  return environmentId
+    ? (sharedBotHostFor({ kind: 'environment', environmentId })?.link ?? null)
+    : null
 }
 
 /** The live shared host whose list should hold the active Home, while its row is missing. */

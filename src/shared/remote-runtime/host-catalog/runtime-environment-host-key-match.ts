@@ -17,8 +17,19 @@ export function sameHostKeyB64(a: string, b: string): boolean {
 }
 
 /** Why: pairing links accept unpadded and URL-safe Base64, which decode to the same key. */
-function canonicalHostKeyB64(publicKeyB64: string): string {
+export function canonicalHostKeyB64(publicKeyB64: string): string {
   return publicKeyB64.trim().replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '')
+}
+
+export function hasCanonicalHostKey(
+  keys: ReadonlySet<string> | undefined,
+  hostKey: string | undefined
+): boolean {
+  if (!hostKey || !keys || keys.size === 0) {
+    return false
+  }
+  const canonical = canonicalHostKeyB64(hostKey)
+  return canonical.length > 0 && keys.has(canonical)
 }
 
 /** Retain saved key spelling: the fingerprint hashes its text, so respelling would retire the server’s workspaces. */

@@ -12,7 +12,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { useTranslate } from '@/i18n/use-translate'
 import {
   sharedBotHostFor,
-  useSharedBotHosts
+  useKnownSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 
@@ -84,7 +84,7 @@ export function useSharedBotHeldMessages(
   const t = useTranslate()
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   // Read for its changes; the lookup below is the same catalog's.
-  const hosts = useSharedBotHosts()
+  const hosts = useKnownSharedBotHosts()
   return useMemo(() => {
     const host =
       environmentId !== null && hosts.length > 0

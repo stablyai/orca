@@ -10,7 +10,7 @@ import {
 } from '../../../../../shared/bots/shared-bot-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { readSharedBotHosts, subscribeSharedBotHosts } from './shared-bot-host-catalog'
+import { readKnownSharedBotHosts, subscribeSharedBotHosts } from './shared-bot-host-catalog'
 
 /** Moves one placeholder tab to the chat its host started for it: the chat opens through the same
  *  path as any of the agent's chats, and the placeholder closes only once it has. */
@@ -38,7 +38,7 @@ export function installSharedBotNewChatSwap(): () => void {
   const swapping = new Set<string>()
   const run = (): void => {
     const tabsByWorkspace = useAppStore.getState().unifiedTabsByWorktree
-    for (const host of readSharedBotHosts()) {
+    for (const host of readKnownSharedBotHosts()) {
       if (host.link !== 'live') {
         continue
       }

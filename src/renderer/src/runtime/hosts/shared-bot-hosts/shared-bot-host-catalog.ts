@@ -21,7 +21,8 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 
 const NO_HOSTS: readonly SharedBotHostView[] = []
 const NO_REQUESTS: readonly SharedBotRequestView[] = []
-let views: readonly SharedBotHostView[] = NO_HOSTS
+let allViews: readonly SharedBotHostView[] = NO_HOSTS
+let visibleViews: readonly SharedBotHostView[] = NO_HOSTS
 let requests: readonly SharedBotRequestView[] = NO_REQUESTS
 // Whether this account's Orca Cloud takes shares; null until it answers either way.
 let sharing: boolean | null = null
@@ -41,9 +42,11 @@ let hostsChanged: SharedBotHostsChanged = () => {}
 export type SharedBotHostsChanged = (endedEnvironmentIds: readonly string[]) => void
 
 function setState(next: SharedBotHostsState): void {
-  const before = new Set(views.map((view) => view.environmentId))
+  const before = new Set(allViews.map((view) => view.environmentId))
   // Fail closed: only a host explicitly offering team sharing exposes shared hosts or requests.
-  views = next.sharing === true ? next.hosts : NO_HOSTS
+  allViews = next.sharing === true ? next.hosts : NO_HOSTS
+  const nextVisible = allViews.filter((view) => !view.hidden)
+  visibleViews = nextVisible.length === 0 ? NO_HOSTS : nextVisible
   requests = next.sharing === true ? (next.requests ?? NO_REQUESTS) : NO_REQUESTS
   sharing = next.sharing
   hydrated = true
@@ -55,7 +58,7 @@ function setState(next: SharedBotHostsState): void {
 }
 
 function applyHosts(before: ReadonlySet<string>): void {
-  const after = new Set(views.map((view) => view.environmentId))
+  const after = new Set(allViews.map((view) => view.environmentId))
   if (after.size === before.size && [...after].every((id) => before.has(id))) {
     return
   }
@@ -76,8 +79,9 @@ export function installSharedBotHostCatalog(
   return () => {
     stop()
     firstAnswer = Promise.resolve()
-    const before = new Set(views.map((view) => view.environmentId))
-    views = NO_HOSTS
+    const before = new Set(allViews.map((view) => view.environmentId))
+    allViews = NO_HOSTS
+    visibleViews = NO_HOSTS
     requests = NO_REQUESTS
     sharing = null
     hydrated = false
@@ -100,8 +104,14 @@ export function sharedBotHostsAnswered(): Promise<void> {
   return firstAnswer
 }
 
+/** Visible shared hosts for display, discovery and mirroring (excludes shares hidden behind a paired server). */
 export function readSharedBotHosts(): readonly SharedBotHostView[] {
-  return views
+  return visibleViews
+}
+
+/** Every active shared host, including shares hidden behind a paired server on this computer. */
+export function readKnownSharedBotHosts(): readonly SharedBotHostView[] {
+  return allViews
 }
 
 /** The shared hosts' environment ids once main has said which are; null before then (or after a
@@ -110,7 +120,7 @@ export function listedSharedBotHostEnvironmentIds(): readonly string[] | null {
   if (isPairedWebClientWindow()) {
     return []
   }
-  return hydrated ? views.map((view) => view.environmentId) : null
+  return hydrated ? allViews.map((view) => view.environmentId) : null
 }
 
 export function subscribeSharedBotHosts(listener: () => void): () => void {
@@ -121,7 +131,7 @@ export function subscribeSharedBotHosts(listener: () => void): () => void {
 /** Whether a target is a shared agent's host, which main reaches over its share link. */
 export function sharedBotHostFor(target: RuntimeClientTarget): SharedBotHostView | null {
   return target.kind === 'environment'
-    ? (views.find((view) => view.environmentId === target.environmentId) ?? null)
+    ? (allViews.find((view) => view.environmentId === target.environmentId) ?? null)
     : null
 }
 
@@ -159,7 +169,7 @@ export function isSharedBotHost(hostId: ExecutionHostId): boolean {
 
 /** The host running a shared agent, by its id; null for an agent not shared with this account. */
 export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
-  const shared = views.find((view) => view.botId === botId)
+  const shared = visibleViews.find((view) => view.botId === botId)
   return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
 }
 
@@ -180,7 +190,7 @@ export type AgentHomeContext = {
 
 /** The shares whose agent's Home is `folderWorkspaceId`, in the share list's order. */
 function homeShares(folderWorkspaceId: string, botId: string | undefined): SharedBotHostView[] {
-  return views.filter((view) => {
+  return visibleViews.filter((view) => {
     const hostId = toRuntimeExecutionHostId(view.environmentId)
     const bots = readHostBots(hostId)
     return (
@@ -214,7 +224,9 @@ export function agentHomeHostId(
     if (live.some((view) => toRuntimeExecutionHostId(view.environmentId) === current)) {
       return null
     }
-    const isShare = views.some((view) => toRuntimeExecutionHostId(view.environmentId) === current)
+    const isShare = allViews.some(
+      (view) => toRuntimeExecutionHostId(view.environmentId) === current
+    )
     const holdsRow = context.rows?.some(
       (row) => row.id === scope.folderWorkspaceId && getRepoExecutionHostId(row) === current
     )
@@ -261,8 +273,12 @@ export function useSharedBotHosts(): readonly SharedBotHostView[] {
   return useSyncExternalStore(subscribeSharedBotHosts, readSharedBotHosts)
 }
 
+export function useKnownSharedBotHosts(): readonly SharedBotHostView[] {
+  return useSyncExternalStore(subscribeSharedBotHosts, readKnownSharedBotHosts)
+}
+
 /** `sharedBotHostOf`, followed for its changes. */
 export function useSharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | null {
-  useSharedBotHosts()
+  useKnownSharedBotHosts()
   return sharedBotHostOf(hostId)
 }

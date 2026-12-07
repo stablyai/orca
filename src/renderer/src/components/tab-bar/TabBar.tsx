@@ -23,7 +23,7 @@ import {
 } from '../bots/sharing/use-shared-bot-menu-reads'
 import {
   sharedBotHostOf,
-  useSharedBotHosts
+  useKnownSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
@@ -63,7 +63,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const { worktreeId, groupId, onPinFile } = props
   const runtime = useTabBarRuntimeModel({ worktreeId, groupId })
   const botGroup = useBotGroupForWorkspace(worktreeId)
-  useSharedBotHosts()
+  useKnownSharedBotHosts()
   const createMenu = useTabBarCreateMenuShell()
   const projectedItems = useTabBarItemProjection({
     props,
