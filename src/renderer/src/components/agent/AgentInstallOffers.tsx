@@ -6,6 +6,7 @@ import { ManagedRuntimeInstallRow } from '@/components/managed-runtime/ManagedRu
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import {
   useManagedRuntimeInstall,
   type ManagedRuntimeInstallObservation
@@ -16,6 +17,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentInstallOfferCandidates } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerMenuLaunch } from './AgentLaunchPickerMenuRow'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
@@ -30,6 +32,7 @@ export function AgentInstallOffers({
   entries,
   hostTarget: suppliedHostTarget,
   disabledAgents: suppliedDisabledAgents,
+  disabled,
   runLaunch,
   leading,
   leadingChoices,
@@ -41,6 +44,7 @@ export function AgentInstallOffers({
   entries?: readonly AgentPickerEntry[]
   hostTarget?: RuntimeClientTarget | null
   disabledAgents?: Iterable<unknown> | null
+  disabled?: boolean
   runLaunch?: AgentPickerMenuLaunch
   leading?: ReactNode
   leadingChoices?: readonly AgentPickerChoice[]
@@ -49,11 +53,11 @@ export function AgentInstallOffers({
   variant?: 'launch' | 'create'
 }): JSX.Element {
   const t = useTranslate()
-  const desktopDisabled = useAppStateValue((s) => s.settings?.disabledTuiAgents)
-  const candidates = agentInstallOfferCandidates(suppliedDisabledAgents ?? desktopDisabled)
+  const desktopSettings = useAppStateValue((s) => s.settings)
+  const settledContext = model?.state === 'settled' ? model.pickerContext : undefined
   const executionHostId =
     model?.state === 'settled'
-      ? (model.pickerContext?.executionHostId ?? model.rows[0]?.executionHostId)
+      ? (settledContext?.executionHostId ?? model.rows[0]?.executionHostId)
       : entries?.[0]?.rows[0]?.executionHostId
   const hostTarget =
     suppliedHostTarget !== undefined
@@ -61,6 +65,31 @@ export function AgentInstallOffers({
       : executionHostId
         ? structuredAgentSessionTargetForHost(executionHostId)
         : LOCAL_TARGET
+  const runtimeOwner =
+    hostTarget?.kind === 'environment'
+      ? {
+          executionHostId: toRuntimeExecutionHostId(hostTarget.environmentId),
+          pairingRevision: settledContext?.pairingRevision,
+          runtimeId: settledContext?.runtimeId,
+          contact: ''
+        }
+      : null
+  const observeHostPrefs = suppliedDisabledAgents === undefined && runtimeOwner !== null
+  const { settings: hostSettings } = useHostAgentMenuSettings(
+    runtimeOwner,
+    desktopSettings,
+    observeHostPrefs,
+    observeHostPrefs
+  )
+  const effectiveDisabled =
+    suppliedDisabledAgents !== undefined
+      ? suppliedDisabledAgents
+      : hostTarget?.kind === 'local'
+        ? desktopSettings?.disabledTuiAgents
+        : hostTarget?.kind === 'environment'
+          ? hostSettings?.disabledTuiAgents
+          : undefined
+  const candidates = agentInstallOfferCandidates(effectiveDisabled)
   const target = hostTarget ?? LOCAL_TARGET
   const observations: Record<'claude' | 'codex', ManagedRuntimeInstallObservation> = {
     claude: useManagedRuntimeInstall(
@@ -93,18 +122,49 @@ export function AgentInstallOffers({
         return (
           <ManagedRuntimeInstallRow key={agent} observation={obs} agentLabel={label} menu={false}>
             {(line, actions) => (
-              <div className="flex items-center justify-between gap-2 px-2 py-1.5">
-                <div className="flex min-w-0 flex-1 items-start gap-2">
-                  <span className="mt-0.5 shrink-0">
-                    <AgentIcon agent={agent} size={14} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm leading-tight">{label}</div>
-                    <div className="mt-0.5">{line}</div>
+              <DropdownMenuItem
+                variant={variant}
+                disabled={disabled}
+                className="h-auto py-1.5"
+                onSelect={(event) => {
+                  event.preventDefault()
+                  if (disabled) {
+                    return
+                  }
+                  ;(event.currentTarget as HTMLElement)
+                    .querySelector<HTMLButtonElement>('button:not(:disabled)')
+                    ?.click()
+                }}
+              >
+                <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-start gap-2">
+                    <span className="mt-0.5 shrink-0">
+                      <AgentIcon agent={agent} size={14} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm leading-tight">{label}</div>
+                      <div
+                        className="mt-0.5"
+                        onClick={(event) => {
+                          if ((event.target as HTMLElement).closest('button')) {
+                            event.stopPropagation()
+                          }
+                        }}
+                      >
+                        {line}
+                      </div>
+                    </div>
                   </div>
+                  {actions ? (
+                    <div
+                      className="flex shrink-0 items-center"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {actions}
+                    </div>
+                  ) : null}
                 </div>
-                {actions ? <div className="flex shrink-0 items-center">{actions}</div> : null}
-              </div>
+              </DropdownMenuItem>
             )}
           </ManagedRuntimeInstallRow>
         )
@@ -115,6 +175,7 @@ export function AgentInstallOffers({
           <DropdownMenuItem
             key={agent}
             variant={variant}
+            disabled={disabled}
             onSelect={(event) => {
               if (runLaunch(setupRow) === false) {
                 event.preventDefault()
@@ -138,7 +199,12 @@ export function AgentInstallOffers({
     <>
       {leading}
       {leadingChoices?.map((choice) => (
-        <DropdownMenuItem key={choice.id} variant={variant} onSelect={choice.onSelect}>
+        <DropdownMenuItem
+          key={choice.id}
+          variant={variant}
+          disabled={disabled}
+          onSelect={choice.onSelect}
+        >
           {choice.icon}
           <span className="min-w-0 flex-1 truncate">{choice.label}</span>
         </DropdownMenuItem>

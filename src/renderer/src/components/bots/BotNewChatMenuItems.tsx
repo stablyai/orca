@@ -10,6 +10,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { AgentInstallOffers } from '../agent/AgentInstallOffers'
 import type { AgentPickerMenuLaunch } from '../agent/AgentLaunchPickerMenuRow'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
+import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
 import { BotAgentAvatar } from './BotAgentAvatar'
 import { botAgentLabel } from './bot-presentation'
@@ -37,7 +38,10 @@ export function BotNewChatMenuItems({
   const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, workspaceId)
 
   const entries = offers.agents
-  const hasReady = entries.some((entry) => !entry.unavailable)
+  const isTeammate = offers.workspaceTabs === 'teammate'
+  const hasReady =
+    !(isTeammate ? false : isAgentMenuZeroReady(model)) &&
+    entries.some((entry) => !entry.unavailable)
   return (
     <>
       <DropdownMenuItem variant="create" onSelect={() => void newHomeChat()}>

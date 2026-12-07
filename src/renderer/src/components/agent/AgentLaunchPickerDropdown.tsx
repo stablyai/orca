@@ -83,7 +83,16 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const underChoices = props.choices?.filter((choice) => !choice.leading)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
-  const [paneAgent, setPaneAgent] = useState(agent)
+  const [paneAgent, setPaneAgent] = useState<Agent | null>(() => {
+    const ready = entries.filter((entry) => entry.rows.some(agentMenuRowReady))
+    const pool = ready.length > 0 ? ready : entries
+    return (
+      pool.find((entry) => entry.agent === agent)?.agent ??
+      pool.find((entry) => entry.surfaces.length > 0)?.agent ??
+      pool[0]?.agent ??
+      agent
+    )
+  })
   const railPane = useAgentPickerRailPane()
   // A typed-in query opens on an agent's search instead.
   const [terminalPane, setTerminalPane] = useState(
@@ -93,15 +102,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [switched, setSwitched] = useState(false)
   const [searching, setSearching] = useState(() => Boolean(props.initialQuery?.trim()))
   const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
-  const hasReady = entries.some((entry) => entry.rows.some(agentMenuRowReady))
-  const readyForInitial = (entry: AgentPickerEntry | undefined) =>
-    Boolean(entry && (!hasReady || entry.rows.some(agentMenuRowReady)))
-  const paneCandidate = entries.find((entry) => entry.agent === paneAgent)
-  const agentCandidate = entries.find((entry) => entry.agent === agent)
   const pane =
-    (switched ? paneCandidate : undefined) ??
-    (readyForInitial(paneCandidate) ? paneCandidate : undefined) ??
-    (readyForInitial(agentCandidate) ? agentCandidate : undefined) ??
+    entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]

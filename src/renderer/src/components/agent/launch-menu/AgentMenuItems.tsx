@@ -96,7 +96,7 @@ export function ProjectedAgentMenuItems({
     detection: { detectedIds, detectionFailed, needsServerUpdate }
   } = model
   const defaultAgent = 'defaultTuiAgent' in model ? model.defaultTuiAgent : desktopDefaultAgent
-  const detectionError = detectedIds === null && (detectionFailed || needsServerUpdate)
+  const detectionError = needsServerUpdate || (detectedIds === null && detectionFailed)
   const zeroReady = isAgentMenuZeroReady(model)
   return (
     <>
@@ -123,13 +123,19 @@ export function ProjectedAgentMenuItems({
         <SubscribedAgentLaunchPickerMenu
           shortcutLabels={shortcutLabels}
           model={model}
+          disabled={disabled}
           inventory={pickerInventory}
           runLaunch={runLaunch}
           onSelectAgent={onSelectPickerAgent}
           hideSearch={hidePickerSearch}
         />
       ) : zeroReady ? (
-        <AgentInstallOffers model={model} runLaunch={runLaunch} hideAgentSettings />
+        <AgentInstallOffers
+          model={model}
+          disabled={disabled}
+          runLaunch={runLaunch}
+          hideAgentSettings
+        />
       ) : (
         rows.map((row, index) => {
           const { agent } = row

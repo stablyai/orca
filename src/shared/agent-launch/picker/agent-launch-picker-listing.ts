@@ -23,8 +23,9 @@ export function isAgentMenuZeroReady(
     return false
   }
   if (
-    model.detection?.detectedIds === null &&
-    (model.detection.detectionFailed || model.detection.needsServerUpdate)
+    model.detection &&
+    (model.detection.needsServerUpdate ||
+      (model.detection.detectedIds === null && model.detection.detectionFailed))
   ) {
     return false
   }

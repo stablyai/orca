@@ -60,7 +60,7 @@ it('detects 0-ready settled menus and filters disabled install offer candidates'
     isAgentMenuZeroReady({
       state: 'settled',
       rows: [],
-      detection: { detectedIds: null, detectionFailed: false, needsServerUpdate: true }
+      detection: { detectedIds: [], detectionFailed: false, needsServerUpdate: true }
     })
   ).toBe(false)
   expect(

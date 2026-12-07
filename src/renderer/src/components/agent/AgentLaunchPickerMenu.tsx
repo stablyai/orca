@@ -249,6 +249,7 @@ export function AgentLaunchPickerMenu({
             <AgentInstallOffers
               model={model}
               entries={entries}
+              disabled={disabled}
               runLaunch={runLaunch}
               hideAgentSettings
             />

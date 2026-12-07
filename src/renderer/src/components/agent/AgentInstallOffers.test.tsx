@@ -94,6 +94,7 @@ it('offers one-click managed install for Claude and Codex without closing the me
   expect(screen.getByText('Claude')).toBeTruthy()
   expect(screen.queryByText('Codex')).toBeNull()
   expect(screen.getByText('Agent settings…')).toBeTruthy()
+  expect(screen.getByText('Claude').closest('[role="menuitem"]')).toBeTruthy()
 
   const installBtn = screen.getByRole('button', { name: 'Install' })
   await act(async () => {
@@ -186,7 +187,7 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
     makeEntry('cline', 'Cline', { kind: 'chat', agent: 'cline', setup: true })
   ]
   const onOpenAgentSettings = vi.fn()
-  render(
+  const { rerender } = render(
     <TooltipProvider>
       <DropdownMenu open modal={false}>
         <DropdownMenuTrigger>Open</DropdownMenuTrigger>
@@ -209,6 +210,30 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
   expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Codex'])
   expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
   expect(screen.getByText('Agent settings…')).toBeTruthy()
+
+  // Background refresh making the default agent ready keeps the resolved Codex pane stable.
+  rerender(
+    <TooltipProvider>
+      <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <AgentLaunchPickerDropdown
+            entries={[
+              makeEntry('claude', 'Claude', { kind: 'chat', agent: 'claude' }),
+              ...entries.slice(1)
+            ]}
+            agent="claude"
+            draftScope={{}}
+            onPaneChange={vi.fn()}
+            onPick={vi.fn()}
+            onClose={vi.fn()}
+            onOpenAgentSettings={onOpenAgentSettings}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  )
+  expect(screen.getByRole('tab', { name: 'Codex' }).getAttribute('aria-selected')).toBe('true')
 
   const input = document.querySelector<HTMLInputElement>('[cmdk-input]')!
   await act(async () => {
@@ -246,8 +271,23 @@ it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offere
         <BotNewChatMenuItems
           bot={bot}
           offers={{
-            agents: [{ agent: 'claude', unavailable: 'not-installed' }],
+            agents: [{ agent: 'claude' }],
             workspaceTabs: 'all'
+          }}
+          model={{
+            state: 'settled',
+            rows: [
+              { kind: 'chat', agent: 'claude', setup: true },
+              { kind: 'chat', agent: 'codex', setup: true }
+            ],
+            detection: {
+              detectedIds: [],
+              isLoading: false,
+              detectionFailed: false,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              refresh: async () => []
+            }
           }}
         />
       </DropdownMenuContent>
