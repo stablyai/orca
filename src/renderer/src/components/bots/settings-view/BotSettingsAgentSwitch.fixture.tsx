@@ -23,7 +23,10 @@ function seedAgents(): void {
   const call = window.api.runtime.call
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
-    call: async (args: { method: string; params: Record<string, unknown> }) => {
+    call: async (args: {
+      method: string
+      params?: { agent?: TuiAgent; updates?: Partial<Bot> }
+    }) => {
       if (
         args.method === 'agentSession.modelCatalog' &&
         args.params?.agent === 'codex' &&
@@ -35,9 +38,12 @@ function seedAgents(): void {
         return { ok: true, result: { origin: 'probe', models: [], fetchedAt: Date.now() } }
       }
       if (args.method !== 'bots.update') {
-        return call(args as Parameters<typeof call>[0])
+        return call(args)
       }
-      const saved = args.params.updates as Partial<Bot>
+      const saved = args.params?.updates
+      if (!saved) {
+        throw new Error('Fixture bot update is missing changes')
+      }
       updates.push(saved)
       showSaved?.(saved)
       return { ok: true, result: { bot: { ...builder, ...saved } } }
