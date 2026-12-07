@@ -15,7 +15,6 @@ import {
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { connectionHostStatus } from '../../query/host-status-query'
-import { openMobileAgentMessageTerminal } from '../../session/tabs/mobile-agent-message-terminal'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
@@ -24,20 +23,15 @@ import { relaysToServers } from '../../worktree/execution-hosts/execution-host-s
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { sessionTerminalClientFocusResult } from '../session/mobile-session-terminal-operations'
 import {
-  acquireConnectedHostClient,
   executeMobileClientFocusRequest,
-  scopedClientForPlace,
-  sortPlacesConnectedFirst,
+  executeMobileTerminalLink,
   type CollectedMobileHostCandidates
 } from './mobile-terminal-focus-execution'
-import {
-  resolveMobileTerminalEnvironmentTargets,
-  type MobileTerminalDirectHostCandidate,
-  type MobileTerminalHostPlace,
-  type MobileTerminalRelayedHostCandidate
+import type {
+  MobileTerminalDirectHostCandidate,
+  MobileTerminalHostPlace,
+  MobileTerminalRelayedHostCandidate
 } from './mobile-terminal-link-target'
-
-const TERMINAL_LINK_OPEN_TIMEOUT_MS = 10_000
 
 async function collectMobileHostCandidates(
   allClients: readonly { hostId: string; client: RpcClient }[]
@@ -131,77 +125,32 @@ export function MobileTerminalFocusRouter(): null {
       const generation = ++linkGenerationRef.current
       const isCurrent = (): boolean => linkGenerationRef.current === generation
       try {
-        const { directHosts, relayedHosts, clientsByHostId } = await collectMobileHostCandidates(
-          rpcClients.getAllClients()
-        )
-        if (!isCurrent()) {
-          return
-        }
-        const resolution = resolveMobileTerminalEnvironmentTargets(
-          link.reference,
-          link.origin,
-          directHosts,
-          relayedHosts
-        )
-        if (resolution.kind === 'ambiguous') {
+        const result = await executeMobileTerminalLink({
+          link,
+          isCurrent,
+          rpcClients,
+          collectCandidates: collectMobileHostCandidates,
+          navigateToPlace
+        })
+        if (result.kind === 'ambiguous') {
           Alert.alert(
             t('bots.terminalLink.title', 'Terminal unavailable'),
             t(
               'bots.terminalLink.ambiguousEnvironment',
               'Multiple paired servers match "{{environment}}".',
-              { environment: link.reference.environment ?? '' }
+              { environment: result.environment }
             )
           )
-          return
-        }
-        if (resolution.kind === 'missing') {
+        } else if (result.kind === 'missing') {
           Alert.alert(
             t('bots.terminalLink.title', 'Terminal unavailable'),
             t(
               'bots.terminalLink.unknownEnvironment',
               'Server "{{environment}}" is not paired on this device.',
-              { environment: link.reference.environment ?? '' }
+              { environment: result.environment }
             )
           )
-          return
-        }
-        const deadline = Date.now() + TERMINAL_LINK_OPEN_TIMEOUT_MS
-        const orderedTargets = sortPlacesConnectedFirst(resolution.targets, clientsByHostId)
-        for (const place of orderedTargets) {
-          const acquired = await acquireConnectedHostClient(
-            rpcClients,
-            place.hostId,
-            isCurrent,
-            deadline,
-            clientsByHostId.get(place.hostId)
-          )
-          if (!isCurrent()) {
-            acquired?.release()
-            return
-          }
-          if (!acquired) {
-            continue
-          }
-          try {
-            const scopedClient = scopedClientForPlace(acquired.client, place)
-            const opened = await openMobileAgentMessageTerminal(
-              scopedClient,
-              link.reference.handle,
-              isCurrent,
-              deadline
-            )
-            if (!isCurrent()) {
-              return
-            }
-            if (!('failure' in opened)) {
-              navigateToPlace(place, opened.worktreeId, opened.paneKey)
-              return
-            }
-          } finally {
-            acquired.release()
-          }
-        }
-        if (isCurrent()) {
+        } else if (result.kind === 'unavailable') {
           Alert.alert(
             t('bots.terminalLink.title', 'Terminal unavailable'),
             t(

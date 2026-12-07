@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => {
     activateAndRevealWorkspace: vi.fn(() => true),
     activateTabAndFocusPane: vi.fn(),
     activateTerminalTabOnOwner: vi.fn<() => Promise<boolean> | null>(() => null),
+    refreshWebRuntimeSessionTabsSnapshot: vi.fn(async () => {}),
     callRuntimeRpc: vi.fn(),
     toastInfo: vi.fn()
   }
@@ -76,6 +77,10 @@ vi.mock('@/lib/workspace/tabs/terminal-tab-owner-activation', () => ({
   activateTerminalTabOnOwner: mocks.activateTerminalTabOnOwner
 }))
 
+vi.mock('@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot', () => ({
+  refreshWebRuntimeSessionTabsSnapshot: mocks.refreshWebRuntimeSessionTabsSnapshot
+}))
+
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.callRuntimeRpc
 }))
@@ -100,6 +105,8 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
     mocks.activateTabAndFocusPane.mockReset()
     mocks.activateTerminalTabOnOwner.mockReset()
     mocks.activateTerminalTabOnOwner.mockReturnValue(null)
+    mocks.refreshWebRuntimeSessionTabsSnapshot.mockReset()
+    mocks.refreshWebRuntimeSessionTabsSnapshot.mockResolvedValue(undefined)
     mocks.callRuntimeRpc.mockReset()
     mocks.toastInfo.mockReset()
     vi.stubGlobal('window', {
@@ -179,6 +186,77 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
       leafId: 'leaf-moved'
     })
     expect(revealed).toBe(false)
+    expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
+    expect(mocks.activateTerminalTabOnOwner).not.toHaveBeenCalled()
+  })
+
+  it('recovers a paired-host split leaf via session snapshot refresh or owner activation when only the mirrored leaf is missing', async () => {
+    mocks.state.tabsByWorktree = { 'wt-1': [makeTab('web-terminal-tab-1', 'wt-1')] }
+    mocks.state.terminalLayoutsByTabId = {
+      'web-terminal-tab-1': makeLeafLayout('leaf-existing', 'remote:env-build:term_existing')
+    }
+
+    // Snapshot refresh pulls the newly split pane into local state and reveals it immediately.
+    mocks.refreshWebRuntimeSessionTabsSnapshot.mockImplementationOnce(async () => {
+      mocks.state.terminalLayoutsByTabId['web-terminal-tab-1'] = {
+        root: {
+          type: 'split',
+          direction: 'horizontal',
+          ratio: 0.5,
+          first: { type: 'leaf', leafId: 'leaf-existing' },
+          second: { type: 'leaf', leafId: 'leaf-new' }
+        },
+        activeLeafId: 'leaf-existing',
+        expandedLeafId: null,
+        ptyIdsByLeafId: {
+          'leaf-existing': 'remote:env-build:term_existing',
+          'leaf-new': 'remote:env-build:term_new'
+        }
+      }
+    })
+    mocks.activateTerminalTabOnOwner.mockReturnValue(Promise.resolve(true))
+
+    const revealedAfterRefresh = await revealTerminalOnDesktopHost({
+      environmentId: 'env-build',
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'leaf-new'
+    })
+    expect(revealedAfterRefresh).toBe(true)
+    expect(mocks.refreshWebRuntimeSessionTabsSnapshot).toHaveBeenCalledWith('env-build', 'wt-1')
+    expect(mocks.activateTabAndFocusPane).toHaveBeenCalledWith('web-terminal-tab-1', 'leaf-new', {
+      flashFocusedPane: true
+    })
+
+    // When the leaf still is not mirrored after refresh, hand off validation/activation to the paired owner.
+    mocks.activateTabAndFocusPane.mockReset()
+    mocks.activateTerminalTabOnOwner.mockReset()
+    mocks.activateTerminalTabOnOwner.mockReturnValueOnce(Promise.resolve(true))
+
+    const revealedByOwner = await revealTerminalOnDesktopHost({
+      environmentId: 'env-build',
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'leaf-unmirrored'
+    })
+    expect(revealedByOwner).toBe(true)
+    expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
+    expect(mocks.activateTerminalTabOnOwner).toHaveBeenCalledWith(
+      'wt-1',
+      'web-terminal-tab-1',
+      'leaf-unmirrored',
+      'env-build'
+    )
+
+    // If the paired owner rejects a genuinely stale leaf, reveal fails without focusing another pane.
+    mocks.activateTerminalTabOnOwner.mockReturnValueOnce(Promise.resolve(false))
+    const rejectedByOwner = await revealTerminalOnDesktopHost({
+      environmentId: 'env-build',
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'leaf-stale'
+    })
+    expect(rejectedByOwner).toBe(false)
     expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
   })
 

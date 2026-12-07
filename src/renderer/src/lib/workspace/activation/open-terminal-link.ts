@@ -4,6 +4,7 @@ import { findTerminalHandleTarget } from '@/components/terminal-pane/links/handl
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
@@ -152,9 +153,6 @@ async function tryRevealTerminalOnDesktopHost(args: {
     void activateTerminalTabOnOwner(args.worktreeId, windowTabId, args.leafId, args.environmentId)
     return true
   }
-  if (localCheck === 'leaf-missing') {
-    return false
-  }
   if (!args.allowOwnerActivationFallback || !args.environmentId) {
     return false
   }
@@ -194,6 +192,7 @@ export async function revealTerminalOnDesktopHost(args: {
   }
   try {
     await useAppStore.getState().fetchRuntimeEnvironmentRepos(args.environmentId)
+    await refreshWebRuntimeSessionTabsSnapshot(args.environmentId, args.worktreeId).catch(() => {})
     return await tryRevealTerminalOnDesktopHost({
       ...args,
       executionHostId,

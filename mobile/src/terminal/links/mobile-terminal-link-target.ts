@@ -211,6 +211,21 @@ function matchCandidate(
   return { kind: 'missing' }
 }
 
+/** Resolves bare or `local` terminal links directly from their origin without host/relay discovery. */
+export function resolveOriginScopedMobileTerminalTargets(
+  reference: BotTerminalReference,
+  origin: MobileTerminalLinkOrigin | null
+): MobileTerminalHostPlace[] | null {
+  if (!origin) {
+    return null
+  }
+  if (reference.environment !== null && !isLocalTerminalEnvironment(reference.environment)) {
+    return null
+  }
+  const resolved = resolveMobileTerminalEnvironmentTargets(reference, origin, [], [])
+  return resolved.kind === 'targets' ? resolved.targets : null
+}
+
 /** Resolves a `terminal:` link's environment selector to one or more mobile host places to try. */
 export function resolveMobileTerminalEnvironmentTargets(
   reference: BotTerminalReference,

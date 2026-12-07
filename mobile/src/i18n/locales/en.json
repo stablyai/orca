@@ -8424,7 +8424,8 @@
       "title": "Terminal unavailable",
       "ambiguousEnvironment": "Multiple paired servers match \"{{environment}}\".",
       "unknownEnvironment": "Server \"{{environment}}\" is not paired on this device.",
-      "unavailable": "Terminal is no longer running or its host is unreachable."
+      "unavailable": "Terminal is no longer running or its host is unreachable.",
+      "updateRequired": "Update Orca to open terminal links."
     }
   },
   "mobileWebShell": {
