@@ -141,7 +141,7 @@ function AttachmentButton({
   const isHtmlPage = isChatAttachmentHtmlPage(path, onLinkClick)
   const canOpen = Boolean(openPreview || openFile || isHtmlPage || (stored && onLinkClick))
   const actionLabel =
-    openPreview && !isHtmlPage
+    openPreview && !onLinkClick
       ? t('components.native-chat.attachment.preview', 'Preview attachment')
       : t('auto.components.terminal.pane.TerminalLinkActionPopover.openFile', 'Open file')
   return (
