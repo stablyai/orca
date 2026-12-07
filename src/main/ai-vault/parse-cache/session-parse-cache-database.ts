@@ -62,6 +62,7 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"opencode"') > 0 AND rows.path GLOB '*.json'`
   ],
   ['copilot_synthetic_turn_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
+  ['codex_thread_settings_cwd_rows_version', `instr(rows.session, '"agent":"codex"') > 0`],
   [
     'cursor_metadata_title_rows_version',
     `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`

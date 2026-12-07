@@ -41,7 +41,7 @@ import { asRecord, extractGitBranch, extractModel } from '../../parsing/session-
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { readCodexTimelineOnlyRecord } from './session-scanner-codex-record-fast-path'
-import { extractCodexSessionMetadataTitle } from './session-scanner-codex-session-meta'
+import { extractCodexSessionMetadataTitle, threadCwd } from './session-scanner-codex-session-meta'
 import {
   readCodexNonUserOrigin,
   type CodexNonUserOrigin
@@ -166,6 +166,11 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (record.type !== 'event_msg') {
+    return
+  }
+
+  if (payload.type === 'thread_settings_applied') {
+    accumulator.cwd = threadCwd(payload, accumulator.sessionId) ?? accumulator.cwd
     return
   }
 
