@@ -7,7 +7,7 @@ import {
   getScreenSubmitModifierLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import { AgentStep } from './AgentStep'
 import { ThemeStep } from './ThemeStep'
@@ -25,7 +25,8 @@ import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades
 import { AgentSurfaceStep } from './AgentSurfaceStep'
 import { AgentSurfaceTreatment } from './AgentSurfaceTreatment'
 import { OnboardingLanguageLoading } from './OnboardingLanguageLoading'
-import { stepCopy, stepTooltipLabels } from './onboarding-step-copy'
+import { stepCopy } from './onboarding-step-copy'
+import { OnboardingStepper } from './OnboardingStepper'
 
 type OnboardingFlowProps = {
   onboarding: OnboardingState
@@ -179,52 +180,13 @@ export default function OnboardingFlow({
                 showTreatment && '[@media(max-height:560px)]:mt-4'
               )}
             >
-              {flow.progressSteps.map(({ step, index: realStepIndex }, progressIdx) => {
-                const isActive = realStepIndex === stepIndex
-                const isDone = realStepIndex < stepIndex
-                const stepTooltipLabel = stepTooltipLabels[step.id].value
-                const bar = (
-                  <button
-                    key={step.id}
-                    type="button"
-                    className={cn(
-                      // Expand the invisible hit area while keeping the stepper bars 4px tall.
-                      'relative h-1 rounded-full outline-none transition-all duration-300 before:absolute before:-inset-y-2 before:-inset-x-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
-                      isActive
-                        ? 'w-10 bg-foreground'
-                        : isDone
-                          ? 'w-6 bg-muted-foreground/70 hover:bg-foreground/80'
-                          : 'w-6 bg-muted-foreground/25 hover:bg-muted-foreground/45'
-                    )}
-                    aria-label={t(
-                      'auto.components.onboarding.OnboardingFlow.adaa0aa627',
-                      'Go to onboarding step {{value0}}: {{value1}}',
-                      { value0: progressIdx + 1, value1: stepTooltipLabel }
-                    )}
-                    aria-current={isActive ? 'step' : undefined}
-                    onClick={() => flow.jumpToStep(realStepIndex)}
-                  />
-                )
-                return showTreatment ? (
-                  bar
-                ) : (
-                  <Tooltip key={step.id}>
-                    <TooltipTrigger asChild>{bar}</TooltipTrigger>
-                    <TooltipContent side="top" sideOffset={8} style={{ zIndex: 110 }}>
-                      {stepTooltipLabel}
-                    </TooltipContent>
-                  </Tooltip>
-                )
-              })}
-              {!showTreatment && (
-                <span className="ml-3 text-xs font-medium text-muted-foreground">
-                  {t(
-                    'auto.components.onboarding.OnboardingFlow.stepOfTotal',
-                    '{{current}} of {{total}}',
-                    { current: flow.progressStepIndex + 1, total: flow.progressSteps.length }
-                  )}
-                </span>
-              )}
+              <OnboardingStepper
+                progressSteps={flow.progressSteps}
+                stepIndex={stepIndex}
+                progressStepIndex={flow.progressStepIndex}
+                bare={showTreatment}
+                onJump={flow.jumpToStep}
+              />
             </div>
 
             <div

@@ -21,6 +21,8 @@ type OnboardingTelemetryArgs = {
   preflightStatusLoading: boolean
   linearStatus: AppState['linearStatus']
   linearStatusChecked: boolean
+  /** A treatment remount waiting on settings shows a loading screen, not the step. */
+  waitingForSettings: boolean
 }
 
 export function useOnboardingFlowTelemetry({
@@ -31,7 +33,8 @@ export function useOnboardingFlowTelemetry({
   preflightStatus,
   preflightStatusLoading,
   linearStatus,
-  linearStatusChecked
+  linearStatusChecked,
+  waitingForSettings
 }: OnboardingTelemetryArgs) {
   const startedTrackedRef = useRef(false)
   useEffect(() => {
@@ -52,12 +55,15 @@ export function useOnboardingFlowTelemetry({
   const stepStartedAtRef = useRef<number>(initialStepStartedAt)
   // Keyed by step number, not page: the Chat/Terminal and agent pages are one step 1 view and duration.
   useEffect(() => {
+    if (waitingForSettings) {
+      return
+    }
     stepStartedAtRef.current = Date.now()
     track('onboarding_step_viewed', {
       step: currentStep.stepNumber,
       value_kind: currentStep.valueKind
     })
-  }, [currentStep.stepNumber, currentStep.valueKind])
+  }, [currentStep.stepNumber, currentStep.valueKind, waitingForSettings])
 
   const consumeStepDurationMs = useCallback((): number => {
     return Math.max(0, Date.now() - stepStartedAtRef.current)

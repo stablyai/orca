@@ -14,7 +14,7 @@
   outline-offset: 2px;
 }
 
-[data-agent-surface-card][aria-pressed='true'] {
+[data-agent-surface-card][aria-checked='true'] {
   border-color: color-mix(in srgb, var(--foreground) 55%, transparent);
   box-shadow: none;
 }
@@ -24,7 +24,7 @@
   border-color: rgb(255 255 255 / 15%);
 }
 
-.dark [data-agent-surface-card][aria-pressed='true'] {
+.dark [data-agent-surface-card][aria-checked='true'] {
   border-color: rgb(255 255 255 / 70%);
   box-shadow: 0 0 0 0.5px rgb(255 255 255 / 70%);
 }
@@ -106,7 +106,7 @@
   box-shadow: 0 22px 30px -14px rgb(0 0 0 / 60%);
 }
 
-[data-agent-surface-card][aria-pressed='true'] [data-agent-surface-shot] {
+[data-agent-surface-card][aria-checked='true'] [data-agent-surface-shot] {
   transform: translateY(-6px);
 }
 
