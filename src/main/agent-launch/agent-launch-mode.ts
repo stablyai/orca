@@ -283,8 +283,12 @@ function unavailableLaunchMode(
   detailOverride?: string
 ): AgentLaunchModeReceipt {
   if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
+    const alternative =
+      reason === 'client_cannot_render_chat'
+        ? 'Start it in a terminal instead, or use `orca orchestration worker-start --on <server>` to start a managed chat session on a paired server.'
+        : 'Start it in a terminal instead.'
     throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
+      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. ${alternative}`,
       reason
     )
   }
