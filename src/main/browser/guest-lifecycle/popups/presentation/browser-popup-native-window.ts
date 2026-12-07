@@ -11,6 +11,10 @@ import {
 } from './native-browser-popup-windows'
 import { MIN_POPUP_CONTENT_HEIGHT, MIN_POPUP_CONTENT_WIDTH } from './popup-window-minimum-size'
 import { describeCommittedPopupOrigin } from './popup-committed-origin'
+import {
+  isWebviewGuestWebContents,
+  markBrowserSessionGuestPartitionPoisoned
+} from '../../browser-guest-shared-worker-guard'
 
 const rejectedNativePopups = new WeakSet<BrowserWindow>()
 // The latest script admission belongs to the next child the opener shows.
@@ -130,6 +134,15 @@ function awaitScriptedNativePopup(
   }
   if (!pendingScriptedNativePopups.has(opener)) {
     opener.prependListener('did-create-window', (window) => {
+      // did-create-window fires only for Chromium's CreateNewWindow path (not OpenURLFromTab);
+      // opener === null on a <webview> means SiteInstance::CreateForGuest marked the session partition is_guest=true.
+      if (
+        isWebviewGuestWebContents(opener) &&
+        !window.webContents.isDestroyed() &&
+        window.webContents.opener === null
+      ) {
+        markBrowserSessionGuestPartitionPoisoned(opener.session)
+      }
       if (isNativeBrowserPopupWindow(window)) {
         return
       }

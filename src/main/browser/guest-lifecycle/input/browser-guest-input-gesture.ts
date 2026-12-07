@@ -4,6 +4,10 @@ import {
   BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
   type BrowserGuestLinkChordClick
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import {
+  BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
+  type BrowserGuestNoOpenerNavigation
+} from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 
 // Window-open details lack user activation; track browser-process input instead of page events.
 const ACTIVATING_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp'])
@@ -214,9 +218,59 @@ export function forgetBrowserGuestInputGestures(guest: WebContents): void {
   domActivationsByGuest.set(guest, (domActivationsByGuest.get(guest) ?? 0) + 1)
 }
 
+function parseBrowserGuestNoOpenerNavigation(
+  payload: unknown
+): BrowserGuestNoOpenerNavigation | null {
+  if (typeof payload !== 'object' || payload === null) {
+    return null
+  }
+  if (
+    !Object.hasOwn(payload, 'kind') ||
+    !Object.hasOwn(payload, 'url') ||
+    !Object.hasOwn(payload, 'suppressReferrer')
+  ) {
+    return null
+  }
+  const kind = 'kind' in payload ? payload.kind : undefined
+  const url = 'url' in payload ? payload.url : undefined
+  const suppressReferrer = 'suppressReferrer' in payload ? payload.suppressReferrer : undefined
+  if (
+    (kind !== 'link' && kind !== 'form') ||
+    typeof url !== 'string' ||
+    typeof suppressReferrer !== 'boolean'
+  ) {
+    return null
+  }
+  return { kind, url, suppressReferrer }
+}
+
+function matchesNoOpenerNavigationRequest(
+  report: BrowserGuestNoOpenerNavigation,
+  request: { url: string; postBody?: Electron.PostBody | null }
+): boolean {
+  if (report.kind === 'link') {
+    return !request.postBody && report.url === request.url
+  }
+  if (report.url === request.url) {
+    return true
+  }
+  try {
+    const reported = new URL(report.url)
+    const requested = new URL(request.url)
+    return reported.origin === requested.origin && reported.pathname === requested.pathname
+  } catch {
+    return false
+  }
+}
+
 export type BrowserGuestInputGesture = {
   /** Single-use: one observed click cannot be replayed into a second window or tab. */
   consume: () => ObservedBrowserGuestGesture | null
+  /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
+  consumeNoOpenerNavigation: (request: {
+    url: string
+    postBody?: Electron.PostBody | null
+  }) => { suppressReferrer: boolean } | null
   dispose: () => void
 }
 
@@ -239,6 +293,10 @@ export function trackBrowserGuestInputGesture(
   let lastGestureFromThisDesktop = false
   let lastGestureSystemBrowserChord = false
   let lastGestureDomActivations = 0
+  let lastNoOpenerNavigation: {
+    at: number
+    report: BrowserGuestNoOpenerNavigation
+  } | null = null
   let unsubscribe: (() => void) | null = null
   let stopInput: (() => void) | null = null
   const mousePresses = new Map<
@@ -250,6 +308,7 @@ export function trackBrowserGuestInputGesture(
       lastGestureAt = now()
       lastGestureKind = kind
       lastGestureSystemBrowserChord = false
+      lastNoOpenerNavigation = null
       lastGestureDomActivations = domActivationsByGuest.get(guest) ?? 0
       lastGestureByAgent = isAgentInjectingInput(guest)
       lastGestureFromThisDesktop =
@@ -268,7 +327,14 @@ export function trackBrowserGuestInputGesture(
       onActivatingInput?.(lastGestureByAgent)
     })
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
-    const onChordClick = (_event: Electron.Event, channel: string, payload: unknown): void => {
+    const onGuestIpcMessage = (_event: Electron.Event, channel: string, payload: unknown): void => {
+      if (channel === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
+        const parsed = parseBrowserGuestNoOpenerNavigation(payload)
+        if (parsed) {
+          lastNoOpenerNavigation = { at: now(), report: parsed }
+        }
+        return
+      }
       if (
         channel === BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL &&
         lastGestureAt !== null &&
@@ -280,12 +346,12 @@ export function trackBrowserGuestInputGesture(
         lastGestureSystemBrowserChord = isSystemBrowserLinkChord(payload)
       }
     }
-    guest.on('ipc-message', onChordClick)
+    guest.on('ipc-message', onGuestIpcMessage)
     const releaseInput = stopInput
     unsubscribe = () => {
       releaseInput()
       try {
-        guest.off('ipc-message', onChordClick)
+        guest.off('ipc-message', onGuestIpcMessage)
       } catch {
         // Contents may already be destroyed.
       }
@@ -312,10 +378,24 @@ export function trackBrowserGuestInputGesture(
           }
         : null
     },
+    consumeNoOpenerNavigation: (request) => {
+      const pending = lastNoOpenerNavigation
+      lastNoOpenerNavigation = null
+      if (
+        !unsubscribe ||
+        !pending ||
+        !isRecentBrowserGuestInput(pending.at, now()) ||
+        !matchesNoOpenerNavigationRequest(pending.report, request)
+      ) {
+        return null
+      }
+      return { suppressReferrer: pending.report.suppressReferrer }
+    },
     dispose: () => {
       lastGestureAt = null
       lastGestureKind = null
       lastGestureSystemBrowserChord = false
+      lastNoOpenerNavigation = null
       unsubscribe?.()
       unsubscribe = null
     }
