@@ -73,3 +73,80 @@ it("takes a room's question for a bot's closed chat in its Home Chat, not in the
     { id: 'msg_bbbbbbbbbbbb' }
   ])
 })
+
+it('does not divert homeOnceClosed mail to Home Chat when the chat record is missing', async () => {
+  const missing = createOrcaSessionId(() => '44444444-4444-4444-8444-444444444444')
+  const delivered = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch(
+    {
+      id: 'from_a_missing',
+      authToken: 'a-device-token',
+      method: 'orchestration.peerMailDeliver',
+      params: {
+        conversationId: 'peerconv_aaaaaaaaaaaa',
+        messageId: 'msg_cccccccccccc',
+        to: 'bot:Docs',
+        chat: missing,
+        homeOnceClosed: true,
+        senderLabel: 'Room on A',
+        subject: 'In Room: missing',
+        type: 'question',
+        sender: { name: 'Room', computer: 'A' }
+      },
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+    },
+    {
+      authenticatedCallerFingerprint: 'fingerprint_a',
+      pairedDeviceId: 'device_a',
+      clientKind: 'runtime'
+    }
+  )
+  expect(delivered).toMatchObject({ ok: false })
+  expect(db.getUnreadMessages(`orca_session_id:${HOME}`)).toEqual([])
+})
+
+it('does not divert homeOnceClosed mail to Home Chat when lineage is unverifiable', async () => {
+  const broken = createOrcaSessionId(() => '55555555-5555-4555-8555-555555555555')
+  const missingSuccessor = createOrcaSessionId(() => '66666666-6666-4666-8666-666666666666')
+  const brokenChat = botChat('Docs', broken)
+  receiveBotHomeMail(runtime, botChat('Docs', HOME), {
+    others: [
+      {
+        ...brokenChat.record,
+        conversationCommand: {
+          command: 'clear',
+          operationId: 'op-1',
+          callerKey: 'caller-1',
+          phase: 'committed',
+          state: 'completed',
+          replacementSessionId: missingSuccessor
+        }
+      }
+    ]
+  })
+  const delivered = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch(
+    {
+      id: 'from_a_unverifiable',
+      authToken: 'a-device-token',
+      method: 'orchestration.peerMailDeliver',
+      params: {
+        conversationId: 'peerconv_aaaaaaaaaaaa',
+        messageId: 'msg_dddddddddddd',
+        to: 'bot:Docs',
+        chat: broken,
+        homeOnceClosed: true,
+        senderLabel: 'Room on A',
+        subject: 'In Room: unverifiable',
+        type: 'question',
+        sender: { name: 'Room', computer: 'A' }
+      },
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+    },
+    {
+      authenticatedCallerFingerprint: 'fingerprint_a',
+      pairedDeviceId: 'device_a',
+      clientKind: 'runtime'
+    }
+  )
+  expect(delivered).toMatchObject({ ok: false })
+  expect(db.getUnreadMessages(`orca_session_id:${HOME}`)).toEqual([])
+})
