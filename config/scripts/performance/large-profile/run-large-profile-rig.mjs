@@ -40,7 +40,7 @@ const ALL_SCENARIOS = [
 
 function parseArgs(argv) {
   const opts = {
-    seed: null,
+    seed: '',
     out: makePerRunTempDir('orca-large-profile-run'),
     scenarios: [...ALL_SCENARIOS],
     idleSec: 60,
