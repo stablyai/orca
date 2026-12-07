@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cliErrorExitCode } from '../output/cli-exit-code'
 import { reportCliError } from '../output/cli-error'
+import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { PLUGIN_INSTALL_HANDLERS } from './plugin-install'
 
@@ -47,6 +48,27 @@ function updateAll(call: () => Promise<unknown>) {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+it('identifies the deleted plugin data directory after uninstall', async () => {
+  const client = new RuntimeClient()
+  vi.spyOn(client, 'call').mockResolvedValue({
+    id: 'uninstall',
+    ok: true,
+    result: { pluginKey: 'acme.notes-panel', removed: true },
+    _meta: { runtimeId: 'host' }
+  })
+  const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+
+  await PLUGIN_INSTALL_HANDLERS['plugin uninstall']({
+    flags: new Map([['plugin', 'acme.notes-panel']]),
+    client,
+    cwd: '.',
+    json: false
+  })
+
+  const output = write.mock.calls.map(([chunk]) => chunk).join('')
+  expect(output).toContain('plugins-data/acme.notes-panel')
 })
 
 describe('orca plugin update --all', () => {

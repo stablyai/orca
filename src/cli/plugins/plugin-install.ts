@@ -246,7 +246,11 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     const result = await callPlugins<{ pluginKey: string }>(ctx, 'plugins.uninstall', {
       pluginKey: requirePluginKey(ctx)
     })
-    printPluginResult(ctx, result, `Uninstalled ${result.pluginKey}.`)
+    printPluginResult(
+      ctx,
+      result,
+      `Uninstalled ${result.pluginKey} and deleted its saved data (plugins-data/${result.pluginKey}).`
+    )
   },
   'plugin catalog list': async (ctx) => {
     const catalogs = await callPlugins<CatalogEntry[]>(ctx, 'plugins.catalogList')
