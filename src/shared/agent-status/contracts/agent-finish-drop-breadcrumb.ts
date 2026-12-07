@@ -19,6 +19,7 @@ export type AgentFinishDropCause =
   | 'restored-unconfirmed'
   | 'host-replay-skipped'
   | 'resume-restatement'
+  | 'workspace-agents-still-working'
 
 /** High-frequency routine finish-drop causes safe to coalesce per cause; rare anomaly/race causes
  *  (e.g. pane-not-live, pane-pruned-before-quiet-window, unknown-surface) stay uncoalesced in traces. */
@@ -27,7 +28,8 @@ const EXPECTED_AGENT_FINISH_DROP_CAUSES: ReadonlySet<string> = new Set<AgentFini
   'hook-lane-disabled',
   'muted-workspace',
   'resume-restatement',
-  'host-replay-skipped'
+  'host-replay-skipped',
+  'workspace-agents-still-working'
 ])
 
 export function isExpectedAgentFinishDropCause(cause: unknown): cause is AgentFinishDropCause {

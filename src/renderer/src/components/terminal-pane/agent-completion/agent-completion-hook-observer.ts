@@ -88,6 +88,13 @@ export function createAgentCompletionHookObserver({
         ? payload.turnCompletedAt
         : undefined
       if (turnCompletedAt !== undefined) {
+        if (options.shouldWaitForChildWorkBeforeCompletion?.() === true) {
+          // Wait until live child/background work settles into a combined 'done' row instead of
+          // opening a stamped tail that would swallow the final completion event.
+          state.workingStatusObserved = true
+          options.dispatchHookLifecycle?.(payload)
+          return
+        }
         const alreadyHandled = openStampedTail(turnCompletedAt)
         if (
           state.workingStatusObserved &&

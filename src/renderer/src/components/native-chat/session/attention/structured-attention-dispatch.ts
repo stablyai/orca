@@ -42,6 +42,8 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
+import { shouldDeferWorkspaceCompletionNotification } from '@/attention/workspace-all-done-notification-gate'
+import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import {
@@ -112,6 +114,20 @@ function dispatchStructuredAttention(
   const attentionKey = agentSessionAttentionKey(edge)
   const state = useAppStore.getState()
   const paneKey = chatPaneKey(tab.entityId)
+  if (
+    shouldDeferWorkspaceCompletionNotification(state, {
+      worktreeId: tab.worktreeId,
+      paneKey,
+      source: 'agent-task-complete',
+      agentState: news.agentState
+    })
+  ) {
+    recordAgentFinishDropped('workspace-agents-still-working', {
+      workspaceId: tab.worktreeId,
+      paneKey
+    })
+    return
+  }
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const readExecutionHostId = () =>
     executionHostIdForNotificationOwner(resolveNotificationTabOwner(state, tab)) ??

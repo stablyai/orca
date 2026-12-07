@@ -31,6 +31,8 @@ export function installPaneAgentCompletion(session: ConnectPanePtySession): void
     confirmForegroundProcess: confirmRuntimeTerminalForegroundProcess,
     dispatchHookLifecycle: (payload) =>
       dispatchAgentHookTerminalLifecycle(session.cacheKey, payload),
+    shouldWaitForChildWorkBeforeCompletion: () =>
+      useAppStore.getState().settings?.notifications?.notifyOnlyWhenWorkspaceAgentsDone === true,
     titleTurnEndEvidence: (title, foregroundAgent) =>
       hookLaneTitleTurnEndEvidence(
         session.cacheKey,

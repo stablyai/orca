@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import {
+  BellRing,
+  Bot,
+  CircleDot,
+  EyeOff,
+  ListChecks,
+  MessageCircleQuestion,
+  Siren
+} from 'lucide-react'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -149,6 +157,26 @@ export function NotificationsPane({
           onToggle={() =>
             void updateNotificationSettings({
               agentTaskComplete: !notificationSettings.agentTaskComplete
+            })
+          }
+        />
+
+        <NotificationSettingToggle
+          icon={<ListChecks className="size-4" />}
+          label={t(
+            'settings.notifications.notifyOnlyWhenWorkspaceAgentsDone.label',
+            'Wait until all workspace agents finish'
+          )}
+          description={t(
+            'settings.notifications.notifyOnlyWhenWorkspaceAgentsDone.description',
+            'Only notify when every agent and child task in the workspace finishes. Permission and input prompts still notify right away.'
+          )}
+          checked={notificationSettings.notifyOnlyWhenWorkspaceAgentsDone}
+          disabled={!notificationSettings.enabled || !notificationSettings.agentTaskComplete}
+          onToggle={() =>
+            void updateNotificationSettings({
+              notifyOnlyWhenWorkspaceAgentsDone:
+                !notificationSettings.notifyOnlyWhenWorkspaceAgentsDone
             })
           }
         />

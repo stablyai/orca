@@ -49,6 +49,7 @@ import {
   readAgentAttentionNotificationSound
 } from '../../../attention/agent-attention-notification-delivery'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
+import { shouldDeferWorkspaceCompletionNotification } from '@/attention/workspace-all-done-notification-gate'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
 
@@ -169,6 +170,20 @@ export function dispatchTerminalNotification(
   const agentNotificationStateStartedAt =
     eventAgentStatusSnapshot?.stateStartedAt ?? freshStoredAgentStatus?.stateStartedAt
   const turnState = completionTurnState(event, agentStatus)
+  if (
+    shouldDeferWorkspaceCompletionNotification(state, {
+      worktreeId,
+      paneKey: event.paneKey,
+      source: event.source,
+      agentState: turnState
+    })
+  ) {
+    recordAgentFinishDropped('workspace-agents-still-working', {
+      workspaceId: worktreeId,
+      paneKey: event.paneKey
+    })
+    return false
+  }
   const readOrchestration = () =>
     event.paneKey === undefined ? undefined : canonicalOrchestrationForRow(state, event.paneKey)
   const botNews =

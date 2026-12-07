@@ -50,6 +50,10 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
   return {
     enabled: booleanOr(candidate.enabled, defaults.enabled),
     agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),
+    notifyOnlyWhenWorkspaceAgentsDone: booleanOr(
+      candidate.notifyOnlyWhenWorkspaceAgentsDone,
+      defaults.notifyOnlyWhenWorkspaceAgentsDone
+    ),
     // Upgrades inherit the old shared toggle so turning completions off never starts new alerts.
     agentNeedsInput: booleanOr(
       candidate.agentNeedsInput,
@@ -108,9 +112,11 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
-      !sameNotificationSettingValue(raw[key], normalizedValue)
+      // Why: missing opt-in flags read as off; writing them alone is not worth an upgrade-time profile save.
+      !(
+        (key === 'dockUnreadBadge' || key === 'notifyOnlyWhenWorkspaceAgentsDone') &&
+        raw[key] === undefined
+      ) && !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }
 
