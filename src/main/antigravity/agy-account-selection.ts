@@ -27,6 +27,7 @@ export class AgyAccountSelection {
   private savedIds = new Set<string>()
   private readonly removedIds = new Set<string>()
   private readVault: (() => Promise<unknown>) | null = null
+  private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
   private readonly processCounts = new Map<string, number>()
@@ -126,8 +127,13 @@ export class AgyAccountSelection {
 
   /** What a start records: the account it launches on. */
   readonly atLaunch = async (): Promise<string> => {
-    if (this.selected === undefined) {
-      await this.readVault?.().catch(() => undefined)
+    if (this.selected === undefined && this.readVault) {
+      this.readingVault ??= this.readVault()
+        .catch(() => undefined)
+        .then(() => {
+          this.readingVault = null
+        })
+      await this.readingVault
     }
     return this.selected ?? NONE
   }

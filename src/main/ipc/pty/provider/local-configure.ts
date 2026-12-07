@@ -50,13 +50,15 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
-    await prepareAntigravityAccountForTerminalLaunch({
-      launchAgent: ctx?.launchAgent,
-      command: ctx?.command,
-      isWsl: ctx?.isWsl,
-      env: baseEnv,
-      envIsComplete: true
-    })
+    if (!ctx?.antigravityAccountPrepared) {
+      await prepareAntigravityAccountForTerminalLaunch({
+        launchAgent: ctx?.launchAgent,
+        command: ctx?.command,
+        isWsl: ctx?.isWsl,
+        env: baseEnv,
+        envIsComplete: true
+      })
+    }
     const codexSelectionTarget: CodexAccountSelectionTarget =
       ctx?.isWsl === true
         ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }

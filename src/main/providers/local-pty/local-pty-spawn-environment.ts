@@ -43,6 +43,7 @@ export function buildLocalPtySpawnEnvironment(args: {
     command: spawn.command,
     launchAgent: spawn.launchAgent,
     codexHomePathOverride: spawn.codexHomePathOverride,
+    antigravityAccountPrepared: spawn.antigravityAccountPrepared === true,
     cwd: plan.cwd,
     shellPath: plan.shellPath,
     isWsl: plan.isWslShell,
