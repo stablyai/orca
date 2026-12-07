@@ -78,11 +78,15 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     if (this.preservedEndpointLossProbe || this.respawnAdoptionClosed) {
       return
     }
-    const lostConnection = daemonConnectionOrdinal(this.client)
+    let lostConnection = daemonConnectionOrdinal(this.client)
     const stillLost = (): boolean =>
       !this.respawnAdoptionClosed && this.activeSessionIds.size > 0 && !this.client.isConnected()
     const probe = confirmPreservedEndpointLoss({
-      connect: () => this.ensureConnected(),
+      connect: () => {
+        // While disconnected, the newest ordinal is the connection that dropped last.
+        lostConnection = daemonConnectionOrdinal(this.client)
+        return this.ensureConnected()
+      },
       shouldContinue: stillLost,
       processExited: () => this.preservedDaemonExited(this.lastAuthenticatedIdentity?.pid),
       delaysMs: this.preservedEndpointLossProbeDelaysMs
@@ -91,8 +95,8 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
         if (verdict === 'gone' && stillLost()) {
           this.endPreservedSessionsAsHostLoss()
         } else if (!this.respawnAdoptionClosed && this.client.isConnected()) {
-          // The drop detached every stream; panes re-attach as they do on the current daemon.
-          const ids = [...this.activeSessionIds]
+          // The drop detached these streams; panes re-attach as they do on the current daemon.
+          const ids = [...this.sessionsAwaitingDaemonRecovery]
           for (const id of ids) {
             this.emitWriteUnavailable(id, lostConnection)
           }
@@ -102,6 +106,10 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
       .finally(() => {
         if (this.preservedEndpointLossProbe === probe) {
           this.preservedEndpointLossProbe = null
+        }
+        // A drop while this probe settled was ignored by the in-flight guard; probe it now.
+        if (stillLost()) {
+          this.confirmPreservedDaemonLoss()
         }
       })
     this.preservedEndpointLossProbe = probe

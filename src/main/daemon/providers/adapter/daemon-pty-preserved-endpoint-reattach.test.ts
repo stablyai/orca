@@ -41,14 +41,16 @@ function dropControlSockets(server: DaemonServer): void {
 
 // STA-23829: a daemon kept from an older Orca (no respawn) must still re-attach its panes after a drop.
 describe.skipIf(process.platform === 'win32')('kept daemon endpoint loss', () => {
-  let dir: string
-  let server: DaemonServer
-  let adapter: DaemonPtyAdapter
+  let dir: string | undefined
+  let server: DaemonServer | undefined
+  let adapter: DaemonPtyAdapter | undefined
 
   afterEach(async () => {
-    adapter.dispose()
-    await server.shutdown()
-    rmSync(dir, { recursive: true, force: true })
+    adapter?.dispose()
+    await server?.shutdown()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('tells its live panes to re-attach once the kept daemon is reachable again', async () => {
