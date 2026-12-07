@@ -17,11 +17,7 @@ import {
 } from '@/lib/bot-github-install-record'
 import { readBots, updateBot } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import {
-  cancelConnectorConnect,
-  useConnectorConnect,
-  useResumeAfterConnect
-} from '@/lib/connector-connect-state'
+import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
 import { BotHostSignInButton } from '../BotHostSignInButton'
 import { useBotHostLabel } from '../use-bot-host-label'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -48,6 +44,7 @@ import { botGitHubSetupStep } from './github-setup-step'
 import {
   GitHubFinishInBrowser,
   GitHubInstalledRepositories,
+  useGitHubInstallDismiss,
   useGitHubInstallTrip
 } from './github-install-trip'
 
@@ -381,9 +378,7 @@ export function BotGitHubSetupDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const open = record.surface === 'dialog'
-  const connecting = useConnectorConnect(bot.hostId, 'github').status === 'waiting'
-  // Keep the setup available only while GitHub still has a trip in progress.
-  const dismiss = record.waiting || connecting ? minimizeGitHubInstall : closeGitHubInstall
+  const dismiss = useGitHubInstallDismiss(record)
   const title = record.wasOn
     ? t('bots.github.setup.titleOn', '{{name}} in GitHub', { name: bot.name })
     : t('bots.github.setup.addTitle', 'Add {{name}}', { name: bot.name })
