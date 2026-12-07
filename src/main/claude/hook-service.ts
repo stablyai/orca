@@ -165,20 +165,23 @@ export class ClaudeHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
-    if (this.options.agent === 'claude') {
-      const profiles = await listClaudeProfileHomesAsync(getAppEnvironment().getPath('userData'))
-      for (const configDir of [undefined, ...profiles]) {
-        await refreshClaudeAgentView(getConfigPath(this.options.settings, configDir)).catch(
-          (error: unknown) => {
-            console.warn('[agent-hooks] Claude agent view refresh failed', error)
-          }
-        )
-      }
+    const isClaude = this.options.agent === 'claude'
+    const profiles = isClaude
+      ? await listClaudeProfileHomesAsync(getAppEnvironment().getPath('userData'))
+      : []
+    const configDirs = isClaude ? [undefined, ...profiles] : []
+    for (const configDir of configDirs) {
+      await refreshClaudeAgentView(getConfigPath(this.options.settings, configDir)).catch(
+        (error: unknown) => console.warn('[agent-hooks] Claude agent view refresh failed', error)
+      )
     }
     const scriptPath = getManagedScriptPath(this.options.settings)
     const payload = this.managedScript()
+    // After an uninstall no settings file registers the hook, so a missing exe stays missing.
+    const registered = (): boolean =>
+      configDirs.some((configDir) => this.getStatus({ configDir }).managedHooksPresent)
     await (this.usesWindowsEntry
-      ? refreshWindowsClaudeHookFiles(scriptPath, payload)
+      ? refreshWindowsClaudeHookFiles(scriptPath, payload, registered)
       : refreshManagedScriptIfPresent(scriptPath, payload))
     // Refresh existing statusline scripts without creating new installs.
     await refreshManagedScriptIfPresent(

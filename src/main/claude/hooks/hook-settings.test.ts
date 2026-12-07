@@ -175,6 +175,28 @@ describe('Windows Claude-compatible hook ownership', () => {
       // A known older CLI ignores `args`, so a downgrade still returns to the shell form.
       expect(hookFor(execInstalled, '2.1.100').args).toBeUndefined()
     })
+
+    it.each(['', '   ', 'wsl: Failed to translate the path'])(
+      'treats an unparseable version %j like a missing one and rewrites nothing',
+      (claudeVersion) => {
+        const managedScript = getManagedScriptPath(CLAUDE_HOOK_SETTINGS)
+        const managedExe = win32.join(win32.dirname(managedScript), 'orca-agent-hook.exe')
+        const reinstall = (config: HooksConfig, version?: string): HooksConfig =>
+          applyManagedHooks(
+            config,
+            eventHookFor(config, plan, managedExe, CLAUDE_HOOK_SETTINGS, {
+              claudeVersion: version
+            }),
+            'claude-hook.cmd',
+            plan,
+            false
+          )
+        const execInstalled = reinstall({}, '2.1.139')
+
+        expect(reinstall(execInstalled, claudeVersion)).toEqual(execInstalled)
+        expect(reinstall({}, claudeVersion).hooks?.Stop?.[0]?.hooks?.[0]?.args).toBeUndefined()
+      }
+    )
   })
 })
 

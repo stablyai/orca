@@ -93,13 +93,15 @@ export function getWindowsClaudeHookEntry(): string {
 
 export async function refreshWindowsClaudeHookFiles(
   entryPath: string,
-  payload: string
+  payload: string,
+  hooksRegistered: () => boolean
 ): Promise<void> {
   const installed = await scriptStillExists(entryPath)
-  // A surviving entry proves an install, so a deleted or quarantined exe is restored: entries
-  // that launch it directly would otherwise fail on every hook event.
+  // While Claude's settings still register the hook, a deleted or quarantined exe is restored:
+  // entries that launch it directly would otherwise fail on every hook event. Uninstall keeps
+  // the entry script, so its presence alone does not prove the hook is registered.
   await publishBundledWindowsNativeHookExecutable(getWindowsClaudeHookExecutablePath(entryPath), {
-    createMissing: installed
+    createMissing: installed && hooksRegistered()
   })
   // Refresh only surviving entries; creating a missing entry requires installation.
   if (!installed) {

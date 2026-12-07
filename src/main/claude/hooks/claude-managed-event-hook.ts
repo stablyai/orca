@@ -16,7 +16,10 @@ import {
   type NativeHookFormOptions
 } from './hook-settings'
 import { CLAUDE_PRE_TOOL_USE_ANSWER_WAIT_SECONDS } from './claude-hook-decision-script'
-import { claudeAcceptsExecFormHooks } from '../cli-capabilities/claude-hook-event-versions'
+import {
+  claudeAcceptsExecFormHooks,
+  parseClaudeCliVersion
+} from '../cli-capabilities/claude-hook-event-versions'
 import type { ClaudeManagedHookPlan } from './claude-managed-hook-events'
 
 // Why 130 s: a worker's request waits up to Orca's 122 s hold, past Claude's own 2:00 auto-block.
@@ -103,6 +106,7 @@ export function hasInstalledExecFormHooks(
   if (!exePath || process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     return false
   }
+  // Matches the current exe path only; an entry for a moved profile is rewritten like any stale one.
   const execForms = (eventName: string): HookCommandConfig[] => [
     getManagedEventHook(eventName, scriptPath, settings, exePath, { execForm: true }),
     getManagedEventHook(eventName, scriptPath, settings, exePath, {
@@ -122,15 +126,17 @@ export function eventHookFor(
   options: { claudeVersion?: string }
 ): (eventName: string) => HookCommandConfig {
   const scriptPath = getManagedScriptPath(settings)
-  const execForm = options.claudeVersion
-    ? claudeAcceptsExecFormHooks(options.claudeVersion)
-    : hasInstalledExecFormHooks(
-        config,
-        plan.install.map((event) => event.eventName),
-        scriptPath,
-        settings,
-        exePath
-      )
+  // An unparseable version (stray shim or WSL output) is as unknown as a missing one.
+  const execForm =
+    parseClaudeCliVersion(options.claudeVersion) !== null
+      ? claudeAcceptsExecFormHooks(options.claudeVersion)
+      : hasInstalledExecFormHooks(
+          config,
+          plan.install.map((event) => event.eventName),
+          scriptPath,
+          settings,
+          exePath
+        )
   return (eventName) => getManagedEventHook(eventName, scriptPath, settings, exePath, { execForm })
 }
 
