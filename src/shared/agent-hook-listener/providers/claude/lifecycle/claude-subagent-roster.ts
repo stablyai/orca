@@ -11,6 +11,8 @@ export type TrackedClaudeSubagent = {
   agentType?: string
   description?: string
   startedAt: number
+  /** When this runtime saw the latest SubagentStart; an older stop notification belongs to an earlier run. */
+  runStartedAt?: number
   /** Idle teammates remain visible/resumable without gating pane work. */
   state: 'working' | 'idle'
   /** TeammateIdle confirms persistent identity for life. Reap unconfirmed idle workflow lanes at the next complete inventory to prevent #8825 idle piles. */
@@ -44,7 +46,7 @@ export function isClaudeTeammateLifecycleId(id: string): boolean {
 export function upsertWorkingClaudeSubagent(
   roster: ClaudeSubagentRoster,
   id: string,
-  fields: { agentType?: string; description?: string },
+  fields: { agentType?: string; description?: string; runStartedAt?: number },
   now: number
 ): void {
   if (id.length === 0 || id.length > CLAUDE_SUBAGENT_ID_MAX_LENGTH) {
@@ -55,6 +57,7 @@ export function upsertWorkingClaudeSubagent(
     existing.state = 'working'
     existing.agentType = fields.agentType ?? existing.agentType
     existing.description = fields.description ?? existing.description
+    existing.runStartedAt = fields.runStartedAt ?? existing.runStartedAt
     // Live activity restores lifecycle ownership; teammate-shaped IDs may be absent from task inventories. Folds re-tag their own recreations.
     existing.backgroundTasksAuthoritative = undefined
     // Live confirmation makes restored rows count as current child work again.
@@ -65,7 +68,8 @@ export function upsertWorkingClaudeSubagent(
     state: 'working',
     startedAt: now,
     agentType: fields.agentType,
-    description: fields.description
+    description: fields.description,
+    runStartedAt: fields.runStartedAt
   })
 }
 

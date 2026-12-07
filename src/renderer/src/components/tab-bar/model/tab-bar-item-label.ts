@@ -3,13 +3,12 @@ import {
   type StructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
-import type { TabBarItem } from './tab-bar-item-model'
+import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
 import {
   applyPlainShellDisambiguation,
   type PlainShellDisambiguatedLabel
 } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import { getPathDecoration } from '../../../../../shared/git/status/git-path-decoration'
+import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
 import { getBrowserTabLabel } from '../browser-tabs/browser-tab-label'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
@@ -112,7 +111,7 @@ export function buildTabStripLayoutKey(
   items: readonly TabBarItem[],
   generatedTitlesEnabled: boolean,
   expandedPaneByTabId: Record<string, boolean>,
-  statusByRelativePath: Map<string, string>,
+  statusByRelativePath: Map<string, GitFileStatus>,
   chatNames: StructuredChatTabNames,
   t?: Translate,
   disambiguatedTerminalTitles?: ReadonlyMap<string, PlainShellDisambiguatedLabel>
@@ -127,10 +126,7 @@ export function buildTabStripLayoutKey(
           isExpanded: expandedPaneByTabId[item.id] === true,
           status:
             item.type === 'editor'
-              ? getPathDecoration(
-                  statusByRelativePath,
-                  normalizeRelativePath(item.data.relativePath)
-                )
+              ? resolveEditorTabGitStatus(item.data, statusByRelativePath)
               : null,
           terminalDisambiguation:
             item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined

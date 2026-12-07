@@ -96,6 +96,7 @@ export type StructuredAgentSessionHistory = {
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
+  /** Receives only the words before the agent's `--` terminator; the rest is prompt text. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
   /** Defaults to case-insensitive rowSessionId equality. */
   resumeTargetMatches?: (target: string, rowSessionId: string) => boolean
@@ -137,14 +138,6 @@ function invocationAfter(
   }
   const candidate = args[markerIndex + 1]
   return { target: candidate && !candidate.startsWith('-') ? candidate : null }
-}
-
-/** CLI flags are case-sensitive; tokens after -- are prompt text. */
-export function ownOptionsInclude(args: readonly string[], flags: readonly string[]): boolean {
-  const terminator = args.indexOf('--')
-  return (terminator === -1 ? args : args.slice(0, terminator)).some((token) =>
-    flags.includes(token)
-  )
 }
 
 /** Parse marker values, including --marker=value, or target-less flags, with exact CLI option
