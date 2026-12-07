@@ -80,9 +80,14 @@ export class AcpSubagents {
     id: string,
     state: NativeChatSubagentState,
     thread: string,
-    at: number
+    at: number,
+    reply?: string
   ): ProviderTimelineEvent[] {
-    return this.translate([{ id, state, knownOnly: true }], { thread }, at)
+    return this.translate(
+      [{ id, state, knownOnly: true, ...(reply ? { reply } : {}) }],
+      { thread },
+      at
+    )
   }
 
   translate(

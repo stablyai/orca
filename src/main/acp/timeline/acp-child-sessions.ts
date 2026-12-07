@@ -84,8 +84,10 @@ export class AcpChildSessions {
       if (!state) {
         return []
       }
+      const latest = this.replies.get(id)
+      const reply = state === 'completed' && latest?.final ? latest.text : undefined
       return [
-        ...this.subagents.reconcile(id, state, this.rootSessionId, at),
+        ...this.subagents.reconcile(id, state, this.rootSessionId, at, reply),
         ...this.finish(id)
       ]
     }
