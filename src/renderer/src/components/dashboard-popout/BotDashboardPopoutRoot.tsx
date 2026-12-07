@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { PanelLeftClose } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppMenuPaste } from '@/hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '@/hooks/app-commands/useAppMenuSelectionActions'
 import { BotDashboardBoard } from '../bots/dashboard/BotDashboardBoard'
@@ -9,6 +13,35 @@ import {
   type BotBoardSnapshot
 } from '../../../../shared/bots/bot-board-snapshot'
 import { useDashboardPopoutCloseShortcut } from './use-dashboard-popout-close-shortcut'
+
+/** Back to the main window: main docks the board, closes this window and opens the sheet there. */
+export function BotDashboardReattach(): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('botDashboard.reattach', 'Return to main window')
+  const reattach = (): void => void window.api.dashboard.reattachBotPopout?.()
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="xs"
+
+            onClick={reattach}
+          >
+            <PanelLeftClose className="size-3.5" />
+            {label}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {t('botDashboard.reattachTooltip', 'Show the board beside the sidebar again')}
+        </TooltipContent>
+      </Tooltip>
+      <BotDashboardSettingsMenu onModeChanged={(mode) => mode === 'in-window' && reattach()} />
+    </>
+  )
+}
 
 /** The Bots board in its own window, drawn from the snapshots the main window sends. */
 export function BotDashboardPopoutRoot(): React.JSX.Element {
@@ -30,12 +63,7 @@ export function BotDashboardPopoutRoot(): React.JSX.Element {
       snapshot={snapshot}
       onOpenBot={openBot}
       containerClassName="h-screen w-screen"
-      headerActions={
-        // Back to In-window: the setting is saved through main, then this window closes.
-        <BotDashboardSettingsMenu
-          onModeChanged={(mode) => mode === 'in-window' && window.close()}
-        />
-      }
+      headerActions={<BotDashboardReattach />}
     />
   )
 }

@@ -1,6 +1,7 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -11,6 +12,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { admitBotBoardSnapshot } from '../../../../../shared/bots/bot-board-snapshot'
 import { BotDashboardBoard } from './BotDashboardBoard'
+import { BotDashboardReattach } from '../../dashboard-popout/BotDashboardPopoutRoot'
 import { BotDashboardSettingsMenu } from './BotDashboardSettingsMenu'
 import { useBotBoardSnapshot } from './bot-board-card-sources'
 import { useBotDashboardFacts } from './use-bot-dashboard-facts'
@@ -131,6 +133,7 @@ function PopoutWindow(): React.JSX.Element {
           snapshot={relayed}
           onOpenBot={() => {}}
           containerClassName="h-full w-full"
+          headerActions={<BotDashboardReattach />}
         />
       ) : (
         <p>Snapshot rejected</p>
@@ -216,3 +219,41 @@ function openMenu(frame: HTMLElement, match: (button: HTMLButtonElement) => bool
     .find(match)
     ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 }
+
+// Project manager asked; the owner answers and its turn ends unconfirmed, live, with no reload.
+async function answerLive(): Promise<void> {
+  await setRendererUiLanguage('en')
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const owner = BOTS[0]!
+  const route = { worktreeId: folderWorkspaceKey(owner.folderWorkspaceId) }
+  const paneKey = chatPaneKey(`chat-${owner.id}`)
+  const { setAgentStatus } = useAppStore.getState()
+  setAgentStatus(
+    paneKey,
+    { state: 'working', agentType: 'claude', prompt: 'Yes, open it' },
+    undefined,
+    undefined,
+    route
+  )
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  setAgentStatus(
+    paneKey,
+    {
+      state: 'done',
+      agentType: 'claude',
+      prompt: 'Yes, open it',
+      lastAssistantMessage: 'Opened the pull request.',
+      mainAgent: { state: 'done', outcome: 'unconfirmed', stateStartedAt: Date.now() }
+    },
+    undefined,
+    undefined,
+    route
+  )
+  await new Promise((resolve) => setTimeout(resolve, 500))
+}
+
+/** The sheet after Project manager's question was answered: it left Needs you without a reload. */
+export const answeredLive = defineFixture({ ...board, interact: answerLive })
+
+/** The same answer seen through the pop-out's relayed snapshot. */
+export const answeredLivePopout = defineFixture({ ...popoutWindow, interact: answerLive })
