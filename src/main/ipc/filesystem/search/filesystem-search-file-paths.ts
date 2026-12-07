@@ -33,6 +33,7 @@ import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-w
 import { FILE_INVENTORY_MAX_PATH_BYTES } from '../../../../shared/file-listing/file-inventory-budget'
 import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'
 import { readListingFilenameChunk } from './filesystem-listing-filenames'
+import { listTrackedIgnoredFiles } from './filesystem-tracked-ignored-files'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
 import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 
@@ -93,6 +94,20 @@ export async function searchQuickOpenFilePaths(
       signal: args.signal,
       wslDistroForOutput
     })
+    if (args.includeIgnored === false) {
+      // rg hides tracked files that match .gitignore; the explorer shows them, so rank them too.
+      const tracked = await listTrackedIgnoredFiles(authorizedRootPath, {
+        include: (relPath) =>
+          shouldIncludeQuickOpenPath(relPath) &&
+          !shouldExcludeQuickOpenRelPath(relPath, excludePathPrefixes),
+        followSymlinks: args.followSymlinks,
+        wslDistro: localGitOptions.wslDistro,
+        signal: args.signal
+      })
+      for (const relPath of tracked) {
+        ranker.consider(relPath)
+      }
+    }
     const result = ranker.result()
     return { ...result, truncated: result.totalCount > args.limit }
   }
