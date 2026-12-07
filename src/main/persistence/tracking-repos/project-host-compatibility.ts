@@ -3,16 +3,44 @@ import type { ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
-import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import {
+  carryProjectStateThroughIdentityChange,
+  remapProjectIdentityReferences,
+  type ProjectIdentityReferenceState,
+  type ProjectIdentityReferenceUpdates
+} from '../../../shared/project/catalog/project-identity-succession'
 import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
 
+type ProjectHostSetupCompatibilityState = Pick<PersistedState, 'projects' | 'projectHostSetups'> &
+  ProjectIdentityReferenceState
+
+type ProjectHostSetupCompatibilityResult = Pick<PersistedState, 'projects' | 'projectHostSetups'> &
+  ProjectIdentityReferenceUpdates
+
+function referenceStateEqual<K extends keyof ProjectIdentityReferenceState>(
+  state: ProjectIdentityReferenceState,
+  nextState: ProjectIdentityReferenceUpdates,
+  field: K
+): boolean {
+  return (
+    !Object.hasOwn(nextState, field) ||
+    JSON.stringify(state[field]) === JSON.stringify(nextState[field])
+  )
+}
+
 export function projectHostSetupCompatibilityStateEqual(
-  state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
-  nextState: Pick<PersistedState, 'projects' | 'projectHostSetups'>
+  state: ProjectHostSetupCompatibilityState,
+  nextState: ProjectHostSetupCompatibilityResult
 ): boolean {
   return (
     arraysEqualByJson(state.projects ?? [], nextState.projects ?? []) &&
-    arraysEqualByJson(state.projectHostSetups ?? [], nextState.projectHostSetups ?? [])
+    arraysEqualByJson(state.projectHostSetups ?? [], nextState.projectHostSetups ?? []) &&
+    referenceStateEqual(state, nextState, 'bots') &&
+    referenceStateEqual(state, nextState, 'botsNewerAgents') &&
+    referenceStateEqual(state, nextState, 'botOfferDrafts') &&
+    referenceStateEqual(state, nextState, 'automations') &&
+    referenceStateEqual(state, nextState, 'folderWorkspaces') &&
+    referenceStateEqual(state, nextState, 'worktreeMeta')
   )
 }
 
@@ -50,9 +78,9 @@ function projectHostKey(
 }
 
 export function mergeProjectHostSetupCompatibilityState(
-  state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
+  state: ProjectHostSetupCompatibilityState,
   repos: readonly Repo[]
-): Pick<PersistedState, 'projects' | 'projectHostSetups'> {
+): ProjectHostSetupCompatibilityResult {
   const projection = projectHostSetupProjectionFromRepos(repos)
   const succession = carryProjectStateThroughIdentityChange(
     projection.projects,
@@ -88,9 +116,14 @@ export function mergeProjectHostSetupCompatibilityState(
       ...project,
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
+  const identityReferenceUpdates: ProjectIdentityReferenceUpdates = remapProjectIdentityReferences(
+    state,
+    succession.remappedProjectIds
+  )
   return {
     projects: [...succession.projects, ...independentProjects],
-    projectHostSetups: [...projection.setups, ...independentSetups]
+    projectHostSetups: [...projection.setups, ...independentSetups],
+    ...identityReferenceUpdates
   }
 }
 
@@ -115,11 +148,37 @@ export function makeProjectHostSetupId(
 
 /** Project membership decides each repo's Git runtime, so applying it changes catalog routes. */
 export function applyProjectHostSetupCompatibilityState(
-  state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
+  state: ProjectHostSetupCompatibilityState,
   repos: readonly Repo[]
-): void {
+): string[] {
   const merged = mergeProjectHostSetupCompatibilityState(state, repos)
   state.projects = merged.projects
   state.projectHostSetups = merged.projectHostSetups
+  const changedDomains: string[] = []
+  if ('bots' in merged) {
+    state.bots = merged.bots
+    changedDomains.push('bots')
+  }
+  if ('botsNewerAgents' in merged) {
+    state.botsNewerAgents = merged.botsNewerAgents
+    changedDomains.push('botsNewerAgents')
+  }
+  if ('botOfferDrafts' in merged) {
+    state.botOfferDrafts = merged.botOfferDrafts
+    changedDomains.push('botOfferDrafts')
+  }
+  if ('automations' in merged) {
+    state.automations = merged.automations
+    changedDomains.push('automations')
+  }
+  if ('folderWorkspaces' in merged) {
+    state.folderWorkspaces = merged.folderWorkspaces
+    changedDomains.push('folderWorkspaces')
+  }
+  if ('worktreeMeta' in merged) {
+    state.worktreeMeta = merged.worktreeMeta
+    changedDomains.push('worktreeMeta')
+  }
   markWorktreeRouteInputsChanged()
+  return changedDomains
 }

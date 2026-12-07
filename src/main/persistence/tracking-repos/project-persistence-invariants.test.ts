@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Bot } from '../../../shared/bot-types'
+import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { Project } from '../../../shared/project/project-types'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { resolveBotProjectContext } from '../../../shared/bots/bot-project-context'
 import { mergeProjectHostSetupCompatibilityState } from './project-host-compatibility'
 import { mergeProjectCompatibilityProject } from '../../../shared/project/catalog/project-compatibility-merge'
 import { ProjectHostPersistenceOperations } from './project-host-operations'
@@ -14,6 +19,63 @@ function makeRepo(overrides: Partial<Repo> = {}): Repo {
     badgeColor: '#146c54',
     addedAt: 1000,
     ...overrides
+  }
+}
+
+function makeBot(id: string, projectId?: string): Bot {
+  return {
+    id,
+    name: id,
+    hostId: 'local',
+    folder: id,
+    folderWorkspaceId: `folder-${id}`,
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1000,
+    updatedAt: 1000,
+    ...(projectId ? { projectId } : {})
+  }
+}
+
+function makeAutomation(): Automation {
+  return {
+    id: 'automation-1',
+    name: 'Daily check',
+    prompt: 'Check the project',
+    precheck: null,
+    agentId: 'claude',
+    runContext: {
+      kind: 'workspace-run',
+      projectId: 'repo:repo-1',
+      hostId: 'local',
+      projectHostSetupId: 'setup-local',
+      repoId: 'repo-1',
+      path: '/tmp/repo-1'
+    },
+    projectId: 'repo-1',
+    executionTargetType: 'local',
+    executionTargetId: 'local',
+    schedulerOwner: 'local_host_service',
+    workspaceMode: 'new_per_run',
+    workspaceId: null,
+    baseBranch: null,
+    reuseSession: false,
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: 1000,
+    enabled: true,
+    nextRunAt: 1000,
+    missedRunPolicy: 'run_once_within_grace',
+    missedRunGraceMinutes: 30,
+    createdAt: 1000,
+    updatedAt: 1000
   }
 }
 
@@ -72,6 +134,91 @@ describe('Project persistence invariants', () => {
     expect(promoted?.members).toEqual(prior.members)
     expect(promoted?.config).toEqual(prior.config)
     expect(promoted?.configUpdatedAt).toBe(5000)
+  })
+
+  it('remaps current project references while preserving standalone bot behavior', () => {
+    const prior: Project = {
+      id: 'repo:repo-1',
+      displayName: 'acme',
+      badgeColor: '#146c54',
+      sourceRepoIds: ['repo-1'],
+      createdAt: 1000,
+      updatedAt: 1000
+    }
+    const folderWorkspace: FolderWorkspace = {
+      id: 'folder-workspace-1',
+      projectGroupId: 'group-1',
+      projectId: prior.id,
+      name: 'Task folder',
+      folderPath: '/tmp/task-folder',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1000,
+      createdAt: 1000,
+      updatedAt: 1000
+    }
+    const worktreeMeta: WorktreeMeta = {
+      projectId: prior.id,
+      displayName: 'feature',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1000,
+      automationProvenance: {
+        kind: 'created-by-automation',
+        automationId: 'automation-1',
+        automationNameSnapshot: 'Daily check',
+        automationRunId: 'run-1',
+        automationRunTitleSnapshot: 'Daily check',
+        createdAt: 1000,
+        executionTargetType: 'local',
+        executionTargetId: 'local',
+        projectId: prior.id
+      }
+    }
+
+    const merged = mergeProjectHostSetupCompatibilityState(
+      {
+        projects: [prior],
+        projectHostSetups: [],
+        bots: [makeBot('bound', prior.id), makeBot('standalone')],
+        automations: [makeAutomation()],
+        folderWorkspaces: [folderWorkspace],
+        worktreeMeta: { 'repo-1::/tmp/feature': worktreeMeta }
+      },
+      [makeRepo({ id: 'repo-1', upstream: { owner: 'acme', repo: 'api' } })]
+    )
+
+    const promotedId = 'github:acme/api'
+    expect(merged.bots).toHaveLength(2)
+    const boundBot = merged.bots?.find((bot) => bot.id === 'bound')
+    const standaloneBot = merged.bots?.find((bot) => bot.id === 'standalone')
+    expect(boundBot?.projectId).toBe(promotedId)
+    expect(standaloneBot?.projectId).toBeUndefined()
+    expect(
+      resolveBotProjectContext({
+        bot: standaloneBot ?? {},
+        projects: merged.projects,
+        isOwnerTurn: true
+      }).mode
+    ).toBe('standalone')
+    expect(merged.automations?.[0]?.runContext?.projectId).toBe(promotedId)
+    // This deprecated automation field is a repo ID, not the logical Project ID.
+    expect(merged.automations?.[0]?.projectId).toBe('repo-1')
+    expect(merged.folderWorkspaces?.[0]?.projectId).toBe(promotedId)
+    expect(merged.worktreeMeta?.['repo-1::/tmp/feature']?.projectId).toBe(promotedId)
+    expect(merged.worktreeMeta?.['repo-1::/tmp/feature']?.automationProvenance?.projectId).toBe(
+      promotedId
+    )
   })
 
   it('allows multiple member setups on the same (projectId, hostId) without dropping member 2', () => {

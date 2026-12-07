@@ -9,7 +9,10 @@ import {
   normalizeProjectHostSetupRows,
   normalizeProjectRows
 } from '../../../shared/project/catalog/project-catalog-row-normalization'
-import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import {
+  carryProjectStateThroughIdentityChange,
+  remapProjectIdentityReferences
+} from '../../../shared/project/catalog/project-identity-succession'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -282,9 +285,14 @@ export function rebuildRepoBackedProjectState(state: PersistedState): PersistedS
       ...project,
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
+  const identityReferenceUpdates = remapProjectIdentityReferences(
+    state,
+    succession.remappedProjectIds
+  )
   return {
     ...state,
     projects: [...succession.projects, ...independentProjects],
-    projectHostSetups: [...projection.setups, ...independentSetups]
+    projectHostSetups: [...projection.setups, ...independentSetups],
+    ...identityReferenceUpdates
   }
 }

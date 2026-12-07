@@ -28,6 +28,7 @@ export function BotProjectBindingGroup({
   const t = useTranslate()
   const projects = useAppStore((state) => state.projects)
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
+  const missingProjectId = boundProject ? null : bot.projectId?.trim() || null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
@@ -52,15 +53,19 @@ export function BotProjectBindingGroup({
       <SettingsInsetRow
         icon={boundProject ? <BotProjectMark project={boundProject} /> : <FolderKanban />}
         title={t('bots.settingsView.boundProject', 'Bound project')}
-        detail={t(
-          'bots.settingsView.boundProjectDetail',
-          'Optional. Leave unset to keep this bot as a standalone folder bot.'
-        )}
+        detail={
+          missingProjectId
+            ? t('bots.settingsView.boundProjectMissingDetail', 'The bound project is unavailable.')
+            : t(
+                'bots.settingsView.boundProjectDetail',
+                'Optional. Leave unset to keep this bot as a standalone folder bot.'
+              )
+        }
         wrapDetail
         wrapEnd="select"
         end={
           <Select
-            value={boundProject ? boundProject.id : STANDALONE_VALUE}
+            value={boundProject?.id ?? missingProjectId ?? STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
             <SelectTrigger size="xs" className="max-w-40">
@@ -70,6 +75,11 @@ export function BotProjectBindingGroup({
               <SelectItem value={STANDALONE_VALUE}>
                 {t('bots.settingsView.standaloneBot', 'None (standalone)')}
               </SelectItem>
+              {missingProjectId ? (
+                <SelectItem value={missingProjectId} disabled>
+                  {t('bots.settingsView.unavailableBoundProject', 'Unavailable project')}
+                </SelectItem>
+              ) : null}
               {projects.map((project) => (
                 <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
                   <span className="inline-flex items-center gap-2">
