@@ -101,17 +101,17 @@ function formatDroppedChatLine(id: string, summary: BotRecentChatSummary): strin
   return [
     `${BOT_CHAT_ID_PREFIX}${id}`,
     summary.title ? JSON.stringify(summary.title) : '(untitled)',
-    'no longer active in last 48 h'
+    'no longer listed in recent chats'
   ].join('  ')
 }
 
-/** Order-independent key for a recent-chats snapshot. */
+/** Order-independent key for a recent-chats snapshot, namespaced away from `NOTHING_LIVE_KEY`. */
 export function botRecentChatsSnapshotKey(snapshot: BotRecentChatsSnapshot): string {
-  return JSON.stringify(
+  return `recent-chats:${JSON.stringify(
     [...snapshot.entries()]
       .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([id, { title, said, workers }]) => [id, title, said, workers])
-  )
+  )}`
 }
 
 /**

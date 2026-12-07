@@ -297,4 +297,18 @@ it('does not re-inject unchanged recent chats when active work changes or stays 
   expect(turn4?.text).toContain('Alpha updated')
   expect(turn4?.text).not.toContain('Beta chat')
   turn4?.given(TAKEN)
+
+  // Turn 5: all chats leave the list, but the turn is not delivered -> retry still sends the drop.
+  recent = []
+  const undeliveredDrop = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(undeliveredDrop?.text).toContain('Alpha chat')
+  expect(undeliveredDrop?.text).toContain('no longer listed in recent chats')
+
+  const retriedDrop = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(retriedDrop?.text).toContain('Alpha chat')
+  expect(retriedDrop?.text).toContain('no longer listed in recent chats')
+  retriedDrop?.given(TAKEN)
+
+  // Next turn while still empty: no-op.
+  expect(await context.plan(OWNER_CHAT, hi, undefined)).toBeNull()
 })
