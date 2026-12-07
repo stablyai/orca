@@ -565,12 +565,10 @@ describe('stale MCP terminal counting and restart safety', () => {
       void countPromise.finally(() => {
         settled = true
       })
-      for (let step = 0; step < 200 && !settled; step += 1) {
-        await Promise.resolve()
-        const next = pendingProbes.shift()
-        if (next) {
-          next()
-        }
+      // A full turn per step: the count reaches its next probe however many microtasks that takes.
+      while (!settled) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        pendingProbes.shift()?.()
       }
       expect(await countPromise).toEqual({
         count: 12,

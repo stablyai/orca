@@ -95,22 +95,26 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
       const now = current.get(pane) ?? null
       return now !== null && now !== pane.fingerprint
     })
-    const checked: Omit<StaleTerminal, 'restartable'>[] = []
+    // Slots keep pane order whichever check finishes first.
+    const slots: (Omit<StaleTerminal, 'restartable'> | null)[] = changed.map(() => null)
     let nextCheckIndex = 0
     const checkWorker = async (): Promise<void> => {
-      for (let entry = changed[nextCheckIndex++]; entry; entry = changed[nextCheckIndex++]) {
+      while (nextCheckIndex < changed.length) {
+        const index = nextCheckIndex++
+        const entry = changed[index]!
         // After a main restart its launch evidence is unknown: a shell in front says the agent exited.
         if (await this.mcpTerminalShellInFront(entry.pty)) {
           continue
         }
         const agent = mcpTerminalAgent(entry.pty, entry.pane)
         const session = agent ? await this.mcpTerminalSession(entry.pty, entry.pane, agent) : null
-        checked.push({ ...entry, session, busy: this.isMcpTerminalBusy(entry.pty) })
+        slots[index] = { ...entry, session, busy: this.isMcpTerminalBusy(entry.pty) }
       }
     }
     await Promise.all(
       Array.from({ length: Math.min(STALE_CHECKS_AT_ONCE, changed.length) }, checkWorker)
     )
+    const checked = slots.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     const holders = this.liveSessionHolders()
     for (const { pty, session } of checked) {
       if (session) {

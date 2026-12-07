@@ -273,10 +273,7 @@ async function compareHostServers(
   )
 }
 
-/**
- * Tracks each chat's launched MCP tools in two bounded LRU maps so zero-server regular chats
- * cannot evict warm chats that launched with bot tools or host MCP servers.
- */
+/** Two LRUs, so chats that launched with no server can't evict the ones that launched with some. */
 export function createSessionLaunchedToolsStore(maxEntries = 2_000): {
   set: (sessionId: string, launched: SessionLaunchedTools | null) => void
   get: (sessionId: string) => SessionLaunchedTools | undefined
