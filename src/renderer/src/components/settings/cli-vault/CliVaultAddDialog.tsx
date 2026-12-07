@@ -16,6 +16,7 @@ import {
   GLOBAL_VAULT_SCOPE,
   type VaultScope
 } from '../../../../../shared/agent-secrets/vault-scope'
+import { normalizeSecretPathScope } from '../../../../../shared/project/secrets/secret-scope-matching'
 import {
   CLI_VAULT_PROVIDERS,
   CLI_VAULT_SUGGESTED_DAILY_LIMIT,
@@ -100,7 +101,23 @@ export function CliVaultAddDialog({
     return { ok: true, value: parsed }
   }
 
+  const hasValidScope = (): boolean => {
+    if (scope.kind === 'folder' && !normalizeSecretPathScope(scope.pathScope)) {
+      toast.error(
+        t(
+          'settings.cliVault.invalidFolderScope',
+          'Enter a valid relative folder path for folder-scoped profiles.'
+        )
+      )
+      return false
+    }
+    return true
+  }
+
   const submitImport = async (): Promise<void> => {
+    if (!hasValidScope()) {
+      return
+    }
     const limit = resolveDailyLimit()
     if (!limit.ok) {
       return
@@ -148,6 +165,9 @@ export function CliVaultAddDialog({
   }
 
   const submitSignIn = async (): Promise<void> => {
+    if (!hasValidScope()) {
+      return
+    }
     const limit = resolveDailyLimit()
     if (!limit.ok) {
       return

@@ -1,4 +1,5 @@
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
+import { scopedSecretBindingKey } from '../../../shared/project/secrets/secret-scope-matching'
 
 const RESERVED_SECRET_ENV_EXACT = new Set([
   'PATH',
@@ -44,23 +45,24 @@ export function mergeSecretDeclarations(
   projectDeclarations: readonly ProjectSecretDeclaration[] | undefined,
   yamlDeclarations: readonly ProjectSecretDeclaration[] | undefined
 ): ProjectSecretDeclaration[] {
-  const byName = new Map<string, ProjectSecretDeclaration>()
+  const byKey = new Map<string, ProjectSecretDeclaration>()
   for (const decl of yamlDeclarations ?? []) {
     if (!isAllowedProjectSecretEnvName(decl.name)) {
       continue
     }
-    byName.set(decl.name, decl)
+    byKey.set(scopedSecretBindingKey(decl.name, decl.pathScope), decl)
   }
   for (const decl of projectDeclarations ?? []) {
     if (!isAllowedProjectSecretEnvName(decl.name)) {
       continue
     }
-    const existing = byName.get(decl.name)
-    byName.set(decl.name, {
+    const key = scopedSecretBindingKey(decl.name, decl.pathScope)
+    const existing = byKey.get(key)
+    byKey.set(key, {
       ...existing,
       ...decl,
       required: Boolean(existing?.required || decl.required)
     })
   }
-  return [...byName.values()]
+  return [...byKey.values()]
 }

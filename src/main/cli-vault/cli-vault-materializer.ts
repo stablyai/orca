@@ -1,17 +1,4 @@
-import {
-  access,
-  chmod,
-  constants as fsConstants,
-  mkdir,
-  mkdtemp,
-  open,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  writeFile
-} from 'node:fs/promises'
-import os from 'node:os'
+import { chmod, lstat, mkdir, mkdtemp, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   CLI_VAULT_MAX_BUNDLE_FILES,
@@ -26,79 +13,76 @@ import {
 } from '../../shared/cli-vault/cli-vault-providers'
 import { extractSecretsFromCredentialBytes } from '../../shared/cli-vault/cli-vault-secret-extract'
 import { isSafeVaultRelativePath, type CliVaultBundleFiles } from './cli-vault-file'
+import {
+  chooseEphemeralBaseDir,
+  isErrnoCode,
+  isPathWithinBase,
+  readFileBounded,
+  shredDirectory,
+  zeroAndRemoveFile
+} from './cli-vault-materializer-io'
 
-/** Uses RAM-backed `/dev/shm` on Linux when writable so decrypted CLI credentials never hit disk. */
-async function chooseEphemeralBaseDir(): Promise<string> {
-  if (process.platform === 'linux') {
-    try {
-      await access('/dev/shm', fsConstants.W_OK | fsConstants.X_OK)
-      return '/dev/shm'
-    } catch {
-      // Fall back to os.tmpdir().
-    }
-  }
-  return os.tmpdir()
-}
+export type CollectCredentialBundleResult =
+  | { ok: true; files: CliVaultBundleFiles; sourceKind: 'file' | 'directory' }
+  | { ok: false; reason: 'not-found' | 'too-large' | 'read-error'; message: string }
 
-async function zeroAndRemoveFile(filePath: string): Promise<void> {
-  try {
-    const info = await stat(filePath)
-    if (info.isFile() && info.size > 0 && info.size <= CLI_VAULT_MAX_FILE_BYTES) {
-      const handle = await open(filePath, 'r+')
-      try {
-        await handle.write(Buffer.alloc(info.size, 0), 0, info.size, 0)
-        await handle.sync()
-      } finally {
-        await handle.close()
-      }
-    }
-  } catch {
-    // Best-effort zeroing before unlink.
-  }
-  await rm(filePath, { force: true }).catch(() => undefined)
-}
-
-async function shredDirectory(dirPath: string): Promise<void> {
-  try {
-    const entries = await readdir(dirPath, { withFileTypes: true })
-    for (const entry of entries) {
-      const full = path.join(dirPath, entry.name)
-      await (entry.isDirectory() ? shredDirectory(full) : zeroAndRemoveFile(full))
-    }
-  } catch {
-    // Continue to rm -rf below.
-  }
-  await rm(dirPath, { recursive: true, force: true }).catch(() => undefined)
+export type SecureDeleteResult = {
+  removedAll: boolean
+  remainingPaths: string[]
 }
 
 export async function collectCredentialFilesFromDir(
   rootDir: string,
   provider: CliVaultProviderId,
   customConfig?: CliVaultCustomConfig
-): Promise<CliVaultBundleFiles> {
+): Promise<CollectCredentialBundleResult> {
   const spec = getCliVaultProviderSpec(provider, customConfig)
   const files: CliVaultBundleFiles = {}
   let totalBytes = 0
 
+  let rootInfo
   try {
-    const rootInfo = await stat(rootDir)
-    if (rootInfo.isFile()) {
-      const baseName = path.basename(rootDir)
-      if (isSafeVaultRelativePath(baseName) && rootInfo.size <= CLI_VAULT_MAX_FILE_BYTES) {
-        files[baseName] = await readFile(rootDir)
-      }
-      return files
-    }
-  } catch {
-    return files
+    rootInfo = await stat(rootDir)
+  } catch (error) {
+    return isErrnoCode(error, 'ENOENT')
+      ? { ok: false, reason: 'not-found', message: `Credential path ${rootDir} does not exist.` }
+      : {
+          ok: false,
+          reason: 'read-error',
+          message: `Could not access credential path ${rootDir}: ${String(error)}`
+        }
   }
 
-  async function walk(currentDir: string, prefixPosix: string): Promise<void> {
+  if (rootInfo.isFile()) {
+    const baseName = path.basename(rootDir)
+    if (!isSafeVaultRelativePath(baseName)) {
+      return {
+        ok: false,
+        reason: 'read-error',
+        message: `Unsafe credential file name: ${baseName}`
+      }
+    }
+    const read = await readFileBounded(rootDir, CLI_VAULT_MAX_FILE_BYTES)
+    if (!read.ok) {
+      return read
+    }
+    files[baseName] = read.bytes
+    return { ok: true, files, sourceKind: 'file' }
+  }
+
+  async function walk(
+    currentDir: string,
+    prefixPosix: string
+  ): Promise<Extract<CollectCredentialBundleResult, { ok: false }> | null> {
     let entries
     try {
       entries = await readdir(currentDir, { withFileTypes: true })
-    } catch {
-      return
+    } catch (error) {
+      return {
+        ok: false,
+        reason: 'read-error',
+        message: `Could not read credential directory ${prefixPosix || '.'}: ${String(error)}`
+      }
     }
     for (const entry of entries) {
       if (entry.isSymbolicLink()) {
@@ -109,52 +93,79 @@ export async function collectCredentialFilesFromDir(
         continue
       }
       const fullPath = path.join(currentDir, entry.name)
+      if (!isPathWithinBase(fullPath, rootDir)) {
+        continue
+      }
       if (entry.isDirectory()) {
-        await walk(fullPath, relPosix)
+        const subErr = await walk(fullPath, relPosix)
+        if (subErr) {
+          return subErr
+        }
         continue
       }
       if (!entry.isFile() || !spec.shouldSealRelativePath(relPosix)) {
         continue
       }
       if (Object.keys(files).length >= CLI_VAULT_MAX_BUNDLE_FILES) {
-        break
+        return {
+          ok: false,
+          reason: 'too-large',
+          message: `Credential bundle exceeds maximum of ${CLI_VAULT_MAX_BUNDLE_FILES} files.`
+        }
       }
-      const bytes = await readFile(fullPath)
-      if (bytes.byteLength > CLI_VAULT_MAX_FILE_BYTES) {
-        continue
+      const read = await readFileBounded(fullPath, CLI_VAULT_MAX_FILE_BYTES)
+      if (!read.ok) {
+        return read
       }
-      if (totalBytes + bytes.byteLength > CLI_VAULT_MAX_TOTAL_BYTES) {
-        break
+      if (totalBytes + read.bytes.byteLength > CLI_VAULT_MAX_TOTAL_BYTES) {
+        return {
+          ok: false,
+          reason: 'too-large',
+          message: `Credential bundle exceeds maximum total size of ${CLI_VAULT_MAX_TOTAL_BYTES} bytes.`
+        }
       }
-      totalBytes += bytes.byteLength
-      files[relPosix] = bytes
+      totalBytes += read.bytes.byteLength
+      files[relPosix] = read.bytes
     }
+    return null
   }
 
-  await walk(rootDir, '')
-  return files
+  const walkErr = await walk(rootDir, '')
+  if (walkErr) {
+    return walkErr
+  }
+  return { ok: true, files, sourceKind: 'directory' }
 }
 
 export async function secureDeleteHostCredentialFiles(
   rootDir: string,
   relPaths: readonly string[]
-): Promise<void> {
+): Promise<SecureDeleteResult> {
+  let info
   try {
-    const info = await stat(rootDir)
-    if (info.isFile()) {
-      await zeroAndRemoveFile(rootDir)
-      return
+    info = await lstat(rootDir)
+  } catch (error) {
+    if (isErrnoCode(error, 'ENOENT')) {
+      return { removedAll: true, remainingPaths: [] }
     }
-  } catch {
-    return
+    return { removedAll: false, remainingPaths: [rootDir] }
   }
+  if (info.isFile() || info.isSymbolicLink()) {
+    const removed = await zeroAndRemoveFile(rootDir, path.dirname(rootDir))
+    return { removedAll: removed, remainingPaths: removed ? [] : [rootDir] }
+  }
+  const remainingPaths: string[] = []
   for (const rel of relPaths) {
     if (!isSafeVaultRelativePath(rel)) {
       continue
     }
     const target = path.join(rootDir, ...rel.split('/'))
-    await zeroAndRemoveFile(target)
+    const removed = await zeroAndRemoveFile(target, rootDir)
+    if (!removed) {
+      remainingPaths.push(rel)
+    }
   }
+  return { removedAll: remainingPaths.length === 0, remainingPaths }
 }
 
 export function extractAllSecretsFromBundle(files: CliVaultBundleFiles): string[] {
@@ -188,7 +199,7 @@ export function bundlesDiffer(before: CliVaultBundleFiles, after: CliVaultBundle
 export type MaterializedCliContext = {
   /** Root ephemeral directory passed to `provider.buildIsolatedEnv`. */
   rootDir: string
-  /** Directory inside `rootDir` where the provider's sealed files live. */
+  /** Directory or file path inside `rootDir` where the provider's sealed files live. */
   configDir: string
   /** Isolated environment variables for the CLI process. */
   env: Record<string, string>
@@ -206,7 +217,8 @@ export async function withMaterializedCliBundle<T>(
   files: CliVaultBundleFiles,
   run: (ctx: MaterializedCliContext) => Promise<T>,
   onRefreshed?: (updatedFiles: CliVaultBundleFiles) => Promise<void>,
-  customConfig?: CliVaultCustomConfig
+  customConfig?: CliVaultCustomConfig,
+  onRefreshError?: (message: string) => void
 ): Promise<T> {
   const baseDir = await chooseEphemeralBaseDir()
   const rootDir = await mkdtemp(path.join(baseDir, 'orca-clivault-'))
@@ -220,7 +232,8 @@ export async function withMaterializedCliBundle<T>(
       provider === 'custom' &&
       Boolean(subdir) &&
       fileKeys.length === 1 &&
-      path.posix.basename(subdir) === fileKeys[0]
+      (customConfig?.sourceKind === 'file' ||
+        (customConfig?.sourceKind === undefined && path.posix.basename(subdir) === fileKeys[0]))
     const configDir = isSingleHomeFile
       ? path.join(
           rootDir,
@@ -250,12 +263,14 @@ export async function withMaterializedCliBundle<T>(
     const result = await run({ rootDir, configDir: refreshTarget, env, secretValues })
     if (onRefreshed) {
       const updated = await collectCredentialFilesFromDir(refreshTarget, provider, customConfig)
-      if (Object.keys(updated).length > 0 && bundlesDiffer(files, updated)) {
-        await onRefreshed(updated)
+      if (!updated.ok) {
+        onRefreshError?.(updated.message)
+      } else if (Object.keys(updated.files).length > 0 && bundlesDiffer(files, updated.files)) {
+        await onRefreshed(updated.files)
       }
     }
     return result
   } finally {
-    await shredDirectory(rootDir)
+    await shredDirectory(rootDir, rootDir)
   }
 }

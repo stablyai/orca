@@ -129,6 +129,9 @@ function readCustomConfig(value: unknown): CliVaultCustomConfig | undefined {
     ...(typeof value.materializedSubdir === 'string' && value.materializedSubdir.trim()
       ? { materializedSubdir: value.materializedSubdir.trim() }
       : {}),
+    ...(value.sourceKind === 'file' || value.sourceKind === 'directory'
+      ? { sourceKind: value.sourceKind }
+      : {}),
     ...(Array.isArray(value.readonlySubcommands)
       ? {
           readonlySubcommands: value.readonlySubcommands.filter(
@@ -187,6 +190,11 @@ function readEntry(value: unknown): CliVaultEntry | null {
     fileNames: [...value.fileNames],
     ...(customConfig ? { customConfig } : {}),
     ...(scope && scope.kind !== 'global' ? { scope } : {}),
+    ...(typeof value.bundleRevision === 'number' &&
+    Number.isInteger(value.bundleRevision) &&
+    value.bundleRevision >= 0
+      ? { bundleRevision: value.bundleRevision }
+      : {}),
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     lastUsedAt: value.lastUsedAt
@@ -286,12 +294,14 @@ export type CliVaultFileHandle = {
   write: (state: CliVaultState) => Promise<CliVaultStoreResult<true>>
 }
 
+function protectionFailure(): CliVaultStoreFailure | null {
+  const failure = browserPasswordProtectionFailure()
+  return failure ? cliVaultUnavailable(cliVaultFailureMessage(failure)) : null
+}
+
 export function cliVaultFile(filePath: string): CliVaultFileHandle {
   return {
-    read: async () => {
-      const failure = browserPasswordProtectionFailure()
-      return failure ? cliVaultUnavailable(cliVaultFailureMessage(failure)) : readCliVault(filePath)
-    },
-    write: (state) => writeCliVault(filePath, state)
+    read: async () => protectionFailure() ?? readCliVault(filePath),
+    write: async (state) => protectionFailure() ?? writeCliVault(filePath, state)
   }
 }

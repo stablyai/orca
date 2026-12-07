@@ -20,29 +20,36 @@ export type ResolveBindingsFn = (args: {
   stage: 'build' | 'runtime'
 }) => Promise<ProjectSecretReadinessResult>
 
+export type LayeredPlainEnvResult = {
+  env: Record<string, string>
+  specificity: Record<string, number>
+}
+
 /**
- * Resolves layered plain env vars: Global -> Project -> matching Folder scopes (shallowest to deepest).
+ * Resolves layered plain env vars with per-key scope specificity (`-1` global, `0` project, `>0` folder).
  */
-export function resolveLayeredPlainEnvVars(args: {
+export function resolveLayeredPlainEnvVarsWithSpecificity(args: {
   globalEnvVars?: Record<string, string>
   projectEnvVars?: Record<string, string>
   scopedEnvVars?: Record<string, Record<string, string>>
   cwd?: string
   projectRoots?: readonly string[]
-}): Record<string, string> {
-  const out: Record<string, string> = {}
-  const apply = (source: Record<string, string> | undefined): void => {
+}): LayeredPlainEnvResult {
+  const env: Record<string, string> = {}
+  const specificity: Record<string, number> = {}
+  const apply = (source: Record<string, string> | undefined, rank: number): void => {
     if (!source) {
       return
     }
     for (const [key, value] of Object.entries(source)) {
       if (isAllowedProjectSecretEnvName(key)) {
-        out[key] = value
+        env[key] = value
+        specificity[key] = rank
       }
     }
   }
-  apply(args.globalEnvVars)
-  apply(args.projectEnvVars)
+  apply(args.globalEnvVars, -1)
+  apply(args.projectEnvVars, 0)
 
   if (args.scopedEnvVars && args.cwd) {
     const matched = Object.entries(args.scopedEnvVars)
@@ -53,10 +60,66 @@ export function resolveLayeredPlainEnvVars(args: {
       .filter((item) => item.specificity > 0)
       .toSorted((a, b) => a.specificity - b.specificity)
     for (const item of matched) {
-      apply(item.vars)
+      apply(item.vars, item.specificity)
     }
   }
-  return out
+  return { env, specificity }
+}
+
+/**
+ * Resolves layered plain env vars: Global -> Project -> matching Folder scopes (shallowest to deepest).
+ */
+export function resolveLayeredPlainEnvVars(args: {
+  globalEnvVars?: Record<string, string>
+  projectEnvVars?: Record<string, string>
+  scopedEnvVars?: Record<string, Record<string, string>>
+  cwd?: string
+  projectRoots?: readonly string[]
+}): Record<string, string> {
+  return resolveLayeredPlainEnvVarsWithSpecificity(args).env
+}
+
+/**
+ * Merges layered plain env vars and layered secrets honoring Folder > Project > Global across both.
+ * Within the same scope specificity, secret values override plain env vars.
+ */
+export function mergeLayeredPlainAndSecretEnv(
+  plain: LayeredPlainEnvResult,
+  secrets: {
+    resolvedEnv: Record<string, string>
+    resolvedSpecificity: Record<string, number>
+  }
+): { env: Record<string, string>; injectedSecretNames: string[] } {
+  const env: Record<string, string> = { ...plain.env }
+  const injectedSecretNames: string[] = []
+  for (const [key, value] of Object.entries(secrets.resolvedEnv)) {
+    if (!isAllowedProjectSecretEnvName(key)) {
+      continue
+    }
+    const plainRank = Object.hasOwn(plain.specificity, key) ? plain.specificity[key]! : -Infinity
+    const secretRank = Object.hasOwn(secrets.resolvedSpecificity, key)
+      ? secrets.resolvedSpecificity[key]!
+      : 0
+    if (secretRank >= plainRank) {
+      env[key] = value
+      injectedSecretNames.push(key)
+    }
+  }
+  return { env, injectedSecretNames }
+}
+
+function selectMatchingScopedDeclarationsWithSpecificity(
+  declarations: readonly ProjectSecretDeclaration[],
+  cwd: string | undefined,
+  projectRoots: readonly string[] = []
+): { decl: ProjectSecretDeclaration; specificity: number }[] {
+  return declarations
+    .map((decl) => ({
+      decl,
+      specificity: matchSecretPathScopeSpecificity(cwd, decl.pathScope, projectRoots)
+    }))
+    .filter((item) => item.specificity >= 0)
+    .toSorted((a, b) => a.specificity - b.specificity)
 }
 
 /**
@@ -68,14 +131,9 @@ export function selectMatchingScopedDeclarations(
   cwd: string | undefined,
   projectRoots: readonly string[] = []
 ): ProjectSecretDeclaration[] {
-  return declarations
-    .map((decl) => ({
-      decl,
-      specificity: matchSecretPathScopeSpecificity(cwd, decl.pathScope, projectRoots)
-    }))
-    .filter((item) => item.specificity >= 0)
-    .toSorted((a, b) => a.specificity - b.specificity)
-    .map((item) => item.decl)
+  return selectMatchingScopedDeclarationsWithSpecificity(declarations, cwd, projectRoots).map(
+    (item) => item.decl
+  )
 }
 
 /**
@@ -94,12 +152,14 @@ export async function resolveLayeredSecrets(args: {
   resolveFn?: ResolveBindingsFn
 }): Promise<{
   resolvedEnv: Record<string, string>
+  resolvedSpecificity: Record<string, number>
   entries: ProjectSecretReadinessResult['entries']
 }> {
   const resolveFn: ResolveBindingsFn =
     args.resolveFn ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
   const resolvedEnv: Record<string, string> = {}
-  const entries: ProjectSecretReadinessResult['entries'] = []
+  const resolvedSpecificity: Record<string, number> = {}
+  const entriesByName = new Map<string, ProjectSecretReadinessResult['entries'][number]>()
 
   // 1. Global secrets (lowest precedence)
   if (args.globalDeclarations && args.globalDeclarations.length > 0) {
@@ -111,28 +171,31 @@ export async function resolveLayeredSecrets(args: {
     for (const [key, value] of Object.entries(globalRes.resolvedEnv)) {
       if (isAllowedProjectSecretEnvName(key)) {
         resolvedEnv[key] = value
+        resolvedSpecificity[key] = -1
       }
     }
-    entries.push(...globalRes.entries)
+    for (const entry of globalRes.entries) {
+      entriesByName.set(entry.name, entry)
+    }
   }
 
   // 2. Project-wide + matching folder-scoped secrets (ordered by specificity ascending)
-  const matching = selectMatchingScopedDeclarations(
+  const matching = selectMatchingScopedDeclarationsWithSpecificity(
     args.projectDeclarations,
     args.cwd,
     args.projectRoots
   )
   if (matching.length === 0) {
-    return { resolvedEnv, entries }
+    return { resolvedEnv, resolvedSpecificity, entries: [...entriesByName.values()] }
   }
 
   // Map each declaration to its storage binding key while preserving original env var name.
-  const bindingKeyToEnvName = new Map<string, string>()
+  const bindingMeta = new Map<string, { envName: string; specificity: number }>()
   const lookupDeclarations: ProjectSecretDeclaration[] = []
-  for (const decl of matching) {
+  for (const { decl, specificity } of matching) {
     const normalizedScope = normalizeSecretPathScope(decl.pathScope)
     const storageKey = scopedSecretBindingKey(decl.name, normalizedScope)
-    bindingKeyToEnvName.set(storageKey, decl.name)
+    bindingMeta.set(storageKey, { envName: decl.name, specificity })
     lookupDeclarations.push({ ...decl, name: storageKey })
   }
 
@@ -142,21 +205,26 @@ export async function resolveLayeredSecrets(args: {
     connectors: args.connectors,
     stage: args.stage
   })
+  const projectEntryByKey = new Map(projectRes.entries.map((entry) => [entry.name, entry]))
 
-  // Apply in specificity order so deeper folder overrides shallower folder / project-wide.
+  // Apply values and readiness entries in specificity order so higher scopes shadow lower scopes.
   for (const lookupDecl of lookupDeclarations) {
+    const meta = bindingMeta.get(lookupDecl.name)
+    if (!meta) {
+      continue
+    }
     const val = projectRes.resolvedEnv[lookupDecl.name]
-    const envName = bindingKeyToEnvName.get(lookupDecl.name)
-    if (val !== undefined && envName && isAllowedProjectSecretEnvName(envName)) {
-      resolvedEnv[envName] = val
+    if (val !== undefined && isAllowedProjectSecretEnvName(meta.envName)) {
+      resolvedEnv[meta.envName] = val
+      resolvedSpecificity[meta.envName] = meta.specificity
+    }
+    const entry = projectEntryByKey.get(lookupDecl.name)
+    if (entry) {
+      entriesByName.set(meta.envName, { ...entry, name: meta.envName })
     }
   }
-  for (const entry of projectRes.entries) {
-    const envName = bindingKeyToEnvName.get(entry.name) ?? entry.name
-    entries.push({ ...entry, name: envName })
-  }
 
-  return { resolvedEnv, entries }
+  return { resolvedEnv, resolvedSpecificity, entries: [...entriesByName.values()] }
 }
 
 /** Reads global secrets config safely (never throws if storage is not yet initialized). */

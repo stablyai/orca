@@ -17,6 +17,7 @@ import {
   GLOBAL_VAULT_SCOPE,
   type VaultScope
 } from '../../../../../shared/agent-secrets/vault-scope'
+import { normalizeSecretPathScope } from '../../../../../shared/project/secrets/secret-scope-matching'
 import {
   isCliVaultAccessMode,
   type CliVaultAccessMode,
@@ -68,6 +69,15 @@ export function CliVaultEditDialog({
   const usedToday = apiKeyUsesToday(entry.usage, readAt)
 
   const handleSave = async (): Promise<void> => {
+    if (scope.kind === 'folder' && !normalizeSecretPathScope(scope.pathScope)) {
+      toast.error(
+        t(
+          'settings.cliVault.invalidFolderScope',
+          'Enter a valid relative folder path for folder-scoped profiles.'
+        )
+      )
+      return
+    }
     const parsedLimit = unlimited ? null : Number.parseInt(dailyLimitText.trim(), 10)
     if (parsedLimit !== null && (!Number.isFinite(parsedLimit) || parsedLimit < 1)) {
       toast.error(

@@ -46,7 +46,17 @@ const WORKSPACE_SCAN_SKIP_DIRS = new Set([
 const MAX_SCAN_DEPTH = 6
 const MAX_SCAN_ENTRIES = 2_500
 
-function knownHomeCredentialSubpaths(): string[] {
+export function isSafeRelativeHomeSubpath(subpath: string): boolean {
+  if (!subpath || subpath.length > 256 || subpath.includes('\0') || subpath.includes('\\')) {
+    return false
+  }
+  if (subpath.startsWith('/')) {
+    return false
+  }
+  return subpath.split('/').every((seg) => seg.length > 0 && seg !== '.' && seg !== '..')
+}
+
+function knownHomeCredentialSubpaths(extraHomeSubpaths?: readonly string[]): string[] {
   const raw = new Set<string>()
   for (const spec of Object.values(CLI_VAULT_PROVIDER_SPECS)) {
     for (const sub of spec.homeCredentialSubpaths) {
@@ -56,56 +66,30 @@ function knownHomeCredentialSubpaths(): string[] {
   for (const sub of EXTRA_SENSITIVE_HOME_SUBPATHS) {
     raw.add(sub)
   }
+  for (const sub of extraHomeSubpaths ?? []) {
+    const trimmed = sub.trim()
+    if (isSafeRelativeHomeSubpath(trimmed)) {
+      raw.add(trimmed)
+    }
+  }
   return [...raw].sort()
 }
 
-/** Lists known `$HOME` credential subpaths with existence & enabled state for granular UI toggles. */
-export async function collectHomeCredentialPathOptions(
-  options: {
-    homeDir?: string
-    disabledHomeSubpaths?: readonly string[]
-  } = {}
-): Promise<HomeCredentialPathOption[]> {
-  const homeDir = options.homeDir ?? os.homedir()
-  const disabledSet = new Set(options.disabledHomeSubpaths ?? [])
-  return Promise.all(
-    knownHomeCredentialSubpaths().map(async (subpath): Promise<HomeCredentialPathOption> => {
-      const absPath = path.join(homeDir, ...subpath.split('/'))
-      try {
-        const st = await stat(absPath)
-        return {
-          subpath,
-          absPath,
-          isFile: st.isFile(),
-          exists: st.isFile() || st.isDirectory(),
-          enabled: !disabledSet.has(subpath)
-        }
-      } catch {
-        return {
-          subpath,
-          absPath,
-          isFile: subpath.endsWith('.netrc') || subpath.endsWith('.npmrc'),
-          exists: false,
-          enabled: !disabledSet.has(subpath)
-        }
-      }
-    })
-  )
+export type CollectSensitiveCredentialOptions = {
+  homeDir?: string
+  orcaVaultDirs?: readonly string[]
+  disabledHomeSubpaths?: readonly string[]
+  extraHomeSubpaths?: readonly string[]
+  onlyExisting?: boolean
 }
 
-/** Returns deduplicated existing credential entries with file vs directory metadata. */
-export async function collectSensitiveCredentialEntries(
-  options: {
-    homeDir?: string
-    orcaVaultDirs?: readonly string[]
-    disabledHomeSubpaths?: readonly string[]
-    onlyExisting?: boolean
-  } = {}
-): Promise<SandboxHiddenEntry[]> {
+function buildSensitiveCredentialCandidatePaths(
+  options: CollectSensitiveCredentialOptions
+): string[] {
   const homeDir = options.homeDir ?? os.homedir()
   const disabledSet = new Set(options.disabledHomeSubpaths ?? [])
   const raw = new Set<string>()
-  for (const sub of knownHomeCredentialSubpaths()) {
+  for (const sub of knownHomeCredentialSubpaths(options.extraHomeSubpaths)) {
     if (!disabledSet.has(sub)) {
       raw.add(path.join(homeDir, ...sub.split('/')))
     }
@@ -115,7 +99,76 @@ export async function collectSensitiveCredentialEntries(
       raw.add(path.resolve(vaultDir))
     }
   }
-  const list = [...raw].sort()
+  return [...raw].sort()
+}
+
+/** Lists known `$HOME` credential subpaths with existence & enabled state for granular UI toggles. */
+export async function collectHomeCredentialPathOptions(
+  options: {
+    homeDir?: string
+    disabledHomeSubpaths?: readonly string[]
+    extraHomeSubpaths?: readonly string[]
+  } = {}
+): Promise<HomeCredentialPathOption[]> {
+  const homeDir = options.homeDir ?? os.homedir()
+  const disabledSet = new Set(options.disabledHomeSubpaths ?? [])
+  return Promise.all(
+    knownHomeCredentialSubpaths(options.extraHomeSubpaths).map(
+      async (subpath): Promise<HomeCredentialPathOption> => {
+        const absPath = path.join(homeDir, ...subpath.split('/'))
+        try {
+          const st = await stat(absPath)
+          return {
+            subpath,
+            absPath,
+            isFile: st.isFile(),
+            exists: st.isFile() || st.isDirectory(),
+            enabled: !disabledSet.has(subpath)
+          }
+        } catch {
+          return {
+            subpath,
+            absPath,
+            isFile: subpath.endsWith('.netrc') || subpath.endsWith('.npmrc'),
+            exists: false,
+            enabled: !disabledSet.has(subpath)
+          }
+        }
+      }
+    )
+  )
+}
+
+/** Synchronous variant of `collectSensitiveCredentialEntries` for supervised launch wrapping. */
+export function collectSensitiveCredentialEntriesSync(
+  options: CollectSensitiveCredentialOptions = {}
+): SandboxHiddenEntry[] {
+  const list = buildSensitiveCredentialCandidatePaths(options)
+  if (options.onlyExisting === false) {
+    return list.map((p) => ({
+      path: p,
+      isFile: p.endsWith('.netrc') || p.endsWith('.npmrc')
+    }))
+  }
+  const entries: SandboxHiddenEntry[] = []
+  for (const p of list) {
+    try {
+      const st = fs.statSync(p)
+      if (st.isFile() || st.isDirectory()) {
+        entries.push({ path: p, isFile: st.isFile() })
+      }
+    } catch {
+      // Skip non-existent or inaccessible paths.
+    }
+  }
+  return entries
+}
+
+/** Returns deduplicated existing credential entries with file vs directory metadata. */
+export async function collectSensitiveCredentialEntries(
+  options: CollectSensitiveCredentialOptions = {}
+): Promise<SandboxHiddenEntry[]> {
+  const list = buildSensitiveCredentialCandidatePaths(options)
   if (options.onlyExisting === false) {
     return list.map((p) => ({
       path: p,
@@ -136,12 +189,7 @@ export async function collectSensitiveCredentialEntries(
 }
 
 export async function collectSensitiveCredentialPaths(
-  options: {
-    homeDir?: string
-    orcaVaultDirs?: readonly string[]
-    disabledHomeSubpaths?: readonly string[]
-    onlyExisting?: boolean
-  } = {}
+  options: CollectSensitiveCredentialOptions = {}
 ): Promise<string[]> {
   const entries = await collectSensitiveCredentialEntries(options)
   return entries.map((e) => e.path)

@@ -84,7 +84,8 @@ export function sameApiKeyReach(a: ApiKeyEntry, b: ApiKeyEntry): boolean {
       envSlot(entry),
       entry.agentAccess ?? { mode: 'ask' },
       entry.allowedMethods,
-      entry.dailyLimit
+      entry.dailyLimit,
+      entry.scope ?? null
     ])
   return reach(a) === reach(b)
 }

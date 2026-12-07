@@ -123,6 +123,17 @@ export function escapeForApprovalDisplay(value: string): string {
   return out
 }
 
+function formatApprovalToken(value: string): string {
+  const escaped = escapeForApprovalDisplay(value)
+  if (escaped.length === 0) {
+    return '""'
+  }
+  if (/[\s"'`$|&;<>()\\]/.test(escaped)) {
+    return `"${escaped.replaceAll('"', '\\"')}"`
+  }
+  return escaped
+}
+
 export function formatCliCommandForApproval(binary: string, args: readonly string[]): string {
-  return [binary, ...args].map(escapeForApprovalDisplay).join(' ')
+  return [binary, ...args].map(formatApprovalToken).join(' ')
 }

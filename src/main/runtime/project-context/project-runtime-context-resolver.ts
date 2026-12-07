@@ -10,13 +10,11 @@ import type {
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
 import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import { mergeSecretDeclarations } from '../../credentials/project-secrets/project-runtime-secret-env'
 import {
-  isAllowedProjectSecretEnvName,
-  mergeSecretDeclarations
-} from '../../credentials/project-secrets/project-runtime-secret-env'
-import {
+  mergeLayeredPlainAndSecretEnv,
   readGlobalSecretsSafe,
-  resolveLayeredPlainEnvVars,
+  resolveLayeredPlainEnvVarsWithSpecificity,
   resolveLayeredSecrets
 } from '../../credentials/project-secrets/scoped-secret-resolution'
 import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
@@ -225,12 +223,21 @@ export async function resolveProjectRuntimeContext(
     args.principal
   )
 
-  const projectRoots = primaryMemberRepoIds
-    .map((id) => args.store?.getRepo(id)?.path)
-    .filter((p): p is string => Boolean(p))
+  const projectRoots = [
+    ...new Set([
+      ...primaryMemberRepoIds
+        .map((id) => args.store?.getRepo(id)?.path)
+        .filter((p): p is string => Boolean(p)),
+      ...args.store
+        .getProjectHostSetups()
+        .filter((s) => s.projectId === project.id)
+        .map((s) => s.path)
+        .filter((p): p is string => Boolean(p))
+    ])
+  ]
   const effectiveCwd = args.cwd ?? (yamlRepoId ? args.store.getRepo(yamlRepoId)?.path : undefined)
 
-  const env = resolveLayeredPlainEnvVars({
+  const layeredPlain = resolveLayeredPlainEnvVarsWithSpecificity({
     globalEnvVars: globalSecrets.envVars,
     projectEnvVars: project.config?.envVars,
     scopedEnvVars: project.config?.scopedEnvVars,
@@ -249,7 +256,7 @@ export async function resolveProjectRuntimeContext(
   if (effectiveDeclarations.length === 0 && effectiveGlobalDeclarations.length === 0) {
     return {
       ...baseResult,
-      env,
+      env: layeredPlain.env,
       missingRequiredSecrets: [],
       failedRequiredSecrets: [],
       timedOut: false
@@ -282,7 +289,7 @@ export async function resolveProjectRuntimeContext(
     })
     return {
       ...baseResult,
-      env,
+      env: layeredPlain.env,
       missingRequiredSecrets: [],
       failedRequiredSecrets: [],
       timedOut: true
@@ -301,11 +308,7 @@ export async function resolveProjectRuntimeContext(
       failedRequiredSecrets.push({ name: entry.name, error: entry.error })
     }
   }
-  for (const [key, value] of Object.entries(settled.value.resolvedEnv)) {
-    if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
-    }
-  }
+  const { env } = mergeLayeredPlainAndSecretEnv(layeredPlain, settled.value)
   if (missingRequiredSecrets.length > 0 || failedRequiredSecrets.length > 0) {
     console.warn('[project-runtime-context] unresolved required secrets', {
       projectId: project.id,

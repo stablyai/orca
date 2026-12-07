@@ -24,6 +24,8 @@ function hasProjectSecretStoreMethods(
 export async function injectTerminalProjectEnv(args: {
   store: unknown
   worktreeId: string | undefined
+  cwd?: string
+  principal?: { kind: 'user-terminal' } | { kind: 'agent' }
   spawnOptions: { env?: Record<string, string> }
   env: Record<string, string> | undefined
 }): Promise<void> {
@@ -34,7 +36,8 @@ export async function injectTerminalProjectEnv(args: {
   const { env: projectEnv } = await resolveProjectRuntimeContext({
     store: args.store,
     repoId,
-    principal: { kind: 'user-terminal' },
+    cwd: args.cwd,
+    principal: args.principal ?? { kind: 'user-terminal' },
     stage: 'runtime',
     timeoutMs: 3_500
   })

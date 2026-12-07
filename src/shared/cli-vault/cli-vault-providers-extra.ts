@@ -11,19 +11,6 @@ function extraDefaultFilter(rel: string): boolean {
   return !rel.endsWith('.log') && !rel.endsWith('.lock')
 }
 
-function xdgDir(
-  homeDir: string,
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
-  subdir: string
-): string {
-  if (platform === 'win32' && env.APPDATA) {
-    return path.join(env.APPDATA, subdir)
-  }
-  const base = env.XDG_CONFIG_HOME?.trim() || path.join(homeDir, '.config')
-  return path.join(base, subdir)
-}
-
 export type ExtraCliVaultProviderId =
   | 'eas'
   | 'vercel'
@@ -85,13 +72,12 @@ export const EXTRA_CLI_VAULT_PROVIDER_SPECS: Record<ExtraCliVaultProviderId, Cli
       id: 'supabase',
       displayName: 'Supabase CLI',
       binary: 'supabase',
-      resolveNativeConfigDir: (homeDir, env, platform) =>
-        xdgDir(homeDir, env, platform, 'supabase'),
-      buildIsolatedEnv: (dir) => ({ XDG_CONFIG_HOME: dir, HOME: dir }),
+      resolveNativeConfigDir: (homeDir) => path.join(homeDir, '.supabase'),
+      buildIsolatedEnv: (dir) => ({ HOME: dir, USERPROFILE: dir }),
       loginArgs: ['login'],
       statusArgs: ['projects', 'list'],
       shouldSealRelativePath: (rel) => extraDefaultFilter(rel),
-      homeCredentialSubpaths: ['.config/supabase', '.supabase']
+      homeCredentialSubpaths: ['.supabase', '.config/supabase']
     },
     kubectl: {
       id: 'kubectl',
@@ -162,7 +148,7 @@ export function extraMaterializedSubdir(
   customConfig?: CliVaultCustomConfig
 ): string {
   if (provider === 'supabase') {
-    return 'supabase'
+    return '.supabase'
   }
   if (provider === 'vercel') {
     return 'com.vercel.cli'

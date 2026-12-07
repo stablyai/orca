@@ -21,11 +21,7 @@ export async function applyDotenvImportBatch(args: {
 
   if (batch.scope === 'global') {
     const current = await window.api.cliVault.getGlobalSecrets()
-    if (Object.keys(batch.envVars).length > 0) {
-      await window.api.cliVault.saveGlobalEnvVars({
-        envVars: { ...current.envVars, ...batch.envVars }
-      })
-    }
+    const sealedNames = new Set(batch.secrets.map((s) => s.name))
     if (batch.secrets.length > 0) {
       const declMap = new Map(current.secretDeclarations.map((d) => [d.name, d]))
       for (const s of batch.secrets) {
@@ -39,10 +35,22 @@ export async function applyDotenvImportBatch(args: {
         declarations: [...declMap.values()]
       })
     }
+    const hasOverlappingPlain = batch.secrets.some((s) => Object.hasOwn(current.envVars, s.name))
+    if (Object.keys(batch.envVars).length > 0 || hasOverlappingPlain) {
+      const remainingEnv = Object.fromEntries(
+        Object.entries(current.envVars).filter(([name]) => !sealedNames.has(name))
+      )
+      await window.api.cliVault.saveGlobalEnvVars({
+        envVars: { ...remainingEnv, ...batch.envVars }
+      })
+    }
     return
   }
 
   const pathScope = batch.scope === 'folder' ? batch.pathScope : undefined
+  const sealedNames = new Set(batch.secrets.map((s) => s.name))
+  const withoutSealed = (vars: Record<string, string> | undefined): Record<string, string> =>
+    Object.fromEntries(Object.entries(vars ?? {}).filter(([name]) => !sealedNames.has(name)))
   const existingDecls = [...(latestConfig?.secretDeclarations ?? [])]
   for (const s of batch.secrets) {
     const idx = existingDecls.findIndex(
@@ -59,27 +67,31 @@ export async function applyDotenvImportBatch(args: {
       existingDecls.push(nextDecl)
     }
   }
+  const envPatch: Partial<ProjectConfig> = {}
+  if (Object.keys(batch.envVars).length > 0 || batch.secrets.length > 0) {
+    if (pathScope) {
+      const nextScoped = { ...latestConfig?.scopedEnvVars }
+      const nextFolderVars = {
+        ...withoutSealed(latestConfig?.scopedEnvVars?.[pathScope]),
+        ...batch.envVars
+      }
+      if (Object.keys(nextFolderVars).length === 0) {
+        delete nextScoped[pathScope]
+      } else {
+        nextScoped[pathScope] = nextFolderVars
+      }
+      envPatch.scopedEnvVars = nextScoped
+    } else {
+      envPatch.envVars = {
+        ...withoutSealed(latestConfig?.envVars),
+        ...batch.envVars
+      }
+    }
+  }
   const nextConfig: ProjectConfig = {
     ...latestConfig,
     secretDeclarations: existingDecls,
-    ...(Object.keys(batch.envVars).length > 0
-      ? pathScope
-        ? {
-            scopedEnvVars: {
-              ...latestConfig?.scopedEnvVars,
-              [pathScope]: {
-                ...latestConfig?.scopedEnvVars?.[pathScope],
-                ...batch.envVars
-              }
-            }
-          }
-        : {
-            envVars: {
-              ...latestConfig?.envVars,
-              ...batch.envVars
-            }
-          }
-      : {})
+    ...envPatch
   }
   const updated = await updateProject(project.id, { config: nextConfig })
   if (updated === false) {

@@ -56,29 +56,33 @@ export class GlobalSecretsConfigStore {
   }
 
   async read(): Promise<GlobalSecretsConfig> {
+    let raw: string
     try {
-      const raw = await fs.readFile(this.getFilePath(), 'utf8')
-      const parsed: unknown = JSON.parse(raw)
-      if (!isRecord(parsed)) {
+      raw = await fs.readFile(this.getFilePath(), 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
         return emptyConfig()
       }
-      const envVars: Record<string, string> = {}
-      if (isRecord(parsed.envVars)) {
-        for (const [key, val] of Object.entries(parsed.envVars)) {
-          if (typeof val === 'string') {
-            envVars[key] = val
-          }
+      throw error
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed)) {
+      throw new Error('Global secrets config must be a JSON object')
+    }
+    const envVars: Record<string, string> = {}
+    if (isRecord(parsed.envVars)) {
+      for (const [key, val] of Object.entries(parsed.envVars)) {
+        if (typeof val === 'string') {
+          envVars[key] = val
         }
       }
-      const secretDeclarations = Array.isArray(parsed.secretDeclarations)
-        ? parsed.secretDeclarations
-            .map(parseDeclaration)
-            .filter((item): item is ProjectSecretDeclaration => item !== null)
-        : []
-      return { version: 1, envVars, secretDeclarations }
-    } catch {
-      return emptyConfig()
     }
+    const secretDeclarations = Array.isArray(parsed.secretDeclarations)
+      ? parsed.secretDeclarations
+          .map(parseDeclaration)
+          .filter((item): item is ProjectSecretDeclaration => item !== null)
+      : []
+    return { version: 1, envVars, secretDeclarations }
   }
 
   saveEnvVars(envVars: Record<string, string>): Promise<GlobalSecretsConfig> {

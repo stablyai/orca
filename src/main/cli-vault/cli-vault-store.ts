@@ -1,14 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import { join } from 'node:path'
+import { apiKeyLocalDay, apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
 import {
-  apiKeyLocalDay,
-  apiKeyUsesToday,
-  isApiKeyDailyLimit
-} from '../../shared/api-keys/api-key-use-limits'
-import { normalizeVaultScope } from '../../shared/agent-secrets/vault-scope'
-import {
-  CLI_VAULT_DEFAULT_DAILY_LIMIT,
   validateCliVaultCustomConfig,
   validateCliVaultProfileName,
   type CliVaultEntry,
@@ -21,7 +15,11 @@ import {
 } from '../../shared/cli-vault/cli-vault-types'
 import { getBrowserPasswordVaultProfileDirectory } from '../browser-passwords/browser-password-vault-directory'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
-import { sealCliVaultBundle } from './cli-vault-bundle-seal'
+import {
+  buildUpdatedCliVaultEntry,
+  buildUpsertedCliVaultEntry,
+  sealCliVaultBundle
+} from './cli-vault-bundle-seal'
 import {
   cliVaultFailureMessage,
   cliVaultFile,
@@ -81,9 +79,13 @@ export class CliVaultStore {
   }
 
   /** Unseals the profile's credential bundle and returns both entry and file bytes from one read. */
-  async readBundleWithEntry(
-    id: string
-  ): Promise<CliVaultStoreResult<{ entry: CliVaultEntry; files: CliVaultBundleFiles }>> {
+  async readBundleWithEntry(id: string): Promise<
+    CliVaultStoreResult<{
+      entry: CliVaultEntry
+      files: CliVaultBundleFiles
+      bundleRevision: number
+    }>
+  > {
     const read = await this.inOrder((file) => file.read())
     if (!read.ok) {
       return read
@@ -101,7 +103,10 @@ export class CliVaultStore {
       }
       files[relPath] = plain.value
     }
-    return { ok: true, value: { entry, files } }
+    return {
+      ok: true,
+      value: { entry, files, bundleRevision: entry.bundleRevision ?? entry.updatedAt }
+    }
   }
 
   upsertBundle(input: CliVaultUpsertBundleInput): Promise<CliVaultSaveResult> {
@@ -134,32 +139,14 @@ export class CliVaultStore {
       if (!sealed.ok) {
         return sealed
       }
-      const at = this.now()
-      const dailyLimit =
-        input.dailyLimit !== undefined && isApiKeyDailyLimit(input.dailyLimit)
-          ? input.dailyLimit
-          : (existing?.dailyLimit ?? CLI_VAULT_DEFAULT_DAILY_LIMIT)
-      const nextScope =
-        input.scope !== undefined ? normalizeVaultScope(input.scope) : existing?.scope
-      const entry: CliVaultEntry = {
+      const entry = buildUpsertedCliVaultEntry(
         id,
-        name: normalizedName,
-        provider: input.provider,
-        accountLabel: input.accountLabel.trim() || normalizedName,
-        defaultArgs: [...(input.defaultArgs ?? existing?.defaultArgs ?? [])],
-        accessMode: input.accessMode ?? existing?.accessMode ?? 'ask',
-        ...(existing?.botAccess ? { botAccess: existing.botAccess } : {}),
-        dailyLimit,
-        usage: existing?.usage ?? null,
-        fileNames: sealed.value.fileNames,
-        ...(input.provider === 'custom' && input.customConfig
-          ? { customConfig: input.customConfig }
-          : {}),
-        ...(nextScope && nextScope.kind !== 'global' ? { scope: nextScope } : {}),
-        createdAt: existing?.createdAt ?? at,
-        updatedAt: at,
-        lastUsedAt: existing?.lastUsedAt ?? null
-      }
+        normalizedName,
+        input,
+        existing,
+        sealed.value.fileNames,
+        this.now()
+      )
       const entries = existing
         ? read.value.entries.map((c) => (c.id === id ? entry : c))
         : [...read.value.entries, entry]
@@ -172,7 +159,11 @@ export class CliVaultStore {
   }
 
   /** Re-seals refreshed OAuth/session files back into an existing profile without altering rules. */
-  refreshBundle(id: string, files: CliVaultBundleFiles): Promise<CliVaultStoreResult<true>> {
+  refreshBundle(
+    id: string,
+    files: CliVaultBundleFiles,
+    expectedBundleRevision?: number
+  ): Promise<CliVaultStoreResult<true>> {
     return this.inOrder(async (file) => {
       const read = await file.read()
       if (!read.ok) {
@@ -182,14 +173,30 @@ export class CliVaultStore {
       if (!existing) {
         return { ok: false, reason: 'not-found' }
       }
+      const currentRevision = existing.bundleRevision ?? existing.updatedAt
+      if (expectedBundleRevision !== undefined && currentRevision !== expectedBundleRevision) {
+        return {
+          ok: false,
+          reason: 'stale',
+          message: 'Credential bundle was superseded by a newer update.'
+        }
+      }
       const sealed = sealCliVaultBundle(id, files)
       if (!sealed.ok) {
         return sealed
       }
       const at = this.now()
+      const nextRevision = (existing.bundleRevision ?? 0) + 1
       return file.write({
         entries: read.value.entries.map((entry) =>
-          entry.id === id ? { ...entry, fileNames: sealed.value.fileNames, updatedAt: at } : entry
+          entry.id === id
+            ? {
+                ...entry,
+                fileNames: sealed.value.fileNames,
+                bundleRevision: nextRevision,
+                updatedAt: at
+              }
+            : entry
         ),
         bundles: { ...read.value.bundles, [id]: sealed.value.sealed }
       })
@@ -228,30 +235,7 @@ export class CliVaultStore {
           return { ok: false, reason: 'invalid', message: customError }
         }
       }
-      const nextCustomConfig =
-        current.provider === 'custom' ? (input.customConfig ?? current.customConfig) : undefined
-      const nextScope = input.scope !== undefined ? normalizeVaultScope(input.scope) : current.scope
-      const entry: CliVaultEntry = {
-        ...current,
-        name: normalizedName,
-        accountLabel: input.accountLabel?.trim() || current.accountLabel,
-        defaultArgs: input.defaultArgs ? [...input.defaultArgs] : current.defaultArgs,
-        accessMode: input.accessMode,
-        ...(input.botAccess && input.botAccess.mode !== 'ask'
-          ? { botAccess: input.botAccess }
-          : {}),
-        dailyLimit: isApiKeyDailyLimit(input.dailyLimit) ? input.dailyLimit : current.dailyLimit,
-        ...(nextCustomConfig ? { customConfig: nextCustomConfig } : {}),
-        updatedAt: this.now()
-      }
-      if (nextScope && nextScope.kind !== 'global') {
-        entry.scope = nextScope
-      } else {
-        delete entry.scope
-      }
-      if (!input.botAccess || input.botAccess.mode === 'ask') {
-        delete entry.botAccess
-      }
+      const entry = buildUpdatedCliVaultEntry(current, normalizedName, input, this.now())
       const written = await file.write({
         entries: read.value.entries.map((c) => (c.id === current.id ? entry : c)),
         bundles: read.value.bundles

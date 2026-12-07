@@ -1,5 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { constants as osConstants } from 'node:os'
+import path from 'node:path'
 import {
   CLI_VAULT_RPC_TIMEOUT_MS,
   type CliVaultListResult,
@@ -21,6 +22,13 @@ import {
 import { trailingCommand } from '../arguments/trailing-command'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+
+function localOrcaVaultDirs(userDataPath: string | undefined): string[] {
+  if (!userDataPath) {
+    return []
+  }
+  return [path.join(userDataPath, 'cli-vault'), path.join(userDataPath, 'api-keys'), userDataPath]
+}
 
 function assertLocalRuntime({ client }: HandlerContext): void {
   if (client.isRemote || process.env.ORCA_CLI_CWD) {
@@ -150,6 +158,9 @@ export const CLI_VAULT_HANDLERS: Record<string, CommandHandler> = {
     if (response.result.stderr) {
       process.stderr.write(response.result.stderr)
     }
+    if (response.result.warning) {
+      process.stderr.write(`[cli-vault warning] ${response.result.warning}\n`)
+    }
     process.exitCode = response.result.exitCode
   },
   'cli shield-status': async (context) => {
@@ -222,7 +233,10 @@ export const CLI_VAULT_HANDLERS: Record<string, CommandHandler> = {
         'Put the command after `--`: orca sandbox run -- <command> [args...].'
       )
     }
-    const wrapped = await wrapCommandInAgentSecretSandbox(command)
+    const wrapped = await wrapCommandInAgentSecretSandbox(
+      command,
+      localOrcaVaultDirs(context.client.userDataPath)
+    )
     if (!wrapped.ok) {
       process.stderr.write(`orca sandbox run: ${wrapped.detail}\n`)
       process.exitCode = 1

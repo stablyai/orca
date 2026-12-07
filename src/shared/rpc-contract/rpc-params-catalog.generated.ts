@@ -400,6 +400,13 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import {
+  CliVaultList,
+  CliVaultRun,
+  CliVaultShieldStatus,
+  ProjectSecretsList,
+  ProjectSecretsRun
+} from './cli-vault/cli-vault-params'
+import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
@@ -1694,6 +1701,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'cliVault.list': CliVaultList,
+  'cliVault.run': CliVaultRun,
+  'cliVault.shieldStatus': CliVaultShieldStatus,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
   'clipboard.commitImageUpload': CommitImageUpload,
@@ -2274,6 +2284,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
+  'projectSecrets.list': ProjectSecretsList,
+  'projectSecrets.run': ProjectSecretsRun,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,

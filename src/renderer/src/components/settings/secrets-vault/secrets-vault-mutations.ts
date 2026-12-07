@@ -1,117 +1,25 @@
-import type { GlobalSecretsSnapshot } from '../../../../../preload/api/cli-vault/cli-vault-api'
 import type { Project, ProjectConfig } from '../../../../../shared/project/project-types'
 import { scopedSecretBindingKey } from '../../../../../shared/project/secrets/secret-scope-matching'
 import type { SecretsBulkAction, SecretScopeRow } from './SecretsScopeGroupCard'
+import { runSerializedScope } from './global-secrets-mutations'
 
-export async function toggleGlobalSecretRow(
-  snapshot: GlobalSecretsSnapshot,
-  row: SecretScopeRow
-): Promise<void> {
-  if (row.kind === 'secret') {
-    const next = snapshot.secretDeclarations.map((d) =>
-      d.name === row.name
-        ? { ...d, agentExposure: row.sealed ? ('direct' as const) : ('sealed' as const) }
-        : d
-    )
-    await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: next })
-    return
-  }
-  const nextEnv = { ...snapshot.envVars }
-  delete nextEnv[row.name]
-  await window.api.cliVault.saveGlobalEnvVars({ envVars: nextEnv })
-  await window.api.cliVault.setGlobalSecretBinding({ name: row.name, literalValue: row.value })
-  const nextDecls = [
-    ...snapshot.secretDeclarations.filter((d) => d.name !== row.name),
-    { name: row.name, required: false, agentExposure: 'sealed' as const }
-  ]
-  await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: nextDecls })
-}
-
-export async function deleteGlobalSecretRow(
-  snapshot: GlobalSecretsSnapshot,
-  row: SecretScopeRow
-): Promise<void> {
-  if (row.kind === 'secret') {
-    await window.api.cliVault.deleteGlobalSecretBinding({ name: row.name })
-    await window.api.cliVault.saveGlobalSecretDeclarations({
-      declarations: snapshot.secretDeclarations.filter((d) => d.name !== row.name)
-    })
-    return
-  }
-  const nextEnv = { ...snapshot.envVars }
-  delete nextEnv[row.name]
-  await window.api.cliVault.saveGlobalEnvVars({ envVars: nextEnv })
-}
-
-export async function applyGlobalBulkAction(
-  snapshot: GlobalSecretsSnapshot,
-  action: SecretsBulkAction,
-  selected: readonly SecretScopeRow[]
-): Promise<void> {
-  const secretNames = new Set(selected.filter((r) => r.kind === 'secret').map((r) => r.name))
-  const envSelected = selected.filter(
-    (r): r is Extract<SecretScopeRow, { kind: 'env' }> => r.kind === 'env'
-  )
-  if (action === 'delete') {
-    for (const name of secretNames) {
-      await window.api.cliVault.deleteGlobalSecretBinding({ name })
-    }
-    if (secretNames.size > 0) {
-      await window.api.cliVault.saveGlobalSecretDeclarations({
-        declarations: snapshot.secretDeclarations.filter((d) => !secretNames.has(d.name))
-      })
-    }
-    if (envSelected.length > 0) {
-      const nextEnv = { ...snapshot.envVars }
-      for (const r of envSelected) {
-        delete nextEnv[r.name]
-      }
-      await window.api.cliVault.saveGlobalEnvVars({ envVars: nextEnv })
-    }
-    return
-  }
-  if (action === 'shield') {
-    const declMap = new Map(snapshot.secretDeclarations.map((d) => [d.name, d]))
-    for (const name of secretNames) {
-      const existing = declMap.get(name)
-      if (existing) {
-        declMap.set(name, { ...existing, agentExposure: 'sealed' })
-      }
-    }
-    if (envSelected.length > 0) {
-      const nextEnv = { ...snapshot.envVars }
-      for (const r of envSelected) {
-        delete nextEnv[r.name]
-        await window.api.cliVault.setGlobalSecretBinding({ name: r.name, literalValue: r.value })
-        declMap.set(r.name, { name: r.name, required: false, agentExposure: 'sealed' })
-      }
-      await window.api.cliVault.saveGlobalEnvVars({ envVars: nextEnv })
-    }
-    await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: [...declMap.values()] })
-    return
-  }
-  if (action === 'allow-agent' && secretNames.size > 0) {
-    const nextDecls = snapshot.secretDeclarations.map((d) =>
-      secretNames.has(d.name) ? { ...d, agentExposure: 'direct' as const } : d
-    )
-    await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: nextDecls })
-  }
-}
-
-export async function deleteAllGlobalSecrets(snapshot: GlobalSecretsSnapshot): Promise<void> {
-  for (const d of snapshot.secretDeclarations) {
-    await window.api.cliVault.deleteGlobalSecretBinding({ name: d.name })
-  }
-  await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: [] })
-  await window.api.cliVault.saveGlobalEnvVars({ envVars: {} })
-}
+export {
+  applyGlobalBulkAction,
+  deleteAllGlobalSecrets,
+  deleteGlobalSecretRow,
+  toggleGlobalSecretRow
+} from './global-secrets-mutations'
 
 async function saveProjectConfig(
   project: Project,
   updater: (cfg: ProjectConfig) => Promise<ProjectConfig>
 ): Promise<void> {
-  const nextConfig = await updater(project.config ?? {})
-  await window.api.projects.update({ projectId: project.id, updates: { config: nextConfig } })
+  await runSerializedScope(`project:${project.id}`, async () => {
+    const listed = await window.api.projects.list()
+    const freshProject = Array.isArray(listed) ? listed.find((p) => p.id === project.id) : undefined
+    const nextConfig = await updater(freshProject?.config ?? project.config ?? {})
+    await window.api.projects.update({ projectId: project.id, updates: { config: nextConfig } })
+  })
 }
 
 export async function toggleProjectSecretRow(
@@ -126,7 +34,11 @@ export async function toggleProjectSecretRow(
         ...cfg,
         secretDeclarations: decls.map((d) =>
           d.name === row.name && (d.pathScope ?? '') === (pathScope ?? '')
-            ? { ...d, agentExposure: row.sealed ? ('direct' as const) : ('sealed' as const) }
+            ? {
+                ...d,
+                agentExposure:
+                  d.agentExposure === 'sealed' ? ('direct' as const) : ('sealed' as const)
+              }
             : d
         )
       }

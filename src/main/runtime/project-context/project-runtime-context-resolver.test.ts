@@ -1,6 +1,17 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
+import { matchSecretPathScopeSpecificity } from '../../../shared/project/secrets/secret-scope-matching'
+import { GlobalSecretsConfigStore } from '../../credentials/project-secrets/global-secrets-store'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
+import { mergeSecretDeclarations } from '../../credentials/project-secrets/project-runtime-secret-env'
+import {
+  mergeLayeredPlainAndSecretEnv,
+  resolveLayeredPlainEnvVarsWithSpecificity,
+  resolveLayeredSecrets
+} from '../../credentials/project-secrets/scoped-secret-resolution'
 import {
   resolveProjectRuntimeContext,
   type ProjectRuntimeContextStore,
@@ -185,5 +196,95 @@ describe('resolveProjectRuntimeContext', () => {
       NPM_TOKEN: 'val:npm',
       DATABASE_URL: 'val:db'
     })
+  })
+
+  it('enforces anchored path containment, scoped declaration merging, cross-type precedence, and shadowed readiness', async () => {
+    expect(
+      matchSecretPathScopeSpecificity('/repo/apps/backend/src', 'apps/backend', ['/repo'])
+    ).toBe(2)
+    expect(
+      matchSecretPathScopeSpecificity('/repo/apps/backend/../../frontend', 'apps/backend', [
+        '/repo'
+      ])
+    ).toBe(-1)
+    expect(
+      matchSecretPathScopeSpecificity('/repo/other/apps/backend', 'apps/backend', ['/repo'])
+    ).toBe(-1)
+
+    const mergedDecls = mergeSecretDeclarations(
+      [
+        { name: 'TOKEN', pathScope: 'apps/api', required: true },
+        { name: 'TOKEN', pathScope: 'apps/web', required: false }
+      ],
+      undefined
+    )
+    expect(mergedDecls.map((d) => d.pathScope)).toEqual(['apps/api', 'apps/web'])
+
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async (ref) => `val:${ref}`
+    })
+    const layeredSecrets = await resolveLayeredSecrets({
+      projectId: 'proj_acme',
+      globalDeclarations: [
+        { name: 'TOKEN', required: true },
+        { name: 'SHADOWED', required: true }
+      ],
+      projectDeclarations: [{ name: 'SHADOWED', required: true }],
+      stage: 'runtime',
+      cwd: '/repo/apps/api',
+      projectRoots: ['/repo'],
+      resolveFn: (args) =>
+        resolver.resolve({
+          ...args,
+          bindings: [
+            {
+              projectId: '__global__',
+              hostId: 'local',
+              name: 'TOKEN',
+              value: { kind: 'host-vault', sealedRef: 'global-tok' },
+              updatedAt: 1
+            },
+            {
+              projectId: 'proj_acme',
+              hostId: 'local',
+              name: 'SHADOWED',
+              value: { kind: 'host-vault', sealedRef: 'proj-shadowed' },
+              updatedAt: 1
+            }
+          ]
+        })
+    })
+    expect(layeredSecrets.entries.find((e) => e.name === 'SHADOWED')?.status).toBe('resolved')
+    expect(layeredSecrets.entries.filter((e) => e.name === 'SHADOWED')).toHaveLength(1)
+
+    const layeredPlain = resolveLayeredPlainEnvVarsWithSpecificity({
+      projectEnvVars: { TOKEN: 'project-plain', PLAIN_ONLY: 'keep' },
+      cwd: '/repo/apps/api',
+      projectRoots: ['/repo']
+    })
+    const combined = mergeLayeredPlainAndSecretEnv(layeredPlain, layeredSecrets)
+    expect(combined.env).toEqual({
+      TOKEN: 'project-plain',
+      PLAIN_ONLY: 'keep',
+      SHADOWED: 'val:proj-shadowed'
+    })
+  })
+
+  it('propagates corrupt global secrets file errors instead of returning an empty store', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-global-secrets-'))
+    try {
+      const missingStore = new GlobalSecretsConfigStore(path.join(tmpDir, 'missing.json'))
+      expect(await missingStore.read()).toEqual({
+        version: 1,
+        envVars: {},
+        secretDeclarations: []
+      })
+      const corruptPath = path.join(tmpDir, 'corrupt.json')
+      await fs.writeFile(corruptPath, '{not-json', 'utf8')
+      const corruptStore = new GlobalSecretsConfigStore(corruptPath)
+      await expect(corruptStore.read()).rejects.toThrow()
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    }
   })
 })

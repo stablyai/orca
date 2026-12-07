@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Globe, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,9 @@ export function GlobalSecretsSection(): React.JSX.Element {
   const t = useTranslate()
   const [snapshot, setSnapshot] = useState<GlobalSecretsSnapshot | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const queueRef = useRef<Promise<void>>(Promise.resolve())
+  const pendingCountRef = useRef(0)
 
   const reload = useCallback(async () => {
     if (!window.api?.cliVault?.getGlobalSecrets) {
@@ -27,75 +30,96 @@ export function GlobalSecretsSection(): React.JSX.Element {
     void reload()
   }, [reload])
 
-  const handleImport = async (batch: DotenvImportBatch): Promise<void> => {
-    const current = snapshot ?? { envVars: {}, secretDeclarations: [], bindings: [] }
-    if (Object.keys(batch.envVars).length > 0) {
-      await window.api.cliVault.saveGlobalEnvVars({
-        envVars: { ...current.envVars, ...batch.envVars }
-      })
-    }
-    if (batch.secrets.length > 0) {
-      const declMap = new Map(current.secretDeclarations.map((d) => [d.name, d]))
-      for (const secret of batch.secrets) {
-        declMap.set(secret.name, {
-          ...(declMap.get(secret.name) ?? { name: secret.name, required: false }),
-          agentExposure: secret.agentExposure
-        })
-        await window.api.cliVault.setGlobalSecretBinding({
-          name: secret.name,
-          literalValue: secret.value
+  const runSerializedMutation = useCallback(
+    (fn: (current: GlobalSecretsSnapshot) => Promise<void>): Promise<void> => {
+      pendingCountRef.current += 1
+      setBusy(true)
+      const task = async (): Promise<void> => {
+        try {
+          const current = await window.api.cliVault.getGlobalSecrets()
+          await fn(current)
+          await reload()
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : String(error))
+        } finally {
+          pendingCountRef.current -= 1
+          if (pendingCountRef.current === 0) {
+            setBusy(false)
+          }
+        }
+      }
+      const next = queueRef.current.then(task, task)
+      queueRef.current = next
+      return next
+    },
+    [reload]
+  )
+
+  const handleImport = (batch: DotenvImportBatch): Promise<void> =>
+    runSerializedMutation(async (current) => {
+      const sealedNames = new Set(batch.secrets.map((s) => s.name))
+      if (batch.secrets.length > 0) {
+        const declMap = new Map(current.secretDeclarations.map((d) => [d.name, d]))
+        for (const secret of batch.secrets) {
+          declMap.set(secret.name, {
+            ...(declMap.get(secret.name) ?? { name: secret.name, required: false }),
+            agentExposure: secret.agentExposure
+          })
+          await window.api.cliVault.setGlobalSecretBinding({
+            name: secret.name,
+            literalValue: secret.value
+          })
+        }
+        await window.api.cliVault.saveGlobalSecretDeclarations({
+          declarations: [...declMap.values()]
         })
       }
-      await window.api.cliVault.saveGlobalSecretDeclarations({
-        declarations: [...declMap.values()]
-      })
-    }
-    toast.success(
-      t(
-        'settings.cliVault.globalImported',
-        'Imported {{secrets}} global secret(s) and {{env}} global env var(s).',
-        { secrets: batch.secrets.length, env: Object.keys(batch.envVars).length }
+      const hasOverlappingPlain = batch.secrets.some((s) => Object.hasOwn(current.envVars, s.name))
+      if (Object.keys(batch.envVars).length > 0 || hasOverlappingPlain) {
+        const remainingEnv = Object.fromEntries(
+          Object.entries(current.envVars).filter(([name]) => !sealedNames.has(name))
+        )
+        await window.api.cliVault.saveGlobalEnvVars({
+          envVars: { ...remainingEnv, ...batch.envVars }
+        })
+      }
+      toast.success(
+        t(
+          'settings.cliVault.globalImported',
+          'Imported {{secrets}} global secret(s) and {{env}} global env var(s).',
+          { secrets: batch.secrets.length, env: Object.keys(batch.envVars).length }
+        )
       )
-    )
-    await reload()
-  }
-
-  const toggleShield = async (name: string): Promise<void> => {
-    if (!snapshot) {
-      return
-    }
-    const next = snapshot.secretDeclarations.map((d) =>
-      d.name === name
-        ? {
-            ...d,
-            agentExposure: d.agentExposure === 'sealed' ? ('direct' as const) : ('sealed' as const)
-          }
-        : d
-    )
-    await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: next })
-    await reload()
-  }
-
-  const removeGlobalSecret = async (name: string): Promise<void> => {
-    if (!snapshot) {
-      return
-    }
-    await window.api.cliVault.deleteGlobalSecretBinding({ name })
-    await window.api.cliVault.saveGlobalSecretDeclarations({
-      declarations: snapshot.secretDeclarations.filter((d) => d.name !== name)
     })
-    await reload()
-  }
 
-  const removeGlobalEnv = async (key: string): Promise<void> => {
-    if (!snapshot) {
-      return
-    }
-    const next = { ...snapshot.envVars }
-    delete next[key]
-    await window.api.cliVault.saveGlobalEnvVars({ envVars: next })
-    await reload()
-  }
+  const toggleShield = (name: string): Promise<void> =>
+    runSerializedMutation(async (current) => {
+      const next = current.secretDeclarations.map((d) =>
+        d.name === name
+          ? {
+              ...d,
+              agentExposure:
+                d.agentExposure === 'sealed' ? ('direct' as const) : ('sealed' as const)
+            }
+          : d
+      )
+      await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: next })
+    })
+
+  const removeGlobalSecret = (name: string): Promise<void> =>
+    runSerializedMutation(async (current) => {
+      await window.api.cliVault.deleteGlobalSecretBinding({ name })
+      await window.api.cliVault.saveGlobalSecretDeclarations({
+        declarations: current.secretDeclarations.filter((d) => d.name !== name)
+      })
+    })
+
+  const removeGlobalEnv = (key: string): Promise<void> =>
+    runSerializedMutation(async (current) => {
+      const next = { ...current.envVars }
+      delete next[key]
+      await window.api.cliVault.saveGlobalEnvVars({ envVars: next })
+    })
 
   const envEntries = Object.entries(snapshot?.envVars ?? {}).toSorted(([a], [b]) =>
     a.localeCompare(b)
@@ -152,7 +176,12 @@ export function GlobalSecretsSection(): React.JSX.Element {
                 ) : null}
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <Button size="xs" variant="ghost" onClick={() => void toggleShield(decl.name)}>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void toggleShield(decl.name)}
+                >
                   <ShieldCheck className="size-3.5" />
                   {decl.agentExposure === 'sealed'
                     ? t('settings.project.secrets.allowInAgentEnv', 'Allow in agent env')
@@ -161,6 +190,7 @@ export function GlobalSecretsSection(): React.JSX.Element {
                 <Button
                   size="icon-xs"
                   variant="ghost"
+                  disabled={busy}
                   aria-label={t('settings.project.secrets.removeSecret', 'Remove secret')}
                   onClick={() => void removeGlobalSecret(decl.name)}
                 >
@@ -181,6 +211,7 @@ export function GlobalSecretsSection(): React.JSX.Element {
               <Button
                 size="icon-xs"
                 variant="ghost"
+                disabled={busy}
                 aria-label={t('common.remove', 'Remove')}
                 onClick={() => void removeGlobalEnv(key)}
               >

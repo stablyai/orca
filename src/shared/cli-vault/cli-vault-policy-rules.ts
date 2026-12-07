@@ -165,6 +165,63 @@ const GCLOUD_VALUE_FLAGS = new Set([
   '--zone'
 ])
 
+const GCLOUD_READONLY_VERBS_BY_GROUP: Readonly<Record<string, readonly string[]>> = {
+  '': ['info', 'version'],
+  auth: ['list'],
+  config: ['list', 'get', 'get-value'],
+  projects: ['list', 'describe', 'get-iam-policy'],
+  organizations: ['list', 'describe', 'get-iam-policy'],
+  folders: ['list', 'describe', 'get-iam-policy'],
+  services: ['list', 'describe'],
+  logging: ['read'],
+  'logging logs': ['list'],
+  storage: ['ls'],
+  'storage buckets': ['list', 'describe', 'get-iam-policy'],
+  secrets: ['list', 'describe', 'get-iam-policy'],
+  'secrets versions': ['list', 'describe'],
+  'iam service-accounts': ['list', 'describe', 'get-iam-policy'],
+  'iam roles': ['list', 'describe'],
+  'compute instances': ['list', 'describe', 'get-iam-policy'],
+  'compute zones': ['list', 'describe'],
+  'compute regions': ['list', 'describe'],
+  'compute disks': ['list', 'describe'],
+  'compute networks': ['list', 'describe'],
+  'compute firewall-rules': ['list', 'describe'],
+  'compute addresses': ['list', 'describe'],
+  'compute forwarding-rules': ['list', 'describe'],
+  'compute backend-services': ['list', 'describe'],
+  'container clusters': ['list', 'describe'],
+  'container node-pools': ['list', 'describe'],
+  'run services': ['list', 'describe', 'get-iam-policy'],
+  'run revisions': ['list', 'describe'],
+  'run jobs': ['list', 'describe'],
+  'sql instances': ['list', 'describe'],
+  'sql databases': ['list', 'describe'],
+  functions: ['list', 'describe', 'get-iam-policy'],
+  'pubsub topics': ['list', 'describe'],
+  'pubsub subscriptions': ['list', 'describe'],
+  'dns managed-zones': ['list', 'describe'],
+  'dns record-sets': ['list'],
+  'artifacts repositories': ['list', 'describe'],
+  'artifacts docker images': ['list'],
+  builds: ['list', 'describe'],
+  'scheduler jobs': ['list', 'describe'],
+  'tasks queues': ['list', 'describe'],
+  'billing accounts': ['list', 'describe'],
+  'billing projects': ['describe']
+}
+
+function isGcloudReadonlyCommand(cmdPos: readonly string[]): boolean {
+  for (let verbIdx = Math.min(3, cmdPos.length - 1); verbIdx >= 0; verbIdx -= 1) {
+    const group = cmdPos.slice(0, verbIdx).join(' ')
+    const verb = cmdPos[verbIdx] ?? ''
+    if (GCLOUD_READONLY_VERBS_BY_GROUP[group]?.includes(verb)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function classifyGcloudCommand(args: readonly string[]): CliCommandClassification {
   if (args.some((arg) => normalizeFlag(arg).startsWith('--impersonate-service-account'))) {
     return {
@@ -173,7 +230,9 @@ export function classifyGcloudCommand(args: readonly string[]): CliCommandClassi
     }
   }
   const pos = positionalTokens(args, GCLOUD_VALUE_FLAGS)
-  const joined = pos.map((t) => t.toLowerCase()).join(' ')
+  const lowerPos = pos.map((t) => t.toLowerCase())
+  const cmdPos = lowerPos[0] === 'alpha' || lowerPos[0] === 'beta' ? lowerPos.slice(1) : lowerPos
+  const joined = cmdPos.join(' ')
   if (!joined) {
     return { kind: 'denied', reason: 'gcloud command must name a subcommand.' }
   }
@@ -193,14 +252,7 @@ export function classifyGcloudCommand(args: readonly string[]): CliCommandClassi
     }
   }
   const summary = `gcloud ${pos.slice(0, 3).join(' ')}`
-  const verb = (pos.at(-1) ?? '').toLowerCase()
-  const secondLast = (pos.at(-2) ?? '').toLowerCase()
-  if (
-    joined === 'config list' ||
-    joined === 'auth list' ||
-    ['list', 'describe', 'get-iam-policy'].includes(verb) ||
-    ['list', 'describe', 'get-iam-policy'].includes(secondLast)
-  ) {
+  if (isGcloudReadonlyCommand(cmdPos)) {
     return { kind: 'readonly', summary }
   }
   return { kind: 'mutating', summary }

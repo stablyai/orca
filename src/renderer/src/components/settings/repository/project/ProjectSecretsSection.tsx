@@ -176,15 +176,12 @@ export function ProjectSecretsSection({
         }
       })
       if (updated === false) {
-        toast.error(
-          t(
-            'settings.project.secrets.removeFailed',
-            'Could not remove secret {{name}}. Try again.',
-            {
-              name
-            }
-          )
+        const msg = t(
+          'settings.project.secrets.removeFailed',
+          'Could not remove secret {{name}}. Try again.',
+          { name }
         )
+        toast.error(msg)
         return
       }
       const failedHosts = await state.clearValueOnAllHosts(scopedSecretBindingKey(name, pathScope))
@@ -409,6 +406,8 @@ export function ProjectSecretsSection({
         open={importOpen}
         onOpenChange={setImportOpen}
         allowProjectScopes
+        projects={[project]}
+        initialProjectId={project.id}
         folderSuggestions={folderSuggestions}
         onImport={handleImportDotenv}
       />

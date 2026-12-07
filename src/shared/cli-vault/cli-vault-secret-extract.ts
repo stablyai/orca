@@ -14,20 +14,88 @@ const KNOWN_TOKEN_VALUE_PATTERNS = [
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g
 ]
 
-function addCandidate(out: Set<string>, value: unknown): void {
+function addCandidate(out: Set<string>, value: unknown, minLength = 1): void {
   if (typeof value !== 'string') {
     return
   }
   const trimmed = value.trim()
-  if (trimmed.length >= KNOWN_SECRET_MIN_LENGTH && trimmed.length <= 4096) {
+  if (trimmed.length >= minLength && trimmed.length <= 4096) {
     out.add(trimmed)
   }
+}
+
+function parseDoubleQuotedValue(raw: string): string | null {
+  let out = ''
+  for (let i = 1; i < raw.length; i += 1) {
+    const ch = raw[i]!
+    if (ch === '\\' && i + 1 < raw.length) {
+      const next = raw[i + 1]!
+      if (next === 'n') {
+        out += '\n'
+      } else if (next === 'r') {
+        out += '\r'
+      } else if (next === 't') {
+        out += '\t'
+      } else {
+        out += next
+      }
+      i += 1
+      continue
+    }
+    if (ch === '"') {
+      return out
+    }
+    out += ch
+  }
+  return null
+}
+
+function parseSingleQuotedValue(raw: string): string | null {
+  let out = ''
+  for (let i = 1; i < raw.length; i += 1) {
+    const ch = raw[i]!
+    if (ch === "'") {
+      if (raw[i + 1] === "'") {
+        out += "'"
+        i += 1
+        continue
+      }
+      return out
+    }
+    out += ch
+  }
+  return null
+}
+
+function extractKeyValueSecrets(rawValue: string): string[] {
+  const trimmed = rawValue.trim()
+  if (!trimmed || trimmed.startsWith('#')) {
+    return []
+  }
+  if (trimmed.startsWith('"')) {
+    const parsed = parseDoubleQuotedValue(trimmed)
+    return parsed ? [parsed] : []
+  }
+  if (trimmed.startsWith("'")) {
+    const parsed = parseSingleQuotedValue(trimmed)
+    return parsed ? [parsed] : []
+  }
+  const withoutYamlComment = trimmed.replace(/\s+#.*$/, '').trim()
+  const withoutTomlComment = trimmed.replace(/#.*$/, '').trim()
+  const results = new Set<string>()
+  if (withoutYamlComment) {
+    results.add(withoutYamlComment)
+  }
+  if (withoutTomlComment) {
+    results.add(withoutTomlComment)
+  }
+  return [...results]
 }
 
 function walkJson(value: unknown, out: Set<string>, parentKey?: string): void {
   if (typeof value === 'string') {
     if (parentKey && SECRET_KEY_PATTERN.test(parentKey)) {
-      addCandidate(out, value)
+      addCandidate(out, value, 1)
     }
     return
   }
@@ -63,9 +131,11 @@ export function extractSecretsFromCredentialBytes(bytes: Buffer): string[] {
 
   // 2. Key-value lines (INI/YAML/TOML: gh hosts.yml, aws credentials, stripe config.toml)
   for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*([A-Za-z0-9_.-]+)\s*[:=]\s*["']?([^"'\r\n#]+?)["']?\s*$/.exec(line)
+    const match = /^\s*([A-Za-z0-9_.-]+)\s*[:=]\s*(.*)$/.exec(line)
     if (match && SECRET_KEY_PATTERN.test(match[1] ?? '')) {
-      addCandidate(out, match[2])
+      for (const secret of extractKeyValueSecrets(match[2] ?? '')) {
+        addCandidate(out, secret, 1)
+      }
     }
   }
 
@@ -73,7 +143,7 @@ export function extractSecretsFromCredentialBytes(bytes: Buffer): string[] {
   for (const pattern of KNOWN_TOKEN_VALUE_PATTERNS) {
     pattern.lastIndex = 0
     for (const match of text.matchAll(pattern)) {
-      addCandidate(out, match[0])
+      addCandidate(out, match[0], KNOWN_SECRET_MIN_LENGTH)
     }
   }
 

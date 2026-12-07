@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { syncAgentSecretShieldRuntimeSync } from '../../cli-vault/agent-secret-shield-runtime'
 import { setCliVaultAgentHostLoader } from '../../cli-vault/cli-vault-agent-host'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
@@ -69,6 +70,8 @@ async function loadLiveCliVaultHost() {
 /** Settings > CLI vault. Handlers load lazily on first invoke and install the desktop vault host. */
 export function registerLazyCliVaultHandlers(): void {
   setCliVaultAgentHostLoader(loadLiveCliVaultHost)
+  // Hydrate saved Shield policy synchronously so early provider spawns never bypass an enabled Shield.
+  syncAgentSecretShieldRuntimeSync({ probeBackend: process.platform !== 'win32' })
   void Promise.all([
     import('../../cli-vault/agent-secret-shield-runtime'),
     import('../../cli-vault/cli-vault-store'),

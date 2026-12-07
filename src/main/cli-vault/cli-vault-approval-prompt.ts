@@ -1,5 +1,9 @@
 import { apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
-import { scrubApiKeyBytes } from '../../shared/api-keys/api-key-scrub'
+import {
+  API_KEY_REDACTED,
+  apiKeyEchoForms,
+  scrubApiKeyBytes
+} from '../../shared/api-keys/api-key-scrub'
 import { formatCliCommandForApproval } from '../../shared/cli-vault/cli-vault-policy'
 import type { CliVaultAgentView, CliVaultEntry } from '../../shared/cli-vault/cli-vault-types'
 import { redactKnownSecretValues } from '../../shared/observability/known-secret-values'
@@ -49,6 +53,26 @@ export function buildCliVaultApprovalPrompt(
   }
 }
 
-export function scrubCliStreamBytes(bytes: Buffer, secretValues: readonly string[]): string {
-  return redactKnownSecretValues(scrubApiKeyBytes(bytes, secretValues).toString('utf8'))
+function redactTruncatedSecretTail(text: string, secretValues: readonly string[]): string {
+  const forms = apiKeyEchoForms(secretValues)
+  let longestPrefix = 0
+  for (const form of forms) {
+    const maxLen = Math.min(form.length - 1, text.length)
+    for (let len = maxLen; len >= 4 && len > longestPrefix; len -= 1) {
+      if (text.endsWith(form.slice(0, len))) {
+        longestPrefix = len
+        break
+      }
+    }
+  }
+  return longestPrefix > 0 ? `${text.slice(0, -longestPrefix)}${API_KEY_REDACTED}` : text
+}
+
+export function scrubCliStreamBytes(
+  bytes: Buffer,
+  secretValues: readonly string[],
+  truncated = false
+): string {
+  const scrubbed = redactKnownSecretValues(scrubApiKeyBytes(bytes, secretValues).toString('utf8'))
+  return truncated ? redactTruncatedSecretTail(scrubbed, secretValues) : scrubbed
 }

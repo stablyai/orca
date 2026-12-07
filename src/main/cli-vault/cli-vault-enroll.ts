@@ -1,7 +1,5 @@
-import { spawnProcess } from '@orca/process-host'
 import os from 'node:os'
 import {
-  CLI_VAULT_MAX_OUTPUT_BYTES,
   CLI_VAULT_MAX_TIMEOUT_MS,
   validateCliVaultCustomConfig,
   type CliVaultCustomConfig,
@@ -10,102 +8,53 @@ import {
   type CliVaultProviderId,
   type CliVaultSaveResult
 } from '../../shared/cli-vault/cli-vault-types'
-import { getCliVaultProviderSpec } from '../../shared/cli-vault/cli-vault-providers'
+import {
+  getCliVaultProviderSpec,
+  inheritedAuthEnvVarsForProvider
+} from '../../shared/cli-vault/cli-vault-providers'
 import {
   collectCredentialFilesFromDir,
   secureDeleteHostCredentialFiles,
   withMaterializedCliBundle
 } from './cli-vault-materializer'
 import type { VaultScope } from '../../shared/agent-secrets/vault-scope'
+import type { CliVaultBundleFiles } from './cli-vault-file'
+import {
+  emitCliVaultSignInProgress,
+  ensureGitHubTokensCaptured,
+  extractOAuthDevicePrompt,
+  type CliVaultSignInProgress
+} from './cli-vault-enroll-helpers'
+import { execIsolatedCli } from './cli-vault-exec'
 import type { CliVaultRunnerDeps } from './cli-vault-runner'
 
-export type IsolatedExecResult =
-  | { ok: true; exitCode: number; stdout: Buffer; stderr: Buffer; truncated: boolean }
-  | { ok: false; status: 'timeout' | 'failed'; detail: string }
+export {
+  execIsolatedCli,
+  type IsolatedExecOptions,
+  type IsolatedExecResult
+} from './cli-vault-exec'
+export {
+  subscribeCliVaultSignInProgress,
+  type CliVaultSignInProgress
+} from './cli-vault-enroll-helpers'
 
-export async function execIsolatedCli(
-  binary: string,
-  args: readonly string[],
-  env: Record<string, string>,
-  cwd: string,
-  timeoutMs: number
-): Promise<IsolatedExecResult> {
-  return new Promise((resolve) => {
-    const stdoutChunks: Buffer[] = []
-    const stderrChunks: Buffer[] = []
-    let totalBytes = 0
-    let truncated = false
-    let settled = false
-
-    const child = spawnProcess({
-      program: binary,
-      args: [...args],
-      cwd,
-      env: { ...process.env, ...env },
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
-
-    const finish = (outcome: IsolatedExecResult): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timer)
-      resolve(outcome)
-    }
-
-    const timer = setTimeout(() => {
-      try {
-        child.kill('SIGTERM')
-      } catch {
-        // Ignore kill failures on already-exited processes.
-      }
-      finish({
-        ok: false,
-        status: 'timeout',
-        detail: `CLI command timed out after ${Math.round(timeoutMs / 1000)}s.`
-      })
-    }, timeoutMs)
-
-    const collect = (target: Buffer[], chunk: Buffer): void => {
-      if (totalBytes >= CLI_VAULT_MAX_OUTPUT_BYTES) {
-        truncated = true
-        return
-      }
-      const remaining = CLI_VAULT_MAX_OUTPUT_BYTES - totalBytes
-      if (chunk.byteLength > remaining) {
-        target.push(chunk.subarray(0, remaining))
-        totalBytes += remaining
-        truncated = true
-        return
-      }
-      target.push(chunk)
-      totalBytes += chunk.byteLength
-    }
-
-    child.stdout?.on('data', (chunk: Buffer) => collect(stdoutChunks, Buffer.from(chunk)))
-    child.stderr?.on('data', (chunk: Buffer) => collect(stderrChunks, Buffer.from(chunk)))
-    child.on('error', (error: NodeJS.ErrnoException) => {
-      const code = error.code ?? 'error'
-      finish({
-        ok: false,
-        status: 'failed',
-        detail:
-          code === 'ENOENT'
-            ? `CLI binary "${binary}" is not installed on this machine.`
-            : `Failed to start "${binary}" (${code}).`
-      })
-    })
-    child.on('close', (code) => {
-      finish({
-        ok: true,
-        exitCode: code ?? 1,
-        stdout: Buffer.concat(stdoutChunks),
-        stderr: Buffer.concat(stderrChunks),
-        truncated
-      })
-    })
-  })
+async function fetchGitHubKeyringToken(
+  configDir: string,
+  hostname: string
+): Promise<string | null> {
+  const res = await execIsolatedCli(
+    'gh',
+    ['auth', 'token', '--hostname', hostname],
+    { GH_CONFIG_DIR: configDir, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' },
+    os.homedir(),
+    15_000,
+    { stripEnvKeys: inheritedAuthEnvVarsForProvider('gh') }
+  )
+  if (!res.ok || res.exitCode !== 0) {
+    return null
+  }
+  const token = res.stdout.toString('utf8').trim()
+  return token.length > 0 ? token : null
 }
 
 /**
@@ -125,7 +74,32 @@ export async function importHostCliProfile(
   }
   const spec = getCliVaultProviderSpec(input.provider, input.customConfig)
   const nativeDir = spec.resolveNativeConfigDir(os.homedir(), process.env, process.platform)
-  const files = await collectCredentialFilesFromDir(nativeDir, input.provider, input.customConfig)
+  const collected = await collectCredentialFilesFromDir(
+    nativeDir,
+    input.provider,
+    input.customConfig
+  )
+  if (!collected.ok) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      message:
+        collected.reason === 'not-found'
+          ? `No ${spec.displayName} credentials found in ${nativeDir}. Sign in first.`
+          : collected.message
+    }
+  }
+  let files: CliVaultBundleFiles = collected.files
+  const originalFileKeys = Object.keys(files)
+  if (input.provider === 'gh') {
+    const captured = await ensureGitHubTokensCaptured(files, (hostname) =>
+      fetchGitHubKeyringToken(nativeDir, hostname)
+    )
+    if (!captured.ok) {
+      return { ok: false, reason: 'invalid', message: captured.message }
+    }
+    files = captured.files
+  }
   if (Object.keys(files).length === 0) {
     return {
       ok: false,
@@ -133,6 +107,11 @@ export async function importHostCliProfile(
       message: `No ${spec.displayName} credentials found in ${nativeDir}. Sign in first.`
     }
   }
+  const customConfig =
+    input.provider === 'custom' && input.customConfig
+      ? { ...input.customConfig, sourceKind: collected.sourceKind }
+      : input.customConfig
+
   const saved = await deps.store.upsertBundle({
     name: input.name,
     provider: input.provider,
@@ -141,14 +120,22 @@ export async function importHostCliProfile(
     accessMode: input.accessMode ?? 'allow-readonly',
     dailyLimit: input.dailyLimit,
     scope: input.scope,
-    customConfig: input.customConfig,
+    customConfig,
     files
   })
   if (!saved.ok) {
     return saved
   }
+  let auditResult = 'imported'
+  let warning: string | undefined
   if (input.removeSourceAfterImport) {
-    await secureDeleteHostCredentialFiles(nativeDir, Object.keys(files))
+    const deletion = await secureDeleteHostCredentialFiles(nativeDir, originalFileKeys)
+    if (deletion.removedAll) {
+      auditResult = 'imported-and-wiped-source'
+    } else {
+      auditResult = 'imported-source-delete-failed'
+      warning = `Credentials were sealed into the vault, but the original files could not be removed from ${nativeDir}.`
+    }
   }
   await deps.audit.append({
     at: deps.now(),
@@ -158,9 +145,9 @@ export async function importHostCliProfile(
     caller: { kind: 'desktop', id: null, verified: true },
     action: 'cli-import',
     approval: 'dialog',
-    result: input.removeSourceAfterImport ? 'imported-and-wiped-source' : 'imported'
+    result: auditResult
   })
-  return saved
+  return warning ? { ...saved, warning } : saved
 }
 
 /** Re-imports fresh credentials from `$HOME` into an existing vaulted profile by id. */
@@ -184,6 +171,7 @@ export async function resyncHostCliProfile(
     defaultArgs: entry.defaultArgs,
     accessMode: entry.accessMode,
     dailyLimit: entry.dailyLimit,
+    scope: entry.scope,
     customConfig: entry.customConfig,
     removeSourceAfterImport
   })
@@ -205,6 +193,7 @@ export async function signInCliProfile(
     dailyLimit?: number | null
     scope?: VaultScope
     customConfig?: CliVaultCustomConfig
+    onProgress?: (event: CliVaultSignInProgress) => void
   }
 ): Promise<CliVaultSaveResult> {
   if (input.provider === 'custom') {
@@ -215,10 +204,10 @@ export async function signInCliProfile(
     }
   }
   const spec = getCliVaultProviderSpec(input.provider)
-  let capturedFiles: Record<string, Buffer> = {}
+  let capturedFiles: CliVaultBundleFiles = {}
 
   const existing = await deps.store.byName(input.name.trim())
-  let initialFiles: Record<string, Buffer> = {}
+  let initialFiles: CliVaultBundleFiles = {}
   if (existing.ok) {
     const bundle = await deps.store.readBundleWithEntry(existing.value.id)
     if (bundle.ok) {
@@ -233,7 +222,22 @@ export async function signInCliProfile(
       loginArgs,
       ctx.env,
       os.homedir(),
-      CLI_VAULT_MAX_TIMEOUT_MS
+      CLI_VAULT_MAX_TIMEOUT_MS,
+      {
+        stripEnvKeys: inheritedAuthEnvVarsForProvider(input.provider),
+        onOutputChunk: (stream, chunk) => {
+          const text = chunk.toString('utf8')
+          const event: CliVaultSignInProgress = {
+            profileName: input.name,
+            provider: input.provider,
+            stream,
+            text,
+            ...extractOAuthDevicePrompt(text)
+          }
+          input.onProgress?.(event)
+          emitCliVaultSignInProgress(event)
+        }
+      }
     )
     if (!res.ok) {
       return { ok: false as const, message: res.detail }
@@ -244,7 +248,21 @@ export async function signInCliProfile(
         message: `${spec.displayName} sign-in exited with code ${res.exitCode}.`
       }
     }
-    capturedFiles = await collectCredentialFilesFromDir(ctx.configDir, input.provider)
+    const collected = await collectCredentialFilesFromDir(ctx.configDir, input.provider)
+    if (!collected.ok) {
+      return { ok: false as const, message: collected.message }
+    }
+    let files = collected.files
+    if (input.provider === 'gh') {
+      const ensured = await ensureGitHubTokensCaptured(files, (hostname) =>
+        fetchGitHubKeyringToken(ctx.configDir, hostname)
+      )
+      if (!ensured.ok) {
+        return { ok: false as const, message: ensured.message }
+      }
+      files = ensured.files
+    }
+    capturedFiles = files
     return { ok: true as const }
   })
 

@@ -1,15 +1,13 @@
-import os from 'node:os'
-import {
-  CLI_VAULT_DEFAULT_TIMEOUT_MS,
-  CLI_VAULT_MAX_TIMEOUT_MS,
-  type CliVaultAuditApproval,
-  type CliVaultAuditRecord,
-  type CliVaultListResult,
-  type CliVaultRunResult
+import type {
+  CliVaultAuditApproval,
+  CliVaultAuditRecord,
+  CliVaultListResult,
+  CliVaultRunResult
 } from '../../shared/cli-vault/cli-vault-types'
 import { classifyCliCommand } from '../../shared/cli-vault/cli-vault-policy'
 import { getCliVaultProviderSpec } from '../../shared/cli-vault/cli-vault-providers'
 import { rememberKnownSecretValue } from '../../shared/observability/known-secret-values'
+import type { Project } from '../../shared/project/project-types'
 import {
   browserPasswordAgentAuditCaller,
   decideBrowserPasswordAgentAccess,
@@ -24,17 +22,9 @@ import {
 } from '../agent-secrets/sealed-audit-log'
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 import { cliVaultAuditLog } from './cli-vault-audit-log'
-import { execIsolatedCli } from './cli-vault-enroll'
-import {
-  collectCredentialFilesFromDir,
-  extractAllSecretsFromBundle,
-  withMaterializedCliBundle
-} from './cli-vault-materializer'
-import {
-  buildCliVaultApprovalPrompt,
-  cliVaultAgentView,
-  scrubCliStreamBytes
-} from './cli-vault-approval-prompt'
+import { buildCliVaultApprovalPrompt, cliVaultAgentView } from './cli-vault-approval-prompt'
+import { executeAdmittedCliRun } from './cli-vault-runner-exec'
+import { checkCliVaultScope, loadLocalProjectsFallback } from './cli-vault-scope-check'
 import { cliVaultStore, type CliVaultStore } from './cli-vault-store'
 
 export type CliVaultAgentCaller = {
@@ -50,6 +40,7 @@ export type CliVaultRunnerDeps = {
   decide: (prompt: AgentSecretPrompt) => Promise<AgentSecretDecision>
   rememberSecret: (value: string) => void
   now: () => number
+  listProjects?: () => readonly Project[]
 }
 
 export function defaultCliVaultRunnerDeps(): CliVaultRunnerDeps {
@@ -58,7 +49,8 @@ export function defaultCliVaultRunnerDeps(): CliVaultRunnerDeps {
     audit: cliVaultAuditLog(),
     decide: decideAgentSecretUse,
     rememberSecret: rememberKnownSecretValue,
-    now: Date.now
+    now: Date.now,
+    listProjects: loadLocalProjectsFallback
   }
 }
 
@@ -138,6 +130,22 @@ export async function runCliProfileForAgent(
     }
   }
 
+  const projects = deps.listProjects ? deps.listProjects() : []
+  const scopeCheck = checkCliVaultScope(entry.scope, input.cwd, projects)
+  if (!scopeCheck.allowed) {
+    await deps.audit.append({
+      at: deps.now(),
+      entryId: entry.id,
+      profileName: entry.name,
+      provider: entry.provider,
+      caller: audited,
+      action: 'cli-run',
+      approval: 'none',
+      result: 'scope_denied'
+    })
+    return { status: 'denied', detail: scopeCheck.reason }
+  }
+
   const fullArgs = [...entry.defaultArgs, ...input.args]
   const classification = classifyCliCommand(entry.provider, fullArgs, entry.customConfig)
   if (classification.kind === 'denied') {
@@ -187,29 +195,6 @@ export async function runCliProfileForAgent(
     enforceLimit = false
   }
 
-  const counted = await deps.store.countUse(entry.id, enforceLimit)
-  if (!counted.ok) {
-    if (counted.reason === 'over-limit') {
-      await deps.audit.append({
-        at: deps.now(),
-        entryId: entry.id,
-        profileName: entry.name,
-        provider: entry.provider,
-        caller: audited,
-        action: 'cli-run',
-        classification: classification.kind,
-        commandSummary: classification.summary,
-        approval,
-        result: 'daily_limit_reached'
-      })
-      return {
-        status: 'daily_limit_reached',
-        detail: `Profile "${entry.name}" reached its daily limit (${counted.limit}).`
-      }
-    }
-    return { status: 'failed', detail: 'Orca could not update CLI usage count.' }
-  }
-
   const useId = newSealedAuditUseId()
   const baseAudit: Omit<CliVaultAuditRecord, 'result'> = {
     at: deps.now(),
@@ -227,64 +212,31 @@ export async function runCliProfileForAgent(
   const recorded = await recordBeforeUse(
     (line) => deps.audit.append(line),
     [{ ...baseAudit, result: SEALED_AUDIT_STARTED }],
-    async (): Promise<CliVaultRunResult> => {
-      const bundle = await deps.store.readBundleWithEntry(entry.id)
-      if (!bundle.ok) {
-        return { status: 'failed', detail: `Could not unseal CLI profile "${entry.name}".` }
-      }
-      const timeoutMs = Math.min(
-        Math.max(input.timeoutMs ?? CLI_VAULT_DEFAULT_TIMEOUT_MS, 5_000),
-        CLI_VAULT_MAX_TIMEOUT_MS
-      )
-      const cwd = input.cwd || os.homedir()
-      return withMaterializedCliBundle(
-        entry.provider,
-        bundle.value.files,
-        async (ctx) => {
-          for (const secret of ctx.secretValues) {
-            deps.rememberSecret(secret)
-          }
-          const execResult = await execIsolatedCli(spec.binary, fullArgs, ctx.env, cwd, timeoutMs)
-          if (!execResult.ok) {
-            return { status: execResult.status, detail: execResult.detail }
-          }
-          const postSecrets = new Set(ctx.secretValues)
-          const postFiles = await collectCredentialFilesFromDir(
-            ctx.configDir,
-            entry.provider,
-            entry.customConfig
-          )
-          for (const secret of extractAllSecretsFromBundle(postFiles)) {
-            postSecrets.add(secret)
-            deps.rememberSecret(secret)
-          }
-          const secretList = [...postSecrets]
-          return {
-            status: 'ok',
-            exitCode: execResult.exitCode,
-            stdout: scrubCliStreamBytes(execResult.stdout, secretList),
-            stderr: scrubCliStreamBytes(execResult.stderr, secretList),
-            truncated: execResult.truncated,
-            classification: classification.kind
-          }
-        },
-        async (updatedFiles) => {
-          await deps.store.refreshBundle(entry.id, updatedFiles)
-        },
-        entry.customConfig
-      )
-    }
+    () =>
+      executeAdmittedCliRun({
+        store: deps.store,
+        rememberSecret: deps.rememberSecret,
+        approvedEntry: entry,
+        binary: spec.binary,
+        fullArgs,
+        classification: classification.kind,
+        enforceLimit,
+        cwd: input.cwd,
+        timeoutMs: input.timeoutMs
+      })
   )
 
   if (!recorded.recorded) {
     return { status: 'failed', detail: NOT_RECORDED_DETAIL }
   }
 
-  const finalResult = recorded.value
+  const { result: finalResult, auditResult } = recorded.value
   await deps.audit.append({
     ...baseAudit,
     at: deps.now(),
-    result: finalResult.status === 'ok' ? `exit:${finalResult.exitCode}` : finalResult.status
+    result:
+      auditResult ??
+      (finalResult.status === 'ok' ? `exit:${finalResult.exitCode}` : finalResult.status)
   })
   return finalResult
 }

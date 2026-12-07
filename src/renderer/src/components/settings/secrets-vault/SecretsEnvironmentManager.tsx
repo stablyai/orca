@@ -99,12 +99,8 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         : (projects.find((p) => p.id === batch.projectId) ?? projects[0] ?? null)
 
     if (batch.scope === 'global' || !targetProject) {
-      const current = globalSnapshot ?? { envVars: {}, secretDeclarations: [], bindings: [] }
-      if (Object.keys(batch.envVars).length > 0) {
-        await window.api.cliVault.saveGlobalEnvVars({
-          envVars: { ...current.envVars, ...batch.envVars }
-        })
-      }
+      const current = await window.api.cliVault.getGlobalSecrets()
+      const sealedNames = new Set(batch.secrets.map((s) => s.name))
       if (batch.secrets.length > 0) {
         const declMap = new Map(current.secretDeclarations.map((d) => [d.name, d]))
         for (const secret of batch.secrets) {
@@ -119,6 +115,15 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         }
         await window.api.cliVault.saveGlobalSecretDeclarations({
           declarations: [...declMap.values()]
+        })
+      }
+      const hasOverlappingPlain = batch.secrets.some((s) => Object.hasOwn(current.envVars, s.name))
+      if (Object.keys(batch.envVars).length > 0 || hasOverlappingPlain) {
+        const remainingEnv = Object.fromEntries(
+          Object.entries(current.envVars).filter(([name]) => !sealedNames.has(name))
+        )
+        await window.api.cliVault.saveGlobalEnvVars({
+          envVars: { ...remainingEnv, ...batch.envVars }
         })
       }
       toast.success(
@@ -227,38 +232,20 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         rows={globalRows}
         filterQuery={filterQuery}
         defaultExpanded={globalRows.length > 0 && globalRows.length <= 8}
-        onToggleRowShield={(row) =>
-          runAndReload(async () => {
-            if (globalSnapshot) {
-              await toggleGlobalSecretRow(globalSnapshot, row)
-            }
-          })
-        }
-        onDeleteRow={(row) =>
-          runAndReload(async () => {
-            if (globalSnapshot) {
-              await deleteGlobalSecretRow(globalSnapshot, row)
-            }
-          })
-        }
+        onToggleRowShield={(row) => runAndReload(() => toggleGlobalSecretRow(row))}
+        onDeleteRow={(row) => runAndReload(() => deleteGlobalSecretRow(row))}
         onBulkAction={(action: SecretsBulkAction, selected) =>
-          runAndReload(async () => {
-            if (globalSnapshot) {
-              await applyGlobalBulkAction(globalSnapshot, action, selected)
-            }
-          })
+          runAndReload(() => applyGlobalBulkAction(action, selected))
         }
         onDeleteAll={() =>
           runAndReload(async () => {
-            if (globalSnapshot) {
-              await deleteAllGlobalSecrets(globalSnapshot)
-              toast.success(
-                t(
-                  'settings.secretsVault.deletedAllGlobal',
-                  'Deleted all global secrets and env vars.'
-                )
+            await deleteAllGlobalSecrets()
+            toast.success(
+              t(
+                'settings.secretsVault.deletedAllGlobal',
+                'Deleted all global secrets and env vars.'
               )
-            }
+            )
           })
         }
       />

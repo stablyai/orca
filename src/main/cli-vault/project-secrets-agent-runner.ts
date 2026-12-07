@@ -23,8 +23,9 @@ export type { ProjectSecretAgentItem, ProjectSecretsListResult, ProjectSecretsRu
 import { getHostProjectSecretBindingStore } from '../credentials/project-secrets/host-project-secret-binding-store'
 import { mergeSecretDeclarations } from '../credentials/project-secrets/project-runtime-secret-env'
 import {
+  mergeLayeredPlainAndSecretEnv,
   readGlobalSecretsSafe,
-  resolveLayeredPlainEnvVars,
+  resolveLayeredPlainEnvVarsWithSpecificity,
   resolveLayeredSecrets,
   selectMatchingScopedDeclarations
 } from '../credentials/project-secrets/scoped-secret-resolution'
@@ -234,14 +235,27 @@ export async function runWithProjectSecretsForAgent(
         cwd: params.cwd,
         projectRoots: roots
       })
-      const layeredPlain = resolveLayeredPlainEnvVars({
+      const layeredPlain = resolveLayeredPlainEnvVarsWithSpecificity({
         globalEnvVars: globalCfg.envVars,
         projectEnvVars: project?.config?.envVars,
         scopedEnvVars: project?.config?.scopedEnvVars,
         cwd: params.cwd,
         projectRoots: roots
       })
-      const secretValues = Object.values(resolved.resolvedEnv)
+      const unresolved = resolved.entries.filter(
+        (entry) =>
+          entry.required &&
+          entry.status !== 'resolved' &&
+          !Object.hasOwn(layeredPlain.env, entry.name)
+      )
+      if (unresolved.length > 0) {
+        return {
+          status: 'failed',
+          detail: `Required secrets are not resolved: ${unresolved.map((e) => e.name).join(', ')}`
+        }
+      }
+      const merged = mergeLayeredPlainAndSecretEnv(layeredPlain, resolved)
+      const secretValues = merged.injectedSecretNames.map((name) => resolved.resolvedEnv[name]!)
       for (const value of secretValues) {
         rememberKnownSecretValue(value)
       }
@@ -249,11 +263,10 @@ export async function runWithProjectSecretsForAgent(
         Math.max(params.timeoutMs ?? CLI_VAULT_DEFAULT_TIMEOUT_MS, 5_000),
         CLI_VAULT_MAX_TIMEOUT_MS
       )
-
       const execResult = await execIsolatedCli(
         params.command[0]!,
         params.command.slice(1),
-        { ...layeredPlain, ...resolved.resolvedEnv },
+        merged.env,
         params.cwd,
         timeoutMs
       )
@@ -270,7 +283,7 @@ export async function runWithProjectSecretsForAgent(
           scrubApiKeyBytes(execResult.stderr, secretValues).toString('utf8')
         ),
         truncated: execResult.truncated,
-        injectedNames: Object.keys(resolved.resolvedEnv)
+        injectedNames: merged.injectedSecretNames
       }
     }
   )

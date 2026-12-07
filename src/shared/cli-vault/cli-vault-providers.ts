@@ -88,7 +88,7 @@ export const CLI_VAULT_PROVIDER_SPECS: Record<CliVaultProviderId, CliVaultProvid
       GH_PROMPT_DISABLED: '1',
       GH_NO_UPDATE_NOTIFIER: '1'
     }),
-    loginArgs: ['auth', 'login', '--web'],
+    loginArgs: ['auth', 'login', '--web', '--insecure-storage'],
     statusArgs: ['auth', 'status'],
     shouldSealRelativePath: (rel) =>
       defaultFilter(rel) &&
@@ -217,4 +217,63 @@ export function materializedSubdirForProvider(
     return 'stripe'
   }
   return extraMaterializedSubdir(provider, customConfig)
+}
+
+const PROVIDER_INHERITED_AUTH_ENV_VARS: Record<CliVaultProviderId, readonly string[]> = {
+  aws: [
+    'AWS_ACCESS_KEY_ID',
+    'AWS_SECRET_ACCESS_KEY',
+    'AWS_SESSION_TOKEN',
+    'AWS_SECURITY_TOKEN',
+    'AWS_PROFILE',
+    'AWS_DEFAULT_PROFILE',
+    'AWS_WEB_IDENTITY_TOKEN_FILE',
+    'AWS_ROLE_ARN',
+    'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+    'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI',
+    'AWS_CONTAINER_AUTHORIZATION_TOKEN',
+    'AWS_CONFIG_FILE',
+    'AWS_SHARED_CREDENTIALS_FILE',
+    'AWS_SSO_CACHE_DIR'
+  ],
+  gh: [
+    'GH_TOKEN',
+    'GITHUB_TOKEN',
+    'GH_ENTERPRISE_TOKEN',
+    'GITHUB_ENTERPRISE_TOKEN',
+    'GH_CONFIG_DIR'
+  ],
+  gcloud: [
+    'GOOGLE_APPLICATION_CREDENTIALS',
+    'CLOUDSDK_AUTH_ACCESS_TOKEN',
+    'CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE',
+    'CLOUDSDK_ACTIVE_CONFIG_NAME',
+    'CLOUDSDK_CONFIG'
+  ],
+  sentry: ['SENTRY_AUTH_TOKEN', 'SENTRY_DSN', 'SENTRY_PROPERTIES'],
+  twilio: [
+    'TWILIO_ACCOUNT_SID',
+    'TWILIO_AUTH_TOKEN',
+    'TWILIO_API_KEY',
+    'TWILIO_API_SECRET',
+    'TWILIO_CONFIG_DIR'
+  ],
+  stripe: ['STRIPE_API_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_DEVICE_NAME'],
+  eas: ['EXPO_TOKEN', 'EXPO_HOME'],
+  vercel: ['VERCEL_TOKEN', 'NOW_TOKEN'],
+  fly: ['FLY_API_TOKEN', 'FLY_ACCESS_TOKEN', 'FLY_CONFIG_DIR'],
+  supabase: ['SUPABASE_ACCESS_TOKEN', 'SUPABASE_DB_PASSWORD'],
+  kubectl: ['KUBECONFIG'],
+  docker: ['DOCKER_CONFIG', 'DOCKER_AUTH_CONFIG'],
+  custom: []
+}
+
+/** Auth/config env vars stripped from inherited `process.env` before applying isolated CLI env. */
+export function inheritedAuthEnvVarsForProvider(
+  provider: CliVaultProviderId,
+  customConfig?: CliVaultCustomConfig
+): readonly string[] {
+  const base = PROVIDER_INHERITED_AUTH_ENV_VARS[provider]
+  const customVar = customConfig?.configEnvVar?.trim()
+  return customVar ? [...base, customVar] : base
 }

@@ -36,14 +36,55 @@ export function scopedSecretBindingKey(name: string, pathScope?: string): string
   return normalized ? `${normalized}::${name}` : name
 }
 
-function toPosixPath(p: string): string {
-  return p.replace(/\\/g, '/').replace(/\/+$/g, '')
+/** Normalizes a filesystem path to POSIX slashes with `.` and `..` segments resolved. */
+export function normalizeMatchPath(p: string): string {
+  const posix = p.trim().replace(/\\/g, '/')
+  let prefix = ''
+  let rest = posix
+
+  if (posix.startsWith('//')) {
+    const parts = posix.slice(2).split('/')
+    if (parts.length >= 2 && parts[0] && parts[1]) {
+      prefix = `//${parts[0]}/${parts[1]}/`
+      rest = parts.slice(2).join('/')
+    } else {
+      prefix = '//'
+      rest = posix.slice(2)
+    }
+  } else if (/^[A-Za-z]:(?:\/|$)/.test(posix)) {
+    prefix = `${posix.slice(0, 2)}/`
+    rest = posix.slice(2).replace(/^\/+/, '')
+  } else if (posix.startsWith('/')) {
+    prefix = '/'
+    rest = posix.slice(1)
+  }
+
+  const resolved: string[] = []
+  for (const seg of rest.split('/')) {
+    if (!seg || seg === '.') {
+      continue
+    }
+    if (seg === '..') {
+      if (resolved.length > 0 && resolved.at(-1) !== '..') {
+        resolved.pop()
+      } else if (!prefix) {
+        resolved.push('..')
+      }
+      continue
+    }
+    resolved.push(seg)
+  }
+  if (!prefix) {
+    return resolved.join('/')
+  }
+  const joined = resolved.join('/')
+  return joined ? `${prefix}${joined}` : prefix
 }
 
 /**
  * Returns how specifically `cwd` matches a relative `pathScope`:
  * - `0` when `pathScope` is omitted (project-wide)
- * - `> 0` (segment count) when `cwd` is inside or matches `pathScope`
+ * - `> 0` (segment count) when `cwd` is inside or matches `pathScope` under a known root
  * - `-1` when `pathScope` is set and does NOT match `cwd`
  */
 export function matchSecretPathScopeSpecificity(
@@ -58,36 +99,30 @@ export function matchSecretPathScopeSpecificity(
   if (!cwd?.trim()) {
     return -1
   }
-  const cwdPosix = toPosixPath(cwd.trim())
+  const cwdNorm = normalizeMatchPath(cwd)
+  const cwdLower = cwdNorm.toLowerCase()
   const scopeSegs = normalizedScope.split('/')
-  const lowerScope = normalizedScope.toLowerCase()
 
-  // Direct relative match against any known project root.
+  // Direct anchored containment check against each known project/worktree root.
   for (const root of projectRoots) {
     if (!root?.trim()) {
       continue
     }
-    const rootPosix = toPosixPath(root.trim())
-    const prefix = `${rootPosix}/${normalizedScope}`
+    const rootNorm = normalizeMatchPath(root)
+    const prefix = rootNorm.endsWith('/')
+      ? `${rootNorm}${normalizedScope}`
+      : `${rootNorm}/${normalizedScope}`
+    const prefixLower = prefix.toLowerCase()
     if (
-      cwdPosix === prefix ||
-      cwdPosix.startsWith(`${prefix}/`) ||
-      cwdPosix.toLowerCase() === prefix.toLowerCase() ||
-      cwdPosix.toLowerCase().startsWith(`${prefix.toLowerCase()}/`)
+      cwdNorm === prefix ||
+      cwdNorm.startsWith(`${prefix}/`) ||
+      cwdLower === prefixLower ||
+      cwdLower.startsWith(`${prefixLower}/`)
     ) {
       return scopeSegs.length
     }
   }
 
-  // Fallback for worktrees or sub-repo checkouts: match trailing path segments of `cwd`.
-  const lowerCwd = cwdPosix.toLowerCase()
-  if (
-    lowerCwd === lowerScope ||
-    lowerCwd.endsWith(`/${lowerScope}`) ||
-    lowerCwd.includes(`/${lowerScope}/`)
-  ) {
-    return scopeSegs.length
-  }
   return -1
 }
 

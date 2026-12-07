@@ -2,7 +2,7 @@
  * OS-level Agent Secret Shield: surgically hides selected CLI credential directories, workspace
  * files matching `hard` protection rules, and Orca's own sealed vaults from agent shells.
  */
-import { spawnProcess } from '@orca/process-host'
+import { runProcessSync, spawnProcess } from '@orca/process-host'
 import {
   createDefaultAgentSecretShieldConfig,
   type AgentSecretShieldConfig,
@@ -19,8 +19,11 @@ import {
 export {
   collectHomeCredentialPathOptions,
   collectSensitiveCredentialEntries,
+  collectSensitiveCredentialEntriesSync,
   collectSensitiveCredentialPaths,
+  isSafeRelativeHomeSubpath,
   scanWorkspaceProtectedFilesSync,
+  type CollectSensitiveCredentialOptions,
   type SandboxHiddenEntry,
   type WorkspaceProtectedFilesScan
 } from './workspace-file-scanner'
@@ -160,18 +163,53 @@ async function probeBinary(program: string, args: string[]): Promise<boolean> {
 
 let cachedProbe: { platform: NodeJS.Platform; backend: AgentSecretSandboxBackend } | null = null
 
+function probeBinarySync(program: string, args: string[]): boolean {
+  try {
+    return runProcessSync({ program, args, stdio: 'ignore', timeoutMs: 3_000 }).code === 0
+  } catch {
+    return false
+  }
+}
+
+/** Synchronous cached probe used when supervised provider launches run before async startup finishes. */
+export function probeAgentSecretSandboxBackendSync(): AgentSecretSandboxBackend {
+  const platform = process.platform
+  if (cachedProbe && cachedProbe.platform === platform) {
+    return cachedProbe.backend
+  }
+  let backend: AgentSecretSandboxBackend = 'none'
+  if (platform === 'linux') {
+    backend = probeBinarySync('bwrap', ['--dev-bind', '/', '/', '--', 'true'])
+      ? 'bubblewrap'
+      : 'none'
+  } else if (platform === 'darwin') {
+    backend = probeBinarySync('/usr/bin/sandbox-exec', [
+      '-p',
+      '(version 1)(allow default)',
+      '/usr/bin/true'
+    ])
+      ? 'seatbelt'
+      : 'none'
+  }
+  cachedProbe = { platform, backend }
+  return backend
+}
+
 export async function probeAgentSecretSandbox(
   orcaVaultDirs: readonly string[] = [],
-  config: AgentSecretShieldConfig = createDefaultAgentSecretShieldConfig()
+  config: AgentSecretShieldConfig = createDefaultAgentSecretShieldConfig(),
+  extraHomeSubpaths: readonly string[] = []
 ): Promise<AgentSecretSandboxStatus> {
   const platform = process.platform
   const [hiddenPaths, homePathOptions] = await Promise.all([
     collectSensitiveCredentialPaths({
       orcaVaultDirs,
-      disabledHomeSubpaths: config.disabledHomeSubpaths
+      disabledHomeSubpaths: config.disabledHomeSubpaths,
+      extraHomeSubpaths
     }),
     collectHomeCredentialPathOptions({
-      disabledHomeSubpaths: config.disabledHomeSubpaths
+      disabledHomeSubpaths: config.disabledHomeSubpaths,
+      extraHomeSubpaths
     })
   ])
 
@@ -238,10 +276,15 @@ export async function probeAgentSecretSandbox(
 export async function wrapCommandInAgentSecretSandbox(
   command: readonly string[],
   orcaVaultDirs: readonly string[] = [],
-  options: { config?: AgentSecretShieldConfig; cwd?: string } = {}
+  options: {
+    config?: AgentSecretShieldConfig
+    cwd?: string
+    extraHomeSubpaths?: readonly string[]
+  } = {}
 ): Promise<{ ok: true; spec: SandboxCommandSpec } | { ok: false; detail: string }> {
   const config = options.config ?? createDefaultAgentSecretShieldConfig()
-  const status = await probeAgentSecretSandbox(orcaVaultDirs, config)
+  const extraHomeSubpaths = options.extraHomeSubpaths ?? []
+  const status = await probeAgentSecretSandbox(orcaVaultDirs, config, extraHomeSubpaths)
   if (!status.available) {
     return { ok: false, detail: status.detail }
   }
@@ -251,7 +294,8 @@ export async function wrapCommandInAgentSecretSandbox(
   if (status.backend === 'bubblewrap') {
     const homeEntries = await collectSensitiveCredentialEntries({
       orcaVaultDirs,
-      disabledHomeSubpaths: config.disabledHomeSubpaths
+      disabledHomeSubpaths: config.disabledHomeSubpaths,
+      extraHomeSubpaths
     })
     return {
       ok: true,

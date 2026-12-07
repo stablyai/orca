@@ -35,16 +35,5 @@ export function matchFolderToProject(
       }
     }
   }
-  const baseName = lastPathSegment(normalized)
-  if (baseName) {
-    for (const project of projects) {
-      for (const member of project.members ?? []) {
-        const rel = (member.relativePath || member.displayName || '').trim()
-        if (rel && rel.toLowerCase() === baseName.toLowerCase()) {
-          return { projectId: project.id, relativeFolder: rel }
-        }
-      }
-    }
-  }
   return null
 }

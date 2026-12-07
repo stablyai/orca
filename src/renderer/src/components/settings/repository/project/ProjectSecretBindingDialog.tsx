@@ -109,7 +109,7 @@ export function ProjectSecretBindingDialog({
   const [errorText, setErrorText] = useState<string | null>(null)
   const primaryInputRef = useRef<HTMLInputElement>(null)
 
-  const normalizedName = (isCreate ? nameInput : initialSecretName).trim().toUpperCase()
+  const normalizedName = isCreate ? nameInput.trim().toUpperCase() : initialSecretName.trim()
 
   const handleKindChange = (nextRaw: string): void => {
     if (!nextRaw) {

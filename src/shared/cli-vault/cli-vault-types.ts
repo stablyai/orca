@@ -32,6 +32,7 @@ export type CliVaultCustomConfig = {
   configEnvVar?: string
   /** Optional relative subdirectory inside the materialized dir where sealed files should be placed. */
   materializedSubdir?: string
+  sourceKind?: 'file' | 'directory'
   /** Subcommand prefixes treated as read-only when accessMode is `allow-readonly` (e.g. `['list', 'get', 'whoami']`). */
   readonlySubcommands?: string[]
   /** Subcommand prefixes unconditionally blocked to prevent token exfiltration (e.g. `['token', 'configure']`). */
@@ -70,6 +71,7 @@ export type CliVaultEntry = {
   customConfig?: CliVaultCustomConfig
   /** Optional scope (`global` when omitted, or `project` / `folder`). */
   scope?: VaultScope
+  bundleRevision?: number
   createdAt: number
   updatedAt: number
   lastUsedAt: number | null
@@ -92,11 +94,14 @@ export type CliVaultStoreFailure =
   | { ok: false; reason: 'not-found' }
   | { ok: false; reason: 'duplicate'; message: string }
   | { ok: false; reason: 'invalid'; message: string }
+  | { ok: false; reason: 'stale'; message: string }
   | { ok: false; reason: 'unavailable'; message: string }
 
 export type CliVaultStoreResult<T> = { ok: true; value: T } | CliVaultStoreFailure
 
-export type CliVaultSaveResult = { ok: true; entry: CliVaultEntry } | CliVaultStoreFailure
+export type CliVaultSaveResult =
+  | { ok: true; entry: CliVaultEntry; warning?: string }
+  | CliVaultStoreFailure
 
 export type CliVaultImportInput = {
   name: string
@@ -157,6 +162,7 @@ export type CliVaultRunResult =
       stderr: string
       truncated: boolean
       classification: 'readonly' | 'mutating'
+      warning?: string
     }
   | {
       status: CliVaultRunFailureStatus
