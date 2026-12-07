@@ -12,6 +12,7 @@ import type {
 } from '../../../../shared/gitlab/gitlab-types'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
+import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
 export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel) {
   const {
     settings,
@@ -65,6 +66,10 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   // Like Linear, fetch GitLab directly for the primary repo without GitHub’s workItemsCache/aggregation path.
   const [gitlabFilter, setGitlabFilter] = useState<GitLabTaskFilter | GitLabIssueFilter>('opened')
   const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(null)
+  const [gitlabSearchInput, setGitlabSearchInput] = useState('')
+  const [appliedGitlabSearch, setAppliedGitlabSearch] = useState('')
+  // GitLab search is not restored on a later visit, so there is no resume state to wait for.
+  useTaskSearchDebouncedApply(gitlabSearchInput, true, setAppliedGitlabSearch)
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabLoading, setGitlabLoading] = useState(false)
@@ -181,6 +186,11 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.gitlabFilterIsValid = gitlabFilterIsValid
   nextModel.activeGitlabFilter = activeGitlabFilter
   nextModel.displayedGitLabItems = displayedGitLabItems
-  return nextModel
+  return Object.assign(nextModel, {
+    gitlabSearchInput,
+    setGitlabSearchInput,
+    appliedGitlabSearch,
+    setAppliedGitlabSearch
+  })
 }
 export type TaskPageProviderStateModel = ReturnType<typeof useTaskPageProviderState>
