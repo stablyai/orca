@@ -101,7 +101,7 @@ const READY: AppState['updateStatus'] = {
 
 type Scenario = {
   hosts: AttentionHostRow[]
-  updates: 'all' | 'none' | 'cli' | 'two-clis' | 'failed-cli' | 'multi-host-clis'
+  updates: 'all' | 'none' | 'cli' | 'cli-url' | 'two-clis' | 'failed-cli' | 'multi-host-clis'
   /** Buttons above the bar that clear and republish everything (stale open-state check). */
   toggles?: boolean
 }
@@ -142,6 +142,7 @@ function Bar({ hosts, updates, toggles }: Scenario): React.JSX.Element {
   const cliGroups = {
     all: CLI_GROUPS,
     cli: CLI_GROUPS,
+    'cli-url': URL_CLI_GROUPS,
     none: [],
     'two-clis': TWO_CLI_GROUPS,
     'failed-cli': FAILED_CLI_GROUPS,
@@ -266,6 +267,34 @@ export const multiHostClis = scenario(
   },
   320
 )
+
+// An app-bundled CLI plans its update as a docs page; the list must offer Open, not a terminal Copy.
+const URL_CLI_GROUPS: AgentCliUpdateGroup[] = [
+  {
+    hostKey: '',
+    label: null,
+    rows: [
+      {
+        hostKey: '',
+        agent: 'dsh',
+        update: {
+          agent: 'dsh',
+          installedVersion: '0.2.2-rc.1',
+          latestVersion: '0.2.2-rc.5',
+          command: 'https://deepseek-harness.github.io/deepseek-harness/',
+          runnable: false
+        },
+        run: null
+      }
+    ]
+  }
+]
+export const cliUpdateUrl = {
+  ...scenario({ hosts: [], updates: 'cli-url' }, 360),
+  interact: async (frame: HTMLElement) => {
+    frame.querySelector<HTMLElement>('[data-status-bar-attention]')?.click()
+  }
+}
 
 export const unconfirmedOnly = scenario({
   hosts: [

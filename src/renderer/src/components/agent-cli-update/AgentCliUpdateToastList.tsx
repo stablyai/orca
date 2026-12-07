@@ -1,12 +1,15 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, CircleAlert, Loader2 } from 'lucide-react'
+import { Check, CircleAlert, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { workerDockScrollFade } from '@/components/native-chat/tools/tasks/dock/worker-dock-scroll-anchor'
 import { useTranslate } from '@/i18n/use-translate'
 import { agentCliProductName } from './agent-cli-product-name'
-import { copyAgentCliUpdateCommand } from '../status-bar/updates/AgentCliUpdateList'
+import {
+  copyAgentCliUpdateCommand,
+  agentCliUpdateCommandIsUrl
+} from '../status-bar/updates/AgentCliUpdateList'
 import type { AgentCliUpdateAgent } from '../../../../shared/agent-launch/installation/agent-cli-update'
 
 const COPIED_MS = 1200
@@ -68,10 +71,37 @@ function CopyButton({ command }: { command: string }): React.JSX.Element {
   )
 }
 
-function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element | null {
+function OpenPageButton({ url }: { url: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="-my-1"
+      onClick={() => void window.api.shell.openUrl(url)}
+    >
+      <ExternalLink className="size-3" />
+      {t('agentCliUpdate.openUpdatePage', 'Open')}
+    </Button>
+  )
+}
+
+function Status({
+  item,
+  opensPage
+}: {
+  item: AgentCliUpdateToastItem
+  /** The manual command is a docs page, so it opens instead of copying. */
+  opensPage: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   if (item.manualCommand) {
-    return <CopyButton command={item.manualCommand} />
+    return opensPage ? (
+      <OpenPageButton url={item.manualCommand} />
+    ) : (
+      <CopyButton command={item.manualCommand} />
+    )
   }
   switch (item.status) {
     case 'queued':
@@ -116,6 +146,7 @@ function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element 
 
 function Row({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element {
   const t = useTranslate()
+  const opensPage = item.manualCommand !== null && agentCliUpdateCommandIsUrl(item.manualCommand)
   return (
     <div className="flex h-8 items-center gap-2.5 px-2">
       <span className="min-w-0 flex-1 truncate text-[13px]">
@@ -129,7 +160,7 @@ function Row({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element {
       </span>
       {/* One fixed trailing column in every state, so versions end on the same edge. */}
       <span className="flex w-14 shrink-0 justify-end">
-        <Status item={item} />
+        <Status item={item} opensPage={opensPage} />
       </span>
     </div>
   )

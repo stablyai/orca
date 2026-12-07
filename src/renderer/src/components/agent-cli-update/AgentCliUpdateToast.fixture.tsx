@@ -19,7 +19,9 @@ const AUTO: [AgentCliUpdateAgent, string, string][] = [
 const MANUAL: [AgentCliUpdateAgent, string, string, string][] = [
   ['kimi', '0.18.0', '2.7.3', 'brew upgrade kimi-code'],
   ['hermes', '0.23.3', '0.23.4', 'hermes update'],
-  ['aug', '0.24.0', '1.2.3', 'npm install -g @augmentcode/auggie@latest']
+  ['aug', '0.24.0', '1.2.3', 'npm install -g @augmentcode/auggie@latest'],
+  // An app-bundled CLI: the update is the docs page to open, not a command to run.
+  ['dsh', '0.2.2-rc.1', '0.2.2-rc.5', 'https://deepseek-harness.github.io/deepseek-harness/']
 ]
 
 function autoItems(count: number): [AgentCliUpdateAgent, string, string][] {

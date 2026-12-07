@@ -1,4 +1,4 @@
-import { Copy, Loader2 } from 'lucide-react'
+import { Copy, ExternalLink, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,15 @@ export type AgentCliUpdateGroup = {
 
 export function runAgentCliUpdateRow(row: AgentCliUpdateRow): void {
   void useAppStore.getState().runAgentCliUpdate(agentCliUpdateHostTarget(row.hostKey), row.agent)
+}
+
+/**
+ * True for a manual command that is really a docs page: an app-bundled CLI (dsh from the DeepSeek
+ * Harness app) plans its update as a URL, and telling the user to run that in a terminal sends them
+ * to a site.
+ */
+export function agentCliUpdateCommandIsUrl(command: string): boolean {
+  return /^https?:\/\/\S+$/i.test(command.trim())
 }
 
 /** For a CLI Orca can't update itself: the user runs its command in a terminal. Resolves whether it copied. */
@@ -66,8 +75,9 @@ function AgentCliUpdateListRow({
   const t = useTranslate()
   const { update, run } = row
   const manual = update && !update.runnable ? update.command : null
+  const manualUrl = manual && agentCliUpdateCommandIsUrl(manual) ? manual.trim() : null
   const product = agentCliProductName(row.agent, t, 'short')
-  // Repeated Update, Try again and Copy buttons name the CLI and computer they act on, after the
+  // Repeated Update, Try again, Copy and Open buttons name the CLI and computer they act on, after the
   // visible label so speech and voice control match what is shown.
   const target = hostLabel
     ? t('agentCliUpdate.cliOnHost', '{{cli}} on {{host}}', { cli: product, host: hostLabel })
@@ -77,6 +87,7 @@ function AgentCliUpdateListRow({
   const tryAgain = t('agentCliUpdate.tryAgain', 'Try again')
   const updateLabel = t('agentCliUpdate.update', 'Update')
   const copyLabel = t('agentCliUpdate.copyCommand', 'Copy')
+  const openLabel = t('agentCliUpdate.openUpdatePage', 'Open')
   const failed = t('agentCliUpdate.failedStatus', 'Failed')
   return (
     <div>
@@ -138,7 +149,21 @@ function AgentCliUpdateListRow({
                   })}
                 </span>
               ) : null}
-              {manual ? (
+              {manualUrl ? (
+                // The docs page to open, not a shell command: Open reads that, Copy would send a URL
+                // to a terminal.
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  aria-label={named(openLabel)}
+                  data-attention-row-action=""
+                  onClick={() => void window.api.shell.openUrl(manualUrl)}
+                >
+                  <ExternalLink />
+                  {openLabel}
+                </Button>
+              ) : manual ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -168,8 +193,15 @@ function AgentCliUpdateListRow({
       </div>
       {manual ? (
         <p className="px-2 pb-1.5 text-2xs text-muted-foreground">
-          {t('agentCliUpdate.manualHint', 'Run in a terminal:')}{' '}
-          <code className="font-mono break-all text-foreground">{manual}</code>
+          {manualUrl ? (
+            // Open reads the link; spelling it out again would just be a URL to copy.
+            t('agentCliUpdate.updatePageHint', 'Update the app that bundles this CLI.')
+          ) : (
+            <>
+              {t('agentCliUpdate.manualHint', 'Run in a terminal:')}{' '}
+              <code className="font-mono break-all text-foreground">{manual}</code>
+            </>
+          )}
         </p>
       ) : null}
     </div>
