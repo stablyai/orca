@@ -41,6 +41,13 @@ const workspace = (id: string, repoId: string, hostId: ExecutionHostId): Worktre
 })
 
 function headerHosts(collapsedGroups: Set<string>): ExecutionHostId[] {
+  const headers = shownHeaders(collapsedGroups)
+  return headers.flatMap((row) =>
+    row.type === 'header' && row.repo ? [getRepoExecutionHostIdOrDefault(row.repo, 'local')] : []
+  )
+}
+
+function shownHeaders(collapsedGroups: Set<string>) {
   const repos = [repo('app'), repo('notes', 'devbox'), repo('app', 'build-server')]
   const repoMap = new Map(repos.map((entry) => [entry.id, entry]))
   const worktrees = [workspace('a1', 'app', 'local'), workspace('n1', 'notes', 'ssh:devbox')]
@@ -60,7 +67,8 @@ function headerHosts(collapsedGroups: Set<string>): ExecutionHostId[] {
     placeholderRepoIds: new Set(),
     importedWorktreesByRepo: new Map(),
     newExternalWorktreesInboxByRepo: new Map(),
-    pendingCreations: [],
+    // A pending creation on the filtered-out build-server must not give its header that host's registration.
+    pendingCreations: [{ creationId: 'c1', repoId: 'app' }],
     folderWorkspaces: [],
     defaultHostId: 'local',
     pinnedDisplayPolicy: 'single-location',
@@ -74,9 +82,7 @@ function headerHosts(collapsedGroups: Set<string>): ExecutionHostId[] {
     defaultHostId: 'local',
     localHostLabel: 'This Mac',
     groupByHost: false
-  }).flatMap((row) =>
-    row.type === 'header' && row.repo ? [getRepoExecutionHostIdOrDefault(row.repo, 'local')] : []
-  )
+  })
 }
 
 describe('project headers under a several-host filter', () => {
@@ -85,5 +91,9 @@ describe('project headers under a several-host filter', () => {
     ['collapsed', new Set(['repo:app'])]
   ])('act only on shown hosts when %s', (_label, collapsedGroups) => {
     expect(headerHosts(collapsedGroups).sort()).toEqual(['local', 'ssh:devbox'])
+    const hostRepoHosts = shownHeaders(collapsedGroups).flatMap((row) =>
+      row.type === 'header' ? [...(row.hostRepos?.keys() ?? [])] : []
+    )
+    expect(hostRepoHosts).not.toContain('ssh:build-server')
   })
 })

@@ -39,9 +39,13 @@ export function localizeRowsToHost(
 /** A project header under a several-host filter acts on a shown host's registration, never a filtered-out one. */
 export function localizeProjectHeaderToShownHosts(
   row: Extract<Row, { type: 'header' }>,
+  shownHostIds: readonly ExecutionHostId[],
   defaultHostId: ExecutionHostId
 ): Extract<Row, { type: 'header' }> {
-  const hostIds = [...(row.hostRepos?.keys() ?? [])]
+  const shownHostRepos = new Map(
+    [...(row.hostRepos ?? [])].filter(([hostId]) => shownHostIds.includes(hostId))
+  )
+  const hostIds = [...shownHostRepos.keys()]
   if (hostIds.length === 0) {
     return row
   }
@@ -49,11 +53,12 @@ export function localizeProjectHeaderToShownHosts(
     return localizeProjectHeader(row, hostIds[0])
   }
   // Several shown hosts: keep them all (Hide acts on each), anchored on a shown one.
+  const shownRow = { ...row, hostRepos: shownHostRepos }
   if (hostIds.includes(getRepoExecutionHostIdOrDefault(row.repo, defaultHostId))) {
-    return row
+    return shownRow
   }
   const anchorHostId =
     hostIds.find((hostId) => (row.hostWorktreeCounts?.get(hostId) ?? 0) > 0) ?? hostIds[0]
-  const repo = row.hostRepos?.get(anchorHostId)
-  return repo ? { ...row, repo, anchorRepo: row.repo } : row
+  const repo = shownHostRepos.get(anchorHostId)
+  return repo ? { ...shownRow, repo, anchorRepo: row.repo } : shownRow
 }

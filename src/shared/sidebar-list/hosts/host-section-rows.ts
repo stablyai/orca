@@ -116,7 +116,7 @@ export function addHostSectionRows(args: {
     }
     return args.rows.map((row) =>
       row.type === 'header' && row.hostRepos
-        ? localizeProjectHeaderToShownHosts(row, args.defaultHostId)
+        ? localizeProjectHeaderToShownHosts(row, visibleHostIds, args.defaultHostId)
         : row
     )
   }
