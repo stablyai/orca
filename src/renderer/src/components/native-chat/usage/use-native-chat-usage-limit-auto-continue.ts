@@ -138,13 +138,7 @@ export function useNativeChatUsageLimitAutoContinue(
   }, [cancelling, setCancelling, readCutState, target, sessionId, turnItemId, resetsAt])
   const resume = useCallback(() => {
     const state = readCutState()
-    if (
-      resuming ||
-      turnItemId === undefined ||
-      resetsAt === undefined ||
-      state === undefined ||
-      state === 'failed'
-    ) {
+    if (resuming || !turnItemId || resetsAt === undefined || !state || state === 'failed') {
       return
     }
     setResuming(true)
@@ -153,14 +147,14 @@ export function useNativeChatUsageLimitAutoContinue(
       turnItemId,
       resetsAt
     })
-      .catch(() => {
+      .catch(() =>
         toast.error(
           translate(
             'components.native-chat.usageLimitAutoContinue.resumeFailed',
             "Couldn't re-enable automatic continuation. Try again."
           )
         )
-      })
+      )
       .finally(() => setResuming(false))
   }, [resuming, setResuming, readCutState, target, sessionId, turnItemId, resetsAt])
   const auto = useMemo<NativeChatUsageLimitAutoContinueState | null>(() => {
@@ -174,20 +168,16 @@ export function useNativeChatUsageLimitAutoContinue(
     if (kind === null || continueAt === undefined) {
       return null
     }
+    const rearm = cutState !== 'failed' ? { resumeDisabled: resuming, resume } : {}
     return kind === 'scheduled'
       ? {
           kind,
           resetsAt: switchResetAt ?? continueAt,
           cancelDisabled: cancelling,
           cancel,
-          resumeDisabled: resuming,
-          resume
+          ...rearm
         }
-      : kind === 'cancelled'
-        ? cutState === 'cancelled'
-          ? { kind, resumeDisabled: resuming, resume }
-          : { kind }
-        : { kind, resumeDisabled: resuming, resume }
+      : { kind, ...rearm }
   }, [
     capability,
     continueAt,

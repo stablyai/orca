@@ -143,10 +143,7 @@ export function ChatBehaviorSetting({
               )}
               checked
               disabled
-              ariaLabel={t(
-                'components.settings.nativeChat.usageLimitContinueToggleLabel',
-                'Toggle continuing chats when a usage limit resets'
-              )}
+              ariaLabel={entries.autoContinueAfterUsageLimit.title}
               onChange={() => {}}
             />
           ) : (
