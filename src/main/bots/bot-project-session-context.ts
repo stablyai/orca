@@ -5,8 +5,9 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
-import type { Project } from '../../shared/project/project-types'
+import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
@@ -54,6 +55,75 @@ function collectProjectLocalRepos(
     }
   }
   return repos
+}
+
+/** Primary local repo ID of a bot's bound Project (used for project-scoped MCP server lookup). */
+export function getBotPrimaryProjectRepoId(
+  bot: Pick<Bot, 'projectId'>,
+  store: BotProjectRuntimeEnvStore | undefined
+): string | null {
+  const project = findBoundProject(bot, store)
+  if (!project) {
+    return null
+  }
+  return collectProjectLocalRepos(project, store)[0]?.id ?? project.sourceRepoIds[0] ?? null
+}
+
+/**
+ * Effective host-list MCP workspace key for a bot: its bound project's primary repo ID when bound
+ * to a project with a repo, otherwise its own home folder key (`folder:<id>`).
+ */
+export function getBotMcpWorkspaceKey(
+  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
+  store: BotProjectRuntimeEnvStore | undefined
+): string {
+  return getBotPrimaryProjectRepoId(bot, store) ?? folderWorkspaceKey(bot.folderWorkspaceId)
+}
+
+/** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */
+export function resolveBotMcpWorkspaceKey(
+  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'> | null | undefined,
+  runtime: {
+    listRepos?: () => readonly Repo[]
+    listProjects?: () => readonly Project[]
+    listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
+  }
+): string | null {
+  if (!bot) {
+    return null
+  }
+  if (!bot.projectId || !runtime.listProjects || !runtime.listRepos) {
+    return folderWorkspaceKey(bot.folderWorkspaceId)
+  }
+  const repos = runtime.listRepos()
+  return getBotMcpWorkspaceKey(bot, {
+    getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
+    getProjects: () => [...(runtime.listProjects?.() ?? [])],
+    getProjectHostSetups: () => [...(runtime.listVisibleProjectHostSetups?.() ?? [])]
+  })
+}
+
+/** Home folder keys (`folder:<id>`) of bots whose host MCP servers are inherited from a bound project repo. */
+export function listProjectBoundBotHomeKeys(runtime: {
+  bots?: {
+    enabled: () => boolean
+    list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
+  }
+  listRepos?: () => readonly Repo[]
+  listProjects?: () => readonly Project[]
+  listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
+}): string[] {
+  if (!runtime.bots?.enabled()) {
+    return []
+  }
+  const keys: string[] = []
+  for (const bot of runtime.bots.list()) {
+    const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
+    if (resolveBotMcpWorkspaceKey(bot, runtime) !== homeKey) {
+      keys.push(homeKey)
+    }
+  }
+  return keys
 }
 
 function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: string }): boolean {

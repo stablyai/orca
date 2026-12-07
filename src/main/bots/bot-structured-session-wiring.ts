@@ -39,7 +39,10 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
-import { appendBotBoundProjectInstructions } from './bot-project-session-context'
+import {
+  appendBotBoundProjectInstructions,
+  getBotMcpWorkspaceKey
+} from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -111,6 +114,13 @@ export function botStructuredSessionWiring(deps: {
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
+  /** Bot ID per launched bot session so host MCP diffing tracks project rebinding dynamically. */
+  const launchedBotIds = new Map<string, string>()
+  const botKey = (sessionId: string): string | null | undefined => {
+    const botId = launchedBotIds.get(sessionId)
+    const bot = botId ? botById(botId) : undefined
+    return botId ? (bot ? getBotMcpWorkspaceKey(bot, deps.store()) : null) : undefined
+  }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
@@ -231,23 +241,25 @@ export function botStructuredSessionWiring(deps: {
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const { tools, launched } = await sessionMcpLaunchTools(
-        botOfRecord(record),
-        record,
-        launchDirectory,
-        {
-          relays,
-          ...(spawnToken ? { spawnToken } : {}),
-          isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
-        }
-      )
+      const bot = botOfRecord(record)
+      const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
+        relays,
+        ...(spawnToken ? { spawnToken } : {}),
+        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
+        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
+      })
       launchedTools.set(record.sessionId, launched)
+      if (launched && bot) {
+        launchedBotIds.set(record.sessionId, bot.id)
+      } else {
+        launchedBotIds.delete(record.sessionId)
+      }
       return tools
     },
     launchTools: {
       changed: async (id) => {
         const l = launchedTools.get(id)
-        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id)) : false
+        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
       },
       outdated: (id) => {
         const l = launchedTools.get(id)
@@ -255,7 +267,7 @@ export function botStructuredSessionWiring(deps: {
       },
       hostChanges: async (id) => {
         const l = launchedTools.getWithServers(id)
-        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id)) : new Map()
+        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
       }
     },
     resolveSessionOwnSkills: async (record) => {

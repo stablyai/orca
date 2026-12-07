@@ -203,6 +203,9 @@ export function MobileBotToolsPage(props: {
     }
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
+    const hostMcpWorkspaceKey =
+      page.tools?.hostMcpWorkspaceKey ??
+      (props.bot.folderWorkspaceId ? folderWorkspaceKey(props.bot.folderWorkspaceId) : null)
     const showHostMcp = hostMcp !== undefined && mcpServersRelayed
     return (
       <>
@@ -217,7 +220,7 @@ export function MobileBotToolsPage(props: {
               client={props.client}
               botId={props.bot.id}
               agent={props.bot.agent}
-              workspaceKey={folderWorkspaceKey(props.bot.folderWorkspaceId)}
+              workspaceKey={hostMcpWorkspaceKey}
               enabled={hostMcp}
               online={props.online}
               onChanged={() => page.reread()}

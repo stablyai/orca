@@ -10,7 +10,7 @@ export type ToolsBot = {
   id: string
   name: string
   agent: AgentType
-  folderWorkspaceId: string
+  folderWorkspaceId?: string
 }
 
 /** The tool's name as Add to <bot> lists it, else from its name on the bot. */

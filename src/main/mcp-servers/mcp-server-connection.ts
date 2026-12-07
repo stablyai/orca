@@ -10,8 +10,10 @@ import type { BotController } from '../bots/bot-controller'
 import { botHomeFolder } from '../bots/bot-home'
 import type { BotLookAroundStore } from '../bots/bot-look-around-store'
 import { botOfCaller, botOfToken } from '../bots/bot-of-caller'
+import { resolveBotMcpWorkspaceKey } from '../bots/bot-project-session-context'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
 import {
   botToolRelay,
   MCP_HOST_LIST_RELAY_OWNER,
@@ -41,6 +43,9 @@ export type McpConnectCaller = {
 type CallerRuntime = {
   bots: Pick<BotController, 'enabled' | 'list'>
   lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+  listRepos?: () => readonly Repo[]
+  listProjects?: () => readonly Project[]
+  listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }
 
 const notForCaller = (message: string): McpServersError =>
@@ -80,9 +85,9 @@ function callerTarget(
     if (!bot.hostMcpServers) {
       throw notForCaller(`${bot.name} doesn’t use this host’s MCP servers.`)
     }
-    // Scope by the bot's own home key so a caller cannot spoof another workspace.
+    // Derive scope from the host's bot record (bound project primary repo, or bot home folder) so a caller cannot spoof another workspace.
     return {
-      workspace: { key: folderWorkspaceKey(bot.folderWorkspaceId) },
+      workspace: { key: resolveBotMcpWorkspaceKey(bot, runtime) },
       relayOwner: bot.id,
       botFolder: botHomeFolder(bot)
     }

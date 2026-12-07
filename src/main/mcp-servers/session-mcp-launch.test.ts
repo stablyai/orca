@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import {
+  listProjectBoundBotHomeKeys,
+  resolveBotMcpWorkspaceKey
+} from '../bots/bot-project-session-context'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
 import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
@@ -208,6 +212,118 @@ describe('the MCP servers a chat launches with', () => {
         { relay: tokenRelay, folder: hostFolder }
       )
     ).toEqual({ on: true, command: 'npx', args: ['only-a-mcp'], env: {} })
+  })
+
+  it('preserves bound-project MCP inheritance for project-bound bots while excluding their home folders from the workspace checklist', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    const repoServer = { name: 'repo-only', command: 'npx', args: ['repo-only-mcp'] }
+    const botHomeServer = { name: 'home-only', command: 'npx', args: ['home-only-mcp'] }
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: repoServer,
+        extras: { id: 'id-repo-only', workspaces: { later: false, on: ['repo-1'], off: [] } }
+      },
+      {
+        server: botHomeServer,
+        extras: { id: 'id-home-only', workspaces: { later: false, on: ['folder:p'], off: [] } }
+      }
+    ])
+
+    const projectBot = makeTestBot({
+      id: 'bot-proj',
+      name: 'ProjectBot',
+      folder: 'proj',
+      folderWorkspaceId: 'p',
+      projectId: 'proj-1',
+      hostMcpServers: true
+    })
+    const standaloneBot = makeTestBot({
+      id: 'bot-solo',
+      name: 'SoloBot',
+      folder: 'solo',
+      folderWorkspaceId: 's',
+      hostMcpServers: true
+    })
+    const runtime = {
+      bots: { enabled: () => true, list: () => [projectBot, standaloneBot] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      listRepos: () => [
+        {
+          id: 'repo-1',
+          displayName: 'Orca',
+          path: '/work/orca',
+          badgeColor: '#000000',
+          addedAt: 0
+        }
+      ],
+      listProjects: () => [
+        {
+          id: 'proj-1',
+          displayName: 'Orca Project',
+          badgeColor: '#000000',
+          sourceRepoIds: ['repo-1'],
+          createdAt: 0,
+          updatedAt: 0
+        }
+      ],
+      listVisibleProjectHostSetups: () => []
+    }
+    const tokenRelay = {
+      ...relay,
+      botOf: (token: string) =>
+        token === 'token-proj' ? 'bot-proj' : token === 'token-solo' ? 'bot-solo' : null
+    }
+
+    // Bound bot resolves to its project's primary repo key; standalone bot resolves to its home folder key.
+    const projKey = resolveBotMcpWorkspaceKey(projectBot, runtime)
+    const soloKey = resolveBotMcpWorkspaceKey(standaloneBot, runtime)
+    expect(projKey).toBe('repo-1')
+    expect(soloKey).toBe('folder:s')
+    // Only project-bound bots' home folders are excluded from the Workspaces checklist.
+    expect(listProjectBoundBotHomeKeys(runtime)).toEqual(['folder:p'])
+
+    const launchProj = await sessionMcpLaunchTools(
+      projectBot,
+      session('claude', 'folder:p'),
+      tempDir('bot-proj-home-'),
+      { relay, hostFolder, workspaceKey: projKey }
+    )
+    expect(launchProj.tools.servers.map((server) => server.name)).toEqual(['repo-only'])
+    // Unbinding the project switches effective scope back to folder:p and marks the running session changed.
+    expect(
+      await sessionLaunchToolsChanged(launchProj.launched!, new Set(['repo-only']), 'folder:p')
+    ).toBe(true)
+    expect(
+      await sessionHostMcpChanges(launchProj.launched!, new Set(['repo-only']), 'folder:p')
+    ).toEqual(new Map([['repo-only', 'removed']]))
+
+    // `orca mcp connect` enforces the bound project's primary repo scope and rejects spoofed workspace claims.
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-repo-only', agent: 'claude', workspaceId: 'folder:s', botToken: 'token-proj' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: true, command: 'npx', args: ['repo-only-mcp'], env: {} })
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-home-only', agent: 'claude', workspaceId: 'folder:p', botToken: 'token-proj' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: false })
+    expect(
+      await mcpServerConnection(
+        runtime,
+        {
+          id: 'id-repo-only',
+          agent: 'claude',
+          workspaceId: 'repo-1::/work/orca',
+          botToken: 'token-solo'
+        },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: false })
   })
 
   it('tracks bridged host servers as delivered so edits restart running chats and surface changes', async () => {

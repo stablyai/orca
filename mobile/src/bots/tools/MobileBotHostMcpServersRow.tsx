@@ -22,7 +22,7 @@ export function MobileBotHostMcpServersRow(props: {
   client: RpcClient | null
   botId: string
   agent: string
-  workspaceKey: string
+  workspaceKey: string | null
   enabled: boolean
   online: boolean
   onChanged: () => void | Promise<void>
@@ -37,7 +37,7 @@ export function MobileBotHostMcpServersRow(props: {
   const [loaded, setLoaded] = useState<{
     client: RpcClient
     agent: string
-    workspaceKey: string
+    workspaceKey: string | null
     names: string[]
   } | null>(null)
   // The flip shows at once; the tools read after it confirms or puts it back.
