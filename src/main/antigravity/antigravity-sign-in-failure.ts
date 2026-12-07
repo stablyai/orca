@@ -12,6 +12,7 @@ export const SIGN_IN_FAILED = 'Google sign-in for Antigravity failed. Start sign
 
 const MAX_LOG_SUMMARY_CHARS = 300
 const MAX_USER_DETAIL_CHARS = 200
+const OPAQUE_BLOB_MIN_CHARS = 64
 
 // Redact any URL with a query string or fragment before generic redaction (allowing IPv6 brackets
 // and parens in the authority/path) so percent-encoded or custom OAuth params cannot bypass it.
@@ -23,43 +24,6 @@ const EMAIL_PATTERN =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
 const REDACTED_TAG_PATTERN = /\[redacted(?::[^\]]+)?\]/g
 const STACK_FRAME_PATTERN = /^(?:at\s|File\s"|Traceback\b)/i
-const OPAQUE_TOKEN_MIN_CHARS = 48
-const SEMVER_SPEC_PATTERN =
-  /^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+@\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?$/
-const PLAIN_URL_PATTERN = /^https?:\/\/[^\s"'`<>(),;[\]{}]+$/i
-const ABSOLUTE_PATH_PATTERN = /^(?:[A-Za-z]:[\\/]|[.~]?\/)[^:]+$/
-const LOWERCASE_REL_PATH_PATTERN = /^[a-z0-9._@-]+(?:\/[a-z0-9._@-]+)+$/
-const TYPED_REL_PATH_PATTERN =
-  /^(?:[A-Za-z0-9._@-]{1,32}\/){1,7}[A-Za-z0-9._@-]{1,32}\.[a-z][a-z0-9]{0,5}$/i
-const OPAQUE_TOKEN_CHARS = /^[A-Za-z0-9._~+/=-]{48,}$/
-const OPAQUE_EMBEDDED_PATTERN =
-  /(?<![A-Za-z0-9._~+/=-])[A-Za-z0-9._~+/=-]{48,}(?![A-Za-z0-9._~+/=-])/g
-
-function isPathOrSemver(value: string): boolean {
-  return (
-    SEMVER_SPEC_PATTERN.test(value) ||
-    PLAIN_URL_PATTERN.test(value) ||
-    ABSOLUTE_PATH_PATTERN.test(value) ||
-    LOWERCASE_REL_PATH_PATTERN.test(value) ||
-    TYPED_REL_PATH_PATTERN.test(value)
-  )
-}
-
-/** Redacts >=48-char unlabelled opaque/base64 tokens while sparing paths, plain URLs, and semver specs. */
-function redactOpaqueTokens(input: string): string {
-  return input.replace(/[^\s"'`<>(),;[\]{}]+/g, (segment) => {
-    const trimmed = segment.replace(/:+$/, '')
-    if (trimmed.length < OPAQUE_TOKEN_MIN_CHARS || isPathOrSemver(trimmed)) {
-      return segment
-    }
-    if (OPAQUE_TOKEN_CHARS.test(trimmed)) {
-      return `[redacted]${segment.slice(trimmed.length)}`
-    }
-    return segment.replace(OPAQUE_EMBEDDED_PATTERN, (match) =>
-      isPathOrSemver(match) ? match : '[redacted]'
-    )
-  })
-}
 
 /** Strips ANSI/control chars and redacts tokens, sensitive URLs, and emails from agy output. */
 function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
@@ -69,12 +33,10 @@ function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
     return ''
   }
   const plain = stripAnsiEscapeSequences(raw).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
-  return redactOpaqueTokens(
-    redactString(plain.replace(SENSITIVE_URL_PATTERN, '[redacted]'))
-      .replace(GOOGLE_SECRET_PATTERN, '[redacted]')
-      .replace(EMAIL_PATTERN, '[redacted]')
-      .replace(REDACTED_TAG_PATTERN, '[redacted]')
-  )
+  return redactString(plain.replace(SENSITIVE_URL_PATTERN, '[redacted]'))
+    .replace(GOOGLE_SECRET_PATTERN, '[redacted]')
+    .replace(EMAIL_PATTERN, '[redacted]')
+    .replace(REDACTED_TAG_PATTERN, '[redacted]')
 }
 
 /** Single-line, secret-free, length-bounded tail of agy output for host logs. */
@@ -102,6 +64,14 @@ function agyPreLinkFailureDetail(output: string, truncated = false): string | nu
     first.endsWith(',') && next && !STACK_FRAME_PATTERN.test(next) ? `${first} ${next}` : first
   const candidate = combined.replace(/\s+/g, ' ').trim()
   if (/^[{[]/.test(candidate)) {
+    return null
+  }
+  if (
+    candidate.length >= OPAQUE_BLOB_MIN_CHARS &&
+    !/\s/.test(candidate) &&
+    !candidate.includes('/') &&
+    !candidate.includes('\\')
+  ) {
     return null
   }
   const readable = candidate.replace(REDACTED_TAG_PATTERN, '').replace(/[^A-Za-z0-9]+/g, '')
