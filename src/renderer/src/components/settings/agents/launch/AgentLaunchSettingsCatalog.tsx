@@ -302,7 +302,7 @@ export function AgentLaunchSettingsCatalog({
         : undefined,
     nameControl:
       local && agent.id === 'custom-acp' ? (
-        <CustomAcpAgentNameInput settings={local.settings} updateSettings={local.updateSettings} />
+        <CustomAcpAgentNameInput settings={local.settings} />
       ) : undefined
   })
   const rowProps = (
