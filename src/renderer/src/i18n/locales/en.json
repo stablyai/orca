@@ -23815,12 +23815,14 @@
           "openAgain": "Open again",
           "addressLabel": "Sign-in page address",
           "unfinished": "Sign-in isn’t finished yet. Finish it on the page that opened, then press Done.",
-          "pastePlaceholder": "http://localhost:…"
+          "pastePlaceholder": "http://localhost:…",
+          "again": "Sign in again"
         },
         "manage": "Manage MCP servers",
         "stillFailing": "Still failing after reconnecting.",
         "checking": "Checking…",
-        "notAvailable": "Not available for this chat"
+        "notAvailable": "Not available for this chat",
+        "rowActions": "More actions for {{name}}"
       },
       "cardKindHidden": {
         "description": "You can change this anytime in",

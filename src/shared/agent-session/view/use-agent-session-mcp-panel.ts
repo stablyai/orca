@@ -54,6 +54,32 @@ function reconnectStillFailing(
     : null
 }
 
+/** A sign-in on a server that is already connected isn't over once the server connects. */
+function withAgain(
+  signIn: AgentSessionMcpSignIn,
+  servers: readonly AgentSessionMcpServer[]
+): AgentSessionMcpSignIn {
+  return servers.some((entry) => entry.name === signIn.server && entry.status === 'connected')
+    ? { ...signIn, again: true }
+    : signIn
+}
+
+/** Whether a reply leaves the sign-in in progress: until its server connects, or for a sign-in
+ *  that began connected, until the user's Done or Finish reconnects it. */
+function signInStands(
+  signIn: AgentSessionMcpSignIn,
+  servers: readonly AgentSessionMcpServer[],
+  operation: AgentSessionMcpOperation
+): boolean {
+  const entry = servers.find((server) => server.name === signIn.server)
+  const finished =
+    (operation.action === 'reconnect' || operation.action === 'finishSignIn') &&
+    operation.server === signIn.server
+  return (
+    entry !== undefined && (entry.status !== 'connected' || (signIn.again === true && !finished))
+  )
+}
+
 const POLL_MS = 2_000
 const MAX_POLL_MS = 15_000
 // Agents close their sign-in callback after five minutes.
@@ -136,14 +162,11 @@ export function createAgentSessionMcpPanelHook({
                   signIn: null
                 }
           }
-          const signIn =
-            reply.signIn ??
-            (current.signIn &&
-            reply.servers.some(
-              (entry) => entry.name === current.signIn?.server && entry.status !== 'connected'
-            )
+          const signIn = reply.signIn
+            ? withAgain(reply.signIn, reply.servers)
+            : current.signIn && signInStands(current.signIn, reply.servers, operation)
               ? current.signIn
-              : null)
+              : null
           return {
             result: { status: 'ok' },
             servers: reply.servers,

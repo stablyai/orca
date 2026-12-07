@@ -19,6 +19,9 @@ export type AgentSessionMcpServer = {
   /** Short reason for a failed server, as the agent reported it. */
   error: string | null
   canSignIn: boolean
+  /** A connected server whose saved sign-in the agent replaces when it signs in again. Absent from
+   *  older hosts and agents that haven't been checked to do that. */
+  canSignInAgain?: boolean
   canReconnect: boolean
   canToggle: boolean
   /** A server from the host's own list while its chat is at rest, which Orca checks and (when
@@ -47,6 +50,9 @@ export type AgentSessionMcpSignIn = {
    * pastes that address instead. `external`: the provider's own site finishes it, then reconnect.
    */
   finish: 'callback' | 'external'
+  /** Set by the panel, never the host: the server was already connected, so connecting again
+   *  doesn't end this sign-in. */
+  again?: true
 }
 
 export type AgentSessionMcpResult =

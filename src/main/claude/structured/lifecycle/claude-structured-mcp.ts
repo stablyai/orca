@@ -17,14 +17,17 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 const SIGN_IN_TRANSPORTS = new Set(['http', 'sse', 'claudeai-proxy'])
 
 export function claudeMcpServer(row: McpServerStatus): AgentSessionMcpServer {
+  // A disabled server must be enabled before the CLI will authenticate it.
+  const canSignIn = SIGN_IN_TRANSPORTS.has(row.config?.type ?? 'stdio') && row.status !== 'disabled'
   return {
     name: row.name,
     status: row.status,
     source: row.source ?? row.scope ?? null,
     toolCount: row.status === 'connected' ? (row.tools?.length ?? 0) : null,
     error: row.status === 'failed' ? agentSessionMcpFailureMessage(row.error ?? '') : null,
-    // A disabled server must be enabled before the CLI will authenticate it.
-    canSignIn: SIGN_IN_TRANSPORTS.has(row.config?.type ?? 'stdio') && row.status !== 'disabled',
+    canSignIn,
+    // mcp_authenticate signs in over the saved sign-in, so a connected server can run it again.
+    canSignInAgain: canSignIn && row.status === 'connected',
     canReconnect: row.status !== 'disabled',
     canToggle: true
   }

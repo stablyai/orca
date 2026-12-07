@@ -49,6 +49,23 @@ const SIGN_IN_SERVERS: AgentSessionMcpServer[] = [
   server('claude.ai Linear', 'connected', { source: 'claudeai', toolCount: 70 })
 ]
 
+// Connected rows the agent can sign in to again: its http and claude.ai connectors, not a command.
+const SIGN_IN_AGAIN_SERVERS: AgentSessionMcpServer[] = [
+  server('figma', 'connected', {
+    source: 'user',
+    toolCount: 12,
+    canSignIn: true,
+    canSignInAgain: true
+  }),
+  server('postgres', 'connected', { source: 'user', toolCount: 8 }),
+  server('claude.ai Linear', 'connected', {
+    source: 'claudeai',
+    toolCount: 70,
+    canSignIn: true,
+    canSignInAgain: true
+  })
+]
+
 const GOAL = {
   objective: 'Ship the settings page with tests',
   status: 'active',
@@ -73,6 +90,7 @@ function fixture(
     focusFailure?: boolean
     expandFailure?: boolean
     fontSize?: number
+    openMenu?: boolean
   } = {}
 ) {
   return defineFixture({
@@ -95,6 +113,13 @@ function fixture(
         if (options.focusFailure) {
           button.focus({ focusVisible: true })
         }
+      }
+      if (options.openMenu) {
+        frame
+          .querySelector('button[aria-haspopup="menu"]')
+          ?.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+          )
       }
     },
     render: () => (
@@ -170,6 +195,33 @@ export const claudeAiSignIn = fixture({
   ],
   signIn: { server: 'claude.ai Gmail', url: 'https://claude.ai/connectors', finish: 'external' },
   failure: { server: 'claude.ai Gmail', message: null }
+})
+
+export const signInAgain = fixture({ servers: SIGN_IN_AGAIN_SERVERS })
+
+export const signInAgainMenu = fixture({ servers: SIGN_IN_AGAIN_SERVERS }, { openMenu: true })
+
+export const signInAgainLocal = fixture({
+  servers: SIGN_IN_AGAIN_SERVERS,
+  signIn: { server: 'figma', url: 'https://example.com/oauth', finish: 'callback', again: true }
+})
+
+export const signInAgainRemote = fixture(
+  {
+    servers: SIGN_IN_AGAIN_SERVERS,
+    signIn: { server: 'figma', url: 'https://example.com/oauth', finish: 'callback', again: true }
+  },
+  { runtime: 'remote' }
+)
+
+export const signInAgainClaudeAi = fixture({
+  servers: SIGN_IN_AGAIN_SERVERS,
+  signIn: {
+    server: 'claude.ai Linear',
+    url: 'https://claude.ai/connectors',
+    finish: 'external',
+    again: true
+  }
 })
 
 export const rowFailure = fixture({
