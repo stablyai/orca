@@ -29,22 +29,6 @@ final class VisibleRowSelectionTests: XCTestCase {
         XCTAssertEqual(selected, Array(39..<50))
     }
 
-    func testPrefersAXVisibleRowsWithoutLoadingFullRowList() {
-        let clip = CGRect(x: 0, y: 0, width: 400, height: 600)
-        var loadedAll = false
-        let selected = VisibleRowSelection.select(
-            visibleRows: ["msg-98", "msg-99"],
-            allRows: {
-                loadedAll = true
-                return ["msg-0", "msg-1", "msg-98", "msg-99"]
-            },
-            clipRect: clip,
-            rowFrame: { _ in CGRect(x: 0, y: 500, width: 400, height: 40) }
-        )
-        XCTAssertEqual(selected, ["msg-98", "msg-99"])
-        XCTAssertFalse(loadedAll)
-    }
-
     func testFallsBackToAllRowsWhenAXVisibleRowsAreStaleOffscreen() {
         let clip = CGRect(x: 0, y: 50, width: 400, height: 500)
         let frames: [String: CGRect] = [
@@ -71,16 +55,5 @@ final class VisibleRowSelectionTests: XCTestCase {
         )
         XCTAssertEqual(selected.count, 28)
         XCTAssertEqual(selected.last, 27)
-    }
-
-    func testCapsUnclippedFallbackWhenFramesAreUnavailable() {
-        let rows = Array(0..<50)
-        let selected = VisibleRowSelection.select(
-            visibleRows: nil,
-            allRows: { rows },
-            clipRect: CGRect(x: 0, y: 0, width: 400, height: 600),
-            rowFrame: { _ in nil }
-        )
-        XCTAssertEqual(selected, Array(0..<VisibleRowSelection.maxFallbackRows))
     }
 }

@@ -1,9 +1,9 @@
 import Foundation
 
-public enum ScrollDirection: String, Equatable, Hashable, Sendable {
+public enum ScrollDirection: String, Sendable {
     case up, down, left, right
 
-    public enum Axis: String, Equatable, Hashable, Sendable {
+    public enum Axis: String, Sendable {
         case vertical, horizontal
     }
 
@@ -48,8 +48,8 @@ public struct ScrollBarReading: Equatable, Sendable {
 
     public var span: Double { maxValue - minValue }
 
-    public func tolerance(fraction: Double = 0.0005) -> Double {
-        max(span * fraction, 1e-6)
+    public func tolerance(fraction: Double = 1e-6) -> Double {
+        max(span * fraction, 1e-9)
     }
 
     public func isAtTargetBoundary(for direction: ScrollDirection) -> Bool {
@@ -87,8 +87,7 @@ public protocol ScrollDeliveryAccessibility {
     func waitForScrollBarChange(of element: Element, axis: ScrollDirection.Axis, from previous: Double, tolerance: Double) -> ScrollBarReading?
 }
 
-/// Verifies macOS AXScroll*ByPage actions against the scroll bar's AXValue so apps with inverted
-/// AXScrollDownByPage / AXScrollUpByPage actions (e.g. KakaoTalk, #56322) move the requested way.
+/// Why: some macOS apps invert AXScroll*ByPage actions, so verify scroll bar AXValue direction (#56322).
 public enum ScrollDelivery {
     public enum PageOutcome: Equatable, Sendable {
         case moved(actionName: String, position: ScrollPositionReport?, verified: Bool, detectedInverted: Bool?)
@@ -134,6 +133,7 @@ public enum ScrollDelivery {
         direction: ScrollDirection,
         pageCount: Int,
         knownInverted: Bool,
+        allowUnverifiedAction: Bool = false,
         ax: AX
     ) throws -> PageOutcome {
         let count = max(1, pageCount)
@@ -144,7 +144,7 @@ public enum ScrollDelivery {
         let alternateAction = primaryDirection.opposite.pageAction
 
         guard let before = ax.scrollBarReading(of: scrollArea, axis: direction.axis) else {
-            guard availableActions.contains(direction.pageAction) else { return .unsupported }
+            guard allowUnverifiedAction, availableActions.contains(direction.pageAction) else { return .unsupported }
             var performed = false
             for _ in 0..<count {
                 guard try ax.runAction(direction.pageAction, on: scrollArea) else { break }
@@ -177,7 +177,9 @@ public enum ScrollDelivery {
             guard classifyDelta(before: afterFirst.value, after: afterUndo.value, direction: direction, tolerance: eps) == .expected else {
                 return .wrongDirection(actionName: primaryAction, position: ScrollPositionReport(axis: direction.axis, before: before.value, after: afterUndo.value))
             }
-            let final = try runAdditionalPages(scrollArea: scrollArea, action: alternateAction, direction: direction, remaining: count, current: afterUndo, ax: ax)
+            let undoOvershotStart = classifyDelta(before: before.value, after: afterUndo.value, direction: direction, tolerance: eps) == .expected
+            let remaining = undoOvershotStart ? count - 1 : count
+            let final = try runAdditionalPages(scrollArea: scrollArea, action: alternateAction, direction: direction, remaining: remaining, current: afterUndo, ax: ax)
             let report = ScrollPositionReport(axis: direction.axis, before: before.value, after: final.value)
             switch classifyDelta(before: before.value, after: final.value, direction: direction, tolerance: eps) {
             case .expected: return .moved(actionName: alternateAction, position: report, verified: true, detectedInverted: !useInverted)

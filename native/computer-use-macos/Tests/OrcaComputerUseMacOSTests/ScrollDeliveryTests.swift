@@ -84,11 +84,34 @@ final class ScrollDeliveryTests: XCTestCase {
         XCTAssertEqual(outcome, .noEffect(actionName: "AXScrollDownByPage", position: ScrollPositionReport(axis: .vertical, before: 0.5, after: 0.5)))
     }
 
-    func testClassifyPointerScrollDistinguishesNativeAndWebNoOps() {
-        let before = ScrollBarReading(value: 0.5)
-        XCTAssertEqual(ScrollDelivery.classifyPointerScroll(before: before, after: ScrollBarReading(value: 0.8), direction: .down, crossedWebArea: false), .verified(ScrollPositionReport(axis: .vertical, before: 0.5, after: 0.8)))
-        XCTAssertEqual(ScrollDelivery.classifyPointerScroll(before: before, after: ScrollBarReading(value: 0.2), direction: .down, crossedWebArea: false), .wrongDirection(ScrollPositionReport(axis: .vertical, before: 0.5, after: 0.2)))
-        XCTAssertEqual(ScrollDelivery.classifyPointerScroll(before: before, after: before, direction: .down, crossedWebArea: false), .unchangedNative(ScrollPositionReport(axis: .vertical, before: 0.5, after: 0.5), atBoundary: false))
-        XCTAssertEqual(ScrollDelivery.classifyPointerScroll(before: before, after: before, direction: .down, crossedWebArea: true), .unchangedWeb(ScrollPositionReport(axis: .vertical, before: 0.5, after: 0.5)))
+    func testInvertedUndoOvershootCountsTowardRequestedPages() throws {
+        let onePage = FakeScrollAX(value: 0.1, step: 0.36, inverted: true)
+        let first = try ScrollDelivery.performPageScroll(scrollArea: "chat", direction: .down, pageCount: 1, knownInverted: false, ax: onePage)
+        XCTAssertEqual(onePage.performed, ["AXScrollDownByPage", "AXScrollUpByPage"])
+        XCTAssertEqual(first, .moved(actionName: "AXScrollUpByPage", position: ScrollPositionReport(axis: .vertical, before: 0.1, after: 0.36), verified: true, detectedInverted: true))
+
+        let twoPages = FakeScrollAX(value: 0.1, step: 0.36, inverted: true)
+        let second = try ScrollDelivery.performPageScroll(scrollArea: "chat", direction: .down, pageCount: 2, knownInverted: false, ax: twoPages)
+        XCTAssertEqual(twoPages.performed, ["AXScrollDownByPage", "AXScrollUpByPage", "AXScrollUpByPage"])
+        XCTAssertEqual(second, .moved(actionName: "AXScrollUpByPage", position: ScrollPositionReport(axis: .vertical, before: 0.1, after: 0.72), verified: true, detectedInverted: true))
+    }
+
+    func testTallViewSmallScrollDeltaMovesWithoutFalseNoOp() throws {
+        let ax = FakeScrollAX(value: 0.9998, step: 0.0001, inverted: false)
+        let outcome = try ScrollDelivery.performPageScroll(scrollArea: "log", direction: .down, pageCount: 1, knownInverted: false, ax: ax)
+        XCTAssertEqual(ax.performed, ["AXScrollDownByPage"])
+        XCTAssertEqual(outcome, .moved(actionName: "AXScrollDownByPage", position: ScrollPositionReport(axis: .vertical, before: 0.9998, after: 0.9999), verified: true, detectedInverted: false))
+    }
+
+    func testMissingScrollBarRequiresDirectElementOptIn() throws {
+        let ancestor = FakeScrollAX(value: nil)
+        let blocked = try ScrollDelivery.performPageScroll(scrollArea: "ancestor", direction: .down, pageCount: 1, knownInverted: false, ax: ancestor)
+        XCTAssertEqual(ancestor.performed, [])
+        XCTAssertEqual(blocked, .unsupported)
+
+        let direct = FakeScrollAX(value: nil)
+        let allowed = try ScrollDelivery.performPageScroll(scrollArea: "direct", direction: .down, pageCount: 1, knownInverted: false, allowUnverifiedAction: true, ax: direct)
+        XCTAssertEqual(direct.performed, ["AXScrollDownByPage"])
+        XCTAssertEqual(allowed, .moved(actionName: "AXScrollDownByPage", position: nil, verified: false, detectedInverted: nil))
     }
 }

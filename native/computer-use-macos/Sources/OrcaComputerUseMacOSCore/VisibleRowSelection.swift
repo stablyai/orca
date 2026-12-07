@@ -1,12 +1,9 @@
 import CoreGraphics
 
-/// Selects the rows of an AXTable/AXOutline/AXList/AXBrowser that actually intersect the visible viewport.
-/// Why: an NSTableView's own AX frame spans the full document height, so clipping only against the table's
-/// frame matched off-screen rows from the top of the list instead of the visible rows on screen (#56322).
+/// Why: NSTableView's frame spans the full document, so rows must be clipped to the visible viewport (#56322).
 public enum VisibleRowSelection {
     public static let maxFallbackRows = 20
 
-    /// Window-local clip rect formed by intersecting the window bounds, enclosing scroll areas, and parent frame.
     public static func clipRect(
         windowSize: CGSize,
         parentFrame: CGRect?,
@@ -26,7 +23,6 @@ public enum VisibleRowSelection {
         return clip
     }
 
-    /// Prefers AXVisibleRows when it yields rows inside `clipRect`; otherwise filters `allRows` by `clipRect`.
     public static func select<Row>(
         visibleRows: [Row]?,
         allRows: () -> [Row],
@@ -34,7 +30,7 @@ public enum VisibleRowSelection {
         rowFrame: (Row) -> CGRect?
     ) -> [Row] {
         if let visibleRows, !visibleRows.isEmpty {
-            guard let clipRect else { return visibleRows }
+            guard let clipRect else { return Array(visibleRows.prefix(maxFallbackRows)) }
             let intersecting = visibleRows.filter { row in
                 guard let frame = rowFrame(row), !frame.isEmpty else { return false }
                 return frame.intersects(clipRect)

@@ -1461,15 +1461,22 @@ final class Provider {
 
     private func scroll(params: [String: JSONValue]) throws -> [String: Any] {
         let snapshot = try currentSnapshot(params: params)
-        let direction = try scrollDirectionValue(try requiredString(params, "direction"))
+        let direction = try scrollDirection(try requiredString(params, "direction"))
         let pages = try positiveNumber(params["pages"]?.number, defaultValue: 1, name: "pages")
         let pageCount = pages.rounded() == pages ? boundedInteger(pages, as: Int.self) : nil
         let scrollAX = AccessibilityScrollDelivery()
         if let elementIndex = try optionalInteger(params, "elementIndex") {
             let record = try element(snapshot, elementIndex)
-            let target = enclosingScrollTarget(from: record.element, direction: direction)
+            let target = enclosingScrollTarget(from: record.element, direction: direction, allowDirectUnverified: true)
             if let target, !target.crossedWebArea, let pageCount,
-               let result = try runVerifiedPageScroll(scrollArea: target.scrollArea, direction: direction, pageCount: pageCount, snapshot: snapshot, ax: scrollAX) {
+               let result = try runVerifiedPageScroll(
+                   scrollArea: target.scrollArea,
+                   direction: direction,
+                   pageCount: pageCount,
+                   snapshot: snapshot,
+                   allowUnverifiedAction: target.isDirectElement,
+                   ax: scrollAX
+               ) {
                 return result
             }
             guard let point = center(record.localFrame, in: snapshot.windowBounds) else {
@@ -1487,12 +1494,20 @@ final class Provider {
         direction: ScrollDirection,
         pageCount: Int,
         snapshot: Snapshot,
+        allowUnverifiedAction: Bool = false,
         fallbackReason: String? = nil,
         ax: AccessibilityScrollDelivery
     ) throws -> [String: Any]? {
         invertedScrollAxes = invertedScrollAxes.filter { pidIsLive($0.key.pid) }
         let cacheKey = ScrollDirectionCacheKey(pid: snapshot.app.pid, windowId: snapshot.windowId, axis: direction.axis)
-        let outcome = try ScrollDelivery.performPageScroll(scrollArea: scrollArea, direction: direction, pageCount: pageCount, knownInverted: invertedScrollAxes[cacheKey] ?? false, ax: ax)
+        let outcome = try ScrollDelivery.performPageScroll(
+            scrollArea: scrollArea,
+            direction: direction,
+            pageCount: pageCount,
+            knownInverted: invertedScrollAxes[cacheKey] ?? false,
+            allowUnverifiedAction: allowUnverifiedAction,
+            ax: ax
+        )
         switch outcome {
         case let .moved(actionName, position, verified, detectedInverted):
             if let detectedInverted { invertedScrollAxes[cacheKey] = detectedInverted }
@@ -1665,7 +1680,7 @@ private func positiveNumber(_ value: Double?, defaultValue: Double, name: String
     }
 }
 
-private func scrollDirection(_ value: String) throws -> String {
+private func scrollDirection(_ value: String) throws -> ScrollDirection {
     switch ActionArgumentValidation.scrollDirection(value) {
     case let .success(value):
         return value
@@ -1674,41 +1689,40 @@ private func scrollDirection(_ value: String) throws -> String {
     }
 }
 
-private func scrollDirectionValue(_ value: String) throws -> ScrollDirection {
-    let normalized = try scrollDirection(value)
-    guard let parsed = ScrollDirection(rawValue: normalized) else {
-        throw ProviderError.coded("invalid_argument", "unsupported scroll direction: \(value)")
-    }
-    return parsed
-}
-
 private struct ScrollTarget {
     let scrollArea: AXUIElement
     let crossedWebArea: Bool
+    let isDirectElement: Bool
 }
 
-private func enclosingScrollTarget(from start: AXUIElement, direction: ScrollDirection) -> ScrollTarget? {
+private func enclosingScrollTarget(
+    from start: AXUIElement,
+    direction: ScrollDirection,
+    allowDirectUnverified: Bool = false
+) -> ScrollTarget? {
     var current: AXUIElement? = start
     var crossedWebArea = false
     var fallbackScrollArea: ScrollTarget?
-    for _ in 0..<64 {
+    for depth in 0..<64 {
         guard let node = current else { return fallbackScrollArea }
         let role = stringAttribute(node, kAXRoleAttribute as String)
+        if role == "AXWebArea" {
+            crossedWebArea = true
+        }
+        let isDirectElement = depth == 0
         let nodeActions = actions(node)
+        let hasDirectPageAction = allowDirectUnverified && isDirectElement && nodeActions.contains(direction.pageAction)
         let hasPageAction = nodeActions.contains(direction.pageAction) || nodeActions.contains(direction.opposite.pageAction)
         if role == "AXScrollArea" {
-            let candidate = ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea)
-            if hasPageAction || scrollBarElement(of: node, axis: direction.axis) != nil {
+            let candidate = ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea, isDirectElement: isDirectElement)
+            if hasDirectPageAction || scrollBarElement(of: node, axis: direction.axis) != nil {
                 return candidate
             }
             if fallbackScrollArea == nil {
                 fallbackScrollArea = candidate
             }
-        } else if hasPageAction {
-            return ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea)
-        }
-        if role == "AXWebArea" {
-            crossedWebArea = true
+        } else if hasDirectPageAction || (hasPageAction && scrollBarElement(of: node, axis: direction.axis) != nil) {
+            return ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea, isDirectElement: isDirectElement)
         }
         if role == kAXWindowRole as String || role == "AXApplication" {
             return fallbackScrollArea
@@ -1757,7 +1771,7 @@ private struct AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
         let maxValue = numberAttribute(bar, "AXMaxValue")?.doubleValue
         let resolvedMin = (minValue?.isFinite == true) ? minValue! : 0
         let resolvedMax = (maxValue?.isFinite == true) ? maxValue! : 1
-        guard resolvedMax > resolvedMin else { return nil }
+        guard resolvedMax > resolvedMin, (resolvedMin...resolvedMax).contains(value) else { return nil }
         return ScrollBarReading(value: value, minValue: resolvedMin, maxValue: resolvedMax)
     }
 
