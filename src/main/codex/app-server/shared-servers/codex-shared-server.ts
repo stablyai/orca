@@ -22,7 +22,10 @@ import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { stopSharedServerLeaseWriter } from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
-import { retiringUnansweredCodexServers } from './codex-shared-server-unanswered-watch'
+import {
+  CodexSharedServerUnanswered,
+  retireUnansweredCodexServer
+} from './codex-shared-server-unanswered'
 
 const RELEASE_REQUEST_TIMEOUT_MS = 5_000
 const settled = (): void => {}
@@ -39,6 +42,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   private readonly releasingThreads = new Map<string, Promise<void>>()
   private readonly releases = new WeakMap<CodexSharedServerLease, Promise<CodexLeaseRelease>>()
   readonly turns = new CodexSharedServerTurns()
+  readonly unanswered = new CodexSharedServerUnanswered((method) =>
+    retireUnansweredCodexServer(this, method)
+  )
   readonly threadClosings = new CodexThreadClosings()
   private readonly backlogs = new CodexSharedServerBacklog(
     () => this.physicalConnection,
@@ -65,8 +71,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    const watchedOpener = retiringUnansweredCodexServers(retiringHungCodexServers(opener))
-    this.ready = startCodexSharedServer(this, watchedOpener, relayed)
+    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
@@ -130,13 +135,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     )
   }
 
-  trackTurnStart(threadId: string, request: Promise<unknown>): void {
+  watchUnanswered = (method: string, threadId: string | null, request: Promise<unknown>): void =>
+    this.unanswered.watch(method, threadId, request)
+  trackTurnStart = (threadId: string, request: Promise<unknown>): void =>
     this.turns.trackStart(threadId, request)
-  }
-
-  noteTurnStarted(threadId: string, turnId: string): void {
+  noteTurnStarted = (threadId: string, turnId: string): void =>
     this.turns.noteStarted(threadId, turnId)
-  }
 
   /** Interrupts the chat's turns and waits for each to end, then stops its commands and
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
@@ -277,9 +281,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return letGo
   }
 
-  threadReleased(threadId: string): Promise<void> {
-    return this.releasingThreads.get(threadId) ?? Promise.resolve()
-  }
+  threadReleased = (threadId: string): Promise<void> =>
+    this.releasingThreads.get(threadId) ?? Promise.resolve()
 
   /** A chat's work that its own cleanup couldn't stop or prove gone: with no other chat on the
    *  server, stop the server (its exit reaps the tree); else drain it so it ends with the last. */
@@ -297,17 +300,13 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
-  workloadVerdict(): DescendantTreeVerdict {
-    if (!this.physicalConnection) {
-      return 'exited'
-    }
-    return this.physicalConnection.closeResult?.tree ?? 'unverifiable'
-  }
+  workloadVerdict = (): DescendantTreeVerdict =>
+    this.physicalConnection
+      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
+      : 'exited'
 
   /** Settles once an exited server's process tree has been reaped and judged. */
-  afterReap(): Promise<void> {
-    return this.reaping ?? Promise.resolve()
-  }
+  afterReap = (): Promise<void> => this.reaping ?? Promise.resolve()
 
   /** Stops the process (only the pool calls this, for a server with no chats left); resolves
    *  whether its exit is proven. */
@@ -348,6 +347,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.hasExited = true
     this.keep.exited(error)
     this.draining = true
+    this.unanswered.dispose()
     this.turns.endAll()
     this.threadClosings.dispose()
     this.backlogs.dispose()

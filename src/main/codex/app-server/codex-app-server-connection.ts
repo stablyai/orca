@@ -168,7 +168,11 @@ async function connectCodexAppServer(
     }
   }
 
-  const request: CodexAppServerConnection['request'] = (method, params, options = {}) => {
+  function request(
+    method: string,
+    params?: Record<string, unknown>,
+    options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
+  ): Promise<unknown> {
     if (closing) {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
     }
@@ -202,7 +206,6 @@ async function connectCodexAppServer(
             }, timeoutMs)
       dispatcher.addPending(id, { method, resolve, reject, timer, onReply: options.onReply })
       try {
-        options.onRequestId?.(id)
         sendLine(params === undefined ? { method, id } : { method, id, params })
       } catch (error) {
         dispatcher.deletePending(id)

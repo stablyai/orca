@@ -100,6 +100,7 @@ export async function sendCodexLeaseRequest(
   }
   const turnThreadId =
     method === 'turn/start' && typeof params?.threadId === 'string' ? params.threadId : null
+  const callerTimed = opensThread || turnThreadId !== null
   let callerGone = false
   const via =
     (METADATA_READS.has(method) &&
@@ -109,8 +110,8 @@ export async function sendCodexLeaseRequest(
     method,
     opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
     {
-      // An open is timed here, not by the transport, so a late answer still reaches onReply.
-      timeoutMs: opensThread
+      // Opens and turn/starts are timed here, not by the transport, so a late answer still settles them.
+      timeoutMs: callerTimed
         ? null
         : options.timeoutMs === undefined
           ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
@@ -141,10 +142,15 @@ export async function sendCodexLeaseRequest(
         if (turnThreadId && turnId) {
           host.noteTurnStarted(turnThreadId, turnId)
         }
-        options.onReply?.(result)
+        if (!callerGone) {
+          options.onReply?.(result)
+        }
       }
     }
   )
+  if (callerTimed) {
+    host.watchUnanswered(method, turnThreadId, sent)
+  }
   if (turnThreadId) {
     host.trackTurnStart(turnThreadId, sent)
   }
@@ -157,7 +163,7 @@ export async function sendCodexLeaseRequest(
     }
     sent.then(settle, settle)
   }
-  const openTimeoutMs = opensThread
+  const giveUpTimeoutMs = callerTimed
     ? options.timeoutMs === undefined
       ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
       : options.timeoutMs
@@ -172,13 +178,15 @@ export async function sendCodexLeaseRequest(
     }
     owner.outstanding.add(giveUp)
     owner.noteWaiting()
-    if (openTimeoutMs !== null) {
+    if (giveUpTimeoutMs !== null) {
       timer = setTimeout(
         () =>
           giveUp(
-            new CodexAppServerTimeoutError(`codex app-server ${method} exceeded ${openTimeoutMs}ms`)
+            new CodexAppServerTimeoutError(
+              `codex app-server ${method} exceeded ${giveUpTimeoutMs}ms`
+            )
           ),
-        openTimeoutMs
+        giveUpTimeoutMs
       )
     }
     sent.then(

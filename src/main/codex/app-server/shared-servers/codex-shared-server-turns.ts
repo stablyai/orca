@@ -1,4 +1,3 @@
-import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import { codexFrameThreadId, codexTurnId } from './codex-shared-server-frames'
 
 const MAX_RECENT_COMPLETED_TURNS = 1_024
@@ -14,9 +13,6 @@ export class CodexSharedServerTurns {
   /** Per-thread waiters woken only when that thread changes (or the server exits). */
   private readonly waitersByThread = new Map<string, Set<() => void>>()
   private readonly pendingStarts = new Map<string, Set<Promise<unknown>>>()
-  /** Threads whose turn/start timed out unanswered: Codex may still run it, so a Stop stays
-   *  unproven until that turn is seen starting or the server exits. */
-  private readonly unansweredStarts = new Set<string>()
 
   trackStart(threadId: string, request: Promise<unknown>): void {
     const pending = this.pendingStarts.get(threadId) ?? new Set()
@@ -29,18 +25,15 @@ export class CodexSharedServerTurns {
       }
       this.changed(threadId)
     }
-    request.then(settle, (error: unknown) => {
-      if (error instanceof CodexAppServerTimeoutError) {
-        this.unansweredStarts.add(threadId)
-      }
-      settle()
-    })
+    request.then(settle, settle)
   }
 
   noteStarted(threadId: string, turnId: string): void {
-    this.unansweredStarts.delete(threadId)
+    const dropped = this.pendingStarts.delete(threadId)
     if (!this.recentlyCompleted.has(turnId)) {
       this.running.set(threadId, turnId)
+      this.changed(threadId)
+    } else if (dropped) {
       this.changed(threadId)
     }
   }
@@ -63,9 +56,7 @@ export class CodexSharedServerTurns {
   }
 
   anyStartPending(threads: readonly string[]): boolean {
-    return threads.some(
-      (threadId) => this.pendingStarts.has(threadId) || this.unansweredStarts.has(threadId)
-    )
+    return threads.some((threadId) => this.pendingStarts.has(threadId))
   }
 
   /** true once `done()` holds, false at the deadline (none when null); when `threadId` is given,
@@ -133,7 +124,6 @@ export class CodexSharedServerTurns {
   endAll(): void {
     this.running.clear()
     this.pendingStarts.clear()
-    this.unansweredStarts.clear()
     this.changed()
   }
 

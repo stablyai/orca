@@ -1,5 +1,10 @@
+// @orca-isolated-worker: the quit hand-off case begins process-wide quit, which never resets.
 import { afterEach, expect, it, vi } from 'vitest'
-import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
+import {
+  beginProviderRelayQuit,
+  detachProviderRelayForQuit,
+  installProviderRelayRoute
+} from '../../../provider-relay/app-provider-relays'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import {
   chat,
@@ -70,16 +75,25 @@ it.each(['turn/start', 'thread/resume'])(
   }
 )
 
-it.each(['turn/started', 'approval', 'late error'] as const)(
+it.each(['turn/started', 'approval', 'late error', 'oversized reply'] as const)(
   'keeps the shared server after %s even when turn/start timed out',
   async (evidence) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { a, b, connA, threadA, threadB } = await openPair(relayedPool(async () => true))
     const relay = scriptedRelays()[0]!
-    const answer = Promise.withResolvers<{ code: number; message: string }>()
+    const answer = Promise.withResolvers<void | { code: number; message: string }>()
     relay.replyAfter = (method) => (method === 'turn/start' ? answer.promise : undefined)
+    let callerReplied = false
     const outcome = connA
-      .request('turn/start', { threadId: threadA })
+      .request(
+        'turn/start',
+        { threadId: threadA },
+        {
+          onReply: () => {
+            callerReplied = true
+          }
+        }
+      )
       .catch((error: unknown) => error)
     const emit = (method: string, params: unknown, id?: number) =>
       relay.channel.emit(JSON.stringify({ method, params, id }))
@@ -98,11 +112,24 @@ it.each(['turn/started', 'approval', 'late error'] as const)(
     emit('item/agentMessage/delta', { threadId: threadB, delta: 'running' })
     if (evidence === 'late error') {
       answer.resolve({ code: -32602, message: 'Turn refused' })
+    } else if (evidence === 'oversized reply') {
+      await Promise.resolve()
+      const turnStartId = relay.requests.length
+      relay.channel.emit(
+        `{"id":${turnStartId},"result":{"turn":"${'a'.repeat(128 * 1024 * 1024 + 1024)}"}}`
+      )
     }
     await vi.advanceTimersByTimeAsync(1_000)
+    expect(callerReplied).toBe(false)
     expect(connA.closed).toBe(false)
     expect(a.exits).toEqual([])
     expect(b.exits).toEqual([])
+    if (evidence === 'turn/started') {
+      const closing = connA.close()
+      await vi.waitFor(() => expect(relay.requests).toContain('turn/interrupt'))
+      emit('turn/completed', { threadId: threadA, turn: { id: 'started-turn' } })
+      await expect(closing).resolves.toBe(true)
+    }
     relay.channel.sink().exit({ code: 0, signal: null })
   }
 )
@@ -111,14 +138,17 @@ it('gives a second turn/start its own deadline even after the older call times o
   vi.useFakeTimers()
   const { pool, servers } = fakeCodex()
   const { a, connA, threadA, threadB } = await openPair(pool)
-  const first = connA.request('turn/start', { threadId: threadA, timesOut: true })
-  await expect(first).rejects.toBeInstanceOf(CodexAppServerTimeoutError)
+  const first = connA
+    .request('turn/start', { threadId: threadA, hang: true })
+    .catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(await first).toBeInstanceOf(CodexAppServerTimeoutError)
   await vi.advanceTimersByTimeAsync(5_000)
   servers[0]!.handlers.onNotification?.('turn/started', {
     threadId: threadA,
     turn: { id: 'first' }
   })
-  await vi.advanceTimersByTimeAsync(114_000)
+  await vi.advanceTimersByTimeAsync(84_000)
   void connA.request('turn/start', { threadId: threadA, hang: true }).catch(() => {})
   await vi.advanceTimersByTimeAsync(1_000)
   expect(a.exits).toEqual([])
@@ -143,6 +173,51 @@ it('keeps a server that answers a thread open before the retirement deadline', a
   await expect(pending).resolves.toEqual({ thread: { id: 'late' } })
   await vi.advanceTimersByTimeAsync(1_000)
   expect(a.exits).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('drops watches on failed write and on process exit with no leftover timers', async () => {
+  const { connect, servers } = fakeCodex()
+  let failWrite = true
+  let closes = 0
+  const pool = withKnownVersion(
+    new CodexSharedServerPool(
+      async (spec, handlers) => {
+        const transport = await connect(spec, handlers)
+        const original = transport.request.bind(transport)
+        const originalClose = transport.close.bind(transport)
+        transport.close = async () => {
+          closes += 1
+          return originalClose()
+        }
+        transport.request = (method, params, options) => {
+          if (method === 'turn/start' && failWrite) {
+            return Promise.reject(new Error('write EPIPE'))
+          }
+          return original(method, params, options)
+        }
+        return transport
+      },
+      undefined,
+      () => undefined
+    )
+  )
+  const { a, connA, threadA } = await openPair(pool)
+  vi.useFakeTimers()
+  await expect(connA.request('turn/start', { threadId: threadA })).rejects.toThrow('write EPIPE')
+  await Promise.resolve()
+  expect(vi.getTimerCount()).toBe(0)
+  failWrite = false
+  void connA
+    .request('turn/start', { threadId: threadA, hang: true }, { timeoutMs: null })
+    .catch(() => {})
+  expect(vi.getTimerCount()).toBe(2)
+  servers[0]!.crash()
+  expect(a.exits).toEqual([{ message: 'codex crashed', expected: false }])
+  expect(closes).toBe(1)
+  expect(vi.getTimerCount()).toBe(1)
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(closes).toBe(1)
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -171,4 +246,43 @@ it('clears both watchdog timers when closing a silent process that never reports
   expect(closes).toBe(1)
   expect(a.exits).toEqual([])
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('never closes a shared server during quit hand-off when open-work read spans 120 s', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const pool = relayedPool(async () => true)
+  const { a, b, connA, connB, threadA, threadB } = await openPair(pool)
+  const relay = scriptedRelays()[0]!
+  const never = Promise.withResolvers<void>()
+  const openWork = Promise.withResolvers<void>()
+  relay.replyAfter = (method) => {
+    if (method === 'turn/start') {
+      return never.promise
+    }
+    if (method === 'thread/loaded/list') {
+      return openWork.promise
+    }
+    return undefined
+  }
+  const killSpy = vi.spyOn(relay.child, 'kill')
+  const timedOut = connA
+    .request('turn/start', { threadId: threadA })
+    .catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(await timedOut).toBeInstanceOf(CodexAppServerTimeoutError)
+  await vi.advanceTimersByTimeAsync(89_000)
+  relay.channel.emit(
+    JSON.stringify({
+      method: 'item/agentMessage/delta',
+      params: { threadId: threadB, delta: 'ok' }
+    })
+  )
+  beginProviderRelayQuit()
+  await Promise.all([detachProviderRelayForQuit('a', null), detachProviderRelayForQuit('b', null)])
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(killSpy).not.toHaveBeenCalled()
+  expect(connB.closed).toBe(false)
+  expect(a.exits).toEqual([])
+  expect(b.exits).toEqual([])
+  relay.channel.sink().exit({ code: 0, signal: null })
 })

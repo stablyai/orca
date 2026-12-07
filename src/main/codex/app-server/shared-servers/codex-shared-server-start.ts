@@ -41,6 +41,12 @@ export async function startCodexSharedServer(
 ): Promise<void> {
   const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
+      if (server.unanswered.hasThreadWatches) {
+        const threadId = codexFrameThreadId(params)
+        if (threadId) {
+          server.unanswered.heard(threadId)
+        }
+      }
       server.turns.observe(method, params)
       if (method === 'thread/closed' && !isCodexRelayReplay(server.physicalConnection?.relay)) {
         const threadId = codexFrameThreadId(params)
@@ -53,7 +59,15 @@ export async function startCodexSharedServer(
       }
       server.router.onNotification(method, params)
     },
-    onServerRequest: (request) => server.router.onServerRequest(request),
+    onServerRequest: (request) => {
+      if (server.unanswered.hasThreadWatches) {
+        const threadId = codexFrameThreadId(request.params)
+        if (threadId) {
+          server.unanswered.heard(threadId)
+        }
+      }
+      server.router.onServerRequest(request)
+    },
     onUnhandledFrame: (kind, payload) => {
       if (!server.router.onUnhandledFrame(kind, payload)) {
         console.warn(`[codex-shared-server] ${kind}`, server.pid ?? '')
@@ -62,6 +76,7 @@ export async function startCodexSharedServer(
     onClose: (error) => {
       // Unusable from here even before its exit is proven; new chats must not pick it.
       server.draining = true
+      server.unanswered.dispose()
       for (const lease of server.leases) {
         lease.serverClosing(error)
       }

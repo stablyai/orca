@@ -7,7 +7,6 @@ export type CodexAppServerServerRequest = {
 export type CodexAppServerConnectionHandlers = {
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
-  onLateReply?: (id: number) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
   onExit?: (error: Error, exit?: { expected: boolean }) => void
@@ -15,13 +14,6 @@ export type CodexAppServerConnectionHandlers = {
   onClose?: (error: Error) => void
   /** Awaited once the child has a pid and before the handshake; a rejection reaps the child. */
   onSpawned?: (pid: number) => Promise<void>
-}
-
-type CodexAppServerRequestOptions = {
-  /** Null disables the transport timeout; the caller bounds the wait. */
-  timeoutMs?: number | null
-  onReply?: (result?: unknown) => void
-  onRequestId?: (id: number) => void
 }
 
 export type CodexAppServerConnection = {
@@ -32,7 +24,8 @@ export type CodexAppServerConnection = {
   request: (
     method: string,
     params?: Record<string, unknown>,
-    options?: CodexAppServerRequestOptions
+    /** `timeoutMs` null: no deadline; the caller bounds the wait. */
+    options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
   respond: (id: number | string, result: unknown) => void
