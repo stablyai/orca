@@ -415,8 +415,8 @@
 1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
 5 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
-7 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts
-5 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
+8 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
+4 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
 4 src/main/daemon/providers/lifecycle/daemon-severed-restart.ts
 1 src/main/daemon/providers/lifecycle/daemon-uninstall-shutdown.ts
 1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
@@ -493,7 +493,7 @@
 1 src/main/git/command-runner/hosted-cli/default-wsl-cli-fallback.ts
 1 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
 1 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
-3 src/main/git/command-runner/process-capture/command-exec-file.ts
+1 src/main/git/command-runner/process-capture/command-exec-file.ts
 2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after ESRCH or a proven pid reuse
 3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
@@ -506,7 +506,6 @@
 3 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
 3 src/main/github/pr-watch/pr-watch-tables.ts
-1 src/main/github/repositories/github-ssh-host-alias-resolution.ts
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-pdf-text-worker-entry.ts
@@ -877,12 +876,12 @@
 14 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 2 src/main/orcad/launcher.ts
-9 src/main/orcad/main.ts
+10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
 1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
 3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
 2 src/main/orcad/native-runtime/node-pty-prebuilt-slot.ts
 2 src/main/orcad/native-runtime/node-pty-precondition.ts
-3 src/main/orcad/native-runtime/orcad-native-preflight.ts
+4 src/main/orcad/native-runtime/orcad-native-preflight.ts # +1 one-shot: evaluateOrcadNativePreflightReport is the `--orcad-native-preflight` probe process's node-pty fallback, moved here from main.ts
 9 src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts
 1 src/main/orcad/orcad-connector.ts
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts

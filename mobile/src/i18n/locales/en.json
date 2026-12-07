@@ -7015,7 +7015,8 @@
         "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again."
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
-      "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again."
+      "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again.",
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
     },
     "needs": {
       "permission": "Permission needed",
