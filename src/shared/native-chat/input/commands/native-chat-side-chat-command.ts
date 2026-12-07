@@ -27,6 +27,6 @@ export function withNativeChatSideChatCommands(
     argumentHint: copy.argumentHint,
     orcaOwned: true
   }))
-  // Ahead of the agent's own, as Orca's built-ins are, so a long catalog never pushes them out.
-  return [...rows, ...commands.filter(({ name }) => !isNativeChatSideChatCommand(name))]
+  // Placed after ordinary commands so low-frequency fork controls do not crowd top session commands.
+  return [...commands.filter(({ name }) => !isNativeChatSideChatCommand(name)), ...rows]
 }

@@ -13,8 +13,8 @@ const COMPACT_INSTRUCTIONS_HINT = '[instructions]'
 export const NEW_COMMAND_AGENTS: ReadonlySet<AgentType> = new Set(['codex', 'antigravity'])
 
 export const CONVERSATION_COMMANDS: readonly SlashCommandSuggestion[] = [
-  { name: 'clear', description: 'Clear conversation context' },
-  { name: 'compact', description: 'Compact conversation context' }
+  { name: 'compact', description: 'Compact conversation context' },
+  { name: 'clear', description: 'Clear conversation context' }
 ]
 
 const STRUCTURED_AGENT_SESSION_NEW_COMMAND: SlashCommandSuggestion = {
@@ -36,32 +36,38 @@ export const STRUCTURED_AGENT_SESSION_SLASH_COMMANDS: readonly SlashCommandSugge
   { name: 'effort', description: 'Choose reasoning effort' }
 ]
 
+function conversationSlashCommands(
+  commands: readonly AgentSessionConversationCommand[] = [],
+  compactInstructions = false
+): readonly SlashCommandSuggestion[] {
+  return CONVERSATION_COMMANDS.filter((entry) =>
+    commands.includes(entry.name as AgentSessionConversationCommand)
+  ).map((entry) =>
+    entry.name === 'compact' && compactInstructions
+      ? { ...entry, argumentHint: COMPACT_INSTRUCTIONS_HINT }
+      : entry
+  )
+}
+
 /** Fallback menu combines host-owned and agent text-driven commands when no catalog is reported. */
 export function structuredSlashCommands(
   commands: readonly AgentSessionConversationCommand[] = [],
   agent?: AgentType | null,
   compactInstructions = false
 ): readonly SlashCommandSuggestion[] {
-  const hostOwned = [
-    ...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS,
-    ...CONVERSATION_COMMANDS.filter((entry) =>
-      commands.includes(entry.name as AgentSessionConversationCommand)
-    ).map((entry) =>
-      entry.name === 'compact' && compactInstructions
-        ? { ...entry, argumentHint: COMPACT_INSTRUCTIONS_HINT }
-        : entry
-    )
+  const highPriority = [
+    ...conversationSlashCommands(commands, compactInstructions),
+    ...getTextDrivenNativeChatCommands(agent)
   ]
+  const seen = new Set(highPriority.map((entry) => entry.name))
   // No reported catalog must not hide agent-handled commands such as Codex /goal.
   return [
-    ...hostOwned,
-    ...getTextDrivenNativeChatCommands(agent).filter(
-      (entry) => !hostOwned.some((offered) => offered.name === entry.name)
-    )
+    ...highPriority,
+    ...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS.filter((entry) => !seen.has(entry.name))
   ]
 }
 
-/** Host commands remain first; reported catalogs add other names. */
+/** High-frequency session commands remain first; reported catalogs follow; picker-duplicated switches sit last. */
 export function structuredSessionSlashCommands(
   agent: AgentType,
   conversationCommands: readonly AgentSessionConversationCommand[] | undefined,
@@ -82,23 +88,25 @@ export function structuredSessionSlashCommands(
     NEW_COMMAND_AGENTS.has(agent) && conversationCommands?.includes('clear') === true
       ? [STRUCTURED_AGENT_SESSION_NEW_COMMAND]
       : []
-  const orcaOwned = [
+  const highPriority = [
+    ...conversationSlashCommands(conversationCommands, compactInstructions),
+    ...newCommands,
+    ...getTextDrivenNativeChatCommands(agent)
+  ]
+  const highNames = new Set(highPriority.map(({ name }) => name))
+  const lowPriority = [
     ...modeCommands,
     ...(mcpPanel ? [STRUCTURED_AGENT_SESSION_MCP_COMMAND] : []),
-    ...newCommands
-  ]
-  const hostOwned = [
-    ...orcaOwned,
-    ...structuredSlashCommands(conversationCommands, agent, compactInstructions).filter(
-      ({ name }) => !orcaOwned.some((entry) => entry.name === name)
-    )
-  ]
+    ...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS
+  ].filter(({ name }) => !highNames.has(name))
+  const hostOwned = [...highPriority, ...lowPriority]
   if (reported === undefined) {
     return hostOwned
   }
   const offered = new Set(hostOwned.map(({ name }) => name))
   return [
-    ...hostOwned,
-    ...sessionSlashCommandSuggestions(agent, reported).filter(({ name }) => !offered.has(name))
+    ...highPriority,
+    ...sessionSlashCommandSuggestions(agent, reported).filter(({ name }) => !offered.has(name)),
+    ...lowPriority
   ]
 }

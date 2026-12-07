@@ -11,6 +11,8 @@ import {
   type StructuredAgentSessionComposerOptions
 } from './structured-agent-session-composer'
 import { structuredSessionSlashCommands } from './structured-agent-session-slash-menu'
+import { withNativeChatOrcaCommands } from '../../native-chat/input/commands/native-chat-orca-commands'
+import { withNativeChatSideChatCommands } from '../../native-chat/input/commands/native-chat-side-chat-command'
 
 function makeController(overrides: Partial<StructuredAgentSessionComposerOptions> = {}): {
   controller: StructuredAgentSessionComposerOptions
@@ -144,5 +146,62 @@ describe('/new alias for clear', () => {
       { kind: 'command', token: '/new' },
       { kind: 'skill', token: '/new' }
     ])
+  })
+
+  it('orders high-frequency session commands first and sinks antigravity skill-named commands to skills', () => {
+    const reported = [
+      { name: 'review', kind: 'command' as const, description: 'Review changes' },
+      {
+        name: 'norman-figure',
+        kind: 'command' as const,
+        description: 'Reported skill text that differs from SKILL.md'
+      },
+      { name: 'help', kind: 'command' as const, description: 'Show help' }
+    ]
+    const base = structuredSessionSlashCommands(
+      'antigravity',
+      ['clear', 'compact'],
+      reported,
+      true,
+      true,
+      true
+    )
+    const withOrca = withNativeChatOrcaCommands(base, {
+      resume: 'Open History',
+      fork: 'Fork chat'
+    })
+    const fullMenu = withNativeChatSideChatCommands(withOrca, {
+      side: 'Fork side chat',
+      btw: 'Ask a quick question',
+      argumentHint: '<question>',
+      unavailableReason: null
+    })
+
+    const skill: DiscoveredSkill = {
+      id: 'skill:norman-figure',
+      name: 'norman-figure',
+      description: 'Different SKILL.md frontmatter description',
+      directoryPath: '/tmp/skills/norman-figure',
+      skillFilePath: '/tmp/skills/norman-figure/SKILL.md',
+      rootPath: '/tmp/skills',
+      sourceKind: 'home',
+      sourceLabel: '~/.agents/skills',
+      providers: ['agent-skills'],
+      installed: true,
+      updatedAt: null
+    }
+    const classified = nativeChatPickerCommands('antigravity', fullMenu, [skill])
+    const items = buildNativeChatPickerItems(classified, [skill], '', '/', undefined)
+    const commandTokens = items.filter((item) => item.kind === 'command').map((item) => item.token)
+    const skillTokens = items.filter((item) => item.kind === 'skill').map((item) => item.token)
+
+    expect(commandTokens.slice(0, 3)).toEqual(['/compact', '/clear', '/new'])
+    expect(commandTokens).toContain('/review')
+    expect(commandTokens).toContain('/help')
+    expect(commandTokens).not.toContain('/norman-figure')
+    expect(commandTokens.indexOf('/review')).toBeLessThan(commandTokens.indexOf('/plan'))
+    expect(commandTokens.indexOf('/review')).toBeLessThan(commandTokens.indexOf('/model'))
+    expect(commandTokens.indexOf('/review')).toBeLessThan(commandTokens.indexOf('/side'))
+    expect(skillTokens).toEqual(['/norman-figure'])
   })
 })

@@ -46,34 +46,6 @@ export type NativeChatSkillDiscoverySnapshot = {
   errorKind?: 'unavailable' | 'timeout' | 'host' | 'unknown'
 }
 
-/** Only unclassify namesake commands a scanned skill can replace. Never override host-owned dispatch (/compact).
- * OpenCode 1.x mixes skills into commands: require matching skill descriptions; otherwise its real command takes precedence. */
-export function classifyPickerCommands(
-  commands: readonly Commands.SlashCommandSuggestion[],
-  skills: readonly DiscoveredSkill[],
-  options: { reportMayListSkills: boolean; isSendCommand: (name: string) => boolean }
-): readonly Commands.SlashCommandSuggestion[] {
-  const skillDescriptions = options.reportMayListSkills
-    ? new Set(skills.map((skill) => `${skill.name}\0${normalizedDescription(skill.description)}`))
-    : null
-  return commands.map((command) => {
-    const unclassified =
-      (command.kindUnspecified === true ||
-        skillDescriptions?.has(`${command.name}\0${normalizedDescription(command.description)}`) ===
-          true) &&
-      !options.isSendCommand(command.name)
-    if (unclassified === (command.kindUnspecified === true)) {
-      return command
-    }
-    const { kindUnspecified: _dropped, ...classified } = command
-    return unclassified ? { ...command, kindUnspecified: true } : classified
-  })
-}
-
-function normalizedDescription(description: string | null | undefined): string {
-  return description?.replace(/\s+/g, ' ').trim() ?? ''
-}
-
 const COMMAND_RESULT_LIMIT = 50
 const SKILL_RESULT_LIMIT = 500
 

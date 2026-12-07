@@ -21,6 +21,9 @@ export type NativeChatAgentProfile = {
   skipsSharedSkillFolders?: true
   /** OpenCode 1.x reports some skills as commands; 2.x reports none. Keep folder scans for running chats. */
   keepsScannedSkills?: true
+  /** The agent reports installed skills as commands whose descriptions may differ from SKILL.md,
+   *  so matching by skill name (excluding known native/host commands) moves them to Skills. */
+  reportMayListSkillsByName?: true
   /** The agent's own harness expands a slash command out of the message text, so
    *  the chat host claims only the commands it implements itself. */
   expandsSlashCommandsFromText?: true
@@ -76,7 +79,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'antigravity',
     readsSkillFoldersOf: ['gemini'],
-    keepsScannedSkills: true
+    keepsScannedSkills: true,
+    reportMayListSkillsByName: true
   },
   grok: {
     skillPrefix: '/',
