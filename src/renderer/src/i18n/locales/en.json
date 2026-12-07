@@ -15336,10 +15336,12 @@
           "storedOnHostNoName": "Stored on the remote server",
           "miniMaxStorageNoName": "Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes.",
           "cookieNeedsDesktopNoName": "The remote server has no Orca desktop app to send a session cookie from. Save an API key instead.",
+          "cookieNeedsDesktopLocal": "Session cookies can only be sent from the Orca desktop app. Save an API key instead.",
           "miniMaxApiKeyDescriptionNoName": "Paste the API key from your MiniMax console → API keys. Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
         },
         "useUsageHostSettings": {
-          "updateFailed": "Could not update the setting on {{host}}."
+          "updateFailed": "Could not update the setting on {{host}}.",
+          "updateFailedNoName": "Could not update the setting on the remote server."
         },
         "nodeDistMirrorDialog": {
           "action": "Use a Node.js mirror…",
