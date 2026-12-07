@@ -142,6 +142,7 @@ function projectConnectedStatus(
       ...(response.result.remoteUpdateSupport
         ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
         : {}),
+      ...(response.result.updateStatus ? { updateStatus: response.result.updateStatus } : {}),
       ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
       ...(response.result.degradations ? { degradations: response.result.degradations } : {})
     },

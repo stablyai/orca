@@ -11,6 +11,7 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
@@ -168,6 +169,31 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  configureRemoteServerUpdater(
+    {
+      getSnapshot: (runtimeId) => ({
+        appVersion: process.env.ORCA_APP_VERSION ?? '0.0.0-dev',
+        runtimeId,
+        support: {
+          installMode: 'unsupported-headless-serve',
+          automatic: false,
+          reason: 'updater-unavailable'
+        },
+        status: { state: 'idle' }
+      }),
+      check: () => {
+        throw new Error('remote_update_manual_required')
+      },
+      download: () => {
+        throw new Error('remote_update_manual_required')
+      },
+      install: () => {
+        throw new Error('remote_update_manual_required')
+      }
+    },
+    'unsupported-headless-serve',
+    false
+  )
   setStructuredAgentSessionHost(null)
   db.close()
   rmSync(directory, { recursive: true, force: true })
@@ -292,14 +318,49 @@ describe('a workspace teammate on a shared agent', () => {
 
   it('reads the host’s full status as a paired client does, without the update offer', async () => {
     vi.spyOn(runtime, 'machineNameReady').mockResolvedValue(undefined)
-    expect(await call(TEAMMATE, 'status.get', {})).toMatchObject({
+    configureRemoteServerUpdater(
+      {
+        getSnapshot: (runtimeId) => ({
+          appVersion: '1.4.287',
+          runtimeId,
+          support: { installMode: 'interactive', automatic: true, reason: 'available' },
+          status: { state: 'downloaded', version: '1.4.290' }
+        }),
+        check: () => {
+          throw new Error('unused')
+        },
+        download: () => {
+          throw new Error('unused')
+        },
+        install: () => {
+          throw new Error('unused')
+        }
+      },
+      'interactive',
+      true
+    )
+    expect(await call(OWNER, 'status.get', {})).toMatchObject({
+      result: {
+        remoteUpdateSupport: { installMode: 'interactive', automatic: true, reason: 'available' },
+        updateStatus: { state: 'downloaded', version: '1.4.290' }
+      }
+    })
+    const teammateStatus = await call(TEAMMATE, 'status.get', {})
+    expect(teammateStatus).toMatchObject({
       result: { pairedDeviceId: 'share-device' }
     })
-    expect(await call(TEAMMATE, 'status.get', {})).not.toMatchObject({
+    expect(teammateStatus).not.toMatchObject({
       result: { remoteUpdateSupport: expect.anything() }
     })
-    expect(await call(CHATS_ONLY, 'status.get', {})).not.toMatchObject({
+    expect(teammateStatus).not.toMatchObject({
+      result: { updateStatus: expect.anything() }
+    })
+    const chatsOnlyStatus = await call(CHATS_ONLY, 'status.get', {})
+    expect(chatsOnlyStatus).not.toMatchObject({
       result: { pairedDeviceId: expect.anything() }
+    })
+    expect(chatsOnlyStatus).not.toMatchObject({
+      result: { updateStatus: expect.anything() }
     })
   })
 

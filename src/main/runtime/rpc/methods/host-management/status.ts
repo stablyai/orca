@@ -1,6 +1,9 @@
 import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
-import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
+import {
+  getRemoteServerUpdaterSnapshot,
+  isRemoteServerUpdaterConfigured
+} from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
@@ -51,7 +54,15 @@ export const STATUS_METHODS = [
           ? { agentSessionsHidden: true }
           : {}),
         appVersion: snapshot.appVersion,
-        ...(teammate ? {} : { remoteUpdateSupport: snapshot.support })
+        ...(teammate
+          ? {}
+          : {
+              remoteUpdateSupport: snapshot.support,
+              ...(isRemoteServerUpdaterConfigured() &&
+              snapshot.support.reason !== 'updater-unavailable'
+                ? { updateStatus: snapshot.status }
+                : {})
+            })
       }
     }
   })
