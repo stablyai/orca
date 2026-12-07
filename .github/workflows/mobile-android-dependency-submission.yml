@@ -1,0 +1,69 @@
+name: Mobile Android Dependency Submission
+
+# Expo generates mobile/android via prebuild and gitignores it, so GitHub's static Dependency Graph
+# cannot see or resolve transitive Android/Gradle dependencies (e.g. ML Kit -> Guava). Submitting
+# the resolved Gradle graph via the Dependency Submission API enables Dependabot alerts for them.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile/package.json'
+      - 'mobile/pnpm-lock.yaml'
+      - 'mobile/app.json'
+      - 'mobile/app.config.js'
+      - 'mobile/plugins/**'
+      - 'mobile/packages/**/android/**/*.gradle*'
+      - 'mobile/modules/**/android/**/*.gradle*'
+      - '.github/workflows/mobile-android-dependency-submission.yml'
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-android-dependency-submission-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit-gradle-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Expo prebuild (Android)
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Submit Android Gradle dependency graph
+        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          build-root-directory: mobile/android
+          cache-provider: basic
