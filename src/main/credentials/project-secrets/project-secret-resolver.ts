@@ -1,3 +1,4 @@
+import { dedupeInFlightRun } from '../../runtime/concurrency/in-flight-run-dedupe'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type {
   HostProjectSecretBinding,
@@ -47,21 +48,34 @@ function matchesAllowedPrefixes(
   return allowedPrefixes.some((prefix) => value.startsWith(prefix))
 }
 
+function copyResult(result: ProjectSecretReadinessResult): ProjectSecretReadinessResult {
+  return {
+    ready: result.ready,
+    entries: result.entries.map((entry) => ({ ...entry })),
+    resolvedEnv: { ...result.resolvedEnv }
+  }
+}
+
 /** Fail-closed host-side secret resolver for Project secret declarations.
  * Resolves built-in host vault, AWS Secrets Manager, 1Password CLI, and host env bindings locally. */
 export class ProjectSecretResolver {
   private readonly cache = new Map<string, CacheEntry>()
+  // Concurrent cold resolves of one key share a run so the user sees one 1Password/SSO prompt.
+  private readonly inFlight = new Map<string, Promise<ProjectSecretReadinessResult>>()
 
   constructor(private readonly deps: ProjectSecretResolverDeps) {}
 
   invalidate(projectId?: string): void {
     if (!projectId) {
       this.cache.clear()
+      this.inFlight.clear()
       return
     }
-    for (const key of this.cache.keys()) {
-      if (key.startsWith(`${projectId}\u0000`)) {
-        this.cache.delete(key)
+    for (const map of [this.cache, this.inFlight]) {
+      for (const key of map.keys()) {
+        if (key.startsWith(`${projectId}\u0000`)) {
+          map.delete(key)
+        }
       }
     }
   }
@@ -88,18 +102,32 @@ export class ProjectSecretResolver {
     })
     const now = (this.deps.now ?? Date.now)()
     const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${activeDeclarations.map((d) => d.name).join(',')}`
-    if (!args.fresh) {
-      const cached = this.cache.get(cacheKey)
-      if (cached && cached.expiresAt > now) {
-        return {
-          ready: cached.result.ready,
-          entries: cached.result.entries.map((entry) => ({ ...entry })),
-          resolvedEnv: { ...cached.result.resolvedEnv }
-        }
-      }
+    if (args.fresh) {
+      return copyResult(
+        await this.resolveUncached(args.bindings, activeDeclarations, cacheKey, now)
+      )
     }
+    const cached = this.cache.get(cacheKey)
+    if (cached && cached.expiresAt > now) {
+      return copyResult(cached.result)
+    }
+    // A failed run reports each caller's required flags (bots force them on), so only callers
+    // that agree on them may share one; the cache holds fully resolved results, where they agree.
+    const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
+    return copyResult(
+      await dedupeInFlightRun(this.inFlight, runKey, () =>
+        this.resolveUncached(args.bindings, activeDeclarations, cacheKey, now)
+      )
+    )
+  }
 
-    const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
+  private async resolveUncached(
+    bindings: readonly HostProjectSecretBinding[],
+    activeDeclarations: readonly ProjectSecretDeclaration[],
+    cacheKey: string,
+    now: number
+  ): Promise<ProjectSecretReadinessResult> {
+    const bindingByName = new Map(bindings.map((b) => [b.name, b]))
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
     const awsQueries: { name: string; query: AwsSecretQuery; required: boolean }[] = []
@@ -267,10 +295,6 @@ export class ProjectSecretResolver {
         expiresAt: now + (this.deps.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS)
       })
     }
-    return {
-      ready: result.ready,
-      entries: result.entries.map((entry) => ({ ...entry })),
-      resolvedEnv: { ...result.resolvedEnv }
-    }
+    return result
   }
 }

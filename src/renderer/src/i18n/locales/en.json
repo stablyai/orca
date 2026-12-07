@@ -2709,10 +2709,7 @@
     "projects": {
       "showCheckouts": "Show checkouts for {{name}}",
       "scripts": "Scripts",
-      "addToAnotherHost": "Add to another host…",
-      "checkouts": "Checkouts",
-      "cancelHostSetup": "Cancel host setup",
-      "removeCheckout": "Remove checkout {{path}}"
+      "overviewDescription": "Choose a project to configure its repositories, secrets, hooks, and workspace defaults."
     },
     "project": {
       "header": {
@@ -11034,47 +11031,22 @@
           "removeProjectCheckout": "Remove this checkout from Orca. Other checkouts of this project stay.",
           "ee5a290616": "Opened as folder. Git features are unavailable for this workspace.",
           "323debba71": "Type:",
-          "hostSetupStateReady": "Ready",
-          "hostSetupStateNotSetUp": "Not set up",
-          "hostSetupStateSettingUp": "Setting up",
-          "hostSetupStateError": "Error",
-          "hostSetupStateUnsupported": "Unsupported",
-          "removeSetup": "Remove",
           "hostSetupBlockedVersion": "Orca server version is incompatible",
           "hostSetupMissingCapability": "Update Orca on this host to set up projects",
-          "hostSetupConnectionRequired": "Connect this host before importing or cloning the project",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "Repository URL",
           "cloneDestinationPlaceholder": "/destination/on/host",
           "setupKindGit": "Git repo",
           "setupKindFolder": "Folder",
           "settingUpHost": "Importing...",
-          "addingProject": "Adding...",
-          "setupHost": "Add project",
           "cloningHost": "Cloning...",
           "cloneHost": "Clone",
-          "creatingPendingSetup": "Adding...",
           "499a437335": "Identity",
           "hostSetupCheckingCapability": "Checking host capabilities",
-          "addProjectHost": "Add project to host",
-          "addProjectHostHelp": "Choose where this project should also be available.",
-          "closeHostSetup": "Close",
-          "setupHostLabel": "Host",
-          "browseFolder": "Browse folder",
-          "browseFolderHelp": "Use an existing checkout or folder on this host.",
-          "otherWaysToAdd": "Other ways to add",
           "cloneFromUrl": "Clone from URL",
-          "cloneFromUrlHelp": "Clone this repository onto the selected host.",
-          "addPlannedHost": "Add host placeholder",
-          "addPlannedHostHelp": "Remember this host and finish adding the project later.",
           "existingFolder": "Existing folder",
-          "addPlannedHostToHost": "Add {{host}}",
-          "addPlannedHostConfirm": "This only records that the project should be available on this host. You can add the folder or clone later.",
           "projectRuntimeDescription": "Choose whether this project runs on Windows or WSL.",
-          "hostStateDisconnected": "Disconnected",
-          "hostStateUnknown": "Unknown",
           "nestedHostLabel": "{{value0}} via {{value1}}",
-          "hostStateWorkspaceWindowClosed": "Workspace window closed",
           "externalWorktrees": "External worktrees",
           "externalWorktreesDescription": "Override whether worktrees created outside Orca appear for this project.",
           "externalWorktreesInherited": "Using global: {{value0}}",
@@ -12589,15 +12561,6 @@
               "notifications": "notifications",
               "agents": "agents",
               "bots": "bots"
-            },
-            "rustTerminalHost": {
-              "title": "Rust terminal host",
-              "description": "Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.",
-              "rust": "rust",
-              "terminal": "terminal",
-              "pty": "pty",
-              "host": "host",
-              "shell": "shell"
             }
           }
         },
@@ -22372,7 +22335,8 @@
         "thenSendAgain": "Then send your message again.",
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
-        "attachmentsExpired": "{{names}} expired."
+        "attachmentsExpired": "{{names}} expired.",
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -22824,6 +22788,7 @@
         "working": "Working…",
         "stopping": "Stopping…",
         "waitingFor": "Waiting for {{agent}}…",
+        "sendingTo": "Sending to {{agent}}…",
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
@@ -30066,14 +30031,12 @@
         "many": "{{bots}} answer on GitHub now. They stop until you sign in as @{{login}} again."
       },
       "pill": {
-        "on": "<name/> is on GitHub",
         "saved": "GitHub saved your changes",
         "addedRepositories_one": "Added {{count}} repository",
         "addedRepositories_other": "Added {{count}} repositories",
         "added": "Added {{names}}",
         "adding": "Adding <name/> to GitHub",
         "stop": "Stop adding {{name}} to GitHub",
-        "review": "Review",
         "expand": "Expand",
         "stopTip": "Stop"
       },

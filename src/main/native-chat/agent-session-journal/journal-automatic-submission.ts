@@ -1,5 +1,4 @@
 import type { JournalQueuePicks } from './journal-domain-submission-consume'
-import type { AgentSessionJournalPosition } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
@@ -21,8 +20,10 @@ export type JournalAutomaticSelection = {
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
   mailJoinsTurn: boolean
-  /** Journal cursor of the most recent harness switch; cards queued earlier drop stale provider options. */
-  ignoreCardOptionsBefore?: AgentSessionJournalPosition
+  /** The chat's current provider; cards whose saved `optionsAgent` differs drop stale options. */
+  provider?: string
+  /** Runtime fence of the most recent switch; legacy untagged cards drop stale options once set. */
+  providerSwitchedAtFence?: number
   /** Switching is released, so a card's own pick decides its options; unreleased, picks are ignored. */
   cardPicksApply?: true
   /** Switching is released: the chat's agent, and once asked, whether it owes work. */
