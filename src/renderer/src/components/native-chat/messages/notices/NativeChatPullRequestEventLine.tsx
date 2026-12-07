@@ -21,7 +21,7 @@ import {
   shouldShowPrWatchUpgradeTip
 } from '../../../../../../shared/settings/pr-watch-settings'
 import { NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-ci-result-lines-setting-target'
-import { PrWatchUpgradeTip } from '../../../settings/chat/ChatPrWatchSetting'
+import { PrWatchUpgradeTip } from '../../../settings/chat/ChatTurnActivitySetting'
 import { NativeChatCardHideButton } from '../disclosure/NativeChatCardHideButton'
 import { hideNativeChatCardKind } from '../disclosure/native-chat-card-kind-hidden-toast'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
@@ -88,6 +88,16 @@ export function NativeChatPullRequestEventLine({
     'components.native-chat.ciResultLine.hidden',
     "Orca won't show CI result lines anymore"
   )
+  const saveHide = (mode: 'show' | 'off', message: string): void => {
+    void hideNativeChatCardKind(
+      buildPrWatchSettingsPatch(useAppStore.getState().settings?.prWatch, {
+        mode,
+        upgradeTipDismissed: true
+      }),
+      NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
+      message
+    )
+  }
   const action = isPrWatchWakeEnabled({ prWatch }) ? (
     <span className="-my-1 flex shrink-0">
       <Button
@@ -96,12 +106,8 @@ export function NativeChatPullRequestEventLine({
         size="xs"
         className="h-6 gap-1 px-1.5 text-xs text-chat-foreground-faint hover:text-chat-foreground"
         onClick={() =>
-          void hideNativeChatCardKind(
-            buildPrWatchSettingsPatch(useAppStore.getState().settings?.prWatch, {
-              mode: 'show',
-              upgradeTipDismissed: true
-            }),
-            NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
+          saveHide(
+            'show',
             t('settings.prWatch.stoppedWaking', "Orca won't wake agents on PR updates anymore")
           )
         }
@@ -148,24 +154,12 @@ export function NativeChatPullRequestEventLine({
       )}
     </NativeChatEventRow>
   )
-  if (!renderUpgradeTip) {
-    return row
-  }
-  return (
+  return renderUpgradeTip ? (
     <>
       {row}
       <PrWatchUpgradeTip
         className="mt-1.5 ml-5 bg-card px-2.5 shadow-xs"
-        onTurnOff={() =>
-          void hideNativeChatCardKind(
-            buildPrWatchSettingsPatch(useAppStore.getState().settings?.prWatch, {
-              mode: 'off',
-              upgradeTipDismissed: true
-            }),
-            NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
-            hiddenMessage
-          )
-        }
+        onTurnOff={() => saveHide('off', hiddenMessage)}
         onDismiss={() => {
           const { settings, updateSettings } = useAppStore.getState()
           void updateSettings(
@@ -174,5 +168,7 @@ export function NativeChatPullRequestEventLine({
         }}
       />
     </>
+  ) : (
+    row
   )
 }

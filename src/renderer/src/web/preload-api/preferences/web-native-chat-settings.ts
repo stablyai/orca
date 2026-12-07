@@ -1,4 +1,8 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import {
+  normalizePrWatchSettings,
+  type PrWatchSettings
+} from '../../../../../shared/settings/pr-watch-settings'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -7,7 +11,9 @@ import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner } from './web-zcode-plan-site'
 
-let consent: { owner: string | null; value: boolean | undefined } | undefined
+let consent:
+  | { owner: string | null; value: boolean | undefined; prWatch?: PrWatchSettings }
+  | undefined
 
 export function publish(
   environment: StoredWebRuntimeEnvironment,
@@ -20,17 +26,23 @@ export function publish(
       value:
         typeof settings.nativeChatAutoContinueAfterUsageLimit === 'boolean'
           ? settings.nativeChatAutoContinueAfterUsageLimit
-          : undefined
+          : undefined,
+      prWatch: settings.prWatch
+        ? normalizePrWatchSettings(settings.prWatch, settings.nativeChatCiResultLines)
+        : undefined
     }
   }
 }
 
 export function project(settings: GlobalSettings): GlobalSettings {
   const environment = requireActiveEnvironmentOrNull()
+  const owned = consent?.owner === zcodePlanSiteOwner(environment) ? consent : undefined
   return {
     ...settings,
-    nativeChatAutoContinueAfterUsageLimit:
-      consent?.owner === zcodePlanSiteOwner(environment) ? consent?.value : undefined
+    nativeChatAutoContinueAfterUsageLimit: owned?.value,
+    ...(owned?.prWatch
+      ? { prWatch: owned.prWatch, nativeChatCiResultLines: owned.prWatch.mode !== 'off' }
+      : {})
   }
 }
 
@@ -56,14 +68,23 @@ export async function updates(
   settings: Partial<GlobalSettings>,
   environment: StoredWebRuntimeEnvironment
 ): Promise<Partial<GlobalSettings>> {
-  const result = runtimeChatPermissionSetting(settings, false)
+  const result: Partial<GlobalSettings> = runtimeChatPermissionSetting(settings, false)
+  if (
+    settings.prWatch &&
+    consent?.owner === zcodePlanSiteOwner(environment) &&
+    consent.prWatch !== undefined
+  ) {
+    const { mode, events, upgradeTipDismissed } = settings.prWatch
+    result.prWatch = {
+      mode,
+      events,
+      ...(upgradeTipDismissed !== undefined ? { upgradeTipDismissed } : {})
+    }
+  }
   if (typeof settings.nativeChatAutoContinueAfterUsageLimit === 'boolean') {
     const status = await call<RuntimeStatus>(environment, 'status.get')
     if (status.capabilities?.includes(AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY)) {
-      return {
-        ...result,
-        nativeChatAutoContinueAfterUsageLimit: settings.nativeChatAutoContinueAfterUsageLimit
-      }
+      result.nativeChatAutoContinueAfterUsageLimit = settings.nativeChatAutoContinueAfterUsageLimit
     }
   }
   return result

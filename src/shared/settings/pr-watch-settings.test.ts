@@ -10,6 +10,8 @@ import {
   shouldShowPrWatchUpgradeTip
 } from './pr-watch-settings'
 import { nativeChatShowsCiResultLines } from '../native-chat/settings/native-chat-appearance-settings'
+import { SettingsUpdate } from '../rpc-contract/client-ui/client-settings-params'
+import { buildRuntimeClientSettingsPatch } from '../../main/runtime/client/settings/runtime-client-settings-shape'
 
 describe('pr-watch-settings', () => {
   it('defaults to wake mode with reviewBotComments off and all other events on', () => {
@@ -125,5 +127,19 @@ describe('pr-watch-settings', () => {
       { prWatch: offFromLegacy.prWatch, nativeChatCiResultLines: false }
     )
     expect(wakeFromOff.prWatch?.mode).toBe('wake')
+  })
+
+  it('accepts partial prWatch updates through SettingsUpdate RPC and runtime client patch', () => {
+    const parsed = SettingsUpdate.parse({ prWatch: { mode: 'show', events: { ciFailed: false } } })
+    expect(parsed.prWatch).toEqual({ mode: 'show', events: { ciFailed: false } })
+    const patched = buildRuntimeClientSettingsPatch(
+      { prWatch: defaultPrWatchSettings(), nativeChatCiResultLines: true },
+      parsed,
+      'darwin'
+    )
+    expect(patched.prWatch?.mode).toBe('show')
+    expect(patched.prWatch?.events.ciFailed).toBe(false)
+    expect(patched.prWatch?.events.humanComments).toBe(true)
+    expect(patched.nativeChatCiResultLines).toBe(true)
   })
 })

@@ -20,6 +20,10 @@ import type {
 } from '../../../../shared/notifications/notification-settings-types'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  applyPrWatchSettingsUpdate,
+  type PrWatchSettingsPatch
+} from '../../../../shared/settings/pr-watch-settings'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -55,6 +59,7 @@ export type RuntimeClientSettings = Pick<
   | 'nativeChatPermissionMode'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
+  | 'prWatch'
   | 'sourceControlGroupOrder'
   | 'sourceControlCompareAgainstUpstream'
   | 'prAutoRefresh'
@@ -162,6 +167,7 @@ export type RuntimeClientSettingsUpdate = Pick<
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>
+  prWatch?: PrWatchSettingsPatch
 } & Partial<HostOwnedSettings>
 
 export function projectHostNotificationSettings(
@@ -173,7 +179,10 @@ export function projectHostNotificationSettings(
 
 export function buildRuntimeClientSettingsPatch(
   beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
-    Pick<Partial<GlobalSettings>, 'workspaceCleanupPolicy' | 'notifications'>,
+    Pick<
+      Partial<GlobalSettings>,
+      'workspaceCleanupPolicy' | 'notifications' | 'prWatch' | 'nativeChatCiResultLines'
+    >,
   updates: RuntimeClientSettingsUpdate,
   platform: NodeJS.Platform
 ): Partial<GlobalSettings> {
@@ -182,10 +191,19 @@ export function buildRuntimeClientSettingsPatch(
     agentDefaultEnv,
     hostNotifications,
     workspaceCleanupPolicy,
+    prWatch,
     ...otherUpdates
   } = updates
   return {
     ...otherUpdates,
+    ...(prWatch !== undefined
+      ? applyPrWatchSettingsUpdate({ prWatch }, beforeSettings)
+      : updates.nativeChatCiResultLines !== undefined
+        ? applyPrWatchSettingsUpdate(
+            { nativeChatCiResultLines: updates.nativeChatCiResultLines },
+            beforeSettings
+          )
+        : {}),
     ...(workspaceCleanupPolicy !== undefined
       ? {
           workspaceCleanupPolicy: mergeWorkspaceCleanupRulesInput(

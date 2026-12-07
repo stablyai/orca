@@ -109,6 +109,13 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         now: NOW
       })
       expect(store.prWatchMarkTerminal('acme/app#77', 'merged', 'ev-merge-1', NOW + 100)).toBe(true)
+      // A racing manual_stop update must not overwrite a terminal tombstone.
+      expect(
+        store.prWatchUpdate(BOT.botId, 'acme/app#77', {
+          pausedReason: 'manual_stop',
+          updatedAt: NOW + 150
+        })?.pausedReason
+      ).toBe('merged')
 
       // Neither bot A nor bot B can resurrect a merged PR.
       expect(store.prWatchSync({ botId: null }, NOW + 200).candidates).toEqual([])

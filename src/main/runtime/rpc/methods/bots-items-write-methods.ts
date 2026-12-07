@@ -15,7 +15,7 @@ import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
 } from '../../../bots/bot-item-dispatch-facts'
-import { defineMethod, type RpcContext } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -276,34 +276,27 @@ const PR_WATCH_STOP = defineMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: BotPrWatchStop,
-  handler: async (params, { runtime }) => {
+  handler: async ({ botId, pr: rawPr }, { runtime }) => {
     runtime.bots.assertEnabled()
-    const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+    const bot = runtime.bots.list().find((entry) => entry.id === botId)
     if (!bot) {
-      throw new Error('bot_not_found')
+      throw new InvalidArgumentError(`Unknown bot: ${botId}`)
     }
-    const pr = normalizePrWatchSubject(params.pr)
+    const pr = normalizePrWatchSubject(rawPr)
     if (!pr) {
-      throw new Error('invalid_pr_subject')
+      throw new InvalidArgumentError(`Invalid pull request: ${rawPr}`)
     }
     const store = await runtime.botItems.existingStore(false)
-    const existing = store
-      ? (await store.prWatchByPr(pr)).find((row) => row.botId === bot.id)
-      : undefined
-    if (
-      !store ||
-      !existing ||
-      isWatchTerminal(existing) ||
-      existing.pausedReason === 'manual_stop'
-    ) {
-      return { pr, botId: bot.id, stopped: false }
-    }
-    const updated = await store.prWatchUpdate(bot.id, pr, {
-      pausedReason: 'manual_stop',
-      awaitingPush: false,
-      updatedAt: Date.now()
-    })
-    const stopped = updated?.pausedReason === 'manual_stop'
+    const row = store ? (await store.prWatchByPr(pr)).find((w) => w.botId === bot.id) : undefined
+    const stopped =
+      Boolean(store && row && !isWatchTerminal(row) && row.pausedReason !== 'manual_stop') &&
+      (
+        await store!.prWatchUpdate(bot.id, pr, {
+          pausedReason: 'manual_stop',
+          awaitingPush: false,
+          updatedAt: Date.now()
+        })
+      )?.pausedReason === 'manual_stop'
     if (stopped) {
       runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['items'] })
     }

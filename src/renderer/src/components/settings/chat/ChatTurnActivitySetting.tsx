@@ -1,16 +1,211 @@
+import { useRef, useState } from 'react'
+import { Info } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { nativeChatShowsTurnDiffSummary } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import {
+  buildPrWatchSettingsPatch,
+  DEFAULT_PR_WATCH_EVENTS,
+  prWatchModeOf,
+  shouldShowPrWatchUpgradeTip,
+  type PrWatchEventToggleKey,
+  type PrWatchMode,
+  type PrWatchSettings,
+  type PrWatchSettingsPatch
+} from '../../../../../shared/settings/pr-watch-settings'
 import { useAppStore } from '../../../store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { matchesSettingsSearch } from '../search/settings-search'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
+import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import {
   getChatTurnActivityEntriesByKey,
   getChatTurnActivityTitle
 } from './chat-turn-activity-search'
-import { ChatPrWatchSetting } from './ChatPrWatchSetting'
 import { useTranslate } from '../../../i18n/use-translate'
+
+/** One-time dismissible tip for users who previously hid passive CI lines before waking became default ON. */
+export function PrWatchUpgradeTip({
+  onTurnOff,
+  onDismiss,
+  className
+}: {
+  onTurnOff: () => void
+  onDismiss: () => void
+  className?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 font-sans text-xs text-muted-foreground',
+        className
+      )}
+    >
+      <span className="flex min-w-0 items-start gap-2">
+        <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          {t(
+            'settings.prWatch.tip',
+            'PR & CI updates now wake the owning agent when checks fail, finish, or reviews arrive.'
+          )}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <Button type="button" variant="secondary" size="xs" onClick={onTurnOff}>
+          {t('settings.prWatch.tipOff', 'Turn off')}
+        </Button>
+        <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
+          {t('settings.prWatch.tipOk', 'Got it')}
+        </Button>
+      </span>
+    </div>
+  )
+}
+
+/** 3-mode PR & CI updates setting (Wake agent / Show only / Off) with nested per-event switches. */
+function ChatPrWatchSetting({
+  settings,
+  updateSettings,
+  entry,
+  forceVisible = false
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  entry: SettingsSearchEntry
+  forceVisible?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  // Chain rapid clicks onto the latest in-flight draft and serialize writes so earlier toggles aren't overwritten.
+  const pending = useRef<{
+    count: number
+    draft: PrWatchSettings | undefined
+    chain: Promise<void>
+  }>({
+    count: 0,
+    draft: undefined,
+    chain: Promise.resolve()
+  })
+  const [optimistic, setOptimistic] = useState<PrWatchSettings | undefined>(undefined)
+  const effective = optimistic ?? settings.prWatch
+  const mode = prWatchModeOf({ prWatch: effective })
+  const events = effective?.events ?? DEFAULT_PR_WATCH_EVENTS
+  const save = (patch: PrWatchSettingsPatch): void => {
+    const next = buildPrWatchSettingsPatch(
+      pending.current.count > 0 ? pending.current.draft : settings.prWatch,
+      patch
+    )
+    pending.current.count += 1
+    pending.current.draft = next.prWatch
+    setOptimistic(next.prWatch)
+    pending.current.chain = pending.current.chain
+      .catch(() => undefined)
+      .then(() => updateSettings(next))
+      .finally(() => {
+        if ((pending.current.count -= 1) <= 0) {
+          pending.current.count = 0
+          pending.current.draft = undefined
+          setOptimistic(undefined)
+        }
+      })
+  }
+  const desc =
+    mode === 'wake'
+      ? t(
+          'settings.prWatch.wakeDesc',
+          'Shows CI result lines in chat and wakes the owning agent on PR updates, with built-in loop caps.'
+        )
+      : mode === 'show'
+        ? t(
+            'settings.prWatch.showDesc',
+            'Shows passive CI result lines in chat without waking agents.'
+          )
+        : t('settings.prWatch.offDesc', 'Hides CI result lines and stops automatic PR wakes.')
+  const renderEventRow = (
+    key: Exclude<PrWatchEventToggleKey, 'mergedOrClosed'>,
+    label: string,
+    description: string
+  ): React.JSX.Element => (
+    <SettingsSwitchRow
+      label={label}
+      description={description}
+      checked={events[key]}
+      ariaLabel={label}
+      onChange={() => save({ events: { [key]: !events[key] } })}
+    />
+  )
+  return (
+    <SearchableSetting
+      {...entry}
+      id={entry.targetSectionId}
+      forceVisible={forceVisible}
+      className="max-w-none"
+    >
+      <SettingsRow
+        label={entry.title}
+        description={desc}
+        control={
+          <SettingsSegmentedControl<PrWatchMode>
+            size="sm"
+            value={mode}
+            ariaLabel={entry.title}
+            options={[
+              { value: 'wake', label: t('settings.prWatch.wake', 'Wake agent') },
+              { value: 'show', label: t('settings.prWatch.show', 'Show only') },
+              { value: 'off', label: t('settings.prWatch.off', 'Off') }
+            ]}
+            onChange={(nextMode) => save({ mode: nextMode })}
+          />
+        }
+      />
+      {shouldShowPrWatchUpgradeTip({ prWatch: effective }) ? (
+        <PrWatchUpgradeTip
+          className="mb-3"
+          onTurnOff={() => save({ mode: 'off', upgradeTipDismissed: true })}
+          onDismiss={() => save({ upgradeTipDismissed: true })}
+        />
+      ) : null}
+      {mode === 'wake' ? (
+        <SettingsGroupNestedRows>
+          {renderEventRow(
+            'ciFailed',
+            t('settings.prWatch.ciFailed', 'CI failures'),
+            t('settings.prWatch.ciFailedDesc', 'Wake when checks fail on a pull request.')
+          )}
+          {renderEventRow(
+            'ciPassed',
+            t('settings.prWatch.ciPassed', 'CI passing'),
+            t('settings.prWatch.ciPassedDesc', 'Wake once when all checks finish passing.')
+          )}
+          {renderEventRow(
+            'humanComments',
+            t('settings.prWatch.human', 'Human reviews & comments'),
+            t('settings.prWatch.humanDesc', 'Wake on teammate reviews and comments.')
+          )}
+          {renderEventRow(
+            'conflicts',
+            t('settings.prWatch.conflicts', 'Merge conflicts'),
+            t(
+              'settings.prWatch.conflictsDesc',
+              'Wake when a pull request conflicts with its base branch.'
+            )
+          )}
+          {renderEventRow(
+            'reviewBotComments',
+            t('settings.prWatch.bots', 'Automated review bots'),
+            t('settings.prWatch.botsDesc', 'Wake on comments and reviews from GitHub bot accounts.')
+          )}
+        </SettingsGroupNestedRows>
+      ) : null}
+    </SearchableSetting>
+  )
+}
 
 /** What a turn did, shown under its reply: each switch also has a Hide on its card. */
 export function ChatTurnActivitySetting({
@@ -19,7 +214,7 @@ export function ChatTurnActivitySetting({
   forceVisible = false
 }: {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   forceVisible?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
