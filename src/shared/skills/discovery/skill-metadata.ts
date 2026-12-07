@@ -54,11 +54,12 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
         index += 1
       }
       while (index < lines.length) {
-        const itemMatch = /^\s*-\s*(.+)$/.exec(lines[index])
+        // A sequence dash needs whitespace or end of line after it, so `--flag` stays a scalar.
+        const itemMatch = /^\s*-(?:\s(.*))?$/.exec(lines[index])
         if (!itemMatch) {
           break
         }
-        items.push(stripQuotePair(itemMatch[1]))
+        items.push(stripQuotePair(itemMatch[1] ?? ''))
         index += 1
       }
       if (items.length > 0) {

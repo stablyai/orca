@@ -24,6 +24,7 @@ import {
   readProjectionAttention,
   readProjectionMobileSnapshots
 } from './agent-status-projection-reads'
+import { classifyPaneKeyLiveness } from '../live-status/agent-status-capacity-eviction'
 import { projectionEvictionKeys } from './agent-status-projection-capacity'
 import { captureProjectionState } from './agent-status-projection-capture'
 import { stageProjectionTopology } from './agent-status-projection-topology'
@@ -178,14 +179,26 @@ export class AgentStatusProjection {
   ): ReadonlyMap<string, ReadonlyMap<string, AgentStatusEntry>> {
     return readProjectionMobileSnapshots(this.data, statuses)
   }
+  isLivePaneKey(key: string, layouts: AppState['terminalLayoutsByTabId']): boolean {
+    return classifyPaneKeyLiveness(layouts, this.data.represented)(key) === 'live'
+  }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
     layouts: AppState['terminalLayoutsByTabId'],
     protectedKey: string,
     now: number,
-    max: number
+    max: number,
+    activeWorktreeId: string | null = null
   ): string[] {
-    return projectionEvictionKeys(this.data, statuses, layouts, protectedKey, now, max)
+    return projectionEvictionKeys(
+      this.data,
+      statuses,
+      layouts,
+      protectedKey,
+      now,
+      max,
+      activeWorktreeId
+    )
   }
   capture(): AgentStatusProjection {
     const captured = new AgentStatusProjection()

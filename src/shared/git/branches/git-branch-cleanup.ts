@@ -1,6 +1,7 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import { refreshBranchCleanupTargetRefs } from './git-branch-cleanup-fetch'
 import { branchLandsInTarget, readOptionalGitStdout } from './git-branch-target-proof'
+import { isProofAnswerExit } from './git-branch-unlanded-memo'
 
 export type GitBranchCleanupExecOptions = {
   stdin?: string
@@ -36,15 +37,13 @@ export async function getBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   branchName: string
 ): Promise<string[]> {
+  const [branchBase, originHead] = await Promise.all([
+    readOptionalGitStdout(runGit, ['config', '--get', `branch.${branchName}.base`]),
+    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])
+  ])
   const candidates: string[] = []
-  addCandidateRef(
-    candidates,
-    await readOptionalGitStdout(runGit, ['config', '--get', `branch.${branchName}.base`])
-  )
-  addCandidateRef(
-    candidates,
-    await readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])
-  )
+  addCandidateRef(candidates, branchBase)
+  addCandidateRef(candidates, originHead)
   addCandidateRef(candidates, 'HEAD')
   return candidates
 }
@@ -64,19 +63,41 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
     return false
   }
   // One read keeps every target's proof about the same commit even if the branch moves meanwhile.
-  const branchOid = await resolveCommitOid(runGit, `refs/heads/${branchName}`)
+  const [branchOid, firstTargetOid] = await Promise.all([
+    resolveCommitOid(runGit, `refs/heads/${branchName}`),
+    resolveCommitOid(runGit, targetRefs[0])
+  ])
   if (!branchOid) {
     return false
   }
-  for (const targetRef of targetRefs) {
-    const targetOid = await resolveCommitOid(runGit, targetRef)
-    if (!targetOid) {
+  const seenTargetOids = new Set<string>()
+  for (let index = 0; index < targetRefs.length; index += 1) {
+    const targetOid =
+      index === 0 ? firstTargetOid : await resolveCommitOid(runGit, targetRefs[index])
+    if (!targetOid || seenTargetOids.has(targetOid)) {
       continue
     }
+    let conclusive = true
     const prove = (git: GitBranchCleanupExec): Promise<boolean> =>
-      branchLandsInTarget(git, branchOid, targetOid, capabilities)
+      branchLandsInTarget(
+        async (argv, options) => {
+          try {
+            return await git(argv, options)
+          } catch (error) {
+            conclusive &&= isProofAnswerExit(argv, error)
+            throw error
+          }
+        },
+        branchOid,
+        targetOid,
+        capabilities
+      )
     if (await (memo ? memo(branchOid, targetOid, prove) : prove(runGit))) {
       return true
+    }
+    // Only deduplicate conclusive negative proofs within this pass; cross-pass reuse is owned by `memo` under scope validation.
+    if (conclusive) {
+      seenTargetOids.add(targetOid)
     }
   }
   return false
