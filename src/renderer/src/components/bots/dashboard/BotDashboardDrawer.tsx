@@ -161,7 +161,9 @@ function useOpenSheetFromPopout(): void {
   useEffect(
     () =>
       window.api.dashboard.onOpenBotDashboard?.(() => {
-        const { setSidebarOpen, setBotDashboardDrawerOpen } = useAppStore.getState()
+        const { setSidebarOpen, setSidebarBody, setBotDashboardDrawerOpen } = useAppStore.getState()
+        // The sheet opens beside the Bots section, which Activity replaces.
+        setSidebarBody('workspaces')
         // A rail page has no list to dock the sheet beside: go to Workspaces with the list showing.
         if (!showWorkspaceListThen(useAppStore, () => setBotDashboardDrawerOpen(true))) {
           setSidebarOpen(true)
