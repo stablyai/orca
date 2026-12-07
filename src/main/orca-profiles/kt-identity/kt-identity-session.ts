@@ -187,5 +187,16 @@ export async function revokeKtIdentitySession(
   if (!session.deviceSessionId) {
     throw new Error('KT Identity session is missing its device session id.')
   }
-  await revokeKtIdentityDeviceSession(config, session.accessToken, session.deviceSessionId)
+  try {
+    await revokeKtIdentityDeviceSession(config, session.accessToken, session.deviceSessionId)
+  } catch (error) {
+    if (!(error instanceof OrcaCloudRequestError) || error.statusCode !== 401) {
+      throw error
+    }
+    const tokens = await refreshKtIdentityTokens(config, session.refreshToken)
+    if (tokens.deviceSessionId !== session.deviceSessionId) {
+      throw new Error('KT Identity refreshed a different device session.')
+    }
+    await revokeKtIdentityDeviceSession(config, tokens.accessToken, session.deviceSessionId)
+  }
 }

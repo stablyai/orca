@@ -1,6 +1,7 @@
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { OrcaCloudRequestError } from '../cloud-auth/orca-cloud-request-error'
 import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cleanCloudServiceUrl } from '../../../shared/network/cloud-service-url'
 
 const REQUEST_TIMEOUT_MS = 15_000
 
@@ -95,9 +96,11 @@ async function requestKtIdentity(
 
 function parseChallenge(value: unknown): KtIdentityChallenge {
   const body = record(value)
-  const verificationUrl = requiredString(body.login_deeplink || body.login_url, 'verification_url')
-  const parsed = new URL(verificationUrl)
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+  const verificationUrl = cleanCloudServiceUrl(
+    requiredString(body.login_deeplink || body.login_url, 'verification_url'),
+    true
+  )
+  if (!verificationUrl) {
     throw new Error('invalid_kt_identity_verification_url')
   }
   const intervalSeconds = typeof body.interval === 'number' && body.interval > 0 ? body.interval : 5

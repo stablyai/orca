@@ -48,7 +48,10 @@ describe('KT Identity device sign-in', () => {
   let loginCount: number
   let exchangeCount: number
   let requestedHints: (string | undefined)[]
+  let verificationUrl: string
   let revokedDeviceIds: string[]
+  let revocationAccessTokens: (string | undefined)[]
+  let rejectInitialRevocation: boolean
 
   beforeEach(async () => {
     approvalStatus = 'approved'
@@ -57,7 +60,10 @@ describe('KT Identity device sign-in', () => {
     loginCount = 0
     exchangeCount = 0
     requestedHints = []
+    verificationUrl = 'https://t.me/kt_official_service_bot?start=login_test'
     revokedDeviceIds = []
+    revocationAccessTokens = []
+    rejectInitialRevocation = false
     vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-kt-identity-'))
     setSecretStore({
@@ -87,8 +93,8 @@ describe('KT Identity device sign-in', () => {
             session_id: `login-${loginCount}`,
             user_code: '123456',
             opaque_code: `opaque-${loginCount}`,
-            login_url: 'https://t.me/kt_official_service_bot?start=login_test',
-            login_deeplink: 'https://t.me/kt_official_service_bot?start=login_test',
+            login_url: verificationUrl,
+            login_deeplink: verificationUrl,
             status: 'pending',
             expires_at: new Date(Date.now() + 60_000).toISOString(),
             interval: 0.001
@@ -167,6 +173,12 @@ describe('KT Identity device sign-in', () => {
         }
         const revoke = /^\/identity\/v1\/device\/device-sessions\/(device-\d+)$/.exec(req.url ?? '')
         if (req.method === 'DELETE' && revoke) {
+          revocationAccessTokens.push(req.headers.authorization)
+          if (rejectInitialRevocation && req.headers.authorization === 'Bearer access-1') {
+            rejectInitialRevocation = false
+            write(401, { code: 'identity_token_expired' })
+            return
+          }
           revokedDeviceIds.push(revoke[1])
           write(204)
           return
@@ -344,6 +356,31 @@ describe('KT Identity device sign-in', () => {
     await expect(
       signInWithKtIdentity(config, options({ preferredOrgId: 'ws-missing' }))
     ).rejects.toThrow('not a member')
+    expect(revokedDeviceIds).toEqual(['device-1'])
+  })
+
+  it('rejects a public cleartext verification link before opening the browser', async () => {
+    verificationUrl = 'http://identity.example.test/approve'
+    let prompted = false
+    await expect(
+      signInWithKtIdentity(
+        config,
+        options({
+          onPrompt: () => {
+            prompted = true
+          }
+        })
+      )
+    ).rejects.toThrow('invalid_kt_identity_verification_url')
+    expect(prompted).toBe(false)
+    expect(exchangeCount).toBe(0)
+  })
+
+  it('refreshes an expired access token before revoking the bound device', async () => {
+    const session = await signInWithKtIdentity(config, options())
+    rejectInitialRevocation = true
+    await revokeKtIdentitySession(config, session)
+    expect(revocationAccessTokens).toEqual(['Bearer access-1', 'Bearer access-refreshed'])
     expect(revokedDeviceIds).toEqual(['device-1'])
   })
 })
