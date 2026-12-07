@@ -126,6 +126,13 @@ export async function hasConfiguredBranchPushTarget(
   if (gitRefTargetsBranchOnRemote(baseRef, pushRemoteName, branchName)) {
     return false
   }
+  if (
+    !baseRef &&
+    branchName !== currentBranchName &&
+    (await isRemoteDefaultBranch(runGit, pushRemoteName, branchName))
+  ) {
+    return false
+  }
   // branch.merge belongs to branch.remote; pushDefault forks cannot borrow origin/main to become pushable.
   if (
     branchName !== currentBranchName &&
