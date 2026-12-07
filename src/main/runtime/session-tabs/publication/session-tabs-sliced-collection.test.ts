@@ -59,6 +59,14 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     this.scheduleMobileSessionTabsChanged(worktreeId)
   }
 
+  oweAndPayUnpublishedStatusBump(worktreeId: string): void {
+    this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    if (snapshot) {
+      this.settleOwedMobileSessionSnapshotVersion(snapshot)
+    }
+  }
+
   removeWorktree(worktreeId: string): void {
     this.mobileSessionTabsByWorktree.delete(worktreeId)
     this.notifyMobileSessionTabsRemoved(worktreeId)
@@ -175,6 +183,26 @@ describe('sliced session-tabs frame collection', () => {
     expect(reply.snapshots[0]?.snapshotVersion).toBe(2)
     // 3 initial + 1 owed worktree (wt-1); unchanged wt-2 and wt-3 are reused.
     expect(runtime.projectedCount).toBe(4)
+  })
+
+  it('re-projects a worktree when oweUnpublishedVersion is owed and paid mid-slice by another caller', async () => {
+    const runtime = await createRuntime()
+    forceYieldAfterEveryFrame(() => {
+      runtime.oweAndPayUnpublishedStatusBump('repo::/wt-1')
+      runtime.updateWorktreeNow('repo::/wt-3', 'Updated 3', 2)
+    })
+
+    const reply = await listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-unpublished-paid'
+    })
+
+    expect(reply.snapshots[0]?.snapshotVersion).toBe(2)
+    expect(reply.snapshots[2]?.tabs[0]?.title).toBe('Updated 3')
+    // 3 initial + 2 changed (wt-1 paid bump, wt-3 updated); unchanged wt-2 is reused.
+    expect(runtime.projectedCount).toBe(5)
   })
 
   it('replays mid-slice updates and removals after subscribeAll census using start sequence', async () => {

@@ -58,7 +58,11 @@ export async function collectSlicedMobileSessionTabsFrames(
   const projected: RuntimeMobileSessionTabsResult[] = []
   const projectedByWorktree = new Map<
     string,
-    { token: unknown; frame: RuntimeMobileSessionTabsResult }
+    {
+      snapshot: RuntimeMobileSessionTabsSnapshot
+      token: unknown
+      frame: RuntimeMobileSessionTabsResult
+    }
   >()
   let sliceStart = performance.now()
   for (let index = 0; index < snapshotList.length; index += 1) {
@@ -68,9 +72,10 @@ export async function collectSlicedMobileSessionTabsFrames(
     const frame = deps.projectFrame(snapshot)
     projected.push(frame)
     if (wasCurrent) {
+      const settled = deps.readCurrentSnapshot(snapshot.worktree)
       const token = deps.readFreshnessToken(snapshot.worktree)
-      if (token !== undefined) {
-        projectedByWorktree.set(snapshot.worktree, { token, frame })
+      if (settled && token !== undefined) {
+        projectedByWorktree.set(snapshot.worktree, { snapshot: settled, token, frame })
       }
     }
     if (
@@ -96,7 +101,10 @@ export async function collectSlicedMobileSessionTabsFrames(
         ? [...deps.readSnapshots()].map((snapshot) => {
             const cached = projectedByWorktree.get(snapshot.worktree)
             const token = deps.readFreshnessToken(snapshot.worktree)
-            return cached && token !== undefined && cached.token === token
+            return cached &&
+              cached.snapshot === snapshot &&
+              token !== undefined &&
+              cached.token === token
               ? cached.frame
               : deps.projectFrame(snapshot)
           })
