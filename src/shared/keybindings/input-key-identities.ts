@@ -69,6 +69,11 @@ export function canUsePhysicalCodeFallback(input: KeybindingInput): boolean {
   return PHYSICAL_CODE_FALLBACK_KEYS.has(input.key ?? '')
 }
 
+// Why: only a typed character or dead key stands in for its keycap; named keys such as Undo or ContextMenu are keys of their own.
+export function keyStandsInForKeycap(key: string): boolean {
+  return key === 'Dead' || [...key].length === 1
+}
+
 export function isLatinShortcutKey(key: string): boolean {
   // Non-Latin characters such as с/π cannot name Latin shortcuts; physical fallback is safe for A–Z/0–9 remaps.
   if (key.length !== 1) {
@@ -98,7 +103,7 @@ export function shouldUseNonLatinShortcutPhysicalFallback(
     return false
   }
   const key = input.key ?? ''
-  return key !== '' && !MODIFIER_KEYS.has(key) && !isLatinShortcutKey(key)
+  return keyStandsInForKeycap(key) && !isLatinShortcutKey(key)
 }
 
 export function shouldUseImeProcessChordPhysicalFallback(
@@ -158,7 +163,7 @@ export function shouldUseMacOptionComposedCaptureFallback(
   if (
     getKeybindingPlatform(platform) !== 'darwin' ||
     !hasModifier(input, 'alt') ||
-    MODIFIER_KEYS.has(input.key ?? '')
+    !keyStandsInForKeycap(input.key ?? '')
   ) {
     return false
   }
