@@ -3,7 +3,10 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import {
+  readWorkspaceReviewPR,
+  type PRCacheView
+} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   createWorkspaceCleanupFingerprint,
   getWorkspaceCleanupAutomationRunReasons,
@@ -71,6 +74,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (worktree.isPinned) {
     blockers.push('pinned')
   }
+  if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
+    blockers.push('open-pr')
+  }
 
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
   const shouldReadGit = shouldReadWorkspaceCleanupGitEvidence({
@@ -99,7 +105,11 @@ export async function buildWorkspaceCleanupCandidate(args: {
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
     reasons,
-    getWorkspaceCleanupOrchestrationWorkerReasons(releasedWorker !== undefined, gitEvidence.merge)
+    getWorkspaceCleanupOrchestrationWorkerReasons(
+      releasedWorker !== undefined,
+      gitEvidence.merge,
+      gitEvidence.headOnRemote
+    )
   )
 
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {
@@ -250,6 +260,16 @@ function shouldReadWorkspaceCleanupGitEvidence(args: {
 
   // Inactivity drives recommendations; Git evidence guards dirty and local-only work during removal.
   return true
+}
+
+// Only GitHub PR state is cached in main today; non-GitHub providers have no persisted main cache.
+function hasOpenCachedGitHubPR(
+  worktree: Worktree,
+  repo: Repo,
+  prCache: PRCacheView<PRInfo>
+): boolean {
+  const state = readWorkspaceReviewPR(worktree, repo, prCache)?.state
+  return state === 'open' || state === 'draft'
 }
 
 function uniqueWorkspaceCleanupBlockers(

@@ -1310,6 +1310,13 @@
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
     },
+    "desktopWslHostNotice": {
+      "yourComputer": "your computer",
+      "distroHost": "WSL distro {{distro}}",
+      "stopped": "Projects on {{host}} aren’t available: the distro is stopped. Open Orca on {{computer}} to start it.",
+      "updateNeeded": "Projects on {{host}} aren’t available: its Orca server needs an update. Open Orca on {{computer}} to update it.",
+      "notConnected": "Projects on {{host}} aren’t available: {{computer}} isn’t connected to it. Open Orca on {{computer}} to connect it."
+    },
     "workspaceListSections": {
       "pinned": "Pinned",
       "all": "All",
@@ -1851,7 +1858,10 @@
         "permissionFullAccessDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
-        "clearDescription": "Clear conversation context"
+        "clearDescription": "Clear conversation context",
+        "mcpSkillConnecting": "Connecting… its skills appear once it’s ready.",
+        "mcpSkillNeedsSignIn": "Needs sign-in. Sign in from /mcp to use its skills.",
+        "mcpSkillSignInNotShared": "Chat can’t check this server for skills: Claude Code holds its sign-in."
       },
       "goal": {
         "sentAsGoal": "Sent as goal"
