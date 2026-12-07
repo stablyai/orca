@@ -81,6 +81,61 @@ describe('skill frontmatter', () => {
       expected: { name: 'block-skill', description: 'Runs checks.' }
     },
     {
+      scenario: 'a folded block scalar header with a comment on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >- # note', '   Runs checks.', '   Twice.'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a folded block scalar header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >-', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a literal block scalar header with a comment on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  | # note', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a literal block scalar header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  |', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a key after a block scalar header on the line below its key',
+      frontmatter: ['description:', '  >- # note', '   Runs checks.', 'name: checks'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a one-space block body below a header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >-', ' Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a one-space block body after a blank line and before the next key',
+      frontmatter: ['description: | # note', '', ' Runs checks.', ' Twice.', 'name: checks'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a block body indent set by an indentation indicator',
+      frontmatter: ['name: checks', 'description: >2-', '   Runs checks.', '  Twice.'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a block body that ends at a less-indented comment line',
+      frontmatter: ['description: >-', '   Runs checks.', '  # note', 'name: checks'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'an invalid indentation indicator deeper than the body',
+      frontmatter: ['name: checks', 'description: >4-', '  Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'an invalid block body whose later lines are less indented than the first',
+      frontmatter: ['name: checks', 'description: |', '    Runs checks.', '  Twice.'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
       scenario: 'a comment-only header before an indented scalar',
       frontmatter: ['name: next-line-scalar', 'description: # maintainer note', '  Runs checks.'],
       expected: { name: 'next-line-scalar', description: 'Runs checks.' }
@@ -117,6 +172,16 @@ describe('skill frontmatter', () => {
     {
       scenario: 'a list after comment lines as a non-scalar description',
       frontmatter: ['name: list-after-comments', 'description: # c', '  # more', '  - item'],
+      expected: null
+    },
+    {
+      scenario: 'a next-line scalar that starts with a dash as a scalar',
+      frontmatter: ['name: cli-flags', 'description:', '  --strict mode validates', '  schemas.'],
+      expected: { name: 'cli-flags', description: '--strict mode validates schemas.' }
+    },
+    {
+      scenario: 'a bare dash list entry as a non-scalar description',
+      frontmatter: ['name: bare-dash', 'description:', '  -', '    item'],
       expected: null
     },
     {

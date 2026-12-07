@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { BOT_ITEM_LIMITS } from './bot-items'
 import {
   createBotItemPendingCommentsHook,
   type BotItemPendingCommentDelivery
@@ -77,4 +78,28 @@ it('reads every reply on its way once, by the question each answers', () => {
   expect(botItemRepliedAsks(pendingCommentsOutsideReact('list', [], store).shown).unknown).toBe(
     true
   )
+})
+
+it('refuses retrying a failed pending comment that exceeds the text limit without posting', async () => {
+  const post = vi.fn<BotItemPendingCommentDelivery['post']>(() =>
+    Promise.reject(new Error('offline'))
+  )
+  const failed = vi.fn()
+  const store: BotItemPendingCommentDelivery = {
+    ...delivery(post, true),
+    failed
+  }
+  const overLimit = 'x'.repeat(BOT_ITEM_LIMITS.text + 1)
+  pendingCommentsOutsideReact('retry-limit', [], store).send(overLimit, [], null, undefined, true)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const [entry] = pendingCommentsOutsideReact('retry-limit', [], store).shown
+  expect(entry?.failed).toBe(true)
+  expect(post).toHaveBeenCalledTimes(1)
+
+  post.mockClear()
+  failed.mockClear()
+  pendingCommentsOutsideReact('retry-limit', [], store).retry(entry!.event.id)
+  expect(post).not.toHaveBeenCalled()
+  expect(failed).toHaveBeenCalledTimes(1)
+  expect(pendingCommentsOutsideReact('retry-limit', [], store).shown[0]?.failed).toBe(true)
 })

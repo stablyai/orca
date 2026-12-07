@@ -111,6 +111,7 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
+  isTopEdge = true,
   tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
   reserveClosedExplorerToggleSpace,
@@ -123,6 +124,7 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
+  isTopEdge?: boolean
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
@@ -206,6 +208,9 @@ export default function TabGroupPanel({
       // Why: store focus, not DOM focus, so clicking the sidebar or a dialog keeps the active tab's underline.
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
+      // Why: the strip paints the active pane's surface (main.css); chat and terminal panes don't use --background.
+      data-active-chat-surface={activeTabIsStructured ? '' : undefined}
+      data-active-terminal-surface={activeTabContentType === 'terminal' ? '' : undefined}
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={focusGroup}
@@ -219,12 +224,16 @@ export default function TabGroupPanel({
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
+          isTopEdge={isTopEdge}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           hoveredTabInsertion={hoveredTabInsertion}
         />
       ) : (
-        <div className="h-(--app-header-height) shrink-0" aria-hidden="true" />
+        <div
+          className={`shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          aria-hidden="true"
+        />
       )}
 
       {bot?.paused ? <BotPausedBanner bot={bot} /> : null}

@@ -19,7 +19,7 @@ import {
 import {
   botHomeKey,
   botHomePlaceholderAccount,
-  botSharePersonName,
+  botShareGivenName,
   sameBotHome,
   type BotHomeOf
 } from '../../../shared/bots/bot-home-of'
@@ -74,7 +74,7 @@ function botShareAccountAsker(bot: Pick<Bot, 'shares'>, accountId: string): BotR
     kind: 'person',
     source: 'orca',
     userId: accountId,
-    name: botSharePersonName(bot, accountId),
+    name: botShareGivenName(bot, accountId),
     workspaceId: null,
     role: 'member'
   }

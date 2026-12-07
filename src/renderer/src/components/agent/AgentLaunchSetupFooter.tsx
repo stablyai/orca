@@ -183,6 +183,7 @@ export function AgentLaunchSetupSelectFooter({
   installed,
   searching,
   disabled,
+  density = 'model',
   onEdit,
   children
 }: {
@@ -193,9 +194,21 @@ export function AgentLaunchSetupSelectFooter({
   installed: boolean
   searching: boolean
   disabled?: boolean
+  density?: 'model' | 'switcher'
   onEdit: (edit: AgentPickerEdit) => void
   children?: ReactNode
 }): React.JSX.Element | null {
+  if (density === 'switcher') {
+    return (
+      <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
+        <AgentLaunchSetupOptionBar
+          {...{ entry, currentModel, onEdit }}
+          optionRows={installed ? optionRows : []}
+          alwaysShow
+        />
+      </div>
+    )
+  }
   const showOptions = installed && !searching
   const hasFooter =
     (showOptions && (optionRows.length > 0 || Boolean(entry.keptSetup?.permissions))) ||
@@ -226,14 +239,16 @@ export function AgentLaunchSetupOptionBar({
   entry,
   optionRows,
   currentModel,
+  alwaysShow,
   onEdit
 }: {
   entry: AgentPickerEntry
   optionRows: readonly SessionOptionDescriptor[]
   currentModel: string | undefined
+  alwaysShow?: boolean
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
-  if (!optionRows.length) {
+  if (!optionRows.length && !alwaysShow) {
     return null
   }
   return (
