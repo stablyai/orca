@@ -29,7 +29,7 @@ export function gitLabListQueryKey(
   return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey])
 }
 
-function gitLabTaskRepoSelector(repo: Repo): GitLabDialogRepoSelector {
+export function gitLabTaskRepoSelector(repo: Repo): GitLabDialogRepoSelector {
   return {
     repoPath: repo.path,
     repoId: repo.id,

@@ -46,6 +46,14 @@ const LazyGitLabDialog = lazyWithRetry(
   { reloadKey: 'task-page-gitlab-dialog' }
 )
 
+const LazyGitLabIssueDialog = lazyWithRetry(
+  () =>
+    import('./gitlab/creation/IssueDialog').then((m) => ({
+      default: m.TaskPageGitLabIssueDialog
+    })),
+  { reloadKey: 'task-page-gitlab-issue-dialog' }
+)
+
 const LazyLinearConnectDialog = lazyWithRetry(
   () =>
     import('./linear/ConnectDialog').then((m) => ({
@@ -111,6 +119,12 @@ export function TaskPageSurface({
       <DeferredTaskDialog
         open={model.newJiraIssueOpen}
         Dialog={LazyJiraIssueDialog}
+        model={model}
+      />
+
+      <DeferredTaskDialog
+        open={model.newGitLabIssueOpen}
+        Dialog={LazyGitLabIssueDialog}
         model={model}
       />
 

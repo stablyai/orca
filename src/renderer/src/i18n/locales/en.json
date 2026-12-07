@@ -5859,6 +5859,7 @@
         "issueNumber": "Issue #{{number}}",
         "loadGitHubWorkFailed": "Failed to load GitHub work.",
         "gitlabViewIssues": "Issues",
+        "newGitLabIssue": "New GitLab issue",
         "gitlabViewMrs": "MRs",
         "gitlabInvolvementEveryone": "Everyone",
         "gitlabInvolvementReviewing": "Reviewing",

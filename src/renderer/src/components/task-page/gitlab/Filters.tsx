@@ -2,7 +2,8 @@ import type { TaskPageComposerActionsModel } from '../use-task-page-composer-act
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { Plus } from 'lucide-react'
 import { RailPageFilterButton, RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { getGitLabMRInvolvementFilters } from '@/components/task-page/task-page-localized-options'
 import { TaskPageListBands } from '../ListBands'
@@ -51,7 +52,9 @@ export function TaskPageGitLabFilters({
     gitlabTodosLoading,
     activeGitlabFilter,
     gitlabMRInvolvement,
-    setGitlabMRInvolvement
+    setGitlabMRInvolvement,
+    newGitLabIssueTargetRepo,
+    setNewGitLabIssueOpen
   } = model
   const refresh = (
     <RailPageRefreshButton
@@ -131,7 +134,20 @@ export function TaskPageGitLabFilters({
           ]}
         />
       }
-      actions={refresh}
+      actions={
+        <>
+          {refresh}
+          {gitlabView === 'issues' ? (
+            <RailPagePrimaryButton
+              label={t('common.new', 'New')}
+              icon={<Plus className="size-3.5" />}
+              aria-label={t('auto.components.TaskPage.newGitLabIssue', 'New GitLab issue')}
+              disabled={!newGitLabIssueTargetRepo}
+              onClick={() => setNewGitLabIssueOpen(true)}
+            />
+          ) : null}
+        </>
+      }
       controls={controls}
     />
   )
