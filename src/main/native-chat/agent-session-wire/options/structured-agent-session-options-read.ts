@@ -210,10 +210,11 @@ export async function readStructuredAgentSessionOptions(
   if (independent) {
     const { inventory, fallback, listedModelIds } = restingOptions
     if (saved.model === undefined && current.model && inventory.origin !== 'unknown') {
+      // Why exact id first: a context variant shares the bare resolvedModel and may list before default.
       current.model =
-        inventory.models.find(
-          (row) => row.id === current.model || row.resolvedModel === current.model
-        )?.id ?? current.model
+        inventory.models.find((row) => row.id === current.model)?.id ??
+        inventory.models.find((row) => row.resolvedModel === current.model)?.id ??
+        current.model
     }
     const { listedServiceTiers: _tiers, ...view } = structuredAgentSessionCapabilityView(
       agent,
