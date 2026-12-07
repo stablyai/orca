@@ -1,9 +1,17 @@
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import {
+  clampUtf8TextPrefix,
+  getUtf8ByteLength,
+  isUtf8ByteLengthWithinLimit
+} from '../../text/utf8-byte-limits'
+
 const WINDOWS_RESERVED_FILENAME_CHARS = new Set(['<', '>', ':', '"', '|', '?', '*'])
 const WINDOWS_RESERVED_FILENAME =
   /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[1-9\u00B9\u00B2\u00B3]|lpt[1-9\u00B9\u00B2\u00B3])(?:\.|$)/iu
 
 export const MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS = 1_000
 const COMPRESSED_EXTENSION = /^(?:bz|bz2|gz|lz|lzma|lzo|xz|z|zst)$/i
+const DOWNLOAD_NAME_LIMIT = 255
 
 export function normalizeBrowserDownloadFilename(
   filename: string,
@@ -61,5 +69,14 @@ export function buildBrowserDownloadCollisionCandidate(filename: string, suffix:
   const dot = hasCompressedDoubleExtension ? innerDot : lastDot
   const extension = dot > 0 ? filename.slice(dot) : ''
   const stem = extension ? filename.slice(0, -extension.length) : filename
-  return `${stem} (${suffix})${extension}`
+  const number = ` (${suffix})`
+  // An existing name over 255 bytes belongs to a filesystem that counts characters instead.
+  const countsBytes = isUtf8ByteLengthWithinLimit(filename, DOWNLOAD_NAME_LIMIT)
+  const clampPrefix = countsBytes ? clampUtf8TextPrefix : sliceAtCodeUnitLimit
+  const budget = DOWNLOAD_NAME_LIMIT - number.length
+  const extensionSize = countsBytes ? getUtf8ByteLength(extension) : extension.length
+  const shortenedStem = clampPrefix(stem, budget - extensionSize)
+  return shortenedStem
+    ? `${shortenedStem}${number}${extension}`
+    : `${clampPrefix(filename, budget)}${number}`
 }

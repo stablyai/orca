@@ -20,3 +20,21 @@ it('numbers a .tar.gz download before its whole extension, as Chrome does', () =
   expect(buildBrowserDownloadCollisionCandidate('release.v1.2.zip', 1)).toBe('release.v1.2 (1).zip')
   expect(buildBrowserDownloadCollisionCandidate('notes.backup.gz', 1)).toBe('notes.backup (1).gz')
 })
+
+it('leaves room for the collision number without splitting a filename character', () => {
+  expect(buildBrowserDownloadCollisionCandidate(`${'a'.repeat(251)}.txt`, 1)).toBe(
+    `${'a'.repeat(247)} (1).txt`
+  )
+  expect(buildBrowserDownloadCollisionCandidate(`${'学'.repeat(83)}.txt`, 1)).toBe(
+    `${'学'.repeat(82)} (1).txt`
+  )
+  expect(buildBrowserDownloadCollisionCandidate(`${'😀'.repeat(62)}.tar.gz`, 10)).toBe(
+    `${'😀'.repeat(60)} (10).tar.gz`
+  )
+  expect(buildBrowserDownloadCollisionCandidate(`${'学'.repeat(251)}.txt`, 1)).toBe(
+    `${'学'.repeat(247)} (1).txt`
+  )
+  expect(buildBrowserDownloadCollisionCandidate(`x.${'a'.repeat(253)}`, 1)).toBe(
+    `x.${'a'.repeat(249)} (1)`
+  )
+})
