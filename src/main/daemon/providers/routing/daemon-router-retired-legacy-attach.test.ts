@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLEAN_DISCONNECT_PROTOCOL_VERSION,
   PROTOCOL_VERSION
@@ -39,6 +39,11 @@ function fakeAdapter(protocolVersion: number, overrides: Record<string, unknown>
 }
 
 describe('an attach-only reattach in a router built by a restart', () => {
+  beforeEach(() => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  })
+  afterEach(() => vi.restoreAllMocks())
+
   it('skips a legacy daemon that already accepted idle retirement and lands on the current daemon', async () => {
     let retired = false
     const decision = Promise.withResolvers<DaemonIdleRetirementResult>()
