@@ -145,11 +145,9 @@ export class StructuredAgentSessionClientDelivery {
       ) ?? (() => undefined)
   }
 
-  readCommands = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.read(sessionId, commandsOnRequest)
+  readCommands = this.commandReads.read
 
-  readCommandsSettled = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.settled(sessionId, commandsOnRequest)
+  readCommandsSettled = this.commandReads.settled
 
   readUsageLimitCut = async (id: string) =>
     (await this.journalProjection(id))?.usageLimitCut ?? null
@@ -161,7 +159,9 @@ export class StructuredAgentSessionClientDelivery {
   publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
     this.statusFeed.publishSavedGroup(visit)
 
-  publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
+  publishStatus = (sessionId: string): void => {
+    this.statusFeed.publish(sessionId)
+  }
 
   publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
 
