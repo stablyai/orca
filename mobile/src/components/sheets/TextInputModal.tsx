@@ -28,6 +28,8 @@ type SheetProps = {
   initialSelection?: { start: number; end: number }
   allowEmpty?: boolean
   keyboardType?: KeyboardTypeOptions
+  /** Hides what is typed, e.g. a secret value. */
+  secureTextEntry?: boolean
   /** Shown under the field; the text stays so the user can retry. */
   error?: string | null
   /** A save in flight: Save is disabled so it can't be sent twice. */
@@ -97,6 +99,7 @@ export function TextInputSheetContent({
   initialSelection,
   allowEmpty = false,
   keyboardType,
+  secureTextEntry = false,
   error,
   busy = false,
   notice,
@@ -146,6 +149,7 @@ export function TextInputSheetContent({
         selection={selection}
         onSelectionChange={selection ? () => setSelection(undefined) : undefined}
         keyboardType={keyboardType}
+        secureTextEntry={secureTextEntry}
         returnKeyType="done"
         onSubmitEditing={handleSubmit}
         style={groupFieldStyles.underHeader}

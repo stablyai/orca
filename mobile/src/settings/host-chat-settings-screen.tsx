@@ -27,6 +27,8 @@ import {
 } from './host-chat-settings-model'
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
+import { useHostAgentBehaviorEditor } from './host-agent-behavior-editor'
+import { useHostAgentLaunchEditor } from './host-agent-launch-editor'
 
 function idleStopLabel(minutes: number, t: Translate): string {
   if (minutes === NATIVE_CHAT_IDLE_STOP_NEVER) {
@@ -155,16 +157,25 @@ export default function HostChatSettingsScreen({
     }
   }
 
-  const title = t('settings.hostChatSettings.title', 'Chats on {{name}}', {
-    name: host?.name ?? t('settings.hostChatSettings.thisComputer', 'this computer')
+  const hostName = host?.name ?? t('settings.hostChatSettings.thisComputer', 'this computer')
+  const behavior = useHostAgentBehaviorEditor({ settings, write, hostName })
+  const launch = useHostAgentLaunchEditor({
+    client,
+    hostCapabilities,
+    hostName: host?.name,
+    onFailed: setFailed
   })
+  const title = t('settings.hostChatSettings.title', 'Chats on {{name}}', { name: hostName })
   const idleStop = settings?.nativeChatIdleStopMinutes
   const switches = HOST_CHAT_SWITCH_KEYS.filter((key) => settings?.[key] !== undefined)
   const empty =
     settings !== null &&
     switches.length === 0 &&
     idleStop === undefined &&
-    queueFollowUps.value === null
+    queueFollowUps.value === null &&
+    !behavior.shown &&
+    launch.loaded &&
+    !launch.available
   const queueTitle = t('settings.hostChatSettings.queueFollowUpsTitle', 'Queue follow-ups')
 
   return (
@@ -172,15 +183,19 @@ export default function HostChatSettingsScreen({
       title={title}
       onBack={onBack}
       overlays={
-        <PickerModal<string>
-          visible={idlePickerOpen && idleStop !== undefined}
-          title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
-          subtitle={host?.name}
-          options={idleStopOptions(idleStop, t)}
-          selected={idleStop === undefined ? '' : String(idleStop)}
-          onSelect={(value) => void write('nativeChatIdleStopMinutes', Number(value))}
-          onClose={() => setIdlePickerOpen(false)}
-        />
+        <>
+          {launch.overlays}
+          {behavior.overlays}
+          <PickerModal<string>
+            visible={idlePickerOpen && idleStop !== undefined}
+            title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
+            subtitle={host?.name}
+            options={idleStopOptions(idleStop, t)}
+            selected={idleStop === undefined ? '' : String(idleStop)}
+            onSelect={(value) => void write('nativeChatIdleStopMinutes', Number(value))}
+            onClose={() => setIdlePickerOpen(false)}
+          />
+        </>
       }
     >
       {!client || settings === null ? (
@@ -264,6 +279,8 @@ export default function HostChatSettingsScreen({
               />
             </SettingsSection>
           ) : null}
+          {launch.sections}
+          {behavior.sections}
           {failed ? (
             <SettingsNote error>
               {t(

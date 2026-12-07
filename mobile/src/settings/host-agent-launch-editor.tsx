@@ -1,0 +1,317 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
+import { AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY } from '../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { isNativeChatShellEnvironmentName } from '../../../src/shared/native-chat/settings/native-chat-shell-environment'
+import { MOBILE_AGENT_CATALOG } from '../agents/mobile-agent-catalog'
+import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
+import { ListRow } from '../components/list/ListGroup'
+import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
+import { TextInputModal } from '../components/sheets/TextInputModal'
+import type { Translate } from '../i18n/mobile-i18n'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import {
+  argumentsMutation,
+  isSecretLookingEnvironmentName,
+  type HostAgentLaunch,
+  type HostAgentLaunchMutation,
+  type HostDefaultAgent
+} from './host-agent-launch-model'
+import { hostAgentLaunchMutate, hostAgentLaunchRead } from './host-agent-launch-operations'
+import { SettingsSection } from './settings-screen-frame'
+
+const AUTO = 'auto'
+const BLANK = 'blank'
+
+type Sheet =
+  | { kind: 'default-agent' | 'agent' | 'arguments' | 'environment-name' }
+  | { kind: 'environment-actions' | 'environment-value'; name: string }
+  | null
+
+function defaultAgentLabel(agent: HostDefaultAgent, t: Translate): string {
+  if (agent === null) {
+    return t('settings.hostAgentLaunch.defaultAgentAuto', 'Auto')
+  }
+  return agent === BLANK
+    ? t('settings.hostAgentLaunch.blankTerminal', 'Blank Terminal')
+    : mobileTuiAgentLabel(agent)
+}
+
+/** Agents a person can pick here: the host's enabled ones, plus any it still keeps settings for. */
+function editableAgents(launch: HostAgentLaunch): TuiAgent[] {
+  const configured = new Set<string>([
+    ...Object.keys(launch.args),
+    ...Object.keys(launch.environmentNames)
+  ])
+  return MOBILE_AGENT_CATALOG.map((entry) => entry.id).filter(
+    (agent) => !launch.disabledTuiAgents.includes(agent) || configured.has(agent)
+  )
+}
+
+function initialAgent(launch: HostAgentLaunch, agents: readonly TuiAgent[]): TuiAgent | null {
+  const preferred = launch.defaultTuiAgent
+  return preferred !== null && preferred !== BLANK && agents.includes(preferred)
+    ? preferred
+    : (agents[0] ?? null)
+}
+
+/**
+ * The computer's default agent and each agent's arguments and environment. Shown only when the
+ * computer says a phone may change them; values of saved variables never leave the computer.
+ */
+export function useHostAgentLaunchEditor({
+  client,
+  hostCapabilities,
+  hostName,
+  onFailed
+}: {
+  client: RpcClient | null
+  hostCapabilities: readonly string[]
+  hostName: string | undefined
+  onFailed: (failed: boolean) => void
+}): { loaded: boolean; available: boolean; sections: ReactNode; overlays: ReactNode } {
+  const t = useMobileTranslation()
+  const accepts = hostCapabilities.includes(AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY)
+  const [launch, setLaunch] = useState<HostAgentLaunch | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [picked, setPicked] = useState<TuiAgent | null>(null)
+  const [sheet, setSheet] = useState<Sheet>(null)
+
+  useEffect(() => {
+    if (!client || !accepts) {
+      setLoaded(!accepts)
+      return
+    }
+    let cancelled = false
+    void hostAgentLaunchRead
+      .request(client)
+      .then((reply) => {
+        const verdict = hostAgentLaunchRead.interpret(reply)
+        if (!cancelled) {
+          setLaunch(verdict.accepted ? (verdict.value ?? null) : null)
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setLoaded(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [client, accepts])
+
+  async function mutate(mutation: HostAgentLaunchMutation): Promise<boolean> {
+    if (!client) {
+      return false
+    }
+    onFailed(false)
+    try {
+      const reply = await hostAgentLaunchMutate.request(client, mutation)
+      const verdict = hostAgentLaunchMutate.interpret(reply)
+      if (!verdict.accepted || !verdict.value) {
+        throw new Error('refused')
+      }
+      setLaunch(verdict.value)
+      return true
+    } catch {
+      onFailed(true)
+      return false
+    }
+  }
+
+  async function mutateAndClose(mutation: HostAgentLaunchMutation): Promise<void> {
+    if (await mutate(mutation)) {
+      setSheet(null)
+    }
+  }
+
+  if (!accepts || !client || !launch) {
+    return { loaded, available: false, sections: null, overlays: null }
+  }
+
+  const agents = editableAgents(launch)
+  const agent = picked !== null && agents.includes(picked) ? picked : initialAgent(launch, agents)
+  const args = agent ? (launch.args[agent] ?? '') : ''
+  const names = agent ? (launch.environmentNames[agent] ?? []) : []
+  const agentLabel = agent ? mobileTuiAgentLabel(agent) : ''
+  const defaultTitle = t('settings.hostAgentLaunch.defaultAgentTitle', 'Default agent')
+  const agentOptions: PickerOption<string>[] = agents.map((id) => ({
+    value: id,
+    label: mobileTuiAgentLabel(id),
+    renderIcon: () => <MobileAgentIcon agentId={id} size={18} />
+  }))
+  const defaultOptions: PickerOption<string>[] = [
+    { value: AUTO, label: defaultAgentLabel(null, t) },
+    { value: BLANK, label: defaultAgentLabel(BLANK, t) },
+    ...agentOptions.filter((option) => !launch.disabledTuiAgents.includes(option.value))
+  ]
+  const valueSheet = sheet?.kind === 'environment-value' ? sheet : null
+  const actionsSheet = sheet?.kind === 'environment-actions' ? sheet : null
+
+  const sections = (
+    <>
+      <SettingsSection
+        title={t('settings.hostAgentLaunch.sectionTitle', 'Agents')}
+        footer={t(
+          'settings.hostAgentLaunch.defaultAgentFooter',
+          'The agent new tabs and workspaces on this computer start with.'
+        )}
+      >
+        <ListRow
+          title={defaultTitle}
+          value={defaultAgentLabel(launch.defaultTuiAgent, t)}
+          picker
+          onPress={() => setSheet({ kind: 'default-agent' })}
+          testID="host-agent-default"
+        />
+      </SettingsSection>
+      {agent ? (
+        <SettingsSection
+          title={t('settings.hostAgentLaunch.launchTitle', 'Launch settings')}
+          footer={t(
+            'settings.hostAgentLaunch.launchFooter',
+            'Arguments and environment variables this computer adds when it starts the agent. Saved values stay on the computer.'
+          )}
+        >
+          <ListRow
+            title={t('settings.hostAgentLaunch.agentTitle', 'Agent')}
+            value={agentLabel}
+            picker
+            onPress={() => setSheet({ kind: 'agent' })}
+            testID="host-agent-launch-agent"
+          />
+          <ListRow
+            title={t('settings.hostAgentLaunch.argumentsTitle', 'Arguments')}
+            subtitle={args || t('settings.hostAgentLaunch.argumentsEmpty', 'None')}
+            subtitleMono={args.length > 0}
+            navigates
+            onPress={() => setSheet({ kind: 'arguments' })}
+            testID="host-agent-launch-arguments"
+          />
+          {names.map((name) => (
+            <ListRow
+              key={name}
+              title={name}
+              value={t('settings.hostAgentLaunch.savedValue', 'Saved')}
+              navigates
+              onPress={() => setSheet({ kind: 'environment-actions', name })}
+            />
+          ))}
+          <ListRow
+            title={t('settings.hostAgentLaunch.addVariable', 'Add environment variable')}
+            accent
+            onPress={() => setSheet({ kind: 'environment-name' })}
+            testID="host-agent-launch-add-variable"
+          />
+        </SettingsSection>
+      ) : null}
+    </>
+  )
+
+  const overlays = (
+    <>
+      <PickerModal<string>
+        visible={sheet?.kind === 'default-agent'}
+        title={defaultTitle}
+        subtitle={hostName}
+        options={defaultOptions}
+        selected={launch.defaultTuiAgent ?? AUTO}
+        onSelect={(value) => {
+          const next: HostDefaultAgent =
+            value === AUTO
+              ? null
+              : value === BLANK
+                ? BLANK
+                : (agents.find((a) => a === value) ?? null)
+          void mutate({ type: 'default', agent: next })
+        }}
+        onClose={() => setSheet(null)}
+      />
+      <PickerModal<string>
+        visible={sheet?.kind === 'agent'}
+        title={t('settings.hostAgentLaunch.agentTitle', 'Agent')}
+        subtitle={hostName}
+        options={agentOptions}
+        selected={agent ?? ''}
+        onSelect={(value) => setPicked(agents.find((a) => a === value) ?? null)}
+        onClose={() => setSheet(null)}
+        searchable
+      />
+      <TextInputModal
+        visible={sheet?.kind === 'arguments' && agent !== null}
+        title={t('settings.hostAgentLaunch.argumentsTitle', 'Arguments')}
+        subtitle={agentLabel}
+        defaultValue={args}
+        placeholder={t('settings.hostAgentLaunch.argumentsPlaceholder', 'e.g. --verbose')}
+        allowEmpty
+        onSubmit={(value) => {
+          if (agent) {
+            void mutateAndClose(argumentsMutation(launch, agent, value))
+          }
+        }}
+        onCancel={() => setSheet(null)}
+      />
+      <TextInputModal
+        visible={sheet?.kind === 'environment-name'}
+        title={t('settings.hostAgentLaunch.variableNameTitle', 'Environment variable name')}
+        subtitle={agentLabel}
+        placeholder={t('settings.hostAgentLaunch.variableNamePlaceholder', 'Variable name')}
+        onSubmit={(value) => {
+          if (isNativeChatShellEnvironmentName(value)) {
+            setSheet({ kind: 'environment-value', name: value })
+          }
+        }}
+        onCancel={() => setSheet(null)}
+        submitLabel={t('settings.hostAgentLaunch.next', 'Next')}
+      />
+      <TextInputModal
+        visible={valueSheet !== null && agent !== null}
+        title={t('settings.hostAgentLaunch.variableValueTitle', 'Value for {{name}}', {
+          name: valueSheet?.name ?? ''
+        })}
+        subtitle={agentLabel}
+        placeholder={
+          valueSheet && names.includes(valueSheet.name)
+            ? t('settings.hostAgentLaunch.replaceValue', 'Saved value · enter to replace')
+            : t('settings.hostAgentLaunch.value', 'Value')
+        }
+        secureTextEntry={valueSheet ? isSecretLookingEnvironmentName(valueSheet.name) : false}
+        allowEmpty
+        onSubmit={(value) => {
+          if (agent && valueSheet) {
+            void mutateAndClose({ type: 'environment-set', agent, name: valueSheet.name, value })
+          }
+        }}
+        onCancel={() => setSheet(null)}
+      />
+      <PickerModal<string>
+        visible={actionsSheet !== null}
+        title={actionsSheet?.name ?? ''}
+        subtitle={agentLabel}
+        options={[
+          { value: 'replace', label: t('settings.hostAgentLaunch.replace', 'Replace value') },
+          { value: 'remove', label: t('settings.hostAgentLaunch.remove', 'Remove') }
+        ]}
+        selected=""
+        onSelect={(value) => {
+          if (!actionsSheet || !agent) {
+            return
+          }
+          if (value === 'replace') {
+            setSheet({ kind: 'environment-value', name: actionsSheet.name })
+            return
+          }
+          void mutateAndClose({ type: 'environment-remove', agent, name: actionsSheet.name })
+        }}
+        onClose={() =>
+          setSheet((current) => (current?.kind === 'environment-actions' ? null : current))
+        }
+      />
+    </>
+  )
+
+  return { loaded, available: true, sections, overlays }
+}

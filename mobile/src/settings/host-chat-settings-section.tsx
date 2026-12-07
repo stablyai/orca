@@ -39,7 +39,7 @@ export function HostChatSettingsSection() {
       separatorInset={LIST_LEADING_INSET}
       footer={t(
         'settings.hostChatSettings.sectionFooter',
-        'Naming, usage limits and idle agents are set on each computer and apply on every device.'
+        'Agent defaults, naming, usage limits and idle agents are set on each computer and apply on every device.'
       )}
     >
       {hosts.map((host) => (

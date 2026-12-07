@@ -248,6 +248,8 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerKeepOpen',
   ...MOBILE_PROJECT_RPC_METHODS,
   'settings.getAgentLaunch',
+  // Default agent, arguments and environment on the host that launches them; gated by AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY.
+  'settings.mutateAgentLaunch',
   // The host that owns the workspace scans its skills.
   'skills.discover',
   // SSH targets belong to the host that holds them; untargeted calls stay the Mac's own, as on the desktop.
