@@ -24227,7 +24227,7 @@
           "alwaysKeptLabel": "Her zaman korunur",
           "alwaysKeptList": "Sabitlenmiş çalışma alanları, çalışan ajan veya terminaller, düzenleyicide kaydedilmemiş değişiklikler, commit edilmemiş değişiklikler ve push edilmemiş commit’ler.",
           "unattendedDeletion": "Zamanlanmış temizliğin çalışma alanlarını silmesine izin ver",
-          "unattendedDeletionDescription": "Kapalı: başlatmada, güncellemelerden sonra ve saatlik çalışmalar yalnızca kurallarınızla eşleşenleri listeler. \"Kuralları şimdi çalıştır\" yine de siler."
+          "unattendedDeletionDescription": "Kapalı: başlatmada, güncellemelerden sonra, saatlik ve bir kural değişikliğinden sonraki çalışmalar yalnızca kurallarınızla eşleşenleri listeler. \"Kuralları şimdi çalıştır\" yine de siler."
         },
         "activity": {
           "loadFailed": "Etkinlik yüklenemedi: {{error}}",

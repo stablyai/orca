@@ -37,11 +37,11 @@ export type DecidedCleanupWorkspace = {
 }
 
 /** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused.
- * Given a run's trigger, a run nobody started keeps every would-be removal unless the person opted in. */
+ * A run nobody started keeps every would-be removal unless the person opted in. */
 export function partitionDecidedWorkspaceCleanups(
   decided: readonly DecidedCleanupWorkspace[],
-  store?: Pick<RuntimeStore, 'getSettings'>,
-  trigger?: WorkspaceCleanupRunTrigger
+  store: Pick<RuntimeStore, 'getSettings'>,
+  trigger: WorkspaceCleanupRunTrigger
 ): {
   keptRows: WorkspaceCleanupRunRow[]
   keptIds: string[]
@@ -51,8 +51,7 @@ export function partitionDecidedWorkspaceCleanups(
   const keptIds: string[] = []
   const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
   // Read after evaluation, so turning the safety switch off mid-pass still holds this run.
-  const mayDelete =
-    !store || !trigger || mayDeleteWorkspacesOnTrigger({ settings: store.getSettings(), trigger })
+  const mayDelete = mayDeleteWorkspacesOnTrigger({ settings: store.getSettings(), trigger })
   for (const { workspace, ref, evaluation } of decided) {
     if (evaluation.action === 'delete' && !mayDelete) {
       // Not a reusable keep: the next run must re-read this workspace before it may delete it.
@@ -172,7 +171,12 @@ export function shouldRecordWorkspaceCleanupRun(
     run.counts.removed === 0 &&
     run.counts.archived === 0 &&
     run.counts.failed === 0 &&
-    run.rows.every((row) => row.outcome === 'kept' && row.reason === undefined)
+    // A removal the safety switch held is no receipt either: it would record every hourly run.
+    run.rows.every(
+      (row) =>
+        row.outcome === 'kept' &&
+        (row.reason === undefined || row.keepCause === 'unattended-deletion-off')
+    )
   return (
     !isScheduled ||
     run.error !== undefined ||

@@ -25351,7 +25351,7 @@
           "alwaysKeptLabel": "Sempre mantidos",
           "alwaysKeptList": "Espaços de trabalho fixados, agentes ou terminais em execução, alterações não salvas no editor, alterações não commitadas, commits não enviados.",
           "unattendedDeletion": "Permitir que a limpeza agendada exclua espaços de trabalho",
-          "unattendedDeletionDescription": "Desativado: as execuções ao iniciar, após atualizações e a cada hora apenas listam o que suas regras encontram. \"Executar regras agora\" continua excluindo."
+          "unattendedDeletionDescription": "Desativado: as execuções ao iniciar, após atualizações, a cada hora e após alterar uma regra apenas listam o que suas regras encontram. \"Executar regras agora\" continua excluindo."
         },
         "activity": {
           "loadFailed": "Não foi possível carregar a atividade: {{error}}",

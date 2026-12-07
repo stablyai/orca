@@ -24204,7 +24204,7 @@
           "alwaysKeptLabel": "Toujours conservés",
           "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées, commits non poussés.",
           "unattendedDeletion": "Autoriser le nettoyage planifié à supprimer des espaces de travail",
-          "unattendedDeletionDescription": "Désactivé : les exécutions au lancement, après les mises à jour et toutes les heures listent seulement ce que vos règles ciblent. « Exécuter les règles maintenant » supprime toujours."
+          "unattendedDeletionDescription": "Désactivé : les exécutions au lancement, après les mises à jour, toutes les heures et après un changement de règle listent seulement ce que vos règles ciblent. « Exécuter les règles maintenant » supprime toujours."
         },
         "activity": {
           "loadFailed": "Impossible de charger l'activité : {{error}}",

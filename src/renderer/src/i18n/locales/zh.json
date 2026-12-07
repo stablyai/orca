@@ -23203,7 +23203,7 @@
           "alwaysKeptLabel": "始终保留",
           "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交",
           "unattendedDeletion": "允许计划清理删除工作区",
-          "unattendedDeletionDescription": "关闭时：启动时、更新后和每小时的运行只列出规则匹配的内容。“立即运行规则”仍会删除。"
+          "unattendedDeletionDescription": "关闭时：启动时、更新后、每小时以及更改规则后的运行只列出规则匹配的内容。“立即运行规则”仍会删除。"
         },
         "activity": {
           "loadFailed": "无法加载活动记录：{{error}}",

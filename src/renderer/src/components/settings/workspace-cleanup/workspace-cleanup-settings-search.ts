@@ -175,7 +175,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.protection.unattendedDeletionDescription',
-          'Off: runs at launch, after updates and every hour only list what your rules match. Run rules now still deletes.'
+          'Off: runs at launch, after updates, every hour and after a rule change only list what your rules match. Run rules now still deletes.'
         ),
         keywords: [
           ...cleanupKeywords(),

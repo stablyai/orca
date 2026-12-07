@@ -24194,7 +24194,7 @@
           "alwaysKeptLabel": "Immer behalten",
           "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits.",
           "unattendedDeletion": "Geplante Bereinigung darf Arbeitsbereiche löschen",
-          "unattendedDeletionDescription": "Aus: Läufe beim Start, nach Updates und stündlich listen nur auf, was deine Regeln treffen. „Regeln jetzt ausführen“ löscht weiterhin."
+          "unattendedDeletionDescription": "Aus: Läufe beim Start, nach Updates, stündlich und nach einer Regeländerung listen nur auf, was deine Regeln treffen. „Regeln jetzt ausführen“ löscht weiterhin."
         },
         "activity": {
           "loadFailed": "Aktivität konnte nicht geladen werden: {{error}}",

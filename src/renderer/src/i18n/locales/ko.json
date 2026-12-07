@@ -23411,7 +23411,7 @@
           "alwaysKeptLabel": "항상 유지",
           "alwaysKeptList": "고정한 워크스페이스, 실행 중인 에이전트 또는 터미널, 저장하지 않은 편집기 변경, 커밋하지 않은 변경, 푸시하지 않은 커밋.",
           "unattendedDeletion": "예약된 정리에서 워크스페이스 삭제 허용",
-          "unattendedDeletionDescription": "끄기: 실행 시, 업데이트 후, 매시간 실행은 규칙과 일치하는 항목을 나열만 합니다. \"규칙 지금 실행\"은(는) 계속 삭제합니다."
+          "unattendedDeletionDescription": "끄기: 실행 시, 업데이트 후, 매시간, 규칙 변경 후 실행은 규칙과 일치하는 항목을 나열만 합니다. \"규칙 지금 실행\"은(는) 계속 삭제합니다."
         },
         "activity": {
           "loadFailed": "활동을 불러올 수 없습니다: {{error}}",

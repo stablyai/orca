@@ -25222,7 +25222,7 @@
           "alwaysKeptLabel": "Always kept",
           "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits.",
           "unattendedDeletion": "Let scheduled cleanup delete workspaces",
-          "unattendedDeletionDescription": "Off: runs at launch, after updates and every hour only list what your rules match. Run rules now still deletes."
+          "unattendedDeletionDescription": "Off: runs at launch, after updates, every hour and after a rule change only list what your rules match. Run rules now still deletes."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
