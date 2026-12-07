@@ -33,7 +33,8 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import {
-  isDisclosureOpen,
+  getDisclosureChoice,
+  setDisclosureChoice,
   toggleDisclosure
 } from '../../worktree/agent-lineage/agent-child-disclosure'
 import type { MobileHomeData } from '../use-mobile-home-data'
@@ -155,12 +156,11 @@ export function MobileHomeAgentsTab(props: {
           groupsShown: paging.groupsShown,
           workersShown: paging.workersShown,
           openByDefault: paging.openByDefault ?? NO_GROUPS,
-          toggled: isDisclosureOpen
+          disclosure: getDisclosureChoice
         })
       ),
     [list.sections, view.groupBy, searching, paging, props.active]
   )
-  // Stable, so a live update or clock tick hands every row the same props.
   const sectionActions = useMemo<AgentSectionListActions>(
     () => ({
       onToggle: (key) => {
@@ -168,8 +168,8 @@ export function MobileHomeAgentsTab(props: {
         setPaging((current) => ({ ...current }))
       },
       onToggleSection: (entry) => {
-        for (const key of entry.toggleKeys) {
-          toggleDisclosure(key)
+        if (entry.disclosureKey) {
+          setDisclosureChoice(entry.disclosureKey, !entry.open)
         }
         setPaging((current) => toggleAgentListSection(current, entry))
       },
