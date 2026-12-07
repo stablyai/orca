@@ -180,7 +180,7 @@ export class PluginMarketplaceStore {
       fetchedAt: input.fetchedAt ?? Date.now(),
       marketplace: input.marketplace
     })
-    await writeAtomicJson(this.snapshotPath(input.source.id), snapshot)
+    await writeAtomicJson(this.snapshotPath(input.source.id), snapshot, { compact: true })
     this.snapshots.set(input.source.id, Promise.resolve(snapshot))
     return snapshot
   }
@@ -302,7 +302,14 @@ async function readBoundedText(path: string, limit: number): Promise<string> {
   return Buffer.concat(chunks, totalBytes).toString('utf8')
 }
 
-async function writeAtomicJson(path: string, value: unknown): Promise<void> {
+async function writeAtomicJson(
+  path: string,
+  value: unknown,
+  options?: { compact?: boolean }
+): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  await writePluginFileAtomically(path, `${JSON.stringify(value, null, 2)}\n`)
+  const text = options?.compact
+    ? `${JSON.stringify(value)}\n`
+    : `${JSON.stringify(value, null, 2)}\n`
+  await writePluginFileAtomically(path, text)
 }
