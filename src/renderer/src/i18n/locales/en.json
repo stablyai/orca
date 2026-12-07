@@ -33269,13 +33269,22 @@
       "relayProjectsEmpty": "No projects selected yet. Pick one below or add a custom project name.",
       "relayProjectsAvailable": "Available in Orca",
       "relayProjectRemove": "Remove {{name}}",
+      "relayProjectPrimaryTooltip": "Primary project (higher weight) — click to unmark",
+      "relayProjectMarkPrimaryTooltip": "Mark as primary project (higher weight)",
+      "relayProjectUnmarkPrimary": "Unmark {{name}} as primary",
+      "relayProjectMarkPrimary": "Mark {{name}} as primary",
+      "relayProjectsPrimaryHint": "Click the star on any project to mark it as primary so it receives more weight in rotation.",
       "relayProjectCustomPlaceholder": "Add custom project name (e.g. bidchex-repos)…",
       "relayProjectAdd": "Add",
       "relayIntervalTitle": "Relay interval (minutes)",
       "relayIntervalDesc": "How often Relay mode sends keepalive heartbeats (1 to 30 minutes).",
       "relayIntervalRangeDesc": "Randomly varies each keepalive interval between min and max minutes so activity looks natural (1 to 30 minutes).",
       "relayIntervalMinLabel": "Minimum relay interval (minutes)",
-      "relayIntervalMaxLabel": "Maximum relay interval (minutes)"
+      "relayIntervalMaxLabel": "Maximum relay interval (minutes)",
+      "relayIntervalSecondsTitle": "Relay interval (seconds)",
+      "relayIntervalSecondsDesc": "Randomly varies each keepalive interval between min and max seconds so activity looks natural (30 to 1800s).",
+      "relayIntervalMinSecondsLabel": "Minimum relay interval (seconds)",
+      "relayIntervalMaxSecondsLabel": "Maximum relay interval (seconds)"
     },
     "actions": {
       "resumeShort": "Resume",

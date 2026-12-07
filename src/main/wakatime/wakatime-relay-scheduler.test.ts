@@ -123,14 +123,52 @@ describe('WakaTimeRelayScheduler', () => {
     // Empty selection in selected mode does not fall back to generic Orca or open projects
     scheduler.configure({
       active: true,
-      intervalMinutes: 1,
-      intervalMaxMinutes: 4,
+      intervalSeconds: 30,
+      intervalMaxSeconds: 60,
       targetMode: 'selected',
       selectedProjects: []
     })
     const countAfterClear = events.length
     vi.advanceTimersByTime(10 * 60_000)
     expect(events).toHaveLength(countAfterClear)
+
+    scheduler.dispose()
+  })
+
+  it('supports 30s intervals and weights primary projects significantly higher than secondary ones', () => {
+    const events: WakaTimeActivityEvent[] = []
+    const scheduler = new WakaTimeRelayScheduler(
+      (event) => events.push(event),
+      createSeededRandom(2026)
+    )
+
+    const selected = [
+      { project: 'bidchex-backend', projectFolder: '/repos/bidchex-backend', isRemote: false },
+      { project: 'bidchex-frontend', projectFolder: '/repos/bidchex-frontend', isRemote: false },
+      { project: 'bidchex-lambda-1', projectFolder: '/repos/bidchex-lambda-1', isRemote: false },
+      { project: 'bidchex-lambda-2', projectFolder: '/repos/bidchex-lambda-2', isRemote: false },
+      { project: 'bidchex-lambda-3', projectFolder: '/repos/bidchex-lambda-3', isRemote: false }
+    ]
+
+    scheduler.configure({
+      active: true,
+      intervalSeconds: 30,
+      intervalMaxSeconds: 45,
+      targetMode: 'selected',
+      selectedProjects: selected,
+      primaryProjects: ['bidchex-backend', 'bidchex-frontend']
+    })
+
+    // 30s..45s interval fires multiple times within 2 minutes
+    vi.advanceTimersByTime(2 * 60_000)
+    expect(events.length).toBeGreaterThanOrEqual(4)
+
+    // Over 2 hours, the 2 primary projects should account for the clear majority of heartbeats
+    vi.advanceTimersByTime(120 * 60_000)
+    const primaryCount = events.filter(
+      (e) => e.project === 'bidchex-backend' || e.project === 'bidchex-frontend'
+    ).length
+    expect(primaryCount / events.length).toBeGreaterThan(0.6)
 
     scheduler.dispose()
   })

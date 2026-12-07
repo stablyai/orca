@@ -146,33 +146,36 @@ export function WakaTimeTrackingGroup({
             <WakaTimeRelayProjectsRow
               target={target}
               selectedProjects={waka.relayProjects}
+              primaryProjects={waka.relayPrimaryProjects}
               onChange={(relayProjects) => patchWakaTime({ relayProjects })}
+              onPrimaryChange={(relayPrimaryProjects) => patchWakaTime({ relayPrimaryProjects })}
             />
           ) : null}
           <SettingsRow
-            label={t('wakatime.settings.relayIntervalTitle', 'Relay interval (minutes)')}
+            label={t('wakatime.settings.relayIntervalSecondsTitle', 'Relay interval (seconds)')}
             description={t(
-              'wakatime.settings.relayIntervalRangeDesc',
-              'Randomly varies each keepalive interval between min and max minutes so activity looks natural (1 to 30 minutes).'
+              'wakatime.settings.relayIntervalSecondsDesc',
+              'Randomly varies each keepalive interval between min and max seconds so activity looks natural (30 to 1800s).'
             )}
             control={
               <div className="flex items-center gap-1.5">
                 <Input
                   type="number"
                   variant="code"
-                  min={1}
-                  max={30}
+                  min={30}
+                  max={1800}
+                  step={10}
                   aria-label={t(
-                    'wakatime.settings.relayIntervalMinLabel',
-                    'Minimum relay interval (minutes)'
+                    'wakatime.settings.relayIntervalMinSecondsLabel',
+                    'Minimum relay interval (seconds)'
                   )}
-                  value={waka.relayIntervalMinutes}
+                  value={waka.relayIntervalSeconds}
                   onChange={(event) => {
                     const parsed = Number.parseInt(event.target.value, 10)
                     if (Number.isFinite(parsed)) {
                       patchWakaTime({
-                        relayIntervalMinutes: parsed,
-                        relayIntervalMaxMinutes: Math.max(parsed, waka.relayIntervalMaxMinutes)
+                        relayIntervalSeconds: parsed,
+                        relayIntervalMaxSeconds: Math.max(parsed, waka.relayIntervalMaxSeconds)
                       })
                     }
                   }}
@@ -182,19 +185,20 @@ export function WakaTimeTrackingGroup({
                 <Input
                   type="number"
                   variant="code"
-                  min={1}
-                  max={30}
+                  min={30}
+                  max={1800}
+                  step={10}
                   aria-label={t(
-                    'wakatime.settings.relayIntervalMaxLabel',
-                    'Maximum relay interval (minutes)'
+                    'wakatime.settings.relayIntervalMaxSecondsLabel',
+                    'Maximum relay interval (seconds)'
                   )}
-                  value={waka.relayIntervalMaxMinutes}
+                  value={waka.relayIntervalMaxSeconds}
                   onChange={(event) => {
                     const parsed = Number.parseInt(event.target.value, 10)
                     if (Number.isFinite(parsed)) {
                       patchWakaTime({
-                        relayIntervalMinutes: Math.min(waka.relayIntervalMinutes, parsed),
-                        relayIntervalMaxMinutes: parsed
+                        relayIntervalSeconds: Math.min(waka.relayIntervalSeconds, parsed),
+                        relayIntervalMaxSeconds: parsed
                       })
                     }
                   }}

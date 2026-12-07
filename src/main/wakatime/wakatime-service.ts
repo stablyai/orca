@@ -274,11 +274,12 @@ class WakaTimeService {
     const paused = this.engine?.getSnapshot().paused ?? false
     this.relayScheduler?.configure({
       active: this.currentSettings.enabled && !paused && this.currentSettings.relayModeEnabled,
-      intervalMinutes: this.currentSettings.relayIntervalMinutes,
-      intervalMaxMinutes: this.currentSettings.relayIntervalMaxMinutes,
+      intervalSeconds: this.currentSettings.relayIntervalSeconds,
+      intervalMaxSeconds: this.currentSettings.relayIntervalMaxSeconds,
       targetMode: this.currentSettings.relayTargetMode,
       selectedProjects:
-        this.currentSettings.relayTargetMode === 'selected' ? this.getSelectedRelayProjects() : []
+        this.currentSettings.relayTargetMode === 'selected' ? this.getSelectedRelayProjects() : [],
+      primaryProjects: this.currentSettings.relayPrimaryProjects
     })
   }
 

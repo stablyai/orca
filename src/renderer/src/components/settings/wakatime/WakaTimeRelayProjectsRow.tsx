@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Check, Plus, X } from 'lucide-react'
+import { Plus, Star, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -11,7 +12,9 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 type WakaTimeRelayProjectsRowProps = {
   target: RuntimeClientTarget
   selectedProjects: readonly string[]
+  primaryProjects: readonly string[]
   onChange: (next: string[]) => void
+  onPrimaryChange: (next: string[]) => void
 }
 
 function matchesTargetHost(
@@ -35,7 +38,9 @@ function matchesTargetHost(
 export function WakaTimeRelayProjectsRow({
   target,
   selectedProjects,
-  onChange
+  primaryProjects,
+  onChange,
+  onPrimaryChange
 }: WakaTimeRelayProjectsRowProps): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
@@ -84,6 +89,11 @@ export function WakaTimeRelayProjectsRow({
     [selectedProjects]
   )
 
+  const primaryLower = useMemo(
+    () => new Set(primaryProjects.map((name) => name.toLowerCase())),
+    [primaryProjects]
+  )
+
   const unselectedAvailable = useMemo(
     () => availableProjects.filter((name) => !selectedLower.has(name.toLowerCase())),
     [availableProjects, selectedLower]
@@ -103,6 +113,18 @@ export function WakaTimeRelayProjectsRow({
   const removeProject = (name: string): void => {
     const needle = name.toLowerCase()
     onChange(selectedProjects.filter((item) => item.toLowerCase() !== needle))
+    if (primaryLower.has(needle)) {
+      onPrimaryChange(primaryProjects.filter((item) => item.toLowerCase() !== needle))
+    }
+  }
+
+  const togglePrimary = (name: string): void => {
+    const needle = name.toLowerCase()
+    if (primaryLower.has(needle)) {
+      onPrimaryChange(primaryProjects.filter((item) => item.toLowerCase() !== needle))
+    } else {
+      onPrimaryChange([...primaryProjects, name])
+    }
   }
 
   const handleAddCustom = (): void => {
@@ -129,24 +151,82 @@ export function WakaTimeRelayProjectsRow({
       </div>
 
       {selectedProjects.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {selectedProjects.map((name) => (
-            <span
-              key={name}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-accent/60 px-2 py-1 text-xs font-medium text-foreground"
-            >
-              <Check className="size-3 shrink-0 text-foreground" />
-              <span className="max-w-[220px] truncate">{name}</span>
-              <button
-                type="button"
-                onClick={() => removeProject(name)}
-                aria-label={t('wakatime.settings.relayProjectRemove', 'Remove {{name}}', { name })}
-                className="ml-0.5 rounded-sm p-0.5 text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-          ))}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {selectedProjects.map((name) => {
+              const isPrimary = primaryLower.has(name.toLowerCase())
+              return (
+                <span
+                  key={name}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-foreground transition-colors',
+                    isPrimary ? 'border-foreground/30 bg-accent' : 'border-border bg-accent/60'
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => togglePrimary(name)}
+                    title={
+                      isPrimary
+                        ? t(
+                            'wakatime.settings.relayProjectPrimaryTooltip',
+                            'Primary project (higher weight) — click to unmark'
+                          )
+                        : t(
+                            'wakatime.settings.relayProjectMarkPrimaryTooltip',
+                            'Mark as primary project (higher weight)'
+                          )
+                    }
+                    aria-label={
+                      isPrimary
+                        ? t(
+                            'wakatime.settings.relayProjectUnmarkPrimary',
+                            'Unmark {{name}} as primary',
+                            {
+                              name
+                            }
+                          )
+                        : t(
+                            'wakatime.settings.relayProjectMarkPrimary',
+                            'Mark {{name}} as primary',
+                            {
+                              name
+                            }
+                          )
+                    }
+                    aria-pressed={isPrimary}
+                    className={cn(
+                      'rounded-sm p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                      isPrimary
+                        ? 'text-foreground'
+                        : 'text-muted-foreground/60 hover:text-foreground'
+                    )}
+                  >
+                    <Star className={cn('size-3 shrink-0', isPrimary ? 'fill-current' : '')} />
+                  </button>
+                  <span className="max-w-[220px] truncate">{name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeProject(name)}
+                    aria-label={t('wakatime.settings.relayProjectRemove', 'Remove {{name}}', {
+                      name
+                    })}
+                    className="ml-0.5 rounded-sm p-0.5 text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </span>
+              )
+            })}
+          </div>
+          {selectedProjects.length > 1 ? (
+            <p className="text-2xs text-muted-foreground">
+              {t(
+                'wakatime.settings.relayProjectsPrimaryHint',
+                'Click the star on any project to mark it as primary so it receives more weight in rotation.'
+              )}
+            </p>
+          ) : null}
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
