@@ -1,6 +1,10 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
-import type { BitbucketAuthMode } from '../../../../../shared/bitbucket/bitbucket-credentials'
+import type {
+  BitbucketAuthMode,
+  BitbucketConnectArgs,
+  BitbucketConnectResult
+} from '../../../../../shared/bitbucket/bitbucket-credentials'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,10 +20,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  BitbucketConnectArgs,
-  BitbucketConnectResult
-} from '../../../../../shared/bitbucket/bitbucket-credentials'
 import { bitbucketConnect } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { bitbucketConnectErrorText } from '@/lib/source-control/remote/bitbucket-connect-error-copy'
