@@ -173,3 +173,54 @@ export async function parseQwenUsageFile(
   }
   throw new Error(`Qwen usage shard changed while reading: ${input.info.path}`)
 }
+
+/** Re-aggregate only the owned keys still safe to reclaim from a readable shard. */
+export async function projectQwenUsageOwnedKeysFromFile(
+  filePath: string,
+  ownedKeys: ReadonlySet<string>,
+  cwdBySession: ReadonlyMap<string, string | null>,
+  resolveWorktree: UsageWorktreeResolver
+): Promise<{
+  sessions: QwenUsagePersistedFile['sessions']
+  dailyAggregates: QwenUsagePersistedFile['dailyAggregates']
+} | null> {
+  if (ownedKeys.size === 0) {
+    return { sessions: [], dailyAggregates: [] }
+  }
+  let reader: Awaited<ReturnType<typeof openQwenUsageJsonlReader>>
+  try {
+    reader = await openQwenUsageJsonlReader(filePath)
+  } catch {
+    return null
+  }
+  try {
+    const accumulator = qwenUsageAggregation.createAccumulator()
+    const occurrencesByContentKey = new Map<string, number>()
+    for await (const { line, terminated } of readJsonlLinesFromOffset(filePath, 0, reader)) {
+      if (!terminated) {
+        continue
+      }
+      const parsed = parseQwenTokenUsageLine(line, cwdBySession)
+      if (!parsed) {
+        continue
+      }
+      const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
+      occurrencesByContentKey.set(parsed.eventKey, occurrence + 1)
+      const eventKey = eventKeyWithOccurrence(parsed.eventKey, occurrence, parsed.hasStableEventId)
+      if (!ownedKeys.has(eventKey)) {
+        continue
+      }
+      const attributed = attributeUsageEvent(parsed, resolveWorktree)
+      if (!attributed) {
+        continue
+      }
+      const event = parsed.localDay ? { ...attributed, day: parsed.localDay } : attributed
+      accumulator.add(event)
+    }
+    return accumulator.finalize()
+  } catch {
+    return null
+  } finally {
+    await reader.handle.close().catch(() => {})
+  }
+}

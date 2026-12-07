@@ -222,12 +222,13 @@ export async function scanQwenUsageFiles(
           file.path,
           error
         )
-        retainPreviousProjection(
+        await retainPreviousProjection(
           file.path,
           previous,
           cwdIndexFingerprint,
           processedByPath,
-          eventOwnerByKey
+          eventOwnerByKey,
+          { cwdBySession, resolveWorktree }
         )
       } else {
         console.warn(
