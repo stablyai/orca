@@ -87,7 +87,10 @@ export async function readNativeChatTranscriptCached(
   const epoch = cacheEpoch
   let filePath: string | null
   try {
-    filePath = await resolveSessionFilePath(agent, sessionId, { transcriptPath })
+    filePath = await resolveSessionFilePath(agent, sessionId, {
+      transcriptPath,
+      includeCompressedCodex: true
+    })
   } catch (err) {
     // Unavailability is neither cached nor marked missing; the next call must resolve again.
     return { error: wslTranscriptFsRefusal(err).message }

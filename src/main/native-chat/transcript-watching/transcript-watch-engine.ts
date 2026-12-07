@@ -10,6 +10,7 @@ import {
   type TranscriptFileVersion
 } from './transcript-file-version'
 import {
+  adoptIncrementalSnapshotCursor,
   createIncrementalTranscriptState,
   readIncrementalTranscriptMessages,
   resetIncrementalTranscriptState
@@ -31,6 +32,7 @@ import {
 } from '../transcript-filesystem/wsl-transcript-watcher-running-guard'
 import { observeWslTranscriptRunningState } from '../transcript-filesystem/wsl-transcript-running-observer'
 import { trackActiveNativeChatWatcher } from './transcript-watcher-count'
+import { isZstdTranscriptPath } from '../transcript-streaming/transcript-zstd-decompression'
 
 export async function installTranscriptWatcher(
   filePath: string,
@@ -39,6 +41,7 @@ export async function installTranscriptWatcher(
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
   const isWslPath = isWslTranscriptWatcherPath(filePath)
+  const isCompressed = isZstdTranscriptPath(filePath)
   if (!(await transcriptWatcherPathIsInstallable(filePath, signal))) {
     return null
   }
@@ -54,15 +57,10 @@ export async function installTranscriptWatcher(
   const gateAbort = new AbortController()
   let reading = false
   let pendingReadRequested = false
-  let rotationRetryCount = 0
 
   function scheduleRotationRetry(): void {
-    if (closed) {
-      return
-    }
-    const retryDelay = Math.min(25 * 2 ** Math.min(rotationRetryCount, 7), 2_000)
-    if (scheduler.scheduleRetry(retryDelay)) {
-      rotationRetryCount += 1
+    if (!closed) {
+      scheduler.scheduleBackoffRetry()
     }
   }
 
@@ -119,7 +117,7 @@ export async function installTranscriptWatcher(
       return
     }
     if (!nativeWatcher.needsRebind() || nativeWatcher.bind()) {
-      rotationRetryCount = 0
+      scheduler.resetBackoff()
       return
     }
     if (!isWslPath) {
@@ -137,7 +135,8 @@ export async function installTranscriptWatcher(
       current,
       watchedVersion,
       state,
-      currentBoundary
+      currentBoundary,
+      isCompressed && !initialDrain
     )
     if (identityChanged) {
       nativeWatcher.invalidate()
@@ -149,16 +148,14 @@ export async function installTranscriptWatcher(
 
     const replacementSnapshot =
       // Zero is a valid bounded window; do not fall back to an unbounded incremental read.
-      contentReplaced && !initialDrain && onReplace && initialLimit !== undefined
-        ? await readSnapshot(initialLimit)
+      contentReplaced && !initialDrain && onReplace && (initialLimit !== undefined || isCompressed)
+        ? await readSnapshot(initialLimit ?? Number.MAX_SAFE_INTEGER)
         : null
     if (closed) {
       return
     }
     if (replacementSnapshot && onReplace) {
-      state.offset = replacementSnapshot.consumedTo
-      state.pendingStart = state.offset
-      state.latestTimestamp = replacementSnapshot.latestTimestamp ?? Number.NEGATIVE_INFINITY
+      adoptIncrementalSnapshotCursor(state, replacementSnapshot)
       onReplace(
         replacementSnapshot.messages,
         replacementSnapshot.hasMore,
@@ -170,8 +167,8 @@ export async function installTranscriptWatcher(
     }
 
     const initialSnapshot =
-      initialDrain && onInitialSnapshot && initialLimit !== undefined
-        ? await readSnapshot(initialLimit)
+      initialDrain && onInitialSnapshot && (initialLimit !== undefined || isCompressed)
+        ? await readSnapshot(initialLimit ?? Number.MAX_SAFE_INTEGER)
         : null
     if (closed) {
       return
@@ -179,9 +176,7 @@ export async function installTranscriptWatcher(
     if (initialDrain && onInitialSnapshot) {
       initialDrain = false
       if (initialSnapshot) {
-        state.offset = initialSnapshot.consumedTo
-        state.pendingStart = state.offset
-        state.latestTimestamp = initialSnapshot.latestTimestamp ?? Number.NEGATIVE_INFINITY
+        adoptIncrementalSnapshotCursor(state, initialSnapshot)
         onInitialSnapshot(
           initialSnapshot.messages,
           initialSnapshot.hasMore,
@@ -210,7 +205,11 @@ export async function installTranscriptWatcher(
       }
     } else {
       initialDrain = false
-      await readAndEmitAppends()
+      if (isCompressed) {
+        adoptIncrementalSnapshotCursor(state, { consumedTo: current.size })
+      } else {
+        await readAndEmitAppends()
+      }
     }
     await finishSuccessfulDrain(current)
   }

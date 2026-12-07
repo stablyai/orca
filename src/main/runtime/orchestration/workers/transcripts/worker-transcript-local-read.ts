@@ -19,6 +19,8 @@ import {
 } from './worker-transcript-local-checkpoint'
 import {
   localWorkerTranscriptSourceIdentity,
+  WORKER_TRANSCRIPT_SOURCE_CHANGED,
+  workerTranscriptForwardCursorInvalid,
   workerTranscriptSourceChanged,
   type WorkerTranscriptSourceIdentity
 } from './worker-transcript-source-identity'
@@ -69,7 +71,7 @@ export async function readInitialLocalWorkerTranscriptPage(
   )
   const after = await readLocalTranscriptSourceIdentity(filePath)
   if (workerTranscriptSourceChanged(before, after, page.consumedTo)) {
-    return sourceChanged()
+    return { ...WORKER_TRANSCRIPT_SOURCE_CHANGED }
   }
   const boundaryCheckpoint = await readLocalTranscriptPathBoundaryCheckpoint(
     filePath,
@@ -77,7 +79,7 @@ export async function readInitialLocalWorkerTranscriptPage(
     page.consumedTo
   )
   if (!boundaryCheckpoint) {
-    return sourceChanged()
+    return { ...WORKER_TRANSCRIPT_SOURCE_CHANGED }
   }
   const turn =
     page.malformedRecordCount || page.oversizedRecordCount
@@ -111,15 +113,15 @@ export async function readForwardLocalWorkerTranscriptPage(
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
   const fileSize = sourceIdentity.size
-  if (startOffset > fileSize) {
-    return sourceChanged()
+  if (workerTranscriptForwardCursorInvalid(filePath, startOffset, fileSize)) {
+    return { ...WORKER_TRANSCRIPT_SOURCE_CHANGED }
   }
   const scanEnd = Math.min(fileSize, startOffset + MAX_TRANSCRIPT_SCAN_BYTES)
   const handle = await open(filePath, 'r')
   const opened = localWorkerTranscriptSourceIdentity(await handle.stat({ bigint: true }))
   if (!opened || opened.fingerprint !== sourceIdentity.fingerprint || opened.size < scanEnd) {
     await handle.close()
-    return sourceChanged()
+    return { ...WORKER_TRANSCRIPT_SOURCE_CHANGED }
   }
   try {
     const beforeCheckpoint = await readLocalTranscriptHandleBoundaryCheckpoint(handle, startOffset)
@@ -127,7 +129,7 @@ export async function readForwardLocalWorkerTranscriptPage(
       !beforeCheckpoint ||
       (expectedBoundaryCheckpoint !== undefined && beforeCheckpoint !== expectedBoundaryCheckpoint)
     ) {
-      return sourceChanged()
+      return { ...WORKER_TRANSCRIPT_SOURCE_CHANGED }
     }
     const page =
       startOffset === fileSize
@@ -157,7 +159,7 @@ export async function readForwardLocalWorkerTranscriptPage(
       !boundaryCheckpoint ||
       workerTranscriptSourceChanged(sourceIdentity, handleAfter, minimumSize) ||
       workerTranscriptSourceChanged(sourceIdentity, pathAfter, minimumSize)
-      ? sourceChanged()
+      ? { ...WORKER_TRANSCRIPT_SOURCE_CHANGED }
       : { ...page, boundaryCheckpoint }
   } finally {
     await handle.close()
@@ -295,10 +297,6 @@ function emptyPage(
     clipping: [],
     warnings: []
   }
-}
-
-function sourceChanged(): Extract<LocalTranscriptReadResult, { ok: false }> {
-  return { ok: false, reason: 'source_changed', warnings: [] }
 }
 
 function recordWarnings(malformed = 0, oversized = 0, scanLimited = false): string[] {

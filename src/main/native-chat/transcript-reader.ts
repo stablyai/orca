@@ -12,6 +12,10 @@ import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
+import {
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from './transcript-streaming/transcript-zstd-decompression'
 
 export type ReadTranscriptResult =
   | {
@@ -44,7 +48,12 @@ export async function readNativeChatTranscript(
   }
   let filePath: string | null
   try {
-    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, options))
+    filePath =
+      options.filePath ??
+      (await resolveSessionFilePath(agent, sessionId, {
+        ...options,
+        includeCompressedCodex: options.includeCompressedCodex ?? true
+      }))
   } catch (err) {
     // Gate refusal is unavailable, never evidence that the transcript is missing.
     return { error: wslTranscriptFsRefusal(err).message }
@@ -74,15 +83,22 @@ async function readTranscript(
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
   sourceOrder = false
 ): Promise<NativeChatMessage[]> {
-  const stream = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'exact')
-  const { messages } = await decodeTranscriptStream(
-    stream,
-    filePath,
-    0,
-    decode,
-    true,
-    Infinity,
-    sourceOrder
-  )
-  return messages
+  const compressed = isZstdTranscriptPath(filePath)
+  const raw = openTranscriptReadStream(filePath, compressed ? {} : { encoding: 'utf-8' }, 'exact')
+  const stream = compressed ? zstdTranscriptStream(raw) : raw
+  try {
+    const { messages } = await decodeTranscriptStream(
+      stream,
+      filePath,
+      0,
+      decode,
+      true,
+      Infinity,
+      sourceOrder
+    )
+    return messages
+  } finally {
+    stream.destroy()
+    raw.destroy()
+  }
 }

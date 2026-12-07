@@ -27,6 +27,11 @@ import {
   transcriptFileStat
 } from './transcript-filesystem/wsl-transcript-fs-access'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
+import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
+import {
+  readZstdNativeChatTranscriptTailFile,
+  type NativeChatTranscriptTailPage
+} from './transcript-streaming/transcript-zstd-tail-reader'
 
 export const MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES = 2 * 1024 * 1024
 
@@ -48,18 +53,23 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     offset: number,
     message: NativeChatMessage | null
   ) => void
-): Promise<{
-  messages: NativeChatMessage[]
-  lifecycle?: L
-  messageOffsets?: number[]
-  consumedTo: number
-  hasMore: boolean
-  beforeOffset: number
-  latestTimestamp?: number
-  malformedRecordCount?: number
-  oversizedRecordCount?: number
-}> {
+): Promise<NativeChatTranscriptTailPage<L>> {
   signal?.throwIfAborted()
+  if (isZstdTranscriptPath(filePath)) {
+    return readZstdNativeChatTranscriptTailFile({
+      filePath,
+      limit,
+      decode,
+      maxRecordBytes: MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES,
+      includeTrailingLine,
+      endOffset,
+      decodeLifecycle,
+      signal,
+      onConsumedBoundary,
+      sourceOrder,
+      onDecodedLine
+    })
+  }
   const end = Math.min(
     (await transcriptFileStat(filePath, 'exact', signal)).size,
     endOffset ?? Number.MAX_SAFE_INTEGER
@@ -256,7 +266,13 @@ export async function readNativeChatTranscriptTail(
   let filePath: string | null
   try {
     filePath =
-      args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, args, signal))
+      args.filePath ??
+      (await resolveSessionFilePath(
+        args.agent,
+        args.sessionId,
+        { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true },
+        signal
+      ))
   } catch (error) {
     signal?.throwIfAborted()
     // Gate refusal is unavailable, never proof of a missing transcript.

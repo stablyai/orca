@@ -63,7 +63,8 @@ export function transcriptFileReplacement(
   current: TranscriptFileVersion,
   watchedVersion: TranscriptFileVersion | null,
   state: { offset: number; boundary: Buffer },
-  currentBoundary: string
+  currentBoundary: string,
+  treatGrowthAsReplacement = false
 ): { identityChanged: boolean; contentReplaced: boolean } {
   const identityChanged = watchedVersion !== null && current.identity !== watchedVersion.identity
   const sameSizeVersionChanged =
@@ -75,6 +76,7 @@ export function transcriptFileReplacement(
     identityChanged ||
     sameSizeVersionChanged ||
     current.size < state.offset ||
+    (treatGrowthAsReplacement && current.size !== state.offset) ||
     (state.offset > 0 && state.boundary.toString('base64') !== currentBoundary)
   return { identityChanged, contentReplaced }
 }
