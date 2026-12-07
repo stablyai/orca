@@ -752,6 +752,10 @@
         "PluginDevelopmentSection": {
           "title": "Development"
         },
+        "PluginInstallConsent": {
+          "allPermissions_one": "{{count}} permission",
+          "allPermissions_other": "All {{count}} permissions"
+        },
         "PluginMarketplaceBrowser": {
           "addSource": "Add catalog",
           "empty": "The configured catalogs do not list any plugins.",
@@ -1242,13 +1246,27 @@
             "moreSshHosts_other": "Find among {{count}} more SSH hosts…"
           },
           "StatusBar": {
+            "claudeLimitResetsAvailable_one": "{{count}} limit reset available",
+            "claudeLimitResetsAvailable_other": "{{count}} limit resets available",
+            "claudeResetKindFable_one": "Fable reset",
+            "claudeResetKindFable_other": "Fable resets",
+            "claudeResetKindFull_one": "full reset",
+            "claudeResetKindFull_other": "full resets",
+            "claudeResetKindSession_one": "5-hour reset",
+            "claudeResetKindSession_other": "5-hour resets",
+            "claudeResetKindWeekly_one": "weekly reset",
+            "claudeResetKindWeekly_other": "weekly resets",
+            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} limit reset",
+            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} limit resets",
             "codexSignInError": "Codex sign-in failed. Please try again.",
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} reset available · not in WSL yet",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} resets available · not in WSL yet",
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
-            "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account."
+            "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
+            "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
+            "useResetTooltip_other": "Uses 1 of {{count}} reset credits"
           },
           "WorkspaceSpaceManagerPanel": {
             "removedFromSpace_one": "{{count}} workspace removed from Space.",
@@ -1442,7 +1460,6 @@
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
           "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
-          "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
           "grokUsageRequestFailed": "Grok usage request failed",
           "grokUsageUnauthorizedHttp": "Grok usage request unauthorized (HTTP {{status}})",
@@ -2928,7 +2945,7 @@
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",
-        "conversationOpenElsewhere": "Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.",
+        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
         "couldNotStart": "{{agent}} couldn't start.",
@@ -2961,6 +2978,7 @@
         "notDelivered": "This message was not delivered.",
         "notDeliveredSendAgain": "This message was not delivered. Send it again to continue.",
         "notSignedIn": "{{agent}} is not signed in.",
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
         "providerExitedAnswer": "{{agent}} has stopped, so your answer was not sent. Send a message to continue.",
@@ -3051,6 +3069,7 @@
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",
@@ -3070,6 +3089,8 @@
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopUnnamedServer": "the remote server",
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
+        "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
+        "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "plan": "Plan",
         "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",

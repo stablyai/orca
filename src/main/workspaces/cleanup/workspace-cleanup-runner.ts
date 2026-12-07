@@ -15,6 +15,7 @@ import type {
   WorkspaceCleanupRunTrigger
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import {
   appendWorkspaceCleanupRun,
@@ -42,6 +43,7 @@ import {
 import {
   awakeMsOf,
   deferStartupRun,
+  evidencePassOptions,
   reportedWorkspaceCleanupNextRunAt,
   reusesEvidence,
   scheduledDelayAfterRun,
@@ -209,7 +211,7 @@ export class WorkspaceCleanupRunner {
     } finally {
       // A rule change during this run already queued its own run; don't push it out an hour.
       if (this.unsubscribe && !this.timer) {
-        this.schedule(scheduledDelayAfterRun(ranMs), 'hourly')
+        this.schedule(scheduledDelayAfterRun(ranMs, this.evidenceReuse.hasBacklog()), 'hourly')
       }
     }
   }
@@ -270,7 +272,7 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      const pass = this.evidenceReuse.beginPass({ reuse: reusesEvidence(trigger), now: startedAt })
+      const pass = this.evidenceReuse.beginPass(evidencePassOptions(trigger, startedAt))
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0
@@ -279,6 +281,7 @@ export class WorkspaceCleanupRunner {
       const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
       rows.push(...keptRows)
       pass.commit(keptIds)
+      await measureRemovalSizes(removals, this.abort.signal)
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
       const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
@@ -313,11 +316,9 @@ export class WorkspaceCleanupRunner {
     })
     const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
     if (persist) {
-      try {
-        await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)
-      } catch (error) {
+      await appendWorkspaceCleanupRun(this.deps.historyDirectory, run).catch((error) => {
         console.error('[workspace-cleanup] Could not save the run report', error)
-      }
+      })
     }
     // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
     const shouldNotify = persist || this.reportedRunning

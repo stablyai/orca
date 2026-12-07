@@ -115,7 +115,7 @@ export default function PendingNativeChatCreation({
           ...(connectionId ? { connectionId } : {})
         }))
         const scope = pendingCreationChatDraftScopeKey(creationId)
-        // The first message opens the chat; later ones wait behind it as the chat's queue.
+        // The first message opens the chat; later ones wait here and join its first turn once it opens.
         if (pendingCreationHeldChatMessage(current) !== null) {
           holdNativeChatStagedInput(scope, { text, attachments }, { keepEarlier: true })
           store.updatePendingWorktreeCreation(creationId, {
@@ -204,7 +204,8 @@ export default function PendingNativeChatCreation({
     ) : null
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={entry.request.displayName || entry.request.name}
         isError={isError}

@@ -10,7 +10,6 @@ import {
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
-  AgentSessionJournalPosition,
   AgentSessionPendingProviderSwitch,
   AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -26,8 +25,6 @@ export type AgentSessionProviderSwitchCommit = {
   restorePrevious?: boolean
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
   switchBoundaryOperationId?: string
-  /** Journal cursor at commit time; cards queued earlier drop outgoing-provider options. */
-  switchedAtPosition?: AgentSessionJournalPosition
   now: number
 }
 
@@ -114,11 +111,6 @@ export function commitAgentSessionProviderSwitch(
   } = withoutAgentSessionInstructionsKey(record)
   const cleanOptions =
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
-  const switchedAtField = commit.switchedAtPosition
-    ? { providerSwitchedAt: commit.switchedAtPosition }
-    : record.providerSwitchedAt
-      ? { providerSwitchedAt: record.providerSwitchedAt }
-      : {}
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
   if (
@@ -132,7 +124,6 @@ export function commitAgentSessionProviderSwitch(
     const restoredBoundary = previousHandoff.previousContextBoundary
     return {
       ...kept,
-      ...switchedAtField,
       providerSwitchedAtFence: nextFence,
       provider: commit.provider,
       accountHome: commit.accountHome,
@@ -152,7 +143,6 @@ export function commitAgentSessionProviderSwitch(
   }
   return {
     ...kept,
-    ...switchedAtField,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,

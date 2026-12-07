@@ -77,6 +77,8 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/bots/bot-access-request-watch.ts
 1 src/main/bots/bot-group-store-tables.ts # indexRemoteAsks at store open (one-shot startup); its SQL is in main-blocking-sqlite-baseline
+1 src/main/bots/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+3 src/main/bots/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/bot-look-around-store.ts
 1 src/main/bots/bot-memory-history.ts
 1 src/main/bots/bot-package-apply.ts
@@ -125,11 +127,10 @@
 1 src/main/browser/cookies/route-partition/browser-ssh-route-cookie-import.ts # same source detection as the local import IPC
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
-5 src/main/browser/cookies/sources/browser-cookie-detection.ts
+4 src/main/browser/cookies/sources/browser-cookie-detection.ts
 4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
-1 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
 6 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
 16 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
@@ -148,14 +149,9 @@
 7 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
-1 src/main/browser/routing/local-host-partitions/local-ssh-browser-partition-bindings.ts # moved with the jar binding code from local-ssh-browser-partitions.ts
-1 src/main/browser/routing/local-host-partitions/local-ssh-browser-partitions.ts
-1 src/main/browser/routing/local-host-partitions/wsl-host-browser-route-partition.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
-2 src/main/browser/routing/partitions/browser-route-partition-storage-dependencies.ts
-3 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
-1 src/main/browser/routing/sessions/browser-route-session-runtime.ts
+1 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
 1 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 1 src/main/browser/sessions/profiles/browser-session-profile-retirement.ts
@@ -419,8 +415,8 @@
 1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
 5 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
-7 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts
-5 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
+8 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
+4 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
 4 src/main/daemon/providers/lifecycle/daemon-severed-restart.ts
 1 src/main/daemon/providers/lifecycle/daemon-uninstall-shutdown.ts
 1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
@@ -451,7 +447,7 @@
 2 src/main/diagnostics/main-thread-churn-probe.ts
 2 src/main/droid/droid-hook-config-files.ts # hooks.json, or legacy hooks/hooks.json while it is absent, is read on the same one-shot startup install, toggle, status and uninstall paths as settings.json
 6 src/main/droid/hook-service.ts
-11 src/main/dsh/hook-service.ts
+9 src/main/dsh/hook-service.ts
 2 src/main/emulator/android/android-avd-boot.ts
 2 src/main/emulator/android/android-command-runner.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
@@ -497,7 +493,7 @@
 1 src/main/git/command-runner/hosted-cli/default-wsl-cli-fallback.ts
 1 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
 1 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
-3 src/main/git/command-runner/process-capture/command-exec-file.ts
+1 src/main/git/command-runner/process-capture/command-exec-file.ts
 2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after ESRCH or a proven pid reuse
 3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
@@ -510,7 +506,6 @@
 3 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
 3 src/main/github/pr-watch/pr-watch-tables.ts
-1 src/main/github/repositories/github-ssh-host-alias-resolution.ts
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-pdf-text-worker-entry.ts
@@ -526,9 +521,9 @@
 4 src/main/hang-watchdog/renderer-hang-records.ts
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
-11 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
+9 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
 2 src/main/hermes/hermes-transcript-import.ts
-28 src/main/hermes/hook-service.ts # install-time active-profile lookup (startup/toggle only)
+29 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
@@ -871,7 +866,7 @@
 1 src/main/orcad/host-runtime/orcad-speech-services.ts
 2 src/main/orcad/host-runtime/orcad-wsl-host-login-environment.ts
 1 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
-6 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
+2 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
 14 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
 20 src/main/orcad/instance-lock/orcad-instance-lock.ts
@@ -881,12 +876,12 @@
 14 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 2 src/main/orcad/launcher.ts
-9 src/main/orcad/main.ts
+10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
 1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
 3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
 2 src/main/orcad/native-runtime/node-pty-prebuilt-slot.ts
 2 src/main/orcad/native-runtime/node-pty-precondition.ts
-3 src/main/orcad/native-runtime/orcad-native-preflight.ts
+4 src/main/orcad/native-runtime/orcad-native-preflight.ts # +1 one-shot: evaluateOrcadNativePreflightReport is the `--orcad-native-preflight` probe process's node-pty fallback, moved here from main.ts
 9 src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts
 1 src/main/orcad/orcad-connector.ts
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
@@ -898,6 +893,7 @@
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 3 src/main/orcad/serve-startup/orcad-command-startup.ts
 2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
+1 src/main/orcad/updates/orcad-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
 4 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes
 8 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
@@ -968,7 +964,7 @@
 8 src/main/persistence/profile-state/legacy-json/profile-state-recovery.ts
 5 src/main/persistence/profile-state/legacy-json/profile-state-versioned-export.ts
 18 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
-17 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
+15 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
 2 src/main/persistence/profile-state/profile-state-worker-authority.ts
 5 src/main/persistence/profile-state/recovery/profile-state-database-quarantine.ts
 16 src/main/persistence/profile-state/recovery/profile-state-database-recovery.ts
@@ -977,7 +973,7 @@
 7 src/main/persistence/profile-state/recovery/profile-state-recovery-required.ts
 16 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
 13 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
-3 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts # +2: pre-repair profile copy once per startup, switch-on only; the copy runs in the backup worker (the only sync call is the worker-entry existsSync)
+4 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts # +2: pre-repair profile copy once per startup, switch-on only; +1: fatal pre-ready worker-crash fallback verifies integrity before exit so corrupt DBs keep recovery guidance
 9 src/main/persistence/profile-state/startup/profile-state-migration.ts
 5 src/main/persistence/profile-state/startup/profile-state-runtime-preflight.ts
 1 src/main/persistence/profile-state/startup/profile-state-startup-authority.ts # createLiveProfileStateStore: the switch-on pre-repair profile copy resolves the backup worker entry once per startup
@@ -1075,6 +1071,10 @@
 4 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/ripgrep/bundled-ripgrep-spawn.ts
 1 src/main/ripgrep/bundled-ripgrep-text-search.ts
+2 src/main/runtime/agent-senders/agent-sender-principals.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+3 src/main/runtime/agent-senders/agent-sender-refresh-gate.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+4 src/main/runtime/agent-senders/runtime-agent-sender-history-triggers.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+1 src/main/runtime/agent-senders/runtime-agent-sender-worker-history.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
 1 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts # startLocalAgentSessionRecordStoreOpen moved here from runtime-identity-state (one-shot startup open)
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
@@ -1110,12 +1110,15 @@
 4 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
 2 src/main/runtime/orca-runtime-bots.ts
 1 src/main/runtime/orca-runtime.ts
+1 src/main/runtime/orchestration/crew/orchestration-projection-debt.ts # scoped revision and the existing TEMP debt share a read
 16 src/main/runtime/orchestration/db/attach-orchestration-db-methods.ts
+17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 1 src/main/runtime/orchestration/db/database-file-permissions.ts
 2 src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts
 8 src/main/runtime/orchestration/db/dispatch-context/attempt-task-settlement.ts
 19 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
 3 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
+1 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts # scoped revision lookup replaces database-wide data_version invalidation
 3 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # one Task unblock shared by a federated start and a local start seen only late, inside orchestration DB writes that were already synchronous
 10 src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts
 1 src/main/runtime/orchestration/db/federation/paired-server-access-migration.ts # one-shot transaction carrying over paired_server_allowances to paired_server_access at orchestration DB open
@@ -1127,7 +1130,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-13 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches side table and triggers and runs one-shot paired_server_access carryover migration once at database open
+15 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, and installs cache revision triggers
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
@@ -1170,6 +1173,7 @@
 2 src/main/runtime/orchestration/legacy-remote/legacy-remote-db-methods.ts
 3 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-create.ts
 1 src/main/runtime/orchestration/mailbox/questions/question-reconcile.ts # one savepoint per agent-question notice, around orchestration DB writes that were already synchronous, so the notice and its record commit together
+1 src/main/runtime/orchestration/mailbox/senders/sender-dispatch-launch.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 2 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts
 1 src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
@@ -1234,10 +1238,6 @@
 1 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
-2 src/main/runtime/workspaces/catalog/repo-worktree-row-resolution.ts
-1 src/main/runtime/workspaces/catalog/resolved-worktree-scan-join.ts
-2 src/main/runtime/workspaces/catalog/scoped-worktree-row-resolution.ts
-2 src/main/runtime/workspaces/catalog/workspace-catalog.ts
 1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
 3 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
 1 src/main/runtime/workspaces/creation/runtime-folder-worktree-setup.ts
@@ -1246,7 +1246,7 @@
 1 src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts
 4 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 4 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts
-2 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
+1 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts
@@ -1413,9 +1413,6 @@
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history.ts
-1 src/main/workspaces/cleanup/workspace-cleanup-enabled-rules.ts # evaluateWorkspaceCleanupPass extracted from workspace-cleanup-runner.ts (net-zero move of existing decideWorkspaceCleanups call)
-4 src/main/workspaces/cleanup/workspace-cleanup-removal-step.ts # folder workspace group (#44715): decideWorkspaceCleanups wraps the per-workspace decision; same orca.yaml read, now also for folder siblings in the re-check
-1 src/main/workspaces/cleanup/workspace-cleanup-runner.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts
@@ -1427,7 +1424,7 @@
 1 src/main/workspaces/removal/worktree-removal-process-cleanup.ts
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts
 2 src/main/workspaces/space-analysis/workspace-space-repo-scan.ts
-2 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
+1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
 9 src/main/wsl/discovery/distro-catalog.ts
 3 src/main/wsl/discovery/wsl-availability.ts
 2 src/main/wsl/discovery/wsl-console-running-distros.ts

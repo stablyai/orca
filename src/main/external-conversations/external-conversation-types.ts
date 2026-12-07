@@ -77,6 +77,7 @@ export function replyTargetOf(
 export const CONNECTOR_REFUSALS = [
   'connectors_disabled',
   'agent_not_reachable',
+  'disk_full',
   'unsupported_agent',
   'delivery_id_reused',
   'delivery_backlog_full',

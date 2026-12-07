@@ -9,6 +9,8 @@ export const BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY = 'browser.certificate
 // The element picker for streamed pages; only hosts that render pages can run it.
 // v2: captureSelection requires selectionId and pickedPresent exists; v1 peers lack both, so neither side offers Grab to them.
 export const BROWSER_GRAB_RUNTIME_CAPABILITY = 'browser.grab.v2' as const
+// Hosts without this capability (including v1.4.287 lacking browser.grab.navigate) hide DOM stepping controls on streamed panes.
+export const BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY = 'browser.grab.navigate.v1' as const
 // Older hosts drop tabCreate.page; trust preallocated IDs only when advertised.
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
   'browser.tab-create-known-id.v1' as const

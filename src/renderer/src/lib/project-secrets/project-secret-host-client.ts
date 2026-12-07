@@ -1,5 +1,9 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { ProjectSecretDeclaration } from '../../../../shared/project/project-config-types'
+import type {
+  ProjectConfig,
+  ProjectSecretDeclaration
+} from '../../../../shared/project/project-config-types'
+import type { Project } from '../../../../shared/project/project-types'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
@@ -36,6 +40,23 @@ export async function listProjectSecretBindings(
     { timeoutMs: 15_000 }
   )
   return res.bindings
+}
+
+export async function syncProjectConfigToRemoteHost(
+  projectId: string,
+  config: ProjectConfig,
+  hostId: ExecutionHostId
+): Promise<void> {
+  const target = resolveTarget(hostId)
+  if (target.kind === 'local') {
+    return
+  }
+  await callRuntimeRpc<{ project: Project }>(
+    target,
+    'project.update',
+    { projectId, updates: { config } },
+    { timeoutMs: 15_000 }
+  )
 }
 
 export async function setProjectSecretBinding(

@@ -156,6 +156,9 @@ export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
 // longer decides anything. An older host ignores the field, so a client sends it only where advertised.
 export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1' as const
 
+// Host accepts `projectId` on `bots.create` and remote offer creation (`bots.offer.reserve`/`bots.offer.create`).
+export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_FEISHU_LOCAL_CAPABILITY,
   BOTS_FEISHU_SDK_CAPABILITY,
@@ -198,5 +201,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
-  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY
+  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
+  BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY
 ] as const
