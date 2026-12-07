@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_FILE_HIGHLIGHT_CHARS } from '../session-documents/mobile-file-syntax'
 import { editorTextOfFileText, fileTextOfEditorText } from './mobile-file-preview-line-endings'
-import { buildMobileFilePreviewLines } from './mobile-file-preview-syntax'
+import {
+  buildMobileFilePreviewLines,
+  createMobileFilePreviewDocument
+} from './mobile-file-preview-syntax'
 
 describe('file preview line endings', () => {
   it('keeps each file its own ending through a textarea edit', () => {
@@ -22,5 +26,41 @@ describe('file preview line endings', () => {
       const lines = buildMobileFilePreviewLines('notes.txt', fileText).map((line) => line.text)
       expect(lines).toEqual(['a', 'b', 'c'])
     }
+  })
+  it('preserves block comments, boundary lines, tab/surrogate widths, and LRU row identity across a 400-row window', () => {
+    const commented = createMobileFilePreviewDocument(
+      'example.ts',
+      '/*\n\nstill comment\n*/\nconst n = 1'
+    )
+    expect(commented.lineCount).toBe(5)
+    expect(commented.getLine(0).segments).toEqual([{ kind: 'comment', text: '/*' }])
+    expect(commented.getLine(1).segments).toEqual([{ kind: 'plain', text: '' }])
+    expect(commented.getLine(2).segments).toEqual([{ kind: 'comment', text: 'still comment' }])
+    expect(commented.getLine(3).segments).toEqual([{ kind: 'comment', text: '*/' }])
+    expect(commented.getLine(4).segments.some((segment) => segment.kind === 'keyword')).toBe(true)
+
+    // Tabs snap to 8-column stops and surrogate pairs count as one code point.
+    const measured = createMobileFilePreviewDocument('widths.txt', 'a\tb\n😀😀')
+    expect(measured.maxColumns).toBe(9)
+
+    // A single line longer than the syntax ceiling keeps highlighted prefix and plain tail intact.
+    const longLine = `const s = "${'x'.repeat(MAX_FILE_HIGHLIGHT_CHARS + 32)}"`
+    const overCeiling = createMobileFilePreviewDocument('long.ts', longLine)
+    expect(overCeiling.getLine(0).text).toBe(longLine)
+    expect(
+      overCeiling
+        .getLine(0)
+        .segments.map((segment) => segment.text)
+        .join('')
+    ).toBe(longLine)
+
+    // Full 512 KiB worst-case newline budget indexes all 524,289 rows and keeps a 400-row window stable without thrashing.
+    const dense = createMobileFilePreviewDocument('dense.ts', '\n'.repeat(524_288))
+    expect(dense.lineCount).toBe(524_289)
+    const firstPass = Array.from({ length: 400 }, (_unused, index) => dense.getLine(index))
+    for (let index = 0; index < firstPass.length; index += 1) {
+      expect(dense.getLine(index)).toBe(firstPass[index])
+    }
+    expect(dense.getLine(524_288).newLineNumber).toBe(524_289)
   })
 })

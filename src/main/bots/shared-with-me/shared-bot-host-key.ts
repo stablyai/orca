@@ -75,9 +75,7 @@ export function keptSharedHostRegistry(
   listed: () => readonly SharedBotHostEntry[],
   ready: () => Promise<void>,
   /** Off, no kept share is reached (`teamSharingOn`). */
-  on: () => boolean = () => true,
-  /** With those hidden behind a server paired here: still reached (for phones), and still kept. */
-  active: () => readonly SharedBotHostEntry[] = listed
+  on: () => boolean = () => true
 ): SharedHostRegistry {
   return {
     host: (environmentId) => {
@@ -94,7 +92,7 @@ export function keptSharedHostRegistry(
     // removed host is cleaned up as for anyone with no shares at all.
     keptEnvironmentIds: () =>
       store.readEveryShare()
-        ? (on() ? active() : store.list()).map((entry) => entry.environmentId)
+        ? (on() ? listed() : store.list()).map((entry) => entry.environmentId)
         : null,
     ready
   }

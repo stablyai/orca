@@ -100,6 +100,7 @@ function renderHeader(args: {
         vItem,
         isActiveStickyHeader: false,
         hasStickyHost: false,
+        stickyPush: null,
         hasHeaderTopSpacing: false,
         collapsibleHeaderKeys:
           args.collapsibleHeaderKeys ?? new Set([args.row.collapseKey ?? args.row.key]),

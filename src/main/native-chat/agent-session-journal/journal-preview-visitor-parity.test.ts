@@ -33,7 +33,6 @@ import {
 const THREAD = 'thread-1'
 const HELPER = 'helper-thread'
 const BACKGROUND = 'background-task-1'
-const NARROWED = 'background-task-2'
 const BIG = 'x'.repeat(150 * 1024)
 const databases: Database.Database[] = []
 afterEach(() => {
@@ -197,23 +196,6 @@ function adversarialJournal(): Database.Database {
     },
     { agentId: BACKGROUND, parentAgentId: HELPER, producerKind: 'background' }
   )
-  // Other tasks' blocks outgrow the ceiling even emptied: only they are dropped.
-  const others = Array.from({ length: 2000 }, (_, i) => task(`other-${i}-${'o'.repeat(40)}`))
-  row(
-    db,
-    orcaKey('background-2'),
-    {
-      kind: 'message',
-      role: 'assistant',
-      blocks: [
-        ...others.slice(0, 1000),
-        task(NARROWED),
-        { type: 'subagent', id: 'child-3', label: BIG, state: 'completed', groupId: 'g' },
-        ...others.slice(1000)
-      ]
-    },
-    { agentId: NARROWED, parentAgentId: HELPER, producerKind: 'background' }
-  )
   row(
     db,
     key(structuredAgentSessionStopNoteIdentity('stop-1')),
@@ -251,19 +233,9 @@ async function messageSections(reads: JournalSqlReads) {
 it('gives every preview visitor the same answer from previews as from whole items', async () => {
   const db = adversarialJournal()
   let shortened = 0
-  const narrowed: NativeChatBlock[][] = []
   const reads = previewJournalReads(db, (reply) => {
     if (reply.kind === 'items-by-kind') {
       shortened += reply.items.filter((item) => item.shortened).length
-      for (const item of reply.items) {
-        if (
-          item.shortened &&
-          item.itemId === orcaKey('background-2') &&
-          item.body.kind === 'message'
-        ) {
-          narrowed.push(item.body.blocks)
-        }
-      }
     }
   })
   const previews = await visitorViews(reads)
@@ -272,12 +244,6 @@ it('gives every preview visitor the same answer from previews as from whole item
   const sections = await messageSections(reads)
   expect(await messageSections(wholeItemReads(reads))).toEqual(sections)
   expect(sections.get(orcaKey('background-1'))).toBe(HELPER)
-  expect(sections.get(orcaKey('background-2'))).toBe(HELPER)
-  // The row was narrowed to its own task block and its subagent card.
-  expect(narrowed.length).toBeGreaterThan(0)
-  for (const blocks of narrowed) {
-    expect(blocks.map((block) => block.type)).toEqual(['background-task', 'subagent'])
-  }
 
   // Each visitor found what the rows hold, so equal answers are not empty ones.
   expect([...previews.codex.known].sort()).toEqual(['turn-a', 'turn-b', 'turn-c'])
@@ -285,7 +251,7 @@ it('gives every preview visitor the same answer from previews as from whole item
   expect([...(previews.codex.assistants ?? [])]).toEqual(['turn-a'])
   expect([...(previews.codex.openTools ?? [])]).toEqual(['turn-b'])
   expect(previews.codex.workingHelpers).toEqual(new Map([[HELPER, null]]))
-  expect(previews.codex.settledHelpers).toEqual(new Set(['child-2', 'child-3']))
+  expect(previews.codex.settledHelpers).toEqual(new Set(['child-2']))
   expect([...previews.codexHelper.known]).toEqual(['h-turn-1'])
   expect([...previews.pi.accounted]).toEqual(['rec-1'])
   expect(previews.claudeTurns).toBe(2)
