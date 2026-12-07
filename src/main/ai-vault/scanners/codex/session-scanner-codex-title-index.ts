@@ -48,7 +48,8 @@ export async function readCodexSessionIndexTitle(
 export function codexHomeFromSessionFilePath(sessionFilePath: string): string | null {
   let currentDir = dirname(sessionFilePath)
   while (currentDir && dirname(currentDir) !== currentDir) {
-    if (basename(currentDir) === 'sessions') {
+    const dirName = basename(currentDir)
+    if (dirName === 'sessions' || dirName === 'archived_sessions') {
       return dirname(currentDir)
     }
     currentDir = dirname(currentDir)
