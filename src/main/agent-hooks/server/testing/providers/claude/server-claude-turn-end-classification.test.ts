@@ -8,6 +8,7 @@ import {
 } from '../../../../../../shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '../../../../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import { ClaudeOwedNotificationExpiryTimers } from '../../../../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-notification-expiry-timers'
+import { settleExpiredUnclassifiedClaudeTurnEnd } from '../../../../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-held-turn-end'
 import { CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS } from '../../../../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-task-notifications'
 import {
   normalizeAgentStatusPayload,
@@ -203,6 +204,31 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
     ).toBeUndefined()
     vi.advanceTimersByTime(CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS + 1_000)
     expect(hNoPromptTwo.published.at(-1)?.payload.turnCompletedAt).toBeUndefined()
+
+    // Earlier owed expiry while an unclassified deadline is still pending must keep heldTurnAnnounced until the later deadline settles.
+    const earlyKey = pane('tab-early-owed', 15)
+    const hEarlyOwed = mk(earlyKey)
+    startMonitored(hEarlyOwed)
+    hEarlyOwed.send(stop(P2, { background_tasks: [] }))
+    const earlyLead = hEarlyOwed.state.claudeLeadStateByPaneKey.get(earlyKey)!
+    earlyLead.unclassifiedTurnCompletedAt = Date.now() + 20_000
+    expect(
+      settleExpiredUnclassifiedClaudeTurnEnd(
+        hEarlyOwed.state,
+        earlyKey,
+        Date.now() + CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS
+      )
+    ).toBe(false)
+    expect(earlyLead.heldTurnAnnounced).toBe(true)
+    expect(
+      settleExpiredUnclassifiedClaudeTurnEnd(
+        hEarlyOwed.state,
+        earlyKey,
+        Date.now() + CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS + 20_000
+      )
+    ).toBe(false)
+    expect(earlyLead.turnCompletedAt).toBeUndefined()
+    expect(earlyLead.unannouncedTurnEnd).toBe(true)
 
     // Unannounced Turn 1 (subagent or fast owed shell) -> wakeup Turn 2 announces once.
     const hAgent = mk(pane('tab-agent', 4))

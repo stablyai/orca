@@ -134,7 +134,9 @@ export function settleExpiredUnclassifiedClaudeTurnEnd(
     !hasRunningChildWork
   ) {
     own.unannouncedTurnEnd = true
-    own.heldTurnAnnounced = undefined
+    if (own.unclassifiedTurnCompletedAt === undefined) {
+      own.heldTurnAnnounced = undefined
+    }
   }
   return false
 }
