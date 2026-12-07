@@ -50,13 +50,18 @@ export async function gitPush(
     if (resolution.kind === 'rejected') {
       throw new Error(resolution.message)
     }
+    const forceWithLeaseArg = options.forceWithLease
+      ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
+        ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
+        : '--force-with-lease'
+      : null
     const args = [
       'push',
-      ...(options.forceWithLease ? ['--force-with-lease'] : []),
+      ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
       '--set-upstream',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
-        : ['origin', 'HEAD'])
+        : [resolution.remote ?? 'origin', 'HEAD'])
     ]
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   } catch (error) {

@@ -4,20 +4,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hasConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
+import {
+  GitTrackingRefReadError,
+  hasConfiguredBranchPushTarget
+} from '../../../shared/git/remotes/git-configured-branch-target'
 import {
   resolveConfiguredGitPushTarget,
   type GitPushTargetResolution
 } from '../../../shared/git/remotes/git-push-target-resolution'
+import * as gitExecFileModule from '../command-runner/git-exec-file'
 import { pushCompanionMember } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
 import { gitPush } from './remote'
 
 const execFileAsync = promisify(execFile)
+const PUSH_MODES = [
+  { name: 'Push', forceWithLease: false },
+  { name: 'Force Push', forceWithLease: true }
+]
 
 describe('Push target guard for branches tracking upstream/base remotes (real Git)', () => {
   const tempPaths: string[] = []
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllEnvs()
     for (const path of tempPaths.splice(0)) {
       rmSync(path, { recursive: true, force: true })
@@ -43,98 +52,113 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     const runGit = (args: string[]): Promise<{ stdout: string }> =>
       execFileAsync('git', args, { cwd: repoPath, env })
 
-    execFileSync('git', ['init', '--quiet', '-b', 'main', repoPath], { env })
-    git('config', 'user.name', 'Orca Test')
-    git('config', 'user.email', 'orca@example.test')
-    git('config', 'commit.gpgSign', 'false')
-    git('config', 'core.hooksPath', '.git/no-hooks')
-    git('commit', '--quiet', '--allow-empty', '-m', 'init')
-
-    for (const remote of ['origin', 'upstream', 'parent', 'contributor']) {
-      const barePath = join(root, `${remote}.git`)
-      execFileSync('git', ['init', '--quiet', '--bare', '-b', 'main', barePath], { env })
-      git('remote', 'add', remote, barePath)
-      git('push', '--quiet', remote, 'main')
+    execFileSync('git', ['init', '-q', '-b', 'main', repoPath], { env })
+    for (const [k, v] of [
+      ['user.name', 'Orca Test'],
+      ['user.email', 'orca@example.test'],
+      ['commit.gpgSign', 'false'],
+      ['core.hooksPath', '.git/no-hooks']
+    ]) {
+      git('config', k, v)
     }
-    git('push', '--quiet', 'upstream', 'main:release')
-    git('push', '--quiet', 'parent', 'main:develop')
-    gitIn(join(root, 'parent.git'), 'symbolic-ref', 'HEAD', 'refs/heads/develop')
-    git('push', '--quiet', 'origin', 'main:feature')
-    git('push', '--quiet', 'contributor', 'main:feature')
-    git('fetch', '--quiet', '--all')
-    git('remote', 'set-head', 'origin', 'main')
-    git('remote', 'set-head', 'upstream', 'main')
-    git('remote', 'set-head', 'parent', 'develop')
-    git('remote', 'set-head', 'contributor', 'main')
+    git('commit', '-q', '--allow-empty', '-m', 'init')
+
+    const createBareRepo = (name: string, defaultBranch: string): string => {
+      const barePath = join(root, `${name}.git`)
+      execFileSync('git', ['init', '-q', '--bare', '-b', defaultBranch, barePath], { env })
+      git('push', '-q', barePath, `main:${defaultBranch}`)
+      return barePath
+    }
+    for (const [remote, head] of [
+      ['origin', 'main'],
+      ['upstream', 'main'],
+      ['parent', 'develop'],
+      ['contributor', 'main']
+    ] as const) {
+      const barePath = createBareRepo(remote, head)
+      git('remote', 'add', remote, barePath)
+      if (head !== 'main') {
+        git('push', '-q', remote, 'main')
+      }
+      git('fetch', '-q', remote)
+      git('remote', 'set-head', remote, head)
+    }
+    git('push', '-q', 'upstream', 'main:release')
+    git('push', '-q', 'origin', 'main:feature')
+    git('push', '-q', 'contributor', 'main:feature')
+    git('fetch', '-q', '--all')
 
     const commit = (message: string): string => {
-      git('commit', '--quiet', '--allow-empty', '-m', message)
+      git('commit', '-q', '--allow-empty', '-m', message)
       return git('rev-parse', 'HEAD').trim()
     }
-    const remoteBranchTip = (remote: string, branch: string): string | null => {
-      const out = gitIn(
+    const pushDetachedCommit = (remote: string, branch: string, base: string, msg = 'remote') => {
+      const tip = git('commit-tree', `${base}^{tree}`, '-p', base, '-m', msg).trim()
+      git('push', '-q', remote, `${tip}:refs/heads/${branch}`)
+      git('fetch', '-q', remote)
+      return tip
+    }
+    const remoteBranchTip = (remote: string, branch: string): string | null =>
+      gitIn(
         join(root, `${remote}.git`),
         'for-each-ref',
         '--format=%(objectname)',
         `refs/heads/${branch}`
-      ).trim()
-      return out || null
-    }
+      ).trim() || null
     const setRemoteHead = (remote: string, branch: string): void => {
       gitIn(join(root, `${remote}.git`), 'symbolic-ref', 'HEAD', `refs/heads/${branch}`)
     }
-    const companionStore = (): Parameters<typeof pushCompanionMember>[0]['store'] => ({
-      getWorktreeMetaForHost: () => ({
-        displayName: 'wt-1',
-        comment: '',
-        linkedIssue: null,
-        linkedPR: null,
-        linkedLinearIssue: null,
-        isArchived: false,
-        isUnread: false,
-        isPinned: false,
-        sortOrder: 0,
-        lastActivityAt: 0,
-        taskFolderMembers: [
-          {
-            memberId: 'm-1',
-            displayName: 'repo',
-            kind: 'git',
-            sourcePath: repoPath,
-            checkoutPath: repoPath,
-            relativePath: 'repo'
-          }
-        ]
+    const pushCompanion = () =>
+      pushCompanionMember({
+        store: {
+          getWorktreeMetaForHost: () => ({
+            displayName: 'wt-1',
+            comment: '',
+            linkedIssue: null,
+            linkedPR: null,
+            linkedLinearIssue: null,
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: 0,
+            taskFolderMembers: [
+              {
+                memberId: 'm-1',
+                displayName: 'repo',
+                kind: 'git',
+                sourcePath: repoPath,
+                checkoutPath: repoPath,
+                relativePath: 'repo'
+              }
+            ]
+          })
+        },
+        worktreeId: 'wt-1',
+        memberRootPath: repoPath
       })
-    })
-    return { repoPath, git, runGit, commit, remoteBranchTip, setRemoteHead, companionStore }
+    return {
+      repoPath,
+      git,
+      runGit,
+      commit,
+      pushDetachedCommit,
+      remoteBranchTip,
+      setRemoteHead,
+      createBareRepo,
+      pushCompanion
+    }
   }
 
-  it.each([
-    { name: 'Push', forceWithLease: false },
-    // --force-with-lease passes when upstream/main is freshly fetched, so the guard must prevent overwriting it.
-    { name: 'Force Push', forceWithLease: true }
-  ])(
+  it.each(PUSH_MODES)(
     '$name on a branch cut from upstream/main publishes to origin and leaves upstream/main intact',
     async ({ forceWithLease }) => {
-      const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
+      const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
       git('switch', '--quiet', '-c', 'feat', 'upstream/main')
       const featTip = commit('add login')
-      let upstreamMainTip = git('rev-parse', 'upstream/main').trim()
-
-      if (forceWithLease) {
-        const maintainerTip = git(
-          'commit-tree',
-          'upstream/main^{tree}',
-          '-p',
-          'upstream/main',
-          '-m',
-          'maintainer work'
-        ).trim()
-        git('push', '--quiet', 'upstream', `${maintainerTip}:refs/heads/main`)
-        git('fetch', '--quiet', 'upstream')
-        upstreamMainTip = maintainerTip
-      }
+      const upstreamMainTip = forceWithLease
+        ? pushDetachedCommit('upstream', 'main', 'upstream/main', 'maintainer work')
+        : git('rev-parse', 'upstream/main').trim()
 
       await gitPush(repoPath, false, undefined, { forceWithLease })
 
@@ -144,23 +168,11 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     }
   )
 
-  it.each([
-    { name: 'Push', forceWithLease: false },
-    { name: 'Force Push', forceWithLease: true }
-  ])(
+  it.each(PUSH_MODES)(
     '$name refuses local main tracking upstream/release without redirecting into origin/main',
     async ({ forceWithLease }) => {
-      const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
-      const divergentOriginMain = git(
-        'commit-tree',
-        'origin/main^{tree}',
-        '-p',
-        'origin/main',
-        '-m',
-        'origin main commit'
-      ).trim()
-      git('push', '--quiet', 'origin', `${divergentOriginMain}:refs/heads/main`)
-      git('fetch', '--quiet', 'origin')
+      const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
+      const divergentOriginMain = pushDetachedCommit('origin', 'main', 'origin/main')
       git('branch', '--quiet', '--set-upstream-to', 'upstream/release', 'main')
       const upstreamReleaseTip = remoteBranchTip('upstream', 'release')
       commit('local main commit')
@@ -168,9 +180,28 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       await expect(gitPush(repoPath, false, undefined, { forceWithLease })).rejects.toThrow(
         /Refusing to push 'main' to 'upstream\/release'/
       )
-
       expect(remoteBranchTip('origin', 'main')).toBe(divergentOriginMain)
       expect(remoteBranchTip('upstream', 'release')).toBe(upstreamReleaseTip)
+    }
+  )
+
+  it.each(PUSH_MODES)(
+    '$name checks remote.<name>.pushurl HEAD when it differs from fetch url',
+    async ({ forceWithLease }) => {
+      const { repoPath, git, commit, createBareRepo, remoteBranchTip, setRemoteHead } =
+        createMultiRemoteRepo()
+      const pushBarePath = createBareRepo('parent-push', 'develop')
+      git('push', '--quiet', 'parent', 'main:trunk')
+      setRemoteHead('parent', 'trunk')
+      git('remote', 'set-url', '--push', 'parent', pushBarePath)
+      git('switch', '--quiet', '-c', 'feat', 'parent/develop')
+      const pushDevelopTip = remoteBranchTip('parent-push', 'develop')
+      commit('do not overwrite pushurl default')
+
+      await expect(gitPush(repoPath, false, undefined, { forceWithLease })).rejects.toThrow(
+        /Refusing to push 'feat' to 'parent\/develop'/
+      )
+      expect(remoteBranchTip('parent-push', 'develop')).toBe(pushDevelopTip)
     }
   )
 
@@ -193,17 +224,8 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
   })
 
   it('refuses a branch tracking upstream/main when origin already has a fetched branch of the same name', async () => {
-    const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
-    const existingOriginFeature = git(
-      'commit-tree',
-      'origin/feature^{tree}',
-      '-p',
-      'origin/feature',
-      '-m',
-      'existing origin feature'
-    ).trim()
-    git('push', '--quiet', 'origin', `${existingOriginFeature}:refs/heads/feature`)
-    git('fetch', '--quiet', 'origin')
+    const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
+    const existingOriginFeature = pushDetachedCommit('origin', 'feature', 'origin/feature')
     git('switch', '--quiet', '-c', 'feature', 'upstream/main')
     commit('local feature commit')
 
@@ -214,141 +236,161 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     expect(remoteBranchTip('origin', 'feature')).toBe(existingOriginFeature)
   })
 
-  it('companion push on a branch cut from upstream/main publishes to origin instead of upstream', async () => {
-    const { repoPath, git, commit, remoteBranchTip, companionStore } = createMultiRemoteRepo()
+  it('Force Push first-publish fallback fails if origin/<branch> appears and is fetched before git push', async () => {
+    const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
     git('switch', '--quiet', '-c', 'feat', 'upstream/main')
-    const upstreamMainTip = git('rev-parse', 'upstream/main').trim()
-    const featTip = commit('companion change')
-
-    const result = await pushCompanionMember({
-      store: companionStore(),
-      worktreeId: 'wt-1',
-      memberRootPath: repoPath
+    commit('local feat')
+    let racedOriginTip: string | null = null
+    const originalExec = gitExecFileModule.gitExecFileAsync
+    vi.spyOn(gitExecFileModule, 'gitExecFileAsync').mockImplementation((args, opts) => {
+      if (args[0] === 'push' && !racedOriginTip) {
+        racedOriginTip = pushDetachedCommit('origin', 'feat', 'origin/main', 'concurrent remote')
+      }
+      return originalExec(args, opts)
     })
 
-    expect(result.remote).toBe('origin')
-    expect(result.branch).toBe('feat')
-    expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
-    expect(remoteBranchTip('upstream', 'feat')).toBeNull()
-    expect(remoteBranchTip('origin', 'feat')).toBe(featTip)
+    await expect(gitPush(repoPath, false, undefined, { forceWithLease: true })).rejects.toThrow(
+      /stale info|rejected/i
+    )
+    expect(remoteBranchTip('origin', 'feat')).toBe(racedOriginTip)
   })
 
-  it('companion push keeps refusing branch.<name>.remote="." even when merge names another branch', async () => {
-    const { repoPath, git, commit, remoteBranchTip, companionStore } = createMultiRemoteRepo()
-    git('switch', '--quiet', '-c', 'local-feat', '--track', 'main')
-    commit('local tracking change')
+  it('propagates tracking-ref read errors instead of falling back to first-publish', async () => {
+    const { git, runGit } = createMultiRemoteRepo()
+    git('switch', '--quiet', '-c', 'feat', 'upstream/main')
 
     await expect(
-      pushCompanionMember({
-        store: companionStore(),
-        worktreeId: 'wt-1',
-        memberRootPath: repoPath
-      })
-    ).rejects.toThrow(/local repository \("\."\)/)
+      resolveConfiguredGitPushTarget((args) =>
+        args[0] === 'for-each-ref' ? Promise.reject(new Error('transient io error')) : runGit(args)
+      )
+    ).rejects.toBeInstanceOf(GitTrackingRefReadError)
+  })
 
+  it.each<[string, string[]?]>([
+    ['no pushRemote'],
+    ['branch.<name>.pushRemote=upstream', ['config', 'branch.feat.pushRemote', 'upstream']],
+    ['remote.pushDefault=upstream', ['config', 'remote.pushDefault', 'upstream']]
+  ])(
+    'companion push on upstream/main (%s) publishes to origin like Source Control',
+    async (_label, extraConfig) => {
+      const { git, commit, remoteBranchTip, pushCompanion } = createMultiRemoteRepo()
+      git('switch', '-q', '-c', 'feat', 'upstream/main')
+      if (extraConfig) {
+        git(...extraConfig)
+      }
+      const upstreamMainTip = git('rev-parse', 'upstream/main').trim()
+      const featTip = commit('companion change')
+      const result = await pushCompanion()
+      expect(result).toMatchObject({ remote: 'origin', branch: 'feat' })
+      expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
+      expect(remoteBranchTip('upstream', 'feat')).toBeNull()
+      expect(remoteBranchTip('origin', 'feat')).toBe(featTip)
+    }
+  )
+
+  it('companion push keeps refusing branch.<name>.remote="." even when merge names another branch', async () => {
+    const { git, commit, remoteBranchTip, pushCompanion } = createMultiRemoteRepo()
+    git('switch', '-q', '-c', 'local-feat', '--track', 'main')
+    commit('local tracking change')
+
+    await expect(pushCompanion()).rejects.toThrow(/local repository \("\."\)/)
     expect(remoteBranchTip('origin', 'local-feat')).toBeNull()
   })
 
-  it.each<{
-    name: string
-    setup: (git: (...args: string[]) => string) => void
-    expectedKind: GitPushTargetResolution['kind']
-    expectedTarget?: { remote: string; refspec: string }
-    expectedHasConfiguredTarget: boolean
-  }>([
-    {
-      name: 'routes a new branch cut from upstream/main to first-publish instead of upstream/main',
-      setup: (git) => git('switch', '--quiet', '-c', 'feat', 'upstream/main'),
-      expectedKind: 'first-publish',
-      expectedHasConfiguredTarget: false
-    },
-    {
-      name: 'rejects pushing a branch cut from a non-default upstream branch without redirecting to origin',
-      setup: (git) => git('switch', '--quiet', '-c', 'feat', 'upstream/release'),
-      expectedKind: 'rejected',
-      expectedHasConfiguredTarget: false
-    },
-    {
-      name: 'rejects pushing a branch cut from a non-upstream remote default branch (live HEAD verified)',
-      setup: (git) => git('switch', '--quiet', '-c', 'feat', 'parent/develop'),
-      expectedKind: 'rejected',
-      expectedHasConfiguredTarget: false
-    },
-    {
-      name: 'rejects pushing a branch cut from a non-upstream remote main when its HEAD symref is absent',
-      setup: (git) => {
-        git('remote', 'set-head', 'parent', '--delete')
-        git('switch', '--quiet', '-c', 'feat', 'parent/main')
-      },
-      expectedKind: 'rejected',
-      expectedHasConfiguredTarget: false
-    },
-    {
-      name: 'rejects pushing a branch cut from a non-upstream remote default branch via origin HEAD when its symref is absent',
-      setup: (git) => {
-        git('push', '--quiet', 'origin', 'main:develop')
-        git('fetch', '--quiet', 'origin')
-        git('remote', 'set-head', 'origin', 'develop')
-        git('remote', 'set-head', 'parent', '--delete')
-        git('switch', '--quiet', '-c', 'feat', 'parent/develop')
-      },
-      expectedKind: 'rejected',
-      expectedHasConfiguredTarget: false
-    },
-    {
-      name: 'rejects pushing into parent/main even when parent HEAD points to develop (GitFlow)',
-      setup: (git) => git('switch', '--quiet', '-c', 'hotfix', 'parent/main'),
-      expectedKind: 'rejected',
-      expectedHasConfiguredTarget: false
-    },
-    {
-      name: 'rejects pushing into parent/main when recorded base is on the same remote',
-      setup: (git) => {
-        git('switch', '--quiet', '-c', 'hotfix', 'parent/main')
-        git('config', 'branch.hotfix.base', 'parent/develop')
-      },
-      expectedKind: 'rejected',
-      expectedHasConfiguredTarget: false
-    },
-    {
-      name: 'keeps pushing a non-default fork branch when the fork has no HEAD symref',
-      setup: (git) => {
-        git('remote', 'set-head', 'contributor', '--delete')
-        git('switch', '--quiet', '-c', 'pr-123', 'contributor/feature')
-      },
-      expectedKind: 'target',
-      expectedTarget: { remote: 'contributor', refspec: 'HEAD:feature' },
-      expectedHasConfiguredTarget: true
-    },
-    {
-      name: 'keeps pushing a fork review targeting contributor/main when branch base is origin/main',
-      setup: (git) => {
-        git('switch', '--quiet', '-c', 'pr-123', 'contributor/main')
-        git('config', 'branch.pr-123.base', 'origin/main')
-      },
-      expectedKind: 'target',
-      expectedTarget: { remote: 'contributor', refspec: 'HEAD:main' },
-      expectedHasConfiguredTarget: true
-    },
-    {
-      name: 'keeps pushing when local and upstream branch names match',
-      setup: (git) => git('branch', '--quiet', '--set-upstream-to', 'upstream/main'),
-      expectedKind: 'target',
-      expectedTarget: { remote: 'upstream', refspec: 'HEAD:main' },
-      expectedHasConfiguredTarget: true
-    }
-  ])('$name', async ({ setup, expectedKind, expectedTarget, expectedHasConfiguredTarget }) => {
+  type CaseRow = [
+    string,
+    string[][],
+    GitPushTargetResolution['kind'],
+    boolean,
+    { remote: string; refspec: string }?
+  ]
+  it.each<CaseRow>([
+    [
+      'rejects non-default upstream branch without redirecting to origin',
+      [['switch', '-q', '-c', 'feat', 'upstream/release']],
+      'rejected',
+      false
+    ],
+    [
+      'rejects non-upstream default branch via live HEAD when local symref is absent',
+      [
+        ['remote', 'set-head', 'parent', '--delete'],
+        ['switch', '-q', '-c', 'feat', 'parent/develop']
+      ],
+      'rejected',
+      true
+    ],
+    [
+      'rejects non-upstream default branch via live HEAD when local symref is stale',
+      [
+        ['push', '-q', 'parent', 'main:trunk'],
+        ['fetch', '-q', 'parent'],
+        ['remote', 'set-head', 'parent', 'trunk'],
+        ['switch', '-q', '-c', 'feat', 'parent/develop']
+      ],
+      'rejected',
+      true
+    ],
+    [
+      'rejects parent/main even when local symref is absent or recorded base is on parent',
+      [
+        ['remote', 'set-head', 'parent', '--delete'],
+        ['switch', '-q', '-c', 'hotfix', 'parent/main'],
+        ['config', 'branch.hotfix.base', 'parent/develop']
+      ],
+      'rejected',
+      false
+    ],
+    [
+      'routes same-name branch matching recorded base on parent to origin first-publish',
+      [
+        ['push', '-q', 'parent', 'main:release'],
+        ['fetch', '-q', 'parent'],
+        ['switch', '-q', '-c', 'release', 'parent/release'],
+        ['config', 'branch.release.base', 'refs/remotes/parent/release']
+      ],
+      'first-publish',
+      false
+    ],
+    [
+      'keeps pushing non-default fork branch when fork has no HEAD symref',
+      [
+        ['remote', 'set-head', 'contributor', '--delete'],
+        ['switch', '-q', '-c', 'pr-123', 'contributor/feature']
+      ],
+      'target',
+      true,
+      { remote: 'contributor', refspec: 'HEAD:feature' }
+    ],
+    [
+      'keeps pushing fork review targeting contributor/main when base is origin/main',
+      [
+        ['switch', '-q', '-c', 'pr-123', 'contributor/main'],
+        ['config', 'branch.pr-123.base', 'origin/main']
+      ],
+      'target',
+      true,
+      { remote: 'contributor', refspec: 'HEAD:main' }
+    ],
+    [
+      'keeps pushing when local and upstream branch names match without matching base',
+      [['branch', '-q', '--set-upstream-to', 'upstream/main']],
+      'target',
+      true,
+      { remote: 'upstream', refspec: 'HEAD:main' }
+    ]
+  ])('%s', async (_name, commands, expected, configured, target) => {
     const { git, runGit } = createMultiRemoteRepo()
-    setup(git)
+    for (const args of commands) {
+      git(...args)
+    }
     const branch = git('branch', '--show-current').trim()
 
     const resolution = await resolveConfiguredGitPushTarget(runGit)
-    expect(resolution.kind).toBe(expectedKind)
-    if (expectedTarget) {
-      expect(resolution).toEqual({ kind: 'target', ...expectedTarget })
+    expect(resolution.kind).toBe(expected)
+    if (target) {
+      expect(resolution).toEqual({ kind: 'target', ...target })
     }
-    await expect(hasConfiguredBranchPushTarget(runGit, branch)).resolves.toBe(
-      expectedHasConfiguredTarget
-    )
+    await expect(hasConfiguredBranchPushTarget(runGit, branch)).resolves.toBe(configured)
   })
 })

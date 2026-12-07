@@ -63,12 +63,29 @@ async function readRemoteDefaultBranch(
   }
 }
 
+async function readRemoteUrls(
+  runGit: GitCommandRunner,
+  remoteName: string,
+  push: boolean
+): Promise<string[] | null> {
+  try {
+    const args = ['remote', 'get-url', ...(push ? ['--push'] : []), '--all', '--', remoteName]
+    const urls = (await runGit(args)).stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+    return urls.length > 0 ? urls : null
+  } catch {
+    return null
+  }
+}
+
 async function readLiveRemoteDefaultBranch(
   runGit: GitCommandRunner,
-  remoteName: string
+  repository: string
 ): Promise<string | null> {
   try {
-    const { stdout } = await runGit(['ls-remote', '--symref', '--', remoteName, 'HEAD'])
+    const { stdout } = await runGit(['ls-remote', '--symref', '--', repository, 'HEAD'])
     for (const line of stdout.split(/\r?\n/)) {
       const match = /^ref:\s+refs\/heads\/(.+?)\s+HEAD$/.exec(line.trim())
       if (match?.[1]) {
@@ -81,11 +98,42 @@ async function readLiveRemoteDefaultBranch(
   }
 }
 
+async function matchesLiveRemoteDefaultBranch(
+  runGit: GitCommandRunner,
+  remoteName: string,
+  branchName: string,
+  endpoint: 'push' | 'fetch'
+): Promise<boolean | null> {
+  if (endpoint === 'fetch') {
+    const liveHead = await readLiveRemoteDefaultBranch(runGit, remoteName)
+    return liveHead === null ? null : liveHead === branchName
+  }
+  const [pushUrls, fetchUrls] = await Promise.all([
+    readRemoteUrls(runGit, remoteName, true),
+    readRemoteUrls(runGit, remoteName, false)
+  ])
+  if (!pushUrls) {
+    return null
+  }
+  // Query the remote name when fetch and push share one URL so remote.<name>.* settings apply.
+  const targets =
+    pushUrls.length === 1 && fetchUrls?.length === 1 && pushUrls[0] === fetchUrls[0]
+      ? [remoteName]
+      : pushUrls
+  const liveHeads = await Promise.all(
+    targets.map((target) => readLiveRemoteDefaultBranch(runGit, target))
+  )
+  if (liveHeads.some((head) => head === branchName)) {
+    return true
+  }
+  return liveHeads.some((head) => head === null) ? null : false
+}
+
 export async function isRemoteDefaultBranch(
   runGit: GitCommandRunner,
   remoteName: string,
   branchName: string,
-  options?: { verifyRemoteHead?: boolean }
+  options?: { verifyRemoteHead?: boolean | 'push' | 'fetch' }
 ): Promise<boolean> {
   if (isUrlValuedRemote(remoteName)) {
     return false
@@ -99,16 +147,18 @@ export async function isRemoteDefaultBranch(
     remoteHead !== null
       ? remoteHead === branchName
       : remoteName !== 'origin' && (await readRemoteDefaultBranch(runGit, 'origin')) === branchName
-  if (!localMatches) {
-    return false
-  }
   if (options?.verifyRemoteHead) {
-    const liveRemoteHead = await readLiveRemoteDefaultBranch(runGit, remoteName)
-    if (liveRemoteHead !== null) {
-      return liveRemoteHead === branchName
+    const liveMatch = await matchesLiveRemoteDefaultBranch(
+      runGit,
+      remoteName,
+      branchName,
+      options.verifyRemoteHead === 'fetch' ? 'fetch' : 'push'
+    )
+    if (liveMatch !== null) {
+      return liveMatch
     }
   }
-  return true
+  return localMatches
 }
 
 export async function hasConfiguredRemote(
@@ -122,27 +172,33 @@ export async function hasConfiguredRemote(
   return url !== null || pushUrl !== null
 }
 
+export class GitTrackingRefReadError extends Error {
+  constructor(refName: string, cause: unknown) {
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    super(`Failed to verify remote tracking ref '${refName}': ${detail}`)
+    this.name = 'GitTrackingRefReadError'
+  }
+}
+
 export async function remoteTrackingRefExists(
   runGit: GitCommandRunner,
   remoteName: string,
   branchName: string
 ): Promise<boolean> {
+  const fullRef = `refs/remotes/${remoteName}/${branchName}`
   try {
-    await runGit(['rev-parse', '--verify', '--quiet', `refs/remotes/${remoteName}/${branchName}`])
-    return true
-  } catch {
-    return false
+    // for-each-ref exits 0 for missing refs so read failures surface instead of looking absent.
+    const { stdout } = await runGit([
+      'for-each-ref',
+      '--count=1',
+      '--format=%(refname)',
+      '--',
+      fullRef
+    ])
+    return stdout.trim() === fullRef
+  } catch (error) {
+    throw new GitTrackingRefReadError(fullRef, error)
   }
-}
-
-function stripRemoteRefPrefix(ref: string): string {
-  if (ref.startsWith('refs/remotes/')) {
-    return ref.slice('refs/remotes/'.length)
-  }
-  if (ref.startsWith('remotes/')) {
-    return ref.slice('remotes/'.length)
-  }
-  return ref
 }
 
 function hasBaseRefOnDifferentRemote(baseRef: string | null, remoteName: string): boolean {
@@ -150,18 +206,14 @@ function hasBaseRefOnDifferentRemote(baseRef: string | null, remoteName: string)
   if (!trimmed || (trimmed.startsWith('refs/') && !trimmed.startsWith('refs/remotes/'))) {
     return false
   }
-  const stripped = stripRemoteRefPrefix(trimmed)
-  if (stripped.startsWith(`${remoteName}/`)) {
-    return false
-  }
-  return splitRemoteBranchName(stripped) !== null
+  const stripped = trimmed.replace(/^(?:refs\/)?remotes\//, '')
+  return !stripped.startsWith(`${remoteName}/`) && splitRemoteBranchName(stripped) !== null
 }
 
 async function normalizeRemoteName(runGit: GitCommandRunner, remote: string): Promise<string> {
-  if (!isUrlValuedRemote(remote)) {
-    return remote
-  }
-  return (await findRemoteNameForUrl(runGit, remote)) ?? remote
+  return isUrlValuedRemote(remote)
+    ? ((await findRemoteNameForUrl(runGit, remote)) ?? remote)
+    : remote
 }
 
 export async function resolveConfiguredPushRemote(
@@ -198,11 +250,11 @@ export async function canPushConfiguredMergeBranchTarget(
   }
 ): Promise<boolean> {
   const { branch, pushRemote, branchRef, baseRef, verifyRemoteHead } = args
-  if (branchRef === branch) {
-    return true
-  }
   if (gitRefTargetsBranchOnRemote(baseRef, pushRemote.remote, branchRef)) {
     return false
+  }
+  if (branchRef === branch) {
+    return true
   }
   // branch.merge belongs to branch.remote; origin and upstream are base remotes, not contributor forks.
   if (
@@ -213,13 +265,10 @@ export async function canPushConfiguredMergeBranchTarget(
     return false
   }
   // Guard default branches on other remotes unless a recorded base on a different remote marks a fork PR.
-  if (
+  return !(
     !hasBaseRefOnDifferentRemote(baseRef, pushRemote.remote) &&
     (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef, { verifyRemoteHead }))
-  ) {
-    return false
-  }
-  return true
+  )
 }
 
 export async function getConfiguredBranchRemoteUpstream(

@@ -2,6 +2,7 @@ import type { GitCommandRunner } from './git-effective-upstream'
 import {
   canPushConfiguredMergeBranchTarget,
   getGitConfigValue,
+  GitTrackingRefReadError,
   hasConfiguredRemote,
   isRemoteDefaultBranch,
   remoteTrackingRefExists,
@@ -18,7 +19,7 @@ export type ResolvedGitPushTarget = {
 
 export type GitPushTargetResolution =
   | ({ kind: 'target' } & ResolvedGitPushTarget)
-  | { kind: 'first-publish' }
+  | { kind: 'first-publish'; remote?: string; requireAbsentRemoteBranch?: string }
   | { kind: 'rejected'; message: string }
 
 function formatRejectedPushTargetMessage(
@@ -26,42 +27,40 @@ function formatRejectedPushTargetMessage(
   remote: string,
   branchRef: string
 ): string {
-  return `Refusing to push '${branch}' to '${remote}/${branchRef}' because the tracked branch name does not match. Push explicitly or update the branch upstream.`
+  const reason =
+    branch === branchRef
+      ? 'it matches the recorded base branch'
+      : 'the tracked branch name does not match'
+  return `Refusing to push '${branch}' to '${remote}/${branchRef}' because ${reason}. Push explicitly or update the branch upstream.`
 }
 
 async function canFallbackToOriginFirstPublish(
   runGit: GitCommandRunner,
   args: { branch: string; remote: string; branchRef: string; baseRef: string | null }
-): Promise<boolean> {
+): Promise<{ allowed: true; requireAbsentRemoteBranch?: string } | { allowed: false }> {
   const { branch, remote, branchRef, baseRef } = args
   if (await isRemoteDefaultBranch(runGit, 'origin', branch)) {
-    return false
+    return { allowed: false }
   }
   const targetsRecordedBase = gitRefTargetsBranchOnRemote(baseRef, remote, branchRef)
   if (remote === 'origin') {
     if (targetsRecordedBase || (await isRemoteDefaultBranch(runGit, 'origin', branchRef))) {
-      return true
+      return { allowed: true }
     }
-    return !(await remoteTrackingRefExists(runGit, 'origin', branch))
-  }
-  if (remote === 'upstream') {
+  } else if (remote === 'upstream') {
     const tracksUpstreamBase =
       targetsRecordedBase ||
-      (await isRemoteDefaultBranch(runGit, 'upstream', branchRef, { verifyRemoteHead: true }))
-    if (!tracksUpstreamBase) {
-      return false
+      (await isRemoteDefaultBranch(runGit, 'upstream', branchRef, { verifyRemoteHead: 'fetch' }))
+    if (!tracksUpstreamBase || !(await hasConfiguredRemote(runGit, 'origin'))) {
+      return { allowed: false }
     }
-    return (
-      (await hasConfiguredRemote(runGit, 'origin')) &&
-      !(await remoteTrackingRefExists(runGit, 'origin', branch))
-    )
+  } else if (!targetsRecordedBase || !(await hasConfiguredRemote(runGit, 'origin'))) {
+    // Never redirect non-origin/non-upstream fork remotes to origin unless an explicit base recorded on that remote is being published for the first time.
+    return { allowed: false }
   }
-  // Never redirect non-origin/non-upstream fork remotes to origin unless an explicit base recorded on that remote is being published for the first time.
-  return (
-    targetsRecordedBase &&
-    (await hasConfiguredRemote(runGit, 'origin')) &&
-    !(await remoteTrackingRefExists(runGit, 'origin', branch))
-  )
+  return (await remoteTrackingRefExists(runGit, 'origin', branch))
+    ? { allowed: false }
+    : { allowed: true, requireAbsentRemoteBranch: branch }
 }
 
 /** Resolve plain-push target, first-publish fallback, or explicit refusal.
@@ -105,14 +104,29 @@ export async function resolveConfiguredGitPushTarget(
     ) {
       return { kind: 'target', remote, refspec: `HEAD:${branchRef}` }
     }
-    if (await canFallbackToOriginFirstPublish(runGit, { branch, remote, branchRef, baseRef })) {
-      return { kind: 'first-publish' }
+    const fallback = await canFallbackToOriginFirstPublish(runGit, {
+      branch,
+      remote,
+      branchRef,
+      baseRef
+    })
+    if (fallback.allowed) {
+      return {
+        kind: 'first-publish',
+        remote: 'origin',
+        ...(fallback.requireAbsentRemoteBranch
+          ? { requireAbsentRemoteBranch: fallback.requireAbsentRemoteBranch }
+          : {})
+      }
     }
     return {
       kind: 'rejected',
       message: formatRejectedPushTargetMessage(branch, remote, branchRef)
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof GitTrackingRefReadError) {
+      throw error
+    }
     return { kind: 'first-publish' }
   }
 }

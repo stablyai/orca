@@ -138,29 +138,16 @@ async function readGitConfigValue(checkoutPath: string, key: string): Promise<st
 
 async function resolveFirstPublishRemote(checkoutPath: string, branch: string): Promise<string> {
   for (const key of [`branch.${branch}.pushRemote`, 'remote.pushDefault']) {
-    const val = await readGitConfigValue(checkoutPath, key)
-    if (val === '.') {
+    if ((await readGitConfigValue(checkoutPath, key)) === '.') {
       throw new Error(
         'Push destination is configured to the local repository ("."); configure a remote to publish.'
       )
     }
-    if (val) {
-      return val
-    }
   }
-  const [branchRemote, branchMerge] = await Promise.all([
-    readGitConfigValue(checkoutPath, `branch.${branch}.remote`),
-    readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
-  ])
-  if (branchRemote === '.') {
+  if ((await readGitConfigValue(checkoutPath, `branch.${branch}.remote`)) === '.') {
     throw new Error(
       'Branch remote is configured to the local repository ("."); configure a remote to publish.'
     )
-  }
-  // A branch tracking a different branch name (e.g. upstream/main) is a base, not a publish target.
-  const mergedBranch = branchMerge.replace(/^refs\/heads\//, '')
-  if (branchRemote && (!mergedBranch || mergedBranch === branch)) {
-    return branchRemote
   }
   const remotes = (await runTaskFolderGit(checkoutPath, ['remote']).catch(() => ''))
     .split(/\r?\n/)
@@ -229,7 +216,8 @@ export async function pushCompanionMember(args: {
     ])
   } else {
     effectiveRemote = assertSafeGitArg(
-      await resolveFirstPublishRemote(member.checkoutPath, destinationBranch),
+      resolution.remote ??
+        (await resolveFirstPublishRemote(member.checkoutPath, destinationBranch)),
       'remote'
     )
     const alreadyHasUpstream = await hasConfiguredUpstream(member.checkoutPath, destinationBranch)
