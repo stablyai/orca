@@ -29849,6 +29849,7 @@
       "importCookies": "Importer des cookies",
       "spaceTitle": "Espace Orca bêta",
       "dashboardTitle": "Tableau de bord des agents Orca",
+      "botDashboardTitle": "Tableau de bord des bots Orca",
       "cookieFiles": "Fichiers de cookies",
       "allFiles": "Tous les fichiers",
       "importPetBundle": "Choisir un paquet .codex-pet",
@@ -34787,7 +34788,9 @@
       "thisComputer": "Cet ordinateur",
       "computer": "Ordinateur",
       "group": "Groupe"
-    }
+    },
+    "settingsLabel": "Réglages du tableau de bord des bots",
+    "modeAriaLabel": "Mode d’ouverture du tableau de bord des bots"
   },
   "plugins": {
     "blockedByTeam": "Bloqué par votre équipe.",

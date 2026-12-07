@@ -9,7 +9,10 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { mascotAvatar, type BotMascotId } from '../../../../../shared/bot-avatar'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { admitBotBoardSnapshot } from '../../../../../shared/bots/bot-board-snapshot'
 import { BotDashboardBoard } from './BotDashboardBoard'
+import { BotDashboardSettingsMenu } from './BotDashboardSettingsMenu'
+import { useBotBoardSnapshot } from './bot-board-card-sources'
 import { useBotDashboardFacts } from './use-bot-dashboard-facts'
 
 function bot(id: string, name: string, mascot: BotMascotId, order: number, paused = false): Bot {
@@ -100,9 +103,38 @@ const ENTRIES = [
 
 function Board(): React.JSX.Element {
   const { facts, groups } = useBotDashboardFacts()
+  const { snapshot, sources } = useBotBoardSnapshot(facts, groups)
   return (
     <div className="flex h-[520px] flex-col bg-worktree-sidebar">
-      <BotDashboardBoard facts={facts} groups={groups} onOpenBot={() => {}} onClose={() => {}} />
+      {sources}
+      <BotDashboardBoard
+        snapshot={snapshot}
+        onOpenBot={() => {}}
+        onClose={() => {}}
+        containerClassName="h-full w-full bg-transparent"
+        headerActions={<BotDashboardSettingsMenu onSwitchToPopout={() => {}} />}
+      />
+    </div>
+  )
+}
+
+/** The pop-out window's view: the main window's snapshot after main admits it, with no close button. */
+function PopoutWindow(): React.JSX.Element {
+  const { facts, groups } = useBotDashboardFacts()
+  const { snapshot, sources } = useBotBoardSnapshot(facts, groups)
+  const relayed = admitBotBoardSnapshot(JSON.parse(JSON.stringify(snapshot)))
+  return (
+    <div className="flex h-[560px] flex-col">
+      {sources}
+      {relayed ? (
+        <BotDashboardBoard
+          snapshot={relayed}
+          onOpenBot={() => {}}
+          containerClassName="h-full w-full"
+        />
+      ) : (
+        <p>Snapshot rejected</p>
+      )}
     </div>
   )
 }
@@ -153,9 +185,34 @@ export const filterMenu = defineFixture({
   ...board,
   interact: async (frame) => {
     await setRendererUiLanguage('en')
-    frame
-      .querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')
-      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    openMenu(frame, (button) => button.textContent?.includes('Filter') === true)
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
 })
+
+/** The board's settings: "Open as" In-window or Pop-out, as the Agent Dashboard's. */
+export const settingsMenu = defineFixture({
+  ...board,
+  interact: async (frame) => {
+    await setRendererUiLanguage('en')
+    openMenu(frame, (button) => button.getAttribute('aria-label') === 'Bots board settings')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})
+
+/** The Bots board in its own window, drawn from a relayed snapshot. */
+export const popoutWindow = defineFixture({
+  ...board,
+  width: 960,
+  render: () => (
+    <ConfirmationDialogProvider>
+      <PopoutWindow />
+    </ConfirmationDialogProvider>
+  )
+})
+
+function openMenu(frame: HTMLElement, match: (button: HTMLButtonElement) => boolean): void {
+  ;[...frame.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')]
+    .find(match)
+    ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+}

@@ -3,12 +3,17 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { canOpenAgentDashboardPopout } from '@/components/dashboard/settings/agent-dashboard-open-mode'
 
 /** Opens or closes the Bots board from the Bots header, beside search. */
 export function BotDashboardButton(): React.JSX.Element {
   const t = useTranslate()
   const open = useAppStore((s) => s.botDashboardDrawerOpen)
   const setOpen = useAppStore((s) => s.setBotDashboardDrawerOpen)
+  // A browser tab cannot open a second window, so a web client keeps the in-window board.
+  const popout = useAppStore(
+    (s) => s.settings?.botDashboardMode === 'popout' && canOpenAgentDashboardPopout()
+  )
   const label = t('botDashboard.open', 'Bots board')
   return (
     <Tooltip>
@@ -19,8 +24,8 @@ export function BotDashboardButton(): React.JSX.Element {
           size="icon-xs"
           className="shrink-0"
           aria-label={label}
-          aria-pressed={open}
-          onClick={() => setOpen(!open)}
+          aria-pressed={popout ? undefined : open}
+          onClick={() => (popout ? void window.api.dashboard.openBotPopout?.() : setOpen(!open))}
         >
           <SquareKanban className="size-3.5" strokeWidth={2.25} />
         </Button>

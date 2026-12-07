@@ -5,6 +5,7 @@ import './assets/renderer.css'
 
 import { StrictMode, useEffect } from 'react'
 import { DashboardPopoutRoot } from './components/dashboard-popout/DashboardPopoutRoot'
+import { BotDashboardPopoutRoot } from './components/dashboard-popout/BotDashboardPopoutRoot'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
@@ -98,10 +99,15 @@ function PopoutSettingsSync(): null {
   return null
 }
 
+// Main opens this page with ?board=bots for the Bots board; the Agent Dashboard takes the bare page.
+const BOTS_BOARD = new URLSearchParams(window.location.search).get('board') === 'bots'
+
 function PopoutRoot(): React.JSX.Element {
   const t = useTranslate()
   useEffect(() => {
-    document.title = t('auto.main.window.dashboard.popout.window.title', 'Orca Agent Dashboard')
+    document.title = BOTS_BOARD
+      ? t('native.dialog.botDashboardTitle', 'Orca Bots board')
+      : t('auto.main.window.dashboard.popout.window.title', 'Orca Agent Dashboard')
   }, [t])
   return (
     <RecoverableRenderErrorBoundary
@@ -113,7 +119,7 @@ function PopoutRoot(): React.JSX.Element {
         'The dashboard could not finish rendering. Retry to remount it, or reopen it.'
       )}
     >
-      <DashboardPopoutRoot />
+      {BOTS_BOARD ? <BotDashboardPopoutRoot /> : <DashboardPopoutRoot />}
     </RecoverableRenderErrorBoundary>
   )
 }

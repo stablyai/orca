@@ -22,65 +22,109 @@ const DEFAULT_WIDTH = 960
 const DEFAULT_HEIGHT = 720
 const DASHBOARD_POPOUT_PARTITION = 'orca-dashboard-popout'
 
-// Reuse the companion window across Pop Out requests.
-let dashboardPopoutWindow: BrowserWindow | null = null
+/** The Agent Dashboard's pop-out, or the Bots board's: one window each, same chrome and relay. */
+export type DashboardPopoutKind = 'agents' | 'bots'
 
-/** Live popout for snapshot relaying, or null. */
-export function getDashboardPopoutWindow(): BrowserWindow | null {
-  return dashboardPopoutWindow &&
-    !dashboardPopoutWindow.isDestroyed() &&
-    !dashboardPopoutWindow.webContents.isDestroyed()
-    ? dashboardPopoutWindow
-    : null
+const KINDS = {
+  agents: {
+    boundsKey: 'dashboardPopoutBounds',
+    openChannel: 'dashboard:popoutOpenChanged',
+    query: undefined,
+    title: () => translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard')
+  },
+  bots: {
+    boundsKey: 'botDashboardPopoutBounds',
+    openChannel: 'botDashboard:popoutOpenChanged',
+    query: { board: 'bots' },
+    title: () => translateMain('native.dialog.botDashboardTitle', 'Orca Bots board')
+  }
+} as const
+
+// Reuse each companion window across Pop Out requests.
+const popoutWindows: Record<DashboardPopoutKind, BrowserWindow | null> = {
+  agents: null,
+  bots: null
 }
 
-export function isDashboardPopoutRenderer(sender: WebContents): boolean {
-  return getDashboardPopoutWindow()?.webContents === sender
+/** Live popout for snapshot relaying, or null. */
+export function getDashboardPopoutWindow(
+  kind: DashboardPopoutKind = 'agents'
+): BrowserWindow | null {
+  const window = popoutWindows[kind]
+  return window && !window.isDestroyed() && !window.webContents.isDestroyed() ? window : null
+}
+
+/** The Agent Dashboard pop-out alone: agent-only relays (terminal preview, acks) stay its own. */
+export function isDashboardPopoutRenderer(
+  sender: WebContents,
+  kind: DashboardPopoutKind = 'agents'
+): boolean {
+  return getDashboardPopoutWindow(kind)?.webContents === sender
+}
+
+/** Either board's pop-out, for what every companion window needs (settings, clipboard text). */
+export function isAnyDashboardPopoutRenderer(sender: WebContents): boolean {
+  return isDashboardPopoutRenderer(sender, 'agents') || isDashboardPopoutRenderer(sender, 'bots')
 }
 
 /** Zoom the focused popout; return false so menu actions can fall back to the main window. */
 export function zoomDashboardPopoutIfFocused(direction: UIZoomDirection): boolean {
-  const popout = getDashboardPopoutWindow()
-  if (!popout || !popout.isFocused()) {
+  const popout = [getDashboardPopoutWindow('agents'), getDashboardPopoutWindow('bots')].find(
+    (window) => window?.isFocused()
+  )
+  if (!popout) {
     return false
   }
   zoomCompanionWindow(popout, direction)
   return true
 }
 
-// In-process listeners (the dashboard relay clears its cached snapshot on close).
-const popoutOpenListeners = new Set<(open: boolean) => void>()
+// In-process listeners (the dashboard relays clear their cached snapshot on close).
+const popoutOpenListeners = new Set<(kind: DashboardPopoutKind, open: boolean) => void>()
 
-/** Subscribe to pop-out open/close transitions in the main process. */
-export function onDashboardPopoutOpenChanged(listener: (open: boolean) => void): () => void {
-  popoutOpenListeners.add(listener)
-  return () => popoutOpenListeners.delete(listener)
+/** Subscribe to one kind's pop-out open/close transitions in the main process. */
+export function onDashboardPopoutOpenChanged(
+  listener: (open: boolean) => void,
+  kind: DashboardPopoutKind = 'agents'
+): () => void {
+  const scoped = (changed: DashboardPopoutKind, open: boolean): void => {
+    if (changed === kind) {
+      listener(open)
+    }
+  }
+  popoutOpenListeners.add(scoped)
+  return () => popoutOpenListeners.delete(scoped)
 }
 
 // The main renderer publishes snapshots only while open; notify its exact trusted window before local listeners.
-function broadcastPopoutOpenChanged(open: boolean): void {
-  sendToTrustedUIRenderer('dashboard:popoutOpenChanged', open)
+function broadcastPopoutOpenChanged(kind: DashboardPopoutKind, open: boolean): void {
+  sendToTrustedUIRenderer(KINDS[kind].openChannel, open)
   for (const listener of popoutOpenListeners) {
-    listener(open)
+    listener(kind, open)
   }
 }
 
-function loadDashboardPopout(window: BrowserWindow): void {
+function loadDashboardPopout(window: BrowserWindow, kind: DashboardPopoutKind): void {
+  const query = KINDS[kind].query
   // Match main-window loading: dev server entry versus packaged emitted HTML.
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/popout.html`)
+    const search = query ? `?${new URLSearchParams(query).toString()}` : ''
+    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/popout.html${search}`)
   } else {
-    void window.loadFile(desktopRendererHtmlPath('popout.html'))
+    void window.loadFile(desktopRendererHtmlPath('popout.html'), query ? { query } : undefined)
   }
 }
 
-function resolveRestoredBounds(nativeSettings: NativeSettingsProjection | null): {
+function resolveRestoredBounds(
+  nativeSettings: NativeSettingsProjection | null,
+  kind: DashboardPopoutKind
+): {
   x: number
   y: number
   width: number
   height: number
 } | null {
-  const raw = nativeSettings?.getUI().dashboardPopoutBounds ?? null
+  const raw = nativeSettings?.getUI()[KINDS[kind].boundsKey] ?? null
   if (
     raw &&
     raw.width >= MIN_WIDTH &&
@@ -98,22 +142,24 @@ function resolveRestoredBounds(nativeSettings: NativeSettingsProjection | null):
 /** Reuse a native-framed companion window with the main preload and its own popout.html renderer. */
 export function createOrFocusDashboardPopout(
   nativeSettings: NativeSettingsProjection | null,
-  options: { getKeybindings?: () => KeybindingOverrides | undefined } = {}
+  options: { getKeybindings?: () => KeybindingOverrides | undefined } = {},
+  kind: DashboardPopoutKind = 'agents'
 ): BrowserWindow {
-  if (dashboardPopoutWindow && !dashboardPopoutWindow.isDestroyed()) {
-    if (dashboardPopoutWindow.webContents.isCrashed()) {
-      dashboardPopoutWindow.webContents.reload()
+  const existing = popoutWindows[kind]
+  if (existing && !existing.isDestroyed()) {
+    if (existing.webContents.isCrashed()) {
+      existing.webContents.reload()
     }
-    if (dashboardPopoutWindow.isMinimized()) {
-      dashboardPopoutWindow.restore()
+    if (existing.isMinimized()) {
+      existing.restore()
     }
     if (!isBackgroundLaunch()) {
-      dashboardPopoutWindow.focus()
+      existing.focus()
     }
-    return dashboardPopoutWindow
+    return existing
   }
 
-  const savedBounds = resolveRestoredBounds(nativeSettings)
+  const savedBounds = resolveRestoredBounds(nativeSettings, kind)
 
   // Serve-only: this window lists saved WSL hosts and their Connect, as the main window does.
   const window = new BrowserWindow({
@@ -122,7 +168,7 @@ export function createOrFocusDashboardPopout(
     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    title: translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'),
+    title: KINDS[kind].title(),
     show: false,
     autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
@@ -143,8 +189,8 @@ export function createOrFocusDashboardPopout(
     callback(false)
   )
   window.webContents.session.setPermissionCheckHandler(() => false)
-  dashboardPopoutWindow = window
-  broadcastPopoutOpenChanged(true)
+  popoutWindows[kind] = window
+  broadcastPopoutOpenChanged(kind, true)
 
   // Apply persisted app zoom or the popout always opens at 100%.
   window.webContents.on('dom-ready', () => {
@@ -197,7 +243,7 @@ export function createOrFocusDashboardPopout(
       }
       void nativeSettings?.requestCoreWrite({
         kind: 'ui',
-        updates: { dashboardPopoutBounds: bounds }
+        updates: { [KINDS[kind].boundsKey]: bounds }
       })
     }, 500)
   }
@@ -222,7 +268,7 @@ export function createOrFocusDashboardPopout(
   })
   const updateTitle = (): void => {
     if (!window.isDestroyed()) {
-      window.setTitle(translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard'))
+      window.setTitle(KINDS[kind].title())
     }
   }
   mainI18n.on('languageChanged', updateTitle)
@@ -231,20 +277,23 @@ export function createOrFocusDashboardPopout(
     mainI18n.off('languageChanged', updateTitle)
     app.removeListener('before-quit', freezeBounds)
     unsubscribeUIChanged?.()
-    if (dashboardPopoutWindow === window) {
-      dashboardPopoutWindow = null
+    if (popoutWindows[kind] === window) {
+      popoutWindows[kind] = null
     }
-    broadcastPopoutOpenChanged(false)
+    broadcastPopoutOpenChanged(kind, false)
   })
 
-  loadDashboardPopout(window)
+  loadDashboardPopout(window, kind)
   return window
 }
 
-/** Close with the owning main window so the dashboard cannot become orphaned. */
-export function closeDashboardPopout(): void {
-  if (dashboardPopoutWindow && !dashboardPopoutWindow.isDestroyed()) {
-    dashboardPopoutWindow.close()
+/** Close one board's pop-out; with no kind, both, as the owning main window closes. */
+export function closeDashboardPopout(kind?: DashboardPopoutKind): void {
+  for (const each of kind ? [kind] : (['agents', 'bots'] as const)) {
+    const window = popoutWindows[each]
+    if (window && !window.isDestroyed()) {
+      window.close()
+    }
+    popoutWindows[each] = null
   }
-  dashboardPopoutWindow = null
 }
