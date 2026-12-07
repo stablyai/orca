@@ -46,7 +46,11 @@ import {
   isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
-import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
+import {
+  filterWorktrees,
+  isPhoneRowInHiddenProject,
+  rowsHiddenByDefaultBranch
+} from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
 import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
@@ -133,14 +137,8 @@ export function buildMobileWorkspacePlan(
     lineageStores,
     listedFilterIds
   )
-  const filtered = filterWorktrees(
-    worktrees,
-    filters,
-    search,
-    repoHostIdByRepoId,
-    hiddenProjects,
-    childrenByParentIdentity
-  )
+  const rowContext = [repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity] as const
+  const filtered = filterWorktrees(worktrees, filters, search, ...rowContext)
   const isHiddenRow = (w: Worktree) =>
     isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
   const sorted = keepHiddenRowsBelowFolders({
@@ -284,6 +282,8 @@ export function buildMobileWorkspacePlan(
   })
   return {
     occurrencePlan,
+    // Asked only while the default-branch notice may show, so the extra filter passes stay off the list's path.
+    hiddenDefaultBranchRows: () => rowsHiddenByDefaultBranch(worktrees, filters, ...rowContext),
     render: (
       collapsed: ReadonlySet<string>,
       hostContextOf: WorktreeHostContextOf = NO_WORKTREE_HOST_CONTEXT

@@ -53,6 +53,8 @@ export function getStartupErrorFallbackUI(uiHydrated: boolean): PersistedUIState
     hideSleepingWorkspaces: DEFAULT_HIDE_SLEEPING_WORKSPACES,
     showSleepingWorkspaces: DEFAULT_SHOW_SLEEPING_WORKSPACES,
     hideDefaultBranchWorkspace: false,
+    // A degraded start must not re-announce a notice the profile already answered.
+    defaultBranchHiddenNoticeSeen: true,
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
     alwaysShowDefaultBranchWorkspace: true,

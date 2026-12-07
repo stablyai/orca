@@ -49,7 +49,8 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
   // Use the full sidebar pass (~0.2–0.3ms/1,000 workspaces) to preserve every rule that adds rows back.
   const visibleIds = computeVisibleWorktreeIds(selectWorktreesByRepo(state), [], {
     ...inputs,
-    // Hiding a project is a view choice, never a mute: its workspaces notify as if listed.
+    // Hiding a project or the default branch is a view choice, never a mute: its workspaces notify as if listed.
+    hideDefaultBranchWorkspace: false,
     hiddenProjects: NO_HIDDEN_PROJECTS,
     filterRepoIds: [],
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,

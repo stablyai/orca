@@ -11,7 +11,7 @@ import {
 } from '../../worktree/workspace-list/workspace-view-settings'
 import {
   changedWorkspaceRowFilters,
-  NO_WORKSPACE_ROW_FILTERS
+  clearedWorkspaceRowFilters
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
   hostCardLayoutWrite,
@@ -150,6 +150,20 @@ export function useHostViewSettings(args: {
     [client, applyViewState, pendingChanges, refused]
   )
 
+  // The desktop's own notice-seen flag, so an answer on either device holds on both.
+  const markDefaultBranchNoticeSeen = useCallback(() => {
+    if (viewRef.current.defaultBranchNoticeSeen === true) {
+      return
+    }
+    localEditsRef.current += 1
+    applyViewState({ ...viewRef.current, defaultBranchNoticeSeen: true })
+    if (client) {
+      void hostViewSettingsWrite
+        .request(client, { defaultBranchHiddenNoticeSeen: true })
+        .catch(() => {})
+    }
+  }, [client, applyViewState])
+
   const handleSortChange = useCallback(
     (value: MobileViewState['sortBy']) => {
       persistViewSettings({ sortBy: value })
@@ -177,9 +191,10 @@ export function useHostViewSettings(args: {
 
   // Why every filter: Clear filters on the desktop resets them all, not only the ones shown here.
   const clearFilters = useCallback(() => {
+    const current = viewRef.current.filters
     persistViewSettings({
       // Only what differs: an older host's strict ui.set refuses a key it does not know.
-      filters: changedWorkspaceRowFilters(viewRef.current.filters, NO_WORKSPACE_ROW_FILTERS)
+      filters: changedWorkspaceRowFilters(current, clearedWorkspaceRowFilters(current))
     })
   }, [persistViewSettings])
 
@@ -279,6 +294,7 @@ export function useHostViewSettings(args: {
     toggleCardProperty,
     handleGroupChange,
     handleSortChange,
+    markDefaultBranchNoticeSeen,
     syncViewSettingsFromDesktop,
     toggleCollapsed,
     setFilter,
