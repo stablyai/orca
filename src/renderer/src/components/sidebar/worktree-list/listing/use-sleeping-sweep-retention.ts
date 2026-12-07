@@ -21,11 +21,6 @@ type SweepActivityInputs = Pick<
 >
 
 const NO_RETAINED_IDS: ReadonlySet<string> = new Set()
-const DISABLED_RETENTION_PASS = {
-  retainedIds: undefined,
-  nextExpiryInMs: null,
-  state: null
-} as const
 // Why: store-side readers (removal successor) must see the same grace rows the sidebar shows.
 let committedRetainedIds = NO_RETAINED_IDS
 
@@ -54,7 +49,7 @@ export function useSleepingSweepRetention(
 
   const pass = useMemo(() => {
     if (!enabled) {
-      return DISABLED_RETENTION_PASS
+      return { retainedIds: undefined, nextExpiryInMs: null, state: null }
     }
     // Why clone: an abandoned render must not start, prune or reset grace windows.
     const state = cloneSleepingSweepRetentionState(committedStateRef.current)

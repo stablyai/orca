@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -6,13 +6,15 @@ import {
   type PersistedSortOrderByHost
 } from '@/lib/workspace/persistence/worktree-sort-order-persistence'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { rankWorktreesForSort } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+import {
+  NO_LIVE_SMART_SORT_SOURCES,
+  rankWorktreesForSort
+} from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import {
   ranksFollowPersistedOrder,
   smartSortPhase
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort-phase'
-import { createIncrementalStampSortTracker } from './incremental-stamp-sort'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSidebarListSession } from '@/components/sidebar/sidebar-feed/sidebar-list-session'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -127,16 +129,22 @@ function useStampSidebarWorktreeSortOrder(args: {
   const { repoMap, sortBy } = args
   const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const [sortTracker] = useState(createIncrementalStampSortTracker)
-  const sortState = useMemo(
-    () => sortTracker.advance(worktreesByRepo, sortBy, sortRepoMap),
-    [sortTracker, worktreesByRepo, sortRepoMap, sortBy]
+  const ranked = useMemo(
+    () =>
+      rankWorktreesForSort({
+        worktrees: getIndexedAllWorktrees(worktreesByRepo).filter(
+          (worktree) => !worktree.isArchived
+        ),
+        sortBy,
+        latched: false,
+        repoMap: sortRepoMap,
+        // Stamps read no clock and no live sources.
+        now: 0,
+        sources: NO_LIVE_SMART_SORT_SOURCES
+      }).sorted.map(getWorktreeHostIdentity),
+    [worktreesByRepo, sortRepoMap, sortBy]
   )
-  // Why effect: React can replay or discard render, so commit incremental state only after commit.
-  useEffect(() => {
-    sortTracker.commit(sortState)
-  }, [sortTracker, sortState])
-  const sortedIds = useReusedArrayIdentity(sortState.sortedIds)
+  const sortedIds = useReusedArrayIdentity(ranked)
   // Why: main's sleeping retention lives as long as this list.
   useSidebarListSession()
   return sortedIds
