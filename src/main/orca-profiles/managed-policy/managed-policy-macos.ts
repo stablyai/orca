@@ -58,12 +58,7 @@ function run(argv) {
     var spellings = keySpellings(keys[i])
     for (var s = 0; s < spellings.length; s++) {
       var key = spellings[s]
-      var forced = false
-      try {
-        forced = $.CFPreferencesAppValueIsForced($(key), $(domain)) === true
-      } catch (e) {
-        forced = false
-      }
+      var forced = $.CFPreferencesAppValueIsForced($(key), $(domain)) === true
       if (!forced) continue
       var value = store.objectForKey($(key))
       if (value === null || value === undefined) continue
