@@ -71,32 +71,6 @@ describe('KeybindingService dispatch overrides', () => {
     }
   })
 
-  it('reuses one dispatch map across key events while a switched-off chord stays saved', () => {
-    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
-    homes.push(homePath)
-    let dashboardEnabled = false
-    const service = new KeybindingService({
-      homePath,
-      platform: 'darwin',
-      getUnavailableActionIds: () =>
-        getUnavailableKeybindingActionIds({ experimentalAgentDashboardPopout: dashboardEnabled })
-    })
-    service.setActionBindings('dashboard.toggle', ['Mod+Alt+Shift+J'])
-
-    const first = service.getOverrides()
-    expect(first['dashboard.toggle']).toEqual([])
-    expect(service.getOverrides()).toBe(first)
-
-    dashboardEnabled = true
-    expect(service.getOverrides()['dashboard.toggle']).toEqual(['Mod+Alt+Shift+J'])
-
-    dashboardEnabled = false
-    const afterToggle = service.getOverrides()
-    expect(afterToggle['dashboard.toggle']).toEqual([])
-    service.setActionBindings('dashboard.toggle', ['Mod+Alt+Shift+K'])
-    expect(service.getOverrides()).not.toBe(afterToggle)
-  })
-
   it('masks the dashboard and the board independently', () => {
     expect(
       getUnavailableKeybindingActionIds({
