@@ -1,5 +1,9 @@
+import { AGENT_HOOK_METADATA_CACHE_DIR } from '../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
-import { buildHookProcessCapture } from '../agent-hooks/installation/scripts/hook-process-capture'
+import {
+  buildHookDarwinProcessCaptureLines,
+  buildHookLinuxProcCaptureLines
+} from '../agent-hooks/installation/scripts/hook-process-capture'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
@@ -13,6 +17,58 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation
 const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
 // High-frequency tool telemetry events already answered stdout and are skipped by spool_hook_event.
 const ASYNC_POSIX_TOOL_EVENT_PATTERN = 'PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch'
+
+function buildPosixDarwinProcessCacheLines(): string[] {
+  return [
+    'orca_agy_process_cache_file() {',
+    '  orca_agy_cache_path=',
+    '  [ -r "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] && [ -n "${ORCA_PANE_KEY:-}" ] || return 1',
+    '  orca_agy_cache_id=$ORCA_PANE_KEY',
+    '  while :; do case "$orca_agy_cache_id" in *[/:]*) orca_agy_cache_id="${orca_agy_cache_id%%[/:]*}_${orca_agy_cache_id#*[/:]}" ;; *) break ;; esac; done',
+    `  orca_agy_cache_path="\${ORCA_AGENT_HOOK_ENDPOINT%/*}/${AGENT_HOOK_METADATA_CACHE_DIR}/antigravity-$orca_agy_cache_id"`,
+    '}',
+    // Zero-fork cache lookup so detached macOS tool events keep attribution even behind a short-lived sh -c wrapper.
+    'orca_agy_process_cache_read() {',
+    '  [ -z "$orca_agent_process" ] || return 0',
+    '  orca_agy_process_cache_file || return 0',
+    '  [ -r "$orca_agy_cache_path" ] || return 0',
+    '  orca_agy_cached=',
+    '  IFS= read -r orca_agy_cached 2>/dev/null < "$orca_agy_cache_path" || :',
+    '  orca_agy_launch_key="${#ORCA_AGENT_LAUNCH_TOKEN}:${ORCA_AGENT_LAUNCH_TOKEN:-}"',
+    `  case "$orca_agy_cached" in`,
+    `    "$orca_agy_launch_key "[0-9]*' {"pid":'[0-9]*',"platform":"darwin","startTime":"'?*'"}')`,
+    '      orca_agy_rest=${orca_agy_cached#"$orca_agy_launch_key "}',
+    '      orca_agy_pid=${orca_agy_rest%% *}',
+    '      case "$orca_agy_pid" in',
+    '        ""|*[!0-9]*) ;;',
+    '        *)',
+    '          if kill -0 "$orca_agy_pid" 2>/dev/null; then',
+    `            case "\${orca_agy_rest#* }" in "{\\"pid\\":$orca_agy_pid,\\"platform\\":\\"darwin\\",\\"startTime\\":\\""?*'"}') orca_agent_process=\${orca_agy_rest#* } ;; esac`,
+    '          fi',
+    '          ;;',
+    '      esac',
+    '      ;;',
+    '  esac',
+    '}',
+    // Populated by synchronous turn-boundary events (PreInvocation/PostInvocation/Stop) on macOS.
+    'orca_agy_process_cache_write() {',
+    '  [ -n "${ORCA_HOOK_AGENT_PID:-}" ] || return 0',
+    '  orca_agy_process_cache_file || return 0',
+    '  orca_agy_launch_key="${#ORCA_AGENT_LAUNCH_TOKEN}:${ORCA_AGENT_LAUNCH_TOKEN:-}"',
+    '  orca_agy_record=${orca_agent_process:+"$orca_agy_launch_key $orca_agent_pid $orca_agent_process"}',
+    '  orca_agy_existing=',
+    '  [ ! -r "$orca_agy_cache_path" ] || IFS= read -r orca_agy_existing 2>/dev/null < "$orca_agy_cache_path" || :',
+    '  [ "$orca_agy_existing" != "$orca_agy_record" ] || return 0',
+    '  if [ -z "$orca_agy_record" ]; then',
+    '    [ ! -e "$orca_agy_cache_path" ] || rm -f "$orca_agy_cache_path" 2>/dev/null || { true 2>/dev/null > "$orca_agy_cache_path" || :; }',
+    '    return 0',
+    '  fi',
+    '  [ -d "${orca_agy_cache_path%/*}" ] || mkdir -m 700 "${orca_agy_cache_path%/*}" 2>/dev/null || return 0',
+    '  umask 077',
+    `  printf '%s\\n' "$orca_agy_record" 2>/dev/null > "$orca_agy_cache_path.$$" && mv -f "$orca_agy_cache_path.$$" "$orca_agy_cache_path" 2>/dev/null || { true 2>/dev/null > "$orca_agy_cache_path" || :; [ ! -e "$orca_agy_cache_path.$$" ] || rm -f "$orca_agy_cache_path.$$" 2>/dev/null || :; }`,
+    '}'
+  ]
+}
 
 export function getManagedScript(
   target: 'local' | 'posix' = 'local',
@@ -53,7 +109,6 @@ export function getManagedScript(
   }
 
   const deliveryBody = [
-    ...buildHookProcessCapture(),
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
@@ -93,18 +148,27 @@ export function getManagedScript(
     'esac',
     // Events without stdin still need a status post.
     ...buildPosixHookPayloadCapture('empty-object', POSIX_HOOK_JSON_STDIN),
+    // Resolve Linux /proc identity (zero forks) and tmux pane before detaching while any wrapper is still alive.
+    ...buildHookLinuxProcCaptureLines(),
     ...buildPosixHookSpoolLines('antigravity', 'ORCA_ANTIGRAVITY_EVENT'),
+    ...buildPosixDarwinProcessCacheLines(),
+    'orca_capture_darwin_process() {',
+    ...buildHookDarwinProcessCaptureLines().map((line) => `  ${line}`),
+    '}',
     'orca_deliver_antigravity_event() {',
     ...deliveryBody.map((line) => `  ${line}`),
     '}',
     'case "${ORCA_ANTIGRAVITY_EVENT:-}" in',
     `  ${ASYNC_POSIX_TOOL_EVENT_PATTERN})`,
+    '    orca_agy_process_cache_read',
     // Detach after stdout and stdin drain; close inherited FDs before forking so agy never waits on pipe EOF.
     '    exec </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-',
-    '    orca_deliver_antigravity_event &',
+    '    { [ -n "$orca_agent_process" ] || orca_capture_darwin_process; orca_deliver_antigravity_event; } &',
     '    exit 0',
     '    ;;',
     'esac',
+    'orca_capture_darwin_process',
+    '[ -r /proc/self/stat ] || orca_agy_process_cache_write',
     'orca_deliver_antigravity_event',
     'exit 0',
     ''

@@ -18,6 +18,53 @@ const DARWIN_PS_CAPTURE = [
   '    [ -z "$orca_agent_start" ] || orca_agent_process="{\\"pid\\":$orca_agent_pid,\\"platform\\":\\"darwin\\",\\"startTime\\":\\"$orca_agent_start\\"}"'
 ]
 
+const LINUX_PROC_CAPTURE = [
+  '    orca_agent_stat= orca_agent_line= orca_agent_boot= orca_agent_start= orca_agent_ppid= orca_agent_cmdline=',
+  // Read to EOF: a command name may contain a newline, and the strip below takes the last ") ".
+  '    while IFS= read -r orca_agent_line || [ -n "$orca_agent_line" ]; do orca_agent_stat="$orca_agent_stat$orca_agent_line "; orca_agent_line=; done 2>/dev/null < "/proc/$orca_agent_pid/stat"',
+  '    orca_agent_stat_fields ${orca_agent_stat##*) }',
+  // agy runs hooks via `sh -c`; a shell that forks for it leaves $PPID on that short-lived wrapper.
+  '    case "${orca_agent_stat%%) *}" in *" (sh"|*" (dash"|*" (bash"|*" (zsh")',
+  '      while IFS= read -r orca_agent_line || [ -n "$orca_agent_line" ]; do orca_agent_cmdline="$orca_agent_cmdline$orca_agent_line "; orca_agent_line=; done 2>/dev/null < "/proc/$orca_agent_pid/cmdline"',
+  '      case "$orca_agent_cmdline" in *ORCA_HOOK_AGENT_PID=*)',
+  '        case "$orca_agent_ppid" in ""|0|1|*[!0-9]*) ;; *)',
+  '          if [ -r "/proc/$orca_agent_ppid/stat" ]; then',
+  '            orca_agent_pid=$orca_agent_ppid orca_agent_stat= orca_agent_line= orca_agent_start=',
+  '            while IFS= read -r orca_agent_line || [ -n "$orca_agent_line" ]; do orca_agent_stat="$orca_agent_stat$orca_agent_line "; orca_agent_line=; done 2>/dev/null < "/proc/$orca_agent_pid/stat"',
+  '            orca_agent_stat_fields ${orca_agent_stat##*) }',
+  '          fi ;; esac ;; esac ;; esac',
+  '    IFS= read -r orca_agent_boot 2>/dev/null < /proc/sys/kernel/random/boot_id',
+  '    case "$orca_agent_start" in ""|*[!0-9]*) ;; *)',
+  '      [ -z "$orca_agent_boot" ] || orca_agent_process="{\\"pid\\":$orca_agent_pid,\\"platform\\":\\"linux\\",\\"startTime\\":\\"$orca_agent_boot:$orca_agent_start\\"}" ;; esac'
+]
+
+/** Zero-fork /proc process capture plus tmux pane capture, safe to run before detaching on POSIX. */
+export function buildHookLinuxProcCaptureLines(): string[] {
+  return [
+    'orca_agent_process= orca_agent_pid="${ORCA_HOOK_AGENT_PID:-}"',
+    // Field 2 after the command name is ppid; field 20 is the start time in clock ticks since boot.
+    'orca_agent_stat_fields() { orca_agent_ppid=${2-}; orca_agent_start=${20-}; }',
+    '[ -z "${ORCA_PANE_KEY:-}" ] || case "$orca_agent_pid" in ""|*[!0-9]*) ;; *)',
+    '  if [ -r "/proc/$orca_agent_pid/stat" ]; then',
+    ...LINUX_PROC_CAPTURE,
+    '  fi ;;',
+    'esac',
+    ...buildHookTmuxPaneCapture()
+  ]
+}
+
+/** Darwin ps fallback after buildHookLinuxProcCaptureLines() when orca_agent_process is still empty. */
+export function buildHookDarwinProcessCaptureLines(): string[] {
+  return [
+    '[ -n "$orca_agent_process" ] || [ -z "${ORCA_PANE_KEY:-}" ] || case "$orca_agent_pid" in ""|*[!0-9]*) ;; *)',
+    // Bash sets OSTYPE on macOS; other shells still ask uname.
+    '  if case "${OSTYPE-}" in darwin*) ;; *) [ "$(uname -s 2>/dev/null)" = Darwin ] ;; esac; then',
+    ...DARWIN_PS_CAPTURE,
+    '  fi ;;',
+    'esac'
+  ]
+}
+
 /** Linux reads /proc; macOS needs ps. With `reuseOnToolEvents`, a tool event (`orca_hook_tool_event`, set by
  *  `buildPosixClaudeDecisionModeLines`) takes the pane's last ps answer for the same PID and launch; every other
  *  event asks ps again, and each Claude process sends SessionStart first, so a reused PID never inherits an old
@@ -51,23 +98,7 @@ export function buildHookProcessCapture(options: { reuseOnToolEvents?: boolean }
     'orca_agent_stat_fields() { orca_agent_ppid=${2-}; orca_agent_start=${20-}; }',
     '[ -z "${ORCA_PANE_KEY:-}" ] || case "$orca_agent_pid" in ""|*[!0-9]*) ;; *)',
     '  if [ -r "/proc/$orca_agent_pid/stat" ]; then',
-    '    orca_agent_stat= orca_agent_line= orca_agent_boot= orca_agent_start= orca_agent_ppid= orca_agent_cmdline=',
-    // Read to EOF: a command name may contain a newline, and the strip below takes the last ") ".
-    '    while IFS= read -r orca_agent_line || [ -n "$orca_agent_line" ]; do orca_agent_stat="$orca_agent_stat$orca_agent_line "; orca_agent_line=; done 2>/dev/null < "/proc/$orca_agent_pid/stat"',
-    '    orca_agent_stat_fields ${orca_agent_stat##*) }',
-    // agy runs hooks via `sh -c`; a shell that forks for it leaves $PPID on that short-lived wrapper.
-    '    case "${orca_agent_stat%%) *}" in *" (sh"|*" (dash"|*" (bash"|*" (zsh")',
-    '      while IFS= read -r orca_agent_line || [ -n "$orca_agent_line" ]; do orca_agent_cmdline="$orca_agent_cmdline$orca_agent_line "; orca_agent_line=; done 2>/dev/null < "/proc/$orca_agent_pid/cmdline"',
-    '      case "$orca_agent_cmdline" in *ORCA_HOOK_AGENT_PID=*)',
-    '        case "$orca_agent_ppid" in ""|0|1|*[!0-9]*) ;; *)',
-    '          if [ -r "/proc/$orca_agent_ppid/stat" ]; then',
-    '            orca_agent_pid=$orca_agent_ppid orca_agent_stat= orca_agent_line= orca_agent_start=',
-    '            while IFS= read -r orca_agent_line || [ -n "$orca_agent_line" ]; do orca_agent_stat="$orca_agent_stat$orca_agent_line "; orca_agent_line=; done 2>/dev/null < "/proc/$orca_agent_pid/stat"',
-    '            orca_agent_stat_fields ${orca_agent_stat##*) }',
-    '          fi ;; esac ;; esac ;; esac',
-    '    IFS= read -r orca_agent_boot 2>/dev/null < /proc/sys/kernel/random/boot_id',
-    '    case "$orca_agent_start" in ""|*[!0-9]*) ;; *)',
-    '      [ -z "$orca_agent_boot" ] || orca_agent_process="{\\"pid\\":$orca_agent_pid,\\"platform\\":\\"linux\\",\\"startTime\\":\\"$orca_agent_boot:$orca_agent_start\\"}" ;; esac',
+    ...LINUX_PROC_CAPTURE,
     // Bash sets OSTYPE on macOS; other shells still ask uname.
     '  elif case "${OSTYPE-}" in darwin*) ;; *) [ "$(uname -s 2>/dev/null)" = Darwin ] ;; esac; then',
     ...darwin,

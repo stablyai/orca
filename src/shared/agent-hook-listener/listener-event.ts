@@ -104,18 +104,29 @@ export type ToolSnapshot = {
   clearLastAssistantMessage?: boolean
 }
 
+/** Per-turn swarm_wait tracking that handles out-of-order PreToolUse / PostToolUse delivery. */
+export type AntigravitySwarmWaitTurnState = {
+  parked: boolean
+  /** Count of PreToolUse events per call key not yet paired with a PostToolUse. */
+  unmatchedPre?: Map<string, number>
+  /** Count of failed PostToolUse events per call key seen before their PreToolUse arrived. */
+  unmatchedFailedPost?: Map<string, number>
+}
+
 /** Work agy runs beside the parent turn; see HookListenerState.antigravityChildWorkByPaneKey. */
 export type AntigravityChildWork = {
   subagentParent?: string
   /** True when subagentParent came only from a child's parentConversationId without a known root. */
   subagentParentProvisional?: boolean
   commands?: Set<string>
+  /** run_command PostToolUse keys seen before a delayed PreToolUse so late PreToolUse cannot reopen them. */
+  completedCommands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
   /** When a subagent last sent a fully idle Stop after the parent's latest event; agy may then end with no parent Stop. */
   helpersIdleAt?: number
-  /** Parent turn called swarm_wait without error; the Stop it triggers parks the turn rather than finishing it. */
-  swarmWaitParked?: boolean
-  /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
-  swarmWaitParkedChildren?: Set<string>
+  /** Parent turn swarm_wait parking and out-of-order Pre/Post pairing state. */
+  swarmWait?: AntigravitySwarmWaitTurnState
+  /** Child conversation swarm_wait parking and out-of-order Pre/Post pairing state. */
+  swarmWaitChildren?: Map<string, AntigravitySwarmWaitTurnState>
 }

@@ -33,6 +33,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook script del
   let port: number
   let received: ReceivedRequest[]
   let holdResponseUntil: Promise<void> | null
+  let onRequestArrived: ((request: ReceivedRequest) => void) | null
   let onRequestReceived: ((request: ReceivedRequest) => void) | null
 
   beforeEach(async () => {
@@ -52,6 +53,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook script del
 
     received = []
     holdResponseUntil = null
+    onRequestArrived = null
     onRequestReceived = null
 
     server = createServer((req, res) => {
@@ -64,6 +66,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook script del
           body: Buffer.concat(chunks).toString('utf8'),
           abortedBeforeRelease: false
         }
+        onRequestArrived?.(record)
         const gate = holdResponseUntil
         const finish = (): void => {
           if (res.destroyed) {
@@ -138,6 +141,20 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook script del
     return Object.fromEntries(
       Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
     )
+  }
+
+  function waitForRequestArrival(timeoutMs = 5000): Promise<ReceivedRequest> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        onRequestArrived = null
+        reject(new Error('Timed out waiting for hook POST arrival'))
+      }, timeoutMs)
+      onRequestArrived = (request) => {
+        clearTimeout(timer)
+        onRequestArrived = null
+        resolve(request)
+      }
+    })
   }
 
   function waitForRequest(timeoutMs = 5000): Promise<ReceivedRequest> {
@@ -278,6 +295,103 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook script del
     expect(JSON.parse(form.get('agentProcess') ?? '{}')).toMatchObject({ pid: process.pid })
   })
 
+  it('preserves agent attribution behind a short-lived shell wrapper without blocking tool events', async () => {
+    const preInvocationEvent = ANTIGRAVITY_EVENTS.find(
+      (event) => event.eventName === 'PreInvocation'
+    )!
+    const preToolEvent = ANTIGRAVITY_EVENTS.find((event) => event.eventName === 'PreToolUse')!
+    // Prefix with a built-in so the outer /bin/sh cannot exec-optimize away the short-lived wrapper.
+    const wrappedCommand = (event: (typeof ANTIGRAVITY_EVENTS)[number]): string =>
+      `true; ${getAntigravityPosixManagedCommand(scriptPath, event)}`
+
+    // Prime the pane on turn start (synchronous) through a short-lived wrapper.
+    const preInvPromise = waitForRequest()
+    const preInvCode = await new Promise<number | null>((resolve, reject) => {
+      const child = spawn('/bin/sh', ['-c', wrappedCommand(preInvocationEvent)], {
+        env: baseEnv('PreInvocation', {
+          ORCA_AGENT_HOOK_ENDPOINT: endpointFile,
+          ORCA_ANTIGRAVITY_EVENT: undefined
+        }),
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+      child.on('error', reject)
+      child.on('close', resolve)
+      child.stdin.end('{}')
+    })
+    expect(preInvCode).toBe(0)
+    const preInvReq = await preInvPromise
+    expect(
+      JSON.parse(new URLSearchParams(preInvReq.body).get('agentProcess') ?? '{}')
+    ).toMatchObject({ pid: process.pid })
+
+    // Detached PreToolUse behind a fresh short-lived wrapper exits before the held HTTP response,
+    // yet still attributes the event to this live parent process.
+    let releaseServer!: () => void
+    holdResponseUntil = new Promise<void>((resolve) => {
+      releaseServer = resolve
+    })
+    const preToolPromise = waitForRequest()
+    const preToolCode = await new Promise<number | null>((resolve, reject) => {
+      const child = spawn('/bin/sh', ['-c', wrappedCommand(preToolEvent)], {
+        env: baseEnv('PreToolUse', {
+          ORCA_AGENT_HOOK_ENDPOINT: endpointFile,
+          ORCA_ANTIGRAVITY_EVENT: undefined
+        }),
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+      child.on('error', reject)
+      child.on('close', (code) => {
+        releaseServer()
+        resolve(code)
+      })
+      child.stdin.end('{"toolCall":{"name":"read_file"}}')
+    })
+    const preToolReq = await preToolPromise
+    expect(preToolCode).toBe(0)
+    expect(preToolReq.abortedBeforeRelease).toBe(false)
+    expect(
+      JSON.parse(new URLSearchParams(preToolReq.body).get('agentProcess') ?? '{}')
+    ).toMatchObject({ pid: process.pid })
+
+    // On macOS, a sync event whose ps probe finds a dead PID must clear the cached identity.
+    if (process.platform === 'darwin') {
+      const deadPid = String(2 ** 22 + 1)
+      holdResponseUntil = null
+      const clearPromise = waitForRequest()
+      const clearCode = await new Promise<number | null>((resolve, reject) => {
+        const child = spawn('/bin/sh', [scriptPath], {
+          env: baseEnv('PreInvocation', {
+            ORCA_AGENT_HOOK_ENDPOINT: endpointFile,
+            ORCA_HOOK_AGENT_PID: deadPid
+          }),
+          stdio: ['pipe', 'pipe', 'pipe']
+        })
+        child.on('error', reject)
+        child.on('close', resolve)
+        child.stdin.end('{}')
+      })
+      expect(clearCode).toBe(0)
+      await clearPromise
+
+      const afterClearPromise = waitForRequest()
+      const afterClearCode = await new Promise<number | null>((resolve, reject) => {
+        const child = spawn('/bin/sh', [scriptPath], {
+          env: baseEnv('PreToolUse', {
+            ORCA_AGENT_HOOK_ENDPOINT: endpointFile,
+            ORCA_HOOK_AGENT_PID: deadPid
+          }),
+          stdio: ['pipe', 'pipe', 'pipe']
+        })
+        child.on('error', reject)
+        child.on('close', resolve)
+        child.stdin.end('{}')
+      })
+      expect(afterClearCode).toBe(0)
+      const afterClearReq = await afterClearPromise
+      expect(new URLSearchParams(afterClearReq.body).get('agentProcess')).toBe('')
+    }
+  })
+
   it('keeps Stop, PreInvocation, and PostInvocation synchronous and spools turn-boundary events on failure', async () => {
     const syncCases: { eventName: string; expectedStdout: string }[] = [
       { eventName: 'Stop', expectedStdout: '{"decision":""}\n' },
@@ -286,34 +400,47 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook script del
     ]
 
     for (const testCase of syncCases) {
-      const before = received.length
       const payload = JSON.stringify({ event: testCase.eventName })
-      const runResult = await new Promise<{
-        code: number | null
-        stdout: string
-        receivedAtClose: number
-      }>((resolve, reject) => {
-        const child = spawn('/bin/sh', [scriptPath], {
-          env: baseEnv(testCase.eventName, { ORCA_AGENT_HOOK_ENDPOINT: endpointFile }),
-          stdio: ['pipe', 'pipe', 'pipe']
-        })
-        const stdout: Buffer[] = []
-        child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))
-        child.on('error', reject)
-        child.on('close', (code) =>
-          resolve({
-            code,
-            stdout: Buffer.concat(stdout).toString('utf8'),
-            receivedAtClose: received.length
-          })
-        )
-        child.stdin.end(payload)
+      let releaseServer!: () => void
+      holdResponseUntil = new Promise<void>((resolve) => {
+        releaseServer = resolve
       })
+      const arrivedPromise = waitForRequestArrival()
+      const completedPromise = waitForRequest()
 
-      expect(runResult.code, testCase.eventName).toBe(0)
-      expect(runResult.stdout, testCase.eventName).toBe(testCase.expectedStdout)
-      expect(runResult.receivedAtClose, testCase.eventName).toBe(before + 1)
+      let closedBeforeRelease = false
+      const child = spawn('/bin/sh', [scriptPath], {
+        env: baseEnv(testCase.eventName, { ORCA_AGENT_HOOK_ENDPOINT: endpointFile }),
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+      const stdout: Buffer[] = []
+      child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))
+      const closePromise = new Promise<number | null>((resolve, reject) => {
+        child.on('error', reject)
+        child.on('close', (code) => {
+          closedBeforeRelease = true
+          resolve(code)
+        })
+      })
+      child.stdin.end(payload)
+
+      await arrivedPromise
+      // While the HTTP response is held, a synchronous hook process must still be alive waiting on curl.
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closedBeforeRelease, testCase.eventName).toBe(false)
+      expect(child.exitCode, testCase.eventName).toBeNull()
+      expect(() => process.kill(child.pid!, 0), testCase.eventName).not.toThrow()
+
+      releaseServer()
+      const [code, request] = await Promise.all([closePromise, completedPromise])
+      expect(code, testCase.eventName).toBe(0)
+      expect(Buffer.concat(stdout).toString('utf8'), testCase.eventName).toBe(
+        testCase.expectedStdout
+      )
+      expect(request.abortedBeforeRelease, testCase.eventName).toBe(false)
     }
+
+    holdResponseUntil = null
 
     // Missing hook port triggers synchronous spooling for Stop, never for PreToolUse.
     const spoolEndpoint = join(workDir, 'spool-test', 'endpoint.env')
