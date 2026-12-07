@@ -76,7 +76,9 @@ export function MobileChatAttachmentMarkdownPreview({
       )) {
         const bytes = decodeCanonicalBase64Bytes(range.base64)
         if (!bytes) {
-          throw new Error('Unreadable attachment reply. Try again.')
+          throw new Error(
+            t('chat.attachmentPreview.unreadable', 'Unreadable attachment reply. Try again.')
+          )
         }
         chunks.push(bytes)
         size = range.size
