@@ -1,6 +1,7 @@
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
+import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
@@ -219,6 +220,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
+  CLAUDE_RESET_GRANT_METHOD,
   defineMethod({
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),

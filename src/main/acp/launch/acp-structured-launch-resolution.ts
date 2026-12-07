@@ -9,8 +9,6 @@ import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
-import { acpSpecUsesRelay } from '../shared-server/acp-shared-server-start'
-export { acpSpecUsesRelay }
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
@@ -29,22 +27,14 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import {
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV,
-  withNativeChatVisualsEnv
-} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
-import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
+import * as visualsEnv from '../../native-chat/conversation-files/native-chat-visuals-delivery'
+import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
-import {
-  childEnvironmentView,
-  loadAcpSkillRoots,
-  type AcpLaunchVisualsDeps
-} from './acp-structured-launch-skill-roots'
+import * as skillRoots from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
 import {
@@ -66,8 +56,9 @@ export function acpProcessEnvironment(
 }
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
-  AcpInstructionsLaunchFields & {
-    spec: AcpLaunchSpec
+  AcpInstructionsLaunchFields &
+  contract.AcpSessionStoreLaunchFields & {
+    spec: contract.AcpLaunchSpec
     antigravityChatAuth?: AntigravityChatAuthConfig
     args: string[]
     cwd: string
@@ -88,9 +79,9 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     /** The saved model the launch line carries. */
     launchModel?: string
     /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
-    kept?: AcpKeptLaunch
+    kept?: contract.AcpKeptLaunch
     /** Set by the account's preparation (`prepareAcpLaunch`). */
-    preparedAccount?: AcpPreparedAccount
+    preparedAccount?: contract.AcpPreparedAccount
     /** The launched program's version, when its check or managed release names it. */
     version?: string
     /** The home this launch runs on (moved home before first turn, else the record's home). */
@@ -118,7 +109,7 @@ export type AcpStructuredLaunchPartDeps = {
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
   dataDirectory: string
-} & Pick<AcpLaunchVisualsDeps, 'logger'>
+} & Pick<skillRoots.AcpLaunchVisualsDeps, 'logger'>
 
 export type {
   AcpLaunchInvocation,
@@ -133,7 +124,7 @@ import {
 
 /** Resolve chats and probes consistently; optionally refresh once after a missing-program lookup. */
 export function resolveAcpLaunchInvocation(
-  spec: AcpLaunchSpec,
+  spec: contract.AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
 ): Promise<AcpLaunchInvocation> {
@@ -146,7 +137,7 @@ export function resolveAcpLaunchInvocation(
 }
 
 async function readAcpLaunchInvocation(
-  agentSpec: AcpLaunchSpec,
+  agentSpec: contract.AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
 ): Promise<AcpLaunchInvocation> {
@@ -176,9 +167,9 @@ async function readAcpLaunchInvocation(
   )
   const kept =
     deps.chat !== undefined &&
-    acpSpecUsesRelay(spec) &&
+    acpSpecRelays(spec) &&
     keptRunningProviderRelayPid(deps.chat) !== null
-  let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
+  let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
     invocation = {
       ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
@@ -194,7 +185,7 @@ async function readAcpLaunchInvocation(
 }
 
 export function acpStructuredLaunchPart(
-  agentSpec: AcpLaunchSpec,
+  agentSpec: contract.AcpLaunchSpec,
   deps: AcpStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
   return withAcpToolFreeFolder(deps, async (basis, identity) => {
@@ -236,7 +227,7 @@ export function acpStructuredLaunchPart(
       cwd
     )
     const inherited = deps.inheritedEnv ?? process.env
-    const skill = await loadAcpSkillRoots(spec, deps, {
+    const skill = await skillRoots.loadAcpSkillRoots(spec, deps, {
       sessionId: identity.sessionId,
       roots,
       visualsRoot: visuals?.skill ?? null,
@@ -254,12 +245,11 @@ export function acpStructuredLaunchPart(
       ? []
       : ((await spec.ownMcpServers?.({
           cwd,
-          env: childEnvironmentView(env, inherited, envToDelete),
+          env: skillRoots.childEnvironmentView(env, inherited, envToDelete),
           version: launchedVersion
         })) ?? [])
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
     const also = ownServers.map((one) => one.name)
-    // Pooled servers do not consume daemon tool-front pins; keep daemon fronts on per-chat relays only.
     const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.
@@ -272,7 +262,7 @@ export function acpStructuredLaunchPart(
       {
         sessionId: identity.sessionId,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
-        env: childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
+        env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
         version: probedVersion
       },
@@ -288,7 +278,10 @@ export function acpStructuredLaunchPart(
       agent: spec.agent,
       dataDirectory: deps.dataDirectory,
       absoluteCommandsIn: spec.absoluteMcpCommands
-        ? { env: childEnvironmentView(launched.env, inherited, launched.envToDelete), cwd }
+        ? {
+            env: skillRoots.childEnvironmentView(launched.env, inherited, launched.envToDelete),
+            cwd
+          }
         : undefined
     })
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
@@ -304,6 +297,8 @@ export function acpStructuredLaunchPart(
     return {
       launch: {
         spec: effectiveSpec,
+        sessionId: identity.sessionId,
+        dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
         command,
         prefixArgs,
@@ -328,12 +323,15 @@ export function acpStructuredLaunchPart(
           savedSession: deps.savedSession
         })
       },
-      env: withNativeChatVisualsEnv(withSessionMcpToolsEnv(launched.env, tools), visualsLoaded),
+      env: visualsEnv.withNativeChatVisualsEnv(
+        withSessionMcpToolsEnv(launched.env, tools),
+        visualsLoaded
+      ),
       inheritedEnvToDelete: [
         ...launched.envToDelete,
         // An inherited scratch directory belongs to a different chat.
-        ...(visualsLoaded ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
-        LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+        ...(visualsLoaded ? [] : [visualsEnv.NATIVE_CHAT_SCRATCH_DIR_ENV]),
+        visualsEnv.LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
       ]
     }
   })

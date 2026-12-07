@@ -9,6 +9,8 @@ import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-s
 import { nextPairingStep } from './shared-bot-pairing'
 import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { parseSharedFolderWorkspaceId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
+import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
 
 /** Null before the host's offer: until then there is nothing to dial or sign in to. */
 export function sharedHostOfEntry(
@@ -52,9 +54,19 @@ export function sharedHostOfEntry(
 function sharedHostViewOf(store: SharedBotHostStore, environmentId: string): SharedHost | null {
   const key = teammateViewKeyOf(environmentId)
   const ref = key ? parsePersonWorkspaceKey(key) : null
-  const entry = ref ? store.list().find((kept) => kept.botId === ref.botId) : undefined
+  if (!ref) {
+    return null
+  }
+  const scoped = parseSharedFolderWorkspaceId(ref.folderWorkspaceId)
+  // A paired server's own teammate view (bound on a raw folder id) stays on the paired server.
+  if (!scoped && pairedTeammateViewHost(environmentId)) {
+    return null
+  }
+  const entry = scoped
+    ? store.get(scoped.shareId)
+    : store.list().find((kept) => kept.botId === ref.botId)
   const host = entry && sharedHostOfEntry(store, entry)
-  return host && ref
+  return host
     ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }
     : null
 }
@@ -75,9 +87,7 @@ export function keptSharedHostRegistry(
   listed: () => readonly SharedBotHostEntry[],
   ready: () => Promise<void>,
   /** Off, no kept share is reached (`teamSharingOn`). */
-  on: () => boolean = () => true,
-  /** With those hidden behind a server paired here: still reached (for phones), and still kept. */
-  active: () => readonly SharedBotHostEntry[] = listed
+  on: () => boolean = () => true
 ): SharedHostRegistry {
   return {
     host: (environmentId) => {
@@ -94,7 +104,7 @@ export function keptSharedHostRegistry(
     // removed host is cleaned up as for anyone with no shares at all.
     keptEnvironmentIds: () =>
       store.readEveryShare()
-        ? (on() ? active() : store.list()).map((entry) => entry.environmentId)
+        ? (on() ? listed() : store.list()).map((entry) => entry.environmentId)
         : null,
     ready
   }

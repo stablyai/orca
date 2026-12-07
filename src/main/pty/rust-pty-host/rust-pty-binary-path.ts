@@ -1,6 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import {
   currentWorkerEntryLayout,
@@ -82,29 +83,17 @@ export function rustPtyHostCandidates(
   return [...new Set(candidates)]
 }
 
-export function isRustPtyHostEnabled(experimentalSetting?: boolean): boolean {
+export function isRustPtyHostEnabled(): boolean {
   if (isBunStandaloneRuntime()) {
     return true
   }
-  const env = process.env.ORCA_USE_RUST_PTY_HOST
-  if (env === '1') {
-    return true
-  }
-  if (env === '0') {
-    return false
-  }
-  return experimentalSetting === true
-}
-
-export function isRustPtyHostDisabledByEnv(): boolean {
-  return !isRustPtyHostEnabled()
+  return process.env.ORCA_USE_RUST_PTY_HOST !== '0'
 }
 
 export async function resolveRustPtyHostBinaryCandidates(
-  layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean }
+  layout?: WorkerEntryLayout
 ): Promise<string[]> {
-  if (!isRustPtyHostEnabled(options?.useRustPtyHost)) {
+  if (!isRustPtyHostEnabled()) {
     return []
   }
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
@@ -120,10 +109,70 @@ export async function resolveRustPtyHostBinaryCandidates(
   return found
 }
 
-export async function resolveRustPtyHostBinary(
+const RUST_PTY_HOST_PROBE_TIMEOUT_MS = 5_000
+const RUST_PTY_HOST_VERSION_PREFIX = 'orca-terminal-host '
+
+// Spawn faults that say nothing about the binary itself.
+const RUST_PTY_HOST_TRANSIENT_SPAWN_CODES = new Set([
+  'EAGAIN',
+  'EMFILE',
+  'ENFILE',
+  'ENOMEM',
+  'ETXTBSY'
+])
+
+function isTransientSpawnFault(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    RUST_PTY_HOST_TRANSIENT_SPAWN_CODES.has(error.code)
+  )
+}
+
+/** 'unanswered' established nothing (timeout, transient spawn fault); only 'failed' proves the binary unusable. */
+export type RustPtyHostProbeOutcome = 'ready' | 'failed' | 'unanswered'
+
+export async function probeRustPtyHostBinary(
+  binaryPath: string,
+  timeoutMs = RUST_PTY_HOST_PROBE_TIMEOUT_MS
+): Promise<RustPtyHostProbeOutcome> {
+  try {
+    const result = await runProcess({
+      program: binaryPath,
+      args: ['--version'],
+      timeoutMs,
+      maxOutputBytes: 4096
+    })
+    if (result.timedOut) {
+      return 'unanswered'
+    }
+    return result.code === 0 && result.stdout.trim().startsWith(RUST_PTY_HOST_VERSION_PREFIX)
+      ? 'ready'
+      : 'failed'
+  } catch (error) {
+    return isTransientSpawnFault(error) ? 'unanswered' : 'failed'
+  }
+}
+
+export type RustPtyHostReadiness = 'ready' | 'unavailable' | 'unanswered'
+
+export async function probeRustPtyHostReadiness(
   layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean }
-): Promise<string | null> {
-  const candidates = await resolveRustPtyHostBinaryCandidates(layout, options)
+  options?: { timeoutMs?: number }
+): Promise<RustPtyHostReadiness> {
+  let unanswered = false
+  for (const candidate of await resolveRustPtyHostBinaryCandidates(layout)) {
+    const outcome = await probeRustPtyHostBinary(candidate, options?.timeoutMs)
+    if (outcome === 'ready') {
+      return 'ready'
+    }
+    unanswered ||= outcome === 'unanswered'
+  }
+  return unanswered ? 'unanswered' : 'unavailable'
+}
+
+export async function resolveRustPtyHostBinary(layout?: WorkerEntryLayout): Promise<string | null> {
+  const candidates = await resolveRustPtyHostBinaryCandidates(layout)
   return candidates[0] ?? null
 }

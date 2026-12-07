@@ -14,6 +14,8 @@ type SettingsHeaderProps = {
   scrollElement?: HTMLElement | null
   /** The root crumb: back to the top-level Settings overview. */
   onRoot?: () => void
+  /** The group crumb: back to the section group overview (e.g. Project Settings). */
+  onGroup?: () => void
   /** The middle crumb: back from a sub-page to its section. */
   onParent: () => void
   onClose: () => void
@@ -26,6 +28,7 @@ export function SettingsHeader({
   hostPicker,
   scrollElement,
   onRoot,
+  onGroup,
   onParent,
   onClose
 }: SettingsHeaderProps): React.JSX.Element {
@@ -56,7 +59,13 @@ export function SettingsHeader({
         </span>
         {groupTitle ? (
           <>
-            <span className="shrink-0 text-muted-foreground">{groupTitle}</span>
+            {onGroup ? (
+              <BreadcrumbButton className="shrink-0" onClick={onGroup}>
+                {groupTitle}
+              </BreadcrumbButton>
+            ) : (
+              <span className="shrink-0 text-muted-foreground">{groupTitle}</span>
+            )}
             <span aria-hidden="true" className="text-muted-foreground">
               /
             </span>

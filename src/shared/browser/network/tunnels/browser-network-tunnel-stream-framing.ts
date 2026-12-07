@@ -124,7 +124,7 @@ type StreamFrameWriterOptions = {
 }
 
 export class BrowserNetworkTunnelStreamFrameWriter {
-  private readonly frames: Uint8Array[] = []
+  private readonly frames: (Uint8Array | undefined)[] = []
   private head = 0
   private readonly maxQueuedBytes: number
   private readonly maxQueuedFrames: number
@@ -187,7 +187,8 @@ export class BrowserNetworkTunnelStreamFrameWriter {
     let payload: Uint8Array
     let batchCount = 0
     if (pendingCount === 1) {
-      payload = this.frames[this.head++]!
+      payload = this.frames[this.head]!
+      this.frames[this.head++] = undefined
       batchCount = 1
     } else {
       // Coalesce queued frames up to MAX_COALESCED_WRITE_BYTES so slow-pipe bursts stay within the decoder buffer.
@@ -203,12 +204,14 @@ export class BrowserNetworkTunnelStreamFrameWriter {
         batchCount += 1
       }
       if (batchCount === 1) {
-        payload = this.frames[this.head++]!
+        payload = this.frames[this.head]!
+        this.frames[this.head++] = undefined
       } else {
         payload = new Uint8Array(totalBytes)
         let offset = 0
         for (let i = this.head; i < end; i += 1) {
           const chunk = this.frames[i]!
+          this.frames[i] = undefined
           payload.set(chunk, offset)
           offset += chunk.byteLength
         }
@@ -223,12 +226,13 @@ export class BrowserNetworkTunnelStreamFrameWriter {
       this.head = 0
     }
     this.writingFrames = batchCount
+    const payloadBytes = payload.byteLength
     const settled = (error?: Error | null): void => {
       if (this.writingFrames === 0) {
         return
       }
       this.writingFrames = 0
-      this.retainedBytes -= payload.byteLength
+      this.retainedBytes -= payloadBytes
       if (error) {
         this.fail(error)
         return

@@ -22,9 +22,9 @@ export function useParkedTerminalWatcherSynchronization(args: {
   worktreeId: string
   terminalTabs: readonly TerminalTab[]
   parkedTabIds: ReadonlySet<string>
-  activationDeferredMountTabIds?: ReadonlySet<string> | null
+  parkedEquivalentMountTabIds?: ReadonlySet<string> | null
 }): void {
-  const { worktreeId, terminalTabs, parkedTabIds, activationDeferredMountTabIds } = args
+  const { worktreeId, terminalTabs, parkedTabIds, parkedEquivalentMountTabIds } = args
   const inputs = useTerminalParkingWorkspaceInputs(worktreeId)
   useEffect(() => () => disposeParkedTerminalWatchersForWorktree(worktreeId), [worktreeId])
   // Not useEffectEvent: React 19.2 never refreshes it in memo() components, and our caller is memoized.
@@ -33,10 +33,10 @@ export function useParkedTerminalWatcherSynchronization(args: {
       worktreeId,
       tabs: terminalTabs,
       parkedTabIds,
-      restoreTitleOnStartTabIds: activationDeferredMountTabIds ?? undefined
+      restoreTitleOnStartTabIds: parkedEquivalentMountTabIds ?? undefined
     })
   })
   useEffect(() => {
     synchronize()
-  }, [activationDeferredMountTabIds, parkedTabIds, inputs, synchronize])
+  }, [parkedEquivalentMountTabIds, parkedTabIds, inputs, synchronize])
 }

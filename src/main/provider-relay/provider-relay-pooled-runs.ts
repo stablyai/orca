@@ -54,7 +54,10 @@ export async function pooledRelayRunGate(sessionId: string): Promise<KeptProvide
   if (!kept) {
     throw new KeptProviderRelayUnreachableError(sessionId)
   }
-  if (kept.info.exit !== null && !keptProviderRelayAttachable(kept.info, kept.reportsOutputEnded)) {
+  if (
+    kept.info.exit !== null &&
+    !keptProviderRelayAttachable(kept.info, kept.reportsOutputEnded, kept.daemonInstance)
+  ) {
     const connected = (await connectedRelayClient(kept.channel.client)) !== null
     return settleEndedKeptProviderRelay(sessionId, kept, { connected })
   }

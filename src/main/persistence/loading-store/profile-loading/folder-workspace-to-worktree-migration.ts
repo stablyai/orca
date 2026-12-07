@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -37,45 +38,45 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
   setupId?: string
 }): string {
   const { state, workspace, anchorRepo, projectId, setupId } = args
-  const instanceUuid = UUID_RE.test(workspace.id) ? workspace.id : randomUUID()
+  const {
+    id,
+    projectGroupId: _projectGroupId,
+    projectId: _projectId,
+    taskFolderExtraRoots: _taskFolderExtraRoots,
+    name,
+    folderPath,
+    connectionId: _connectionId,
+    executionHostId: _executionHostId,
+    linkedTask,
+    updatedAt: _updatedAt,
+    orcadRetained: _orcadRetained,
+    // First-message rename state is folder-title state; project instance ids have no title-rename path.
+    pendingFirstAgentMessageRename: _pendingFirstAgentMessageRename,
+    firstAgentMessageRenameError: _firstAgentMessageRenameError,
+    ...shared
+  } = workspace
+  // Fails to compile when a new folder-only field would leak into WorktreeMeta.
+  shared satisfies Pick<WorktreeMeta, keyof typeof shared>
+  const instanceUuid = UUID_RE.test(id) ? id : randomUUID()
   const worktreeId = getFolderWorkspaceInstanceId(anchorRepo, instanceUuid)
   const normalizedParent = normalizeRuntimePathForComparison(anchorRepo.path)
-  const hasDistinctRoot =
-    normalizeRuntimePathForComparison(workspace.folderPath) !== normalizedParent
-  const oldKey = folderWorkspaceKey(workspace.id)
+  const hasDistinctRoot = normalizeRuntimePathForComparison(folderPath) !== normalizedParent
+  const oldKey = folderWorkspaceKey(id)
   const worktreeMeta = state.worktreeMeta ?? {}
   worktreeMeta[worktreeId] = {
+    ...shared,
     instanceId: instanceUuid,
     projectId,
     ...(setupId ? { projectHostSetupId: setupId } : {}),
     hostId: getRepoExecutionHostId(anchorRepo),
-    displayName: workspace.name,
+    displayName: name,
     displayNameIsPinned: true,
-    comment: workspace.comment,
     linkedIssue: null,
     linkedPR: null,
     linkedLinearIssue: null,
-    isArchived: workspace.isArchived,
-    isUnread: workspace.isUnread,
-    isPinned: workspace.isPinned,
-    sortOrder: workspace.sortOrder,
-    ...(workspace.manualOrder !== undefined ? { manualOrder: workspace.manualOrder } : {}),
-    ...(workspace.workspaceStatus ? { workspaceStatus: workspace.workspaceStatus } : {}),
-    ...(workspace.createdWithAgent ? { createdWithAgent: workspace.createdWithAgent } : {}),
-    lastActivityAt: workspace.lastActivityAt,
-    createdAt: workspace.createdAt,
-    ...(workspace.diffComments ? { diffComments: workspace.diffComments } : {}),
-    ...(workspace.linkedItems ? { linkedItems: workspace.linkedItems } : {}),
-    ...(workspace.linkedTask ? { linkedWorkItem: workspace.linkedTask } : {}),
-    ...(workspace.linkedTaskSourceContext !== undefined
-      ? { linkedTaskSourceContext: workspace.linkedTaskSourceContext }
-      : {}),
-    ...(workspace.externalConversations
-      ? { externalConversations: workspace.externalConversations }
-      : {}),
+    ...(linkedTask ? { linkedWorkItem: linkedTask } : {}),
     priorWorktreeIds: [oldKey],
-    ...(hasDistinctRoot ? { taskFolderRoot: workspace.folderPath } : {}),
-    ...(workspace.taskFolderMembers ? { taskFolderMembers: workspace.taskFolderMembers } : {})
+    ...(hasDistinctRoot ? { taskFolderRoot: folderPath } : {})
   }
   state.worktreeMeta = worktreeMeta
   state.worktreeLineageById ??= {}

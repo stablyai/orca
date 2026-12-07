@@ -1,4 +1,4 @@
-import * as sharedPool from '../shared-server/acp-shared-server-pool-resolve'
+import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -131,7 +131,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
-    const prompt = await acpDispatchPrompt(input.body, session)
+    const prompt = await acpDispatchPrompt(input.body, session, input.prependedContext)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }

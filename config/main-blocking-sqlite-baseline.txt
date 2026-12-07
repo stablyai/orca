@@ -56,7 +56,9 @@
 4 src/main/persistence/profile-state/legacy-json/profile-state-json-acceptance.ts
 2 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
 2 src/main/runtime/agent-session/records/agent-session-record-lineage.ts
-23 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts
+7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
+18 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
+21 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts
 6 src/main/runtime/orchestration/db/dispatch-row-writer.ts
 1 src/main/runtime/orchestration/db/federation/federated-stub-home-run-backfill.ts
 3 src/main/runtime/orchestration/db/federation/paired-server-access-migration.ts # one-shot carryover of paired_server_allowances to paired_server_access at orchestration DB open; later opens exit after one primary-key lookup
