@@ -25,19 +25,12 @@ type SyncOptions = {
   userDataPath: string
 }
 
-let queue: Promise<void> = Promise.resolve()
-
-/** Windows' per-app GPU choice overrides Chromium's switch; failures are logged, never thrown. */
+/** Windows' per-app GPU choice overrides Chromium's switch; run it through the sync queue. */
 export function syncWindowsGpuPreferenceRegistry(options: SyncOptions): Promise<void> {
   if (process.platform !== 'win32') {
     return Promise.resolve()
   }
-  queue = queue
-    .then(() => syncOnce(options))
-    .catch((error: unknown) => {
-      console.warn('[gpu-preference] Could not update the Windows graphics preference:', error)
-    })
-  return queue
+  return syncOnce(options)
 }
 
 async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Promise<void> {

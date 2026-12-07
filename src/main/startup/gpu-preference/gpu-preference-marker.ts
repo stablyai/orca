@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
+import { bestEffortFsyncDirectorySync } from '../../../shared/secure-storage/secure-file'
 import {
   DEFAULT_GPU_PREFERENCE,
   GPU_PREFERENCES,
@@ -86,6 +87,12 @@ export function writeGpuPreferenceMarker(
     // Best effort: a missing marker only means the next launch uses the OS default GPU.
     console.warn('[gpu-preference] Could not write the startup marker:', error)
   }
+}
+
+/** Recovery discards the old authority's cached choice; a missing marker launches with the OS default. */
+export function invalidateGpuPreferenceMarker(userDataPath: string): void {
+  rmSync(markerPath(userDataPath), { force: true })
+  bestEffortFsyncDirectorySync(userDataPath)
 }
 
 // Null until this process applies a preference; safe-graphics launches never do.

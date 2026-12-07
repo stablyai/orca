@@ -6,6 +6,7 @@ import { syncMacMenuBarIcon } from './main-window/main-window-actions'
 import { writeGpuPreferenceMarker } from './gpu-preference/gpu-preference-marker'
 import { normalizeGpuPreference } from '../../shared/settings/gpu-preference'
 import { mainProcessState } from './main-process-state'
+import { enqueueGpuPreferenceRegistrySync } from './gpu-preference/windows-gpu-preference-sync-queue'
 
 /** Startup GPU choice: the pre-ready marker for Chromium and, on Windows, the per-app graphics registry value. */
 function applyGpuPreferenceSetting(
@@ -21,15 +22,16 @@ function applyGpuPreferenceSetting(
     app.isPackaged &&
     !mainProcessState.gpuFallbackActiveThisLaunch
   ) {
-    void import('./gpu-preference/windows-gpu-preference-registry').then(
-      ({ syncWindowsGpuPreferenceRegistry }) =>
-        syncWindowsGpuPreferenceRegistry({
-          preference,
-          exePath: process.execPath,
-          userDataPath: options.canonicalUserDataPath
-        }),
-      (error: unknown) =>
-        console.warn('[gpu-preference] Could not load the Windows registry sync:', error)
+    // Queued including the lazy import, so a restart can wait for the whole sync.
+    void enqueueGpuPreferenceRegistrySync(() =>
+      import('./gpu-preference/windows-gpu-preference-registry').then(
+        ({ syncWindowsGpuPreferenceRegistry }) =>
+          syncWindowsGpuPreferenceRegistry({
+            preference,
+            exePath: process.execPath,
+            userDataPath: options.canonicalUserDataPath
+          })
+      )
     )
   }
 }
