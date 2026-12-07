@@ -33,7 +33,7 @@ export function resolveGuestNoOpenerPopup(input: {
   const nav = input.gesture.consumeNoOpenerNavigation(input)
   const parsedFeatures = parseBrowserPopupWindowFeatures(input.features)
   return {
-    // Never re-issue POST popups via loadURL: browser-initiated loads drop initiator identity and SameSite checks.
+    // Exclude POST (drops body and Lax/Strict CSRF checks); Electron loadURL has no initiator option for GET.
     isGuestNoOpener:
       !input.postBody &&
       isWebviewGuestWebContents(input.source) &&
@@ -53,13 +53,13 @@ export function scheduleDirectNoOpenerPopup(input: {
   open: (options: PopupChildWindowOptions) => void
   onSettled?: () => void
 }): void {
-  const { parsedFeatures: f, suppressReferrer } = input.resolution
+  const {
+    parsedFeatures: { noopener: _n, noreferrer: _r, ...bounds },
+    suppressReferrer
+  } = input.resolution
   const directOptions: PopupChildWindowOptions = {
     ...input.baseOptions,
-    ...(f.width !== undefined && { width: f.width }),
-    ...(f.height !== undefined && { height: f.height }),
-    ...(f.x !== undefined && { x: f.x }),
-    ...(f.y !== undefined && { y: f.y }),
+    ...bounds,
     showWhenAppActive: input.showWhenAppActive,
     loadInitialUrl: true,
     initialLoadOptions:
@@ -91,42 +91,38 @@ export function buildManagedGuestChildPopupResponse(input: {
   tryOpenAsTabWithoutOpener: (childOpener: Electron.WebFrameMain | null) => boolean
   createChildWindow: (options: PopupChildWindowOptions) => WebContents
 }): Electron.WindowOpenHandlerResponse {
-  const safeOptions = input.shownToViewers
+  const { guest, showWhenAppActive, shownToViewers } = input
+  const safeOptions = shownToViewers
     ? { ...SAFE_POPUP_WINDOW_OPTIONS, show: false }
     : SAFE_POPUP_WINDOW_OPTIONS
   if (input.noOpener.isGuestNoOpener) {
-    const webPreferences = {
-      ...SAFE_POPUP_WINDOW_OPTIONS.webPreferences,
-      session: input.guest.session
-    }
     scheduleDirectNoOpenerPopup({
-      source: input.guest,
-      baseOptions: { ...safeOptions, webPreferences },
+      source: guest,
+      baseOptions: {
+        ...safeOptions,
+        webPreferences: { ...SAFE_POPUP_WINDOW_OPTIONS.webPreferences, session: guest.session }
+      },
       resolution: input.noOpener,
       referrer: input.referrer,
-      showWhenAppActive: input.showWhenAppActive,
-      open: (opts) => {
-        if (input.hasOwner()) {
-          input.createChildWindow(opts)
-        }
-      }
+      showWhenAppActive,
+      open: (opts) => void (input.hasOwner() && input.createChildWindow(opts))
     })
     return { action: 'deny' }
   }
-  const openAsTabWithoutOpener = (options: PopupChildWindowOptions): WebContents | null => {
-    noteGuestNoOpenerPopupChild(input.guest, options)
+  const openAsTab = (options: PopupChildWindowOptions): WebContents | null => {
+    noteGuestNoOpenerPopupChild(guest, options)
     return input.tryOpenAsTabWithoutOpener(popupChildOpener(options))
       ? discardPopupChildWindow(options, input.url)
       : null
   }
   if (isNativeBrowserPopupRequest(input)) {
     return allowNativeBrowserPopup({
-      opener: input.guest,
+      opener: guest,
       options: safeOptions,
       background: input.disposition === 'background-tab',
-      showWhenAppActive: input.showWhenAppActive,
+      showWhenAppActive,
       canPresent: input.hasOwner,
-      onCreated: (options) => openAsTabWithoutOpener(options) ?? input.createChildWindow(options)
+      onCreated: (options) => openAsTab(options) ?? input.createChildWindow(options)
     })
   }
   // Restrict page-requested chrome so native popups remain verifiable and escapable.
@@ -134,12 +130,12 @@ export function buildManagedGuestChildPopupResponse(input: {
     action: 'allow',
     overrideBrowserWindowOptions: SAFE_POPUP_WINDOW_OPTIONS,
     createWindow: (options: PopupChildWindowOptions) =>
-      openAsTabWithoutOpener(options) ??
+      openAsTab(options) ??
       input.createChildWindow({
         ...options,
-        ...(input.shownToViewers ? { show: false } : {}),
-        showWhenAppActive: input.showWhenAppActive,
-        webPreferences: { ...options.webPreferences, session: input.guest.session }
+        ...(shownToViewers ? { show: false } : {}),
+        showWhenAppActive,
+        webPreferences: { ...options.webPreferences, session: guest.session }
       })
   }
 }

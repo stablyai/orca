@@ -5,13 +5,13 @@ import type { BrowserGuestNoOpenerNavigation } from '../../../shared/browser/gue
 import { installBrowserGuestNoOpenerNavigationReport } from './browser-guest-noopener-navigation-report'
 
 describe('installBrowserGuestNoOpenerNavigationReport', () => {
-  it('skips post/dialog forms, reports target, and respects later window bubble preventDefault', () => {
+  it('skips post/dialog forms, reports target, and respects late-registered window bubble preventDefault', async () => {
     const { happyDOM }: Window & { happyDOM?: HappyDOMWindow['happyDOM'] } = window
     if (happyDOM) {
       happyDOM.settings.navigation.disableChildPageNavigation = true
       happyDOM.settings.navigation.disableFallbackToSetURL = true
     }
-    const reports: BrowserGuestNoOpenerNavigation[] = []
+    const reports: (BrowserGuestNoOpenerNavigation | null)[] = []
     installBrowserGuestNoOpenerNavigationReport((report) => reports.push(report))
 
     const link = document.createElement('a')
@@ -19,34 +19,42 @@ describe('installBrowserGuestNoOpenerNavigationReport', () => {
     link.target = '_blank'
     document.body.appendChild(link)
     const prevent = (e: MouseEvent): void => e.preventDefault()
-    window.addEventListener('click', prevent, false)
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    window.removeEventListener('click', prevent, false)
+    const click = (): void =>
+      void link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    const addLateWin = (): void => window.addEventListener('click', prevent, { once: true })
+    const addDocWin = (): void => document.addEventListener('click', addLateWin, { once: true })
+    link.addEventListener('click', addLateWin, { once: true })
+    click()
+    link.addEventListener('click', addDocWin, { once: true })
+    click()
     expect(reports).toEqual([])
+    link.addEventListener(
+      'click',
+      () => document.documentElement.addEventListener('click', addDocWin, { once: true }),
+      { once: true }
+    )
+    click()
+    await Promise.resolve()
+    expect(reports.at(-1)).toBeNull()
+    reports.length = 0
 
     link.target = 'help'
     link.rel = 'noopener noreferrer'
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    click()
     expect(reports.splice(0)).toEqual([
-      {
-        kind: 'link',
-        url: 'https://auth.example.com/login',
-        target: 'help',
-        suppressReferrer: true
-      }
+      { kind: 'link', url: link.href, target: 'help', suppressReferrer: true }
     ])
 
-    const submit = (method: string, formmethod?: string): void => {
-      document.body.innerHTML = `<form action="https://example.com/s" target="_blank" method="${method}"><button${formmethod ? ` formmethod="${formmethod}"` : ''}></button></form>`
+    const submit = (method: string, fm?: string): void => {
+      document.body.innerHTML = `<form action="https://example.com/s" target="_blank" method="${method}"><button${fm ? ` formmethod="${fm}"` : ''}></button></form>`
       const form = document.body.querySelector('form')!
       const ev = new Event('submit', { bubbles: true, cancelable: true })
       Object.defineProperty(ev, 'submitter', { value: form.firstElementChild })
       form.dispatchEvent(ev)
     }
-    submit('POST')
-    submit('dialog')
-    submit('get', 'POST')
-    submit('get', 'dialog')
+    for (const [m, fm] of [['POST'], ['dialog'], ['get', 'POST'], ['get', 'dialog']]) {
+      submit(m, fm)
+    }
     expect(reports).toEqual([])
     submit('post', 'GET')
     expect(reports).toEqual([

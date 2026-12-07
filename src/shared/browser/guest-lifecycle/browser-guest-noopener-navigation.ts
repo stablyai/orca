@@ -22,30 +22,27 @@ export function parseBrowserGuestNoOpenerNavigation(
     return null
   }
   const [kind, url, target, suppressReferrer] = ['kind', 'url', 'target', 'suppressReferrer'].map(
-    (key) => Object.getOwnPropertyDescriptor(payload, key)?.value
+    (k) => Object.getOwnPropertyDescriptor(payload, k)?.value
   )
-  if (
-    (kind !== 'link' && kind !== 'form') ||
-    typeof url !== 'string' ||
-    typeof target !== 'string' ||
-    !target.trim() ||
-    typeof suppressReferrer !== 'boolean'
-  ) {
-    return null
-  }
-  return { kind, url, target: target.trim(), suppressReferrer }
+  return (kind === 'link' || kind === 'form') &&
+    typeof url === 'string' &&
+    typeof target === 'string' &&
+    target.trim() &&
+    typeof suppressReferrer === 'boolean'
+    ? { kind, url, target: target.trim(), suppressReferrer }
+    : null
 }
 
 export function matchesNoOpenerNavigationRequest(
   report: BrowserGuestNoOpenerNavigation,
   request: BrowserGuestNoOpenerNavigationRequest
 ): boolean {
-  const frameName = request.frameName ?? ''
-  const targetMatches =
+  const frame = request.frameName ?? ''
+  const targetOk =
     report.target.toLowerCase() === '_blank'
-      ? frameName === '' || frameName.toLowerCase() === '_blank'
-      : frameName === report.target
-  if (request.postBody || request.features?.trim() || !targetMatches) {
+      ? frame === '' || frame.toLowerCase() === '_blank'
+      : frame === report.target
+  if (request.postBody || request.features?.trim() || !targetOk) {
     return false
   }
   if (report.kind === 'link' || report.url === request.url) {

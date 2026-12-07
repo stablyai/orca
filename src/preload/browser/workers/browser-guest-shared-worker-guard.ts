@@ -32,16 +32,16 @@ export function installBrowserGuestSharedWorkerGuard(): void {
   if (!mayBeIsolated) {
     return
   }
-
   const guardWindow = (candidate: unknown): void => {
     try {
-      if (!isWin(candidate) || Object.getOwnPropertyDescriptor(candidate, MARKER)?.value === true) {
+      if (
+        !isWin(candidate) ||
+        Object.getOwnPropertyDescriptor(candidate, MARKER)?.value === true ||
+        typeof candidate.SharedWorker !== 'function'
+      ) {
         return
       }
       const NativeSW = candidate.SharedWorker
-      if (typeof NativeSW !== 'function') {
-        return
-      }
       const ErrorCtor = candidate.DOMException ?? DOMException
       const guarded = new Proxy(NativeSW, {
         construct() {
@@ -62,38 +62,32 @@ export function installBrowserGuestSharedWorkerGuard(): void {
       }
       define(candidate, MARKER, { value: true })
       // Guard same-origin child windows synchronously (e.g. about:blank iframes) before async frame-created injection runs.
-      const wrap = (
-        proto: FrameProto | undefined,
-        prop: 'contentWindow' | 'contentDocument'
-      ): void => {
-        const desc = proto ? Object.getOwnPropertyDescriptor(proto, prop) : undefined
-        const originalGet = desc?.get
-        if (!proto || !desc?.configurable || !originalGet) {
-          return
-        }
-        define(proto, prop, {
-          configurable: true,
-          enumerable: desc.enumerable ?? true,
-          get() {
-            const v: unknown = originalGet.call(this)
-            const win =
-              prop === 'contentWindow'
-                ? v
-                : typeof v === 'object' && v !== null && 'defaultView' in v
-                  ? v.defaultView
-                  : null
-            guardWindow(win)
-            return v
-          }
-        })
-      }
       for (const proto of [
         candidate.HTMLIFrameElement?.prototype,
         candidate.HTMLFrameElement?.prototype,
         candidate.HTMLObjectElement?.prototype
       ]) {
-        wrap(proto, 'contentWindow')
-        wrap(proto, 'contentDocument')
+        for (const prop of ['contentWindow', 'contentDocument'] as const) {
+          const desc = proto ? Object.getOwnPropertyDescriptor(proto, prop) : undefined
+          const get = desc?.get
+          if (proto && desc?.configurable && get) {
+            define(proto, prop, {
+              configurable: true,
+              enumerable: desc.enumerable ?? true,
+              get() {
+                const v: unknown = get.call(this)
+                guardWindow(
+                  prop === 'contentWindow'
+                    ? v
+                    : typeof v === 'object' && v !== null && 'defaultView' in v
+                      ? v.defaultView
+                      : null
+                )
+                return v
+              }
+            })
+          }
+        }
       }
       for (let i = 0; i < candidate.frames.length; i++) {
         guardWindow(candidate.frames[i])

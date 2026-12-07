@@ -286,9 +286,9 @@ export function trackBrowserGuestInputGesture(
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
     const onGuestIpcMessage = (_event: Electron.Event, channel: string, payload: unknown): void => {
       if (channel === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
-        const parsed = parseBrowserGuestNoOpenerNavigation(payload)
-        if (parsed) {
-          lastNoOpenerNavigation = { at: now(), report: parsed }
+        const parsed = payload === null ? null : parseBrowserGuestNoOpenerNavigation(payload)
+        if (payload === null || parsed) {
+          lastNoOpenerNavigation = parsed ? { at: now(), report: parsed } : null
         }
         return
       }
