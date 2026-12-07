@@ -215,11 +215,7 @@ export class PRPendingActionResume {
     })
   }
 
-  async verifyRead(
-    candidate: GitHubPRRefreshCandidate,
-    pr: PRInfo,
-    observedAt: number
-  ): Promise<void> {
+  async verifyRead(candidate: GitHubPRRefreshCandidate, pr: PRInfo): Promise<void> {
     const prKey = watch.prKeyOf(pr)
     const key = prKey ? watch.parsePRKey(prKey) : null
     const direct: Promise<void>[] = []
@@ -233,7 +229,7 @@ export class PRPendingActionResume {
           ? pushedPullRequestHead(push.update, push.remote, pr)
           : null
       if (key && head) {
-        const settling = this.settleVerified(push, key, pr, head, observedAt)
+        const settling = this.settleVerified(push, key, pr, head)
         if (head.superseded) {
           void settling.catch(this.failed)
         } else {
@@ -260,8 +256,7 @@ export class PRPendingActionResume {
     push: PR.PendingPush,
     key: watch.ParsedPRKey,
     pr: PRInfo,
-    head: { headSha: string; superseded: boolean },
-    observedAt: number
+    head: { headSha: string; superseded: boolean }
   ): Promise<void> {
     if (this.stopped) {
       return
@@ -277,7 +272,8 @@ export class PRPendingActionResume {
         number: key.number,
         kind: 'pushed',
         headSha,
-        observedAt
+        // When the chat pushed, as for an opened PR: a review between the push and this read is owed.
+        observedAt: row.finishedAt
       },
       candidate: {
         ...push.candidate,

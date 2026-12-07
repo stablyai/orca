@@ -158,10 +158,11 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    await this.deps.database.write({ kind: 'settle', row, indices, verified })
+    const owed = await this.deps.database.write({ kind: 'settle', row, indices, verified })
     if (this.stopped) {
       return
     }
+    owed.forEach((chatId) => this.owe(chatId))
     for (const { action, candidate } of verified) {
       await this.watchChatPR(pullRequestKey(action), action, this.now(), candidate)
     }
@@ -234,7 +235,7 @@ export class PRWatchService {
     if (!pr?.headSha || !prKey || outcome.kind !== 'found') {
       return
     }
-    await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
+    await this.resume.verifyRead(candidate, pr)
     if (this.stopped) {
       return
     }
@@ -290,10 +291,9 @@ export class PRWatchService {
         observedAt
       }
     })
-    if (this.stopped) {
-      return written.final
+    if (!this.stopped) {
+      written.chatIds.forEach((chatId) => this.owe(chatId))
     }
-    written.chatIds.forEach((chatId) => this.owe(chatId))
     return written.final
   }
 

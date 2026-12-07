@@ -13,7 +13,14 @@ import { parsePRKey, prKeyOf } from './pr-watch-types'
 export class PRReviewWatch {
   /** Per PR, what its last reviews read saw of it. */
   private readonly seen = new Map<string, string>()
-  private readonly reading = new Set<string>()
+  /** Per PR, the checkout its in-flight read goes through. */
+  private readonly reading = new Map<string, reads.GitHubPRRefreshCandidate>()
+  /** Per PR, the newest outcome that came during its read: a review it shows is read after,
+   *  even if the watch ended meanwhile and no later outcome comes. */
+  private readonly queued = new Map<
+    string,
+    { outcome: reads.PRRefreshOutcome; candidate: reads.GitHubPRRefreshCandidate }
+  >()
   private stopObserving: (() => void) | null = null
 
   constructor(
@@ -39,16 +46,25 @@ export class PRReviewWatch {
     this.stopObserving?.()
     this.stopObserving = null
     this.seen.clear()
+    this.queued.clear()
   }
 
-  private async observe(outcome: reads.PRRefreshOutcome): Promise<void> {
+  private async observe(
+    outcome: reads.PRRefreshOutcome,
+    captured?: reads.GitHubPRRefreshCandidate
+  ): Promise<void> {
     const pr = outcome.kind === 'found' ? outcome.pr : null
     const prKey = pr ? prKeyOf(pr) : null
     const repository = prKey ? parsePRKey(prKey) : null
-    if (!pr || !prKey || !repository || this.reading.has(prKey)) {
+    if (!pr || !prKey || !repository) {
       return
     }
-    const candidate = this.deps.watched(prKey)
+    const inFlight = this.reading.get(prKey)
+    if (inFlight) {
+      this.queued.set(prKey, { outcome, candidate: inFlight })
+      return
+    }
+    const candidate = captured ?? this.deps.watched(prKey)
     const seen = `${pr.updatedAt}\0${pr.reviewDecision ?? ''}`
     if (!candidate) {
       this.seen.delete(prKey)
@@ -57,7 +73,7 @@ export class PRReviewWatch {
     if (this.seen.get(prKey) === seen) {
       return
     }
-    this.reading.add(prKey)
+    this.reading.set(prKey, candidate)
     try {
       const reviews = await readPRReviews(candidate, repository, this.deps.botAuthorOverrides())
       if (!this.stopObserving || this.deps.database.isClosed) {
@@ -73,6 +89,11 @@ export class PRReviewWatch {
       this.deps.logger.warn('reading a PR’s reviews failed', { scope: 'pr-watch', prKey, error })
     } finally {
       this.reading.delete(prKey)
+      const next = this.queued.get(prKey)
+      this.queued.delete(prKey)
+      if (next && this.stopObserving) {
+        void this.observe(next.outcome, next.candidate)
+      }
     }
   }
 }

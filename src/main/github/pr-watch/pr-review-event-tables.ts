@@ -1,7 +1,8 @@
 import type Database from '../../sqlite/sync-database'
+import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { PullRequestReviewVerdict } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-review'
 import { numberColumn, textColumn, textColumnValues } from './pr-watch-sqlite-columns'
-import { PR_KEY_SQL } from './pr-watch-tables'
+import { PR_KEY_SQL, type PRChatAction } from './pr-watch-tables'
 import { parsePRKey } from './pr-watch-types'
 
 /** A submitted review as GitHub lists it on the pull request. */
@@ -85,6 +86,22 @@ export function recordPRReviews(
     )
   }
   return [...owed]
+}
+
+/**
+ * A chat's action can settle after a read already recorded a review submitted since the chat acted;
+ * that review is owed to it too. The baseline read's reviews share its read_at and stay history.
+ */
+export function owePRReviewsSinceAction(db: Database.Database, action: PRChatAction): boolean {
+  const result = db
+    .prepare(
+      `INSERT OR IGNORE INTO pr_review_deliveries (chat_id, event_id, state)
+        SELECT ?, e.id, 'pending' FROM pr_review_events e
+          JOIN pr_review_baselines b ON b.pr_key = e.pr_key
+          WHERE e.pr_key = ? AND e.submitted_at >= ? AND e.observed_at > b.read_at`
+    )
+    .run(action.chatId, pullRequestKey(action), action.observedAt)
+  return Number(result.changes) > 0
 }
 
 export function readOldestPRPendingReviewDelivery(

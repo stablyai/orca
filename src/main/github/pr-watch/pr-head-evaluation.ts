@@ -12,6 +12,7 @@ import {
   upsertPRPendingHead
 } from './pr-check-event-tables'
 import { insertPRChatAction, readPRChatActions, type PRChatAction } from './pr-watch-tables'
+import { owePRReviewsSinceAction } from './pr-review-event-tables'
 import { markPRPendingObligationsDone, type PRPendingActionRow } from './pr-pending-actions'
 import type Database from '../../sqlite/sync-database'
 
@@ -62,8 +63,12 @@ export function retireInactiveCurrentPRHeads(
   }
 }
 
-function insertActionWithHead(db: Database.Database, action: PRChatAction, movedAt: number | null) {
-  insertPRChatAction(db, action)
+function insertActionWithHead(
+  db: Database.Database,
+  action: PRChatAction,
+  movedAt: number | null
+): boolean {
+  const inserted = insertPRChatAction(db, action)
   if (action.headSha) {
     upsertPRPendingHead(db, {
       prKey: pullRequestKey(action),
@@ -73,6 +78,7 @@ function insertActionWithHead(db: Database.Database, action: PRChatAction, moved
       ttlMs: MOVED_HEAD_TTL_MS
     })
   }
+  return inserted
 }
 
 /** A verified action; its head is kept so a push superseded before the next read still reports.
@@ -86,19 +92,24 @@ export function recordPRChatAction(
   insertActionWithHead(db, action, movedAt)
 }
 
-/** Decided obligations: their verified actions and their progress in the row commit together. */
+/** Decided obligations: their verified actions and their progress in the row commit together.
+ *  Returns the chats now owed reviews recorded before their action settled. */
 export function settlePRPendingObligations(
   db: Database.Database,
   row: PRPendingActionRow,
   indices: readonly number[],
   verified: readonly { action: PRChatAction; movedAt: number | null }[]
-): void {
+): string[] {
   requireTransaction(db)
   {
+    const owed = new Set<string>()
     for (const { action, movedAt } of verified) {
-      insertActionWithHead(db, action, movedAt)
+      if (insertActionWithHead(db, action, movedAt) && owePRReviewsSinceAction(db, action)) {
+        owed.add(action.chatId)
+      }
     }
     markPRPendingObligationsDone(db, row, indices)
+    return [...owed]
   }
 }
 

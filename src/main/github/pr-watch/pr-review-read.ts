@@ -11,7 +11,7 @@ const REVIEWS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       author { login }
-      reviews(last: 30, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) {
+      reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) {
         nodes { fullDatabaseId state submittedAt viewerDidAuthor author { __typename login } comments { totalCount } }
       }
     }
@@ -73,14 +73,17 @@ export function readPRReviews(
       REVIEWS_QUERY,
       ['-F', `number=${pr.number}`]
     )
-    const parsed = reviewsPayload.safeParse(payload)
-    if (!parsed.success) {
-      throw failure?.error ?? new Error('GitHub sent no reviews for the pull request')
+    if (failure) {
+      throw failure.error
     }
-    const pullRequest = parsed.data.data.repository?.pullRequest
-    return pullRequest
-      ? reviewsOf(pullRequest.reviews.nodes, pullRequest.author?.login, botAuthorOverrides)
-      : []
+    const parsed = reviewsPayload.safeParse(payload)
+    const pullRequest = parsed.success ? parsed.data.data.repository?.pullRequest : null
+    // An empty read must fail, not pass for no reviews: as a first read it would become the
+    // baseline, and the next read would report every review already on the PR.
+    if (!pullRequest) {
+      throw new Error('GitHub sent no reviews for the pull request')
+    }
+    return reviewsOf(pullRequest.reviews.nodes, pullRequest.author?.login, botAuthorOverrides)
   })
 }
 

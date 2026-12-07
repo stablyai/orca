@@ -43,7 +43,7 @@ export type PRWatchEffect =
 export type PRWatchEffectValues = {
   active: ReturnType<typeof activeSavedPRWatches>
   retire: void
-  settle: void
+  settle: string[]
   head: ReturnType<typeof recordPRHeadObservation>
   defer: void
   delivered: void
