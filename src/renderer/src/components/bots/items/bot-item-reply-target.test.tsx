@@ -599,4 +599,14 @@ describe('a view with no comment box (the pinned question)', () => {
     pinned.unmount()
     expect(view(uid, pair, true).result.current.waitingLine?.id).toBe(`${PAIR.id}:1`)
   })
+
+  it('binds its question for a draft already in the box, with no words to move', () => {
+    const uid = 'boxless-existing-draft'
+    type(uid)
+    const asked = { item: needsYou(A), events: [A] }
+    const pinned = view(uid, asked, false)
+    act(() => pinned.result.current.answerWaiting())
+    pinned.unmount()
+    expect(view(uid, asked, true).result.current.waitingLine?.eventId).toBe(A.id)
+  })
 })

@@ -237,10 +237,11 @@ export function createBotItemReplyTargetHook(
     const update = (change: (kept: Kept) => Partial<Kept>): void => {
       const stored = parseKept(store.read(key))
       // Unpruned: a line this event just bound (its pick just cleared) is not in this render's `open`.
-      // With no box, this render saw no draft start or end, so the stored one stands.
+      // With no box, this render watched no draft start or end: one the store or this render knows of
+      // stays started.
       const fresh = hasBox
         ? settleKept(stored, boxEmpty, true, boxEmpty, asked, false)
-        : (stored ?? { bound: null, wasEmpty: true, hidden: null })
+        : { bound: null, hidden: null, ...stored, wasEmpty: boxEmpty && (stored?.wasEmpty ?? true) }
       store.write(key, serializeKept({ ...fresh, ...change(fresh) }))
     }
     const line = lineOf(current)
