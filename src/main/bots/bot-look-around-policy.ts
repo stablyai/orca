@@ -174,7 +174,8 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   const args = rest.slice(path.length)
   const refused = args.find((word) => REFUSED_ARGUMENTS[program]?.(word) === true)
   if (refused !== undefined) {
-    return notARead(`"${refused}" makes "${name}" more than a read`)
+    const label = refused.startsWith('--') ? refused.split('=', 1)[0] : refused
+    return notARead(`"${label}" makes "${name}" more than a read`)
   }
   if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
     return notARead('"orca bot chats open" changes which tabs are open')
@@ -186,6 +187,19 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
     return notARead('"git branch" may only list branches')
   }
   return null
+}
+
+const GLOBAL_VALUE_FLAG_PATTERN = CLI_GLOBAL_VALUE_FLAGS.join('|')
+const GLOBAL_VALUE_EQUALS = new RegExp(`(--(?:${GLOBAL_VALUE_FLAG_PATTERN}))=(?:'[^']*'|\\S+)`, 'g')
+const GLOBAL_VALUE_SEPARATE = new RegExp(
+  `(--(?:${GLOBAL_VALUE_FLAG_PATTERN}))([ \\t]+)(?:'[^']*'|\\S+)`,
+  'g'
+)
+
+function redactRefusedPart(part: string): string {
+  return part
+    .replace(GLOBAL_VALUE_EQUALS, '$1=<redacted>')
+    .replace(GLOBAL_VALUE_SEPARATE, '$1$2<redacted>')
 }
 
 /** Why a shell command is not reads the run may make, or null when it is: each part of a chain is
@@ -203,7 +217,8 @@ export function lookAroundCommandRefusal(
   for (const part of parts) {
     const refusal = partRefusal(part, shell)
     if (refusal !== null) {
-      return parts.length > 1 ? `${refusal} Refused part: ${part || '(empty)'}` : refusal
+      const shown = part ? redactRefusedPart(part) : '(empty)'
+      return parts.length > 1 ? `${refusal} Refused part: ${shown}` : refusal
     }
   }
   return null

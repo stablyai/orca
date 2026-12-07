@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../shared/bot-types'
 import { botGroupSessionIds, type BotGroup } from '../../../../shared/bots/bot-group'
@@ -62,14 +62,17 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const merged = useBotGroupItems(members, filter, clock)
   const facePictures = useBotGroupFacePictures()
   useEffect(() => facePictures.retain(members), [facePictures, members])
+  const [openOwner, setOpenOwner] = useState<{ uid: string; botId: string } | null>(null)
   const walk = useBotItemWalk(merged.list, `group:${group.id}`)
-  const openItem = (uid: string): void => {
+  const openItem = (uid: string, ownerBotId?: string): void => {
     setReturnTo(null)
+    setOpenOwner(ownerBotId ? { uid, botId: ownerBotId } : null)
     walk.open(uid)
   }
   useBotItemOpenRequest(group, openItem)
   const back = (): void => {
     facePictures.retryFailed()
+    setOpenOwner(null)
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) =>
       merged.list.groups[id].map((item) => item.uid)
@@ -83,22 +86,60 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
-  const openBot = walk.uid ? merged.botOfUid(walk.uid) : null
+  const openBot = walk.uid
+    ? (merged.botOfUid(walk.uid) ??
+      (openOwner?.uid === walk.uid
+        ? (members.find((bot) => bot.id === openOwner.botId) ?? null)
+        : null))
+    : null
   // The open item's member stays read if its computer drops, so the item stays up offline.
   const nextHeldKey = walk.uid === null ? null : openBot ? botRefKey(openBot) : heldKey
   if (nextHeldKey !== heldKey) {
     setHeldKey(nextHeldKey)
   }
   useBotItemBackFocus(openBot !== null, scroll)
-  // An item no member read holds once every read has landed (a Closed page's, reopened after the
-  // panel remounted): back to the list rather than a list under a stale open item.
+  // An item outside loaded pages (e.g. an older Closed item) resolves its owner on demand before
+  // falling back to the list.
   const { uid: openUid, close: closeItem } = walk
   const unowned = openUid !== null && openBot === null && merged.ready
+  const alreadyTriedOwner = openOwner?.uid === openUid
   useEffect(() => {
-    if (unowned) {
-      closeItem()
+    if (!unowned) {
+      return
     }
-  }, [unowned, closeItem])
+    if (alreadyTriedOwner || members.length === 0) {
+      closeItem()
+      return
+    }
+    let cancelled = false
+    const hosts = [...new Map(members.map((bot) => [bot.hostId, bot])).values()]
+    let remaining = hosts.length
+    for (const host of hosts) {
+      void callBotRpc<{ item: BotItem }>(host, 'bots.items.owner.show', {
+        item: openUid,
+        newest: true
+      })
+        .catch(() => null)
+        .then((shown) => {
+          if (cancelled) {
+            return
+          }
+          const ownerBotId = shown?.item.owner.botId
+          if (ownerBotId && members.some((bot) => bot.id === ownerBotId)) {
+            cancelled = true
+            setOpenOwner({ uid: openUid, botId: ownerBotId })
+            return
+          }
+          remaining -= 1
+          if (remaining === 0) {
+            closeItem()
+          }
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [unowned, alreadyTriedOwner, openUid, members, closeItem])
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
   // Keep row placement stable until the group changes.

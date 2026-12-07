@@ -97,7 +97,7 @@ const BASH: readonly (readonly [string, string])[] = [
   ['git status && gh pr merge 12', '"gh pr merge" isn\'t a read'],
   ['git status || rm x', '"rm x" isn\'t a read'],
   ["gh pr view 'x' ; rm 'y'", '"rm y" isn\'t a read'],
-  ['git log -3 && git log --output=x', '"--output=x" makes "git log" more than a read'],
+  ['git log -3 && git log --output=x', '"--output" makes "git log" more than a read'],
   ['git log;; rm x', 'an empty command'],
   ['; rm x', 'an empty command'],
   ['git status;', 'an empty command'],
@@ -115,7 +115,7 @@ const BASH: readonly (readonly [string, string])[] = [
   ['./gh pr list', '"./gh pr list" isn\'t a read'],
   ['gh api repos/o/r -X POST', '"gh api" isn\'t a read'],
   ['gh pr view 12 --web=true', '"gh pr view" may only read github.com'],
-  ['git log --output=x', '"--output=x" makes "git log" more than a read'],
+  ['git log --output=x', '"--output" makes "git log" more than a read'],
   ['git branch -D main', '"git branch" may only list branches']
 ]
 
@@ -228,14 +228,26 @@ describe('lookAroundToolDecision', () => {
     expect(answer.decision === 'deny' && answer.reason).toContain('the WebFetch tool')
   })
 
-  it('refuses global server selector flags on orca commands', () => {
-    for (const command of [
-      'orca bot list --pairing-code orca://pair?token=secret',
-      'orca bot suggest --title x --pairing-code=orca://pair?token=secret',
-      'orca worktree ps --environment other-server',
-      'orca bot list --environment=local'
-    ]) {
-      expect(lookAroundToolDecision('Bash', { command }).decision, command).toBe('deny')
+  it('refuses global server selector flags on orca commands without echoing values', () => {
+    for (const [command, flag, secret] of [
+      ['orca bot list --pairing-code secret-token', '--pairing-code', 'secret-token'],
+      ['orca bot suggest --title x --pairing-code=secret-token', '--pairing-code', 'secret-token'],
+      ['orca worktree ps --environment other-server', '--environment', 'other-server'],
+      ['orca bot list --environment=other-server', '--environment', 'other-server'],
+      ['git status && orca bot list --pairing-code=secret-token', '--pairing-code', 'secret-token'],
+      ['git status && orca bot list --pairing-code secret-token', '--pairing-code', 'secret-token'],
+      [
+        "git status && orca bot list --pairing-code 'secret token'",
+        '--pairing-code',
+        'secret token'
+      ]
+    ] as const) {
+      const answer = lookAroundToolDecision('Bash', { command })
+      expect(answer.decision, command).toBe('deny')
+      if (answer.decision === 'deny') {
+        expect(answer.reason, command).toContain(`"${flag}" makes`)
+        expect(answer.reason, command).not.toContain(secret)
+      }
     }
   })
 })

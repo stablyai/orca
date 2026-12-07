@@ -39,6 +39,7 @@ import {
   type ReceivingBot
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
+import { botChatMailReachNow } from '../../bots-chats'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
@@ -71,7 +72,7 @@ export async function sendToBot(
     holdNudge?: boolean
   } & Pick<
       SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked'
+      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
     >
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
@@ -135,6 +136,8 @@ type SendBotRequestArgs = ActingMail & {
   onAdmitted?: () => void
   /** Orca picked the addressed chat (`--item`'s, a maker comment's); the sender didn't name it. */
   chatPicked?: boolean
+  /** Fall back to Home Chat at admission if the addressed chat is confirmed closed. */
+  homeOnceClosed?: true
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
@@ -156,6 +159,7 @@ async function admitBotRequestMail(
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting, teammate } = args
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
+  const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = () => {
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
@@ -166,7 +170,8 @@ async function admitBotRequestMail(
           senderBotId: acting.bot?.id ?? null,
           toOtherChat: toOtherChat(receiving, acting.sessionId),
           type: params.type,
-          fromWorker: acting.worker !== undefined
+          fromWorker: acting.worker !== undefined,
+          inGroup
         })
       : botNotFound(receiving.bot.name, runtime.bots.list())
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
@@ -323,7 +328,14 @@ async function admitBotRequestMail(
   // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.
   if (receiving.via === 'address') {
     const home = receiving.chat !== null && receiving.chat === target.chatSessionId
-    return admit(args.to, false, await failureHeldChat(runtime, receiving.chat, home)).receipt
+    const held = await failureHeldChat(runtime, receiving.chat, home)
+    const closedToHome =
+      args.homeOnceClosed === true &&
+      receiving.chat !== null &&
+      botChatMailReachNow(runtime, target, receiving.chat).kind === 'closed'
+    if (!closedToHome) {
+      return admit(args.to, false, held).receipt
+    }
   }
   // Held through the store, so a new Chat can't retire it before mailing; a teammate's goes to their Home.
   return runtimeBotChats(runtime).withChat(target.id, teammate ?? 'owner', async (sessionId) => {
