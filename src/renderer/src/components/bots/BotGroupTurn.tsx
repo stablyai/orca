@@ -210,18 +210,23 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => slots.map((slot) => (slot.kind === 'message' ? { ...slot, status: undefined } : slot)),
     [slots]
   )
+  const hasProjectedProse = useMemo(
+    () =>
+      projected.conversation.some(
+        (message) =>
+          message.role === 'assistant' &&
+          message.blocks.some((block) => block.type === 'text' && block.text.trim())
+      ),
+    [projected.conversation]
+  )
+  const syntheticReplyId =
+    Boolean(turn.reply) && !hasProjectedProse ? `${turn.operationId}:answer` : undefined
   useLayoutEffect(() => {
     if (!revealReplyId || subagentOpen || expanded) {
       return
     }
     const syntheticId = `${turn.operationId}:answer`
-    const hasProjectedProse = projected.conversation.some(
-      (message) =>
-        message.role === 'assistant' &&
-        message.blocks.some((block) => block.type === 'text' && block.text.trim())
-    )
-    const canUseSynthetic =
-      revealReplyId === syntheticId || (Boolean(turn.reply) && !hasProjectedProse)
+    const canUseSynthetic = revealReplyId === syntheticId || syntheticReplyId === syntheticId
     const targetId = messages.some((message) => message.id === revealReplyId)
       ? revealReplyId
       : canUseSynthetic && messages.some((message) => message.id === syntheticId)
@@ -235,16 +240,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     ) {
       setExpanded(true)
     }
-  }, [
-    revealReplyId,
-    subagentOpen,
-    expanded,
-    messages,
-    projected.conversation,
-    slots,
-    turn.operationId,
-    turn.reply
-  ])
+  }, [revealReplyId, subagentOpen, expanded, messages, slots, turn.operationId, syntheticReplyId])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,
@@ -304,6 +300,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
+          data-group-turn-synthetic-reply={syntheticReplyId}
           data-group-bot={turn.botId}
           className="space-y-4"
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}

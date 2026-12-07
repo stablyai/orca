@@ -63,8 +63,8 @@ export function keepRevealFlash(element: HTMLElement): void {
   }
 }
 
-/** Finds a group turn's assistant row by id, falling back to `${operationId}:answer` only when it
- *  is the sole assistant row (standing in for a saved reply without projected prose). */
+/** Finds a group turn's assistant row by id, falling back to `${operationId}:answer` only when the
+ *  turn explicitly marks that synthetic row as representing `turn.reply` (no projected prose). */
 export function findRevealedGroupTurnRow(
   root: HTMLElement | null,
   operationId: string,
@@ -74,23 +74,25 @@ export function findRevealedGroupTurnRow(
   if (!root) {
     return null
   }
-  const turnSelector = `[data-group-turn="${escapeAttribute(operationId)}"]`
+  const turnEl = root.querySelector<HTMLElement>(
+    `[data-group-turn="${escapeAttribute(operationId)}"]`
+  )
+  if (!turnEl) {
+    return null
+  }
   if (replyId) {
-    const exact = root.querySelector<HTMLElement>(
-      `${turnSelector} [data-native-chat-assistant-message-id="${escapeAttribute(replyId)}"]`
+    const exact = turnEl.querySelector<HTMLElement>(
+      `[data-native-chat-assistant-message-id="${escapeAttribute(replyId)}"]`
     )
     if (exact) {
       return exact
     }
   }
-  if (!allowSynthetic) {
+  const syntheticId = `${operationId}:answer`
+  if (!allowSynthetic || turnEl.dataset.groupTurnSyntheticReply !== syntheticId) {
     return null
   }
-  const syntheticId = `${operationId}:answer`
-  const rows = root.querySelectorAll<HTMLElement>(
-    `${turnSelector} [data-native-chat-assistant-message-id]`
+  return turnEl.querySelector<HTMLElement>(
+    `[data-native-chat-assistant-message-id="${escapeAttribute(syntheticId)}"]`
   )
-  return rows.length === 1 && rows[0].dataset.nativeChatAssistantMessageId === syntheticId
-    ? rows[0]
-    : null
 }
