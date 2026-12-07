@@ -1,4 +1,5 @@
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
+import { DROP_CACHE_REVISION_TRIGGERS_SQL } from '../cache-revisions/orchestration-cache-revision-schema'
 import { SCHEMA_VERSION } from '../contract-constants'
 import type { OrchestrationDb } from '../orchestration-db'
 import { applySchemaMigrationsV13ToV30 } from './migrate-v13-v30'
@@ -24,6 +25,8 @@ import { migrateV50 } from './migrate-v50'
 import { migrateV51 } from './migrate-v51'
 import { migrateV52 } from './migrate-v52'
 import { migrateV53 } from './migrate-v53'
+import { migrateV54 } from './migrate-v54'
+import { migrateV55 } from './migrate-v55'
 import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-work-store'
 
 // CREATE TABLE IF NOT EXISTS won't alter existing tables; migrate atomically before bumping user_version.
@@ -41,6 +44,7 @@ export function migrate(this: OrchestrationDb): void {
     )
     // Why: their bodies name columns a step may drop or rebuild; the open after migrate recreates them.
     this.db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
+    this.db.exec(DROP_CACHE_REVISION_TRIGGERS_SQL)
     applySchemaMigrationsV2ToV12.call(this, current)
     applySchemaMigrationsV13ToV30.call(this, current)
     migrateMailboxPointerEnterV33.call(this, current)
@@ -65,6 +69,8 @@ export function migrate(this: OrchestrationDb): void {
     migrateV51.call(this, current)
     migrateV52.call(this, current)
     migrateV53.call(this, current)
+    migrateV54.call(this, current)
+    migrateV55.call(this, current)
     this.createMailboxDeliveryIndexesIfPossible()
     // Recreate derived objects after table rebuilds; existing views would prevent RENAME.
     this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)

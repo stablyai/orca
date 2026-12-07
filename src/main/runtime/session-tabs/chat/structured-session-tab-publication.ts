@@ -132,7 +132,12 @@ export type StructuredSessionRawPublicationInput = Pick<
   | 'tabId'
   | 'placement'
   | 'placedByWindow'
-> & { eligible?: () => boolean; savedOrder?: MainSessionTabRows }
+> & {
+  eligible?: () => boolean
+  savedOrder?: MainSessionTabRows
+  /** A list whose chat rows keep their own ids (a teammate's), never the host's tab table's. */
+  rowId?: string
+}
 
 export function projectStructuredSessionTab(
   runtime: Pick<
@@ -153,7 +158,9 @@ export function projectStructuredSessionTab(
     runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
     input.workspaceId
   // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
+  // A teammate's own list (`rowId`) hydrates through PersonChatTabs before projecting.
   if (
+    !input.rowId &&
     input.eligible?.() !== false &&
     !runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
   ) {
@@ -161,7 +168,10 @@ export function projectStructuredSessionTab(
   }
   const existing = runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
   const id =
-    input.tabId && isReopenedChatTabId(input.tabId) ? input.tabId : mobileChatTabId(input.sessionId)
+    input.rowId ??
+    (input.tabId && isReopenedChatTabId(input.tabId)
+      ? input.tabId
+      : mobileChatTabId(input.sessionId))
   if (existing?.tabs.some((tab) => tab.id === id)) {
     // Background republish does not write/emit; healing missing client mirrors needs activate or explicit republish.
     if (!input.activate) {
@@ -203,19 +213,6 @@ export function projectStructuredSessionTab(
     }
     return
   }
-  const tab: RuntimeMobileSessionAgentTab = {
-    type: 'agent-session',
-    id,
-    title: defaultAgentChatLabel(input.agent),
-    sessionId: input.sessionId,
-    agent: input.agent,
-    isActive: input.activate
-  }
-  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
-    ...candidate,
-    isActive: input.activate ? false : candidate.isActive
-  }))
-  tabs.push(tab)
   const navigation = existing ?? input.savedOrder
   const priorGroups = navigation?.tabGroups ?? [
     {
@@ -237,6 +234,22 @@ export function projectStructuredSessionTab(
         input.placement,
         existing?.tabs.flatMap((row) => (row.type === 'agent-session' ? [row] : []))
       )
+  const appendToGroup =
+    !input.savedOrder && !listingGroupId && !input.placedByWindow && !placement.afterTabId
+  const tab: RuntimeMobileSessionAgentTab = {
+    type: 'agent-session',
+    id,
+    title: defaultAgentChatLabel(input.agent),
+    sessionId: input.sessionId,
+    agent: input.agent,
+    ...(appendToGroup ? { appendToGroup: true as const } : {}),
+    isActive: input.activate
+  }
+  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
+    ...candidate,
+    isActive: input.activate ? false : candidate.isActive
+  }))
+  tabs.push(tab)
   const groupId =
     (input.savedOrder ? placement.groupId : (listingGroupId ?? placement.groupId)) ??
     priorGroups[0]?.id ??

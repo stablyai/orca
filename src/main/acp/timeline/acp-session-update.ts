@@ -1,13 +1,18 @@
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { acpWindowUsage, type AcpContextTimeline } from './acp-context-usage'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import type { AcpSubagents } from './acp-subagents'
+import type { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
+import type { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
-import { acpNamedTextKey } from './acp-turn-messages'
+import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
 function advancesPastRunningExecute(update: SessionUpdate): boolean {
@@ -29,6 +34,76 @@ export const ACP_SUBSTANTIVE_UPDATES = [
   'tool_call_update',
   'plan'
 ]
+
+export function acpExtensionSideEvents(
+  extension: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined,
+  join: ProviderTimelineJoin,
+  at: number,
+  context: {
+    backgroundTasks: AcpBackgroundTaskTimeline
+    subagents: AcpSubagents
+    usage: AcpContextTimeline
+    threadGoal: AcpThreadGoalTimeline
+  }
+): ProviderTimelineEvent[] {
+  const events: ProviderTimelineEvent[] = []
+  if (extension?.backgroundTasks) {
+    const tasks = extension.backgroundTasks.filter((task) => !context.subagents.has(task.taskId))
+    events.push(...context.backgroundTasks.translate(tasks, join))
+  }
+  if (extension?.subagents) {
+    events.push(...context.subagents.translate(extension.subagents, join, at))
+  }
+  events.push(...context.usage.update(extension?.usage, join))
+  events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
+  return events
+}
+
+export type AcpPreparedSessionUpdateContext = {
+  ownership: AcpTimelineOwnership
+  running: () => string | undefined
+  numbersMessages: boolean
+  usage: AcpContextTimeline
+  dialect: AcpDialect
+  backgroundTasks: AcpBackgroundTaskTimeline
+  subagents: AcpSubagents
+  threadGoal: AcpThreadGoalTimeline
+  failures: AcpTurnFailures
+}
+
+export function translatePreparedAcpSessionUpdate(
+  input: {
+    standard: SessionNotification
+    turn: string | undefined
+    at: number
+    join: ProviderTimelineJoin
+  },
+  context: AcpPreparedSessionUpdateContext
+): ProviderTimelineEvent[] {
+  const { standard, turn, at, join } = input
+  const prepared = context.ownership.prepareUpdate({
+    turn,
+    update: standard.update,
+    running: context.running(),
+    join,
+    numbersMessages: context.numbersMessages
+  })
+  const emitted = acpSessionUpdate(standard, turn, at, {
+    tools: context.ownership.tools,
+    usage: context.usage,
+    dialect: context.dialect,
+    backgroundTasks: context.backgroundTasks,
+    subagents: context.subagents,
+    failures: context.failures,
+    messageKey: prepared.messageKey
+  })
+  context.failures.provisional.observeEmitted(
+    turn,
+    standard.update,
+    emitted.some((event) => event.type === 'text.delta')
+  )
+  return [...prepared.events, ...emitted]
+}
 
 export function acpSessionUpdate(
   notification: SessionNotification,
@@ -84,7 +159,7 @@ export function acpSessionUpdate(
                 ? { id: context.messageKey }
                 : update.messageId
                   ? { id: acpNamedTextKey(update.messageId, channel) }
-                  : { stream: update.sessionUpdate },
+                  : { stream: ACP_ANONYMOUS_TEXT_STREAM },
               channel,
               text: update.content.text,
               join: {

@@ -49,6 +49,7 @@ export function NativeChatComposerField({
   attachmentEnvironmentId,
   sendButtonDisabled,
   sendBlockedReason,
+  sendPending = false,
   isWorking,
   hasDraft = false,
   alternateSend,
@@ -130,6 +131,15 @@ export function NativeChatComposerField({
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
       ? suggestion
       : undefined
+  // A disabled box already dims to half, so its hint keeps the faint tone.
+  const showsIdleHint =
+    idleHint != null &&
+    !disabled &&
+    !launchPrompt &&
+    !editSession &&
+    !goalMode?.active &&
+    placeholderHint == null &&
+    suggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
@@ -276,6 +286,7 @@ export function NativeChatComposerField({
                     key={attachment.id}
                     attachment={attachment}
                     hostEnvironmentId={attachmentEnvironmentId}
+                    notesScopeKey={draftScopeKey}
                     number={numberImages ? index + 1 : undefined}
                     onRemove={onRemoveImageAttachment}
                   />
@@ -329,6 +340,8 @@ export function NativeChatComposerField({
                   launch
                     ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
                     : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
+                  // A room's own hint is a reminder, not a status, so it reads paler than faint text.
+                  showsIdleHint && '[&_p.is-editor-empty:only-child]:before:!text-chat-hint',
                   !launch &&
                     (editSession
                       ? 'min-h-7 pointer-coarse:min-h-11'
@@ -363,6 +376,7 @@ export function NativeChatComposerField({
                 sendDisabled={sendButtonDisabled}
                 saveReasonId={saveReasonId}
                 sendBlockedReason={sendBlockedReason}
+                sendPending={sendPending}
                 draftNotSaved={draftNotSaved}
                 isWorking={isWorking}
                 hasDraft={hasDraft}

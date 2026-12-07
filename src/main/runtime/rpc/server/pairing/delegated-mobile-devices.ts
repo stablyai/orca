@@ -10,6 +10,33 @@ export type DelegatedMobileDeviceEntry = DeviceEntry & {
   token: string
 }
 
+/** Mobile and runtime children alike: only a desktop app's own top-level runtime pairing holds
+ *  them, never a session-only browser key or a relayed child, so children never outlive or widen it. */
+export function mayMintDelegatedDevices(
+  parent: Pick<DeviceEntry, 'scope' | 'parentDeviceId' | 'ephemeral' | 'delegatedBrowser'>
+) {
+  return (
+    parent.scope === 'runtime' &&
+    parent.parentDeviceId === undefined &&
+    parent.ephemeral !== true &&
+    parent.delegatedBrowser !== true
+  )
+}
+
+type DelegatedKind = 'mobile' | 'runtime' | 'runtime-browser'
+
+function wantedKindOf(phone: DelegatedPhone): DelegatedKind {
+  return phone.scope !== 'runtime' ? 'mobile' : phone.browser ? 'runtime-browser' : 'runtime'
+}
+
+function childKindOf(child: DeviceEntry): DelegatedKind {
+  return child.scope !== 'runtime'
+    ? 'mobile'
+    : child.delegatedBrowser
+      ? 'runtime-browser'
+      : 'runtime'
+}
+
 export function planDelegatedMobileDevices(
   devices: DeviceEntry[],
   parent: DeviceEntry,
@@ -20,13 +47,22 @@ export function planDelegatedMobileDevices(
   sessionTokens?: ReadonlyMap<string, string>
 ): { nextDevices: DeviceEntry[]; entries: DelegatedMobileDeviceEntry[] } {
   // A parent removed meanwhile (e.g. on disk) must not mint children nobody can revoke with it.
-  if (!devices.some((device) => device.deviceId === parent.deviceId)) {
+  // Only a desktop's own top-level runtime pairing mints: never a phone, nor a delegated child.
+  if (
+    !mayMintDelegatedDevices(parent) ||
+    !devices.some((device) => device.deviceId === parent.deviceId)
+  ) {
     return { nextDevices: devices, entries: [] }
   }
   let nextDevices = devices
   const entries = phones.map((phone) => {
+    const kind = wantedKindOf(phone)
+    // A child of another scope or browser-ness under the same key is never changed in place.
     const existing = nextDevices.find(
-      (device) => device.parentDeviceId === parent.deviceId && device.phoneKey === phone.phoneKey
+      (device) =>
+        device.parentDeviceId === parent.deviceId &&
+        device.phoneKey === phone.phoneKey &&
+        childKindOf(device) === kind
     )
     if (existing) {
       const origin = originClientInstanceId ?? existing.originClientInstanceId
@@ -64,7 +100,9 @@ export function planDelegatedMobileDevices(
       ...credential,
       tokenHash: hashPairingToken(credential.token),
       name: phone.name,
-      scope: 'mobile',
+      // A runtime child gets no grants: pairing-admin and desktop-control never reach it.
+      scope: kind === 'mobile' ? 'mobile' : 'runtime',
+      ...(kind === 'runtime-browser' ? { delegatedBrowser: true as const } : {}),
       pairedAt: now,
       // QR rotation targets lastSeenAt === 0; delegated children must never be pending offers.
       lastSeenAt: now,
@@ -88,9 +126,12 @@ export function droppedDelegatedPhones(
   phones: readonly DelegatedPhone[],
   originClientInstanceId: string | undefined
 ): DeviceEntry[] {
-  const wanted = new Set(phones.map((phone) => phone.phoneKey))
+  const wanted = new Map(phones.map((phone) => [phone.phoneKey, wantedKindOf(phone)]))
   return devices.filter((child) => {
-    if (child.parentDeviceId === undefined || (child.phoneKey && wanted.has(child.phoneKey))) {
+    if (
+      child.parentDeviceId === undefined ||
+      (child.phoneKey && wanted.get(child.phoneKey) === childKindOf(child))
+    ) {
       return false
     }
     const origin = child.originClientInstanceId

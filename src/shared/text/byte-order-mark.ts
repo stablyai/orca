@@ -8,3 +8,23 @@ export function withoutByteOrderMark(content: string): string {
 export function parseJsonWithoutByteOrderMark(content: string): unknown {
   return JSON.parse(withoutByteOrderMark(content))
 }
+
+/** For text files and stdin: Windows PowerShell 5.1 writes UTF-16 with a BOM by default.
+ *  Sniffs the BOM, then strips it; no BOM means UTF-8. Undefined for UTF-32, which TextDecoder
+ *  cannot read and whose FF FE 00 00 signature would otherwise pass as UTF-16LE. */
+export function decodeTextWithByteOrderMark(bytes: Uint8Array): string | undefined {
+  const utf32 =
+    bytes.length >= 4 &&
+    ((bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0 && bytes[3] === 0) ||
+      (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0xfe && bytes[3] === 0xff))
+  if (utf32) {
+    return undefined
+  }
+  const encoding =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? 'utf-16be'
+        : 'utf-8'
+  return new TextDecoder(encoding).decode(bytes)
+}

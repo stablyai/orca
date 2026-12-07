@@ -1,4 +1,5 @@
 import type { WorkspaceViewChoice } from '../workspace-view/workspace-view-options'
+import { botPreviewSignalPriority, type BotPreviewSignal } from './bot-collapsed-preview'
 
 // Ids and meanings match the projects' Sort by; desktop and phone localize the labels.
 export const BOT_SIDEBAR_SORT_CHOICES = [
@@ -20,6 +21,8 @@ export type BotSidebarView = {
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
+  /** Agents shared with this account drop off; its own stay. */
+  hideSharedBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
   compactRows?: boolean
@@ -31,6 +34,7 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
   hidePausedBots: false,
   hideSleepingBots: false,
+  hideSharedBots: false,
   hideSleepingWorkers: false,
   compactRows: false,
   hideBotChats: true
@@ -45,6 +49,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
+    hideSharedBots: saved.hideSharedBots === true,
     hideSleepingWorkers: saved.hideSleepingWorkers === true,
     compactRows: saved.compactRows === true,
     hideBotChats: saved.hideBotChats !== false
@@ -58,8 +63,22 @@ export function shouldHideBotSidebarChats(view: BotSidebarView): boolean {
 /** How many options differ from the default, for the button's badge. */
 export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (
-    Number(view.hidePausedBots) + Number(view.hideSleepingBots) + Number(view.hideSleepingWorkers)
+    Number(view.hidePausedBots) +
+    Number(view.hideSleepingBots) +
+    Number(view.hideSharedBots) +
+    Number(view.hideSleepingWorkers)
   )
+}
+
+/** Hide shared agents leaves out agents shared with this account; groups are always its own. */
+export function withoutSharedBots<E extends { kind: 'bot' | 'group' }>(
+  entries: readonly E[],
+  view: BotSidebarView,
+  isShared: (entry: E) => boolean
+): readonly E[] {
+  return view.hideSharedBots
+    ? entries.filter((entry) => entry.kind !== 'bot' || !isShared(entry))
+    : entries
 }
 
 type ArrangedEntry =
@@ -67,8 +86,8 @@ type ArrangedEntry =
   | { kind: 'group'; group: { name: string; createdAt?: unknown } }
 
 export type BotSidebarEntryActivity = {
-  /** It or one of its workers waits on the owner. */
-  needsYou: boolean
+  /** What its row shows the owner, as the folded preview reads a bot: Needs you, unread or working. */
+  signal: BotPreviewSignal
   /** Its newest activity, ms; 0 when never active. */
   activityAt: number
   /** Nothing of it or its workers runs, waits on the owner, or is unread, and none is open. */
@@ -117,14 +136,20 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
       )
       .map(({ entry }) => entry)
   }
+  // Agent Activity ranks as the folded preview and the projects' order do: Needs you, unread, working, idle.
   const ranked = shown.map((entry, index) => {
-    const { needsYou, activityAt } = activity(entry)
-    return { entry, index, needsYou, activityAt: botSidebarEntryRecency(entry, activityAt) }
+    const { signal, activityAt } = activity(entry)
+    return {
+      entry,
+      index,
+      priority: view.sortBy === 'smart' ? botPreviewSignalPriority(signal) : 0,
+      activityAt: botSidebarEntryRecency(entry, activityAt)
+    }
   })
   return ranked
     .sort(
       (left, right) =>
-        (view.sortBy === 'smart' ? Number(right.needsYou) - Number(left.needsYou) : 0) ||
+        left.priority - right.priority ||
         right.activityAt - left.activityAt ||
         left.index - right.index
     )

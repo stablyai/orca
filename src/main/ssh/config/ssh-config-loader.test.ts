@@ -165,7 +165,7 @@ Host 'quoted-key' team#1 # comment
     ])
   })
 
-  it('expands Include directives inside Host and Match blocks', () => {
+  it('expands Include directives inside Host and Match blocks and resumes the enclosing block', () => {
     const home = makeHome()
     writeFile(
       home,
@@ -173,25 +173,35 @@ Host 'quoted-key' team#1 # comment
       [
         'Host base',
         '  HostName base.example.com',
-        '  Include nested/inside-host.conf',
+        '  Include nested/inside-host-*.conf',
+        '  User alice',
         'Match host *.internal',
         '  Include nested/inside-match.conf',
+        '  User matchuser',
         'Host after',
         '  HostName after.example.com'
       ].join('\n')
     )
-    writeFile(home, '.ssh/nested/inside-host.conf', 'Host inner\n  HostName inner.example.com\n')
+    writeFile(home, '.ssh/nested/inside-host-a.conf', 'Host inner\n  HostName inner.example.com\n')
+    writeFile(
+      home,
+      '.ssh/nested/inside-host-b.conf',
+      '  Port 2200\nHost inner-b\n  HostName inner-b.example.com\n'
+    )
     writeFile(
       home,
       '.ssh/nested/inside-match.conf',
       'Host matched\n  HostName matched.example.com\n'
     )
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual([
-      'base',
-      'inner',
-      'matched',
-      'after'
+    // OpenSSH reads each included file and the lines after the Include in the enclosing block,
+    // so the second file's leading Port and the trailing User stay on base.
+    expect(loadUserSshConfig()).toEqual([
+      { host: 'base', hostname: 'base.example.com', port: 2200, user: 'alice' },
+      { host: 'inner', hostname: 'inner.example.com' },
+      { host: 'inner-b', hostname: 'inner-b.example.com' },
+      { host: 'matched', hostname: 'matched.example.com' },
+      { host: 'after', hostname: 'after.example.com' }
     ])
   })
 

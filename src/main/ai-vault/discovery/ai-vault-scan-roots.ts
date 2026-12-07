@@ -45,6 +45,16 @@ export async function localAiVaultScanRoots(): Promise<LocalAiVaultScanRoots> {
   return (await resolveLocalAiVaultScanRoots()).roots
 }
 
+/** Search always indexes Antigravity IDE/Hub roots too, so prepare WSL summary readers for all of them. */
+export async function localSessionSearchScanRoots(): Promise<LocalAiVaultScanRoots> {
+  return (
+    await resolveLocalAiVaultScanRoots({
+      includeAntigravitySummaryReaders: true,
+      includeAntigravityIdeSessions: true
+    })
+  ).roots
+}
+
 /** `wslConfirmed` is false when no confirmed running list was read: WSL rows are then unknown, not gone. */
 export async function resolveLocalAiVaultScanRoots(options?: {
   includeAntigravitySummaryReaders?: boolean

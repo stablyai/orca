@@ -1,7 +1,7 @@
 // Project main-owned panes from layout, including older builds' spilled local tabs; paired-server workspaces remain window-mirrored (#18202).
 
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
@@ -71,12 +71,12 @@ export class TerminalSurfaceIndex {
   private currentJson = ''
   /** The loaded partitions `current` was projected from: the projection's own cached objects. */
   private projectedFrom: (LoadedWorkspaceLayoutRead | null)[] = []
-  private projectedHostIds: ExecutionHostId[] = []
-  private projectedHomes: ReadonlyMap<string, ExecutionHostId | null> = new Map()
+  private projectedHostIds: WorkspaceSessionPartitionId[] = []
+  private projectedHomes: ReadonlyMap<string, WorkspaceSessionPartitionId | null> = new Map()
   private projectedTitles: boolean | null = null
   private projectedListingToken: unknown = undefined
   /** Workspace key → its home partition, as of the last projection. */
-  private routes = new Map<string, ExecutionHostId | null>()
+  private routes = new Map<string, WorkspaceSessionPartitionId | null>()
   /** Worktree id → the first workspace its home partition holds for it in the last projection. */
   private projectedWorkspaces = new Map<string, ProjectedWorkspace>()
   /** Worktree id → partition index in `projectedFrom`, so untouched entries read current desktopView/facts. */
@@ -167,7 +167,7 @@ export class TerminalSurfaceIndex {
   }
 
   private computeSurfaces(
-    hostIds: readonly ExecutionHostId[],
+    hostIds: readonly WorkspaceSessionPartitionId[],
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
   ): MainTerminalSurfaces {
     const listingToken = this.deps.routeListingToken?.()
@@ -317,7 +317,7 @@ export class TerminalSurfaceIndex {
     return found ? sessionRowInputs(found, this.deps.generatedTitlesEnabled()) : null
   }
 
-  private homeOf(key: string): ExecutionHostId | null {
+  private homeOf(key: string): WorkspaceSessionPartitionId | null {
     return resolveHomeHost(this.deps.homeHostId, key)
   }
 }
@@ -325,8 +325,8 @@ export class TerminalSurfaceIndex {
 /** Saved rows from their owning partition, without constructing main's live surface index. */
 export function savedSessionTabsOf(
   worktreeId: string,
-  homeHostId: (key: string) => ExecutionHostId | null,
-  savedSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null,
+  homeHostId: (key: string) => WorkspaceSessionPartitionId | null,
+  savedSession?: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState | null,
   cacheOwner?: Parameters<typeof loadChatTabLayout>[3]
 ): ProjectedSessionTabs | null {
   const hostId = resolveHomeHost(homeHostId, worktreeId)

@@ -86,7 +86,9 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     this.setDriver(ptyId, { kind: 'desktop' })
     if (this.terminalFitOverrides.has(ptyId)) {
       this.terminalFitOverrides.delete(ptyId)
-      this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+      if (this.isOwnerPtyId(ptyId)) {
+        this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+      }
       this.notifyFitOverrideListeners(ptyId, 'desktop-fit', 0, 0)
     }
   }

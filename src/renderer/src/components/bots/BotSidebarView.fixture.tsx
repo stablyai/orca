@@ -123,6 +123,7 @@ export const compactHidden = defineFixture({
       sortBy: 'manual',
       hidePausedBots: false,
       hideSleepingBots: false,
+      hideSharedBots: false,
       hideSleepingWorkers: false,
       compactRows: true
     }

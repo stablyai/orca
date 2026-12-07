@@ -90,6 +90,9 @@ describe('--on trigger specs', () => {
     ['slack.mentioned deploy', 'Unknown filter "deploy"'],
     ['slack.mentioned in=C1 in=C2', 'needs one value for in='],
     ['slack.mentioned contains=', 'needs one value for contains='],
+    ['slack.message subject="   "', 'needs one value for subject='],
+    ['gmail.new_email from=,', 'needs from= to list addresses or domains'],
+    ['gmail.new_email to=,', 'needs to= to list addresses'],
     ['webhook.call in=C0123', 'Unknown filter "in="'],
     ['webhook.call where="body.action ~ x"', 'where= takes "<path> <op> <value>"'],
     ['webhook.call pick=a pick=b', 'needs one value for pick=']
@@ -197,7 +200,8 @@ describe('--on trigger specs', () => {
       in: ['acme/widgets'],
       run: '9000000001'
     })
-    for (const suffix of ['/job/132625440486', '/', '?pr=8']) {
+    // A job's link and the run page's Usage tab name the run too.
+    for (const suffix of ['/job/132625440486', '/usage', '/usage/', '/', '?pr=8']) {
       expect(parse(`in=Acme/Widgets run=${WORKFLOW_RUN}${suffix}`)).toMatchObject({
         in: ['acme/widgets'],
         run: '9000000001'
@@ -215,10 +219,16 @@ describe('--on trigger specs', () => {
 
   it('rejects ambiguous, unrelated or misplaced GitHub workflow run filters', () => {
     const parse = (spec: string) => parseAutomationEventTrigger(`github.workflow_finished ${spec}`)
-    expect(() => parse(`run=${WORKFLOW_RUN}/attempts/2`)).toThrow('without /attempts/')
+    for (const link of [
+      `${WORKFLOW_RUN}/attempts/2`,
+      `${WORKFLOW_RUN}/attempts/2/job/132625440486`
+    ]) {
+      expect(() => parse(`run=${link}`)).toThrow('without /attempts/')
+    }
     for (const run of [
       'https://github.com/acme/widgets/pull/8',
       'https://example.com/a/b/actions/runs/1',
+      `${WORKFLOW_RUN}x`,
       'latest'
     ]) {
       expect(() => parse(`run=${run}`)).toThrow("run= takes the run's link")

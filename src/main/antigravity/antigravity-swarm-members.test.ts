@@ -25,7 +25,7 @@ async function memberState(member: Record<string, unknown>): Promise<string | un
     })
   )
   const read = await readSwarmMembersFile(membersPath, { mtimeMs: 0, size: 0 })
-  return read?.members[0]?.state
+  return read.kind === 'snapshot' ? read.members[0]?.state : undefined
 }
 
 describe('Swarm members.json state', () => {

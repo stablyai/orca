@@ -28,7 +28,11 @@
       "ws": ["../node_modules/@types/ws"]
     }
   },
-  "files": ["src/worktree/catalog/large-catalog-page.test.ts", "../src/types/build-constants.d.ts"],
+  "files": [
+    "src/worktree/catalog/large-catalog-page.test.ts",
+    "src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts",
+    "../src/types/build-constants.d.ts"
+  ],
   "include": [],
   "exclude": ["node_modules"]
 }

@@ -9,9 +9,26 @@ import type { TranscriptMessageChannel } from '../transcripts/session-transcript
 import type { SkippedTranscriptRecord } from '../transcripts/session-transcript-record-budget'
 
 // Keep listed rows hot: unlimited scans must not evict their own next hits; only unlisted rows are count-bounded.
-export const MAX_UNLISTED_ENTRIES = 1024
+export const MAX_UNLISTED_ENTRIES = 512
 // Dropping heavy parser state rereads only changed files; persisted session rows survive in cold tier.
-export const MAX_RESUME_ENTRIES = 256
+export const MAX_RESUME_ENTRIES = 128
+const IDLE_UNLISTED_ENTRIES = 64
+const IDLE_RESUME_ENTRIES = 32
+
+export type ChunkSeriesResumeFile = {
+  name: string
+  size: number
+  mtimeMs: number
+  dev: number
+  ino: number
+}
+
+export type ChunkSeriesResumePoint = {
+  /** Verified regular chunk files covered through the resume offset, in natural order. */
+  chunks: readonly ChunkSeriesResumeFile[]
+  /** Byte offset within the last entry of `chunks`. */
+  tailOffset: number
+}
 
 export type SessionParseResumePoint = {
   state: ResumableSessionParseState
@@ -25,6 +42,8 @@ export type SessionParseResumePoint = {
   skippedRecords: SkippedTranscriptRecord[]
   // Hash of bytes before byteOffset; null when the read that set this point did not hash.
   prefixHash: Hash | null
+  /** Present for multi-file chunked Antigravity transcripts. */
+  chunkSeries?: ChunkSeriesResumePoint
 }
 
 export type SessionParseCacheEntry = {
@@ -89,6 +108,24 @@ export function setSessionParseCacheColdTier(next: SessionParseCacheColdTier | n
 
 export function clearSessionScopeCwdKnowledge(): void {
   scopeKnowledge.clear()
+}
+
+/**
+ * Release unlisted rows, scope caches, and heavy parser states once SQLite persistence has flushed
+ * them, while keeping listed rows hot so warm rescans avoid cold SQLite reloads until retirement.
+ */
+export function trimSessionParseCacheForIdle(): void {
+  if (coldTier === null) {
+    return
+  }
+  readScopeCwds.clear()
+  scopeKnowledge.clear()
+  if (unlistedPaths.size > IDLE_UNLISTED_ENTRIES) {
+    trimOldestTranscripts(unlistedPaths, IDLE_UNLISTED_ENTRIES, dropRow)
+  }
+  if (resumePaths.size > IDLE_RESUME_ENTRIES) {
+    trimOldestTranscripts(resumePaths, IDLE_RESUME_ENTRIES, dropResumePoint)
+  }
 }
 
 export function resetSessionParseCacheForTests(): void {

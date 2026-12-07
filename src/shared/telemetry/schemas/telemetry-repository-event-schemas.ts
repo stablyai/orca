@@ -195,7 +195,9 @@ export const nestedRepoImportOutcomeSchema = lazyZodSchema(() =>
 export const nestedRepoScanPathKindSchema = lazyZodSchema(() =>
   z.enum(['git_repo', 'non_git_folder'])
 )
-export const nestedRepoImportModeSchema = lazyZodSchema(() => z.enum(['group', 'separate']))
+export const nestedRepoImportModeSchema = lazyZodSchema(() =>
+  z.enum(['project', 'group', 'separate'])
+)
 export const nestedRepoAttemptIdSchema = lazyZodSchema(() => z.string().uuid())
 
 export function validateNestedRepoCountBucket(

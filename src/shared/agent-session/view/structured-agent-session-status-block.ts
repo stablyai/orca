@@ -4,6 +4,10 @@ import {
 } from '../../native-chat/transcript/notices/claude-model-fallback'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../journal/agent-session-turn-notice'
 import { readWholeAgentSessionFailureFact } from '../failures/agent-session-failure'
+import {
+  claudeUncheckedActionsFailureWords,
+  isClaudeUncheckedActionsFrame
+} from '../../native-chat/transcript/notices/claude-unchecked-actions-result'
 import type { AgentJournalStatusItem } from '../journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../journal/agent-session-journal-turn-scope'
 import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
@@ -31,8 +35,18 @@ export function structuredAgentSessionStatusBlock(
   turnScope?: AgentJournalTurnScope,
   itemId?: string
 ): NativeChatTextBlock {
-  const failure = readWholeAgentSessionFailureFact(body.failure)
   const orcaStop = readAgentSessionOrcaStop(body.orcaStop)
+  const storedFailure = readWholeAgentSessionFailureFact(body.failure)
+  // Older hosts wrote the finished reply as this row's error text; read it as the failure it was.
+  const uncheckedActions =
+    !storedFailure &&
+    !orcaStop &&
+    body.presentation === undefined &&
+    body.tone === 'error' &&
+    isClaudeUncheckedActionsFrame(body.providerFrame)
+      ? claudeUncheckedActionsFailureWords()
+      : null
+  const failure = storedFailure ?? uncheckedActions?.failure
   const automationResult = automationResultNoteOf(body)
   const botContext = botContextNoteOf(body)
   const botMemoryUpdated = botMemoryUpdatedNoteOf(body)
@@ -62,12 +76,15 @@ export function structuredAgentSessionStatusBlock(
       : undefined)
   return {
     type: 'text',
-    text: modelFallback ? claudeModelFallbackText(modelFallback) : body.text,
+    text:
+      uncheckedActions?.text ??
+      (modelFallback ? claudeModelFallbackText(modelFallback) : body.text),
     ...(presentation !== undefined ? { presentation } : {}),
     ...(body.contextClear !== undefined ? { contextClear: body.contextClear } : {}),
     ...(body.tone !== undefined ? { tone: body.tone } : modelFallback ? { tone: 'notice' } : {}),
     ...(body.providerFrame ? { providerFrame: body.providerFrame } : {}),
     ...(failure ? { failure } : {}),
+    ...(body.liveRetryShown === true ? { liveRetryShown: true as const } : {}),
     ...(automationResult ? { automationResult } : {}),
     ...(botContext ? { botContext } : {}),
     ...(botMemoryUpdated ? { botMemoryUpdated } : {}),
@@ -97,6 +114,15 @@ export function structuredAgentSessionStatusBlock(
             fromAgent: body.harnessSwitch.fromAgent,
             toAgent: body.harnessSwitch.toAgent,
             ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {})
+          }
+        }
+      : {}),
+    ...(body.compaction && presentation === 'compaction'
+      ? {
+          compaction: {
+            ...(body.compaction.tokensBefore ? { tokensBefore: body.compaction.tokensBefore } : {}),
+            ...(body.compaction.tokensAfter ? { tokensAfter: body.compaction.tokensAfter } : {}),
+            ...(body.compaction.idle ? { idle: true as const } : {})
           }
         }
       : {}),
