@@ -23,6 +23,8 @@ export type AgentJournalConnectorClaim = {
   /** Which cut it is: a restart's, or a usage limit's. */
   cutKind: 'restart' | 'usage_limit'
   origin: AgentJournalConnectorDelivery[]
+  /** Connector thread whose report turn this continuation picks up when no outbox row is owed. */
+  reportConversation?: { source: string; externalId: string }
 }
 
 /** What Orca writes on a message it delivers to a bot. */

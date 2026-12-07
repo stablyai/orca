@@ -43,6 +43,7 @@ import { GitHubSetupCorner, GitHubSignedInLine } from './github-setup-header'
 import { botGitHubSetupStep } from './github-setup-step'
 import {
   GitHubFinishInBrowser,
+  GitHubInstallBrowserPicker,
   GitHubInstalledRepositories,
   useGitHubInstallDismiss,
   useGitHubInstallTrip
@@ -311,13 +312,12 @@ function BotGitHubSetupFlow({
             ) : null}
             <DialogFooter>
               {cancelButton}
-              <Button
-                variant={step.requested ? 'outline' : 'default'}
-                onClick={() => trip.open(step.installUrl, [])}
-              >
-                {t('bots.github.setup.installApp', 'Install app')}
-                <ExternalLink />
-              </Button>
+              <GitHubInstallBrowserPicker
+                trip={trip}
+                url={step.installUrl}
+                before={[]}
+                label={t('bots.github.setup.installApp', 'Install app')}
+              />
             </DialogFooter>
           </div>
         )
