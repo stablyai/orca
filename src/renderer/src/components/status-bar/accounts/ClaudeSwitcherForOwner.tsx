@@ -59,9 +59,7 @@ const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
 export function ClaudeSwitcherForOwner({
   claude,
   iconOnly,
-  asSubmenu = false,
-  triggerContent,
-  renderTriggerContent,
+  submenuRow,
   chatAction,
   ownerUsage,
   owner
@@ -241,7 +239,7 @@ export function ClaudeSwitcherForOwner({
     hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
     hostLabel: providerAccountHostLabel,
     menuOpen: open,
-    asSubmenu,
+    asSubmenu: submenuRow !== undefined,
     disabled: Boolean(chatAction),
     isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
     needsSignIn: Boolean(activeTarget?.needsSignIn),
@@ -340,9 +338,8 @@ export function ClaudeSwitcherForOwner({
     <ProviderDetailsMenu
       provider={claude}
       iconOnly={iconOnly}
-      asSubmenu={asSubmenu}
-      triggerContent={
-        renderTriggerContent ? renderTriggerContent(resetSlots.rowAction) : triggerContent
+      submenuRow={
+        resetSlots.rowAction ? submenuRow?.withExtraActions([resetSlots.rowAction]) : submenuRow
       }
       dialog={resetSlots.dialog}
       panelFooter={resetSlots.panelFooter}

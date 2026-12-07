@@ -1,9 +1,5 @@
 import React from 'react'
-import {
-  CodexResetActionButton,
-  CodexResetCredits,
-  CodexResetConfirmation
-} from './CodexResetCredits'
+import { CodexResetCredits, CodexResetConfirmation, ResetRowAction } from './CodexResetCredits'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,6 +14,7 @@ import {
   isUnavailableInactiveUsage
 } from '../usage/InlineProviderUsage'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
+import type { UsageRowParts } from '../usage/UsageRowGroup'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
@@ -33,9 +30,7 @@ import { getAccountOwnerKey } from './owner-account-rows'
 type CodexSwitcherProps = {
   codex: ProviderRateLimits
   ownerUsage: OwnerUsageRateLimits
-  asSubmenu?: boolean
-  triggerContent?: React.ReactNode
-  renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
+  submenuRow?: UsageRowParts
 }
 
 export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element {
@@ -45,8 +40,7 @@ export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element 
     return (
       <ProviderDetailsMenu
         provider={props.codex}
-        asSubmenu={props.asSubmenu}
-        triggerContent={props.triggerContent}
+        submenuRow={props.submenuRow}
         ariaLabel={t(
           'auto.components.status.bar.StatusBar.ba55303942',
           'Open Codex details and account switcher'
@@ -60,9 +54,7 @@ export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element 
 function CodexSwitcherForOwner({
   codex,
   ownerUsage,
-  asSubmenu = false,
-  triggerContent,
-  renderTriggerContent,
+  submenuRow,
   owner
 }: CodexSwitcherProps & { owner: AccountOwner }): React.JSX.Element {
   const t = useTranslate()
@@ -97,7 +89,7 @@ function CodexSwitcherForOwner({
     setSkipFutureResetConfirm,
     skipFutureResetConfirm,
     switchGroups
-  } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
+  } = useCodexSwitcherController(codex, ownerUsage, owner, submenuRow !== undefined)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
@@ -194,13 +186,13 @@ function CodexSwitcherForOwner({
     resetCreditCount !== null &&
     (isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset }))
   const rowResetAction = showRowReset ? (
-    <CodexResetActionButton
+    <ResetRowAction
+      key="reset"
       resetCreditCount={resetCreditCount}
       isRedeemingReset={isRedeemingReset}
       resetFailed={resetFailed}
       disabled={resetBlocked}
       onReset={handleResetMenuSelect}
-      stopRowEvents
     />
   ) : null
   const confirmAccountLabel = providerAccountHostLabel
@@ -212,8 +204,7 @@ function CodexSwitcherForOwner({
   return (
     <ProviderDetailsMenu
       provider={displayedCodex}
-      asSubmenu={asSubmenu}
-      triggerContent={renderTriggerContent ? renderTriggerContent(rowResetAction) : triggerContent}
+      submenuRow={rowResetAction ? submenuRow?.withExtraActions([rowResetAction]) : submenuRow}
       dialog={
         <CodexResetConfirmation
           open={resetConfirmOpen}

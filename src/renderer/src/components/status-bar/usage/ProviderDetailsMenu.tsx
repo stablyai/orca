@@ -19,6 +19,7 @@ import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { canRefreshProviderUsage } from './usage-row-actions'
+import { UsageRowGroup, type UsageRowParts } from './UsageRowGroup'
 
 export function isUsageDialogTarget(target: EventTarget | null): boolean {
   return (
@@ -42,8 +43,7 @@ export function ProviderDetailsMenu({
   open,
   onOpenChange,
   children,
-  asSubmenu = false,
-  triggerContent,
+  submenuRow,
   trigger,
   accountLabel,
   panelFooter,
@@ -59,9 +59,8 @@ export function ProviderDetailsMenu({
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children?: React.ReactNode
-  // Drill into this provider from UsageRosterPanel using a full-width trigger row.
-  asSubmenu?: boolean
-  triggerContent?: React.ReactNode
+  /** Drill into this provider from UsageRosterPanel: the row and its actions, always together. */
+  submenuRow?: UsageRowParts
   trigger?: React.ReactElement
   accountLabel?: string
   accountStatus?: React.ReactNode
@@ -142,27 +141,34 @@ export function ProviderDetailsMenu({
     </>
   )
 
-  if (asSubmenu) {
+  if (submenuRow) {
     return (
-      <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
-        <DropdownMenuSubTrigger className="w-full items-center gap-3 px-3.5 py-2.5">
-          {triggerContent}
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent
-          {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-          collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
-          scrollable
-          className="w-[440px] max-w-[calc(100vw-1rem)]"
-          onInteractOutside={(event) => {
-            if (isUsageDialogTarget(event.target)) {
-              event.preventDefault()
-            }
-          }}
-        >
-          {panelBody}
-        </DropdownMenuSubContent>
-        {dialog}
-      </DropdownMenuSub>
+      <UsageRowGroup providerKey={submenuRow.providerKey} actions={submenuRow.actions} hasChevron>
+        <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
+          <DropdownMenuSubTrigger
+            data-usage-row-item=""
+            variant="roster-row"
+            className="w-full items-center"
+          >
+            {submenuRow.content}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent
+            {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+            collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
+            scrollable
+            className="w-[440px] max-w-[calc(100vw-1rem)]"
+            onInteractOutside={(event) => {
+              if (isUsageDialogTarget(event.target)) {
+                event.preventDefault()
+              }
+            }}
+          >
+            {panelBody}
+          </DropdownMenuSubContent>
+          {/* Why inside the group: a dialog opened from the row returns focus through it. */}
+          {dialog}
+        </DropdownMenuSub>
+      </UsageRowGroup>
     )
   }
 

@@ -1,4 +1,4 @@
-import { Loader2, RotateCcw } from 'lucide-react'
+import { Loader2, RotateCcw, TimerReset } from 'lucide-react'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,7 +14,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
-import { RowActionGuard, stopRowKeyDown } from '../usage/UsageRefreshButton'
+import { UsageRowActionItem } from '../usage/UsageRowActionItem'
+import { useUsageRowDialogFocusReturn } from '../usage/UsageRowGroup'
 
 export type ResetConfirmationOption = {
   value: string
@@ -22,25 +23,17 @@ export type ResetConfirmationOption = {
   detail: string
 }
 
-export function CodexResetActionButton({
+function useResetActionCopy({
   resetCreditCount,
   isRedeemingReset,
-  resetFailed = false,
-  disabled = false,
-  onReset,
-  stopRowEvents = false,
-  wrapTrigger,
+  resetFailed,
   tooltip: customTooltip
 }: {
   resetCreditCount: number
   isRedeemingReset: boolean
-  resetFailed?: boolean
-  disabled?: boolean
-  onReset: () => void
-  stopRowEvents?: boolean
-  wrapTrigger?: (button: React.ReactElement) => React.ReactNode
+  resetFailed: boolean
   tooltip?: string
-}): React.JSX.Element {
+}): { label: string; tooltip: string } {
   const t = useTranslate()
   const label = isRedeemingReset
     ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
@@ -57,21 +50,84 @@ export function CodexResetActionButton({
         'Uses 1 of {{count}} reset credits',
         { count: resetCreditCount, defaultValue_one: 'Uses 1 of {{count}} reset credit' }
       )
-  const tooltip = customTooltip ?? defaultTooltip
+  return { label, tooltip: customTooltip ?? defaultTooltip }
+}
+
+/**
+ * A roster row's reset: a named 20px icon, so a long localized label cannot widen the row. The
+ * labelled "Use reset" stays in the provider's details footer.
+ */
+export function ResetRowAction({
+  resetCreditCount,
+  isRedeemingReset,
+  resetFailed = false,
+  disabled = false,
+  onReset,
+  tooltip: customTooltip
+}: {
+  resetCreditCount: number
+  isRedeemingReset: boolean
+  resetFailed?: boolean
+  disabled?: boolean
+  onReset: () => void
+  tooltip?: string
+}): React.JSX.Element {
+  const { label, tooltip } = useResetActionCopy({
+    resetCreditCount,
+    isRedeemingReset,
+    resetFailed,
+    tooltip: customTooltip
+  })
+  return (
+    <UsageRowActionItem
+      actionKey="reset"
+      label={label}
+      // Why: while redeeming, the label is the only accurate description.
+      tooltip={isRedeemingReset ? label : tooltip}
+      pending={isRedeemingReset}
+      blocked={disabled}
+      onActivate={onReset}
+      icon={
+        isRedeemingReset ? (
+          <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
+        ) : (
+          <TimerReset className="size-3" />
+        )
+      }
+    />
+  )
+}
+
+export function CodexResetActionButton({
+  resetCreditCount,
+  isRedeemingReset,
+  resetFailed = false,
+  disabled = false,
+  onReset,
+  wrapTrigger,
+  tooltip: customTooltip
+}: {
+  resetCreditCount: number
+  isRedeemingReset: boolean
+  resetFailed?: boolean
+  disabled?: boolean
+  onReset: () => void
+  wrapTrigger?: (button: React.ReactElement) => React.ReactNode
+  tooltip?: string
+}): React.JSX.Element {
+  const { label, tooltip } = useResetActionCopy({
+    resetCreditCount,
+    isRedeemingReset,
+    resetFailed,
+    tooltip: customTooltip
+  })
   const button = (
     <Button
       type="button"
       variant="outline"
       size="xs"
       disabled={disabled || isRedeemingReset}
-      onKeyDown={stopRowKeyDown(stopRowEvents)}
-      onClick={(event) => {
-        if (stopRowEvents) {
-          event.preventDefault()
-          event.stopPropagation()
-        }
-        onReset()
-      }}
+      onClick={onReset}
     >
       {isRedeemingReset ? (
         <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
@@ -79,13 +135,7 @@ export function CodexResetActionButton({
       {label}
     </Button>
   )
-  const trigger = wrapTrigger ? (
-    wrapTrigger(button)
-  ) : stopRowEvents ? (
-    <RowActionGuard enabled>{button}</RowActionGuard>
-  ) : (
-    button
-  )
+  const trigger = wrapTrigger ? wrapTrigger(button) : button
   return isRedeemingReset ? (
     <>{trigger}</>
   ) : (
@@ -195,6 +245,8 @@ export function CodexResetConfirmation({
   showSkipConfirm?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // Why: opened from a roster row, the row owns where focus lands once the trap releases.
+  const rowFocusReturn = useUsageRowDialogFocusReturn(open)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Why: it opens from inside the account switcher menu (z-[70]), which stays open beneath it. */}
@@ -202,6 +254,9 @@ export function CodexResetConfirmation({
         className="z-[80] sm:max-w-[420px]"
         overlayClassName="z-[80]"
         initialFocus="cancel"
+        ref={rowFocusReturn?.contentRef}
+        onOpenAutoFocus={rowFocusReturn?.onOpenAutoFocus}
+        onCloseAutoFocus={rowFocusReturn?.onCloseAutoFocus}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
       >
         <DialogHeader>

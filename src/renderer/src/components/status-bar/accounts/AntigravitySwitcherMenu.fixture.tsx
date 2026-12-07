@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { AntigravitySwitcherMenu } from './AntigravitySwitcherMenu'
+import { staticUsageRowParts } from '../usage/UsageRowGroup'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 
 const NOW = Date.now()
@@ -164,8 +165,7 @@ function buildFixture({
               <AntigravitySwitcherMenu
                 antigravity={activeLimits}
                 ownerUsage={ownerUsage}
-                asSubmenu
-                triggerContent="Antigravity"
+                submenuRow={staticUsageRowParts('antigravity', 'Antigravity')}
               />
             </DropdownMenuContent>
           </DropdownMenu>

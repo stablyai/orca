@@ -12,10 +12,8 @@ import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
-import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
-import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
-import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
-import { isUsageDialogTarget, ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
+import { isUsageDialogTarget } from './usage/ProviderDetailsMenu'
+import { renderStatusBarUsageRow } from './usage/status-bar-usage-row-routes'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
@@ -32,7 +30,6 @@ import {
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
-import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
@@ -201,56 +198,17 @@ export function StatusBarUsageArea({
                   canSignIn={canSignInFromUsageRow}
                   onManageAccounts={handleManageAccounts}
                   onUsageDetails={handleUsageDetails}
-                  renderRow={(p, rowNode, renderRowWithAction) => {
-                    // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
-                    if (isOwnerNotSetUpPlaceholder(p)) {
-                      return null
-                    }
-                    // Claude/Codex detail panels also expose account switching and runtime controls.
-                    if (p.provider === 'claude') {
-                      return (
-                        <ClaudeSwitcherMenu
-                          claude={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                          renderTriggerContent={renderRowWithAction}
-                        />
+                  renderRow={(p, row) =>
+                    renderStatusBarUsageRow(
+                      p,
+                      row,
+                      ownerUsage,
+                      t(
+                        'auto.components.status.bar.UsageRosterPanel.openDetails',
+                        'Open usage details'
                       )
-                    }
-                    if (p.provider === 'codex') {
-                      return (
-                        <CodexSwitcherMenu
-                          codex={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                          renderTriggerContent={renderRowWithAction}
-                        />
-                      )
-                    }
-                    if (p.provider === 'antigravity') {
-                      return (
-                        <AntigravitySwitcherMenu
-                          antigravity={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                        />
-                      )
-                    }
-                    return (
-                      <ProviderDetailsMenu
-                        provider={p}
-                        asSubmenu
-                        triggerContent={rowNode}
-                        ariaLabel={t(
-                          'auto.components.status.bar.UsageRosterPanel.openDetails',
-                          'Open usage details'
-                        )}
-                      />
                     )
-                  }}
+                  }
                 />
               </DropdownMenuContent>
             </DropdownMenu>

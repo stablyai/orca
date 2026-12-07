@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type React from 'react'
 import { useMemo } from 'react'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
+import type { UsageRowParts } from '../usage/UsageRowGroup'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   accountOwnerFor,
@@ -19,9 +20,7 @@ import {
 export type ClaudeSwitcherMenuProps = {
   claude: ProviderRateLimits | null
   iconOnly?: boolean
-  asSubmenu?: boolean
-  triggerContent?: React.ReactNode
-  renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
+  submenuRow?: UsageRowParts
 } & (
   | { chatAction: ChatAccountAction; ownerUsage?: never }
   /** The status bar's owner observation: rows list that owner's accounts and readings. */
@@ -39,8 +38,7 @@ export function ClaudeSwitcherMenu(props: ClaudeSwitcherMenuProps): React.JSX.El
       <ProviderDetailsMenu
         provider={props.claude}
         iconOnly={props.iconOnly}
-        asSubmenu={props.asSubmenu}
-        triggerContent={props.triggerContent}
+        submenuRow={props.submenuRow}
         ariaLabel={t(
           'auto.components.status.bar.StatusBar.3dd7ddfae1',
           'Open Claude details and account switcher'

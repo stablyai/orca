@@ -156,12 +156,7 @@ function RosterHarness({
             onManageAccounts={noop}
             onUsageDetails={noop}
             renderRow={(p, row) => (
-              <ProviderDetailsMenu
-                provider={p}
-                asSubmenu
-                triggerContent={row}
-                ariaLabel="Open usage details"
-              />
+              <ProviderDetailsMenu provider={p} submenuRow={row} ariaLabel="Open usage details" />
             )}
           />
         </DropdownMenuContent>

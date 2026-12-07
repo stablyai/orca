@@ -8,7 +8,8 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-panel'
-import { UsageRefreshButton } from './UsageRefreshButton'
+import { UsageRefreshRowAction } from './UsageRefreshButton'
+import { UsageRowGroup, createUsageRowParts, type UsageRowParts } from './UsageRowGroup'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
@@ -26,8 +27,9 @@ import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageDisplayToggle } from './usage-meter'
 import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
-import { UsageRosterRowSummary } from './UsageRosterRowSummary'
-import { UsageNoteInfo } from './UsageNoteInfo'
+import { UsageRosterRowSummary, urgentScopedFlagSection } from './UsageRosterRowSummary'
+import { UsageRosterRowStatus } from './UsageRosterRowStatus'
+import { usageRowActionReserve } from './usage-row-action-reserve'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -39,9 +41,8 @@ export function UsageRow({
   now,
   mode = 'verbose',
   noteId,
-  onRefresh,
   isRefreshing = false,
-  action
+  reservedActions = 0
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
@@ -50,9 +51,9 @@ export function UsageRow({
   showSignInAction: boolean
   now: number
   mode?: StatusBarUsageMode
-  onRefresh?: () => void
   isRefreshing?: boolean
-  action?: React.ReactNode
+  /** How many sibling action items sit on this row's first line (see UsageRowGroup). */
+  reservedActions?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -70,90 +71,69 @@ export function UsageRow({
       }
     : undefined
   const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
+  const compactSummary = hasUsage && !showDetails
+  // Why wide: a fixed chip or an urgent scoped flag needs more than the one-line budget.
+  const stackWide =
+    (!hasUsage && (showSignInAction || p.provider === 'antigravity')) ||
+    (compactSummary && urgentScopedFlagSection(p, t) !== null)
+  const reserve = usageRowActionReserve(reservedActions, stackWide ? 'wide' : 'budget')
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
-      <div className="flex items-center gap-2.5">
+      <div
+        data-usage-row-line=""
+        className={cn(
+          'flex items-center gap-2.5',
+          reserve.padding,
+          // Why: below the one-line budget the summary or status moves under the name, on its text rail.
+          (compactSummary || !hasUsage) && reserve.stackSummary
+        )}
+      >
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
           <ProviderIcon provider={p.provider} />
         </span>
         <span
           className={cn(
-            'flex shrink items-center gap-0.5 text-[13px] font-medium text-foreground',
-            // Why: a fixed minimum would leave a gap before the reset that follows a short name.
-            showDetails ? 'min-w-0' : 'min-w-14'
+            'shrink truncate text-[13px] font-medium text-foreground',
+            // Why: a floor only where the summary is pushed right; elsewhere it would gap a short name.
+            compactSummary ? 'min-w-14' : 'min-w-0'
           )}
         >
-          <span className="truncate">
-            {name}
-            {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
-          </span>
-          {onRefresh ? (
-            <UsageRefreshButton
-              providerName={name}
-              isRefreshing={isRefreshing}
-              onRefresh={onRefresh}
-              stopRowEvents
-            />
-          ) : null}
+          {name}
+          {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
         </span>
         {!hasUsage ? (
-          <>
-            {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}
-            <span
-              className={cn('min-w-0 text-[11px] break-words text-muted-foreground', pulseClass)}
-            >
-              {state.statusLabel}
-            </span>
-            {state.note ? (
-              <>
-                <UsageNoteInfo note={state.note} />
-                <span id={noteId} hidden>
-                  {state.note}
-                </span>
-              </>
-            ) : null}
-            {p.provider === 'antigravity' ? (
-              <span
-                data-usage-placeholder=""
-                className={cn(
-                  'ml-auto w-9 shrink-0 text-right text-[12px] font-medium tabular-nums text-muted-foreground',
-                  pulseClass
-                )}
-              >
-                --
-              </span>
-            ) : null}
-            {showSignInAction ? (
-              <span
-                className={cn(
-                  'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground',
-                  p.provider !== 'antigravity' && 'ml-auto'
-                )}
-              >
-                {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
-              </span>
-            ) : null}
-          </>
+          <UsageRosterRowStatus
+            p={p}
+            state={state}
+            noteId={noteId}
+            showSignInAction={showSignInAction}
+            pulseClass={pulseClass}
+            className={reserve.stackedSummary}
+          />
         ) : showDetails ? (
           <>
             {soonestReset ? (
               <span
                 data-usage-reset
-                className={cn('shrink-0 text-[11px] text-muted-foreground', pulseClass)}
+                title={soonestReset}
+                // Why shrink-[4]: a long localized caption yields well before the name does.
+                className={cn(
+                  'min-w-0 shrink-[4] truncate text-[11px] text-muted-foreground @max-[340px]:hidden',
+                  pulseClass
+                )}
               >
                 {soonestReset}
               </span>
             ) : null}
-            {action ? <span className="ml-auto shrink-0">{action}</span> : null}
           </>
         ) : (
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            {action}
-            <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} />
-            </span>
-          </span>
+          <UsageRosterRowSummary
+            p={p}
+            display={display}
+            now={now}
+            className={cn(pulseClass, reserve.stackedSummary)}
+          />
         )}
       </div>
       {state.detail ? (
@@ -217,12 +197,9 @@ export function UsageRosterPanel({
   onManageAccounts: () => void
   actionsAvailable?: boolean
   onUsageDetails: () => void
-  // Return null to use the default row instead of a host-supplied detail/account wrapper.
-  renderRow?: (
-    p: ProviderRateLimits,
-    row: React.ReactNode,
-    renderRowWithAction: (action: React.ReactNode) => React.ReactNode
-  ) => React.ReactNode
+  /** Return null to use the default row instead of a host-supplied detail/account wrapper. The
+   *  row's content and actions arrive as one value so a wrapper cannot drop the actions. */
+  renderRow?: (p: ProviderRateLimits, row: UsageRowParts) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
@@ -316,33 +293,51 @@ export function UsageRosterPanel({
           !showSignInAction &&
           Boolean(onRefreshProvider) &&
           needsUsageRefresh(p, now)
-        const buildRow = (action?: React.ReactNode): React.ReactNode => (
-          <UsageRow
-            noteId={noteId}
-            p={p}
-            display={display}
-            state={state}
-            showSignInAction={showSignInAction}
-            now={now}
-            mode={statusBarUsageMode}
-            onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
-            isRefreshing={providerRefreshing}
-            action={action}
-          />
+        const parts = createUsageRowParts(
+          p.provider,
+          (actionCount) => (
+            <UsageRow
+              noteId={noteId}
+              p={p}
+              display={display}
+              state={state}
+              showSignInAction={showSignInAction}
+              now={now}
+              mode={statusBarUsageMode}
+              isRefreshing={providerRefreshing}
+              reservedActions={actionCount}
+            />
+          ),
+          showRowRefresh
+            ? [
+                <UsageRefreshRowAction
+                  key="refresh"
+                  providerName={getProviderDisplayName(p.provider)}
+                  isRefreshing={providerRefreshing}
+                  onRefresh={() => onRefreshProvider?.(p.provider)}
+                />
+              ]
+            : []
         )
-        const rowNode = buildRow()
         if (showSignInAction) {
           return (
-            <DropdownMenuItem
+            <UsageRowGroup
               key={p.provider}
-              onSelect={() => onSignIn(p.provider)}
-              className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+              providerKey={p.provider}
+              actions={[]}
+              hasChevron={false}
             >
-              {rowNode}
-            </DropdownMenuItem>
+              <DropdownMenuItem
+                data-usage-row-item=""
+                onSelect={() => onSignIn(p.provider)}
+                className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+              >
+                {parts.content}
+              </DropdownMenuItem>
+            </UsageRowGroup>
           )
         }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
+        const custom = actionsAvailable ? renderRow?.(p, parts) : null
         if (custom) {
           return (
             <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
@@ -351,15 +346,22 @@ export function UsageRosterPanel({
           )
         }
         return (
-          <DropdownMenuItem
+          <UsageRowGroup
             key={p.provider}
-            aria-describedby={noteId}
-            disabled={!actionsAvailable}
-            onSelect={() => onOpenProvider(p.provider)}
-            className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+            providerKey={p.provider}
+            actions={parts.actions}
+            hasChevron={false}
           >
-            {rowNode}
-          </DropdownMenuItem>
+            <DropdownMenuItem
+              data-usage-row-item=""
+              aria-describedby={noteId}
+              disabled={!actionsAvailable}
+              onSelect={() => onOpenProvider(p.provider)}
+              className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+            >
+              {parts.content}
+            </DropdownMenuItem>
+          </UsageRowGroup>
         )
       })}
       <div className="border-t border-border/70" />

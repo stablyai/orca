@@ -139,7 +139,8 @@ function DropdownMenuItem({
   /** `launch`: rows in the shared agent menu; at least 36px tall in either density.
    *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout).
    *  `sortable`: compact drag-handle rows that lift while `data-dragging` is set.
-   *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both. */
+   *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both.
+   *  `row-icon-action`: a 20px icon action beside a row, reached in arrow order after it. */
   variant?:
     | 'default'
     | 'destructive'
@@ -149,6 +150,7 @@ function DropdownMenuItem({
     | 'create'
     | 'account-row'
     | 'account-row-action'
+    | 'row-icon-action'
   density?: MenuDensity
 }) {
   const rowDensity = useMenuDensity(density)
@@ -163,6 +165,7 @@ function DropdownMenuItem({
         'data-[variant=create]:rounded-[7px] data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-[12px] data-[variant=create]:leading-5 data-[variant=create]:font-medium',
         'data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-[8px] data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent',
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
+        'data-[variant=row-icon-action]:size-5 data-[variant=row-icon-action]:justify-center data-[variant=row-icon-action]:gap-0 data-[variant=row-icon-action]:rounded-md data-[variant=row-icon-action]:p-0 data-[variant=row-icon-action]:text-muted-foreground',
         className
       )}
       onPointerMove={keepFocusWhileMenuCloses(onPointerMove)}
@@ -303,7 +306,7 @@ function DropdownMenuSubTrigger({
   density?: MenuDensity
   // Why: collision-flipped submenus open leftward, where a right-pointing chevron misleads.
   hideChevron?: boolean
-  variant?: 'default' | 'launch-row' | 'header-chip' | 'icon-row'
+  variant?: 'default' | 'launch-row' | 'header-chip' | 'icon-row' | 'roster-row'
 }) {
   const rowDensity = useMenuDensity(density)
   return (

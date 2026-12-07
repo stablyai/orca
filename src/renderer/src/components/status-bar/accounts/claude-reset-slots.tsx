@@ -2,11 +2,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import {
-  CodexResetActionButton,
-  CodexResetConfirmation,
-  CodexResetCredits
-} from './CodexResetCredits'
+import { CodexResetConfirmation, CodexResetCredits, ResetRowAction } from './CodexResetCredits'
 import * as copy from './claude-reset-copy'
 import { useClaudeResetAction } from './use-claude-reset-action'
 import { canOfferReset } from '../usage/usage-row-actions'
@@ -51,14 +47,14 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
     count !== null &&
     (reset.isRedeemingReset ||
       canOfferReset(a.claude, { canRedeemReset: reset.canRedeemReset })) ? (
-      <CodexResetActionButton
+      <ResetRowAction
+        key="reset"
         resetCreditCount={count}
         isRedeemingReset={reset.isRedeemingReset}
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}
         onReset={reset.handleResetMenuSelect}
         tooltip={tooltip}
-        stopRowEvents
       />
     ) : null
   const dialog = reset.selectedOffer ? (

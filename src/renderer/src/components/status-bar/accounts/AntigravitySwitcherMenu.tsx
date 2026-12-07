@@ -30,6 +30,7 @@ import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-pr
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { formatTimeAgo } from '../usage/provider-usage-panel'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
+import type { UsageRowParts } from '../usage/UsageRowGroup'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
@@ -39,8 +40,7 @@ import { getAccountOwnerKey } from './owner-account-rows'
 type AntigravitySwitcherProps = {
   antigravity: ProviderRateLimits
   ownerUsage: OwnerUsageRateLimits
-  asSubmenu?: boolean
-  triggerContent?: React.ReactNode
+  submenuRow?: UsageRowParts
 }
 
 type AntigravitySwitcherRow = {
@@ -97,8 +97,7 @@ export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.
     return (
       <ProviderDetailsMenu
         provider={props.antigravity}
-        asSubmenu={props.asSubmenu}
-        triggerContent={props.triggerContent}
+        submenuRow={props.submenuRow}
         ariaLabel={t(
           'accounts.antigravity.openSwitcherAria',
           'Open Antigravity details and account switcher'
@@ -121,8 +120,7 @@ export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.
 function AntigravitySwitcherForOwner({
   antigravity,
   ownerUsage,
-  asSubmenu = false,
-  triggerContent,
+  submenuRow,
   owner,
   runtimeTarget
 }: AntigravitySwitcherProps & {
@@ -333,8 +331,7 @@ function AntigravitySwitcherForOwner({
   return (
     <ProviderDetailsMenu
       provider={antigravity}
-      asSubmenu={asSubmenu}
-      triggerContent={triggerContent}
+      submenuRow={submenuRow}
       ariaLabel={t(
         'accounts.antigravity.openSwitcherAria',
         'Open Antigravity details and account switcher'

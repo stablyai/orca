@@ -12,6 +12,7 @@ import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { useAppStore } from '@/store'
 import { Toaster } from '@/components/ui/sonner'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
+import { staticUsageRowParts } from '../usage/UsageRowGroup'
 import {
   useAccountOwnerUsage,
   type OwnerUsageRateLimits
@@ -258,8 +259,7 @@ function switcherFixture(
               <FixtureSwitcher
                 codex={codex}
                 ownerUsage={ownerUsage}
-                asSubmenu
-                triggerContent="Codex"
+                submenuRow={staticUsageRowParts('codex', 'Codex')}
               />
             </DropdownMenuContent>
           </DropdownMenu>

@@ -154,7 +154,7 @@ it('keeps Antigravity in the popover with -- when signed out or switching', () =
               canSignIn={(id) => id === 'antigravity'}
               onManageAccounts={() => {}}
               onUsageDetails={() => {}}
-              renderRow={(_p, row) => <div data-switcher="antigravity">{row}</div>}
+              renderRow={(_p, row) => <div data-switcher="antigravity">{row.content}</div>}
             />
           </DropdownMenuContent>
         </DropdownMenu>
