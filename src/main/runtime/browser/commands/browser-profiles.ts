@@ -14,8 +14,6 @@ import { BrowserError } from '../../../browser/browser-error'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
-import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -27,6 +25,8 @@ import type { RuntimeBrowserTabClose } from '../tabs/browser-tab-close'
 import type { RuntimeBrowserScreencasts } from '../screencast/browser-screencasts'
 import type { BrowserClientPageOpeningHost } from '../client-pages/browser-client-page-opening'
 import { cloneBrowserTabToProfile } from './browser-tab-profile-clone'
+import { setRendererTabProfile } from './browser-tab-renderer-profile'
+import { captureExternalDriveProvenance } from '../../../browser/guest-lifecycle/prompts/browser-external-app-guest-state'
 import {
   closeServerPagesInDeletedProfile,
   closeServerPagesOfMissingProfiles
@@ -72,6 +72,8 @@ export class RuntimeBrowserProfiles {
       profileId: string
     } & BrowserCommandTargetParams
   ): Promise<BrowserTabSetProfileResult> {
+    // Read on arrival: a paired device's switch reloads the page in a guest that must start marked.
+    const provenance = captureExternalDriveProvenance()
     const profile = requireBrowserProfile(params.profileId)
 
     // Resolve client pages first: server-local targets cannot resolve folder workspaces/remote guests.
@@ -153,31 +155,12 @@ export class RuntimeBrowserProfiles {
 
     // Deleted while the target resolved: the renderer would remount the page in a retired partition.
     requireBrowserProfile(profile.id)
-    const windowId = this.host.getAuthoritativeWindowId()
-    const reply = await getRuntimeDesktopSurface().requestRenderer<{
-      requestId: string
-      error?: string
-    }>(windowId, {
-      channel: 'browser:requestTabSetProfile',
-      replyChannel: 'browser:tabSetProfileReply',
-      payload: {
-        browserPageId,
-        profileId: profile.id,
-        sessionPartition: profile.partition
-      },
-      timeoutMs: 10_000,
-      timeoutMessage: 'Tab profile update timed out'
-    })
-    if (reply.error) {
-      throw new Error(reply.error)
-    }
-
-    // Profile changes remount the guest; wait until follow-up commands can use it.
-    try {
-      await waitForTabRegistration(browserPageId)
-    } catch {
-      // Hidden worktrees may register only on their next mount.
-    }
+    await setRendererTabProfile(
+      this.host.getAuthoritativeWindowId(),
+      browserPageId,
+      profile,
+      provenance
+    )
 
     return {
       browserPageId,

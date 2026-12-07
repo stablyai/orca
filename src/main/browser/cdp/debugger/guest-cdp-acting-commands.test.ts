@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 describe('which CDP commands act on the page', () => {
-  it('counts input, gesture or mutating script runs, DOM edits and navigation, but no reads', () => {
+  it('counts input, gesture or mutating script runs, DOM edits, viewport changes and navigation, but no reads', () => {
     const acts = (method: string, params?: Record<string, unknown>, mutates = false): boolean =>
       cdpCommandActsOnPage(method, params, mutates)
     for (const method of [
@@ -51,6 +51,10 @@ describe('which CDP commands act on the page', () => {
       'DOM.setFileInputFiles',
       'DOM.setAttributeValue',
       'DOM.removeNode',
+      // A viewport change fires the page's resize handlers.
+      'Emulation.setDeviceMetricsOverride',
+      'Emulation.setVisibleSize',
+      'Emulation.clearDeviceMetricsOverride',
       'Page.navigate',
       'Page.navigateToHistoryEntry',
       'Page.reload'

@@ -139,6 +139,21 @@ export function captureExternalDriveProvenance(): ExternalDriveProvenance {
   return getActiveRpcCaller()
 }
 
+/** Whether acts this sender makes mark the page: a CDP proxy client's or a paired device's. */
+export function isExternalDriveProvenance(provenance: ExternalDriveProvenance): boolean {
+  return provenance === 'cdp-proxy' || provenance?.kind === 'paired-device'
+}
+
+/** A page whose next guest an external sender's act loads: that guest registers marked. */
+export function noteExternalBrowserPageDrive(
+  browserPageId: string,
+  provenance: ExternalDriveProvenance
+): void {
+  if (isExternalDriveProvenance(provenance)) {
+    noteBrowserPageDrive(browserPageId, { agentOpened: false, cdpProxy: true })
+  }
+}
+
 /**
  * Marks the page an act is about to reach when a CDP proxy client or a paired device sent it; the
  * desktop's own and local RPC callers leave it as it is. Call it with no await before the act:

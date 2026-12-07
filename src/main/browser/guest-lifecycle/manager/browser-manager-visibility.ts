@@ -258,6 +258,14 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     return this.agentActivity.isExecuting(this.pageIdForGuest(guestWebContentsId))
   }
 
+  /** An agent command is running on the page this guest shows; a desktop click does not end it. */
+  isAgentCommandRunningForGuest(guestWebContentsId: number): boolean {
+    // SSH route popups skip guest policies, so they follow their opener's page.
+    return this.isAgentCommandRunning(
+      resolveBrowserRouteGuestPopupOpener(guestWebContentsId) ?? guestWebContentsId
+    )
+  }
+
   /** The page shows "An agent is using this page": a command is queued or one settled within the idle window. */
   isAgentUsingPage(browserPageId: string): boolean {
     return this.agentActivity.isActive(browserPageId)

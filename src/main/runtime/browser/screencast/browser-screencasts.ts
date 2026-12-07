@@ -3,6 +3,7 @@ import { BrowserError } from '../../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { startBrowserScreencast } from '../../../browser/cdp/screencast/browser-screencast-stream'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
+import { captureExternalDriveProvenance } from '../../../browser/guest-lifecycle/prompts/browser-external-app-guest-state'
 import { rendererPublicationThrottle } from '../../../window/visibility/renderer-publication-throttle'
 import { mintBrowserScreencastSubscriptionId } from './browser-screencast-subscription-id'
 import {
@@ -206,7 +207,8 @@ export class RuntimeBrowserScreencasts {
       pointerEvents: params.pointerEvents === 1,
       contextMenus: params.contextMenus === 1,
       stopViewerEvents: null,
-      stopBinaryControl: null
+      stopBinaryControl: null,
+      provenance: captureExternalDriveProvenance()
     }
     if (params.frameAck === 1) {
       const credit = createBrowserScreencastFrameCredit({
@@ -291,7 +293,7 @@ export class RuntimeBrowserScreencasts {
       session: {
         done: subscriberDone,
         stop: () => leaveScreencastPage(active, subscriptionId, session),
-        updateViewport: session.updateViewport
+        updateViewport: (next) => session.updateViewport(next, subscriber.provenance)
       },
       ready: {
         type: 'ready',

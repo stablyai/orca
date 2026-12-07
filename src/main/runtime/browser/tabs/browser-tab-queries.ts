@@ -13,6 +13,7 @@ import {
   browserManager
 } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { BrowserError } from '../../../browser/browser-error'
+import { captureExternalDriveProvenance } from '../../../browser/guest-lifecycle/prompts/browser-external-app-guest-state'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
 import type {
   BrowserCommandTargetParams,
@@ -79,12 +80,18 @@ export class RuntimeBrowserTabQueries {
     params: { challengeId: string } & BrowserCommandTargetParams,
     admit?: BrowserAnswerAdmission
   ): Promise<BrowserCertificateProceedResult> {
+    // Read on arrival: the caller's identity names who navigates the page once it proceeds.
+    const provenance = captureExternalDriveProvenance()
     const resolved = await this.targets.resolveBrowserCommandTarget(params)
     const target = typeof admit === 'function' ? admit(resolved) : resolved
     if (!target.browserPageId) {
       return { ok: false, reason: 'missing' }
     }
-    return browserCertificateTrustController.proceed(target.browserPageId, params.challengeId)
+    return browserCertificateTrustController.proceed(
+      target.browserPageId,
+      params.challengeId,
+      provenance
+    )
   }
 
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {

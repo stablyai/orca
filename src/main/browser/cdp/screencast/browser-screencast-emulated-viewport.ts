@@ -16,6 +16,7 @@ import {
   VIEWPORT_APPLY_BUDGET_MS,
   type BrowserScreencastReemulateSource
 } from './browser-screencast-reemulate-scheduler'
+import type { ExternalDriveProvenance } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 
 export type BrowserScreencastApplyMetricsOptions = {
   maxAttempts?: number
@@ -23,11 +24,19 @@ export type BrowserScreencastApplyMetricsOptions = {
   isCancelled?: () => boolean
   invalidate?: () => void
   throwIfUnconfirmed?: boolean
+  /**
+   * Applies the viewport a viewer asked for, marking the page for that viewer. Off for snapshot
+   * captures re-asserting metrics after a navigation, which no viewer asked for again.
+   */
+  includeRequestProvenance?: boolean
 }
 
 export type BrowserScreencastEmulatedViewport = {
-  /** A viewer asked for this viewport; the guest view limit may shrink what is emulated. */
-  request: (viewport: BrowserScreencastViewport) => void
+  /**
+   * A viewer asked for this viewport; the guest view limit may shrink what is emulated.
+   * `provenance`: who asked, held until this request applies or is superseded or rolled back.
+   */
+  request: (viewport: BrowserScreencastViewport, provenance?: ExternalDriveProvenance) => void
   /** Rolls back an unconfirmed requested viewport (e.g. queue budget timeout) so later snapshots cannot apply it silently. */
   rollbackPendingRequest: () => void
   /** Last viewport actually applied to the page; lanes use this so unapplied resizes never relabel frames. */
@@ -63,6 +72,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   deviceMetrics: BrowserScreencastDeviceMetrics
   onViewport: (viewport: BrowserScreencastViewport) => void
   reemulate: (source?: BrowserScreencastReemulateSource) => Promise<void>
+  /** Who started the stream, whose initial viewport its first apply sends. */
+  initialProvenance?: ExternalDriveProvenance
 }): BrowserScreencastEmulatedViewport {
   const { options, deviceMetrics } = deps
   // Preserve the client request so the viewport can grow back after the guest view limit shrinks it.
@@ -79,6 +90,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   let rollbackViewport: BrowserScreencastViewport = { ...initialViewport }
   let guestViewSize: BrowserScreencastGuestViewSize | null = null
   let requestVersion = 0
+  // Who asked for the requested viewport, until it is applied: a page marks only for its own request.
+  let requestedProvenance: ExternalDriveProvenance = deps.initialProvenance
   let emulationGeneration = 0
   let appliedEmulationGeneration = 0
   const applyEffectiveViewport = (): boolean => {
@@ -94,6 +107,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
 
   const restoreRollbackViewport = (): void => {
     requestedViewport = { ...rollbackViewport }
+    // The rollback viewport was already applied; re-asserting it is no viewer's new request.
+    requestedProvenance = undefined
     // Keep the observed guest-view limit so a timed-out clamp or resize never widens options past the embedder.
     Object.assign(options, clampScreencastViewportToGuestView(rollbackViewport, guestViewSize))
   }
@@ -110,7 +125,9 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     if (opts?.isCancelled?.()) {
       return false
     }
+    // Read before any wait, so a request arriving meanwhile can't lend this apply its sender.
     const version = requestVersion
+    const targetProvenance = opts?.includeRequestProvenance ? requestedProvenance : undefined
     const generation = emulationGeneration
     const maxAttempts = opts?.maxAttempts ?? 1
     const deadlineAt = opts?.deadlineAt ?? Date.now() + VIEWPORT_APPLY_BUDGET_MS
@@ -131,11 +148,15 @@ export function createBrowserScreencastEmulatedViewport(deps: {
         }
         const applied = await deviceMetrics.apply({
           deadlineAt,
-          isCancelled: () => opts?.isCancelled?.() === true || version !== requestVersion
+          isCancelled: () => opts?.isCancelled?.() === true || version !== requestVersion,
+          provenance: targetProvenance
         })
         if (applied) {
           if (opts?.isCancelled?.() || version !== requestVersion) {
             return false
+          }
+          if (opts?.includeRequestProvenance) {
+            requestedProvenance = undefined
           }
           rollbackViewport = target
           if (!viewportsEqual(appliedViewport, target)) {
@@ -166,9 +187,10 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   }
 
   return {
-    request: (viewport) => {
+    request: (viewport, provenance) => {
       requestVersion += 1
       requestedViewport = { ...viewport }
+      requestedProvenance = provenance
       applyEffectiveViewport()
     },
     rollbackPendingRequest,
@@ -179,7 +201,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
         maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
         deadlineAt: Date.now() + VIEWPORT_APPLY_BUDGET_MS,
         isCancelled,
-        throwIfUnconfirmed: true
+        throwIfUnconfirmed: true,
+        includeRequestProvenance: true
       }),
     isApplied: (candidate) =>
       deviceMetrics.isApplied(clampScreencastViewportToGuestView(candidate, guestViewSize)),

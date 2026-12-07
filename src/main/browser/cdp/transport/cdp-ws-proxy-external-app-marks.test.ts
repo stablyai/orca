@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { browserGuestDrive } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
+import {
+  browserGuestDrive,
+  releaseBrowserGuestDrive
+} from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { readBrowserExternalAppInitiator } from '../../guest-lifecycle/prompts/browser-external-app-attribution'
 import { requestBrowserExternalAppLaunchForGuest } from '../../guest-lifecycle/prompts/browser-external-app-launch'
 import { cancelBrowserPagePrompts } from '../../guest-lifecycle/prompts/browser-page-prompts'
@@ -51,9 +54,13 @@ describe('a CDP proxy client’s input marks the page as it lands, after the des
   let afterDesktopClicks: unknown[]
   /** The reload's wait for lifecycle events, not the proxy's own start, gets the click. */
   let clickInLifecycleWait: boolean
+  /** Marks the page held just after it was freed while handling keys before their edit command. */
+  let afterKeysHandled: unknown[]
   const renderer = { send: vi.fn(), isDestroyed: () => false, on: vi.fn(), off: vi.fn() }
   const manager = {
+    isAgentLedGuest: () => false,
     isAgentLeadingGuest: () => false,
+    isAgentCommandRunningForGuest: () => false,
     resolvePagePromptTarget: () => ({
       browserPageId: 'page-1',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prompts only send to the renderer and check it is alive.
@@ -81,11 +88,13 @@ describe('a CDP proxy client’s input marks the page as it lands, after the des
   }
 
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     openExternal.mockClear()
     renderer.send.mockClear()
     reached = []
     afterDesktopClicks = []
     clickInLifecycleWait = false
+    afterKeysHandled = []
     const { once: _once, ...contents } = createMockWebContents().webContents
     const session = {}
     const memory = sessionBrowserSitePermissions('partition-proxy-marks')
@@ -105,6 +114,8 @@ describe('a CDP proxy client’s input marks the page as it lands, after the des
     contentsByFrame.set(mainFrame, guest)
     page.sendInputEvent.mockImplementation(() => asksForApp())
     page.reload.mockImplementation(() => asksForApp())
+    // The select-all a key chord runs fires the field's handlers, which send the page to the app.
+    Object.assign(page, { selectAll: () => asksForApp() })
     page.debugger.sendCommand.mockImplementation(async (method, params) => {
       if (
         (method === 'Runtime.evaluate' && params?.expression === PAINT_PROBE) ||
@@ -113,6 +124,11 @@ describe('a CDP proxy client’s input marks the page as it lands, after the des
         // The desktop user clicks the page while its input waits for the page to paint.
         guest.emit('before-mouse-event', {}, { type: 'mouseDown' })
         afterDesktopClicks.push(browserGuestDrive(guest))
+      }
+      if (method === 'Runtime.evaluate' && String(params?.expression).includes('MessageChannel')) {
+        // The page is freed while it handles the keys, before their edit command runs.
+        releaseBrowserGuestDrive(guest)
+        afterKeysHandled.push(browserGuestDrive(guest))
       }
       if (method === 'Runtime.evaluate' && params?.contextId === 7) {
         asksForApp()
@@ -123,9 +139,9 @@ describe('a CDP proxy client’s input marks the page as it lands, after the des
       }
       return {}
     })
-    // As the browser manager tracks it. The click is stamped at a fixed time long past, so it
-    // cannot be borrowed either.
-    trackBrowserGuestInputGesture(guest, { now: () => 0 })
+    // As the browser manager tracks it. Only Date is faked, and it stands still, so the desktop
+    // click is recent when the page asks: the mark made since it must still decide.
+    trackBrowserGuestInputGesture(guest)
     proxy = new CdpWsProxy(guest, () => () => {})
   })
 
@@ -136,6 +152,7 @@ describe('a CDP proxy client’s input marks the page as it lands, after the des
     await proxy.stop()
     cancelBrowserPagePrompts('page-1')
     guest.emit('destroyed')
+    vi.useRealTimers()
   })
 
   const sendFromClient = async (method: string, params: Record<string, unknown>) => {
@@ -162,6 +179,22 @@ describe('a CDP proxy client’s input marks the page as it lands, after the des
   it('marks a key press delivered to the page’s widget', async () => {
     await sendFromClient('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', text: 'a' })
     expect(reached[0]).toEqual({ mark: MARKED, launched: false, prompted: true })
+  })
+
+  it('marks a key chord’s edit command again, after the page handled its keys', async () => {
+    const meta = process.platform === 'darwin'
+    await sendFromClient('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'a',
+      modifiers: meta ? 4 : 2,
+      commands: ['selectAll']
+    })
+    expect(afterKeysHandled[0]).toBeNull()
+    // The key press asked first; the select-all, marked again, joined that open question.
+    expect(reached.map(({ mark, launched }) => ({ mark, launched }))).toEqual([
+      { mark: MARKED, launched: false },
+      { mark: MARKED, launched: false }
+    ])
   })
 
   it('marks text the page inserts by script', async () => {

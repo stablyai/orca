@@ -27,6 +27,7 @@ import {
 import { formatBrowserPasskeyRequest } from '../../../../shared/browser/prompts/browser-passkey-request'
 import { browserGuestHasNothingToReload } from '../../../../shared/browser/guest-lifecycle/browser-guest-reloadability'
 import { cancelBrowserWebAuthnAccountRequests } from '../../webauthn/browser-webauthn-account-picker'
+import { notePairedDeviceActingOn } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { captureRemoteCliBrowserRevocation } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
   ExpectedPageUrlGuard,
@@ -90,6 +91,10 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
       return { accepted: accept, ...guard?.withReceipt({}) }
     }
     // The page's passkey request is the dialog Chrome would show; only cancelling it is possible here.
+    // The rejection resumes the page's script, so a paired device's cancel marks the page first.
+    if (!accept && getBrowserPasskeyRequest(webContentsId)) {
+      notePairedDeviceActingOn(this.getWebContents(webContentsId) ?? null)
+    }
     if (!accept && cancelBrowserPasskeyRequests(webContentsId)) {
       // A security key's account chooser belongs to the request being cancelled.
       cancelBrowserWebAuthnAccountRequests(target.browserPageId)

@@ -3,6 +3,7 @@ import type {
   BrowserScreencastFrameMetadata
 } from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
+import type { ExternalDriveProvenance } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 
 export type BrowserScreencastOptions = {
   format: BrowserScreencastFormat
@@ -47,9 +48,14 @@ export type BrowserScreencastLane = {
 }
 
 export type BrowserScreencastSession = {
-  stop: () => void
+  /** `provenance`: who stopped it; clearing a paired viewer's viewport marks the page for it. */
+  stop: (provenance?: ExternalDriveProvenance) => void
   done: Promise<void>
-  updateViewport: (viewport: BrowserScreencastViewport) => Promise<void>
+  /** `provenance`: who asked; a paired device's or proxy client's change marks the page. */
+  updateViewport: (
+    viewport: BrowserScreencastViewport,
+    provenance?: ExternalDriveProvenance
+  ) => Promise<void>
   /** True when `viewport` is still the live applied override at the current guest device-metrics epoch. */
   isViewportApplied?: (viewport: BrowserScreencastViewport) => boolean
   /** Sends every lane a frame captured from now on, tagged with the mark: a still page sends none by itself. */

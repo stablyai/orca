@@ -16,6 +16,10 @@ import type {
 } from './browser-screencast-contracts'
 import { screencastSubscriberIsGhost } from './browser-screencast-ghost-subscriber-eviction'
 import {
+  isExternalDriveProvenance,
+  type ExternalDriveProvenance
+} from '../../../browser/guest-lifecycle/prompts/browser-external-app-guest-state'
+import {
   cancelScreencastSubscriberFrameRetry,
   deliverScreencastSubscriberFrame
 } from './browser-screencast-subscriber-frame-delivery'
@@ -65,16 +69,21 @@ export function startScreencastPageViewportUpdate(
   page: Pick<
     ActiveBrowserScreencastPage,
     'viewportOwnerSubscriptionId' | 'appliedViewport' | 'viewportMutationSeq'
-  >,
+  > &
+    Partial<Pick<ActiveBrowserScreencastPage, 'subscribers'>>,
   session: Pick<BrowserScreencastSession, 'updateViewport'>,
   viewport: BrowserScreencastViewport,
-  ownerSubscriptionId: string | null
+  ownerSubscriptionId: string | null,
+  /** Who asked; by default the viewer whose viewport this is. */
+  provenance: ExternalDriveProvenance = ownerSubscriptionId === null
+    ? undefined
+    : page.subscribers?.get(ownerSubscriptionId)?.provenance
 ): { seq: number; done: Promise<boolean> } {
   const seq = (page.viewportMutationSeq ?? 0) + 1
   page.viewportMutationSeq = seq
   page.viewportOwnerSubscriptionId = ownerSubscriptionId
   page.appliedViewport = null
-  const done = session.updateViewport(viewport).then(() => {
+  const done = session.updateViewport(viewport, provenance).then(() => {
     if (page.viewportMutationSeq !== seq) {
       return false
     }
@@ -172,7 +181,7 @@ export function leaveScreencastPage(
     page.viewportOwnerSubscriptionId = null
     page.appliedViewport = null
     page.stopping = true
-    session.stop()
+    session.stop(subscriber.provenance)
     return
   }
   if (page.viewportOwnerSubscriptionId === subscriptionId) {
@@ -180,11 +189,14 @@ export function leaveScreencastPage(
       hasScreencastViewportSize(candidate.viewport)
     )
     // Clear emulation when the last sized owner leaves while sizeless viewers keep the stream open.
+    // The hand-off acts for the departing owner too, so it marks if either of them is external.
+    const fallbackProvenance = fallback?.[1].provenance
     void startScreencastPageViewportUpdate(
       page,
       session,
       fallback?.[1].viewport ?? CLEARED_SCREENCAST_VIEWPORT,
-      fallback?.[0] ?? null
+      fallback?.[0] ?? null,
+      isExternalDriveProvenance(fallbackProvenance) ? fallbackProvenance : subscriber.provenance
     ).done.catch(() => {})
   }
   leaveScreencastLane(page, lane)

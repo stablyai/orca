@@ -143,3 +143,26 @@ export function createBrowserScreencastFrameHandler(
     }
   }
 }
+
+/** Routes the debugger's messages: each lane's frames to it, and the page's own events to `onPageEvent`. */
+export function createBrowserScreencastMessageHandler(
+  lanes: Iterable<{ cdpSessionId: string | undefined; handleFrame: (params: unknown) => void }>,
+  onPageEvent: (method: string, params: unknown) => void
+): (event: unknown, method: string, params: unknown, sessionId?: string) => void {
+  return (_event, method, params, sessionId) => {
+    if (method === 'Page.screencastFrame') {
+      // Electron reports the stream's own session as an empty id.
+      const laneSessionId = sessionId || undefined
+      for (const lane of lanes) {
+        if (lane.cdpSessionId === laneSessionId) {
+          lane.handleFrame(params)
+          return
+        }
+      }
+      return
+    }
+    if (!sessionId) {
+      onPageEvent(method, params)
+    }
+  }
+}

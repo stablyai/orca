@@ -3,6 +3,7 @@ import {
   BROWSER_MOUSE_BUTTONS,
   type BrowserMouseButton
 } from '../../../../shared/browser/browser-mouse-buttons'
+import { BrowserError } from '../../browser-error'
 export type { BrowserMouseModifier }
 
 type CdpMouseButton = 'left' | 'middle' | 'right'
@@ -217,7 +218,12 @@ export async function resolveMobileTouchClickPoint(
     const raw = result && typeof result === 'object' ? (result as Record<string, unknown>) : null
     const evaluated = raw?.result && typeof raw.result === 'object' ? raw.result : null
     return readClickPoint((evaluated as Record<string, unknown> | null)?.value, fallback)
-  } catch {
+  } catch (error) {
+    // Lost access aborts the click: the tap may already have activated the page, so a fallback
+    // CDP click could click it twice. Only a failed script run falls back.
+    if (error instanceof BrowserError) {
+      throw error
+    }
     return fallback
   }
 }

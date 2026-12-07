@@ -7,6 +7,7 @@ import {
 import { BrowserError } from '../../browser-error'
 import { readGuestImageContent } from '../../cdp/commands/cdp-page-image-content'
 import { AgentBrowserBridgeAudioCommands } from './agent-browser-bridge-audio-commands'
+import { notePairedDeviceActingOn } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 
 // Base64 grows a slice by a third; this keeps each reply well under the 4 MiB frame cap.
 export const BROWSER_READ_IMAGE_CHUNK_BYTES = 2 * 1024 * 1024
@@ -25,7 +26,10 @@ export abstract class AgentBrowserBridgePageMenuCommands extends AgentBrowserBri
     worktreeId?: string,
     browserPageId?: string
   ): { replaced: true } {
-    this.requireUnqueuedWebContents(worktreeId, browserPageId).replaceMisspelling(word)
+    const wc = this.requireUnqueuedWebContents(worktreeId, browserPageId)
+    // The edit fires the page's input handlers, which may open an app link.
+    notePairedDeviceActingOn(wc)
+    wc.replaceMisspelling(word)
     return { replaced: true }
   }
 

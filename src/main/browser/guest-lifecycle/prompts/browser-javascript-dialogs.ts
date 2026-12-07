@@ -8,7 +8,11 @@ import {
   openBrowserPagePrompt,
   type BrowserPagePromptTarget
 } from './browser-page-prompts'
-import { notePairedDeviceActingOn } from './browser-external-app-guest-state'
+import {
+  noteExternalPageDelivery,
+  notePairedDeviceActingOn,
+  type ExternalDriveProvenance
+} from './browser-external-app-guest-state'
 
 type RunDialogInfo = {
   frame?: { origin?: string } | null
@@ -35,7 +39,9 @@ export function getBrowserJavaScriptDialog(guestId: number): BrowserJavaScriptDi
 /** False when the page has no dialog open. */
 export function answerBrowserJavaScriptDialog(
   guestId: number,
-  answer: BrowserJavaScriptDialogAnswer
+  answer: BrowserJavaScriptDialogAnswer,
+  /** Who answers, for an answer sent outside its caller's RPC call; undefined marks nothing. */
+  opts?: { provenance?: ExternalDriveProvenance }
 ): boolean {
   const open = openDialogs.get(guestId)
   if (!open) {
@@ -45,7 +51,11 @@ export function answerBrowserJavaScriptDialog(
   closeBrowserPagePrompts(open.guest, 'javascript-dialog')
   // The answer resumes the page's script, which may at once open an app link. A paired device's
   // answer marks the page first; the desktop's own answer runs in no RPC call and marks nothing.
-  notePairedDeviceActingOn(open.guest)
+  if (opts && 'provenance' in opts) {
+    noteExternalPageDelivery(open.guest, opts.provenance)
+  } else {
+    notePairedDeviceActingOn(open.guest)
+  }
   open.callback(answer.accept, answer.accept ? answer.promptText : '')
   return true
 }

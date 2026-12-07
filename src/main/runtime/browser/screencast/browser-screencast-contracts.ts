@@ -12,6 +12,7 @@ import type { ScreencastSubscriberDeliveryState } from './browser-screencast-gho
 import type { BrowserScreencastFrameCredit } from './browser-screencast-frame-credit'
 import type { RpcBinarySender } from '../../rpc/transports/rpc-binary-sender'
 import type { BrowserCommandTargetParams } from '../commands/browser-command-contracts'
+import type { ExternalDriveProvenance } from '../../../browser/guest-lifecycle/prompts/browser-external-app-guest-state'
 
 export type BrowserScreencastParams = {
   format: 'jpeg' | 'png'
@@ -79,6 +80,8 @@ export type ActiveBrowserScreencastSubscriber = {
   // Present while the viewer hears the page's prompts, its own file pickers and prints, the agent cursor or downloads.
   stopViewerEvents: (() => void) | null
   stopBinaryControl?: (() => void) | null
+  /** Who subscribed, read when it did: its viewport changes mark the page for a paired device. */
+  provenance?: ExternalDriveProvenance
 }
 
 /** Viewers that share one encoding of the page; each lane has the merged budget of its viewers. */

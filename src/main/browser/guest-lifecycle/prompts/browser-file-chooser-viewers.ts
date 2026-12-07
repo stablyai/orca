@@ -154,9 +154,12 @@ export async function cancelHeldFileChooser(
   }
   const lease = acquireElectronDebugger(guest)
   // A page that never answers must not hold up the input cleaning up after it.
+  // The cancel runs the page's handlers, so a paired device's answer marks the page as it is sent.
   const send = (method: string, params: Record<string, unknown>): Promise<unknown> =>
     rejectAfterTimeout(
-      sendGuestCdpCommand(guest, method, params, sessionId),
+      sendGuestCdpCommand(guest, method, params, sessionId, {
+        mutates: method === 'Runtime.callFunctionOn'
+      }),
       PAGE_REPLY_TIMEOUT_MS,
       'The page did not answer.'
     )

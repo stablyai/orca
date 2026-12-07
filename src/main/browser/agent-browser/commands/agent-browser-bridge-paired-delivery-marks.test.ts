@@ -21,8 +21,11 @@ import {
 } from '../../site-settings/permissions/browser-site-permission-memory'
 import {
   FILL_ELEMENT_FUNCTION,
-  READ_ELEMENT_VALUE_FUNCTION
+  FOCUS_ELEMENT_FUNCTION,
+  READ_ELEMENT_VALUE_FUNCTION,
+  SELECT_ALL_ELEMENT_FUNCTION
 } from '../../cdp/input/browser-element-functions'
+import { BrowserError } from '../../browser-error'
 
 const {
   execFileMock,
@@ -47,6 +50,8 @@ const hooks = vi.hoisted(() => {
   const none: CommandHooks = {}
   return none
 })
+/** The page's pending passkey request, and what its script does once the request is rejected. */
+const passkey = vi.hoisted(() => ({ pending: false, onRejected: () => {} }))
 
 vi.mock('child_process', () => ({ execFile: execFileMock }))
 vi.mock('fs', () => ({
@@ -102,6 +107,17 @@ vi.mock('../../cdp/input/guest-focused-frame-route', () => ({
     return { kind: 'widget', hasFocusedLocalFrame: true, contextId: 7 }
   }
 }))
+vi.mock('../../webauthn/browser-passkey-requests', () => ({
+  getBrowserPasskeyRequest: () => (passkey.pending ? { origin: SITE } : undefined),
+  cancelBrowserPasskeyRequests: () => {
+    const was = passkey.pending
+    passkey.pending = false
+    if (was) {
+      passkey.onRejected()
+    }
+    return was
+  }
+}))
 vi.mock('../../cdp/input/guest-file-chooser', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   withFileChooserBlocked: <T>(_wc: unknown, run: () => Promise<T>): Promise<T> => run()
@@ -132,15 +148,24 @@ type Page = EventEmitter &
   }
 
 let nextGuestId = 700
+const EDIT_FUNCTIONS = new Map([
+  [FOCUS_ELEMENT_FUNCTION, 'focus'],
+  [FILL_ELEMENT_FUNCTION, 'fill'],
+  [SELECT_ALL_ELEMENT_FUNCTION, 'select all']
+])
 
 describe('a paired device’s act marks the page as it lands, after the desktop user’s input', () => {
   let bridge: AgentBrowserBridge
   let page: Page
   let reached: Reached[]
   let marksAtRead: unknown[]
+  /** Each field edit, with the page's mark as it ran. */
+  let edits: [string, unknown][]
   const renderer = { send: vi.fn(), isDestroyed: () => false, on: vi.fn(), off: vi.fn() }
   const manager = {
+    isAgentLedGuest: () => false,
     isAgentLeadingGuest: () => false,
+    isAgentCommandRunningForGuest: () => false,
     resolvePagePromptTarget: () => ({
       browserPageId: PAGE_ID,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prompts only send to the renderer and check it is alive.
@@ -201,7 +226,9 @@ describe('a paired device’s act marks the page as it lands, after the desktop 
       session,
       mainFrame,
       getType: () => type,
-      isOffscreen: () => false
+      isOffscreen: () => false,
+      // The spelling fix fires the field's input handler, which sends the page to the app.
+      replaceMisspelling: () => asksForApp()
     })
     created.sendInputEvent.mockImplementation(() => asksForApp())
     created.debugger.sendCommand.mockImplementation(
@@ -219,6 +246,10 @@ describe('a paired device’s act marks the page as it lands, after the desktop 
           return { result: { value: 'inserted' } }
         }
         if (method === 'Runtime.callFunctionOn') {
+          const edit = EDIT_FUNCTIONS.get(String(p.functionDeclaration))
+          if (edit) {
+            edits.push([edit, browserGuestDrive(guest())])
+          }
           if (p.functionDeclaration === READ_ELEMENT_VALUE_FUNCTION) {
             marksAtRead.push(browserGuestDrive(guest()))
           } else if (p.functionDeclaration === FILL_ELEMENT_FUNCTION) {
@@ -234,12 +265,10 @@ describe('a paired device’s act marks the page as it lands, after the desktop 
       }
     )
     contentsByFrame.set(mainFrame, created)
-    // As the browser manager tracks the page's input. Clicks are stamped at a fixed time long past,
-    // so none is borrowable and only the drive marks decide.
+    // As the browser manager tracks the page's input. Only Date is faked, and it stands still, so
+    // every desktop click is recent when the page asks: the mark made since it must still decide.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: gesture tracking reads id, session and input events.
-    trackBrowserGuestInputGesture(created as unknown as Electron.WebContents, {
-      now: () => 0
-    })
+    trackBrowserGuestInputGesture(created as unknown as Electron.WebContents)
     return created
   }
 
@@ -266,6 +295,7 @@ describe('a paired device’s act marks the page as it lands, after the desktop 
     runWithActiveRpcCaller(PAIRED_PERSON, act)
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     resetAgentBrowserBridgeMocks({
       webContentsFromIdMock,
       existsSyncMock,
@@ -280,6 +310,8 @@ describe('a paired device’s act marks the page as it lands, after the desktop 
     renderer.send.mockClear()
     reached = []
     marksAtRead = []
+    edits = []
+    passkey.pending = false
     delete hooks.route
     delete hooks.pointer
     delete hooks.capture
@@ -288,6 +320,7 @@ describe('a paired device’s act marks the page as it lands, after the desktop 
   afterEach(() => {
     cancelBrowserPagePrompts(PAGE_ID)
     page.emit('destroyed')
+    vi.useRealTimers()
   })
 
   it('marks a phone tap’s gesture script after the desktop click during its pointer wait', async () => {
@@ -367,5 +400,61 @@ describe('a paired device’s act marks the page as it lands, after the desktop 
     )
     expect(answerBrowserJavaScriptDialog(page.id, { accept: true, promptText: '' })).toBe(true)
     expect(reached).toEqual([{ mark: null, launched: true, prompted: false }])
+  })
+
+  it('marks a focus, clear and select-all as each changes the field, after the desktop click', async () => {
+    usePage('webview')
+    hooks.capture = desktopClick
+    await paired(() => bridge.focus('#field', undefined, PAGE_ID))
+    await paired(() => bridge.clear('#field', undefined, PAGE_ID))
+    await paired(() => bridge.selectAll('#field', undefined, PAGE_ID))
+    expect(edits).toEqual([
+      ['focus', MARKED],
+      ['fill', MARKED],
+      ['select all', MARKED]
+    ])
+  })
+
+  it('marks the page as a paired device cancels its passkey request, but not the desktop', async () => {
+    usePage('webview')
+    // `await navigator.credentials.get(…).catch(() => location.href = 'chat://…')`
+    passkey.onRejected = asksForApp
+    passkey.pending = true
+    await runWithActiveRpcCaller(DESKTOP_RPC_CALLER, () => bridge.dialogDismiss(undefined, PAGE_ID))
+    passkey.pending = true
+    await expect(paired(() => bridge.dialogDismiss(undefined, PAGE_ID))).resolves.toEqual({
+      accepted: false
+    })
+    expect(reached.map(({ mark }) => mark)).toEqual([null, MARKED])
+    expect(reached[0].launched).toBe(true)
+    expect(reached[1].launched).toBe(false)
+  })
+
+  it('marks the page as a paired device fixes a misspelling, but not the desktop', async () => {
+    usePage('webview')
+    await runWithActiveRpcCaller(DESKTOP_RPC_CALLER, async () =>
+      bridge.replaceMisspelling('hello', undefined, PAGE_ID)
+    )
+    await paired(async () => bridge.replaceMisspelling('hello', undefined, PAGE_ID))
+    expect(reached.map(({ mark }) => mark)).toEqual([null, MARKED])
+    expect(reached[0].launched).toBe(true)
+    expect(reached[1].launched).toBe(false)
+  })
+
+  it('aborts a phone tap without a fallback click when access to the page is lost', async () => {
+    usePage('window')
+    const deliver = page.debugger.sendCommand.getMockImplementation()
+    page.debugger.sendCommand.mockImplementation(async (method: string, params?: unknown) => {
+      if (method === 'Runtime.evaluate') {
+        throw new BrowserError('browser_cdp_error', 'The page’s access was revoked.')
+      }
+      return deliver?.(method, params)
+    })
+    await expect(
+      paired(() => bridge.mouseClick(5, 5, 'left', undefined, PAGE_ID, 12))
+    ).rejects.toThrow('revoked')
+    const sent = page.debugger.sendCommand.mock.calls.map(([method]) => method)
+    expect(sent).not.toContain('Input.dispatchMouseEvent')
+    expect(reached).toEqual([])
   })
 })

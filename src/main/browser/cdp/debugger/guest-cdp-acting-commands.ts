@@ -12,6 +12,10 @@ const PAGE_ACTING_CDP_METHODS: ReadonlySet<string> = new Set([
   'DOM.setOuterHTML',
   'DOM.moveTo',
   'DOM.copyTo',
+  // A viewport change fires the page's resize handlers.
+  'Emulation.setDeviceMetricsOverride',
+  'Emulation.setVisibleSize',
+  'Emulation.clearDeviceMetricsOverride',
   'Page.navigate',
   'Page.navigateToHistoryEntry',
   'Page.reload'

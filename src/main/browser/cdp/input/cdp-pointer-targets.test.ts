@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mobileTouchClickExpression } from './cdp-pointer-targets'
+import { BrowserError } from '../../browser-error'
+import { mobileTouchClickExpression, resolveMobileTouchClickPoint } from './cdp-pointer-targets'
 
 type Rect = { left: number; top: number; width: number; height: number }
 
@@ -61,5 +62,17 @@ describe('mobileTouchClickExpression', () => {
     expect(tap(183, 115)).toEqual({ x: 179, y: 115, adjusted: true, handled: true })
     expect(nearClick).toHaveBeenCalledTimes(1)
     expect(farClick).not.toHaveBeenCalled()
+  })
+})
+
+describe('resolveMobileTouchClickPoint', () => {
+  it('aborts the tap when access to the page is lost, but falls back when the script fails', async () => {
+    const lost = new BrowserError('browser_cdp_error', 'The page closed.')
+    await expect(
+      resolveMobileTouchClickPoint(() => Promise.reject(lost), 5, 6, 14, true)
+    ).rejects.toBe(lost)
+    await expect(
+      resolveMobileTouchClickPoint(() => Promise.reject(new Error('boom')), 5, 6, 14, true)
+    ).resolves.toEqual({ x: 5, y: 6, adjusted: false, handled: false })
   })
 })

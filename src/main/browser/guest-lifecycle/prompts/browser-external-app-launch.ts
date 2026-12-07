@@ -149,6 +149,13 @@ export type BrowserExternalAppLaunchRequest = {
   source: BrowserExternalAppRequestSource
   /** An agent drives the page, or did since the desktop user last touched it. Read at admission. */
   isAgentLed: () => boolean
+  /**
+   * What keeps the desktop user's click from opening the app: an agent's lead or an external drive
+   * mark, both of which that click clears, so only ones added since count, or an agent command
+   * still running, which the click does not stop. Not the cooldown after an agent's last command,
+   * which still keeps unclicked launches asking. Defaults to isAgentLed.
+   */
+  isClickBlocked?: () => boolean
   /** The guest's current attachment; changes or clears when the page is retired or re-registered. */
   attachment: () => number | undefined
   /** Where the page asks now, re-read when a launch fails later. */
@@ -237,9 +244,12 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
   const now = Date.now()
   const previous = lastLaunch.get(requester)
   const clickAt = desktopUserClickAt(requester, now)
-  // The desktop user's click frees the page of its drivers and agent lead, so a page driven or
-  // led since that click asks: a paired device, proxy client or agent cannot borrow the click.
-  if (clickAt !== null && !args.isAgentLed()) {
+  // The desktop user's click clears the page's agent lead and external drive marks, but not the
+  // cooldown after an agent's last command, which only keeps unclicked launches asking. A lead or
+  // mark added since the click, or an agent command still running, means something else may have
+  // made this request, and it asks.
+  const clickBlocked = args.isClickBlocked ? args.isClickBlocked() : args.isAgentLed()
+  if (clickAt !== null && !clickBlocked) {
     if (allowed) {
       // As in Chrome, one click opens one app; the page's other attempts from it are dropped.
       const spent = previous !== undefined && clickAt <= previous.clicksSpentUntil
@@ -295,6 +305,11 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
 /** The browser manager's view of a guest that asks to open another app. */
 export function requestBrowserExternalAppLaunchForGuest(
   manager: {
+    /** An agent leads the guest now, without the cooldown after its last command. */
+    isAgentLedGuest: (guestWebContentsId: number) => boolean
+    /** An agent command is running on the guest's page, which a desktop click doesn't stop. */
+    isAgentCommandRunningForGuest: (guestWebContentsId: number) => boolean
+    /** Leads it, or used its page within the cooldown. */
     isAgentLeadingGuest: (guestWebContentsId: number) => boolean
     resolvePagePromptTarget: (guest: Electron.WebContents) => BrowserPagePromptTarget | null
   },
@@ -308,6 +323,10 @@ export function requestBrowserExternalAppLaunchForGuest(
     rawUrl,
     source,
     isAgentLed: () => manager.isAgentLeadingGuest(guest.id) || browserGuestDrive(guest) !== null,
+    isClickBlocked: () =>
+      manager.isAgentLedGuest(guest.id) ||
+      manager.isAgentCommandRunningForGuest(guest.id) ||
+      browserGuestDrive(guest) !== null,
     attachment: () => browserGuestAttachment(guest.id),
     resolveTarget: () => manager.resolvePagePromptTarget(guest)
   })

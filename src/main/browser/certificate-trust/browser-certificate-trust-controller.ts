@@ -24,6 +24,10 @@ import {
 import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
 import { BrowserSessionCertificateDecisions } from './browser-session-certificate-decisions'
 import {
+  noteExternalPageDelivery,
+  type ExternalDriveProvenance
+} from '../guest-lifecycle/prompts/browser-external-app-guest-state'
+import {
   installBrowserSessionRequestGate,
   removeBrowserSessionRequestGate
 } from '../sessions/requests/browser-session-request-gate'
@@ -155,7 +159,12 @@ export class BrowserCertificateTrustController {
     return null
   }
 
-  proceed(browserPageId: string, challengeId: string): BrowserCertificateProceedResult {
+  proceed(
+    browserPageId: string,
+    challengeId: string,
+    /** Who proceeds: a paired device's proceed marks the page it navigates; the desktop's does not. */
+    provenance?: ExternalDriveProvenance
+  ): BrowserCertificateProceedResult {
     const webContentsId = this.dependencies.resolveWebContentsIdForPage(browserPageId)
     if (webContentsId === null) {
       return { ok: false, reason: 'missing' }
@@ -194,6 +203,8 @@ export class BrowserCertificateTrustController {
     }
     const navigationUrl = pending.navigationUrl
     this.clearPending(webContentsId, true)
+    // The page it loads may open an app link at once, so it is marked before it loads.
+    noteExternalPageDelivery(guest, provenance)
     void guest.loadURL(navigationUrl).catch(() => {})
     return { ok: true }
   }

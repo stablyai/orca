@@ -8,7 +8,8 @@ import {
 import { withAgentInputInjection } from '../input/agent-input-injection'
 import {
   captureExternalDriveProvenance,
-  noteExternalPageDelivery
+  noteExternalPageDelivery,
+  type ExternalDriveProvenance
 } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { cdpCommandActsOnPage } from './guest-cdp-acting-commands'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
@@ -124,7 +125,9 @@ export function sendGuestViewportMetricsCommands(
   guest: WebContents,
   metricsParams: Record<string, unknown>,
   visibleSizeParams: Record<string, unknown>,
-  deadlineAt?: number
+  deadlineAt: number | undefined,
+  /** Who asked for the viewport, passed explicitly: a stream's later changes run outside that call. */
+  provenance: ExternalDriveProvenance
 ): Promise<void> {
   bumpGuestDeviceMetricsEpoch(guest)
   return readRemoteCliAdmittedPage(guest.id, () =>
@@ -141,6 +144,8 @@ export function sendGuestViewportMetricsCommands(
       if (deadlineAt !== undefined && remainingMs <= 0) {
         throw new Error('Timed out while running Emulation.setDeviceMetricsOverride.')
       }
+      // Marked as the batch is sent, past the capture gate's wait.
+      noteExternalPageDelivery(guest, provenance)
       // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
       const setMetrics = Promise.resolve(
         guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams)

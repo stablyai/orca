@@ -6,6 +6,7 @@ import {
 } from '../debugger/electron-debugger-lease'
 import {
   browserScreencastDialogEvent,
+  createBrowserScreencastMessageHandler,
   createBrowserScreencastPageEventHandler
 } from './browser-screencast-cdp-events'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
@@ -25,6 +26,7 @@ import {
   getBrowserJavaScriptDialog,
   onBrowserJavaScriptDialogOpened
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
+import { captureExternalDriveProvenance } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
 import { createBrowserScreencastReemulateScheduler } from './browser-screencast-reemulate-scheduler'
 import type {
@@ -32,8 +34,7 @@ import type {
   BrowserScreencastLane,
   BrowserScreencastLaneViewers,
   BrowserScreencastOptions,
-  BrowserScreencastSession,
-  BrowserScreencastViewport
+  BrowserScreencastSession
 } from './browser-screencast-stream-types'
 
 const NO_FRAME_TIMEOUT_MS = 10_000
@@ -72,6 +73,8 @@ export async function startBrowserScreencast(
   // Each lane encodes the page at its own budget; the stream's own session serves one of them.
   const lanes = new Set<BrowserScreencastLaneController>()
 
+  // Whoever starts the stream asked for its first viewport; later changes name their own sender.
+  const initialProvenance = captureExternalDriveProvenance()
   const deviceMetrics = createBrowserScreencastDeviceMetrics(webContents, dbg, options)
   const readZoomFactor = (): number =>
     webContents.isDestroyed() || deviceMetrics.emulatesMobile() ? 1 : webContents.getZoomFactor()
@@ -84,7 +87,8 @@ export async function startBrowserScreencast(
         lane.setViewport(next)
       }
     },
-    reemulate: (source) => reemulateScheduler.reemulate(source)
+    reemulate: (source) => reemulateScheduler.reemulate(source),
+    initialProvenance
   })
   let pendingCapture: Promise<unknown> = Promise.resolve()
   const runExclusiveCapture = <T>(capture: () => Promise<T>): Promise<T> => {
@@ -179,7 +183,9 @@ export async function startBrowserScreencast(
     invalidateDeviceMetrics: deviceMetrics.invalidate,
     rollbackPendingViewport: viewport.rollbackPendingRequest,
     applyDeviceMetrics: (applyOpts) =>
-      runExclusiveCapture(() => viewport.applyDeviceMetricsOverride(applyOpts)),
+      runExclusiveCapture(() =>
+        viewport.applyDeviceMetricsOverride({ ...applyOpts, includeRequestProvenance: true })
+      ),
     getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
   })
 
@@ -199,27 +205,7 @@ export async function startBrowserScreencast(
     },
     openDialog: () => getBrowserJavaScriptDialog(webContents.id)
   })
-  const handleMessage = (
-    _event: unknown,
-    method: string,
-    params: unknown,
-    sessionId?: string
-  ): void => {
-    if (method === 'Page.screencastFrame') {
-      // Electron reports the stream's own session as an empty id.
-      const laneSessionId = sessionId || undefined
-      for (const lane of lanes) {
-        if (lane.cdpSessionId === laneSessionId) {
-          lane.handleFrame(params)
-          return
-        }
-      }
-      return
-    }
-    if (!sessionId) {
-      handlePageEvent(method, params)
-    }
-  }
+  const handleMessage = createBrowserScreencastMessageHandler(lanes, handlePageEvent)
 
   const finish = (): void => {
     if (closed) {
@@ -271,7 +257,7 @@ export async function startBrowserScreencast(
     void done.then(() => clearTimeout(noFrameTimer))
   } catch (error) {
     if (deviceMetrics.isOverridden()) {
-      await deviceMetrics.clear().catch(() => {})
+      await deviceMetrics.clear(undefined, initialProvenance).catch(() => {})
     }
     finish()
     throw new BrowserError(
@@ -281,11 +267,11 @@ export async function startBrowserScreencast(
   }
 
   return {
-    updateViewport: (requested: BrowserScreencastViewport) => {
+    updateViewport: (requested, provenance) => {
       if (isInactive()) {
         return Promise.resolve()
       }
-      viewport.request(requested)
+      viewport.request(requested, provenance)
       return reemulateScheduler.reemulate('viewer')
     },
     isViewportApplied: viewport.isApplied,
@@ -298,7 +284,8 @@ export async function startBrowserScreencast(
     },
     firstLane: firstLane.handle,
     openLane,
-    stop: () => {
+    // A viewer's stop names its sender, even run outside its call; a host teardown marks nothing.
+    stop: (provenance) => {
       if (isInactive()) {
         return
       }
@@ -310,10 +297,16 @@ export async function startBrowserScreencast(
       }
       void enqueue(async () => {
         // Dismiss before releasing this CDP session; a replacement may block while the dialog is open.
-        answerBrowserJavaScriptDialog(webContents.id, { accept: false, promptText: '' })
+        answerBrowserJavaScriptDialog(
+          webContents.id,
+          { accept: false, promptText: '' },
+          { provenance }
+        )
         if (deviceMetrics.isOverridden()) {
           // Wait for any in-flight capture (e.g. navigation/secondary-lane) before clearing offscreen metrics.
-          await runExclusiveCapture(() => deviceMetrics.clear()).catch(() => {})
+          await runExclusiveCapture(() => deviceMetrics.clear(undefined, provenance)).catch(
+            () => {}
+          )
         }
       }).finally(finish)
     },

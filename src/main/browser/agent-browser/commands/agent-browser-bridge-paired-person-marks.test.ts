@@ -157,7 +157,9 @@ describe('a paired device’s person navigating a tab this desktop shows', () =>
   const pages = new Map<number, MockWebContents & { destroy: () => void }>()
   const renderer = { send: vi.fn(), isDestroyed: () => false, on: vi.fn(), off: vi.fn() }
   const manager = {
+    isAgentLedGuest: () => false,
     isAgentLeadingGuest: () => false,
+    isAgentCommandRunningForGuest: () => false,
     resolvePagePromptTarget: () => ({
       browserPageId: PAGE_ID,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prompts only send to the renderer and check it is alive.
