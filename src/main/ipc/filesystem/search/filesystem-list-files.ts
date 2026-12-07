@@ -16,10 +16,7 @@ import {
   buildExcludePathPrefixes,
   buildRgArgsForQuickOpen
 } from '../../../../shared/quick-open/quick-open-filter'
-import {
-  limitQuickOpenFilesBySerializedBytes,
-  serializedQuickOpenPathBytes
-} from '../../../../shared/quick-open/quick-open-transport-budget'
+import { limitQuickOpenFilesBySerializedBytes } from '../../../../shared/quick-open/quick-open-transport-budget'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
 import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import {
@@ -38,6 +35,7 @@ import {
   finishFilesystemListingProcesses,
   type FilesystemListingProcess
 } from './filesystem-listing-process-cleanup'
+import { createListingAccumulator } from './filesystem-listing-accumulator'
 import {
   createListingNameMatcher,
   readListingFilenameChunk,
@@ -75,8 +73,14 @@ export async function listQuickOpenFiles(
 
   const inventoryBudget =
     maxResults === undefined && maxSerializedBytes === undefined ? new FileInventoryBudget() : null
-  const files = new Set<string>()
-  let serializedBytes = 2
+  const accumulator = createListingAccumulator({
+    includePath,
+    nameMatcher,
+    maxResults,
+    maxSerializedBytes,
+    inventoryBudget
+  })
+  const { files } = accumulator
   const children: FilesystemListingProcess[] = []
   // WSL rg may emit absolute Linux paths; distro identity comes from UNC paths or project runtime.
   const { primary, ignoredPass } = buildRgArgsForQuickOpen({
@@ -110,37 +114,12 @@ export async function listQuickOpenFiles(
           return false
         }
         parseablePathCount++
-        if (
-          !includePath(relPath) ||
-          nameMatcher?.matches(relPath, chunkIsLowercase, chunkIsComposed) === false
-        ) {
-          return false
+        const full = accumulator.add(relPath, chunkIsLowercase, chunkIsComposed)
+        const capacityError = accumulator.capacityError()
+        if (capacityError) {
+          finishFilesystemListingProcesses(children, capacityError)
         }
-        if (files.has(relPath)) {
-          return false
-        }
-        if (maxResults !== undefined && files.size >= maxResults) {
-          return true
-        }
-        if (maxSerializedBytes !== undefined) {
-          const nextBytes = serializedQuickOpenPathBytes(relPath) + (files.size === 0 ? 0 : 1)
-          if (serializedBytes + nextBytes > maxSerializedBytes) {
-            return true
-          }
-          serializedBytes += nextBytes
-        }
-        try {
-          inventoryBudget?.record(relPath)
-        } catch (error) {
-          files.clear()
-          finishFilesystemListingProcesses(
-            children,
-            error instanceof Error ? error : new FileInventoryCapacityError()
-          )
-          return true
-        }
-        files.add(relPath)
-        return maxResults !== undefined && files.size >= maxResults
+        return full
       }
 
       // A synchronous spawn failure has no child to clean up.
@@ -282,10 +261,7 @@ export async function listQuickOpenFiles(
     } else {
       // Give source files first claim on bounded result/transport budgets before large ignored-file output.
       await runRg(primary)
-      if (
-        (maxResults === undefined || files.size < maxResults) &&
-        (maxSerializedBytes === undefined || serializedBytes < maxSerializedBytes)
-      ) {
+      if (accumulator.hasBudgetLeft()) {
         // Keep primary matches if the full-tree ignored pass times out.
         await runRg(ignoredPass).catch((err: unknown) => {
           if (
