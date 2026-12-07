@@ -6,6 +6,8 @@ import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { runSleepWorktree } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'
 import { revalidateTerminalCloseSleep } from '@/components/terminal/tab-lifecycle/terminal-close-sleep'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 
 export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
   const request = useRunningTerminalCloseConfirmStore((state) => state.runningTerminalCloseConfirm)
@@ -76,6 +78,13 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
                   return
                 }
                 if (!eligible) {
+                  // Why: without a word, a Sleep button that vanishes after the click reads as a glitch.
+                  toast.error(
+                    translate(
+                      'auto.components.sidebar.sleep.worktree.flow.8bc3fc0671',
+                      'Failed to sleep workspace'
+                    )
+                  )
                   store.setState({
                     runningTerminalCloseConfirm: {
                       ...current,
