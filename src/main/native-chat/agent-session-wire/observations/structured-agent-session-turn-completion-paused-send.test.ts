@@ -40,6 +40,8 @@ function feedOf(workers: () => readonly AgentChildWorkLivenessCandidate[] = () =
     readChildWork: workers
   })
   const ends: [string, string][] = []
+  // The ends told just before a paused send: the connector keeps that send's delivery for its own.
+  const before: string[] = []
   feed.subscribe({
     id: 'connectors',
     includePrompts: true,
@@ -47,17 +49,20 @@ function feedOf(workers: () => readonly AgentChildWorkLivenessCandidate[] = () =
     emit: (event: AgentSessionTurnCompletionEvent) => {
       if (event.type === 'completion') {
         ends.push([event.completion.turnId, event.completion.outcome])
+        if (event.completion.beforePausedSend) {
+          before.push(event.completion.turnId)
+        }
       }
     }
   })
   let sequence = 0
   const observe = (value: StructuredAgentSessionStatusState) =>
     feed.observeProjection('chat', { epoch: 'e', sequence: (sequence += 1), state: value })
-  return { ends, observe }
+  return { ends, before, observe }
 }
 
 it('tells R’s end before a pending send the pause then refuses, never losing it', () => {
-  const { ends, observe } = feedOf()
+  const { ends, before, observe } = feedOf()
   observe(state({ kind: 'turn', id: 'r', running: true }))
   observe(state({ kind: 'turn', id: 'r', running: true }))
   // R's row completed, its end not yet observed, and S admitted: S owes work.
@@ -69,6 +74,7 @@ it('tells R’s end before a pending send the pause then refuses, never losing i
     ['r', 'success'],
     ['s', 'failure']
   ])
+  expect(before).toEqual(['r'])
 })
 
 it('leaves a true standalone pause as it was: R told once at its own end', () => {

@@ -57,6 +57,16 @@ export function conversationWorking(row: AgentStatusIpcPayload | null): boolean 
   return row ? leadOf(row).state === 'working' : false
 }
 
+/** Where an ended turn came from, read once per end. An end told just before a send the pause
+ *  refused takes no delivery mark: the mark is that send's, and its own end takes it. */
+export function chatTurnEndOrigin(
+  deps: { chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin },
+  news: { sessionId: string; beforePausedSend?: true },
+  turnAt: number | null
+): ConnectorTurnOrigin {
+  return news.beforePausedSend ? 'local' : deps.chatTurnOrigin(news.sessionId, turnAt)
+}
+
 /** Whom an ended chat turn acts for, as its final post tells Orca Cloud: none for a delivery's turn,
  *  whose person the cloud reads from its own record; else the owner only when Orca recorded that the
  *  conversation acts for them (bot-turn-for.ts says why). A delivery is remembered only until a

@@ -257,13 +257,10 @@ export class StructuredAgentSessionTurnCompletionFeed {
         !sameMark(baseline.settled, request) &&
         !hold(request)
       ) {
-        baseline.deferred = this.completionOf(
-          sessionId,
-          session,
-          state,
-          request.id,
-          request.outcome
-        )
+        baseline.deferred = {
+          ...this.completionOf(sessionId, session, state, request.id, request.outcome),
+          beforePausedSend: true
+        }
       }
       baseline.promptHolds.clearOwed()
       return null

@@ -250,7 +250,7 @@ export class ChatTurns {
       return
     }
     // Read with the end's turn id in one tick so both name one turn; its message is read later.
-    const origin = this.deps.chatTurnOrigin(news.sessionId, this.turnOf(paneKey))
+    const origin = turnState.chatTurnEndOrigin(this.deps, news, this.turnOf(paneKey))
     const ended = {
       kind: 'turn-ended' as const,
       ...at,
