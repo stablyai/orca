@@ -4,6 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
+import { useShortcutKeyFilter } from '@/lib/app-commands/global-bare-shortcut-keys'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import {
@@ -67,6 +68,7 @@ export function useGlobalKeybindings(args: {
     workspaceChromeActive: layout.workspaceChromeActive
   }
   const shortcutStateRef = useRef(shortcutState)
+  const keyCanMatch = useShortcutKeyFilter(keybindings, pluginCommands, shortcutPlatform)
   // Mirror committed state before discrete key events; render-phase writes could leak discarded renders.
   useLayoutEffect(() => {
     shortcutStateRef.current = shortcutState
@@ -92,6 +94,14 @@ export function useGlobalKeybindings(args: {
     )
 
     const dispatchShortcutInput = (input: ShortcutDispatchInput): void => {
+      // Other routed owners may run first; never act twice on prevented input.
+      if (input.defaultPrevented || input.isComposing || input.key === 'Process') {
+        return
+      }
+      // Why: plain typing is the hot path; skip the matchers and DOM walks when no binding can match.
+      if (!keyCanMatch(input)) {
+        return
+      }
       const state = readShortcutState()
       const {
         activeView,
@@ -108,10 +118,6 @@ export function useGlobalKeybindings(args: {
         terminalShortcutPolicy
       } = state
 
-      // Other routed owners may run first; never act twice on prevented input.
-      if (input.defaultPrevented || input.isComposing || input.key === 'Process') {
-        return
-      }
       // Let the focused Settings recorder capture shortcuts without executing them.
       if (
         input.target instanceof Element &&
@@ -226,22 +232,22 @@ export function useGlobalKeybindings(args: {
         }
       }
 
-      const handlers = createAppCommandHandlers(state, input, context)
-      if (
-        matchAppShortcut('sidebar.childWorkspaces.toggle') &&
-        handlers.get('sidebar.childWorkspaces.toggle')?.()
-      ) {
+      let handlers: ReturnType<typeof createAppCommandHandlers> | undefined
+      const runMatchingCommand = (actionId: KeybindingActionId): boolean => {
+        if (!matchAppShortcut(actionId)) {
+          return false
+        }
+        handlers ??= createAppCommandHandlers(state, input, context)
+        return handlers.get(actionId)?.() ?? false
+      }
+      if (runMatchingCommand('sidebar.childWorkspaces.toggle')) {
         return
       }
-      if (
-        input.key !== 'Dead' &&
-        matchAppShortcut('view.plugins') &&
-        handlers.get('view.plugins')?.()
-      ) {
+      if (input.key !== 'Dead' && runMatchingCommand('view.plugins')) {
         return
       }
       for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
-        if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
+        if (runMatchingCommand(actionId)) {
           return
         }
       }
@@ -322,5 +328,5 @@ export function useGlobalKeybindings(args: {
       removeAppKeyListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [])
+  }, [keyCanMatch])
 }
