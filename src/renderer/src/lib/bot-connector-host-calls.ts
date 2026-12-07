@@ -43,6 +43,8 @@ export type ConnectorTripWait =
 
 // A wait slice is 45 s on the host; the call allows for the trip there and back.
 const TRIP_WAIT_TIMEOUT_MS = 60_000
+export const CONNECTOR_TRIP_EXPIRED = 'expired'
+export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
 
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
 function call<T>(
@@ -222,12 +224,12 @@ export async function waitForConnectorTrip(
       return waited.result
     }
     if (Date.now() > until) {
-      return { ok: false, error: 'expired' }
+      return { ok: false, error: CONNECTOR_TRIP_EXPIRED }
     }
     if (!waited) {
       // The host keeps the trip during a dropped connection.
       await new Promise((resolve) => setTimeout(resolve, 2_000))
     }
   }
-  return { ok: false, error: 'cancelled' }
+  return { ok: false, error: CONNECTOR_TRIP_CANCELLED }
 }

@@ -4,7 +4,12 @@
 import { refreshBotGitHub } from './bot-github-state'
 import { refreshBotLinear } from './bot-linear-state'
 import { refreshConnectorLinks } from './connector-links-state'
-import { connectorTripCalls, waitForConnectorTrip } from './bot-connector-host-calls'
+import {
+  CONNECTOR_TRIP_CANCELLED as CANCELLED,
+  CONNECTOR_TRIP_EXPIRED as EXPIRED,
+  connectorTripCalls,
+  waitForConnectorTrip
+} from './bot-connector-host-calls'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
 import {
   CONNECT_NO_BOT,
@@ -36,10 +41,7 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type {
-  ConnectorConnectError,
-  ConnectorConnectRedeem
-} from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 
 import {
   IDLE,
@@ -54,9 +56,6 @@ export {
   type ConnectorConnectView
 } from './connector-connect-store'
 
-const EXPIRED: ConnectorConnectError = 'expired'
-// A trip this window ended, or replaced with a newer one: no error to show.
-const CANCELLED = 'cancelled'
 const FAILED = { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed } as const
 
 // What a trip's link changes on the host: its linked accounts, and Linear's or GitHub's own state.
