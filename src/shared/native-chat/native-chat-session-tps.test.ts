@@ -426,4 +426,122 @@ describe('native-chat-session-tps', () => {
       store.record('chat-clear', { journalItems: [oldTurn, clearItem], isWorking: false }, 4_500)
     ).toBeNull()
   })
+
+  it('does not inherit usage from a loaded older turn when latestTurn names a newer unloaded turn', () => {
+    const store = createSessionTpsStore()
+    const olderTurn = makeTurnItem(
+      {
+        turnId: 't1',
+        state: 'completed',
+        startedAt: 1_000,
+        completedAt: 3_000,
+        durationMs: 2_000,
+        contextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 3_000,
+            usage: {
+              inputTokens: 1_000,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 200
+            }
+          }
+        }
+      },
+      1
+    )
+
+    const snap = store.record(
+      'chat-unloaded-turn',
+      {
+        journalItems: [olderTurn],
+        latestTurn: { turnId: 't2', state: 'running', startedAt: 5_000 },
+        turnId: 't2',
+        isWorking: true
+      },
+      6_000
+    )
+    expect(snap).toBeNull()
+  })
+
+  it('reports matching window token delta alongside window duration and clears stale live TPS after stall', () => {
+    const store = createSessionTpsStore()
+    const runningTurn = makeTurnItem({ turnId: 't-win', state: 'running', startedAt: 1_000 }, 1)
+
+    store.record(
+      'chat-window',
+      {
+        journalItems: [runningTurn],
+        turnId: 't-win',
+        isWorking: true,
+        liveContextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 1_000,
+            usage: {
+              inputTokens: 100,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 10
+            }
+          }
+        }
+      },
+      1_000
+    )
+
+    const liveSnap = store.record(
+      'chat-window',
+      {
+        journalItems: [runningTurn],
+        turnId: 't-win',
+        isWorking: true,
+        liveContextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 2_000,
+            usage: {
+              inputTokens: 100,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 60
+            }
+          }
+        }
+      },
+      2_000
+    )
+    expect(liveSnap).toMatchObject({
+      source: 'exact',
+      live: true,
+      outputTokens: 50,
+      durationMs: 1_000
+    })
+    expect(liveSnap?.tps).toBeCloseTo(50, 5)
+
+    // After 8 seconds with no new output (> 6s rolling window), stale speed clears instead of repeating 50 tok/s.
+    const stalledSnap = store.record(
+      'chat-window',
+      {
+        journalItems: [runningTurn],
+        turnId: 't-win',
+        isWorking: true,
+        liveContextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 2_000,
+            usage: {
+              inputTokens: 100,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 60
+            }
+          }
+        }
+      },
+      10_000
+    )
+    expect(stalledSnap).toBeNull()
+  })
 })

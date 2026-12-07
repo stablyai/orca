@@ -12,6 +12,7 @@ import {
   running
 } from '../tools/tasks/dock/worker-dock-stack-fixture'
 import { NativeChatUsageLimitDock } from '../usage/NativeChatUsageLimitDock'
+import { NativeChatSessionTelemetryProvider } from '../usage/native-chat-session-telemetry-context'
 import {
   UsageLimitFixtureProviders,
   usageLimitFixtureMessages,
@@ -164,7 +165,16 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: (
+                    <NativeChatSessionTelemetryProvider
+                      sessionId="composer-surroundings-session"
+                      journalItems={[]}
+                      isWorking={false}
+                      awaitingInput={Boolean(question || prompt)}
+                    >
+                      <RealComposer />
+                    </NativeChatSessionTelemetryProvider>
+                  ),
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}

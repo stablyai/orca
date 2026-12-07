@@ -12,8 +12,8 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import type { AgentJournalTurnLifecycle } from '../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
 import type { StructuredAgentContextUsage } from '../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import {
-  computeSessionCumulativeUsage,
   resolveNativeChatSessionRunState,
+  sharedSessionCumulativeUsageStore,
   type NativeChatSessionCumulativeUsage,
   type NativeChatSessionRunState
 } from '../../../../../shared/native-chat/native-chat-session-telemetry'
@@ -64,6 +64,10 @@ export function NativeChatSessionTelemetryProvider({
   children: ReactNode
 }): React.JSX.Element {
   const [tpsSnapshot, setTpsSnapshot] = useState<NativeChatSessionTpsSnapshot | null>(null)
+  const [cumulativeState, setCumulativeState] = useState<{
+    sessionId: string
+    usage: NativeChatSessionCumulativeUsage | null
+  }>({ sessionId, usage: null })
   const [refreshToken, setRefreshToken] = useState(0)
 
   useLayoutEffect(() => {
@@ -80,6 +84,16 @@ export function NativeChatSessionTelemetryProvider({
     )
     setTpsSnapshot(next)
   }, [sessionId, journalItems, latestTurn, turnId, liveContextUsage, isWorking, refreshToken])
+
+  useLayoutEffect(() => {
+    const nextUsage = sharedSessionCumulativeUsageStore.record(sessionId, {
+      journalItems,
+      latestTurn,
+      turnId,
+      liveContextUsage
+    })
+    setCumulativeState({ sessionId, usage: nextUsage })
+  }, [sessionId, journalItems, latestTurn, turnId, liveContextUsage])
 
   useEffect(() => {
     if (!isWorking) {
@@ -127,17 +141,6 @@ export function NativeChatSessionTelemetryProvider({
     [isWorking, stopping, awaitingInput, hasReadError, latestTurn]
   )
 
-  const cumulativeUsage = useMemo(
-    () =>
-      computeSessionCumulativeUsage({
-        journalItems,
-        latestTurn,
-        turnId,
-        liveContextUsage
-      }),
-    [journalItems, latestTurn, turnId, liveContextUsage]
-  )
-
   const currentContext = useMemo(
     () =>
       contextUsage && contextUsage.usedTokens !== null
@@ -147,16 +150,18 @@ export function NativeChatSessionTelemetryProvider({
   )
 
   const activeTps = tpsSnapshot?.sessionId === sessionId ? tpsSnapshot : null
+  const activeCumulativeUsage =
+    cumulativeState.sessionId === sessionId ? cumulativeState.usage : null
 
   const value = useMemo<NativeChatSessionTelemetry>(
     () => ({
       sessionId,
       runState,
       tps: activeTps,
-      cumulativeUsage,
+      cumulativeUsage: activeCumulativeUsage,
       currentContext
     }),
-    [sessionId, runState, activeTps, cumulativeUsage, currentContext]
+    [sessionId, runState, activeTps, activeCumulativeUsage, currentContext]
   )
 
   return (

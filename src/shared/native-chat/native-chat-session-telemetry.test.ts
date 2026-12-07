@@ -3,6 +3,7 @@ import type { AgentJournalRenderItem } from '../agent-session/journal/agent-sess
 import type { AgentJournalTurnLifecycle } from '../agent-session/journal/agent-journal-turn-lifecycle'
 import {
   computeSessionCumulativeUsage,
+  createSessionCumulativeUsageStore,
   resolveNativeChatSessionRunState
 } from './native-chat-session-telemetry'
 
@@ -252,5 +253,80 @@ describe('native-chat-session-telemetry', () => {
 
     expect(computeSessionCumulativeUsage({ journalItems: reportOnlyItems })).toBeNull()
     expect(computeSessionCumulativeUsage({ journalItems: [] })).toBeNull()
+  })
+
+  it('retains observed turn usage across transcript window trimming and context report overwrites per session', () => {
+    const store = createSessionCumulativeUsageStore()
+    const turn1 = makeTurnItem(
+      {
+        turnId: 't1',
+        state: 'completed',
+        contextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 1_000,
+            usage: {
+              inputTokens: 1_000,
+              cacheCreationInputTokens: 200,
+              cacheReadInputTokens: 300,
+              outputTokens: 100
+            }
+          }
+        }
+      },
+      1
+    )
+    const turn2 = makeTurnItem(
+      {
+        turnId: 't2',
+        state: 'completed',
+        contextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 2_000,
+            usage: {
+              inputTokens: 500,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 400,
+              outputTokens: 100
+            }
+          }
+        }
+      },
+      2
+    )
+
+    expect(store.record('session-1', { journalItems: [turn1, turn2] })?.totalTokens).toBe(2_600)
+
+    // Reducer trims turn1 out of the loaded window and turn2 gets overwritten by a /context report.
+    const turn2ReportOnly = makeTurnItem(
+      {
+        turnId: 't2',
+        state: 'completed',
+        contextUsage: {
+          used: {
+            kind: 'report',
+            model: 'claude-sonnet',
+            usedTokens: 12_000,
+            windowTokens: 200_000,
+            percentage: 6,
+            categories: [],
+            capturedAt: 3_000
+          }
+        }
+      },
+      2
+    )
+    expect(store.record('session-1', { journalItems: [turn2ReportOnly] })).toEqual({
+      totalTokens: 2_600,
+      inputTokens: 1_500,
+      outputTokens: 200,
+      cacheReadInputTokens: 700,
+      cacheCreationInputTokens: 200,
+      turnsCounted: 2
+    })
+
+    // Unrelated session remains strictly isolated.
+    expect(store.record('session-2', { journalItems: [] })).toBeNull()
   })
 })

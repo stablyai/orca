@@ -15,10 +15,11 @@ export type TurnSample = {
   estimatedTokens: number
 }
 
+export const LIVE_TPS_WINDOW_MS = 6_000
 const MIN_DURATION_MS = 250
 const MIN_LIVE_WINDOW_MS = 300
 const MIN_LIVE_DELTA_TOKENS = 1.5
-const LIVE_WINDOW_MS = 6_000
+const MAX_CUMULATIVE_SESSIONS = 200
 
 export function validTpsDuration(
   ms: number | null | undefined,
@@ -40,10 +41,10 @@ export function computeTpsWindowRate(
     return null
   }
   const latestVal = useExact ? latest.exactTokens : latest.estimatedTokens
-  if (latestVal === null || latestVal <= 0) {
+  if (latestVal === null || latestVal <= 0 || nowMs - latest.at > LIVE_TPS_WINDOW_MS) {
     return null
   }
-  const cutoff = nowMs - LIVE_WINDOW_MS
+  const cutoff = nowMs - LIVE_TPS_WINDOW_MS
   let anchor: TurnSample | null = null
   for (let i = samples.length - 2; i >= 0; i -= 1) {
     const candidate = samples[i]
@@ -194,17 +195,42 @@ function isSubagentItem(item: AgentJournalRenderItem): boolean {
   return Boolean(item.agentId || item.parentAgentId)
 }
 
-/**
- * Aggregates cumulative session token usage across all main-thread turns in the journal
- * (including history/restored turns), deduplicated by turnId so live updates replace rather
- * than double-count the active turn.
- */
-export function computeSessionCumulativeUsage(
-  input: SessionCumulativeUsageInput
+function summarizeTurnUsageMap(
+  usageByTurn: ReadonlyMap<string, AgentSessionTokenUsage>
 ): NativeChatSessionCumulativeUsage | null {
-  const { journalItems, latestTurn, turnId, liveContextUsage } = input
-  const usageByTurn = new Map<string, AgentSessionTokenUsage>()
+  if (usageByTurn.size === 0) {
+    return null
+  }
+  let inputTokens = 0
+  let cacheCreationInputTokens = 0
+  let cacheReadInputTokens = 0
+  let outputTokens = 0
+  let totalTokens = 0
+  for (const usage of usageByTurn.values()) {
+    inputTokens += usage.inputTokens
+    cacheCreationInputTokens += usage.cacheCreationInputTokens
+    cacheReadInputTokens += usage.cacheReadInputTokens
+    outputTokens += usage.outputTokens
+    totalTokens += contextTokensFromUsage(usage) + usage.outputTokens
+  }
+  if (totalTokens <= 0) {
+    return null
+  }
+  return {
+    totalTokens,
+    inputTokens,
+    outputTokens,
+    cacheReadInputTokens,
+    cacheCreationInputTokens,
+    turnsCounted: usageByTurn.size
+  }
+}
 
+function mergeObservedTurnUsage(
+  usageByTurn: Map<string, AgentSessionTokenUsage>,
+  input: SessionCumulativeUsageInput
+): void {
+  const { journalItems, latestTurn, turnId, liveContextUsage } = input
   for (const item of journalItems) {
     if (isSubagentItem(item)) {
       continue
@@ -218,48 +244,72 @@ export function computeSessionCumulativeUsage(
       usageByTurn.set(turn.turnId, parsed)
     }
   }
-
   if (latestTurn) {
     const parsed = readBillableTurnUsage(latestTurn.contextUsage)
     if (parsed) {
       usageByTurn.set(latestTurn.turnId, parsed)
     }
   }
-
   const liveParsed = readBillableTurnUsage(liveContextUsage)
   if (liveParsed) {
     const activeTurnKey = turnId ?? latestTurn?.turnId ?? '__live__'
     usageByTurn.set(activeTurnKey, liveParsed)
   }
+}
 
-  if (usageByTurn.size === 0) {
-    return null
+/**
+ * Aggregates cumulative session token usage across all main-thread turns in the journal
+ * (including history/restored turns), deduplicated by turnId so live updates replace rather
+ * than double-count the active turn.
+ */
+export function computeSessionCumulativeUsage(
+  input: SessionCumulativeUsageInput
+): NativeChatSessionCumulativeUsage | null {
+  const usageByTurn = new Map<string, AgentSessionTokenUsage>()
+  mergeObservedTurnUsage(usageByTurn, input)
+  return summarizeTurnUsageMap(usageByTurn)
+}
+
+/**
+ * Session-scoped LRU store that retains observed per-turn usage across transcript window
+ * trimming and subsequent context-report overwrites, strictly isolated by sessionId.
+ */
+export class SessionCumulativeUsageStore {
+  private readonly sessions = new Map<string, Map<string, AgentSessionTokenUsage>>()
+
+  private getOrCreate(sessionId: string): Map<string, AgentSessionTokenUsage> {
+    const existing = this.sessions.get(sessionId)
+    if (existing) {
+      this.sessions.delete(sessionId)
+      this.sessions.set(sessionId, existing)
+      return existing
+    }
+    if (this.sessions.size >= MAX_CUMULATIVE_SESSIONS) {
+      const oldest = this.sessions.keys().next().value
+      if (oldest !== undefined) {
+        this.sessions.delete(oldest)
+      }
+    }
+    const created = new Map<string, AgentSessionTokenUsage>()
+    this.sessions.set(sessionId, created)
+    return created
   }
 
-  let inputTokens = 0
-  let cacheCreationInputTokens = 0
-  let cacheReadInputTokens = 0
-  let outputTokens = 0
-  let totalTokens = 0
-
-  for (const usage of usageByTurn.values()) {
-    inputTokens += usage.inputTokens
-    cacheCreationInputTokens += usage.cacheCreationInputTokens
-    cacheReadInputTokens += usage.cacheReadInputTokens
-    outputTokens += usage.outputTokens
-    totalTokens += contextTokensFromUsage(usage) + usage.outputTokens
-  }
-
-  if (totalTokens <= 0) {
-    return null
-  }
-
-  return {
-    totalTokens,
-    inputTokens,
-    outputTokens,
-    cacheReadInputTokens,
-    cacheCreationInputTokens,
-    turnsCounted: usageByTurn.size
+  record(
+    sessionId: string,
+    input: SessionCumulativeUsageInput
+  ): NativeChatSessionCumulativeUsage | null {
+    if (!sessionId) {
+      return null
+    }
+    const usageByTurn = this.getOrCreate(sessionId)
+    mergeObservedTurnUsage(usageByTurn, input)
+    return summarizeTurnUsageMap(usageByTurn)
   }
 }
+
+export function createSessionCumulativeUsageStore(): SessionCumulativeUsageStore {
+  return new SessionCumulativeUsageStore()
+}
+
+export const sharedSessionCumulativeUsageStore = createSessionCumulativeUsageStore()

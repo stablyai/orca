@@ -2,11 +2,15 @@ import type { ComponentProps, RefObject } from 'react'
 import { BotServerOutageCard } from '@/components/bots/BotServerOutageCard'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { NativeChatComposer } from '../../composer/NativeChatComposer'
+import { NativeChatComposerTelemetryBadge } from '../../composer/controls/NativeChatComposerTelemetryBadge'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import { NativeChatSessionTelemetryProvider } from '../../usage/native-chat-session-telemetry-context'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
+
+const PROMPT_FOOTER_TEXT =
+  'min-w-0 overflow-x-clip text-ellipsis text-2xs whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
 
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]
 type TelemetryProviderProps = ComponentProps<typeof NativeChatSessionTelemetryProvider>
@@ -77,7 +81,7 @@ export function NativeChatStructuredDockFooter({
           inCard={setupFailedInCard}
         />
       )}
-      {composerShown ? (
+      {composerShown || awaitingInput ? (
         <NativeChatSessionTelemetryProvider
           sessionId={pane.sessionId}
           journalItems={telemetrySource.liveJournalItems}
@@ -90,20 +94,28 @@ export function NativeChatStructuredDockFooter({
           awaitingInput={awaitingInput}
           hasReadError={hasReadError}
         >
-          <NativeChatComposer
-            ref={composerRef}
-            terminalTabId={pane.tabId}
-            paneKey={paneKey}
-            draftScopeKey={structuredAgentSessionDraftScopeKey(pane.sessionId)}
-            targetPtyId={null}
-            agent={pane.agent}
-            {...stopControls.composer}
-            unavailableHint={install.unavailableHint}
-            steerHead={steerHead}
-            structuredTransport={transport}
-            notices={notices}
-            recallSource={{ messages, withoutImageMarkers: true }}
-          />
+          {composerShown ? (
+            <NativeChatComposer
+              ref={composerRef}
+              terminalTabId={pane.tabId}
+              paneKey={paneKey}
+              draftScopeKey={structuredAgentSessionDraftScopeKey(pane.sessionId)}
+              targetPtyId={null}
+              agent={pane.agent}
+              {...stopControls.composer}
+              unavailableHint={install.unavailableHint}
+              steerHead={steerHead}
+              structuredTransport={transport}
+              notices={notices}
+              recallSource={{ messages, withoutImageMarkers: true }}
+            />
+          ) : (
+            <div className="mt-1 flex h-5.5 shrink-0 min-w-0 items-center px-3 text-2xs text-chat-foreground-faint">
+              <span className="ml-auto flex min-w-0 shrink items-center empty:hidden">
+                <NativeChatComposerTelemetryBadge textClassName={PROMPT_FOOTER_TEXT} />
+              </span>
+            </div>
+          )}
         </NativeChatSessionTelemetryProvider>
       ) : null}
     </>

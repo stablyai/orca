@@ -141,22 +141,27 @@ export function extractTurnOutputStats(
   }
 
   let effectiveTurn: AgentJournalTurnLifecycle | null = targetTurnRow?.turn ?? null
-  if (
-    latestTurn &&
-    (!effectiveTurn ||
-      (turnId && latestTurn.turnId === turnId) ||
-      (latestTurn.turnId === effectiveTurn.turnId &&
-        (latestTurn.completedAt !== undefined ||
-          latestTurn.durationMs !== undefined ||
-          latestTurn.contextUsage !== undefined)))
-  ) {
-    effectiveTurn = effectiveTurn
-      ? {
+  if (latestTurn) {
+    if (!effectiveTurn) {
+      effectiveTurn = latestTurn
+    } else if (latestTurn.turnId === effectiveTurn.turnId) {
+      if (
+        latestTurn.completedAt !== undefined ||
+        latestTurn.durationMs !== undefined ||
+        latestTurn.contextUsage !== undefined
+      ) {
+        effectiveTurn = {
           ...effectiveTurn,
           ...latestTurn,
           contextUsage: latestTurn.contextUsage ?? effectiveTurn.contextUsage
         }
-      : latestTurn
+      }
+    } else if (turnId && latestTurn.turnId === turnId) {
+      // Latest active turn is not loaded in scopedItems yet: use it independently and
+      // discard the older loaded turn row so prior turn usage/text never bleeds into it.
+      targetTurnRow = null
+      effectiveTurn = latestTurn
+    }
   }
 
   let lastUserSequence = 0

@@ -1,4 +1,5 @@
 import {
+  LIVE_TPS_WINDOW_MS,
   computeTpsWindowRate,
   validTpsDuration,
   type TurnSample
@@ -48,6 +49,12 @@ function buildStreamingSnapshot(
   stats: ExtractedTurnOutputStats,
   nowMs: number
 ): NativeChatSessionTpsSnapshot | null {
+  const latestSample = turn.samples.at(-1)
+  const outputStalled = latestSample !== undefined && nowMs - latestSample.at > LIVE_TPS_WINDOW_MS
+  if (outputStalled) {
+    return null
+  }
+
   if (stats.exactOutputTokens !== null && stats.exactOutputTokens > 0) {
     const win = computeTpsWindowRate(turn.samples, nowMs, true)
     if (win) {
@@ -57,7 +64,7 @@ function buildStreamingSnapshot(
         tps: win.tps,
         source: 'exact',
         live: true,
-        outputTokens: stats.exactOutputTokens,
+        outputTokens: Math.round(win.tokens),
         durationMs: win.durationMs,
         updatedAt: nowMs
       }
@@ -88,7 +95,7 @@ function buildStreamingSnapshot(
         tps: win.tps,
         source: 'estimated',
         live: true,
-        outputTokens: Math.round(stats.estimatedOutputTokens),
+        outputTokens: Math.round(win.tokens),
         durationMs: win.durationMs,
         updatedAt: nowMs
       }

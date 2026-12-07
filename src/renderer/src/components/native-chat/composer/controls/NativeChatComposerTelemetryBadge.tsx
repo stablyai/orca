@@ -79,12 +79,13 @@ export function NativeChatComposerTelemetryBadge({
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          tabIndex={0}
           data-composer-session-telemetry=""
-          data-session-run-state={runState}
           data-tps-source={tps?.source ?? 'none'}
           data-tps-live={tps?.live ? 'true' : 'false'}
+          data-session-run-state={runState}
           aria-label={inlineText}
-          className="inline-flex h-5.5 min-w-0 shrink items-center gap-1 rounded px-1.5 font-mono tabular-nums text-chat-foreground-faint select-none"
+          className="inline-flex h-5.5 min-w-0 shrink items-center gap-1 rounded px-1.5 font-mono tabular-nums text-chat-foreground-faint select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span
             className={cn('size-1.5 shrink-0 rounded-full', runStateDotClass(runState))}
@@ -184,7 +185,7 @@ export function NativeChatComposerTelemetryBadge({
                 <span className="text-muted-foreground">
                   {t(
                     'components.native-chat.composerTelemetry.cumulativeNote',
-                    'Cumulative non-overlapping turn spend across this session (distinct from single-turn context window).'
+                    'Sum of latest reported response tokens across observed turns in this session (distinct from single-turn context window; excludes unloaded history and intermediate tool-loop calls).'
                   )}
                 </span>
               </>
