@@ -29,7 +29,7 @@ export function pickRestartCatchUpRuns(
   for (const automation of automations) {
     const run = newest.get(automation.id)
     // A dispatching row may already have reached its agent, so only an unclaimed row reruns.
-    if (run && run.status === 'pending' && automation.enabled && !automation.once) {
+    if (run && run.status === 'pending' && automation.enabled) {
       picked.set(automation.id, run)
     }
   }
@@ -54,8 +54,11 @@ export function restartCatchUpDecision(input: {
   if (!run || run.status !== 'pending') {
     return 'settled'
   }
-  if (!automation || !automation.enabled || automation.once) {
+  if (!automation || !automation.enabled) {
     return 'strand'
+  }
+  if (automation.once) {
+    return 'launch'
   }
   if (
     missedBeyondGrace({

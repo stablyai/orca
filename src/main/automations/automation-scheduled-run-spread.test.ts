@@ -11,7 +11,10 @@ import { WAIT_EXPIRY_MS } from '../../shared/automation-once'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { earliestWslHostAutomationDue } from '../wsl/host-lifecycle/wsl-host-automation-wake'
-import { restartCatchUpDecision } from './dispatch/automation-restart-catch-up'
+import {
+  pickRestartCatchUpRuns,
+  restartCatchUpDecision
+} from './dispatch/automation-restart-catch-up'
 import { automationIsDue, runOnceDue } from './automation-due-runs'
 import type { AutomationTriggerRunContext } from './automation-trigger-runs'
 
@@ -291,5 +294,42 @@ describe('runOnceDue expiry without a deadline', () => {
     expect(expire).toHaveBeenCalledTimes(1)
     expect(runs).toHaveLength(0)
     expect(dispatched).toHaveLength(0)
+  })
+
+  it('catches up an unclaimed pending scheduled run for an enabled once wait across restart', () => {
+    const enabledWait = noByWait(true)
+    const disabledWait = { ...enabledWait, id: 'wait-disabled', enabled: false }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restart catch-up reads only these fields
+    const pendingRun = {
+      id: 'run-pending',
+      automationId: enabledWait.id,
+      trigger: 'scheduled',
+      status: 'pending',
+      scheduledFor: DTSTART + WAIT_EXPIRY_MS
+    } as AutomationRun
+    const disabledRun = { ...pendingRun, id: 'run-disabled', automationId: disabledWait.id }
+
+    const picked = pickRestartCatchUpRuns([enabledWait, disabledWait], [pendingRun, disabledRun])
+    expect([...picked.keys()]).toEqual([enabledWait.id])
+    expect(
+      restartCatchUpDecision({
+        automation: enabledWait,
+        run: pendingRun,
+        now: DTSTART + WAIT_EXPIRY_MS + 60_000,
+        wakeGateDelayMs: 0,
+        latestOccurrence: null,
+        heldSpreadMs: 0
+      })
+    ).toBe('launch')
+    expect(
+      restartCatchUpDecision({
+        automation: disabledWait,
+        run: disabledRun,
+        now: DTSTART + WAIT_EXPIRY_MS + 60_000,
+        wakeGateDelayMs: 0,
+        latestOccurrence: null,
+        heldSpreadMs: 0
+      })
+    ).toBe('strand')
   })
 })

@@ -112,7 +112,7 @@ export function createAutomationRun(
         ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
         : run.trigger !== 'event' &&
           run.scheduledFor === scheduledFor &&
-          !(automation.once && run.status.startsWith('skipped_')))
+          !(automation.once && run.status === 'skipped_unavailable'))
   )
   if (existing) {
     return existing
