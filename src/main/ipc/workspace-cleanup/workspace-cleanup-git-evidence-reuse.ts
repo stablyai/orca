@@ -78,6 +78,8 @@ export type WorkspaceCleanupGitEvidencePass = {
   ) => WorkspaceCleanupRepoEvidenceReuse
   /** Keeps only rows this pass kept, so a would-remove row is always re-read. */
   commit: (keptWorktreeIds: Iterable<string>) => void
+  /** False on user-asked runs (`run-now`, `cli`) so cold usage-limit reads are not throttled. */
+  reusesEvidence?: boolean
 }
 
 /** Runner-only memo of kept rows' Git evidence; manual scans and removal rechecks never read it. */
@@ -106,6 +108,7 @@ export class WorkspaceCleanupGitEvidenceReuse {
     })
     const backlog = { count: 0 }
     return {
+      reusesEvidence: options.reuse,
       forRepo: (repo, prCache, repoRefs, signal) =>
         repoEvidenceReuse({
           repo,

@@ -22,7 +22,10 @@ import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-p
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/removal/runtime-interrupted-local-worktree-removal'
-import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  captureAcceptedCheckoutGuard,
+  readCheckoutMarkerIdentity
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
 import { resolveArchivableCheckout } from '../../../runtime/workspaces/archive/workspace-archive-checkout'
@@ -45,6 +48,10 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
     runHook: runHookSpy
   }
 })
+
+vi.mock('../../../workspace-hooks/archive-hook-config-lookup', () => ({
+  hasEffectiveArchiveScriptAsync: async () => true
+}))
 
 let scratchDir = ''
 
@@ -171,7 +178,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
@@ -215,7 +222,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(existsSync(worktreePath)).toBe(false)
@@ -407,6 +414,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     await loadWorktreeRemovalRecords(recordsDir)
 
     const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    const checkoutGuard = await captureAcceptedCheckoutGuard(worktreePath)
     await unlink(join(worktreePath, '.git'))
     await writeFile(join(worktreePath, 'keep.txt'), 'preserve\n')
 
@@ -421,7 +429,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const worktreeId = `repo::${worktreePath}`
     const accepted = await removeRuntimeRegisteredLocalWorktree({
       repo,
-      target: { id: worktreeId, repoId: 'repo', path: worktreePath },
+      target: { id: worktreeId, repoId: 'repo', path: worktreePath, checkoutGuard },
       registeredWorktree: {
         path: worktreePath,
         head,
@@ -452,7 +460,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     expect(accepted.warning).toBeUndefined()
     expect(runHookSpy).not.toHaveBeenCalled()
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('preserve\n')
   })
 
@@ -495,7 +503,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       'local'
     )
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(metadataRemoved).toBe(true)
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('keep me\n')
   })
