@@ -19,9 +19,14 @@ import { botPrWatchAutomationId } from './bot-pr-watch-triggers'
 import type { BotRunFields } from './bot-run-message-body'
 import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
-
 const NOW = 1_700_000_000_000
 const CI_PASS = 'bpw-s:ci_passed:acme/app#42'
+const openMeta = (headSha: string | null = 'aaa111'): BotPrWatchLiveMeta => ({
+  draft: false,
+  headSha,
+  state: 'open'
+})
+const typed = <T>(v: T): T => v
 const makeBot = (id: string, overrides: Partial<Bot> = {}): Bot =>
   BotSchema.parse({
     hostId: 'local',
@@ -66,7 +71,6 @@ const delivery = (
     ...event
   }
 })
-
 describe('BotPrWatchRuntime', () => {
   const dirs: string[] = []
   afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
@@ -76,20 +80,19 @@ describe('BotPrWatchRuntime', () => {
       store = BotItemsStore.open(dbPath)
     dirs.push(dir)
     const st = {
-      roStore: null as BotItemsStore | null,
+      roStore: typed<BotItemsStore | null>(null),
       readOnly: false,
       clock: NOW,
       botsEnabled: true,
       metaCalls: 0,
       triggerChanges: 0,
-      automations: [] as Pick<Automation, 'enabled' | 'bot' | 'on' | 'once' | 'dtstart'>[],
+      automations: typed<Pick<Automation, 'enabled' | 'bot' | 'on' | 'once' | 'dtstart'>[]>([]),
       bots: opts.bots ?? [makeBot('bot-a'), makeBot('bot-b')],
-      fetchImpl: (async () => ({ draft: false, headSha: 'aaa111', state: 'open' })) as (
-        pr: string,
-        s?: AbortSignal
-      ) => Promise<BotPrWatchLiveMeta | null>,
-      wakeImpl: null as ((run: BotRunFields) => Promise<void>) | null,
-      updateHook: null as (() => Promise<void>) | null
+      fetchImpl: typed<(pr: string, s?: AbortSignal) => Promise<BotPrWatchLiveMeta | null>>(
+        async () => openMeta()
+      ),
+      wakeImpl: typed<((run: BotRunFields) => Promise<void>) | null>(null),
+      updateHook: typed<(() => Promise<void>) | null>(null)
     }
     const syncCalls: unknown[] = [],
       wakes: {
@@ -549,7 +552,6 @@ describe('BotPrWatchRuntime', () => {
       ro.dispose()
     }
   })
-
   it('skips reconciliation on unrelated bot writes and avoids trigger rebuilds on no-op syncs', async () => {
     const h = harness()
     try {
