@@ -12,7 +12,10 @@ import {
   pluginSourceLabel
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginInstallSourceInfo } from '../../../shared/plugins/installation/plugin-install-source-info'
+import {
+  pluginInstallSourceLines,
+  type PluginInstallSourceInfo
+} from '../../../shared/plugins/installation/plugin-install-source-info'
 import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { PluginPolicySource } from '../activation/plugin-activation-policy'
@@ -70,7 +73,7 @@ export type PluginCliInstallOutcome = {
   approval: PluginCliInstallApproval
   /** The source the install kept: an earlier record's when its identical bytes were already installed. */
   source: PluginInstallSourceInfo
-  /** Set only when identical bytes kept an earlier record from another source or commit than requested. */
+  /** Set when identical bytes kept an earlier record whose displayed provenance differs. */
   requestedSource?: PluginInstallSourceInfo
 }
 
@@ -236,6 +239,7 @@ export async function settlePluginCliCandidate(
           })
   // Why the publication's own record: same bytes keep the earlier install's provenance, so report that.
   const { kept } = outcome
+  const source = kept ? keptSourceInfo(kept, candidate.source) : candidate.source
   return {
     pluginKey,
     version: outcome.version,
@@ -243,8 +247,12 @@ export async function settlePluginCliCandidate(
     contentHash: outcome.contentHash,
     resolvedCommit: kept ? kept.resolvedCommit : outcome.resolvedCommit,
     approval,
-    source: kept ? keptSourceInfo(kept, candidate.source) : candidate.source,
-    ...(kept ? { requestedSource: candidate.source } : {})
+    source,
+    ...(kept &&
+    pluginInstallSourceLines(source).join('\n') !==
+      pluginInstallSourceLines(candidate.source).join('\n')
+      ? { requestedSource: candidate.source }
+      : {})
   }
 }
 
