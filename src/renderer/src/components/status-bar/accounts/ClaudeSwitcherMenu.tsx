@@ -21,6 +21,7 @@ export type ClaudeSwitcherMenuProps = {
   iconOnly?: boolean
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
+  renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
 } & (
   | { chatAction: ChatAccountAction; ownerUsage?: never }
   /** The status bar's owner observation: rows list that owner's accounts and readings. */
@@ -67,7 +68,9 @@ function ChatClaudeSwitcherMenu(
   const owner = useMemo(() => accountOwnerFor(target, distro), [target, distro])
   const ownerUsage = useAccountOwnerUsage(
     owner,
-    useAppStore((s) => s.rateLimits)
+    useAppStore((s) => s.rateLimits),
+    null,
+    { includeAntigravity: false }
   )
   return (
     <ClaudeSwitcherForOwner

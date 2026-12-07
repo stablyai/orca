@@ -1,6 +1,6 @@
-import { X } from 'lucide-react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
+import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useAppStore } from '../../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -50,20 +50,13 @@ export function UpdateAvailableRichContent({
     release.mediaUrl && !mediaFailed && !(prefersReducedMotion && isAnimatedGif(release.mediaUrl))
   return (
     <div className="flex flex-col gap-3 p-4">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold">
-          {t('auto.components.UpdateCard.f58b5c57a6', 'New:')} {release.title}
-        </h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-        >
-          <X className="size-3.5" />
-        </Button>
-      </div>
+      <NoticeCloseButton
+        label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+        onClick={onClose}
+      />
+      <h3 className="text-sm font-semibold">
+        {t('auto.components.UpdateCard.f58b5c57a6', 'New:')} {release.title}
+      </h3>
       {showMedia && (
         <div className="relative overflow-hidden rounded-md">
           {!mediaLoaded && (
@@ -137,20 +130,13 @@ export function UpdateAvailableSimpleContent({
   const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
   return (
     <div className="flex flex-col gap-2.5 p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold">
-          {t('auto.components.UpdateCard.9abc59f814', 'Update Available')}
-        </h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-        >
-          <X className="size-3.5" />
-        </Button>
-      </div>
+      <NoticeCloseButton
+        label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+        onClick={onClose}
+      />
+      <h3 className="text-sm font-semibold">
+        {t('auto.components.UpdateCard.9abc59f814', 'Update Available')}
+      </h3>
       <p className="text-sm text-muted-foreground">
         {t('auto.components.UpdateCard.05ad78a6d1', 'Orca v{{value0}} is ready.', {
           value0: version

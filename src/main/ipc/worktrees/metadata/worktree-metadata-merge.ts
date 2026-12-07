@@ -10,16 +10,19 @@ export function mergeWorktree(
   repoId: string,
   git: GitWorktreeInfo,
   meta: WorktreeMeta | undefined,
-  defaultDisplayName?: string
+  defaultDisplayName?: string,
+  precomputed?: { branchShort: string; automaticDisplayName: string }
 ): Worktree {
-  const branchShort = git.branch.replace(/^refs\/heads\//, '')
+  const branchShort = precomputed?.branchShort ?? git.branch.replace(/^refs\/heads\//, '')
   const creatorProvenance = normalizeWorkspaceCreatorProvenance(meta?.creatorProvenance)
   const worktreeId = `${repoId}::${git.path}`
-  const automaticDisplayName = automaticWorktreeDisplayName({
-    branch: git.branch,
-    projectName: defaultDisplayName,
-    path: git.path
-  })
+  const automaticDisplayName =
+    precomputed?.automaticDisplayName ??
+    automaticWorktreeDisplayName({
+      branch: git.branch,
+      projectName: defaultDisplayName,
+      path: git.path
+    })
   // CLI-created labels predate displayNameIsPinned but are still explicit names.
   const legacyCliDisplayNameIsPinned =
     meta?.displayNameIsPinned === undefined && meta?.cliProvenance?.kind === 'created-by-cli'
@@ -41,6 +44,9 @@ export function mergeWorktree(
     ...(meta?.projectHostSetupId !== undefined
       ? { projectHostSetupId: meta.projectHostSetupId }
       : {}),
+    ...(meta?.taskFolderId !== undefined ? { taskFolderId: meta.taskFolderId } : {}),
+    ...(meta?.taskFolderRoot !== undefined ? { taskFolderRoot: meta.taskFolderRoot } : {}),
+    ...(meta?.taskFolderMembers !== undefined ? { taskFolderMembers: meta.taskFolderMembers } : {}),
     ...(meta?.ephemeralVmCheckoutMode !== undefined
       ? { ephemeralVmCheckoutMode: meta.ephemeralVmCheckoutMode }
       : {}),
@@ -91,6 +97,7 @@ export function mergeWorktree(
       ? { automationProvenance: meta.automationProvenance }
       : {}),
     ...(meta?.cliProvenance !== undefined ? { cliProvenance: meta.cliProvenance } : {}),
+    ...(meta?.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta?.pendingFirstAgentMessageRename !== undefined
       ? { pendingFirstAgentMessageRename: meta.pendingFirstAgentMessageRename }
       : {}),

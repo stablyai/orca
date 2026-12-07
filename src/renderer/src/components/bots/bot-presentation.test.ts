@@ -28,6 +28,25 @@ const TOO_OLD_REPLY: RuntimeRpcFailure = {
 }
 
 describe('botErrorMessage', () => {
+  it('says why items are read-only, from a host that sends the code alone or with its failure', () => {
+    const words =
+      'This Orca is older than the one that last changed your items. Update Orca to edit them.'
+    const reply = (data?: unknown): RuntimeRpcFailure => ({
+      id: 'desktop-ipc',
+      ok: false,
+      error: {
+        code: 'items_read_only',
+        message: 'Items were updated by a newer Orca; update Orca to change them.',
+        ...(data ? { data } : {})
+      },
+      _meta: { runtimeId: 'runtime-1' }
+    })
+    expect(botErrorMessage(new RuntimeRpcCallError(reply()))).toBe(words)
+    expect(
+      botErrorMessage(new RuntimeRpcCallError(reply({ botFailure: { code: 'itemsReadOnly' } })))
+    ).toBe(words)
+  })
+
   it('names the agent release a refused bot chat needs', () => {
     const message = botErrorMessage(new RuntimeRpcCallError(TOO_OLD_REPLY))
 

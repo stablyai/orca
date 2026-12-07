@@ -1,3 +1,5 @@
+import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
+import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { PaintedRestorePane } from '../../../shared/terminal/replay/painted-restore-ack'
 import type {
@@ -37,6 +39,11 @@ import type {
   RequestKind
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { PreloadApi } from '../../api-types'
+import type { PtyApi } from './pty-api'
+import type {
+  PaneAttachReply,
+  PaneAttachRequest
+} from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 
@@ -90,7 +97,7 @@ export const ptySessionControlApi = {
     isAlternateScreen?: boolean
     replay?: string
     sessionExpired?: boolean
-    coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+    coldRestore?: TerminalColdRestore
     startupCwdFallback?: { kind: 'worktree'; cwd: string }
     agentResumeUnavailable?: true
     agentResumeRefused?: 'chat-home' | 'chat-writing' | 'unverifiable'
@@ -99,7 +106,12 @@ export const ptySessionControlApi = {
     launchToken?: string
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
     shellReadyArmed?: boolean
+    effectiveShellOverride?: string
   }> => ipcRenderer.invoke('pty:spawn', opts),
+  attachPane: (
+    request: PaneAttachRequest
+  ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
+    ipcRenderer.invoke('pty:attachPane', request),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
     ipcRenderer.send('pty:write', { id, data, inputKind })
   },
@@ -111,6 +123,13 @@ export const ptySessionControlApi = {
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ): Promise<boolean> =>
     ipcRenderer.invoke('pty:writeAccepted', { id, data, inputKind, ...options }),
+  evaluateDraftHook: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> =>
+    ipcRenderer.invoke('pty:evaluateDraftHook', { id, data, inputKind, enter }),
   onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
       callback(payload)
@@ -176,8 +195,13 @@ export const ptySessionControlApi = {
   setRendererPtyVisible: (id: string, visible: boolean): void => {
     ipcRenderer.send('pty:setRendererPtyVisible', { id, visible })
   },
-  setHiddenRendererPty: (id: string, hidden: boolean, retainGraphics?: boolean): void => {
-    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden, retainGraphics })
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainGraphics?: boolean,
+    retainTail?: boolean
+  ): void => {
+    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden, retainGraphics, retainTail })
   },
   setPtyDeliveryInterest: (id: string, interested: boolean): void => {
     ipcRenderer.send('pty:setPtyDeliveryInterest', { id, interested })
@@ -214,21 +238,8 @@ export const ptySessionControlApi = {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null> => ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
+  ): Promise<PtyMainBufferSnapshot | null> =>
+    ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

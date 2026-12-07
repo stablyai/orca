@@ -161,6 +161,22 @@ export async function runPopoverChecks({ check, scene, assert }) {
     })
   )
 
+  await check('a click on a hover-opened panel pins it; a second click closes it', () =>
+    scene('twentyFolded720', {}, async (page) => {
+      await hoverOpen(page, assert)
+      await page.mouse.down()
+      await page.mouse.up()
+      await page.waitForTimeout(50)
+      assert(await expanded(page), 'the click closed the panel the hover had opened')
+      await away(page)
+      await page.waitForTimeout(500)
+      assert(await expanded(page), 'a pinned panel closed when the pointer left')
+      await toggle(page).click()
+      await page.waitForTimeout(50)
+      assert(!(await expanded(page)), 'a second click did not close it')
+    })
+  )
+
   await check('under reduced motion the panel opens at once', () =>
     scene('twentyFolded720', {}, async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })

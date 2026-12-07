@@ -1,7 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithTerminalSleepSnapshot } from './worktree-terminal-sleep-snapshot'
 import { setsEqual } from '../identity/runtime-worktree-binding-index'
-import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
+import {
+  ptyInList,
+  type PtyList,
+  type RuntimeLeafRecord,
+  teammateOfPty,
+  ptyFiledIn
+} from '../records/runtime-terminal-state-records'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   worktreePtyBelongsToHost,
@@ -11,6 +17,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
+import { markPaneSleeping } from '../surface/pane-start-statuses'
 
 // Overlapping inventories can invalidate post-stop checks; retry within a fresh list budget before calling confirmed exits unverifiable.
 const POST_STOP_LIVENESS_RETRY_MS = PTY_CONTROLLER_LIST_TIMEOUT_MS
@@ -46,7 +53,11 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     if (!refreshedPtyLiveness) {
       throw new Error('terminal_liveness_unavailable')
     }
-    const livePtyIds = this.getLivePtyIdsForWorktree(worktree.id, refreshedPtyLiveness)
+    // A shared agent's Home keeps each person's terminals in their own list: exact within that list.
+    const list = teammateOfPty(this.ptysById.get([...expected][0]!)) ?? 'host'
+    const liveInList = (fresh: ReadonlySet<string>) =>
+      this.getLivePtyIdsForWorktree(worktree.id, list, fresh)
+    const livePtyIds = liveInList(refreshedPtyLiveness)
     const targetOnly = opts.targetOnly === true
     const expectedIsLive = [...expected].every((ptyId) => livePtyIds.has(ptyId))
     if (targetOnly ? !expectedIsLive : !setsEqual(livePtyIds, expected)) {
@@ -97,7 +108,7 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
         postStopFailure: 'terminal_liveness_unavailable'
       }
     }
-    const remainingLivePtyIds = this.getLivePtyIdsForWorktree(worktree.id, postStopLiveness)
+    const remainingLivePtyIds = liveInList(postStopLiveness)
     const stoppedTargetsStillLive = [...expected].filter((ptyId) => remainingLivePtyIds.has(ptyId))
     if (targetOnly ? stoppedTargetsStillLive.length > 0 : remainingLivePtyIds.size > 0) {
       return {
@@ -137,9 +148,11 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     }
   }
 
-  /** With `hostFence`, only that host's copy: a same-id twin's PTYs are another host's. */
+  /** A workspace's live terminals in one list (`ptyInList`). With `hostFence`, only that host's copy:
+   *  a same-id twin's PTYs are another host's. */
   protected getLivePtyIdsForWorktree(
     worktreeId: string,
+    list: PtyList | 'every',
     freshPtyIds?: ReadonlySet<string>,
     hostFence?: WorktreePtyHostFence
   ): Set<string> {
@@ -156,7 +169,7 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     }
     for (const pty of this.ptysById.values()) {
       if (
-        worktreeIdsEqual(pty.worktreeId, worktreeId) &&
+        ptyFiledIn(pty.worktreeId, worktreeId, list) &&
         pty.connected &&
         (!freshPtyIds || freshPtyIds.has(pty.ptyId))
       ) {
@@ -166,7 +179,7 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     // Main-bound terminals can survive listing gaps; only certified exits or fresh inventory remove them.
     for (const pty of ORCA_LAYOUT_OWNER_IS_MAIN ? this.ptysById.values() : []) {
       if (
-        worktreeIdsEqual(pty.worktreeId, worktreeId) &&
+        ptyFiledIn(pty.worktreeId, worktreeId, list) &&
         mainHoldsTerminal(this, pty.ptyId) &&
         this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited' &&
         (!freshPtyIds || freshPtyIds.has(pty.ptyId))
@@ -174,11 +187,13 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
         ptyIds.add(pty.ptyId)
       }
     }
-    if (hostFence) {
-      for (const ptyId of ptyIds) {
-        if (!worktreePtyBelongsToHost(ptyId, this.ptysById.get(ptyId)?.connectionId, hostFence)) {
-          ptyIds.delete(ptyId)
-        }
+    for (const ptyId of ptyIds) {
+      const pty = this.ptysById.get(ptyId)
+      if (
+        !ptyInList(pty, list) ||
+        (hostFence && !worktreePtyBelongsToHost(ptyId, pty?.connectionId, hostFence))
+      ) {
+        ptyIds.delete(ptyId)
       }
     }
     return ptyIds
@@ -245,6 +260,13 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     }
     if (newlyCommittedPtyIds.length === 0) {
       return
+    }
+    for (const ptyId of newlyCommittedPtyIds) {
+      const paneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+      if (paneKey) {
+        // A slept pane still names its stopped terminal: views must wake it, never wait for it to bind.
+        markPaneSleeping(this.paneStartStatuses, paneKey)
+      }
     }
     this.emitClientEvent({
       type: 'worktreeTerminalSleepState',

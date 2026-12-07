@@ -13,7 +13,11 @@ import {
   type AgentSessionRestartTask
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionProviderHandleRoot,
+  CLAUDE_STRUCTURED_HANDLE_NAMESPACE,
+  isAgentSessionProviderHandleInNamespace
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { orcaStopCauseOfRow } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import {
@@ -126,6 +130,14 @@ export function crashCutResumeMarker(input: {
   if (!leadCut && tasks.length === 0) {
     return null
   }
+  const claudeQuestionInterrupted =
+    isAgentSessionProviderHandleInNamespace(head.handle, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) &&
+    settled.some(
+      (item) =>
+        inTurn(item, turnItem.itemId) &&
+        item.body.kind === 'question' &&
+        item.body.resolution.state === 'cancelled'
+    )
   return {
     sessionId: input.sessionId,
     work: { kind: 'turn', id: turn.turnId },
@@ -148,7 +160,8 @@ export function crashCutResumeMarker(input: {
     activity: {
       state: prompts.length > 0 ? 'blocked' : leadCut ? 'working' : 'done',
       prompts,
-      tasks
+      tasks,
+      ...(claudeQuestionInterrupted ? { claudeQuestionInterrupted: true } : {})
     }
   }
 }

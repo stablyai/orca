@@ -1,5 +1,5 @@
 // Gmail reads for `orca gmail search|read`: threads found with Gmail's own search syntax, and a
-// thread or message as text, paged by character offset across its bodies. Mail is someone else's
+// thread or message as text, paged by offset across its bodies. Mail is someone else's
 // words; the CLI shows it fenced as content.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -18,14 +18,17 @@ import {
 } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
+  attachmentPart,
   attachmentsOf,
-  bodyText,
-  findPart,
+  bodyParts,
   header,
   MessageSchema,
+  partText,
   sentAt,
   ThreadListSchema,
-  ThreadSchema
+  ThreadSchema,
+  TOP_PART_ID,
+  type Message
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
 import { htmlToText } from './google-html-text'
@@ -105,6 +108,37 @@ function clipHeader(value: string | undefined): string {
   return text.length > HEADER_MAX_CHARS ? `${text.slice(0, HEADER_MAX_CHARS)} (cut)` : text
 }
 
+async function gmailAttachmentData(
+  api: GoogleApi,
+  messageId: string,
+  attachmentId: string
+): Promise<string> {
+  const answer = await api.get(
+    'gmail',
+    `${GMAIL}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    parseGoogleJson(AttachmentSchema)
+  )
+  return answer.data
+}
+
+/** The message's text: its plain parts, else its HTML as text, either of which Gmail may store
+ * behind an attachment id. */
+export async function gmailBodyText(
+  api: GoogleApi,
+  message: Message,
+  options: { preserveWhitespace?: boolean } = {}
+): Promise<string> {
+  const texts: string[] = []
+  for (const part of bodyParts(message.payload)) {
+    const { data, attachmentId } = part.body ?? {}
+    const stored =
+      !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
+    texts.push(partText(part, stored))
+  }
+  const text = texts.join('\n')
+  return options.preserveWhitespace ? text : text.trim()
+}
+
 /** A thread or message as text; `offset` pages through its bodies, oldest first. */
 export async function readGmail(
   api: GoogleApi,
@@ -134,14 +168,9 @@ export async function readGmail(
   let nextOffset: number | undefined
   const views: GmailMessageView[] = []
   for (const message of messages) {
-    const body = bodyText(message.payload)
-    const before = seen
-    seen += body.length
-    // Bodies an earlier page already showed are skipped; an empty one belongs to the first page past it.
-    if (start > before && start >= seen) {
-      continue
+    if (nextOffset !== undefined) {
+      break
     }
-    const from = Math.max(0, start - before)
     const who = {
       from: clipHeader(header(message, 'From')),
       to: clipHeader(header(message, 'To')),
@@ -156,10 +185,21 @@ export async function readGmail(
       who.cc.length +
       attachments.length * ATTACHMENT_LINE_CHARS
     const room = TOOL_TEXT_PAGE_CHARS - shown - framing
-    if (nextOffset !== undefined || (views.length > 0 && room <= 0)) {
-      nextOffset ??= before + from
+    // Once a message is shown, later ones start at their first character, so a full page stops
+    // before fetching a body it would not show.
+    if (views.length > 0 && room <= 0) {
+      nextOffset = seen
+      break
+    }
+    const body = await gmailBodyText(api, message)
+    const before = seen
+    // An empty body still takes one position so a page of attachment-only messages moves the cursor.
+    seen += Math.max(1, body.length)
+    // Bodies an earlier page already showed are skipped.
+    if (start >= seen) {
       continue
     }
+    const from = Math.max(0, start - before)
     // The first message on a page always shows some text, so --offset always moves on.
     const text = sliceAtCodeUnitLimit(body.slice(from), Math.max(room, MIN_FIRST_TEXT_CHARS))
     shown += text.length + framing
@@ -188,41 +228,37 @@ export async function readGmail(
   }
 }
 
+const ATTACHMENT_REF = new RegExp(`^gmail:att:([A-Za-z0-9]+):(?:[0-9.]+|${TOP_PART_ID})$`)
+
 /** One attachment's bytes, found by its message and part (Gmail's own attachment ids change). */
 export async function downloadGmailAttachment(
   api: GoogleApi,
   ref: string
 ): Promise<GmailAttachment & { data: string }> {
-  const match = /^gmail:att:([A-Za-z0-9]+):([0-9.]+)$/.exec(ref.trim())
-  if (!match?.[1] || !match[2]) {
+  const match = ATTACHMENT_REF.exec(ref.trim())
+  if (!match?.[1]) {
     throw new GoogleToolError(
       'Name an attachment as `orca gmail read` lists it: gmail:att:<message>:<part>.'
     )
   }
-  const [, messageId, partId] = match
+  const [, messageId] = match
   const message = await api.get(
     'gmail',
     `${GMAIL}/messages/${messageId}?format=full`,
     parseGoogleJson(MessageSchema)
   )
-  const part = attachmentsOf(message).find((entry) => entry.ref === ref.trim())
-  const body = findPart(message.payload, partId)?.body
-  if (!part || !body) {
+  const found = attachmentPart(message, ref.trim())
+  if (!found) {
     throw new GoogleToolError('That message has no such attachment.')
   }
-  if ((part.size ?? 0) > TOOL_DOWNLOAD_MAX_BYTES) {
+  const { attachment, body } = found
+  if ((attachment.size ?? 0) > TOOL_DOWNLOAD_MAX_BYTES) {
     throw new GoogleToolError(
-      `${part.name} is larger than ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}, more than Orca hands an agent at once; open it in Gmail.`
+      `${attachment.name} is larger than ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}, more than Orca hands an agent at once; open it in Gmail.`
     )
   }
   const data = body.attachmentId
-    ? (
-        await api.get(
-          'gmail',
-          `${GMAIL}/messages/${messageId}/attachments/${body.attachmentId}`,
-          parseGoogleJson(AttachmentSchema)
-        )
-      ).data
+    ? await gmailAttachmentData(api, messageId, body.attachmentId)
     : (body.data ?? '')
-  return { ...part, data: Buffer.from(data, 'base64url').toString('base64') }
+  return { ...attachment, data: Buffer.from(data, 'base64url').toString('base64') }
 }

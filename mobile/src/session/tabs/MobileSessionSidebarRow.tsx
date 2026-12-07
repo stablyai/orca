@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
-import { X } from 'lucide-react-native'
+import { ChevronRight, X } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { TailClippedText } from '../../components/list/TailClippedText'
 import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
@@ -12,12 +12,13 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { isPathTitle, type MobileSessionTabRow } from './mobile-session-tab-rows'
 
-/** A sidebar row: tap to go there; × (when given) closes it. The open tab keeps the pressed fill. */
+/** A sidebar row: tap to go there; × (when given) closes it, › marks a page it opens. The open tab keeps the pressed fill. */
 export function SidebarRow({
   accessibilityLabel,
   current = false,
   pane = false,
   closeLabel,
+  opensPage = false,
   onPress,
   onClose,
   onCurrentLayout,
@@ -28,6 +29,7 @@ export function SidebarRow({
   /** A split's pane, indented under its tab. */
   pane?: boolean
   closeLabel?: string
+  opensPage?: boolean
   onPress: () => void
   onClose?: () => void
   /** Told where the current row is once it has laid out, so the list can show it. */
@@ -82,6 +84,10 @@ export function SidebarRow({
             >
               <X size={13} color={colors.textMuted} strokeWidth={2.2} />
             </Pressable>
+          ) : opensPage ? (
+            <View style={sidebarRowStyles.close}>
+              <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
+            </View>
           ) : null}
         </MotionView>
       )}

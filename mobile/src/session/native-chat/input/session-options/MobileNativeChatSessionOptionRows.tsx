@@ -345,6 +345,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    minWidth: 0,
     maxWidth: '100%',
     height: COMPOSER_CONTROL_SIZE,
     paddingLeft: 14,
@@ -354,6 +355,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pillText: {
     flexShrink: 1,
+    minWidth: 0,
     color: colors.textPrimary,
     fontSize: typography.bodySize,
     fontWeight: '500'

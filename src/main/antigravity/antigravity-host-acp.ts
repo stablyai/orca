@@ -14,7 +14,15 @@ import {
   compareAppVersions,
   isValidAppVersion
 } from '../../shared/app-lifecycle/identity/app-version'
+import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
+import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import { initializeAntigravityAcp } from './antigravity-acp-runtime-probe'
+import { agyAuthProbeConfigFingerprint } from './agy-non-google-auth'
 import { antigravityTakesSystemPrompt } from '../acp/launch/acp-instructions'
 
 /** The oldest agy shown to run a chat on a home it is given (`--gemini-dir`) and to ignore an
@@ -28,6 +36,7 @@ export const AGY_SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions'
 // agy.exe took 6-7s to list sessions while Orca started, and Windows has no managed fallback.
 const PROBE_TIMEOUT_MS = process.platform === 'win32' ? 15_000 : 5_000
 const RECHECK_MS = 5 * 60_000
+const MAX_LOGIN_CHECKS = 32
 // ACP's "authentication required" error.
 const ACP_AUTH_REQUIRED_CODE = -32000
 
@@ -89,7 +98,8 @@ type HostCheck = {
   retryAt?: number
   version?: string
 }
-const checks = new Map<string, HostCheck>()
+const loginChecks = new Map<string, HostCheck>()
+const compatibilityChecks = new Map<string, HostCheck>()
 
 class IncompatibleHostAcp extends Error {}
 
@@ -103,7 +113,7 @@ function answersChanged(): void {
 
 /** After agy's login changes, the next check asks again instead of trusting the last answer. */
 export function forgetAntigravityHostAcpChecks(): void {
-  checks.clear()
+  loginChecks.clear()
   latestAsked = null
   answersChanged()
 }
@@ -127,54 +137,34 @@ export function onAntigravityHostAcpAnswersChanged(listener: () => void): () => 
   return () => answerListeners.delete(listener)
 }
 
-/** Whether `command acp` initializes as a compatible server that serves session requests. */
-export async function antigravityHostAcpReady(
-  command: string,
-  env: Record<string, string>,
-  envToDelete: string[],
-  now = Date.now
-): Promise<boolean> {
-  return (await checkAntigravityHostAcp(command, env, envToDelete, now)) === 'ready'
-}
+type ProbeInput = Pick<
+  AcpHostBackendInput,
+  'command' | 'env' | 'envToDelete' | 'homePath' | 'stateDirectory'
+>
 
-/** One check answers every question about `command acp`. An incompatible binary is not asked
- *  again; a sign-in can land or lapse and a hung agy recover, so other answers are rechecked. */
-export function checkAntigravityHostAcp(
-  command: string,
-  env: Record<string, string>,
-  envToDelete: string[],
-  now: () => number = Date.now
-): Promise<AntigravityHostAcpAnswer> {
-  return askAntigravityHostAcp(command, env, envToDelete, now, true)
-}
-
-/** Whether `command acp` is a compatible server, asked without a session request, which would make
- *  agy read its login: `ready` here means compatible, signed in or not. */
-export function checkAntigravityHostAcpCompatible(
-  command: string,
-  env: Record<string, string>,
-  envToDelete: string[],
-  { start }: { start: boolean }
-): Promise<AntigravityHostAcpAnswer> {
-  return askAntigravityHostAcp(command, env, envToDelete, Date.now, false, start)
-}
-
-async function askAntigravityHostAcp(
-  command: string,
-  env: Record<string, string>,
-  envToDelete: string[],
-  now: () => number,
-  sessions: boolean,
-  start = true
+/** Readiness needs a session request; compatibility alone never reads the account's login. */
+export async function checkAntigravityHostAcp(
+  { command, env, envToDelete, homePath, stateDirectory }: ProbeInput,
+  {
+    sessions,
+    start = true,
+    includeUserGatewayConfig = true
+  }: { sessions: boolean; start?: boolean; includeUserGatewayConfig?: boolean }
 ): Promise<AntigravityHostAcpAnswer> {
   const stats = await stat(command).catch(() => null)
   if (!stats?.isFile()) {
     return 'unanswered'
   }
   const identity = `${stats.size}:${stats.mtimeMs}`
-  const key = sessions ? command : `${command}\u0000initialize`
+  const key = sessions
+    ? `${command}\u0000${homePath}\u0000${includeUserGatewayConfig ? '1' : '0'}\u0000${await agyAuthProbeConfigFingerprint(homePath, resolveProviderChildEnv({ env, envToDelete }, process.env))}`
+    : command
+  const checks = sessions ? loginChecks : compatibilityChecks
   const cached = checks.get(key)
-  if (cached?.identity === identity && (cached.retryAt === undefined || now() < cached.retryAt)) {
+  if (
+    cached?.identity === identity &&
+    (cached.retryAt === undefined || Date.now() < cached.retryAt)
+  ) {
     if (sessions) {
       latestAsked = cached
     }
@@ -187,11 +177,15 @@ async function askAntigravityHostAcp(
   let answered = false
   const check: HostCheck = {
     identity,
-    retryAt: now() + RECHECK_MS,
+    retryAt: Date.now() + RECHECK_MS,
     answer: initializeAntigravityAcp(
-      () => ({ command, args: ['acp', AGY_SKIP_PERMISSIONS_FLAG], env, envToDelete }),
+      { command, env, envToDelete, args: ['acp', AGY_SKIP_PERMISSIONS_FLAG] },
       PROBE_TIMEOUT_MS,
-      undefined,
+      {
+        stateDirectory,
+        sourceHome: sessions ? join(homePath, AGY_HOME_FOLDER) : undefined,
+        includeUserGatewayConfig
+      },
       async (connection, initialized, folder) => {
         answered = true
         if (!isCompatibleAntigravityHostAcp(initialized)) {
@@ -230,6 +224,12 @@ async function askAntigravityHostAcp(
       }
     )
   }
+  if (sessions && !checks.has(key) && checks.size >= MAX_LOGIN_CHECKS) {
+    const oldest = checks.keys().next().value
+    if (oldest !== undefined) {
+      checks.delete(oldest)
+    }
+  }
   checks.set(key, check)
   if (sessions) {
     latestAsked = check
@@ -265,27 +265,43 @@ export async function agyUsesApiKey(homePath: string): Promise<boolean> {
 }
 
 /** Whether agy's own settings leave it on personal Google sign-in: no model provider and no other
- *  auth type. Settings JSON.parse can't read count as something else. */
+ *  auth type. Settings JSON.parse can't read or exceeding the settings cap count as something else. */
 export async function agySignsInWithPersonalGoogle(homePath: string): Promise<boolean> {
-  const text = await readFile(
-    join(homePath, AGY_HOME_FOLDER, 'antigravity-cli', 'settings.json'),
-    'utf8'
-  ).catch((error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : undefined))
-  // Missing: agy's defaults. Unreadable: unknown, so not the same sign-in.
-  if (text === null || text === undefined) {
-    return text === null
+  const settingsPath = join(homePath, AGY_HOME_FOLDER, 'antigravity-cli', 'settings.json')
+  const opened = await openLocalRegularFile(settingsPath).catch((error: NodeJS.ErrnoException) =>
+    error.code === 'ENOENT' || error.code === 'ENOTDIR' ? null : undefined
+  )
+  // Missing: agy's defaults. Unreadable/non-regular: unknown, so not the same sign-in.
+  if (opened === null || opened === undefined) {
+    return opened === null
+  }
+  let text: string
+  try {
+    if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
+      return false
+    }
+    const buffer = await readLocalFileBounded(
+      opened.handle,
+      ANTIGRAVITY_SETTINGS_MAX_BYTES,
+      opened.stats.size
+    )
+    text = buffer.toString('utf8')
+  } catch {
+    return false
+  } finally {
+    await opened.handle.close().catch(() => undefined)
   }
   try {
-    const settings: unknown = JSON.parse(text)
+    const settings: unknown = JSON.parse(text.replace(/^\uFEFF/, ''))
     if (typeof settings !== 'object' || settings === null) {
       return false
     }
+    const provider = 'modelProvider' in settings ? settings.modelProvider : undefined
+    const hasProvider =
+      typeof provider === 'string' ? provider.trim().length > 0 : Boolean(provider)
     const auth = 'auth' in settings ? settings.auth : undefined
     const type = typeof auth === 'object' && auth !== null && 'type' in auth ? auth.type : undefined
-    return (
-      !('modelProvider' in settings && settings.modelProvider) &&
-      (auth === undefined || type === undefined || type === 'oauth-personal')
-    )
+    return !hasProvider && (auth === undefined || type === undefined || type === 'oauth-personal')
   } catch {
     return false
   }

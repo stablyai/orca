@@ -16,7 +16,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'lastDurableWriteGeneration'
   | 'lastWrittenStateHash'
   | 'pendingSnapshotFileWork'
-  | 'pendingAutomationRunsAfter'
+  | 'automationRunsChanges'
   | 'pendingWrite'
   | 'profileMaintenancePending'
   | 'profileStateAuthority'
@@ -28,7 +28,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'writesFrozen'
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
-  | 'layoutEditorViews'
+  | 'heldLayouts'
 >
 
 export function markPrimaryStateWriteDurable(

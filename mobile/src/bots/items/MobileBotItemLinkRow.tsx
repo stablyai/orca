@@ -17,7 +17,6 @@ import {
 import { Text, View } from 'react-native'
 import {
   botItemWorkerRow,
-  botItemWorkerState,
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../src/shared/bots/bot-item-link-rows'
@@ -151,13 +150,9 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'automation':
       return [automationTitle(row, t), automationStatusLine(t)].filter(Boolean).join('\n')
     case 'worker': {
-      const state = botItemWorkerState(row.link.state)
       const fallbackTitle =
         (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
-      const stateWord =
-        state === 'unreachable'
-          ? t('bots.chats.statusUnknown', 'Status unknown')
-          : botWorkerStateWord(state, t)
+      const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
     case 'web':

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '../../../store/index'
+import { useLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { useDaemonActions } from '../../shared/useDaemonActions'
 import type { UnifiedSessionRow } from './workspace-attribution/resource-usage-merge-types'
 import type { ResourceSessionBindingInputs } from './workspace-attribution/resource-session-bindings'
@@ -89,8 +90,9 @@ export function useResourceUsageStatusController() {
     })
   )
   // Why: tab titles churn on every keystroke; only the PTYs tab reads the whole map. Resource rows watch their own title.
-  const runtimePaneTitlesByTabId = useAppStore((s) =>
-    openSlices.getResourceUsageRuntimePaneTitlesByTabId(s, ptyViewActive)
+  const runtimePaneTitlesByTabId = useLiveRuntimePaneTitlesRecord(
+    useAppStore((s) => openSlices.getResourceUsageRuntimePaneTitlesByTabId(s, ptyViewActive)),
+    ptyViewActive
   )
   // Why: the PTYs tab orders workspaces by Recent, which live stamps hold until the record catches up.
   const worktreeActivityStamps = useAppStore((s) =>
@@ -306,6 +308,8 @@ export function useResourceUsageStatusController() {
     setPopoverBodyNode,
     daemonActions,
     resourceSnapshot,
+    memoryUnavailable: resourceSnapshot === null && memorySnapshotError !== null,
+    runtimeHostResources,
     runtimeHostNotices,
     spaceScanReady,
     recordFeatureInteraction,

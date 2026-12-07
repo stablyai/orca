@@ -6,6 +6,7 @@ import Foundation
 import ImageIO
 import OrcaComputerUseMacOSCore
 import ScreenCaptureKit
+import Security
 
 private let providerName = "orca-computer-use-macos"
 private let providerVersion = "1.0.0"
@@ -1175,7 +1176,7 @@ final class Provider {
                 "clickCount must be at most \(SyntheticMouseClickDelivery.maxClickCount)"
             )
         }
-        let modifiers = try KeyMap.parseModifiers(params["modifiers"]?.string)
+        let modifiers = try parseClickModifiers(params["modifiers"]?.string)
         let foreground = isForegroundRequest(params)
         if let elementIndex = try optionalInteger(params, "elementIndex") {
             let record = try element(snapshot, elementIndex)
@@ -1411,15 +1412,15 @@ final class Provider {
 
     private func hotkey(params: [String: JSONValue]) throws -> [String: Any] {
         let snapshot = try currentKeyboardSnapshot(params: params)
-        let key = try requiredString(params, "key")
-        if isSelectAllHotkey(key), let focused = focusedRecord(snapshot), TextInput.selectAll(focused.element) {
+        let parsed = try parseKey(try requiredString(params, "key"))
+        if parsed.isSelectAll, let focused = focusedRecord(snapshot), TextInput.selectAll(focused.element) {
             return actionMetadata(
                 path: "accessibility",
                 actionName: "AXSelectAll",
                 verification: TextInput.selectionVerification(focused.element)
             )
         }
-        try deliverKeys(try Input.keyEvents(key), snapshot: snapshot, params: params)
+        try deliverKeys(try Input.keyEvents(parsed), snapshot: snapshot, params: params)
         return actionMetadata(
             path: "synthetic",
             actionName: "hotkey",
@@ -3725,8 +3726,11 @@ private enum Input {
     }
 
     static func keyEvents(_ key: String) throws -> [CGEvent] {
-        let parsed = try KeyMap.parse(key)
-        return try withTransportErrors {
+        try keyEvents(try parseKey(key))
+    }
+
+    static func keyEvents(_ parsed: ParsedKey) throws -> [CGEvent] {
+        try withTransportErrors {
             try BackgroundInputTransport.chordEvents(
                 keyCode: parsed.keyCode,
                 modifiers: parsed.modifiers.map { (keyCode: $0.keyCode, flag: $0.flag) }
@@ -3897,95 +3901,20 @@ private enum TextInput {
     }
 }
 
-private func isSelectAllHotkey(_ key: String) -> Bool {
-    let parts = key
-        .lowercased()
-        .replacingOccurrences(of: " ", with: "")
-        .replacingOccurrences(of: "-", with: "+")
-        .split(separator: "+")
-        .map(String.init)
-    guard parts.last == "a" else {
-        return false
+private func parseKey(_ spec: String) throws -> ParsedKey {
+    do {
+        return try KeyMap.parse(spec)
+    } catch let error as ActionArgumentValidationError {
+        throw ProviderError.coded("invalid_argument", error.message)
     }
-    let modifiers = Set(parts.dropLast())
-    return modifiers.contains("cmd") ||
-        modifiers.contains("command") ||
-        modifiers.contains("meta") ||
-        modifiers.contains("cmdorctrl") ||
-        modifiers.contains("commandorcontrol")
 }
 
-private struct KeyModifier {
-    let keyCode: CGKeyCode
-    let flag: CGEventFlags
-}
-
-private struct ParsedKey {
-    let keyCode: CGKeyCode
-    let modifiers: [KeyModifier]
-}
-
-private enum KeyMap {
-    static func parse(_ spec: String) throws -> ParsedKey {
-        let parts = spec.split(separator: "+").map { String($0).lowercased() }
-        var modifiers: [KeyModifier] = []
-        var keyName: String?
-        for part in parts {
-            if let modifier = modifier(part) {
-                modifiers.append(modifier)
-            } else {
-                keyName = part
-            }
-        }
-        guard let keyName, let keyCode = codes[keyName] else {
-            throw ProviderError.coded("invalid_argument", "unsupported key '\(spec)'")
-        }
-        return ParsedKey(keyCode: keyCode, modifiers: modifiers)
+private func parseClickModifiers(_ spec: String?) throws -> [KeyModifier] {
+    do {
+        return try KeyMap.parseModifiers(spec)
+    } catch let error as ActionArgumentValidationError {
+        throw ProviderError.coded("invalid_argument", error.message)
     }
-
-    static func parseModifiers(_ spec: String?) throws -> [KeyModifier] {
-        guard let spec else {
-            return []
-        }
-        let parts = spec.split(separator: "+", omittingEmptySubsequences: false)
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        guard !parts.isEmpty, !parts.contains(where: \.isEmpty) else {
-            throw ProviderError.coded("invalid_argument", "click modifiers require modifier keys only")
-        }
-        return try parts.map { part in
-            guard let modifier = modifier(part) else {
-                throw ProviderError.coded("invalid_argument", "unsupported click modifier '\(part)'")
-            }
-            return modifier
-        }
-    }
-
-    private static func modifier(_ part: String) -> KeyModifier? {
-        switch part {
-        case "cmd", "command", "meta", "super", "win", "cmdorctrl", "commandorcontrol":
-            return KeyModifier(keyCode: 55, flag: .maskCommand)
-        case "ctrl", "control":
-            return KeyModifier(keyCode: 59, flag: .maskControl)
-        case "alt", "option":
-            return KeyModifier(keyCode: 58, flag: .maskAlternate)
-        case "shift":
-            return KeyModifier(keyCode: 56, flag: .maskShift)
-        default:
-            return nil
-        }
-    }
-
-    private static let codes: [String: CGKeyCode] = [
-        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
-        "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
-        "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28,
-        "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "return": 36,
-        "enter": 36, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43,
-        "/": 44, "n": 45, "m": 46, ".": 47, "tab": 48, "space": 49, "`": 50,
-        "backspace": 51, "delete": 51, "escape": 53, "esc": 53, "left": 123, "right": 124,
-        "down": 125, "up": 126, "insert": 114, "home": 115, "pageup": 116, "page_up": 116,
-        "forwarddelete": 117, "end": 119, "pagedown": 121, "page_down": 121,
-    ]
 }
 
 private final class AgentRuntime: NSObject, NSApplicationDelegate {
@@ -5145,7 +5074,7 @@ private final class SocketListener: @unchecked Sendable {
             }
             close(fd)
         }
-        let authorizedPeer = peerProcessId(fd).map(isAuthorizedAgentPeer) == true
+        let authorizedPeer = isAuthorizedAgentPeer(fd: fd)
         let decoder = JSONDecoder()
         AgentConnectionRequestLoop.run(readLine: { readLine(from: fd) }) { line in
             guard let data = line.data(using: .utf8),
@@ -5226,13 +5155,92 @@ private func peerProcessId(_ fd: Int32) -> pid_t? {
     return result == 0 && pid > 0 ? pid : nil
 }
 
-private func isAuthorizedAgentPeer(_ pid: pid_t) -> Bool {
-    guard let command = processCommand(pid),
+private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
+    var token = audit_token_t()
+    var length = socklen_t(MemoryLayout<audit_token_t>.size)
+    let result = withUnsafeMutablePointer(to: &token) { pointer in
+        getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, pointer, &length)
+    }
+    return result == 0 && length == socklen_t(MemoryLayout<audit_token_t>.size) ? token : nil
+}
+
+private struct CodeSigningIdentity {
+    let teamIdentifier: String?
+    let hardenedRuntime: Bool
+}
+
+private func codeSigningIdentity(_ code: SecCode) -> CodeSigningIdentity? {
+    var staticCode: SecStaticCode?
+    guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
+          let staticCode
+    else {
+        return nil
+    }
+    var info: CFDictionary?
+    guard SecCodeCopySigningInformation(
+        staticCode,
+        SecCSFlags(rawValue: kSecCSSigningInformation),
+        &info
+    ) == errSecSuccess,
+          let dict = info as? [String: Any]
+    else {
+        return nil
+    }
+    let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String
+    let flags = (dict[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+    return CodeSigningIdentity(
+        teamIdentifier: teamId?.isEmpty == false ? teamId : nil,
+        hardenedRuntime: flags & SecCodeSignatureFlags.runtime.rawValue != 0
+    )
+}
+
+// Why read from this helper's own signature: it is the one input a local attacker cannot change
+// without also changing the code identity that holds the TCC grants.
+private let requiredPeerTeamIdentifier: String? = {
+    var selfCode: SecCode?
+    guard SecCodeCopySelf([], &selfCode) == errSecSuccess,
+          let selfCode,
+          let identity = codeSigningIdentity(selfCode)
+    else {
+        return nil
+    }
+    return AgentPeerSigningPolicy.requiredPeerTeamIdentifier(
+        helperTeamIdentifier: identity.teamIdentifier,
+        helperHasHardenedRuntime: identity.hardenedRuntime
+    )
+}()
+
+private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: String) -> Bool {
+    var token = auditToken
+    let tokenData = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
+    let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
+    var guestCode: SecCode?
+    guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
+          let guestCode,
+          SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
+          let peerTeamId = codeSigningIdentity(guestCode)?.teamIdentifier
+    else {
+        return false
+    }
+    return peerTeamId == expectedTeamId
+}
+
+private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
+    guard let pid = peerProcessId(fd),
+          let command = processCommand(pid),
           command.contains("/out/main/computer-sidecar.js")
               || command.contains("/Contents/Resources/app.asar.unpacked/out/main/computer-sidecar.js")
     else {
         return false
     }
+    // Release-signed helpers require cryptographic SecCode verification via LOCAL_PEERTOKEN.
+    if let expectedTeamId = requiredPeerTeamIdentifier {
+        guard let auditToken = peerAuditToken(fd) else {
+            return false
+        }
+        return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
+    }
+    // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
     if isTrustedOrcaApplication(pid) {
         return true
     }

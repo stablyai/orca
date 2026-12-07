@@ -34,7 +34,7 @@ export type RemoteBrowserPageInputParams = {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   remoteCssViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   remoteViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
-  frameMetadata: BrowserScreencastFrameMetadata | null
+  frameMetadataRef: React.RefObject<BrowserScreencastFrameMetadata | null>
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string

@@ -19,6 +19,7 @@ import { runCommandGroupChecks } from './command-group-checks.mjs'
 import { runPopoverChecks } from './popover-checks.mjs'
 import { runLayerPlacementChecks } from './layer-placement-checks.mjs'
 import { runListScrollChecks } from './list-scroll-checks.mjs'
+import { runRowHeightChecks } from './row-height-checks.mjs'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 
@@ -166,6 +167,7 @@ await check('updates the pill count live as workers start and finish', () =>
 )
 
 await runListScrollChecks({ check, scene, assert, shot })
+await runRowHeightChecks({ check, scene, assert })
 
 await check(
   'Down from the chip reaches the first row, End reaches the last, Up past the first returns to the chip',
@@ -260,7 +262,7 @@ await check('hover shows Stop over the row end; it does not show at rest', () =>
   })
 )
 
-await check('the open panel sits centered above the chip, at most 580px wide; two-line rows', () =>
+await check('the open panel sits centered above the chip, at most 580px wide; row heights', () =>
   scene('threeOpen720', {}, async (page) => {
     const [box, composer, chipBox] = await Promise.all([
       card(page).boundingBox(),
@@ -282,19 +284,28 @@ await check('the open panel sits centered above the chip, at most 580px wide; tw
       'something is drawn under the last row'
     )
     await page.mouse.move(1, 1)
-    // Every row is two lines, about 52px, and its title takes the row's room beside the age.
+    // A row with a second line is about 52px, a plain running one 32px, and its title takes the
+    // row's room beside the age.
     const bad = await page.evaluate(() =>
       [...document.querySelectorAll('[data-worker-dock-row]')].some((row) => {
         const title = row.querySelector('[data-worker-dock-open] .truncate')
         const rowBox = row.getBoundingClientRect()
+        const expected = row.querySelector('[data-worker-dock-detail]') ? 52 : 32
         return (
-          Math.abs(rowBox.height - 52) > 2 ||
+          Math.abs(rowBox.height - expected) > 2 ||
           title.getClientRects().length !== 1 ||
           title.getBoundingClientRect().width < rowBox.width / 2
         )
       })
     )
-    assert(!bad, 'a row is not two lines, or its title is squeezed')
+    assert(!bad, 'a row is not its expected height, or its title is squeezed')
+    const lines = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-worker-dock-row]')].map(
+        (row) =>
+          `${row.getAttribute('data-worker-dock-state')}:${Boolean(row.querySelector('[data-worker-dock-detail]'))}`
+      )
+    )
+    assert(lines.includes('running:false') && lines.includes('failed:true'), lines.join())
   })
 )
 

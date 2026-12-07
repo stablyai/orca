@@ -93,12 +93,10 @@ export function useAiVaultSessionDeleteAction({
           await deleteChat({
             hostId: session.executionHostId,
             sessionId: chat.sessionId,
-            pairingRevision: session.hostPairingRevision,
-            onBeforeDelete: () => {
-              closeAiVaultSessionTabs(session)
-            }
+            pairingRevision: session.hostPairingRevision
           })
         ) {
+          closeAiVaultSessionTabs(session)
           forgetAiVaultSessionResult(session.id)
           onDeleted?.(session)
           void refresh({ force: true })

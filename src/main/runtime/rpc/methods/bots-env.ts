@@ -15,6 +15,7 @@ export const BOT_ENV_METHODS = [
   defineMethod({
     name: 'bots.env.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotEnvList,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -31,6 +32,7 @@ export const BOT_ENV_METHODS = [
   defineMethod({
     name: 'bots.env.save',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotEnvSave,
     handler: async (params, context) => {
       if (!context.caller || isAgentRpcCaller(context.caller)) {
