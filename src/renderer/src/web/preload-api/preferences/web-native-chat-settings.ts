@@ -75,10 +75,21 @@ export async function updates(
     consent.prWatch !== undefined
   ) {
     const { mode, events, upgradeTipDismissed } = settings.prWatch
-    result.prWatch = {
+    const prWatch = {
       mode,
       events,
       ...(upgradeTipDismissed !== undefined ? { upgradeTipDismissed } : {})
+    }
+    // Pin the write to the host whose prWatch support was checked so a concurrent host switch never sends it to an older host.
+    try {
+      const reply = await call<{ settings: Partial<GlobalSettings> }>(
+        environment,
+        'settings.update',
+        { prWatch }
+      )
+      publish(environment, reply.settings)
+    } catch {
+      // Keep local fallback when the paired host is unreachable.
     }
   }
   if (typeof settings.nativeChatAutoContinueAfterUsageLimit === 'boolean') {
