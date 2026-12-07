@@ -26,18 +26,31 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
 
     // Same-client soft-leave returns retain their original desktop baseline; clearing a Restore hold falls through to re-capture baseline and phone-fit flags.
     const softLeaver = this.pendingSoftLeavers.get(ptyId)
+    let fallbackSoftLeaverRecord: NonNullable<typeof softLeaver>['record'] | null = null
     if (softLeaver && softLeaver.clientId === clientId) {
       clearTimeout(softLeaver.timer)
       this.pendingSoftLeavers.delete(ptyId)
-      if (!clearedRestoreHold) {
+      if (clearedRestoreHold) {
+        fallbackSoftLeaverRecord = softLeaver.record
+      } else {
         let inner = this.mobileSubscribers.get(ptyId)
         if (!inner) {
           inner = new Map()
           this.mobileSubscribers.set(ptyId, inner)
         }
+        const fitsPhone = viewport !== undefined && mode !== 'desktop'
+        const currentSize = fitsPhone ? this.getTerminalSize(ptyId) : null
+        const rendererSize = fitsPhone ? this.lastRendererSizes.get(ptyId) : null
         inner.set(clientId, {
           ...softLeaver.record,
           viewport: viewport ?? null,
+          wasResizedToPhone: softLeaver.record.wasResizedToPhone || fitsPhone,
+          previousCols:
+            softLeaver.record.previousCols ??
+            (fitsPhone ? (rendererSize?.cols ?? currentSize?.cols ?? null) : null),
+          previousRows:
+            softLeaver.record.previousRows ??
+            (fitsPhone ? (rendererSize?.rows ?? currentSize?.rows ?? null) : null),
           lastActedAt: Date.now()
         })
         if (!viewport) {
@@ -80,10 +93,12 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     const rendererSize = this.lastRendererSizes.get(ptyId)
     const previousCols =
       existing?.previousCols ??
+      fallbackSoftLeaverRecord?.previousCols ??
       heldOverride?.previousCols ??
       (someoneAlreadyFitted ? null : (rendererSize?.cols ?? currentSize?.cols ?? null))
     const previousRows =
       existing?.previousRows ??
+      fallbackSoftLeaverRecord?.previousRows ??
       heldOverride?.previousRows ??
       (someoneAlreadyFitted ? null : (rendererSize?.rows ?? currentSize?.rows ?? null))
     const now = Date.now()

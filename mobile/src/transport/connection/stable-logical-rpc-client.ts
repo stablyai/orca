@@ -180,9 +180,6 @@ export function createStableLogicalRpcClient(
       activeSessionUnsubscribe?.()
       activeSessionUnsubscribe = null
       for (const record of subscriptions.values()) {
-        if (state === 'connected' && record.disposePhysical !== null) {
-          terminalSub.stripTerminalSubscribeIntentForReplay(record)
-        }
         record.disposePhysical?.()
         record.disposePhysical = null
       }
@@ -248,9 +245,6 @@ export function createStableLogicalRpcClient(
       // Replay before closing the old session; fence callbacks until this generation becomes current.
       for (const record of subscriptions.values()) {
         const disposePrevious = record.disposePhysical
-        if (state === 'connected' && disposePrevious !== null) {
-          terminalSub.stripTerminalSubscribeIntentForReplay(record)
-        }
         record.disposePhysical = null
         if (!record.options?.holdReplay?.(() => resumeHeld(record))) {
           attachSubscription(record, nextSession, nextGeneration)
@@ -304,6 +298,9 @@ export function createStableLogicalRpcClient(
       },
       record.options
     )
+    if (session.getState() === 'connected') {
+      terminalSub.stripTerminalSubscribeIntentForReplay(record)
+    }
   }
 
   function resumeHeld(record: SubscriptionRecord): void {
@@ -327,6 +324,11 @@ export function createStableLogicalRpcClient(
     }
     state = next
     if (next === 'connected') {
+      for (const record of subscriptions.values()) {
+        if (record.disposePhysical !== null) {
+          terminalSub.stripTerminalSubscribeIntentForReplay(record)
+        }
+      }
       connectionPath.clearAfterConnected()
     }
     stateListeners.forEach((listener) => listener(next))

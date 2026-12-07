@@ -9,12 +9,7 @@ import {
 } from './pending-session-selection'
 import { useCallback, useRef } from 'react'
 import * as terminalRecords from '../../terminal/session/inventory/mobile-terminal-records'
-import {
-  applyClosedTabTombstones,
-  confirmsMirroredTabSelection,
-  keepChatsHostCannotRead,
-  useSessionSnapshotGate
-} from './session-tab-snapshot-gate'
+import * as snapshotGate from './session-tab-snapshot-gate'
 import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-health'
 import { getActiveTabIdForHandle } from './terminal-tab-selection'
 import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
@@ -63,6 +58,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     initialSessionAutoCreateRef,
     unsubscribeTerminal,
     subscribeToTerminal,
+    awaitingInitialRouteOpenRef,
     lastKnownTerminalCountRef,
     clientRef,
     creatingTerminalRef,
@@ -72,7 +68,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
   const { applySenderResult, ...senderSync } = useMobileSessionSenderSync(hostId, worktreeId)
   const { record, ...browserAuthority } = useAuthoritativeBrowserSnapshot(hostId, worktreeId)
   const draftOwnershipRef = useRef<DraftTabOwnership | null>(null)
-  const acceptSessionSnapshot = useSessionSnapshotGate()
+  const acceptSessionSnapshot = snapshotGate.useSessionSnapshotGate()
   const applySessionTabs = useCallback(
     (
       result: SessionTabsResult,
@@ -84,12 +80,12 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         return { accepted: false }
       }
       applySenderResult(result, source, listFence)
-      const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
+      const hostTabs = snapshotGate.keepChatsHostCannotRead(result, sessionTabsRef.current)
       const applicationRevision = ++appliedSessionTabsRevisionRef.current
       const now = Date.now()
       let nextTabs = withRememberedNativeChatIdentity(
         withSessionTabStatusReceipts(
-          applyClosedTabTombstones(hostTabs, closedTabTombstonesRef.current, now),
+          snapshotGate.applyClosedTabTombstones(hostTabs, closedTabTombstonesRef.current, now),
           sessionTabsRef.current,
           now
         ),
@@ -117,7 +113,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       ].filter((id): id is string => id !== null)
       if (
         result.tabs.length > 0 &&
-        confirmsMirroredTabSelection(result.publicationEpoch) &&
+        snapshotGate.confirmsMirroredTabSelection(result.publicationEpoch) &&
         !result.clientHostedPagesUnreconciled &&
         !result.agentSessionsUnverifiable
       ) {
@@ -219,7 +215,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         const localAck =
           !followsHost &&
           nextTabs.find((tab) => tab.isActive)?.id === pendingActiveSessionTabId &&
-          !confirmsMirroredTabSelection(result.publicationEpoch)
+          !snapshotGate.confirmsMirroredTabSelection(result.publicationEpoch)
         selectionSource = localAck ? 'pending-tab-local-ack' : selectionSource
         if (!localAck) {
           pendingSelectionRef.current = withoutPendingTabId(pendingSelectionRef.current)
@@ -238,7 +234,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           if (
             snapshotActive?.type === 'terminal' &&
             snapshotActive.terminal === pendingActiveTerminalHandle &&
-            !confirmsMirroredTabSelection(result.publicationEpoch)
+            !snapshotGate.confirmsMirroredTabSelection(result.publicationEpoch)
           ) {
             selectionSource = 'pending-handle-local-ack'
           } else {
@@ -270,6 +266,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       activeSessionTabIdRef.current = active?.id ?? null
       setActiveSessionTabId(active?.id ?? null)
       if (active) {
+        const isInitialRouteOpen = awaitingInitialRouteOpenRef.current
+        awaitingInitialRouteOpenRef.current = false
         const nextHandle =
           active.type === 'terminal' && typeof active.terminal === 'string' ? active.terminal : null
         const previous = activeHandleRef.current
@@ -283,10 +281,11 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         activeHandleRef.current = nextHandle
         setActiveHandle(nextHandle)
         if (nextHandle) {
-          subscribeToTerminal(
-            nextHandle,
-            tabApplySubscribeOptions(previous, nextHandle, followsHost)
-          )
+          const explicit =
+            isInitialRouteOpen ||
+            pendingActiveTerminalHandle === nextHandle ||
+            (pendingActiveSessionTabId !== null && active.id === pendingActiveSessionTabId)
+          subscribeToTerminal(nextHandle, tabApplySubscribeOptions(explicit, followsHost))
         }
       }
       return outcome

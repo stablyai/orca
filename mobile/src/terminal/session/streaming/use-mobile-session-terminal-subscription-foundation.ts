@@ -26,6 +26,8 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   const [terminalResume] = useState(() => new TerminalResumeState())
   // Track explicit user terminal opens across deferred WebView-ready/layout retries until subscribe arms.
   const explicitOpenHandlesRef = useRef<Set<string>>(new Set())
+  // True once per workspace route open until the first non-empty tab snapshot is applied.
+  const awaitingInitialRouteOpenRef = useRef(true)
   const getTerminalRef = useCallback((handle: string | null) => {
     return handle ? terminalRefs.current.get(handle) : undefined
   }, [])
@@ -97,6 +99,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   return {
     terminalResume,
     explicitOpenHandlesRef,
+    awaitingInitialRouteOpenRef,
     getTerminalRef,
     unsubscribeTerminal,
     unsubscribeTerminalRef,

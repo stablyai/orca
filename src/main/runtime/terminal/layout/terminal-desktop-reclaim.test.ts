@@ -102,6 +102,40 @@ describe('desktop Restore hold vs explicit mobile reopen', () => {
     }
   })
 
+  it('marks phone-fit and restores desktop width when unmeasured explicit reopen measures inside soft-leave grace', async () => {
+    vi.useFakeTimers()
+    const { runtime, sizes } = await createRuntime({ autoRestoreFitMs: 5_000 })
+    sizes.set('pty-unmeasured', { cols: 120, rows: 40 })
+    runtime.registerPty('pty-unmeasured', 'wt-1')
+    runtime.recordRendererGeometry('pty-unmeasured', 120, 40)
+
+    try {
+      await runtime.handleMobileSubscribe('pty-unmeasured', 'phone-1', { cols: 48, rows: 24 })
+      await runtime.reclaimTerminalForDesktop('pty-unmeasured')
+      expect(sizes.get('pty-unmeasured')).toEqual({ cols: 120, rows: 40 })
+
+      // Explicit open arrives before WebView viewport measurement, clearing the Restore hold with wasResizedToPhone: false.
+      runtime.handleMobileUnsubscribe('pty-unmeasured', 'phone-1')
+      await runtime.handleMobileSubscribe('pty-unmeasured', 'phone-1', undefined, {
+        intent: 'user'
+      })
+      expect(runtime.getMobileDisplayMode('pty-unmeasured')).toBe('auto')
+
+      // Measured resubscribe arrives within 250ms soft-leave grace and fits to phone width.
+      runtime.handleMobileUnsubscribe('pty-unmeasured', 'phone-1')
+      await runtime.handleMobileSubscribe('pty-unmeasured', 'phone-1', { cols: 48, rows: 24 })
+      expect(sizes.get('pty-unmeasured')).toEqual({ cols: 48, rows: 24 })
+
+      // Subsequent unsubscribe must still restore desktop width.
+      runtime.handleMobileUnsubscribe('pty-unmeasured', 'phone-1')
+      await vi.advanceTimersByTimeAsync(5_500)
+      expect(sizes.get('pty-unmeasured')).toEqual({ cols: 120, rows: 40 })
+    } finally {
+      await runtime.onPtyExit('pty-unmeasured', 0)
+      vi.useRealTimers()
+    }
+  })
+
   it('does not clobber mobile driver or phone fit when explicit reopen overlaps an in-flight Restore', async () => {
     const { runtime, sizes } = await createRuntime()
     sizes.set('pty-race', { cols: 120, rows: 40 })

@@ -63,13 +63,10 @@ export function noteExplicitTerminalOpen(
 }
 
 export function tabApplySubscribeOptions(
-  previous: string | null,
-  nextHandle: string,
+  isExplicitSelection: boolean,
   followsHost: boolean
 ): MobileTerminalSubscribeOptions | undefined {
-  return !followsHost && (previous === null || previous !== nextHandle)
-    ? { intent: 'user' }
-    : undefined
+  return !followsHost && isExplicitSelection ? { intent: 'user' } : undefined
 }
 
 export function reconcileVisibleTerminalSubscriptions(args: {
