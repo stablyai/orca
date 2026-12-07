@@ -225,14 +225,26 @@ export async function readWorkspaceCleanupGitEvidenceSnapshot(
   })
 }
 
+const pendingSaves = new Map<string, ReadonlyMap<string, WorkspaceCleanupGitEvidenceEntry>>()
+
+/** A save still queued behind a stalled read or write is replaced, not stacked: at most one map waits. */
 export async function writeWorkspaceCleanupGitEvidenceSnapshot(
   directory: string,
   entries: ReadonlyMap<string, WorkspaceCleanupGitEvidenceEntry>
 ): Promise<void> {
   const file = sidecarSnapshotFile(directory, SNAPSHOT_FILE_NAME)
-  await withSidecarSnapshotQueue(file, () =>
-    writeSidecarSnapshotText(file, serializeSnapshot(entries))
-  )
+  const queued = pendingSaves.has(file)
+  pendingSaves.set(file, entries)
+  if (queued) {
+    return
+  }
+  await withSidecarSnapshotQueue(file, async () => {
+    const latest = pendingSaves.get(file)
+    pendingSaves.delete(file)
+    if (latest) {
+      await writeSidecarSnapshotText(file, serializeSnapshot(latest))
+    }
+  })
 }
 
 /** Stays under the reader's byte cap: sample paths are unbounded, and an oversized file restores nothing. */
