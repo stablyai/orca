@@ -14,6 +14,9 @@ type OsBoundary = {
   exitOnStdinEnd: boolean
   processTable: { pid: number; ppid: number; name: string; creationTimeMs?: number }[]
   tableReads: number
+  tableUnreadable: boolean
+  /** False: the job can't take the root, so nothing owns its tree. */
+  jobTakesRoot: boolean
   /** taskkill /T /F's report; null reports the tree terminated. */
   taskkill: (() => boolean) | null
   onTableRead: (() => void) | null
@@ -31,6 +34,8 @@ const osBoundary = vi.hoisted((): OsBoundary => ({
   exitOnStdinEnd: true,
   processTable: [],
   tableReads: 0,
+  tableUnreadable: false,
+  jobTakesRoot: true,
   taskkill: null,
   onTableRead: null,
   terminated: [],
@@ -41,7 +46,7 @@ const osBoundary = vi.hoisted((): OsBoundary => ({
 vi.mock('../../../windows/windows-job-object', () => ({
   windowsJobObjectApi: () => ({
     createKillOnCloseJob: () => ({ id: 'win-job-1' }),
-    assignProcessToJob: () => true,
+    assignProcessToJob: () => osBoundary.jobTakesRoot,
     isProcessInJob: () => true,
     terminateJob: () => {
       osBoundary.terminatedJobs += 1
@@ -62,6 +67,9 @@ vi.mock('../../../windows/windows-process-table', () => ({
     osBoundary.onTableRead?.()
     // The native read completes off-thread.
     await new Promise((resolve) => setImmediate(resolve))
+    if (osBoundary.tableUnreadable) {
+      throw new Error('windows process table timed out')
+    }
     return [...osBoundary.processTable]
   }
 }))
@@ -149,6 +157,8 @@ afterEach(async () => {
   osBoundary.exitOnStdinEnd = true
   osBoundary.processTable = []
   osBoundary.tableReads = 0
+  osBoundary.tableUnreadable = false
+  osBoundary.jobTakesRoot = true
   osBoundary.taskkill = null
   osBoundary.onTableRead = null
   osBoundary.terminated = []
@@ -379,10 +389,63 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
 
     osBoundary.processTable = [SELF, { ...SLEEP, creationTimeMs: undefined }]
     expect(await host.close(relayId, undefined)).toBe(false)
-    expect(host.list([relayId]).relays[0]?.treeCloseUnproven).toBe(true)
+    // It still watches known tree processes, so no app may settle this relay for it.
+    expect(host.list([relayId]).relays[0]).toMatchObject({
+      treeCloseUnproven: true,
+      treeCloseRetryable: true
+    })
 
     osBoundary.processTable = [SELF]
     expect(await host.close(relayId, undefined)).toBe(true)
+    await host.dispose()
+  })
+
+  /** A forced close that can read no snapshot and gets no report from taskkill. */
+  async function forceCloseUnreadableTree(waitForCatchUp = false): Promise<{
+    host: ProviderRelayHost
+    relayId: string
+    closed: boolean
+  }> {
+    const { host, relayId } = await spawnRelay()
+    if (waitForCatchUp) {
+      await new Promise((resolve) => setImmediate(resolve))
+      await Promise.resolve()
+    }
+    osBoundary.tableUnreadable = true
+    osBoundary.taskkill = () => false
+    return { host, relayId, closed: await forceClose(host, relayId) }
+  }
+
+  // #58044: with no snapshot and the root gone, no retry could ever prove more, so the relay
+  // stayed unproven (and its chat refused a new agent) until the daemon stopped.
+  it('settles a tree it could not snapshot at close once the job that proved ownership is ended', async () => {
+    const { host, relayId, closed } = await forceCloseUnreadableTree(true)
+    expect(closed).toBe(true)
+    expect(osBoundary.terminatedJobs).toBe(1)
+    expect(host.list([relayId]).relays).toEqual([])
+    await host.dispose()
+  })
+
+  it('leaves an unreadable close unproven when catch-up never proved job ownership', async () => {
+    const { host, relayId, closed } = await forceCloseUnreadableTree(false)
+    expect(closed).toBe(false)
+    expect(osBoundary.terminatedJobs).toBe(1)
+    const listed = host.list([relayId]).relays[0]
+    expect(listed?.exit).not.toBeNull()
+    expect(listed?.treeCloseUnproven).toBe(true)
+    expect(listed?.treeCloseRetryable).toBeUndefined()
+    await host.dispose()
+  })
+
+  it('leaves a tree no job held unproven, without claiming a retry could prove it', async () => {
+    osBoundary.jobTakesRoot = false
+    const { host, relayId, closed } = await forceCloseUnreadableTree()
+    expect(closed).toBe(false)
+    expect(await host.close(relayId, undefined)).toBe(false)
+    const listed = host.list([relayId]).relays[0]
+    expect(listed?.exit).not.toBeNull()
+    expect(listed?.treeCloseUnproven).toBe(true)
+    expect(listed?.treeCloseRetryable).toBeUndefined()
     await host.dispose()
   })
 

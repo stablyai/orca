@@ -6,6 +6,7 @@ import { provenGone } from './provider-relay-exit-probes'
 import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { providerRelayAgentShared } from './provider-relay-shared-agents'
+import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 import type { ProviderRelayLaunch } from './provider-relay-launch'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
@@ -21,6 +22,8 @@ type UnattachedSpawn = {
   /** Fenced durable attempts require daemon tree proof rather than root-PID-only fallback. */
   fenced?: boolean
 }
+
+const SETTLE_TREE_WAIT_MS = 3_000
 
 /** Agents a daemon spawned whose first attach failed, until proven gone; at most one per chat. */
 const unattached = new Map<string, UnattachedSpawn>()
@@ -101,7 +104,14 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
     if (!listed || listedBy !== instance) {
       return false
     }
-    const info = listed.relays.find((relay) => relay.relayId === relayId)
+    const found = listed.relays.find((relay) => relay.relayId === relayId)
+    const info =
+      found &&
+      (await settleEndedProviderRelayTree(
+        found,
+        { pid: spawn.pid, processStartTimeMs: spawn.startedAtMs },
+        SETTLE_TREE_WAIT_MS
+      ))
     if (
       !info &&
       listed.daemonInstance === instance &&

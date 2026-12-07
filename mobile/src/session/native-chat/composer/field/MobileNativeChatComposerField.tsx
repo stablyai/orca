@@ -7,7 +7,8 @@ import {
 import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
 import {
   composerInputStylesSheet,
-  MESSAGE_MAX_HEIGHT
+  MESSAGE_MAX_HEIGHT,
+  MESSAGE_MIN_HEIGHT
 } from '../../../../components/composer-input/composer-input-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -18,15 +19,22 @@ export function MobileNativeChatComposerField({
   placeholder,
   ref,
   onKeyboardSubmit: _onKeyboardSubmit,
+  onAcceptSuggestion: _onAcceptSuggestion,
   onWebPaste: _onWebPaste,
+  minHeight,
   maxHeight,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   const styles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   // As on the web, a cap only lowers the field's own.
-  const cap =
-    maxHeight === undefined ? null : { maxHeight: Math.min(maxHeight, MESSAGE_MAX_HEIGHT) }
+  const heightCap =
+    maxHeight === undefined ? MESSAGE_MAX_HEIGHT : Math.min(maxHeight, MESSAGE_MAX_HEIGHT)
+  const cap = maxHeight === undefined ? null : { maxHeight: heightCap }
+  const floor =
+    minHeight === undefined
+      ? null
+      : { minHeight: Math.min(Math.max(minHeight, MESSAGE_MIN_HEIGHT), heightCap) }
   const [fieldHeight, setFieldHeight] = useState(0)
   // Keep one tree so a skill or dictation coming and going cannot remount the field and drop focus.
   return (
@@ -37,7 +45,7 @@ export function MobileNativeChatComposerField({
       {skillToken && !dictationPreview ? (
         <TextInput
           ref={ref}
-          style={[composerInputStyles.messageText, cap]}
+          style={[composerInputStyles.messageText, floor, cap]}
           placeholder={placeholder}
           {...props}
         >
@@ -49,7 +57,12 @@ export function MobileNativeChatComposerField({
         <TextInput
           ref={ref}
           value={value}
-          style={[composerInputStyles.messageText, cap, dictationPreview && frameStyles.hiddenText]}
+          style={[
+            composerInputStyles.messageText,
+            floor,
+            cap,
+            dictationPreview && frameStyles.hiddenText
+          ]}
           placeholder={dictationPreview ? undefined : placeholder}
           {...props}
         />
