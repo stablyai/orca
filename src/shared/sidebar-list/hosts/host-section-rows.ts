@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostIdOrDefault,
   getWorktreeExecutionHostId,
@@ -16,20 +15,29 @@ import type { RuntimeHostBlockedReason } from '../../remote-runtime/host-status/
 import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
-import {
-  createEmittedPathTracker,
-  createPendingPathCache,
-  getProjectGroupHeaderDepth
-} from './host-section-header-path'
-import { getProjectGroupExecutionHostIdForRows, getVisibleSidebarHostIds } from './host-filtering'
+import { getVisibleSidebarHostIds } from './host-filtering'
 import { countWorkspaceRows } from './host-section-workspace-count'
-import { buildGroupByHostSectionRows } from './host-section-occurrences'
-import { localizeProjectHeader, localizeRowsToHost } from './project-header-localization'
+import {
+  localizeProjectHeaderToShownHosts,
+  localizeRowsToHost
+} from './project-header-localization'
 
-export type HostHeaderRow = Omit<HostSectionOption, 'id'> & {
+export type HostHeaderRow = {
   type: 'host-header'
   key: string
   hostId: ExecutionHostId
+  kind: ExecutionHostKind
+  label: string
+  isDefaultLocalLabel?: boolean
+  detail: string
+  health: ExecutionHostHealth
+  // Keep skew direction to deep-link the appropriate client/server update guidance.
+  compatibility?: RuntimeCompatVerdict
+  // Why: a revoked pairing needs "Re-pair", not the update guidance a version block gets.
+  blockedReason?: RuntimeHostBlockedReason
+  // A VM-backed host's lifecycle explains suspended/waking/resume-failed without a transport fault.
+  vmState?: ExecutionHostVmState
+  connectionStatus?: SshConnectionStatus
   collapsed: boolean
   count: number
 }
@@ -90,143 +98,37 @@ export function addHostSectionRows(args: {
   // Reuse persisted host:<hostId> collapsed-group keys across restarts.
   collapsedHostKeys?: ReadonlySet<string>
   forceCollapseHosts?: boolean
-  // Projects remain primary in the default view; explicit host filters retain operational host headers.
-  preferProjectGrouping?: boolean
-  /** Places a project group with no rows of its own in its projects' host sections. */
-  getProjectGroupHostIds?: (groupId: string) => readonly ExecutionHostId[]
-  /** Group by Host: rows planned flat; wrapped in host sections regardless of the Hosts filter. */
-  groupByHost?: boolean
+  /** Group by Host: rows planned flat; the Hosts filter alone never draws host sections. */
+  groupByHost: boolean
   /** Each host's workspace count from the plan, which builds no rows for a collapsed host. */
   hostWorkspaceCounts?: ReadonlyMap<ExecutionHostId, number>
 }): HostSectionRow[] {
-  if (args.groupByHost) {
-    return buildGroupByHostSectionRows(args, getRowHostId, getFallbackHost)
-  }
-  const visibleHostIds = getVisibleSidebarHostIds(
-    args.visibleWorkspaceHostIds,
-    args.workspaceHostScope
-  )
-  if (
-    args.preferProjectGrouping &&
-    args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE &&
-    !args.visibleWorkspaceHostIds
-  ) {
-    return [...args.rows]
-  }
-  if (visibleHostIds && visibleHostIds.length <= 1) {
-    return localizeRowsToHost(args.rows, visibleHostIds[0])
-  }
-  if (args.hostOptions.length <= 1) {
-    return localizeRowsToHost(args.rows, args.hostOptions[0]?.id)
+  if (!args.groupByHost) {
+    const visibleHostIds = getVisibleSidebarHostIds(
+      args.visibleWorkspaceHostIds,
+      args.workspaceHostScope
+    )
+    if (!visibleHostIds) {
+      return [...args.rows]
+    }
+    if (visibleHostIds.length === 1) {
+      return localizeRowsToHost(args.rows, visibleHostIds[0])
+    }
+    return args.rows.map((row) =>
+      row.type === 'header' && row.hostRepos
+        ? localizeProjectHeaderToShownHosts(row, visibleHostIds, args.defaultHostId)
+        : row
+    )
   }
 
   const hostOptionsById = new Map(args.hostOptions.map((host) => [host.id, host]))
   const rowsByHostId = new Map<ExecutionHostId, Row[]>()
-  // Hosts with rows beyond empty group headers; only these decide whether host sections show.
-  const contentHostIds = new Set<ExecutionHostId>()
   const globalRows: Row[] = []
-  // The headers above the next host-owned row: one lane header, or a project group's path.
-  let pendingRows: Extract<Row, { type: 'header' }>[] = []
-  const usedPendingRows = new Set<Row>()
-  const emittedPaths = createEmittedPathTracker()
-  // Ancestor copies drawn only to place an empty group; a copy above real rows stays primary.
-  const placementOnlyRows = new Set<Row>()
-  const getPendingPath = createPendingPathCache()
-  // Runs before pendingRows drops `rows`, so pendingRows still holds their enclosing path.
-  const flushUnusedPendingRows = (rows: readonly Extract<Row, { type: 'header' }>[]): void => {
-    const unused = rows.filter((row) => !usedPendingRows.has(row))
-    if (unused.length === 0) {
-      return
-    }
-    const hostScopedRow = unused.some((row) => row.hostWorktreeCounts)
-    if (!hostScopedRow) {
-      // Why: every group's path here is a prefix of one pending path, so each host draws only
-      // the path to its deepest group; per-group draws were quadratic in nesting depth.
-      const pathLengthByHostId = new Map<ExecutionHostId, number>()
-      let pathLength = 0
-      for (const row of unused) {
-        if (!row.projectGroup || row.projectGroup.id === null) {
-          globalRows.push(row)
-          continue
-        }
-        // A group with no rows of its own goes to its projects' selected hosts, else to its own host;
-        // whether it shows at all stays with the host filter (filterProjectGroupsForVisibleHosts).
-        const projectHostIds = row.count ? [] : args.getProjectGroupHostIds?.(row.projectGroup.id)
-        const selected = projectHostIds?.filter((id) => visibleHostIds?.includes(id) !== false)
-        const hostIds = selected?.length
-          ? selected
-          : [getProjectGroupExecutionHostIdForRows(row.projectGroup, args.defaultHostId)]
-        // `unused` keeps pendingRows' order, so each search resumes after the previous group.
-        pathLength = pendingRows.indexOf(row, pathLength) + 1
-        hostIds.forEach((hostId) => pathLengthByHostId.set(hostId, pathLength))
-        // Ancestors drawn above it stay unused, so each still gets a copy on its own hosts.
-        usedPendingRows.add(row)
-      }
-      for (const [hostId, length] of pathLengthByHostId) {
-        const hostRows = rowsByHostId.get(hostId) ?? []
-        // A group's pending path holds only group headers, so each host keeps every row of it.
-        emittedPaths
-          .appendPrefix(hostRows, hostId, getPendingPath(pendingRows, hostId), length)
-          .forEach((drawn) => placementOnlyRows.add(drawn))
-        rowsByHostId.set(hostId, hostRows)
-      }
-      return
-    }
-    for (const row of unused) {
-      for (const [hostId, count] of row.hostWorktreeCounts ?? []) {
-        if (count <= 0) {
-          continue
-        }
-        const hostRows = rowsByHostId.get(hostId) ?? []
-        contentHostIds.add(hostId)
-        const hostIds = row.hostWorktreeIds?.get(hostId)
-        hostRows.push({
-          ...row,
-          count,
-          hostId,
-          worktreeIds: hostIds ?? row.worktreeIds
-        })
-        rowsByHostId.set(hostId, hostRows)
-      }
-    }
-  }
-
-  const pushHostRow = (row: Row, rowHostId: ExecutionHostId): void => {
-    const hostRows = rowsByHostId.get(rowHostId) ?? []
-    const pendingPath = getPendingPath(pendingRows, rowHostId)
-    const above = emittedPaths.append(hostRows, rowHostId, pendingPath.rows, pendingPath.keys)
-    if (placementOnlyRows.size > 0) {
-      above.forEach((copy) => placementOnlyRows.delete(copy))
-    }
-    if (pendingPath.rows.length > 0) {
-      pendingRows.forEach((pendingRow) => usedPendingRows.add(pendingRow))
-    }
-    hostRows.push(row)
-    rowsByHostId.set(rowHostId, hostRows)
-    contentHostIds.add(rowHostId)
-  }
-
-  // Pending headers that do not enclose a header at `depth` end before it.
-  const retainPendingAncestors = (depth: number): void => {
-    const kept =
-      depth > 0
-        ? pendingRows.filter((pending) => (getProjectGroupHeaderDepth(pending) ?? depth) < depth)
-        : []
-    flushUnusedPendingRows(pendingRows.filter((pending) => !kept.includes(pending)))
-    pendingRows = kept
-  }
-
   // A nested child stays in its lineage root's section, even when it runs on another machine.
   let lineageRootHostId: ExecutionHostId | null = null
   for (const row of args.rows) {
-    if (row.type === 'header' && row.repo) {
-      retainPendingAncestors(row.projectGroupDepth ?? 0)
-    }
-    if (row.type === 'header' && row.hostRepos) {
-      // A project on several hosts heads each host's own rows, including when collapsed.
-      for (const hostId of row.hostRepos.keys()) {
-        pushHostRow(localizeProjectHeader(row, hostId), hostId)
-      }
+    // The host header replaces the flat plan's Pinned/All lane headers.
+    if (row.type === 'header') {
       continue
     }
     const ownHostId = getRowHostId(row, args.defaultHostId)
@@ -235,57 +137,33 @@ export function addHostSectionRows(args: {
     }
     const rowHostId =
       row.type === 'item' && row.depth > 0 && lineageRootHostId ? lineageRootHostId : ownHostId
-    if (rowHostId) {
-      pushHostRow(row, rowHostId)
+    if (!rowHostId) {
+      globalRows.push(row)
       continue
     }
-    // Buffer grouping headers for each host run so host headers enclose existing grouping.
-    if (row.type === 'header') {
-      // A nested group keeps its ancestors pending, so each host section gets the whole path.
-      retainPendingAncestors(getProjectGroupHeaderDepth(row) ?? 0)
-      pendingRows = [...pendingRows, row]
-    } else {
-      globalRows.push(row)
-    }
+    const hostRows = rowsByHostId.get(rowHostId) ?? []
+    hostRows.push(row)
+    rowsByHostId.set(rowHostId, hostRows)
   }
 
-  flushUnusedPendingRows(pendingRows)
-
+  const counts = args.hostWorkspaceCounts
+  const hasSection = (hostId: ExecutionHostId) =>
+    rowsByHostId.has(hostId) || (counts?.get(hostId) ?? 0) > 0
   const hostOrder: ExecutionHostId[] = []
   for (const host of args.hostOptions) {
-    if (rowsByHostId.has(host.id)) {
+    if (hasSection(host.id)) {
       hostOrder.push(host.id)
     }
   }
-  for (const hostId of rowsByHostId.keys()) {
-    if (!hostOptionsById.has(hostId)) {
+  for (const hostId of new Set([...rowsByHostId.keys(), ...(counts?.keys() ?? [])])) {
+    if (!hostOptionsById.has(hostId) && hasSection(hostId)) {
       hostOrder.push(hostId)
     }
   }
 
-  // Show host headers only for mixed hosts; registered empty hosts remain in the scope picker.
-  if (contentHostIds.size <= 1) {
-    return localizeRowsToHost(args.rows, contentHostIds.values().next().value)
-  }
-
   const result: HostSectionRow[] = [...globalRows]
-  const drawnHeaderKeys = new Set<string>()
-  // Why: the primary copy keeps the drag handle and section boundary, so it goes above real rows.
-  const contentHeaderKeys = new Set<string>()
-  if (placementOnlyRows.size > 0) {
-    for (const hostRows of rowsByHostId.values()) {
-      for (const row of hostRows) {
-        if (row.type === 'header' && !placementOnlyRows.has(row)) {
-          contentHeaderKeys.add(row.key)
-        }
-      }
-    }
-  }
   for (const hostId of hostOrder) {
-    const hostRows = rowsByHostId.get(hostId)
-    if (!hostRows || hostRows.length === 0) {
-      continue
-    }
+    const hostRows = rowsByHostId.get(hostId) ?? []
     const host = hostOptionsById.get(hostId) ?? getFallbackHost(hostId, args.localHostLabel)
     const collapsed =
       args.forceCollapseHosts || (args.collapsedHostKeys?.has(`host:${host.id}`) ?? false)
@@ -303,31 +181,18 @@ export function addHostSectionRows(args: {
       ...(host.vmState ? { vmState: host.vmState } : {}),
       connectionStatus: host.connectionStatus,
       collapsed,
-      count: countWorkspaceRows(hostRows)
+      count: counts?.get(hostId) ?? countWorkspaceRows(hostRows)
     })
     if (!collapsed) {
       result.push(
-        ...hostRows.map((row): Row => {
-          // A header names its section's host, so repeated copies stay distinct and act on that host.
-          if (row.type === 'header') {
-            const repeated =
-              drawnHeaderKeys.has(row.key) ||
-              (placementOnlyRows.has(row) && contentHeaderKeys.has(row.key))
-            if (!repeated) {
-              drawnHeaderKeys.add(row.key)
-            }
-            if (row.hostId && !repeated) {
-              return row
-            }
-            return { ...row, hostId: row.hostId ?? hostId, ...(repeated ? { repeated: true } : {}) }
-          }
+        ...hostRows.map((row): Row =>
           // The enclosing host header already names the owner, unless a nested child runs elsewhere.
-          return 'hostContextLabel' in row &&
-            row.hostContextLabel &&
-            getRowHostId(row, args.defaultHostId) === hostId
+          'hostContextLabel' in row &&
+          row.hostContextLabel &&
+          getRowHostId(row, args.defaultHostId) === hostId
             ? { ...row, hostContextLabel: undefined }
             : row
-        })
+        )
       )
     }
   }
