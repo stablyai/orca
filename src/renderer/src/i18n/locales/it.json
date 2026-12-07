@@ -2408,11 +2408,7 @@
         "saveServerUrl": "Salva",
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> è impostato. Inserisci sotto l’URL del server Gitea (oppure imposta <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), così Orca invia il token solo al tuo host Gitea.",
         "configureServerUrlMessage": "I repository pubblici si rilevano dal remote git. Imposta <tokenEnv>{{tokenEnv}}</tokenEnv> e inserisci sotto l’URL del server Gitea (oppure imposta <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) per i repository privati.",
-        "saveFailed": "Impossibile salvare l’URL del server Gitea.",
-        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> è impostata in questo ambiente e sostituisce l’URL salvato nelle Impostazioni.",
-        "remoteHostUnsupported": "Aggiorna Orca su questo host o imposta <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> per configurare l’URL del server Gitea.",
-        "loadFailed": "Impossibile caricare l’URL del server Gitea salvato per questo host.",
-        "retryLoad": "Riprova"
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> è impostata in questo ambiente e sostituisce l’URL salvato nelle Impostazioni."
       }
     },
     "deleteAccount": {
@@ -2430,7 +2426,6 @@
     },
     "projects": {
       "showCheckouts": "Mostra i checkout di {{name}}",
-      "scripts": "Script",
       "overviewDescription": "Scegli un progetto per configurarne repository, segreti, hook e impostazioni predefinite delle aree di lavoro."
     },
     "project": {
@@ -6446,7 +6441,6 @@
             "6cd6650b4c": "Riavvia sessione",
             "25d8bbde69": "Azzeramento in corso…",
             "e159fc1fd7": "Usa un ripristino",
-            "retryReset": "Riprova",
             "retryResetTooltip": "Il reset non è stato completato. Riprovando non userai un secondo credito",
             "useResetTooltip_one": "Usa 1 di {{count}} credito di reset",
             "useResetTooltip_other": "Usa 1 di {{count}} crediti di reset",
@@ -6791,9 +6785,7 @@
             "notChecked": "Non controllato",
             "modelWeeklyLimit": "Limite settimanale di {{model}}: {{usage}}",
             "resetsIn": "Si azzera tra {{duration}}",
-            "resetsNow": "Si azzera ora",
-            "refreshProvider": "Aggiorna l’utilizzo di {{provider}}",
-            "refreshing": "Aggiornamento…"
+            "resetsNow": "Si azzera ora"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Aggiornamento {{value0}}/{{value1}}",
@@ -23017,7 +23009,6 @@
         "title": "Note",
         "undo": "Annulla",
         "zoomIn": "Aumenta zoom",
-        "zoomToggleLabel": "{{current}} — {{action}}",
         "annotateTooLarge": "Questa immagine è troppo grande per disegnarci note (oltre 33 megapixel).",
         "imageNotReady": "L’immagine non è ancora pronta.",
         "closeNoMessageBox": "Nessuna casella di messaggio a cui aggiungere note.",
@@ -23739,8 +23730,7 @@
         "localOnlyNotice": "Impostazioni di compatibilità di basso livello per la risoluzione dei problemi. Queste impostazioni sono salvate su questo computer, non su {{host}}."
       },
       "mobile": {
-        "localOnlyNotice": "Controlla terminali e agenti dal telefono. Queste impostazioni valgono per questo computer, non per {{host}}.",
-        "pairingLocalOnlyNotice": "Questo codice QR è per questo computer, non per {{host}}."
+        "localOnlyNotice": "Controlla terminali e agenti dal telefono. Queste impostazioni valgono per questo computer, non per {{host}}."
       },
       "repositoryHooks": {
         "availableEnvVars": "Variabili d’ambiente disponibili"
@@ -24276,16 +24266,13 @@
     },
     "integrations": {
       "linear": {
-        "disconnectFailed": "Impossibile disconnettere Linear.",
         "updateHostToChange": "Aggiorna Orca su {{host}} per cambiarne l’accesso a Linear da qui.",
         "hostUnreachable": "Impossibile leggere l’accesso a Linear da {{host}}. Al suo posto non viene mostrato nulla di questo computer."
       },
       "jira": {
-        "disconnectFailed": "Impossibile disconnettere Jira.",
         "updateHostToChange": "Aggiorna Orca su {{host}} per cambiarne l’accesso a Jira da qui.",
         "hostUnreachable": "Impossibile leggere l’accesso a Jira da {{host}}. Al suo posto non viene mostrato nulla di questo computer."
-      },
-      "statusUnavailable": "Non disponibile"
+      }
     }
   },
   "dashboardPopout": {
@@ -25622,12 +25609,10 @@
       "checkoutMissingHowToRun": "Se serve ancora la pulizia, esegui manualmente lo script di archiviazione dal repository.",
       "hostUnsupported": "Lo script di archiviazione non è stato eseguito: l’host dell’area di lavoro deve essere aggiornato per eseguire gli script di archiviazione.",
       "hostUnsupportedHowToRun": "Aggiorna Orca sull’host dell’area di lavoro, oppure esegui manualmente lo script di archiviazione dal repository.",
-      "unapproved": "Lo script di archiviazione non è stato eseguito: orca.yaml non è stato approvato.",
       "reviewHowToRun": "Controllalo in Impostazioni progetto › Hook, oppure esegui manualmente lo script di archiviazione dal repository.",
       "trustCheckFailed": "Lo script di archiviazione non è stato eseguito: Orca non è riuscito a verificare l’attendibilità di orca.yaml prima dell’eliminazione.",
       "undecided": "Lo script di archiviazione non è stato eseguito: l’approvazione degli hook non era stata completata prima dell’eliminazione.",
-      "notAttempted": "Lo script di archiviazione non è stato eseguito: non è stato tentato durante l’eliminazione.",
-      "openSettings": "Impostazioni progetto"
+      "notAttempted": "Lo script di archiviazione non è stato eseguito: non è stato tentato durante l’eliminazione."
     },
     "nestedRemoval": {
       "preservedBranches": "Alcuni branch dei worktree annidati sono stati mantenuti"
@@ -26407,8 +26392,7 @@
         "other": "altri caratteri invisibili"
       },
       "removedOne": "1 carattere nascosto rimosso ({{kinds}}). I caratteri nascosti possono contenere istruzioni che non vedi.",
-      "removedMany": "{{count}} caratteri nascosti rimossi ({{kinds}}). I caratteri nascosti possono contenere istruzioni che non vedi.",
-      "listSeparator": ", "
+      "removedMany": "{{count}} caratteri nascosti rimossi ({{kinds}}). I caratteri nascosti possono contenere istruzioni che non vedi."
     }
   },
   "quitAndStopAllSessions": {
@@ -26731,11 +26715,9 @@
         "issues_one": "Mostrata solo {{count}} issue. Cerca o apri Linear per l’elenco completo.",
         "issues_other": "Mostrate solo le prime {{count}} issue. Cerca o apri Linear per l’elenco completo.",
         "issues_many": "Mostrate solo le prime {{count}} issue. Cerca o apri Linear per l’elenco completo."
-      },
-      "hostKeyStorage": "Questa chiave è salvata su {{host}}."
+      }
     },
     "jira": {
-      "hostTokenStorage": "Questo token è salvato su {{host}}.",
       "remoteTokenStorage": "Il token viene inviato al runtime remoto selezionato e salvato lì con la crittografia supportata dal runtime.",
       "localTokenStorage": "Il token viene salvato localmente e crittografato quando l’archiviazione del runtime locale lo supporta.",
       "connectionFailed": "Connessione non riuscita"
@@ -26863,9 +26845,7 @@
     "composedChoicesNote": "Le scelte di impegno e velocità di {{agent}} sono incluse nell’argomento del modello.",
     "searchAgentModels": "Cerca modelli di {{agent}}…",
     "searchAllModelsAndAgents": "Cerca tra tutti i modelli e gli agenti",
-    "searchAllModelsAndAgentsEllipsis": "Cerca tra tutti i modelli e gli agenti…",
     "searchAllModelsAndAgentsPlaceholder": "Cerca tra tutti gli agenti e i modelli…",
-    "clearSearch": "Cancella ricerca",
     "legacyTag": "Legacy",
     "moreModelsWithCount": "Altri modelli ({{total}})",
     "select": "Seleziona agente",
@@ -27436,13 +27416,6 @@
       "hostReconnecting": "Riconnessione…",
       "hostUpdateAction": "Aggiorna",
       "namePlaceholder": "Dai un nome al bot",
-      "linkProject": "Collega a un progetto",
-      "removeProject": "Rimuovi progetto",
-      "searchProjects": "Cerca progetti…",
-      "noProjectsMatch": "Nessun progetto corrispondente",
-      "projectStandalone": "Nessuno (autonomo)",
-      "addProject": "Aggiungi progetto…",
-      "manageProjects": "Gestisci progetti",
       "picture": "Immagine",
       "previousPicture": "Immagine precedente",
       "nextPicture": "Immagine successiva",
@@ -28059,7 +28032,6 @@
       "resultsToThread": "risultati nel thread dell’evento",
       "resultsNowhere": "risultati non inviati",
       "resultsToPlace": "risultati in {{place}}",
-      "startsAutomation": "“{{automation}}” · {{results}}",
       "hostOffline": "Il computer di {{bot}} è offline",
       "hostNeedsUpdate": "Il tuo Orca va aggiornato prima che {{bot}} possa farlo.",
       "errors": {
@@ -29357,20 +29329,10 @@
       "idle": "Inattivo",
       "more": "Altro",
       "projectRepoCount": "{{count}} repo",
-      "linkedProjectSubtitle": "Contesto del progetto collegato",
-      "contextRepos": "Repository",
       "contextNoRepos": "Progetto autonomo (ancora nessun repo)",
-      "contextEnvVars": "Variabili d’ambiente",
       "contextEnvCount": "Ereditate: {{count}}",
       "contextNone": "Non presenti",
-      "contextSecrets": "Segreti del progetto",
       "contextSecretsGranted": "Concessi: {{granted}} di {{total}}",
-      "contextSkills": "Skill del progetto",
-      "contextSkillsLinked": "Collegate",
-      "contextInstructions": "Istruzioni",
-      "contextMcp": "Server MCP del progetto",
-      "contextEnabled": "Attivi",
-      "manageInBotSettings": "Gestisci nelle impostazioni del bot",
       "openProjectSettings": "Apri Impostazioni progetto",
       "needYou_one": "{{count}} richiede il tuo intervento",
       "needYou_other": "{{count}} richiedono il tuo intervento",
@@ -29983,8 +29945,7 @@
         "you": "Tu",
         "pick": "Assegnatario: {{name}}",
         "paused": "In pausa"
-      },
-      "commentTextLimit": "Un commento può contenere fino a {{max}} caratteri. Accorcialo e riprova."
+      }
     },
     "search": {
       "open": "Cerca bot",
@@ -30573,10 +30534,7 @@
     "cliOnHost": "{{cli}} su {{host}}",
     "unreadAfterUpdate": "Impossibile leggere la versione di {{location}} dopo l’aggiornamento.",
     "readsVersion": "Orca legge {{agent}} {{version}} da {{location}}.",
-    "readsBehindLatest": "Orca legge {{agent}} {{version}} da {{location}}; l’ultima versione è {{latest}}.",
-    "openInstructions": "Apri le istruzioni di aggiornamento",
-    "open": "Apri",
-    "updateInstructions": "Istruzioni di aggiornamento:"
+    "readsBehindLatest": "Orca legge {{agent}} {{version}} da {{location}}; l’ultima versione è {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Alcune attività in background sono state messe in pausa dopo ripetuti arresti anomali",
