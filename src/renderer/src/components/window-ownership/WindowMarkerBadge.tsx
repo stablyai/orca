@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppWindow, SquareArrowOutUpRight } from 'lucide-react'
+import { SquareArrowOutUpRight } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -28,7 +28,7 @@ function WindowMarkerPill({
         className
       )}
     >
-      <AppWindow className="size-2.5 shrink-0" aria-hidden="true" />
+      <SquareArrowOutUpRight className="size-2.5 shrink-0" aria-hidden="true" />
       <span>{label}</span>
     </span>
   )

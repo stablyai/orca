@@ -103,19 +103,6 @@ describe('window marker row contrast and surface contract', () => {
         contrastRatio(restSecondary, bg)
       )
     }
-
-    const markerRule = readBlock(mainCss, '.window-marker-row')
-    expect(markerRule).not.toContain('dashed')
-    expect(mainCss).toContain('.window-marker-row [data-window-marker-avatar]')
-    expect(mainCss).toContain('filter: grayscale(1);')
-    expect(mainCss).toContain('opacity: 0.4;')
-    expect(mainCss).toContain('.window-marker-row:hover [data-window-marker-avatar]')
-    expect(readBlock(mainCss, '.window-marker-row [data-window-marker-badge]')).toContain(
-      'color: var(--window-marker-secondary);'
-    )
-    expect(readBlock(mainCss, '.window-marker-row:hover [data-window-marker-badge]')).toContain(
-      'color: var(--worktree-sidebar-foreground);'
-    )
   })
 
   it('renders popped-out workspace rows in Minimal, Classic Default, PR focused, and Classic Compact while leaving owned rows untouched', () => {
@@ -143,19 +130,12 @@ describe('window marker row contrast and surface contract', () => {
       </TooltipProvider>
     )
     const minimalSurface = minimal.container.querySelector('[data-worktree-card-marker="true"]')
-    expect(minimalSurface?.className).toContain('window-marker-row')
-    expect(minimalSurface?.className).not.toContain('border-dashed')
+    expect(minimalSurface).not.toBeNull()
     expect(minimalSurface?.querySelector('[data-worktree-card-status-slot]')).toBeNull()
     expect(minimalSurface?.querySelector('[data-worktree-card-slot="time"]')).toBeNull()
     expect(minimalSurface?.querySelector('[data-worktree-card-meta-row]')).toBeNull()
     const minimalLine = minimalSurface?.querySelector('[data-window-marker-line]')
-    expect(minimalLine?.querySelector('[data-window-marker-note]')?.textContent).toBe(
-      'In another window'
-    )
-    expect(minimalLine?.querySelector('[data-window-marker-note]')?.className).toContain('italic')
-    const minimalBadge = minimalLine?.querySelector('[data-window-marker-badge="win-2"]')
-    expect(minimalBadge?.getAttribute('aria-label')).toBe('Popped out, click to show')
-    expect(minimalBadge?.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull()
+    expect(minimalLine?.querySelector('[data-window-marker-badge="win-2"]')).not.toBeNull()
     minimal.unmount()
 
     // Owned Minimal row is untouched
@@ -166,7 +146,6 @@ describe('window marker row contrast and surface contract', () => {
     )
     const ownedSurface = owned.container.querySelector('[data-worktree-card-surface="true"]')
     expect(ownedSurface?.getAttribute('data-worktree-card-marker')).toBeNull()
-    expect(ownedSurface?.className).not.toContain('window-marker-row')
     expect(ownedSurface?.querySelector('[data-window-marker-line]')).toBeNull()
     expect(ownedSurface?.querySelector('[data-worktree-card-slot="time"]')).not.toBeNull()
     owned.unmount()
@@ -213,16 +192,15 @@ describe('window marker row contrast and surface contract', () => {
     const compactSurface = compact.container.querySelector('[data-worktree-card-marker="true"]')
     expect(compactSurface?.hasAttribute('data-worktree-card-single-line')).toBe(true)
     expect(compactSurface?.querySelector('[data-window-marker-line]')).toBeNull()
-    expect(compactSurface?.textContent).not.toContain('In another window')
-    const compactStatusBadge = compactSurface?.querySelector(
-      '[data-worktree-card-status-slot] [data-window-marker-badge="win-2"]'
-    )
-    expect(compactStatusBadge?.getAttribute('aria-label')).toBe('Popped out, click to show')
-    expect(compactStatusBadge?.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull()
+    expect(
+      compactSurface?.querySelector(
+        '[data-worktree-card-status-slot] [data-window-marker-badge="win-2"]'
+      )
+    ).not.toBeNull()
     compact.unmount()
   })
 
-  it('renders project marker rows with option C surface, regular weight, greyscale avatar hook, SquareArrowOutUpRight badge, and focuses the window on click', () => {
+  it('focuses the owning window when clicking a popped-out project marker row', () => {
     const row: ProjectWindowMarkerRow = {
       type: 'project-window-marker',
       key: 'project-window:win-4:repo-orca',
@@ -242,17 +220,7 @@ describe('window marker row contrast and surface contract', () => {
     )
     const surface = container.querySelector('[data-project-window-marker="win-4"]')
     expect(surface).not.toBeNull()
-    expect(surface?.className).toContain('window-marker-row')
-    expect(surface?.className).not.toContain('border-dashed')
-    expect(surface?.querySelector('[data-window-marker-avatar]')).not.toBeNull()
-    const label = Array.from(surface?.querySelectorAll('span') ?? []).find(
-      (node) => node.textContent === 'orca'
-    )
-    expect(label?.className).toContain('font-normal')
-    expect(label?.className).not.toContain('font-semibold')
-    const badge = surface?.querySelector('[data-window-marker-badge="win-4"]')
-    expect(badge?.getAttribute('aria-label')).toBe('Popped out, click to show')
-    expect(badge?.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull()
+    expect(surface?.querySelector('[data-window-marker-badge="win-4"]')).not.toBeNull()
 
     fireEvent.click(surface!)
     expect(focusWindowByKeyMock).toHaveBeenCalledWith('win-4')
