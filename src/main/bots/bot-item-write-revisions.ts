@@ -44,6 +44,13 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   prWatchMarkTerminal: 'none',
   prWatchSync: 'none',
   prWatchForgetBot: 'none',
+  upsertContextBinding: 'none',
+  switchCurrentContextBinding: 'none',
+  detachContextBindings: 'none',
+  rebindContextBindings: 'none',
+  closeContextBindings: 'none',
+  listContextBindings: 'none',
+  backfillOriginContextBindings: 'none',
   markMailSent: 'none',
   // Writes to one named item. A reassign changes the item's owner, so a read for either bot names it.
   set: 'uid',

@@ -39,6 +39,13 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   prWatchMarkTerminal: 'neutral',
   prWatchSync: 'neutral',
   prWatchForgetBot: 'neutral',
+  upsertContextBinding: 'neutral',
+  switchCurrentContextBinding: 'neutral',
+  detachContextBindings: 'neutral',
+  rebindContextBindings: 'neutral',
+  closeContextBindings: 'neutral',
+  listContextBindings: 'neutral',
+  backfillOriginContextBindings: 'neutral',
   // Writes that never insert rows into item_links
   set: 'write',
   comment: 'write',
