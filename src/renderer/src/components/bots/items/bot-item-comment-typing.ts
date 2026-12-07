@@ -92,12 +92,3 @@ export function handleBotItemPaneKeyDown(
   event.preventDefault()
   onDismiss()
 }
-
-/** Escape in the bot-item popover stays with an IME composing in it or a comment box holding a draft. */
-export function botItemPopoverHoldsEscape(
-  event: KeyboardEvent,
-  comment: { holdsEscape: (target: EventTarget | null) => boolean } | null
-): boolean {
-  // Why the IME first: an empty draft holds nothing, yet its Escape cancels the composition.
-  return isImeOwnedKeyboardEvent(event) || (comment?.holdsEscape(event.target) ?? false)
-}

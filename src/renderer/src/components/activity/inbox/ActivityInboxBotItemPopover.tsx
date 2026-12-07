@@ -12,7 +12,6 @@ import { BotAvatar } from '@/components/bots/BotAvatar'
 import { BotItemView } from '@/components/bots/items/BotItemView'
 import type { BotItemCommentBoxHandle } from '@/components/bots/items/use-bot-item-comment-box-handle'
 import {
-  botItemPopoverHoldsEscape,
   canBotItemPaneTakeFocus,
   typeIntoBotItemComment
 } from '@/components/bots/items/bot-item-comment-typing'
@@ -158,7 +157,7 @@ export function ActivityInboxBotItemPopoverFrame({
           }
         }}
         onEscapeKeyDown={(event) => {
-          if (botItemPopoverHoldsEscape(event, commentRef.current)) {
+          if (commentRef.current?.holdsEscape(event.target)) {
             event.preventDefault()
             return
           }
