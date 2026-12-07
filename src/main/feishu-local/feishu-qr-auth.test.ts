@@ -310,4 +310,54 @@ describe('FeishuQrAuth', () => {
     })
     expect(logs.join(' ')).not.toContain(SECRET)
   })
+
+  it('keeps a connected session status when another bot begins', async () => {
+    let registrations = 0
+    let next = 0
+    const manager = new FeishuQrAuth({
+      createSessionId: () => `session-${++next}`,
+      register: (options) => {
+        registrations += 1
+        options.onQRCodeReady({ url: AUTH_URL, expireIn: 60 })
+        return registrations === 1
+          ? Promise.resolve({
+              client_id: 'cli_0123456789abcdef',
+              client_secret: SECRET,
+              user_info: { tenant_brand: 'feishu' }
+            })
+          : new Promise<FeishuQrRegisterResult>(() => {})
+      },
+      connect: async () => {}
+    })
+
+    expect((await manager.begin('bot-1')).ok).toBe(true)
+    await flush()
+    expect(manager.status('bot-1', 'session-1')).toEqual({ status: 'connected' })
+
+    expect((await manager.begin('bot-2')).ok).toBe(true)
+    expect(manager.status('bot-1', 'session-1')).toEqual({ status: 'connected' })
+    expect(manager.status('bot-2', 'session-2')).toEqual({ status: 'waiting' })
+  })
+
+  it('keeps a failed session status when another bot begins', async () => {
+    let registrations = 0
+    let next = 0
+    const manager = new FeishuQrAuth({
+      createSessionId: () => `session-${++next}`,
+      register: (options) => {
+        registrations += 1
+        if (registrations === 1) {
+          return Promise.reject({ code: 'access_denied', description: 'denied' })
+        }
+        options.onQRCodeReady({ url: AUTH_URL, expireIn: 60 })
+        return new Promise<FeishuQrRegisterResult>(() => {})
+      },
+      connect: async () => {}
+    })
+
+    expect(await manager.begin('bot-1')).toEqual({ ok: false, error: 'denied' })
+    expect((await manager.begin('bot-2')).ok).toBe(true)
+    expect(manager.status('bot-1', 'session-1')).toEqual({ status: 'error', error: 'denied' })
+    expect(manager.status('bot-2', 'session-2')).toEqual({ status: 'waiting' })
+  })
 })

@@ -174,11 +174,16 @@ export class FeishuQrAuth {
     this.settleBegin(session, { ok: false, error: 'cancelled' })
     session.authUrl = null
     this.sessions.delete(session.id)
-    if (this.current.get(session.botId) === session.id) {
-      this.current.delete(session.botId)
-    }
+    this.forgetCurrent(session)
     if (!wasSettled) {
       this.log('cancelled')
+    }
+  }
+
+  /** A settled session keeps its final status for `status`, but must not be cancelled again. */
+  private forgetCurrent(session: Session): void {
+    if (this.current.get(session.botId) === session.id) {
+      this.current.delete(session.botId)
     }
   }
 
@@ -263,6 +268,7 @@ export class FeishuQrAuth {
       )
     }
     session.authUrl = null
+    this.forgetCurrent(session)
   }
 
   private handleFailure(session: Session, error: unknown): void {
@@ -284,6 +290,7 @@ export class FeishuQrAuth {
     }
     this.settleBegin(session, { ok: false, error: code })
     session.authUrl = null
+    this.forgetCurrent(session)
     if (code !== 'cancelled') {
       this.log(code)
     }
