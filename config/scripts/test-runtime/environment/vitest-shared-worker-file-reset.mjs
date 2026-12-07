@@ -33,9 +33,9 @@ function resetImportersOf(modules, id) {
   }
 }
 
-function resetAllModules(modules) {
+function resetAllModules(modules, { onlyEvaluated = false, preserveIds } = {}) {
   for (const [id, node] of modules.idToModuleMap) {
-    if (!VITEST_INTERNAL.test(id)) {
+    if (!VITEST_INTERNAL.test(id) && (!onlyEvaluated || node.evaluated) && !preserveIds?.has(id)) {
       resetNode(node)
       node.importers.clear()
     }
@@ -104,7 +104,13 @@ function installOnce(mocker) {
   const state = {
     pendingTimers: new Set(),
     clearTimer: () => {},
-    globalKeys: new Set(Reflect.ownKeys(globalThis))
+    globalKeys: new Set(Reflect.ownKeys(globalThis)),
+    // Modules already evaluated by earlier setupFiles; their globals are part of globalKeys.
+    setupModuleIds: new Set(
+      [...mocker.evaluatedModules.idToModuleMap]
+        .filter(([, node]) => node.evaluated)
+        .map(([id]) => id)
+    )
   }
   trackTimers(state)
   mocker.orcaSharedWorkerState = state
@@ -117,8 +123,9 @@ function dropGlobalsOutside(knownKeys) {
   for (const key of Reflect.ownKeys(globalThis)) {
     const name = String(key)
     if (!knownKeys.has(key) && !LAZY_GLOBAL_REGISTRY.test(name)) {
-      dropped.push(name)
-      Reflect.deleteProperty(globalThis, key)
+      if (Reflect.deleteProperty(globalThis, key)) {
+        dropped.push(name)
+      }
     }
   }
   return dropped
@@ -129,7 +136,12 @@ const state = mocker ? installOnce(mocker) : undefined
 if (state) {
   state.pendingTimers.clear()
   // A global added after the previous file's reset (a late import) would join this file's snapshot for good.
-  dropGlobalsOutside(state.globalKeys)
+  if (dropGlobalsOutside(state.globalKeys).length > 0) {
+    resetAllModules(mocker.evaluatedModules, {
+      onlyEvaluated: true,
+      preserveIds: state.setupModuleIds
+    })
+  }
 }
 
 const initialGlobals = Object.getOwnPropertyDescriptors(globalThis)
