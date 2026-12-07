@@ -286,6 +286,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       )}
       data-workspace-agent-row=""
       {...menuTrigger}
+      data-agent-pane-key={agent.paneKey}
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}
       aria-current={view?.current ? 'true' : undefined}

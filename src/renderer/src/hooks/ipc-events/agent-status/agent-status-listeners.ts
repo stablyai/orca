@@ -135,6 +135,7 @@ export function registerAgentStatusListeners(args: {
       if (
         data.statusUnavailable !== true &&
         data.programStatusRemoved !== true &&
+        data.dismissed !== true &&
         !store.agentStatusByPaneKey.get(data.paneKey)?.paneSleep &&
         store.agentStatusByPaneKey.get(data.paneKey)?.state === 'done'
       ) {
