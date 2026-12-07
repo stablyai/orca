@@ -23,12 +23,31 @@ export function getMacOsManagedPreferencesPaths(username: string | undefined): s
   return paths
 }
 
-/** Checks whether `reg.exe query` stdout lists a direct subkey ending with `\\<subkeyName>`. */
-export function hasWindowsSubkey(stdout: string, subkeyName: string): boolean {
-  const suffix = `\\${subkeyName}`.toLowerCase()
+function normalizeHklmKeyPath(keyPath: string): string {
+  return keyPath
+    .trim()
+    .replace(/^HKEY_LOCAL_MACHINE\\/i, 'hklm\\')
+    .replace(/^HKLM\\/i, 'hklm\\')
+    .toLowerCase()
+}
+
+/** Checks whether `reg.exe query` stdout lists an unindented HKLM subkey path for `subkeyName` (and exact `parentKey` when provided). */
+export function hasWindowsSubkey(stdout: string, subkeyName: string, parentKey?: string): boolean {
+  const expectedPath = parentKey
+    ? `${normalizeHklmKeyPath(parentKey)}\\${subkeyName.toLowerCase()}`
+    : null
+  const suffix = `\\${subkeyName.toLowerCase()}`
   for (const rawLine of stdout.split(/\r?\n/)) {
-    const line = rawLine.trim().toLowerCase()
-    if (line.endsWith(suffix)) {
+    // Registry value lines in `reg.exe query` are indented; key paths start at column 0.
+    if (/^\s/.test(rawLine)) {
+      continue
+    }
+    const line = rawLine.trimEnd()
+    if (!/^(?:HKEY_LOCAL_MACHINE|HKLM)\\/i.test(line) || /\s+REG_[A-Z0-9_]+(?:\s|$)/i.test(line)) {
+      continue
+    }
+    const normalized = normalizeHklmKeyPath(line)
+    if (expectedPath !== null ? normalized === expectedPath : normalized.endsWith(suffix)) {
       return true
     }
   }

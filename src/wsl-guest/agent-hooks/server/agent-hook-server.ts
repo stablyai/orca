@@ -132,7 +132,9 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       readHookRootEvidence: this.readHookRootEvidence,
       isCurrent,
       apply: (...args) => this.applyEvent(...args),
-      onAccepted: (row) => this.retryScheduler.observeClaudeHook(row, record.receivedAt),
+      ...this.retryScheduler.expiryTimers.spoolHandlers(this.lastEnvelopeMetaByPaneKey, (row) =>
+        this.retryScheduler.observeClaudeHook(row, record.receivedAt)
+      ),
       isPaneSurfaceRetired: this.isPaneSurfaceRetired,
       getAgentLaunchToken: this.getAgentLaunchToken
     }))
@@ -242,12 +244,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       apply: (event, meta) =>
         this.applyEvent(event, meta.source, meta.env, meta.version, { checkPresence: false }),
       armExpiry: (paneKey, meta) =>
-        this.retryScheduler.armClaudeOwedNotificationExpiry(
-          meta.source,
-          paneKey,
-          meta.env,
-          meta.version
-        )
+        this.retryScheduler.expiryTimers.arm(meta.source, paneKey, meta.env, meta.version)
     }
   }
 
@@ -269,8 +266,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     if (!preserveTmuxInnerSubjects) {
       this.clearCanonicalPane(paneKey)
     }
-    this.retryScheduler.clearAssistantMessageRetry(paneKey)
-    this.retryScheduler.clearTranscriptPoll(paneKey)
+    this.retryScheduler.clearPane(paneKey)
     clearPaneCacheState(this.state, paneKey)
     this.providerNormalization.clearPane(paneKey)
     this.lastEnvelopeMetaByPaneKey.delete(paneKey)

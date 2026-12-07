@@ -166,7 +166,12 @@ export function MobileWebShellScreen({
     readWorkspaceKey
   } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Create the media registry before the bridge; staged files belong to this page session.
-  const serveNativeVerb = useShellNativeVerbs(hostId, readySessionId, readWorkspaceKey)
+  const serveNativeVerb = useShellNativeVerbs(
+    hostId,
+    readySessionId,
+    readWorkspaceKey,
+    routeGrants.includes('native.media.skipped')
+  )
   // Both externalLink and cancelled navigation use this filtered opener. Report device-handler failure without throwing from a native frame callback; neither path has a reply.
   const openUrlForPage = (url: string) => {
     void Linking.openURL(url).catch((error: unknown) => {
