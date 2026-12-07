@@ -1,8 +1,14 @@
 import type {
   WakaTimeActivityEvent,
+  WakaTimeCategory,
   WakaTimeOpenProject,
   WakaTimeRelayTargetMode
 } from '../../shared/wakatime/wakatime-types'
+
+const MIN_DELAY_MS = 45_000
+const MAX_DELAY_MS = 30 * 60_000
+const SECONDARY_PROJECT_PROBABILITY = 0.28
+const TERTIARY_PROJECT_PROBABILITY = 0.08
 
 function buildProjectSignature(projects: readonly WakaTimeOpenProject[]): string {
   return projects
@@ -13,15 +19,26 @@ function buildProjectSignature(projects: readonly WakaTimeOpenProject[]): string
     .join('\n')
 }
 
+function projectKey(item: WakaTimeOpenProject): string {
+  return `${item.project.toLowerCase()}::${item.projectFolder}`
+}
+
 export class WakaTimeRelayScheduler {
   private openProjects: WakaTimeOpenProject[] = []
   private selectedProjects: WakaTimeOpenProject[] = []
   private targetMode: WakaTimeRelayTargetMode = 'open'
   private timer: ReturnType<typeof setTimeout> | null = null
   private active = false
-  private intervalMs = 120_000
+  private minIntervalMs = 60_000
+  private maxIntervalMs = 5 * 60_000
+  private readonly projectWeights = new Map<string, number>()
+  private focusProjectKey: string | null = null
+  private focusTicksRemaining = 0
 
-  constructor(private readonly onEmit: (event: WakaTimeActivityEvent) => void) {}
+  constructor(
+    private readonly onEmit: (event: WakaTimeActivityEvent) => void,
+    private readonly random: () => number = Math.random
+  ) {}
 
   public get isActive(): boolean {
     return this.active
@@ -43,6 +60,7 @@ export class WakaTimeRelayScheduler {
   public setSelectedProjects(projects: readonly WakaTimeOpenProject[]): void {
     const prevSignature = buildProjectSignature(this.selectedProjects)
     this.selectedProjects = [...projects]
+    this.syncProjectWeights()
     const nextSignature = buildProjectSignature(this.selectedProjects)
     if (
       this.active &&
@@ -57,22 +75,27 @@ export class WakaTimeRelayScheduler {
   public configure(options: {
     active: boolean
     intervalMinutes: number
+    intervalMaxMinutes?: number
     targetMode?: WakaTimeRelayTargetMode
     selectedProjects?: readonly WakaTimeOpenProject[]
   }): void {
     const wasActive = this.active
     const prevTargetMode = this.targetMode
     const prevSelectedSignature = buildProjectSignature(this.selectedProjects)
-    const nextIntervalMs = Math.max(60_000, Math.min(30 * 60_000, options.intervalMinutes * 60_000))
-    const intervalChanged = this.intervalMs !== nextIntervalMs
+    const nextMinMs = Math.max(60_000, Math.min(MAX_DELAY_MS, options.intervalMinutes * 60_000))
+    const rawMaxMinutes = options.intervalMaxMinutes ?? options.intervalMinutes
+    const nextMaxMs = Math.max(nextMinMs, Math.min(MAX_DELAY_MS, rawMaxMinutes * 60_000))
+    const intervalChanged = this.minIntervalMs !== nextMinMs || this.maxIntervalMs !== nextMaxMs
 
     this.active = options.active
-    this.intervalMs = nextIntervalMs
+    this.minIntervalMs = nextMinMs
+    this.maxIntervalMs = nextMaxMs
     if (options.targetMode) {
       this.targetMode = options.targetMode
     }
     if (options.selectedProjects) {
       this.selectedProjects = [...options.selectedProjects]
+      this.syncProjectWeights()
     }
 
     if (!this.active) {
@@ -102,12 +125,29 @@ export class WakaTimeRelayScheduler {
     this.clearTimer()
     this.openProjects = []
     this.selectedProjects = []
+    this.projectWeights.clear()
+    this.focusProjectKey = null
+    this.focusTicksRemaining = 0
+  }
+
+  private computeNextDelayMs(): number {
+    if (this.maxIntervalMs > this.minIntervalMs) {
+      // Soft triangular distribution so intervals cluster naturally inside [min, max] with sub-minute jitter.
+      const factor = (this.random() + this.random()) / 2
+      return Math.round(this.minIntervalMs + factor * (this.maxIntervalMs - this.minIntervalMs))
+    }
+    const jitterRatio = 0.75 + this.random() * 0.5
+    return Math.max(
+      MIN_DELAY_MS,
+      Math.min(MAX_DELAY_MS, Math.round(this.minIntervalMs * jitterRatio))
+    )
   }
 
   private scheduleNext(): void {
     if (!this.active || this.timer) {
       return
     }
+    const delayMs = this.computeNextDelayMs()
     this.timer = setTimeout(() => {
       this.timer = null
       if (!this.active) {
@@ -115,13 +155,17 @@ export class WakaTimeRelayScheduler {
       }
       this.emitRelayTick()
       this.scheduleNext()
-    }, this.intervalMs)
+    }, delayMs)
   }
 
   private emitRelayTick(): void {
     if (this.targetMode === 'selected') {
-      for (const item of this.selectedProjects) {
-        this.emitForProject(item)
+      const batch = this.pickSelectedProjectsForTick()
+      const nowMs = Date.now()
+      for (let i = 0; i < batch.length; i++) {
+        // Stagger secondary heartbeats by a few seconds so multi-project ticks never share an exact timestamp.
+        const staggerMs = i === 0 ? 0 : Math.round(i * 18_000 + 4_000 + this.random() * 14_000)
+        this.emitForProject(batch[i], (nowMs - staggerMs) / 1000)
       }
       return
     }
@@ -140,17 +184,111 @@ export class WakaTimeRelayScheduler {
     }
   }
 
-  private emitForProject(item: WakaTimeOpenProject): void {
+  private syncProjectWeights(): void {
+    const activeKeys = new Set<string>()
+    for (const item of this.selectedProjects) {
+      const key = projectKey(item)
+      activeKeys.add(key)
+      if (!this.projectWeights.has(key)) {
+        // Assign uneven session affinity (1..5) so some repos naturally receive more time than others.
+        this.projectWeights.set(key, 1 + this.random() * 4)
+      }
+    }
+    for (const key of this.projectWeights.keys()) {
+      if (!activeKeys.has(key)) {
+        this.projectWeights.delete(key)
+      }
+    }
+    if (this.focusProjectKey && !activeKeys.has(this.focusProjectKey)) {
+      this.focusProjectKey = null
+      this.focusTicksRemaining = 0
+    }
+  }
+
+  private pickWeighted(
+    candidates: readonly WakaTimeOpenProject[],
+    excludeKeys?: ReadonlySet<string>
+  ): WakaTimeOpenProject | null {
+    const pool = excludeKeys
+      ? candidates.filter((item) => !excludeKeys.has(projectKey(item)))
+      : candidates
+    if (pool.length === 0) {
+      return null
+    }
+    let totalWeight = 0
+    for (const item of pool) {
+      totalWeight += this.projectWeights.get(projectKey(item)) ?? 1
+    }
+    let roll = this.random() * totalWeight
+    for (const item of pool) {
+      roll -= this.projectWeights.get(projectKey(item)) ?? 1
+      if (roll <= 0) {
+        return item
+      }
+    }
+    return pool.at(-1) ?? null
+  }
+
+  private pickSelectedProjectsForTick(): WakaTimeOpenProject[] {
+    if (this.selectedProjects.length <= 1) {
+      return [...this.selectedProjects]
+    }
+    let primary = this.focusProjectKey
+      ? (this.selectedProjects.find((item) => projectKey(item) === this.focusProjectKey) ?? null)
+      : null
+    if (!primary || this.focusTicksRemaining <= 0) {
+      const excludePrev = this.focusProjectKey ? new Set([this.focusProjectKey]) : undefined
+      primary = this.pickWeighted(this.selectedProjects, excludePrev) ?? this.selectedProjects[0]
+      this.focusProjectKey = projectKey(primary)
+      this.focusTicksRemaining = 3 + Math.floor(this.random() * 7)
+    }
+    this.focusTicksRemaining = Math.max(0, this.focusTicksRemaining - 1)
+
+    const picked: WakaTimeOpenProject[] = [primary]
+    const pickedKeys = new Set<string>([projectKey(primary)])
+
+    if (this.random() < SECONDARY_PROJECT_PROBABILITY) {
+      const secondary = this.pickWeighted(this.selectedProjects, pickedKeys)
+      if (secondary) {
+        picked.push(secondary)
+        pickedKeys.add(projectKey(secondary))
+        if (this.selectedProjects.length >= 3 && this.random() < TERTIARY_PROJECT_PROBABILITY) {
+          const tertiary = this.pickWeighted(this.selectedProjects, pickedKeys)
+          if (tertiary) {
+            picked.push(tertiary)
+          }
+        }
+      }
+    }
+    return picked
+  }
+
+  private pickCategory(): WakaTimeCategory {
+    const roll = this.random()
+    if (roll < 0.78) {
+      return 'coding'
+    }
+    if (roll < 0.88) {
+      return 'debugging'
+    }
+    if (roll < 0.95) {
+      return 'code reviewing'
+    }
+    return 'researching'
+  }
+
+  private emitForProject(item: WakaTimeOpenProject, time?: number): void {
     this.onEmit({
       entity: item.project ? `Orca (${item.project})` : 'Orca',
       entityType: 'app',
-      category: 'coding',
+      category: this.targetMode === 'selected' ? this.pickCategory() : 'coding',
       source: 'relay',
       isWrite: true,
       project: item.project,
       projectFolder: item.projectFolder || undefined,
       branch: item.branch,
-      isRemote: item.isRemote
+      isRemote: item.isRemote,
+      time
     })
   }
 

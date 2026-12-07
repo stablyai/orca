@@ -33265,14 +33265,17 @@
       "relayTargetOpen": "Open projects",
       "relayTargetSelected": "Selected projects",
       "relayProjectsTitle": "Projects to relay",
-      "relayProjectsDesc": "Relay mode will log hours only to these projects from the moment Orca opens, even without open tabs.",
+      "relayProjectsDesc": "Relay mode logs hours only to these projects from the moment Orca opens. When multiple are selected, it rotates naturally across them in realistic bursts.",
       "relayProjectsEmpty": "No projects selected yet. Pick one below or add a custom project name.",
       "relayProjectsAvailable": "Available in Orca",
       "relayProjectRemove": "Remove {{name}}",
       "relayProjectCustomPlaceholder": "Add custom project name (e.g. bidchex-repos)…",
       "relayProjectAdd": "Add",
       "relayIntervalTitle": "Relay interval (minutes)",
-      "relayIntervalDesc": "How often Relay mode sends keepalive heartbeats (1 to 30 minutes)."
+      "relayIntervalDesc": "How often Relay mode sends keepalive heartbeats (1 to 30 minutes).",
+      "relayIntervalRangeDesc": "Randomly varies each keepalive interval between min and max minutes so activity looks natural (1 to 30 minutes).",
+      "relayIntervalMinLabel": "Minimum relay interval (minutes)",
+      "relayIntervalMaxLabel": "Maximum relay interval (minutes)"
     },
     "actions": {
       "resumeShort": "Resume",

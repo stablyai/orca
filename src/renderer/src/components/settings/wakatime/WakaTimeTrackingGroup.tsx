@@ -152,24 +152,55 @@ export function WakaTimeTrackingGroup({
           <SettingsRow
             label={t('wakatime.settings.relayIntervalTitle', 'Relay interval (minutes)')}
             description={t(
-              'wakatime.settings.relayIntervalDesc',
-              'How often Relay mode sends keepalive heartbeats (1 to 30 minutes).'
+              'wakatime.settings.relayIntervalRangeDesc',
+              'Randomly varies each keepalive interval between min and max minutes so activity looks natural (1 to 30 minutes).'
             )}
             control={
-              <Input
-                type="number"
-                variant="code"
-                min={1}
-                max={30}
-                value={waka.relayIntervalMinutes}
-                onChange={(event) => {
-                  const parsed = Number.parseInt(event.target.value, 10)
-                  if (Number.isFinite(parsed)) {
-                    patchWakaTime({ relayIntervalMinutes: parsed })
-                  }
-                }}
-                className="h-8 w-24"
-              />
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  variant="code"
+                  min={1}
+                  max={30}
+                  aria-label={t(
+                    'wakatime.settings.relayIntervalMinLabel',
+                    'Minimum relay interval (minutes)'
+                  )}
+                  value={waka.relayIntervalMinutes}
+                  onChange={(event) => {
+                    const parsed = Number.parseInt(event.target.value, 10)
+                    if (Number.isFinite(parsed)) {
+                      patchWakaTime({
+                        relayIntervalMinutes: parsed,
+                        relayIntervalMaxMinutes: Math.max(parsed, waka.relayIntervalMaxMinutes)
+                      })
+                    }
+                  }}
+                  className="h-8 w-20"
+                />
+                <span className="text-xs text-muted-foreground">–</span>
+                <Input
+                  type="number"
+                  variant="code"
+                  min={1}
+                  max={30}
+                  aria-label={t(
+                    'wakatime.settings.relayIntervalMaxLabel',
+                    'Maximum relay interval (minutes)'
+                  )}
+                  value={waka.relayIntervalMaxMinutes}
+                  onChange={(event) => {
+                    const parsed = Number.parseInt(event.target.value, 10)
+                    if (Number.isFinite(parsed)) {
+                      patchWakaTime({
+                        relayIntervalMinutes: Math.min(waka.relayIntervalMinutes, parsed),
+                        relayIntervalMaxMinutes: parsed
+                      })
+                    }
+                  }}
+                  className="h-8 w-20"
+                />
+              </div>
             }
           />
         </>

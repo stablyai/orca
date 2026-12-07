@@ -29,6 +29,7 @@ export const WakaTimeSettingsSchema: z.ZodType<WakaTimeSettings, unknown> = lazy
     relayTargetMode: z.enum(['open', 'selected']).default('open'),
     relayProjects: z.array(z.string()).default([]),
     relayIntervalMinutes: z.number().int().min(1).max(30),
+    relayIntervalMaxMinutes: z.number().int().min(1).max(30).optional().default(5),
     heartbeatIntervalSeconds: z.number().int().min(30).max(600),
     flushIntervalSeconds: z.number().int().min(10).max(120),
     debugLogging: z.boolean(),

@@ -123,7 +123,7 @@ export function WakaTimeRelayProjectsRow({
         <p className="text-xs text-muted-foreground">
           {t(
             'wakatime.settings.relayProjectsDesc',
-            'Relay mode will log hours only to these projects from the moment Orca opens, even without open tabs.'
+            'Relay mode logs hours only to these projects from the moment Orca opens. When multiple are selected, it rotates naturally across them in realistic bursts.'
           )}
         </p>
       </div>

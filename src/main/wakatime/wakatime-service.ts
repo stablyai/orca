@@ -275,6 +275,7 @@ class WakaTimeService {
     this.relayScheduler?.configure({
       active: this.currentSettings.enabled && !paused && this.currentSettings.relayModeEnabled,
       intervalMinutes: this.currentSettings.relayIntervalMinutes,
+      intervalMaxMinutes: this.currentSettings.relayIntervalMaxMinutes,
       targetMode: this.currentSettings.relayTargetMode,
       selectedProjects:
         this.currentSettings.relayTargetMode === 'selected' ? this.getSelectedRelayProjects() : []

@@ -75,6 +75,7 @@ export type WakaTimeSettings = {
   relayTargetMode: WakaTimeRelayTargetMode
   relayProjects: string[]
   relayIntervalMinutes: number
+  relayIntervalMaxMinutes: number
   heartbeatIntervalSeconds: number
   flushIntervalSeconds: number
   debugLogging: boolean
@@ -110,7 +111,8 @@ export function getDefaultWakaTimeSettings(): WakaTimeSettings {
     relayModeEnabled: false,
     relayTargetMode: 'open',
     relayProjects: [],
-    relayIntervalMinutes: 2,
+    relayIntervalMinutes: 1,
+    relayIntervalMaxMinutes: 5,
     heartbeatIntervalSeconds: 120,
     flushIntervalSeconds: 30,
     debugLogging: false,
@@ -152,6 +154,18 @@ export function normalizeWakaTimeSettings(
     }
   }
   const bool = (v: unknown, fb: boolean): boolean => (typeof v === 'boolean' ? v : fb)
+  const relayIntervalMinutes = clampInteger(
+    input.relayIntervalMinutes,
+    base.relayIntervalMinutes,
+    1,
+    30
+  )
+  const relayIntervalMaxMinutes = clampInteger(
+    input.relayIntervalMaxMinutes,
+    Math.max(relayIntervalMinutes, base.relayIntervalMaxMinutes),
+    relayIntervalMinutes,
+    30
+  )
   return {
     enabled: bool(input.enabled, base.enabled),
     apiUrl: typeof input.apiUrl === 'string' ? input.apiUrl.trim() : base.apiUrl,
@@ -174,12 +188,8 @@ export function normalizeWakaTimeSettings(
         ? input.relayTargetMode
         : base.relayTargetMode,
     relayProjects: normalizeStringList(input.relayProjects, base.relayProjects, true),
-    relayIntervalMinutes: clampInteger(
-      input.relayIntervalMinutes,
-      base.relayIntervalMinutes,
-      1,
-      30
-    ),
+    relayIntervalMinutes,
+    relayIntervalMaxMinutes,
     heartbeatIntervalSeconds: clampInteger(
       input.heartbeatIntervalSeconds,
       base.heartbeatIntervalSeconds,

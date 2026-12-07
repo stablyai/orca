@@ -2,6 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WakaTimeActivityEvent } from '../../shared/wakatime/wakatime-types'
 import { WakaTimeRelayScheduler } from './wakatime-relay-scheduler'
 
+function createSeededRandom(seed = 42): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (1664525 * state + 1013904223) >>> 0
+    return state / 0x100000000
+  }
+}
+
 describe('WakaTimeRelayScheduler', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -13,13 +21,17 @@ describe('WakaTimeRelayScheduler', () => {
 
   it('emits immediately for every open project and repeats on the configured interval', () => {
     const events: WakaTimeActivityEvent[] = []
-    const scheduler = new WakaTimeRelayScheduler((event) => events.push(event))
+    // Fixed random=0.5 gives jitterRatio=1.0 when min===max (exact 2 min)
+    const scheduler = new WakaTimeRelayScheduler(
+      (event) => events.push(event),
+      () => 0.5
+    )
 
     scheduler.setOpenProjects([
       { project: 'orca', projectFolder: '/repos/orca', branch: 'pster-main', isRemote: false },
       { project: 'api', projectFolder: '/repos/api', branch: 'main', isRemote: true }
     ])
-    scheduler.configure({ active: true, intervalMinutes: 2 })
+    scheduler.configure({ active: true, intervalMinutes: 2, intervalMaxMinutes: 2 })
 
     expect(scheduler.isActive).toBe(true)
     expect(scheduler.openProjectCount).toBe(2)
@@ -46,7 +58,7 @@ describe('WakaTimeRelayScheduler', () => {
     vi.advanceTimersByTime(2 * 60_000)
     expect(events).toHaveLength(4)
 
-    scheduler.configure({ active: false, intervalMinutes: 2 })
+    scheduler.configure({ active: false, intervalMinutes: 2, intervalMaxMinutes: 2 })
     vi.advanceTimersByTime(10 * 60_000)
     expect(events).toHaveLength(4)
     scheduler.dispose()
@@ -54,9 +66,12 @@ describe('WakaTimeRelayScheduler', () => {
 
   it('emits an Orca app heartbeat when no projects have open tabs', () => {
     const events: WakaTimeActivityEvent[] = []
-    const scheduler = new WakaTimeRelayScheduler((event) => events.push(event))
+    const scheduler = new WakaTimeRelayScheduler(
+      (event) => events.push(event),
+      () => 0.5
+    )
 
-    scheduler.configure({ active: true, intervalMinutes: 1 })
+    scheduler.configure({ active: true, intervalMinutes: 1, intervalMaxMinutes: 1 })
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({
       entity: 'Orca',
@@ -68,55 +83,53 @@ describe('WakaTimeRelayScheduler', () => {
     scheduler.dispose()
   })
 
-  it('relays only selected projects even with no open tabs or other open projects', () => {
+  it('rotates naturally across selected projects with dynamic intervals instead of firing all at once', () => {
     const events: WakaTimeActivityEvent[] = []
-    const scheduler = new WakaTimeRelayScheduler((event) => events.push(event))
+    const scheduler = new WakaTimeRelayScheduler(
+      (event) => events.push(event),
+      createSeededRandom(1337)
+    )
 
     scheduler.setOpenProjects([
       { project: 'orca', projectFolder: '/repos/orca', branch: 'pster-main', isRemote: false }
     ])
+    const selected = [
+      { project: 'bidchex-frontend', projectFolder: '/repos/bidchex-frontend', isRemote: false },
+      { project: 'bidchex-backend', projectFolder: '/repos/bidchex-backend', isRemote: false },
+      { project: 'bidchex-mobile', projectFolder: '/repos/bidchex-mobile', isRemote: false },
+      { project: 'bidchex-repos', projectFolder: '/repos/bidchex-repos', isRemote: false },
+      { project: 'bidchex-tofu', projectFolder: '/repos/bidchex-tofu', isRemote: false }
+    ]
+
     scheduler.configure({
       active: true,
-      intervalMinutes: 2,
+      intervalMinutes: 1,
+      intervalMaxMinutes: 4,
       targetMode: 'selected',
-      selectedProjects: [
-        { project: 'bidchex-repos', projectFolder: '/repos/bidchex-repos', isRemote: false }
-      ]
+      selectedProjects: selected
     })
 
-    expect(scheduler.relayProjectNames).toEqual(['bidchex-repos'])
-    expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({
-      entity: 'Orca (bidchex-repos)',
-      entityType: 'app',
-      source: 'relay',
-      category: 'coding',
-      project: 'bidchex-repos',
-      projectFolder: '/repos/bidchex-repos',
-      isWrite: true
-    })
+    expect(scheduler.relayProjectNames).toEqual(selected.map((item) => item.project))
+    // First tick emits a natural subset (1 to 3), never all 5 at once
+    expect(events.length).toBeGreaterThanOrEqual(1)
+    expect(events.length).toBeLessThanOrEqual(3)
 
-    // Adding a second selected project emits immediately without waiting for the interval
-    scheduler.setSelectedProjects([
-      { project: 'bidchex-repos', projectFolder: '/repos/bidchex-repos', isRemote: false },
-      { project: 'BidChex', projectFolder: '', isRemote: false }
-    ])
-    expect(events).toHaveLength(3)
-    expect(events[2]).toMatchObject({
-      entity: 'Orca (BidChex)',
-      project: 'BidChex',
-      projectFolder: undefined
-    })
+    // Advance 90 minutes and verify multiple projects appear and never unselected open projects
+    vi.advanceTimersByTime(90 * 60_000)
+    const emittedProjects = new Set(events.map((event) => event.project))
+    expect(emittedProjects.has('orca')).toBe(false)
+    expect(emittedProjects.size).toBeGreaterThanOrEqual(3)
 
     // Empty selection in selected mode does not fall back to generic Orca or open projects
     scheduler.configure({
       active: true,
-      intervalMinutes: 2,
+      intervalMinutes: 1,
+      intervalMaxMinutes: 4,
       targetMode: 'selected',
       selectedProjects: []
     })
     const countAfterClear = events.length
-    vi.advanceTimersByTime(4 * 60_000)
+    vi.advanceTimersByTime(10 * 60_000)
     expect(events).toHaveLength(countAfterClear)
 
     scheduler.dispose()
