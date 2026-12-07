@@ -717,7 +717,9 @@
       "discardDrawingTitle": "Discard drawing (Esc)",
       "positionCenter": "Center",
       "annotateHint": "Click an element · Shift+click for multiple · ↑↓ navigate DOM",
-      "grabHint": "Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot"
+      "annotateHintNoNav": "Click an element · Shift+click for multiple",
+      "grabHint": "Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot",
+      "grabHintNoNav": "Click or hover · Shift+click for multiple · C copy · S screenshot"
     },
     "profileCookieClear": {
       "label": "Cookies",
@@ -892,7 +894,7 @@
       "description": "Choose how chats look and behave.",
       "names": {
         "title": "Chat names",
-        "description": "Use each chat’s agent to name it from its first message. Choose another naming agent in Advanced. Until a name is generated, a chat shows its first message.",
+        "description": "New chats use their first message as a title. Set a custom naming recipe in Advanced to generate names automatically.",
         "enable": "Name chats automatically",
         "recipe": "Chat name",
         "useChatAgent": "Use chat agent",
@@ -2634,7 +2636,12 @@
         "serverUrlLabel": "Gitea server URL",
         "saveServerUrl": "Save",
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.",
-        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories."
+        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.",
+        "saveFailed": "Failed to save Gitea server URL.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> is set in this environment and overrides the URL saved in Settings.",
+        "remoteHostUnsupported": "Update Orca on this host or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> to configure the Gitea server URL.",
+        "loadFailed": "Could not load the saved Gitea server URL for this host.",
+        "retryLoad": "Retry"
       }
     },
     "deleteAccount": {
@@ -2701,10 +2708,8 @@
     },
     "projects": {
       "showCheckouts": "Show checkouts for {{name}}",
-      "addToAnotherHost": "Add to another host…",
-      "checkouts": "Checkouts",
-      "cancelHostSetup": "Cancel host setup",
-      "removeCheckout": "Remove checkout {{path}}"
+      "scripts": "Scripts",
+      "overviewDescription": "Choose a project to configure its repositories, secrets, hooks, and workspace defaults."
     },
     "project": {
       "header": {
@@ -3295,7 +3300,8 @@
             "7d4bc516ee": "Failed to switch profile",
             "f518e89aa5": "Project already exists in that profile",
             "f03ae7f27b": "Failed to transfer project",
-            "signInTimedOut": "Sign-in timed out"
+            "signInTimedOut": "Sign-in timed out",
+            "authStatusFailed": "Could not verify your organization sign-in status."
           }
         },
         "runtime": {
@@ -4660,8 +4666,7 @@
         "workspaceSection": "Workspace",
         "noWorkspaceYet": "None yet",
         "issueDescriptionLabel": "Issue description",
-        "namedUserUpdatedIssue": "{{name}} updated the issue · {{time}}",
-        "someoneUpdatedIssue": "Someone updated the issue · {{time}}"
+        "issueUpdated": "Updated {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Start workspace",
@@ -6768,10 +6773,14 @@
             "cd9d7b40ff": "Restart {{value0}} Sessions",
             "6cd6650b4c": "Restart Session",
             "25d8bbde69": "Using reset…",
-            "e159fc1fd7": "Reset now",
-            "972a1ff497": "Reset Codex limits?",
-            "6d1042aa6f": "This uses one Codex rate-limit reset credit for the active account and resets any eligible usage windows immediately.",
-            "confirmHostReset": "This uses one Codex rate-limit reset credit for {{account}} on {{host}} and resets any eligible usage windows immediately.",
+            "e159fc1fd7": "Use reset",
+            "retryReset": "Retry",
+            "retryResetTooltip": "Reset didn't finish. Retry won't use a second credit",
+            "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
+            "useResetTooltip_other": "Uses 1 of {{count}} reset credits",
+            "972a1ff497": "Reset Codex limit?",
+            "6d1042aa6f": "This uses one Codex rate-limit reset credit for the active account and resets its current usage limit immediately.",
+            "confirmHostReset": "This uses one Codex rate-limit reset credit for {{account}} on {{host}} and resets its current usage limit immediately.",
             "f077f586db": "Don't ask again",
             "c0e972d726": "Cancel",
             "3bbf140864": "MiniMax Usage",
@@ -6790,6 +6799,37 @@
             "rateLimitResetsUnsupportedWsl_other": "{{count}} resets available · not in WSL yet",
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
+            "resetClaudeLimitTitle": "Reset Claude limit?",
+            "claudeRetryResetTooltip": "Reset didn't finish. Retry uses the same request",
+            "claudeUseSingleKindTooltip": "Uses 1 of {{count}} {{kind}}",
+            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} limit reset",
+            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} limit resets",
+            "claudeLimitResetsAvailable_one": "{{count}} limit reset available",
+            "claudeLimitResetsAvailable_other": "{{count}} limit resets available",
+            "claudeResetKindSessionTitle": "5-hour reset",
+            "claudeResetKindWeeklyTitle": "Weekly reset",
+            "claudeResetKindFableTitle": "Fable reset",
+            "claudeResetKindFullTitle": "Full reset",
+            "claudeResetKindSession_one": "5-hour reset",
+            "claudeResetKindSession_other": "5-hour resets",
+            "claudeResetKindWeekly_one": "weekly reset",
+            "claudeResetKindWeekly_other": "weekly resets",
+            "claudeResetKindFable_one": "Fable reset",
+            "claudeResetKindFable_other": "Fable resets",
+            "claudeResetKindFull_one": "full reset",
+            "claudeResetKindFull_other": "full resets",
+            "claudeResetEffectSession": "refills its 5-hour limit now",
+            "claudeResetEffectWeekly": "refills its weekly limit now",
+            "claudeResetEffectFable": "returns what Fable used to its weekly limit",
+            "claudeResetEffectFull": "refills its 5-hour and weekly limit now",
+            "claudeResetOptionLeft": "{{count}} left",
+            "claudeResetOptionLeftUntil": "{{count}} left · use by {{date}}",
+            "claudeConfirmHostReset": "This uses one {{kind}} for {{account}} on {{host}} and {{effect}}.",
+            "claudeConfirmHostResetCount": "This uses one of {{count}} {{kind}} for {{account}} on {{host}} and {{effect}}.",
+            "claudeConfirmAccountReset": "This uses one {{kind}} for {{account}} and {{effect}}.",
+            "claudeConfirmAccountResetCount": "This uses one of {{count}} {{kind}} for {{account}} and {{effect}}.",
+            "claudeConfirmActiveReset": "This uses one {{kind}} for the active account and {{effect}}.",
+            "claudeConfirmActiveResetCount": "This uses one of {{count}} {{kind}} for the active account and {{effect}}.",
             "signedOutAccounts": "Signed out",
             "addAnotherAccount": "Add another account…",
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
@@ -7065,7 +7105,9 @@
             "notChecked": "Not checked",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
-            "resetsNow": "Resets now"
+            "resetsNow": "Resets now",
+            "refreshProvider": "Refresh {{provider}} usage",
+            "refreshing": "Refreshing…"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -10989,47 +11031,22 @@
           "removeProjectCheckout": "Remove this checkout from Orca. Other checkouts of this project stay.",
           "ee5a290616": "Opened as folder. Git features are unavailable for this workspace.",
           "323debba71": "Type:",
-          "hostSetupStateReady": "Ready",
-          "hostSetupStateNotSetUp": "Not set up",
-          "hostSetupStateSettingUp": "Setting up",
-          "hostSetupStateError": "Error",
-          "hostSetupStateUnsupported": "Unsupported",
-          "removeSetup": "Remove",
           "hostSetupBlockedVersion": "Orca server version is incompatible",
           "hostSetupMissingCapability": "Update Orca on this host to set up projects",
-          "hostSetupConnectionRequired": "Connect this host before importing or cloning the project",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "Repository URL",
           "cloneDestinationPlaceholder": "/destination/on/host",
           "setupKindGit": "Git repo",
           "setupKindFolder": "Folder",
           "settingUpHost": "Importing...",
-          "addingProject": "Adding...",
-          "setupHost": "Add project",
           "cloningHost": "Cloning...",
           "cloneHost": "Clone",
-          "creatingPendingSetup": "Adding...",
           "499a437335": "Identity",
           "hostSetupCheckingCapability": "Checking host capabilities",
-          "addProjectHost": "Add project to host",
-          "addProjectHostHelp": "Choose where this project should also be available.",
-          "closeHostSetup": "Close",
-          "setupHostLabel": "Host",
-          "browseFolder": "Browse folder",
-          "browseFolderHelp": "Use an existing checkout or folder on this host.",
-          "otherWaysToAdd": "Other ways to add",
           "cloneFromUrl": "Clone from URL",
-          "cloneFromUrlHelp": "Clone this repository onto the selected host.",
-          "addPlannedHost": "Add host placeholder",
-          "addPlannedHostHelp": "Remember this host and finish adding the project later.",
           "existingFolder": "Existing folder",
-          "addPlannedHostToHost": "Add {{host}}",
-          "addPlannedHostConfirm": "This only records that the project should be available on this host. You can add the folder or clone later.",
           "projectRuntimeDescription": "Choose whether this project runs on Windows or WSL.",
-          "hostStateDisconnected": "Disconnected",
-          "hostStateUnknown": "Unknown",
           "nestedHostLabel": "{{value0}} via {{value1}}",
-          "hostStateWorkspaceWindowClosed": "Workspace window closed",
           "externalWorktrees": "External worktrees",
           "externalWorktreesDescription": "Override whether worktrees created outside Orca appear for this project.",
           "externalWorktreesInherited": "Using global: {{value0}}",
@@ -12544,15 +12561,6 @@
               "notifications": "notifications",
               "agents": "agents",
               "bots": "bots"
-            },
-            "rustTerminalHost": {
-              "title": "Rust terminal host",
-              "description": "Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.",
-              "rust": "rust",
-              "terminal": "terminal",
-              "pty": "pty",
-              "host": "host",
-              "shell": "shell"
             }
           }
         },
@@ -13866,7 +13874,9 @@
           "remoteServerRateLimit": "{{value0}} API budget is fetched from the CLI on this remote server. Choose another host in the Host menu at the top of Settings to see its budget.",
           "localRateLimit": "{{value0}} API budget is fetched from the CLI on this desktop client. Choose a server in the Host menu at the top of Settings to see its budget.",
           "remoteServerCredentialsDefaultHost": "Credentials and account checks for this provider are owned by this remote server. To use another host, change the default host in Settings > Remote Orca Servers.",
-          "localCredentialsDefaultHost": "Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Orca Servers."
+          "localCredentialsDefaultHost": "Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Orca Servers.",
+          "remoteServerIntegration": "This account is saved on this remote server, and changes here are made there. Choose another host in the Host menu at the top of Settings.",
+          "localIntegration": "This account is saved on this desktop client. Choose a server in the Host menu at the top of Settings to see its account."
         },
         "settingOwnership": {
           "clientDefault": "Client default",
@@ -15682,7 +15692,9 @@
           "becomesDefaultEditor": "Becomes the default editor for {{value0}}",
           "needApproval": "Need your approval",
           "readyToUpdate": "Ready to update",
-          "movedRepository": "Comes from a different repository"
+          "movedRepository": "Comes from a different repository",
+          "readsRawBytes": "Can now read and change non-text files it opens, such as images",
+          "changesContentKind": "Now handles the files it opens differently"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
@@ -16020,12 +16032,15 @@
           "keyStored": "API key saved",
           "keyStoredHelp": "Stored locally and sent only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
           "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
+          "keyStoredOnHostHelpNoName": "Stored on the remote server and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
           "usingEnv": "Using DEEPSEEK_API_KEY from environment",
           "usingEnvHelp": "Orca reads DEEPSEEK_API_KEY from this computer’s environment. Save a key below to override it.",
           "usingEnvOnHostHelp": "Orca reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelpNoName": "Orca reads DEEPSEEK_API_KEY from the remote server’s environment. Save a key below to override it.",
           "notConfigured": "No DeepSeek API key linked",
           "notConfiguredHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY in your environment.",
           "notConfiguredOnHostHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on {{host}}.",
+          "notConfiguredOnHostHelpNoName": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on the remote server.",
           "refreshBalance": "Refresh balance",
           "hostOnly": "Change the DeepSeek API key in the desktop app on the computer running Orca.",
           "keyTitle": "API key",
@@ -17890,7 +17905,8 @@
           "manageSettings": {
             "discardTitle": "Discard unsaved changes?",
             "discardForProjectsDescription": "Opening project settings will close this form and discard your unsaved changes.",
-            "discardForHostsDescription": "Opening host settings will close this form and discard your unsaved changes."
+            "discardForHostsDescription": "Opening host settings will close this form and discard your unsaved changes.",
+            "discardGenericDescription": "Leaving this form will discard your unsaved changes."
           },
           "SetProjectLocationDialog": {
             "title": "Set project location",
@@ -21887,7 +21903,10 @@
         "orgSwitchTitle": "Switch to an approved organization",
         "orgSwitchDescription": "Your active organization is not approved for this device. Switch to an approved organization to continue.",
         "switchToNamedOrg": "Switch to {{org}}",
-        "switchOrg": "Switch organization"
+        "switchOrg": "Switch organization",
+        "statusErrorTitle": "Unable to verify organization access",
+        "statusErrorDescription": "Orca could not check your organization sign-in status. Try again to continue.",
+        "retryStatusCheck": "Retry"
       }
     },
     "i18n": {
@@ -22228,7 +22247,7 @@
         "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
-        "conversationOpenElsewhere": "Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.",
+        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
         "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
@@ -22316,7 +22335,8 @@
         "thenSendAgain": "Then send your message again.",
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
-        "attachmentsExpired": "{{names}} expired."
+        "attachmentsExpired": "{{names}} expired.",
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -22476,6 +22496,7 @@
         "autoReviewApproveHint": "{{agent}} may retry this exact action once. Its review still checks the retry.",
         "truncatedResponse": "Provider response truncated (original size: {{bytes}} bytes).",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
         "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
@@ -22767,6 +22788,7 @@
         "working": "Working…",
         "stopping": "Stopping…",
         "waitingFor": "Waiting for {{agent}}…",
+        "sendingTo": "Sending to {{agent}}…",
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
@@ -23733,7 +23755,7 @@
         "account": "Account used by this chat",
         "retry": "Retry",
         "resetFailed": "Codex limits couldn’t be reset. Try again.",
-        "confirmReset": "This uses one Codex rate-limit reset credit for {{account}} and resets any eligible usage windows immediately.",
+        "confirmReset": "This uses one Codex rate-limit reset credit for {{account}} and resets its current usage limit immediately.",
         "sharedAccount": "Current shared account",
         "outcome": {
           "reset": "Codex limits were reset.",
@@ -24230,7 +24252,6 @@
         "replyingToYouName": "Replying to <name>your message</name>"
       },
       "harnessSwitch": {
-        "switchTo": "Switch to {{agent}}",
         "pendingNextTurn": "Switches to {{agent}} for your next message"
       },
       "sharedHeld": {
@@ -24271,6 +24292,7 @@
         "clear": "Clear",
         "close": "Close",
         "closeEditor": "Close editor",
+        "controls": "Image controls",
         "copied": "Copied as PNG",
         "copy": "Copy image",
         "discard": "Discard",
@@ -24306,9 +24328,8 @@
         "stepBlocked": "Close or clear notes to move between images",
         "title": "Notes",
         "undo": "Undo",
-        "zoom": "Zoom",
         "zoomIn": "Zoom in",
-        "zoomOut": "Zoom out",
+        "zoomToggleLabel": "{{current}} — {{action}}",
         "annotateTooLarge": "This image is too large to draw notes on (over 33 megapixels).",
         "imageNotReady": "The image isn’t ready yet.",
         "closeNoMessageBox": "No message box to add notes to.",
@@ -25110,6 +25131,10 @@
       "advanced": {
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
+      "mobile": {
+        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
+        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+      },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
       },
@@ -25790,6 +25815,19 @@
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
       }
+    },
+    "integrations": {
+      "linear": {
+        "disconnectFailed": "Couldn't disconnect Linear.",
+        "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here.",
+        "hostUnreachable": "Couldn't read Linear access from {{host}}. Nothing from this computer is shown in its place."
+      },
+      "jira": {
+        "disconnectFailed": "Couldn't disconnect Jira.",
+        "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
+        "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
+      },
+      "statusUnavailable": "Unavailable"
     }
   },
   "dashboardPopout": {
@@ -27170,6 +27208,10 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically"
+    },
+    "pause": {
+      "pause": "Pause account from auto switching",
+      "resume": "Resume account for auto switching"
     }
   },
   "fileSearch": {
@@ -27194,7 +27236,13 @@
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
     "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions.",
-    "preservedBranchDescription": "Git couldn't safely delete it."
+    "preservedBranchDescription": "Git couldn't safely delete it.",
+    "detachedCommitsWorkspaceTitle": "Workspace deleted, commits saved",
+    "detachedCommitsWorktreeTitle": "Worktree deleted, commits saved",
+    "detachedCommitsDescription": "Its unpushed commits are on this new branch.",
+    "detachedCommitsNotSavedTitle": "Workspace deleted, but its commits weren't saved",
+    "detachedCommitsNotSavedDescription": "Orca couldn't keep its unpushed commits on a branch. Recover them with: {{command}}",
+    "copyCommitId": "Copy commit ID"
   },
   "worktree": {
     "setupTrust": {
@@ -27209,6 +27257,22 @@
       "runOnce": "Run once",
       "alwaysTrust": "Always trust",
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
+    },
+    "archiveWarning": {
+      "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
+      "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "failedToStart": "Archive script didn't run: it failed to start or finish before deletion.",
+      "manualHowToRun": "Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "checkoutMissing": "Archive script didn't run: the worktree checkout was already missing.",
+      "checkoutMissingHowToRun": "Run the archive script manually from the repository if cleanup is still needed.",
+      "hostUnsupported": "Archive script didn't run: the workspace host needs an update to run archive scripts.",
+      "hostUnsupportedHowToRun": "Update Orca on the workspace host, or run the archive script manually from the repository.",
+      "unapproved": "Archive script didn't run: orca.yaml hasn't been approved.",
+      "reviewHowToRun": "Review it in Project Settings › Hooks, or run the archive script manually from the repository.",
+      "trustCheckFailed": "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
+      "undecided": "Archive script didn't run: hook approval wasn't finished before deletion.",
+      "notAttempted": "Archive script didn't run: it wasn't attempted during deletion.",
+      "openSettings": "Project settings"
     },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
@@ -27457,17 +27521,7 @@
       "addEmoji": "Add emoji",
       "addEmojiTooltip": "Add emoji (or type :)",
       "noEmojiFound": "No emoji found",
-      "labels": "Labels: {{labels}}",
-      "peek": {
-        "closed": "closed",
-        "open": "open",
-        "merged": "merged",
-        "draft": "draft",
-        "failing": "failing",
-        "running": "running",
-        "cancelled": "cancelled",
-        "passing": "passing"
-      }
+      "labels": "Labels: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Update the remote runtime to change workspace links",
@@ -28153,7 +28207,8 @@
         "other": "other invisible characters"
       },
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
-      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "listSeparator": ", "
     }
   },
   "quitAndStopAllSessions": {
@@ -28571,9 +28626,11 @@
         "viewIssues_other": "Showing the first {{count}} view issues. Search or open Linear for the full set.",
         "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
         "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
-      }
+      },
+      "hostKeyStorage": "This key is stored on {{host}}."
     },
     "jira": {
+      "hostTokenStorage": "This token is stored on {{host}}.",
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",
       "localTokenStorage": "Your token is stored locally and encrypted when local runtime storage supports it.",
       "connectionFailed": "Connection failed"
@@ -28698,7 +28755,10 @@
     "composedChoicesNote": "{{agent}} effort and speed choices are included in the model argument.",
     "searchAgentModels": "Search {{agent}} models…",
     "searchAllModelsAndAgents": "Search all models and agents",
+    "searchAllModelsAndAgentsEllipsis": "Search all models and agents…",
     "searchAllModelsAndAgentsPlaceholder": "Search all agents & models…",
+    "clearSearch": "Clear search",
+    "legacyTag": "Legacy",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
@@ -29232,11 +29292,12 @@
       "openIn": "Open in…",
       "regularBrowser": "Regular browser on this computer",
       "regularSignIn": "{{service}} sign-in in your regular browser.",
-      "defaultBrowser": "Default",
       "localOrcaBrowser": "Orca browser on this computer",
       "localOrcaSignIn": "{{service}} sign-in in Orca on this computer.",
       "pairedOrcaBrowser": "Orca browser on {{host}}",
-      "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}."
+      "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}.",
+      "copyLink": "Copy link",
+      "copyLinkDetail": "Open it in another browser or on another device."
     },
     "row": {
       "deleteTitle": "Delete {{name}}?",
@@ -29282,6 +29343,13 @@
       "title": "New bot",
       "name": "Name",
       "namePlaceholder": "Name your bot",
+      "linkProject": "Link to a project",
+      "removeProject": "Remove project",
+      "searchProjects": "Search projects…",
+      "noProjectsMatch": "No matching projects",
+      "projectStandalone": "None (standalone)",
+      "addProject": "Add project…",
+      "manageProjects": "Manage projects",
       "picture": "Picture",
       "previousPicture": "Previous picture",
       "nextPicture": "Next picture",
@@ -29486,7 +29554,9 @@
         "accessPasted": "That is the Access Token. Copy the Refresh Token, the one next to it.",
         "openSettings": "Open Slack app settings",
         "generate": "Generate a token for this workspace",
-        "copyRefresh": "Copy the Refresh Token"
+        "copyRefresh": "Copy the Refresh Token",
+        "linkCopied": "Slack app settings link copied",
+        "copyFailed": "Couldn’t copy {{url}}"
       },
       "workspaces": {
         "otherTeam": "That token is for another workspace. Orca keeps it for that workspace.",
@@ -29585,10 +29655,9 @@
         "note": "Works once. Sign in to Slack as yourself there; Orca Cloud passes the approval back to {{host}}.",
         "noteUntilHere": "Works once, until {{time}}. Sign in to Slack as yourself there.",
         "noteHere": "Works once. Sign in to Slack as yourself there.",
-        "openOn": "Open Slack on {{host}}",
-        "otherDevice": "Approve on another device",
         "linkLabel": "Slack approval link",
-        "copied": "Copied"
+        "copied": "Copied",
+        "copyFailed": "Couldn’t copy the link. Copy it from the field instead."
       },
       "connect": {
         "linked": "Slack linked."
@@ -29962,14 +30031,12 @@
         "many": "{{bots}} answer on GitHub now. They stop until you sign in as @{{login}} again."
       },
       "pill": {
-        "on": "<name/> is on GitHub",
         "saved": "GitHub saved your changes",
         "addedRepositories_one": "Added {{count}} repository",
         "addedRepositories_other": "Added {{count}} repositories",
         "added": "Added {{names}}",
         "adding": "Adding <name/> to GitHub",
         "stop": "Stop adding {{name}} to GitHub",
-        "review": "Review",
         "expand": "Expand",
         "stopTip": "Stop"
       },
@@ -30259,6 +30326,7 @@
       "resultsToThread": "results to the event's thread",
       "resultsNowhere": "results not sent",
       "resultsToPlace": "results to {{place}}",
+      "startsAutomation": "“{{automation}}” · {{results}}",
       "hostOffline": "{{bot}}’s computer is offline",
       "hostNeedsUpdate": "Your Orca needs an update before {{bot}} can do this.",
       "errors": {
@@ -31746,6 +31814,22 @@
     "panel": {
       "idle": "Idle",
       "more": "More",
+      "projectRepoCount": "{{count}} repos",
+      "linkedProjectSubtitle": "Linked project context",
+      "contextRepos": "Repositories",
+      "contextNoRepos": "Standalone project (no repos yet)",
+      "contextEnvVars": "Environment variables",
+      "contextEnvCount": "{{count}} inherited",
+      "contextNone": "None",
+      "contextSecrets": "Project secrets",
+      "contextSecretsGranted": "{{granted}} of {{total}} granted",
+      "contextSkills": "Project skills",
+      "contextSkillsLinked": "Linked",
+      "contextInstructions": "Instructions",
+      "contextMcp": "Project MCP servers",
+      "contextEnabled": "Enabled",
+      "manageInBotSettings": "Manage in Bot Settings",
+      "openProjectSettings": "Open Project Settings",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
       "showNeedYou_one": "Show panel · {{count}} needs you",
@@ -32346,7 +32430,8 @@
         "you": "You",
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
-      }
+      },
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
     },
     "search": {
       "open": "Search bots",
@@ -32560,7 +32645,8 @@
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."
-      }
+      },
+      "lostLogin": "Saved sign-in or key is missing"
     },
     "teamShare": {
       "addLabel": "Add people",
@@ -32993,7 +33079,10 @@
     "cliOnHost": "{{cli}} on {{host}}",
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
-    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}."
+    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
+    "openInstructions": "Open update instructions",
+    "open": "Open",
+    "updateInstructions": "Update instructions:"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

@@ -129,6 +129,35 @@ export async function readAntigravitySubagentLabel(
   return meta.role?.trim() || meta.typeName?.trim() || null
 }
 
+/** Antigravity writes SUBAGENT_STATE_KILLED here on manage_subagents kill, without touching members.json. */
+export async function readAntigravitySubagentKilled(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string,
+  cached?: SubagentKilledStat
+): Promise<{ killed: boolean; stat?: SubagentKilledStat; retryable?: boolean }> {
+  const meta = await readAntigravitySubagentMetadata(
+    brainDir,
+    rootSessionId,
+    childSessionId,
+    cached
+  )
+  if (meta.kind === 'unchanged' && cached) {
+    return { killed: cached.killed, stat: cached }
+  }
+  if (meta.kind === 'error') {
+    return { killed: false, stat: cached, retryable: true }
+  }
+  if (meta.kind === 'invalid') {
+    return { killed: false, stat: { ...meta.stat, killed: false } }
+  }
+  if (meta.kind !== 'parsed') {
+    return { killed: false }
+  }
+  const killed = meta.state?.trim().toUpperCase() === 'SUBAGENT_STATE_KILLED'
+  return { killed, stat: { ...meta.stat, killed } }
+}
+
 export async function readSubagentWakeSnapshot(
   brainDir: string,
   rootSessionId: string,

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import type { AddRepoDialogEntryRequest } from '../dialog/add-repo-dialog-types'
 import { useMemo } from 'react'
@@ -10,6 +11,8 @@ export type AddRepoDialogHostedController = {
   onOpenChange: (open: boolean) => void
   /** Direct step or pre-picked folder request initiated from AddProjectMenu. */
   entryRequest?: AddRepoDialogEntryRequest | null
+  /** Contextual default host (e.g. the parent dialog's Runs-on host); wins over the focused host. */
+  defaultHostId?: ExecutionHostId | null
   /** Select the added Git project instead of navigating to its default checkout. */
   onProjectAdded: (repoId: string) => void | Promise<void>
   onProjectGroupImported?: (groupId: string) => boolean | Promise<boolean>

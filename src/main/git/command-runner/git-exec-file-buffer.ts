@@ -33,12 +33,19 @@ async function gitExecFileAsyncBufferInSpan(
       await readEnvironmentReady
     }
     // Fence fallback login-shell output so rc banners cannot become raw blob content.
+    const hostPathBeforeEnvReady =
+      process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
     let resolved = resolveGitCommand(args, options, false, true)
     const environmentReady = prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
     if (environmentReady) {
       await environmentReady
+      if (
+        process.platform === 'win32' &&
+        (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
+      ) {
+        resolved = resolveGitCommand(args, options, false, true)
+      }
     }
-    resolved = resolveGitCommand(args, options, false, true)
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,

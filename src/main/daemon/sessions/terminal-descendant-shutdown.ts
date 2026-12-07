@@ -5,6 +5,7 @@ import {
   terminateDescendantSnapshotWithVerdict,
   type DescendantTreeVerdict
 } from '../../pty/process-retirement/pty-descendant-exit-verification'
+import { findLoginShellRow } from '../../pty/process-retirement/pty-shell-job-preservation'
 import { readTerminalPs } from '../../pty/process-retirement/terminal-process-rows'
 import { executableName } from '../pty-subprocess/spawn-file-child-processes'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
@@ -45,10 +46,10 @@ readShutdownProcessTable.deadlineAllowanceMs = (timeoutMs) =>
 
 const LOGIN_SHELL_FLAG = /^(?:-[il]+|--login)$/
 
-/** Only a bare idle shell alone under login(1) ignores SIGTERM; scripts and -c commands keep the grace for TERM traps. */
-async function findLoneLoginShellPid(snapshot: DescendantSnapshot): Promise<number | undefined> {
-  const [child, ...others] = snapshot.descendants
-  if (!child || others.length > 0) {
+/** A bare interactive shell under login(1) ignores SIGTERM; scripts and -c commands keep the grace for TERM traps. */
+async function findLoginShellPid(snapshot: DescendantSnapshot): Promise<number | undefined> {
+  const child = findLoginShellRow(snapshot)
+  if (!child) {
     return undefined
   }
   const command = await readTerminalPs(
@@ -76,6 +77,6 @@ export async function terminateShutdownDescendants(
     keepAlive: true,
     requireIdentityBeforeSignal: true,
     readTable: readShutdownProcessTable,
-    shellPid: shellIsRootChild ? await findLoneLoginShellPid(snapshot) : undefined
+    shellPid: shellIsRootChild ? await findLoginShellPid(snapshot) : undefined
   })
 }
