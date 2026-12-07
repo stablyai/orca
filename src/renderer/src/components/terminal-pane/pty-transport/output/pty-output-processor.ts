@@ -95,7 +95,8 @@ export function createPtyOutputProcessor({
       titleObserver.processObservedTitles(
         effect.titles,
         effect.titleScanEffect,
-        effect.suppressAttentionEvents
+        effect.suppressAttentionEvents,
+        effect.namedCodexStatus
       )
       if (onBell && effect.containsBell) {
         onBell()
@@ -107,8 +108,25 @@ export function createPtyOutputProcessor({
     data: string,
     payloads: ReturnType<typeof processAgentStatusChunk>['payloads'],
     suppressAttentionEvents: boolean,
-    programActivity: readonly ProgramActivityChange[]
+    programActivity: readonly ProgramActivityChange[],
+    namedCodexStatus?: PtyDataMeta['namedCodexStatus']
   ): void {
+    if (namedCodexStatus) {
+      // Hook frames carry a complete OSC title with explicit activity.
+      const titles = extractAllOscTitles(data)
+      if (onTitleChange && titles.length > 0) {
+        sideEffects.enqueue({
+          titles,
+          namedCodexStatus,
+          payloads: [],
+          titleScanEffect: 'none',
+          containsBell: false,
+          suppressAttentionEvents
+        })
+        sideEffects.scheduleDrain()
+      }
+      return
+    }
     const carriedLength = titleScanTail.length
     const titleInput = carriedLength > 0 ? `${titleScanTail}${data}` : data
     const scannedForTitles = Boolean(onTitleChange && titleInput.includes('\x1b]'))
@@ -191,8 +209,8 @@ export function createPtyOutputProcessor({
     options: ProcessPtyOutputOptions = {},
     meta?: PtyDataMeta
   ): void {
-    const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
+    const rawLength = meta?.rawLength ?? data.length
     partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
@@ -235,7 +253,13 @@ export function createPtyOutputProcessor({
       titleScanTail = ''
     }
     // Why only activity: the execution host owns OSC 7501 rows, their lifetime and hook precedence.
-    enqueueSideEffects(data, processed.payloads, suppressAttentionEvents, programStatus.activity)
+    enqueueSideEffects(
+      data,
+      processed.payloads,
+      suppressAttentionEvents,
+      programStatus.activity,
+      meta?.namedCodexStatus
+    )
     if (onTitleChange && options.pendingEscapeTailAnsi) {
       // The snapshot's pending escape is the stream state the next live chunk continues.
       titleScanTail = extractOpenOscTitleTail(options.pendingEscapeTailAnsi)
