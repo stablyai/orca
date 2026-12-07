@@ -167,6 +167,14 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
           _meta: { runtimeId: 'rt_1' }
         }
       }
+      if (method === 'bots.items.show') {
+        return {
+          id: '4',
+          ok: true,
+          result: { item: { ...mockBotItem(42), status: 'working' }, events: [] },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
       if (method === 'orchestration.workerStart') {
         return {
           id: '3',
