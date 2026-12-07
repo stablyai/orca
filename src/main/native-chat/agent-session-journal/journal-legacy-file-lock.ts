@@ -1,7 +1,8 @@
 import { signalProcessTree } from '@orca/process-host/process-tree-termination'
 import {
   JournalLegacyRetentionError,
-  JournalLegacyIneligibleError
+  JournalLegacyIneligibleError,
+  JournalLegacyFileLockError
 } from './journal-legacy-retention-error'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { spawnProcess } from '@orca/process-host'
@@ -56,12 +57,6 @@ const RETIRE_GRACE_MS = 60_000
 
 type DeleteFailure = z.infer<typeof legacyJournalDeleteFailureSchema>
 
-class JournalLegacyFileLockError extends Error {
-  constructor(readonly failure?: DeleteFailure) {
-    super('legacy journal lock is unavailable')
-  }
-}
-
 function helperFailure(output: string): DeleteFailure | undefined {
   const match = /^(?:locked\n(?:retired\n)?)?failed ([a-z]+) ([A-Za-z]+)\n$/.exec(
     output.replace(/\r\n/g, '\n')
@@ -71,18 +66,6 @@ function helperFailure(output: string): DeleteFailure | undefined {
     delete_errno: match?.[2]
   })
   return parsed.success ? parsed.data : undefined
-}
-
-export function legacyJournalDeleteFailure(
-  step: DeleteFailure['delete_step'],
-  error?: unknown
-): DeleteFailure {
-  if (error instanceof JournalLegacyFileLockError && error.failure) {
-    return error.failure
-  }
-  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-  const parsed = legacyJournalDeleteFailureSchema.shape.delete_errno.safeParse(code)
-  return { delete_step: step, delete_errno: parsed.success ? parsed.data : 'other' }
 }
 
 /** Lock mode waits for exit before source access; metadata failures can settle immediately. */

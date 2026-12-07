@@ -1,4 +1,7 @@
-import { JournalLegacyIneligibleError } from './journal-legacy-retention-error'
+import {
+  JournalLegacyIneligibleError,
+  legacyProofFailureOutcome
+} from './journal-legacy-retention-error'
 import { ownsOrcadProfileDirectory } from '../../orcad/instance-lock/orcad-instance-lock-hold'
 import {
   journalDatabasePath,
@@ -11,17 +14,15 @@ import {
   legacyCompanionsPresent,
   removeLeftoverLegacyCompanions as removeLeftovers
 } from './journal-legacy-retirement-files'
-import type { LegacySourceHeld, LegacySourceRetiring } from './journal-legacy-retirement-state'
+import type { LegacySourceRetiring } from './journal-legacy-retirement-state'
 import {
   acquireJournalLegacyFileLock,
-  createJournalLegacyFileEligibility,
-  legacyJournalDeleteFailure
+  createJournalLegacyFileEligibility
 } from './journal-legacy-file-lock'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import {
   LegacyJournalRetirementReporter,
   LegacyJournalRetirementLaunchReport,
-  legacyProofFailureOutcome,
   type LegacyJournalRetirementOutcome
 } from './journal-legacy-retirement-outcome'
 import { legacyJournalRetirementDeletes } from './journal-legacy-retirement-rollout'
@@ -29,6 +30,8 @@ import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalSqlConversions } from './journal-sql-conversions'
 import { JournalLegacyProof, type LegacyProofObservation } from './journal-legacy-proof'
 import * as legacy from './journal-legacy-retirement-held'
+
+type DeleteAttempt = { step: NonNullable<LegacyJournalRetirementOutcome['delete_step']> }
 
 /**
  * Deletes the original journal once this store provably holds all of it, read from content: on a
@@ -100,7 +103,7 @@ export class JournalLegacyRetirement {
   }
 
   async run(): Promise<void> {
-    const failure: Pick<LegacyJournalRetirementOutcome, 'delete_step'> = {}
+    const failure: DeleteAttempt = { step: 'revalidate' }
     try {
       await this.attempt(failure)
     } catch (error) {
@@ -115,13 +118,11 @@ export class JournalLegacyRetirement {
           error,
           legacy.walkedFor(this.finishedWalk, this.observed) ?? this.proof.walked,
           this.proof.finished && this.deletes,
-          this.stopped.signal.aborted
+          this.stopped.signal.aborted,
+          failure.step
         )
         failed.sourceBytes = this.observed ? legacy.sourceBytes(this.observed) : null
         failed.activeMs = this.activeMs
-        if (failed.outcome === 'delete_failed') {
-          Object.assign(failed, legacyJournalDeleteFailure(failure.delete_step ?? 'helper', error))
-        }
         await this.outcome(failed).catch(() => {})
       }
       this.later()
@@ -133,9 +134,7 @@ export class JournalLegacyRetirement {
     }
   }
 
-  private async attempt(
-    failure: Pick<LegacyJournalRetirementOutcome, 'delete_step'>
-  ): Promise<void> {
+  private async attempt(failure: DeleteAttempt): Promise<void> {
     if (this.done && this.kept && !this.stopped.signal.aborted && this.resolveDeletes()) {
       this.done = this.kept = false
       this.proof.forgetFinished()
@@ -232,26 +231,21 @@ export class JournalLegacyRetirement {
       this.activeMs += performance.now() - started - (this.waits.waitedMs() - waited)
     }
     // Every early return below waits out the backoff: no helper or full-sync commit each minute.
-    failure.delete_step = 'revalidate'
     if (!(await legacy.legacySourceUnchanged(this.filename, this.directory, observation))) {
       return this.later()
     }
     const walked = legacy.walkedFor(this.finishedWalk, observation) ?? this.proof.walked
     this.finishedWalk = { proof: observation.proof, store: observation.store, walked }
-    const proven: LegacySourceHeld = {
-      version: 2,
-      phase: 'held',
-      layout: this.proof.layout,
-      proof: observation.proof,
-      store: observation.store,
-      counts: walked.counts,
-      whole: walked.whole
-    }
+    const proven = legacy.createLegacyRetirementHold(this.proof.layout, observation, walked)
     this.deletes = this.resolveDeletes() // a kill switch during the walk stops before any commit
     if (!this.deletes) {
-      return this.hold(proven, observation, walked.resumed)
+      await legacy.saveLegacyRetirementHold(this.writer, proven)
+      this.done = this.kept = true
+      return this.outcome(
+        legacy.provenOutcome('proof_complete', proven, observation, this.activeMs, walked.resumed)
+      )
     }
-    failure.delete_step = 'readers'
+    failure.step = 'readers'
     const recycled = await this.readers.recycleSourceReaders()
     if (!recycled) {
       return this.later()
@@ -260,7 +254,7 @@ export class JournalLegacyRetirement {
     let lease: Awaited<ReturnType<typeof acquireJournalLegacyFileLock>> | undefined
     let removal: Partial<LegacyJournalRetirementOutcome>
     try {
-      failure.delete_step = 'revalidate'
+      failure.step = 'revalidate'
       const destination = await legacyDestinationIdentity(journalDomainDatabasePath(this.directory))
       if (destination.main !== observation.store) {
         return this.later()
@@ -273,7 +267,7 @@ export class JournalLegacyRetirement {
         store: observation.store
       }
       // One full-sync commit makes every converted row durable before the original goes.
-      failure.delete_step = 'commit'
+      failure.step = 'commit'
       if (
         (await this.writer.maintain({
           kind: 'legacy-retirement-save',
@@ -284,10 +278,10 @@ export class JournalLegacyRetirement {
       ) {
         throw new Error('legacy retirement commit was not acknowledged')
       }
-      failure.delete_step = 'lock'
+      failure.step = 'lock'
       lease = await this.lock(this.filename, signal)
       // Checked again while held: from here no SQLite connection can open or write the original.
-      failure.delete_step = 'revalidate'
+      failure.step = 'revalidate'
       if (
         !lease.held() ||
         !this.ownsProfile() ||
@@ -296,8 +290,11 @@ export class JournalLegacyRetirement {
       ) {
         return this.later()
       }
-      failure.delete_step = 'helper'
+      failure.step = 'helper'
       this.done = await lease.retire(observation.walBytes)
+      if (!this.done) {
+        this.later()
+      }
       removal = legacy.provenOutcome(
         this.done ? 'deleted' : 'delete_failed',
         proven,
@@ -305,10 +302,6 @@ export class JournalLegacyRetirement {
         this.activeMs,
         walked.resumed
       )
-      if (!this.done) {
-        this.later()
-        Object.assign(removal, legacyJournalDeleteFailure('helper'))
-      }
     } finally {
       try {
         await lease?.close()
@@ -319,19 +312,6 @@ export class JournalLegacyRetirement {
     }
     // Reported once the lock and the reader gate are released: reporting waits on the writer.
     await this.outcome(removal)
-  }
-
-  /** The proof finished and this build keeps the file: saved, so later launches don't walk again. */
-  private async hold(
-    proven: LegacySourceHeld,
-    observation: LegacyProofObservation & { walBytes: string },
-    resumed: boolean
-  ): Promise<void> {
-    await legacy.saveLegacyRetirementHold(this.writer, proven)
-    this.done = this.kept = true
-    await this.outcome(
-      legacy.provenOutcome('proof_complete', proven, observation, this.activeMs, resumed)
-    )
   }
 
   private outcome(fields: Partial<LegacyJournalRetirementOutcome>): Promise<void> {

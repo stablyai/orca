@@ -14,12 +14,12 @@ import { journalDomainDatabasePath } from './database/journal-host-database'
 import { initializeJournalDomainDatabase } from './database/journal-domain-database'
 import {
   LegacyJournalRetirementReporter,
-  legacyProofFailureOutcome,
   setLegacyJournalRetirementHost,
   type LegacyJournalRetirementEvent
 } from './journal-legacy-retirement-outcome'
 import { legacyJournalRetirementSchema } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import { acquireJournalLegacyFileLock } from './journal-legacy-file-lock'
+import { legacyProofFailureOutcome } from './journal-legacy-retention-error'
 
 const companions = (filename: string) =>
   [filename, `${filename}-wal`, `${filename}-shm`].filter((name) => existsSync(name))

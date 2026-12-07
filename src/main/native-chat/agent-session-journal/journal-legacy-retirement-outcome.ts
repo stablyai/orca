@@ -6,8 +6,6 @@ import {
   type legacyJournalRetirementSchema
 } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import { LEGACY_SOURCE_INVENTORY, type LegacyProofCounts } from './journal-legacy-retirement-state'
-import { isSqliteCorruption, isSqliteStorageFailure } from '../../sqlite/sqlite-read-failure'
-import { JournalLegacyRetentionError } from './journal-legacy-retention-error'
 
 export type LegacyJournalRetirementEvent = z.infer<typeof legacyJournalRetirementSchema>
 
@@ -108,7 +106,6 @@ function logLegacyJournalRetirement(event: LegacyJournalRetirementEvent): void {
   console.warn(
     `[agent-session-journal] old chat journal: ${event.outcome}` +
       ` (reason ${event.reason}, defer ${event.defer}, error ${event.error}, artifact ${event.artifact},` +
-      (event.delete_step ? ` ${event.delete_step} ${event.delete_errno},` : '') +
       ` ${event.deletes ? 'deletes' : 'keeps'},` +
       ` ${event.completeness}${event.resumed ? ', resumed' : ''}, chats ${event.chats_bucket},` +
       ` size ${event.source_bytes_bucket}, took ${event.active_ms_bucket})`
@@ -300,66 +297,4 @@ export class LegacyJournalRetirementReporter {
     const before: unknown[] = last[1]
     return progress.some((bucket, index) => bucket > Number(before[index] ?? -1))
   }
-}
-
-/**
- * What a failed attempt reports, by kind only: an error's text can name paths or chats. A refusal
- * reports at once; anything else is tried again, and a check still waiting to settle (a compare,
- * an older Orca's writes) reads as pending.
- */
-export function legacyProofFailureOutcome(
-  error: unknown,
-  {
-    counts,
-    resumed,
-    whole
-  }: { counts: LegacyProofCounts | null; resumed: boolean; whole: boolean },
-  proven: boolean,
-  stopping = false
-): Partial<LegacyJournalRetirementOutcome> {
-  const walked = {
-    completeness: 'partial',
-    counts,
-    cumulative: whole && counts !== null,
-    resumed
-  } as const
-  if (error instanceof JournalLegacyRetentionError) {
-    return error.reason
-      ? {
-          outcome: 'refused',
-          reason: error.reason,
-          artifact: error.artifact ?? 'unknown',
-          ...walked,
-          // A saved refusal keeps no counts, so later launches can't repeat these: not keyed on.
-          cumulative: false
-        }
-      : { outcome: 'proving', error: 'pending', ...walked }
-  }
-  // After a finished proof, only the removal itself (its commit or lock) can fail.
-  // Quitting closes what the proof waits on, whatever that failure then says.
-  const kind = stopping ? 'interrupted' : legacyProofErrorKind(error)
-  return proven
-    ? { outcome: 'delete_failed', error: kind, ...walked }
-    : { outcome: 'proving', error: kind, ...walked }
-}
-
-function legacyProofErrorKind(error: unknown): LegacyJournalRetirementEvent['error'] {
-  if (!(error instanceof Error)) {
-    return 'other'
-  }
-  if (
-    error.name === 'AbortError' ||
-    error.message === 'legacy proof was interrupted' ||
-    // Quitting stops the conversion the proof waits on.
-    error.message === 'journal maintenance stopped'
-  ) {
-    return 'interrupted'
-  }
-  if (error.message.includes('conversion')) {
-    if (error.name === 'JournalConversionStorageError') {
-      return 'storage'
-    }
-    return 'conversion'
-  }
-  return isSqliteStorageFailure(error) || isSqliteCorruption(error) ? 'storage' : 'other'
 }

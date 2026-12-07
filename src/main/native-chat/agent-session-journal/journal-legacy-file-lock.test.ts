@@ -7,9 +7,9 @@ import { afterEach, expect, it } from 'vitest'
 import {
   acquireJournalLegacyFileLock,
   createJournalLegacyFileEligibility,
-  journalLegacyFileLockPath,
-  legacyJournalDeleteFailure
+  journalLegacyFileLockPath
 } from './journal-legacy-file-lock'
+import { legacyJournalDeleteFailure } from './journal-legacy-retention-error'
 import { openJournalDatabase } from './database/journal-database'
 
 const cleanups: (() => void | Promise<void>)[] = []
