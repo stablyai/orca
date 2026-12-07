@@ -1,4 +1,4 @@
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import { resolveWindowsPathExecutableIfPresent } from '@orca/process-host/windows-path-executable'
 import { isWindowsBatchScript } from '../../../../shared/shell/launch/windows-batch-spawn'
 import { resolveWindowsCommand } from '../../../windows/windows-command-paths'
 import { isMissingCommandBinaryError } from './exec-error'
@@ -53,15 +53,15 @@ export async function commandExecFileAsync(
     })
     return { stdout: stdout as string, stderr: stderr as string }
   } catch (error) {
-    if (shouldRetryWindowsCommandShim(error, command, resolved)) {
-      return spawnCommandCapture(
-        resolveWindowsPathExecutable(`${command}.cmd`, options.env),
-        resolved.args,
-        {
-          ...execOptions,
-          cwd: resolved.cwd
-        }
-      )
+    // Retry only a shim that exists: cmd.exe would turn an absent one into exit 1 and hide the ENOENT.
+    const shim = shouldRetryWindowsCommandShim(error, command, resolved)
+      ? resolveWindowsPathExecutableIfPresent(`${command}.cmd`, options.env)
+      : null
+    if (shim !== null) {
+      return spawnCommandCapture(shim, resolved.args, {
+        ...execOptions,
+        cwd: resolved.cwd
+      })
     }
     throw error
   }
