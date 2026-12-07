@@ -58,6 +58,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
       return
     }
     // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
+    // Its tab is added, not shown: the owner stays here, the picker open on the new agent.
     await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   return (
