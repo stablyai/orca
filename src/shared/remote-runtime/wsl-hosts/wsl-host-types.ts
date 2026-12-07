@@ -91,6 +91,8 @@ export type WslHostDeferredUpdate = {
   incumbentVersion?: string | null
   /** Its census counted zero running chats, so passing live terminals ends no chat turn. */
   countedNoChats?: true
+  /** The incumbent server is proven stopped and could not restart; only a kept daemon may hold terminals (#52171). */
+  incumbentStopped?: true
 }
 
 export type WslHostCapability = {

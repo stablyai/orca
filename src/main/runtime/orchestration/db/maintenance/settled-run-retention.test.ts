@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../orchestration-db'
 import {
@@ -538,6 +538,8 @@ describe('settled Run retention', () => {
       INSERT INTO worker_terminal_resources
         (id, origin_dispatch_id, owner_dispatch_id, terminal_handle, ownership_state, release_state, updated_at)
         VALUES ('resource_gone', 'dispatch_gone', 'dispatch_gone', 'term_gone', 'external', 'not_requested', '${LONG_AGO}');
+      INSERT INTO worker_terminal_archives (dispatch_id, resource_id, kind, content)
+        VALUES ('dispatch_gone', 'resource_gone', 'terminal_tail', 'old output');
       INSERT INTO worker_dispatches (dispatch_id, state, updated_at)
         VALUES ('dispatch_running', 'ready', '${LONG_AGO}');
       INSERT INTO removed_orchestration_work (run_id, kind, entity_id, record, removed_at)
@@ -548,7 +550,35 @@ describe('settled Run retention', () => {
 
     expect(count('worker_dispatches WHERE dispatch_id = ?', 'dispatch_gone')).toBe(0)
     expect(count('worker_terminal_resources WHERE id = ?', 'resource_gone')).toBe(0)
+    expect(count('worker_terminal_archives WHERE dispatch_id = ?', 'dispatch_gone')).toBe(0)
     expect(count('worker_dispatches WHERE dispatch_id = ?', 'dispatch_running')).toBe(1)
     expect(count('removed_orchestration_work')).toBe(0)
+  })
+
+  it('skips write transactions on expired-row sweep pages with no doomed rows', () => {
+    const { run } = createRunWithWorker('noop_sweep')
+    settle(run.id)
+    const execSpy = vi.spyOn(db!.db, 'exec')
+
+    expireRows()
+
+    const writeTransactions = execSpy.mock.calls.filter(
+      ([sql]) => typeof sql === 'string' && sql.includes('BEGIN IMMEDIATE')
+    )
+    expect(writeTransactions).toHaveLength(0)
+  })
+
+  it('keeps a Run when a recent message sits past the first paged retirement check', () => {
+    const { run } = createRunWithWorker('paged_recent_msg')
+    for (let n = 0; n < 150; n++) {
+      db!.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: `m${n}` })
+    }
+    settle(run.id)
+    ageEveryTimestamp()
+    db!.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: 'fresh' })
+
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
+    expect(db!.getRun(run.id)).toBeDefined()
+    expect(count('messages WHERE run_id = ?', run.id)).toBe(153)
   })
 })

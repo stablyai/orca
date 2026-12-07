@@ -21,6 +21,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalCardSubmission } from '../../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
@@ -58,6 +59,7 @@ export function useNativeChatInterruptedContinuation(input: {
   sessionId: string
   journalItems: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalCardSubmission[]
+  latestTurn?: AgentSessionLatestTurn | null
   /** Also true while the host may take no turn: Continue starts one. */
   isWorking: boolean
   /** Stable; a Continue click is the user's newer action, so it clears the composer's error. */
@@ -91,25 +93,27 @@ export function useNativeChatInterruptedContinuation(input: {
   const resuming = useNativeChatTargetRestartResuming(target).includes(sessionId) || launchPending
   // Both cuts read turn, status and request rows, so a streamed reply's text revision keeps them.
   const structureRows = rowsBesideStreamedText(input.journalItems)
+  const { submissions, latestTurn } = input
   const cut = useMemo(
-    () => latestNativeChatOrcaStopCut(structureRows, input.submissions),
-    [structureRows, input.submissions]
+    () => latestNativeChatOrcaStopCut(structureRows, submissions, undefined, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
   // Any host: Continue past a usage limit is the person's own message, which every host takes.
   const usageLimitCut = useMemo(
-    () => latestNativeChatUsageLimitCut(structureRows, input.submissions),
-    [structureRows, input.submissions]
+    () => latestNativeChatUsageLimitCut(structureRows, submissions, undefined, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
   // Retains the dock card (with controls disabled) and its schedule/account metadata across
   // unconfirmed pending/held submissions until an accepted send or newer turn supersedes it.
   const unresolvedUsageLimitCut = useMemo(
-    () => latestUnresolvedNativeChatUsageLimitCut(structureRows, input.submissions),
-    [structureRows, input.submissions]
+    () =>
+      latestUnresolvedNativeChatUsageLimitCut(structureRows, submissions, undefined, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
   // The transcript keeps this turn's usage-limit notice when the dock's card is not saying it.
   const currentTurnItemId = useMemo(
-    () => latestNativeChatTurnItemIdSinceSend(structureRows, input.submissions),
-    [structureRows, input.submissions]
+    () => latestNativeChatTurnItemIdSinceSend(structureRows, submissions, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
   const {
     auto: usageLimitAutoContinue,

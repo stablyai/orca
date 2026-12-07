@@ -16,6 +16,10 @@ import type {
   ProviderRequestId
 } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { WorktreeRemovalRefusedReply } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
@@ -238,7 +242,14 @@ export type FolderWorkspacesApi = {
     folderWorkspaceId: string
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
-  }) => Promise<boolean>
+  }) => Promise<
+    | boolean
+    | {
+        deleted: boolean
+        archiveHookOverride?: ArchiveHookOverride
+        archiveHookSkipped?: ArchiveHookSkipped
+      }
+  >
 }
 
 export type SparsePresetsApi = {

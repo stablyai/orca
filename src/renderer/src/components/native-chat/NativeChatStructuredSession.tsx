@@ -42,6 +42,7 @@ import { useNativeChatInstallSlot } from './host-access/NativeChatInstallSlot'
 import { useNativeChatComposerError } from './composer/controls/use-native-chat-composer-notice'
 import { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-provisional-launch'
 import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowActionsProvider'
+import { NativeChatQueuedMessageList } from './queue/NativeChatQueuedMessageList'
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
@@ -147,12 +148,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // A bot's page whose server is down keeps its last read; the recovery card stands in for the composer.
   const pageBot = useBotForWorkspace(ownerWorktreeId ?? null)
   const botServerDown = pageBot !== null && hostOutage !== null && hostOutage.kind !== 'stopped'
-  const subagents = useStructuredNativeChatSubagents({
-    ...activeProps,
-    paneKey,
-    controller,
-    bot: chatBot
-  })
+  const subagents = useStructuredNativeChatSubagents({ ...activeProps, paneKey, controller })
   const composerShown =
     (prompt === null || promptsUnanswerable) && readFailure?.final !== true && !botServerDown
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
@@ -179,8 +175,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
-    pendingSwitch: hostExecution.pendingSwitch,
-    fence: controller.fence,
+    controller,
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled
   })
@@ -212,8 +207,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
 
   const bot = useNativeChatBotHome(session, controller, transport, ownerWorktreeId, hostExecution)
-  // Stopping or moving hosts, the queue's head is not steered in.
-  const steerStopped = bot.stopControls.stopping || hostExecution.pendingSwitch !== null
 
   const { setup, notices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
@@ -234,19 +227,20 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice: botServerDown ? null : hostNotice,
     kickoffSignIn: bot.signInOwed
   })
+  const usageDock = {
+    shown: !readFailure?.final,
+    composerShown,
+    answerablePrompt: prompt !== null && !promptsUnanswerable,
+    rootRef: surface.rootRef,
+    questionAnswerInputRef,
+    focusComposer
+  }
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,
     directory: fileLinkContext,
     view: continuation.view,
-    dock: {
-      shown: !readFailure?.final,
-      composerShown,
-      answerablePrompt: prompt !== null && !promptsUnanswerable,
-      rootRef: surface.rootRef,
-      questionAnswerInputRef,
-      focusComposer
-    }
+    dock: usageDock
   }
   return (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
@@ -373,6 +367,15 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 transport,
                 submits
               )}
+              <NativeChatQueuedMessageList
+                controller={submits.queuedMessages}
+                chatWorktreeId={ownerWorktreeId ?? null}
+                agentName={agentLabel}
+                statedFailures={startFailures}
+                steerHeld={bot.stopControls.stopping || hostHeld}
+                focusComposer={focusComposer}
+                editAttachTo={{ terminalTabId: props.tabId, agent: activeAgent, transport }}
+              />
               <NativeChatStructuredDockFooter
                 pane={activeProps}
                 paneKey={paneKey}
@@ -384,17 +387,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 agentLabel={agentLabel}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
-                steerHead={steerStopped ? undefined : submits.queuedMessages.steerHead}
+                steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
                 transport={transport}
                 notices={notices}
                 messages={session.messages}
-                queued={{
-                  controller: submits.queuedMessages,
-                  chatWorktreeId: ownerWorktreeId ?? null,
-                  statedFailures: startFailures,
-                  steerHeld: steerStopped || hostHeld,
-                  focusComposer
-                }}
               />
             </NativeChatUsageLimitActionsProvider>
           </NativeChatSubagentSheetLayer>

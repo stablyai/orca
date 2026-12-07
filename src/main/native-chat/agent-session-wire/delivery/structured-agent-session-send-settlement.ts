@@ -7,7 +7,7 @@ import type {
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { isStructuredAgentSessionCommandTurnId } from '../operations/structured-agent-session-command-turn'
+import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 /** Scope active turns to the live generation so ended commands cannot hold delivery waits. */
 export type SendSettlementJournal = Pick<AgentSessionJournal['reads'], 'submission' | 'cursor'> & {
@@ -117,8 +117,10 @@ export class StructuredAgentSessionSendSettlement {
       return Promise.reject(abortError(signal))
     }
     const journal = this.journalFor(sessionId)
+    const budgetMs = options.budgetMs ?? SEND_SETTLEMENT_WAIT_TIMEOUT_MS
     const existingSession = this.waiters.get(sessionId)
     if (
+      budgetMs <= 0 ||
       this.waiterCount >= MAX_SEND_SETTLEMENT_WAITERS ||
       (existingSession?.size ?? 0) >= MAX_SEND_SETTLEMENT_WAITERS_PER_SESSION
     ) {
@@ -138,7 +140,7 @@ export class StructuredAgentSessionSendSettlement {
         timer: setTimeout(() => {
           this.remove(sessionId, waiter)
           resolve(undefined)
-        }, options.budgetMs ?? SEND_SETTLEMENT_WAIT_TIMEOUT_MS)
+        }, budgetMs)
       }
       waiter.timer.unref?.()
       const session = existingSession ?? new Set<SendSettlementWaiter>()

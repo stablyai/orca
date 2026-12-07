@@ -166,21 +166,21 @@ export function getConfigEnablement(config: HermesConfig): {
   }
 }
 
-/** A named profile's passthrough, refreshed only while the user keeps orca-status enabled there; the
- *  profile Hermes runs (`active`) also gets it enabled unless the user disabled it. Null skips the profile. */
+/** A named profile's passthrough, refreshed only while the user keeps orca-status enabled there; a
+ *  profile Hermes runs (`wanted`) also gets it enabled unless the user disabled it. Null skips the profile. */
 export function refreshProfileOrcaStatusContent(
   content: string | null,
-  active: boolean
+  wanted: boolean
 ): { content: string | null } {
   const parsed = parseHermesConfig(content)
   if (!parsed.ok) {
     return { content: null }
   }
   const { enabled, disabled } = getConfigEnablement(parsed.config)
-  if (disabled || (!enabled && !active)) {
+  if (disabled || (!enabled && !wanted)) {
     return { content: null }
   }
-  return active
+  return wanted
     ? installOrcaStatusContent(content)
     : updateConfigContent(content, addOrcaPassthrough)
 }

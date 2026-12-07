@@ -59,7 +59,8 @@ it('counts old unanswered items on the host and refreshes at the next snooze exp
     )
     const { eventId } = store.set(
       uid,
-      { status: 'needs_you', comment: title },
+      // A real open question: the owner's plain comment leaves it waiting, so it still counts.
+      { status: 'needs_you', ask: { questions: [{ prompt: title, options: [] }] } },
       actor,
       now - 6 * day
     )

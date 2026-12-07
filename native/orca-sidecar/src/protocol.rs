@@ -115,6 +115,14 @@ impl DeliveryHealthState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EventEnqueueCheck {
+    Drop,
+    Suppressed,
+    Overflowed,
+    Ready,
+}
+
 struct ControlLine {
     line: String,
     overflow_id: Option<u64>,
@@ -219,63 +227,75 @@ impl OutboundQueues {
             && self.events.is_empty()
     }
 
-    /// Enqueues a message (optionally fenced by subscription generation). Returns `true` if
-    /// outbound event backpressure collapsed queued events into an `Overflow`.
-    fn enqueue_with_gen(&mut self, generation: Option<u64>, msg: &WatcherToHostMessage) -> bool {
+    fn is_generation_valid(&self, generation: Option<u64>, id: u64) -> bool {
+        match generation {
+            Some(expected_gen) => self.active_generations.get(&id).copied() == Some(expected_gen),
+            None => true,
+        }
+    }
+
+    fn check_event_enqueue(&mut self, generation: Option<u64>, id: u64) -> EventEnqueueCheck {
+        if self.closed || !self.is_generation_valid(generation, id) {
+            return EventEnqueueCheck::Drop;
+        }
+        if self.overflow_queued.contains(&id) {
+            return EventEnqueueCheck::Suppressed;
+        }
+        if self.events.len() >= MAX_PENDING_EVENT_BATCHES {
+            // Collapse outbound pressure for this subscription into a single bounded Overflow
+            // without bypassing or inflating the control queue.
+            self.events.retain(|(queued_id, _, _)| *queued_id != id);
+            if self.overflow_queued.insert(id) {
+                self.pending_overflows.push_back(id);
+            }
+            if !self.queue_stalled {
+                self.queue_stalled = true;
+                self.sync_delivery_health();
+            }
+            return EventEnqueueCheck::Overflowed;
+        }
+        EventEnqueueCheck::Ready
+    }
+
+    /// Re-checks queue state after unlocking to serialize, returning `(overflowed, should_notify)`.
+    fn enqueue_serialized_event(
+        &mut self,
+        generation: Option<u64>,
+        id: u64,
+        line: String,
+    ) -> (bool, bool) {
+        match self.check_event_enqueue(generation, id) {
+            EventEnqueueCheck::Drop => (false, false),
+            EventEnqueueCheck::Suppressed => (true, false),
+            EventEnqueueCheck::Overflowed => (true, true),
+            EventEnqueueCheck::Ready => {
+                self.events.push_back((id, generation.unwrap_or(0), line));
+                (false, true)
+            }
+        }
+    }
+
+    fn enqueue_overflow(&mut self, generation: Option<u64>, id: u64) -> bool {
+        if self.closed || !self.is_generation_valid(generation, id) {
+            return false;
+        }
+        self.events.retain(|(queued_id, _, _)| *queued_id != id);
+        if self.overflow_queued.insert(id) {
+            self.pending_overflows.push_back(id);
+        }
+        true
+    }
+
+    fn enqueue_serialized_control(
+        &mut self,
+        generation: Option<u64>,
+        msg: &WatcherToHostMessage,
+        line: String,
+    ) -> bool {
         if self.closed {
             return false;
         }
-        if let WatcherToHostMessage::DeliveryHealth { state } = msg {
-            if let Some(parsed) = DeliveryHealthState::from_str(state) {
-                self.set_canary_health(parsed);
-            }
-            return false;
-        }
-        if let Some(expected_gen) = generation {
-            let msg_id = match msg {
-                WatcherToHostMessage::Events { id, .. }
-                | WatcherToHostMessage::Overflow { id }
-                | WatcherToHostMessage::WatchError { id, .. } => Some(*id),
-                _ => None,
-            };
-            if let Some(id) = msg_id {
-                if self.active_generations.get(&id).copied() != Some(expected_gen) {
-                    return false;
-                }
-            }
-        }
-        let Ok(line) = serialize_ndjson_line(msg) else {
-            return false;
-        };
         match msg {
-            WatcherToHostMessage::Events { id, .. } => {
-                if self.overflow_queued.contains(id) {
-                    return true;
-                }
-                if self.events.len() >= MAX_PENDING_EVENT_BATCHES {
-                    // Collapse outbound pressure for this subscription into a single bounded Overflow
-                    // without bypassing or inflating the control queue.
-                    self.events.retain(|(queued_id, _, _)| queued_id != id);
-                    if self.overflow_queued.insert(*id) {
-                        self.pending_overflows.push_back(*id);
-                    }
-                    if !self.queue_stalled {
-                        self.queue_stalled = true;
-                        self.sync_delivery_health();
-                    }
-                    return true;
-                }
-                self.events
-                    .push_back((*id, generation.unwrap_or(0), line));
-                false
-            }
-            WatcherToHostMessage::Overflow { id } => {
-                self.events.retain(|(queued_id, _, _)| queued_id != id);
-                if self.overflow_queued.insert(*id) {
-                    self.pending_overflows.push_back(*id);
-                }
-                false
-            }
             WatcherToHostMessage::Unsubscribed { id }
             | WatcherToHostMessage::UnsubscribeFailed { id, .. }
             | WatcherToHostMessage::SubscribeStarted { id } => {
@@ -285,9 +305,12 @@ impl OutboundQueues {
                     overflow_id: None,
                     subscription_id: None,
                 });
-                false
+                true
             }
             WatcherToHostMessage::WatchError { id, .. } => {
+                if !self.is_generation_valid(generation, *id) {
+                    return false;
+                }
                 // Preserve chronological order: flush any queued final Events batch AND any
                 // queued Overflow for this subscription ahead of the terminal WatchError frame.
                 let mut prior_events: Vec<String> = Vec::new();
@@ -307,8 +330,13 @@ impl OutboundQueues {
                         subscription_id: Some(*id),
                     });
                 }
-                if self.overflow_queued.remove(id) {
-                    self.pending_overflows.retain(|queued_id| queued_id != id);
+                // Promoted Overflow stays in overflow_queued until pop_next/purge drains it.
+                if let Some(pos) = self
+                    .pending_overflows
+                    .iter()
+                    .position(|queued_id| queued_id == id)
+                {
+                    self.pending_overflows.remove(pos);
                     if let Ok(ov_line) =
                         serialize_ndjson_line(&WatcherToHostMessage::Overflow { id: *id })
                     {
@@ -317,6 +345,8 @@ impl OutboundQueues {
                             overflow_id: Some(*id),
                             subscription_id: Some(*id),
                         });
+                    } else {
+                        self.overflow_queued.remove(id);
                     }
                 }
                 self.control.push_back(ControlLine {
@@ -325,7 +355,7 @@ impl OutboundQueues {
                     subscription_id: Some(*id),
                 });
                 self.clear_queue_stall_if_drained();
-                false
+                true
             }
             _ => {
                 self.control.push_back(ControlLine {
@@ -333,14 +363,37 @@ impl OutboundQueues {
                     overflow_id: None,
                     subscription_id: None,
                 });
-                false
+                true
             }
         }
     }
 
     #[cfg(test)]
     fn enqueue(&mut self, msg: &WatcherToHostMessage) {
-        let _ = self.enqueue_with_gen(None, msg);
+        match msg {
+            WatcherToHostMessage::DeliveryHealth { state } => {
+                if !self.closed {
+                    if let Some(parsed) = DeliveryHealthState::from_str(state) {
+                        self.set_canary_health(parsed);
+                    }
+                }
+            }
+            WatcherToHostMessage::Overflow { id } => {
+                let _ = self.enqueue_overflow(None, *id);
+            }
+            WatcherToHostMessage::Events { id, .. } => {
+                if self.check_event_enqueue(None, *id) == EventEnqueueCheck::Ready {
+                    if let Ok(line) = serialize_ndjson_line(msg) {
+                        let _ = self.enqueue_serialized_event(None, *id, line);
+                    }
+                }
+            }
+            _ => {
+                if let Ok(line) = serialize_ndjson_line(msg) {
+                    let _ = self.enqueue_serialized_control(None, msg, line);
+                }
+            }
+        }
     }
 
     fn pop_next(&mut self) -> Option<String> {
@@ -394,6 +447,14 @@ impl NdjsonEmitter {
         })
     }
 
+    #[cfg(test)]
+    fn new_for_test() -> Self {
+        Self {
+            inner: Arc::new((Mutex::new(OutboundQueues::new()), Condvar::new())),
+            writer_handle: Arc::new(Mutex::new(None)),
+        }
+    }
+
     pub fn begin_subscription_generation(&self, id: u64) -> u64 {
         let (lock, _) = &*self.inner;
         lock.lock()
@@ -419,29 +480,90 @@ impl NdjsonEmitter {
     }
 
     fn emit_inner(&self, generation: Option<u64>, msg: &WatcherToHostMessage) -> bool {
+        self.emit_inner_with(generation, msg, serialize_ndjson_line)
+    }
+
+    fn emit_inner_with<F>(
+        &self,
+        generation: Option<u64>,
+        msg: &WatcherToHostMessage,
+        serialize: F,
+    ) -> bool
+    where
+        F: FnOnce(&WatcherToHostMessage) -> serde_json::Result<String>,
+    {
         let (lock, cv) = &*self.inner;
-        let Ok(mut queues) = lock.lock() else {
-            return false;
-        };
-        let is_nonblocking = matches!(
-            msg,
-            WatcherToHostMessage::Events { .. }
-                | WatcherToHostMessage::Overflow { .. }
-                | WatcherToHostMessage::DeliveryHealth { .. }
-        );
-        while !is_nonblocking && !queues.closed && queues.control.len() >= MAX_PENDING_CONTROL_LINES
-        {
-            queues = match cv.wait(queues) {
-                Ok(g) => g,
-                Err(_) => return false,
-            };
+        match msg {
+            WatcherToHostMessage::DeliveryHealth { state } => {
+                let Ok(mut queues) = lock.lock() else {
+                    return false;
+                };
+                if queues.closed {
+                    return false;
+                }
+                if let Some(parsed) = DeliveryHealthState::from_str(state) {
+                    queues.set_canary_health(parsed);
+                    cv.notify_all();
+                }
+                false
+            }
+            WatcherToHostMessage::Overflow { id } => {
+                let Ok(mut queues) = lock.lock() else {
+                    return false;
+                };
+                if queues.enqueue_overflow(generation, *id) {
+                    cv.notify_all();
+                }
+                false
+            }
+            WatcherToHostMessage::Events { id, .. } => {
+                {
+                    let Ok(mut queues) = lock.lock() else {
+                        return false;
+                    };
+                    match queues.check_event_enqueue(generation, *id) {
+                        EventEnqueueCheck::Drop => return false,
+                        EventEnqueueCheck::Suppressed => return true,
+                        EventEnqueueCheck::Overflowed => {
+                            cv.notify_all();
+                            return true;
+                        }
+                        EventEnqueueCheck::Ready => {}
+                    }
+                }
+                // Serialize outside the queue mutex so stdout draining and other emitters
+                // are not blocked by JSON encoding of event batches.
+                let Ok(line) = serialize(msg) else {
+                    return false;
+                };
+                let Ok(mut queues) = lock.lock() else {
+                    return false;
+                };
+                let (overflowed, notify) = queues.enqueue_serialized_event(generation, *id, line);
+                if notify {
+                    cv.notify_all();
+                }
+                overflowed
+            }
+            _ => {
+                let Ok(line) = serialize(msg) else {
+                    return false;
+                };
+                let Ok(mut queues) = lock.lock() else {
+                    return false;
+                };
+                while !queues.closed && queues.control.len() >= MAX_PENDING_CONTROL_LINES {
+                    queues = match cv.wait(queues) {
+                        Ok(g) => g,
+                        Err(_) => return false,
+                    };
+                }
+                if queues.enqueue_serialized_control(generation, msg, line) {
+                    cv.notify_all();
+                }
+                false
+            }
         }
-        if queues.closed {
-            return false;
-        }
-        let overflowed = queues.enqueue_with_gen(generation, msg);
-        cv.notify_all();
-        overflowed
     }
 
     pub fn set_canary_health(&self, state: DeliveryHealthState) {
@@ -521,17 +643,26 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    fn drain_health_states(queues: &mut OutboundQueues) -> Vec<String> {
-        let mut states = Vec::new();
+    /// Drains all frames as `op` labels, with delivery-health frames labeled `delivery-health:<state>`.
+    fn drain_frame_labels(queues: &mut OutboundQueues) -> Vec<String> {
+        let mut labels = Vec::new();
         while let Some(line) = queues.pop_next() {
             let parsed: Value = serde_json::from_str(&line).expect("valid json");
-            if parsed.get("op").and_then(Value::as_str) == Some("delivery-health") {
-                if let Some(state) = parsed.get("state").and_then(Value::as_str) {
-                    states.push(state.to_string());
-                }
-            }
+            let op = parsed.get("op").and_then(Value::as_str).unwrap_or_default();
+            labels.push(match parsed.get("state").and_then(Value::as_str) {
+                Some(state) if op == "delivery-health" => format!("{op}:{state}"),
+                _ => op.to_string(),
+            });
         }
-        states
+        labels
+    }
+
+    fn drain_health_states(queues: &mut OutboundQueues) -> Vec<String> {
+        drain_frame_labels(queues)
+            .iter()
+            .filter_map(|label| label.strip_prefix("delivery-health:"))
+            .map(str::to_string)
+            .collect()
     }
 
     fn saturate_queue(queues: &mut OutboundQueues, primary_id: u64, overflow_id: u64) {
@@ -597,6 +728,38 @@ mod tests {
     }
 
     #[test]
+    fn watch_error_keeps_promoted_overflow_tracked_and_preserves_stalled_health() {
+        let mut queues = OutboundQueues::new();
+        saturate_queue(&mut queues, 1, 1);
+
+        queues.enqueue(&WatcherToHostMessage::WatchError {
+            id: 1,
+            message: "watcher failed".into(),
+        });
+
+        // A late Overflow or Events before the promoted Overflow drains must be suppressed.
+        queues.enqueue(&WatcherToHostMessage::Overflow { id: 1 });
+        queues.enqueue(&WatcherToHostMessage::Events {
+            id: 1,
+            events: vec![WatcherEvent {
+                kind: "update",
+                path: "/tmp/late".into(),
+                is_directory: None,
+            }],
+        });
+
+        assert_eq!(
+            drain_frame_labels(&mut queues),
+            vec![
+                "delivery-health:stalled",
+                "overflow",
+                "delivery-health:unknown",
+                "watch-error"
+            ]
+        );
+    }
+
+    #[test]
     fn fuzz_outbound_queues_state_machine_invariants() {
         let mut queues = OutboundQueues::new();
         let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
@@ -612,7 +775,7 @@ mod tests {
 
         for step in 0..5_000 {
             let id = (next() % 6) + 1;
-            match next() % 10 {
+            match next() % 11 {
                 0..=4 => {
                     queues.enqueue(&WatcherToHostMessage::Events {
                         id,
@@ -644,6 +807,12 @@ mod tests {
                         _ => DeliveryHealthState::Unknown,
                     };
                     queues.set_canary_health(state);
+                }
+                9 => {
+                    queues.enqueue(&WatcherToHostMessage::WatchError {
+                        id,
+                        message: format!("err-{step}"),
+                    });
                 }
                 _ => {
                     if let Some(line) = queues.pop_next() {
@@ -693,5 +862,157 @@ mod tests {
         );
         assert!(!queues.queue_stalled);
         assert!(queues.overflow_queued.is_empty());
+    }
+
+    #[test]
+    fn suppressed_and_overflow_events_skip_serialization_and_unlock_mutex() {
+        let emitter = NdjsonEmitter::new_for_test();
+        let gen1 = emitter.begin_subscription_generation(1);
+        let gen2 = emitter.begin_subscription_generation(2);
+        let (lock, _) = &*emitter.inner;
+
+        let mut serialize_calls = 0usize;
+        let sample_event = |id| WatcherToHostMessage::Events {
+            id,
+            events: vec![WatcherEvent {
+                kind: "update",
+                path: "/tmp/file".into(),
+                is_directory: None,
+            }],
+        };
+
+        // Normal Events serialize while the queue mutex is UNLOCKED.
+        for _ in 0..MAX_PENDING_EVENT_BATCHES {
+            let overflowed = emitter.emit_inner_with(Some(gen1), &sample_event(1), |msg| {
+                serialize_calls += 1;
+                assert!(
+                    lock.try_lock().is_ok(),
+                    "queue mutex must not be held during Events serialization"
+                );
+                serialize_ndjson_line(msg)
+            });
+            assert!(!overflowed);
+        }
+        assert_eq!(serialize_calls, MAX_PENDING_EVENT_BATCHES);
+
+        // Overflow-triggering batch skips serialization completely.
+        let overflowed = emitter.emit_inner_with(Some(gen2), &sample_event(2), |_| {
+            panic!("backpressure-overflowed Events batch must not be serialized");
+        });
+        assert!(overflowed);
+
+        // Subsequent suppressed Events batches for an overflowed subscription skip serialization.
+        let suppressed = emitter.emit_inner_with(Some(gen2), &sample_event(2), |_| {
+            panic!("suppressed Events batch must not be serialized");
+        });
+        assert!(suppressed);
+
+        // Explicit Overflow and DeliveryHealth frames skip serialization completely.
+        let ov_res = emitter.emit_inner_with(
+            Some(gen1),
+            &WatcherToHostMessage::Overflow { id: 1 },
+            |_| panic!("Overflow frame must not be serialized in enqueue path"),
+        );
+        assert!(!ov_res);
+        let health_res = emitter.emit_inner_with(
+            None,
+            &WatcherToHostMessage::DeliveryHealth { state: "healthy" },
+            |_| panic!("DeliveryHealth frame must not be serialized in enqueue path"),
+        );
+        assert!(!health_res);
+
+        // Control frames also serialize outside the queue mutex.
+        emitter.emit_inner_with(None, &WatcherToHostMessage::Subscribed { id: 1 }, |msg| {
+            assert!(
+                lock.try_lock().is_ok(),
+                "queue mutex must not be held during control frame serialization"
+            );
+            serialize_ndjson_line(msg)
+        });
+    }
+
+    #[test]
+    fn concurrent_overflow_during_unlocked_serialization_drops_stale_batch() {
+        let emitter = NdjsonEmitter::new_for_test();
+        let gen1 = emitter.begin_subscription_generation(1);
+        let (lock, _) = &*emitter.inner;
+
+        let overflowed = emitter.emit_inner_with(
+            Some(gen1),
+            &WatcherToHostMessage::Events {
+                id: 1,
+                events: vec![WatcherEvent {
+                    kind: "create",
+                    path: "/tmp/race".into(),
+                    is_directory: None,
+                }],
+            },
+            |msg| {
+                // While unlocked for serialization, an Overflow arrives for the same subscription.
+                let mut queues = lock
+                    .try_lock()
+                    .expect("queue mutex must be unlocked during serialization");
+                assert!(queues.enqueue_overflow(Some(gen1), 1));
+                drop(queues);
+                serialize_ndjson_line(msg)
+            },
+        );
+        assert!(overflowed);
+
+        let mut queues = lock.lock().expect("lock");
+        assert!(queues.events.is_empty());
+        assert_eq!(drain_frame_labels(&mut queues), vec!["overflow"]);
+    }
+
+    #[test]
+    fn generation_change_during_unlocked_serialization_drops_stale_batch() {
+        let emitter = NdjsonEmitter::new_for_test();
+        let gen1 = emitter.begin_subscription_generation(1);
+        let (lock, _) = &*emitter.inner;
+
+        let overflowed = emitter.emit_inner_with(
+            Some(gen1),
+            &WatcherToHostMessage::Events {
+                id: 1,
+                events: vec![],
+            },
+            |msg| {
+                // Resubscribe lands while unlocked: the old generation's batch must not leak.
+                emitter.begin_subscription_generation(1);
+                serialize_ndjson_line(msg)
+            },
+        );
+        assert!(!overflowed);
+        assert!(lock.lock().expect("lock").is_empty());
+    }
+
+    #[test]
+    fn queue_filling_during_unlocked_serialization_still_enforces_event_cap() {
+        let emitter = NdjsonEmitter::new_for_test();
+        let gen1 = emitter.begin_subscription_generation(1);
+        let gen2 = emitter.begin_subscription_generation(2);
+        let (lock, _) = &*emitter.inner;
+        let batch = |id| WatcherToHostMessage::Events { id, events: vec![] };
+
+        let overflowed = emitter.emit_inner_with(Some(gen2), &batch(2), |msg| {
+            // Another subscription fills the queue while this batch serializes unlocked.
+            for _ in 0..MAX_PENDING_EVENT_BATCHES {
+                assert!(!emitter.emit_for_gen(gen1, &batch(1)));
+            }
+            serialize_ndjson_line(msg)
+        });
+        assert!(overflowed);
+
+        let mut queues = lock.lock().expect("lock");
+        assert_eq!(queues.events.len(), MAX_PENDING_EVENT_BATCHES);
+        assert!(queues.queue_stalled);
+        assert_eq!(queues.pending_overflows, VecDeque::from([2]));
+        let labels = drain_frame_labels(&mut queues);
+        assert!(!queues.queue_stalled);
+        assert_eq!(labels.iter().filter(|l| *l == "overflow").count(), 1);
+        assert_eq!(
+            labels.iter().filter(|l| *l == "events").count(),
+            MAX_PENDING_EVENT_BATCHES
+        );
     }
 }

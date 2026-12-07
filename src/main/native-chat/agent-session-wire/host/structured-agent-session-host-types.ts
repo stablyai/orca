@@ -44,7 +44,7 @@ import type {
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { AgentSessionUserNameWrite } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
+import type { SetAgentSessionUserName } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-process-scan'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
@@ -161,8 +161,6 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
-  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
-  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {
@@ -293,6 +291,10 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
+  autoFallsBackToAsk?: (sessionId: string) => boolean
+  /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */
+  autoVersionFallback?: (agent: string, installed: string, minimum: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */
@@ -318,6 +320,9 @@ export type StructuredAgentSessionHostDeps = {
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean
+  /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
+   *  host's tab table never records; absent: none does. */
+  teammateListsChat?: (sessionId: string, workspaceId: string) => boolean
   /** Carries the user's chat name into the agent's own conversation; never delays the caller. */
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
@@ -347,12 +352,7 @@ export type StructuredAgentSessionConversationNaming = {
   regenerate: (sessionId: string) => boolean
   /** Saves the user's name for the chat; null when the host has no such chat. `name` is what the
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
-  setUserName: (
-    sessionId: string,
-    name: string,
-    write: AgentSessionUserNameWrite,
-    onApplied?: (record: AgentSessionRecord) => void
-  ) => Promise<{ name: string | null; applied: boolean } | null>
+  setUserName: SetAgentSessionUserName
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
@@ -368,6 +368,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
+  /** Told once, as a picked message is first handed over: its one admission notice. */
+  onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
   captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
   /** Re-checks account selection after pre-dispatch waits so a switch moves the send before dispatch. */

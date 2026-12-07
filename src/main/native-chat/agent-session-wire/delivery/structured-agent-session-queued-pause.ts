@@ -1,5 +1,3 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSubmissionSelector } from '../../agent-session-journal/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -142,79 +140,4 @@ export async function liftStructuredQueueRestartHold(
   fence: number
 ): Promise<void> {
   await journal.write({ kind: 'queue-resume', fence, onlyRestarted: true })
-}
-
-/** Whether a staged queued pick lost its claimed send to a Stop, restart or failure. */
-export async function pickedSendTakenBack(
-  journal: StructuredAgentSessionHostSession['journal'],
-  pending: { forSubmission?: string }
-): Promise<boolean> {
-  if (!pending.forSubmission) {
-    return false
-  }
-  // One point read: still owed is pending, or unknown and not yet recovered.
-  const submission = await journal.reads.submission(pending.forSubmission)
-  return !(
-    submission &&
-    (submission.dispatchState === 'pending' ||
-      (submission.dispatchState === 'unknown' && submission.recovered !== true))
-  )
-}
-
-/** Hold pre-switch pending submissions so none is handed to the new agent. Waiting cards are not
- *  held: each runs on the agent current when it dispatches, or switches to its own pick first. */
-export async function holdProviderSwitchQueuedTurns(
-  journal: StructuredAgentSessionHostSession['journal'],
-  /** A staged queued pick's own claimed send runs on the new agent instead of waiting. */
-  record: Pick<AgentSessionRecord, 'lease' | 'pendingProviderSwitch'>
-): Promise<boolean> {
-  const fence = record.lease.runtimeFence
-  const forSubmission = record.pendingProviderSwitch?.forSubmission
-  const hadPendingSubmission = (
-    await journal.reads.input({ kind: 'recoverable-submissions' })
-  ).submissions.some(
-    (submission) =>
-      isQueuedAgentJournalSubmission(submission) && submission.clientMessageId !== forSubmission
-  )
-  if (!hadPendingSubmission) {
-    return false
-  }
-  const hold = forSubmission
-    ? { cause: 'chatClosed' as const, select: { except: [forSubmission] } }
-    : { cause: 'chatClosed' as const }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
-  const result = (await journal.write({ kind: 'hold-unsent', fence, hold }))
-    .value as JournalWriterSettled<number | null>
-  if ('failure' in result) {
-    throw restoreJournalSqlFailure(result.failure)
-  }
-  return result.value !== null
-}
-
-const PICK_REREAD_MS = 1_000
-
-/** Whether a claimed pick still holds delivery back; a send taken back (Stop, a failure) releases it. */
-export async function pickStillResolving(
-  session: Pick<StructuredAgentSessionHostSession, 'pickResolving' | 'journal'>,
-  retry: () => void
-): Promise<boolean> {
-  const forSubmission = session.pickResolving
-  if (!forSubmission) {
-    return false
-  }
-  let takenBack: boolean
-  try {
-    takenBack = await pickedSendTakenBack(session.journal, { forSubmission })
-  } catch {
-    // Unreadable stays parked and looks again soon, so the failure never lands on a later send.
-    setTimeout(retry, PICK_REREAD_MS).unref()
-    return true
-  }
-  if (takenBack) {
-    if (session.pickResolving === forSubmission) {
-      session.pickResolving = undefined
-    }
-    return false
-  }
-  return true
 }
