@@ -27,7 +27,11 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
-  redemption?: { request: number; result: Promise<BotSlackResult<ConnectorConnectRedeem>> }
+  redemption?: {
+    request: number
+    token: string
+    result: Promise<BotSlackResult<ConnectorConnectRedeem>>
+  }
 }
 
 const trips = new Map<string, Trip>()
@@ -61,14 +65,28 @@ export function failWaitingConnectorTrip(trip: Trip, request: number, error: str
 export function trackConnectorRedemption(
   trip: Trip,
   request: number,
+  token: string,
   result: Promise<BotSlackResult<ConnectorConnectRedeem>>
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
-  trip.redemption = { request, result }
-  return result.finally(() => {
+  const settled = result.finally(() => {
     if (trip.redemption?.request === request) {
       trip.redemption = undefined
     }
   })
+  trip.redemption = { request, token, result: settled }
+  return settled
+}
+
+export async function followConnectorRedemption(
+  trip: Trip,
+  active: NonNullable<Trip['redemption']>,
+  token: string,
+  retry: () => Promise<BotSlackResult<ConnectorConnectRedeem>> | null
+): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+  const redeemed = await active.result
+  return active.token !== token && !redeemed.ok && trip.latest === active.request
+    ? (retry() ?? redeemed)
+    : redeemed
 }
 
 function readConnectorTrip(

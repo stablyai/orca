@@ -27,6 +27,7 @@ import {
   CONNECTOR_TRIP_MS,
   connectorReturnHost,
   forgetPairedConnectorReturn,
+  hasConnectorReturnHost,
   isCurrentPairedConnectorReturn,
   rememberConnectorReturnHost,
   type PairedConnectorReturn
@@ -46,6 +47,7 @@ import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connecto
 import {
   IDLE,
   failWaitingConnectorTrip,
+  followConnectorRedemption,
   setConnectorTrip,
   subscribeToConnectorTrips,
   trackConnectorRedemption,
@@ -201,9 +203,7 @@ export async function startConnectorConnect(
     opened = openBotHostPage(hostId, started.value.authorizeUrl, { bot, local: 'system' })
   }
   if (opened === 'unrouted') {
-    if (pairedReturn) {
-      forgetPairedConnectorReturn(source, pairedReturn)
-    }
+    forgetPairedConnectorReturn(source, pairedReturn)
     void calls.cancel()
     // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
     const error =
@@ -233,18 +233,14 @@ export async function startConnectorConnect(
     return
   }
   if (result.value !== null) {
-    if (pairedReturn) {
-      forgetPairedConnectorReturn(source, pairedReturn)
-    }
+    forgetPairedConnectorReturn(source, pairedReturn)
     await settle(hostId, source, request, { ok: true, value: result.value })
     return
   }
   // No loopback on the host: the trip ends at "Open Orca", which comes back as a deep link, or not.
   setTimeout(
     () => {
-      if (pairedReturn) {
-        forgetPairedConnectorReturn(source, pairedReturn)
-      }
+      forgetPairedConnectorReturn(source, pairedReturn)
       if (request === trip.latest) {
         setConnectorTrip(trip, { status: 'failed', error: EXPIRED })
       }
@@ -296,7 +292,9 @@ export async function redeemConnectorLink(
   const pending = trip.latest
   const current = typeof route === 'string' || (await isCurrentPairedConnectorReturn(source, route))
   if (trip.redemption?.request === trip.latest) {
-    return trip.redemption.result
+    return followConnectorRedemption(trip, trip.redemption, result, () =>
+      hasConnectorReturnHost(source, route) ? redeemConnectorLink(source, result) : null
+    )
   }
   if (!current || trip.latest !== pending) {
     if (connectorReturnHost(source) === null) {
@@ -315,7 +313,7 @@ export async function redeemConnectorLink(
       await settle(hostId, source, request, redeemed)
       return redeemed
     })
-  return trackConnectorRedemption(trip, request, redemption)
+  return trackConnectorRedemption(trip, request, result, redemption)
 }
 
 /** Ends the trip; the browser tab is left as is, and its return is no longer listened for. */

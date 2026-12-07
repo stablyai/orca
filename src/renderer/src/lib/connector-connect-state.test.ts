@@ -218,6 +218,30 @@ it('keeps a successful redemption in control when another callback arrives after
   expect(rpc.mock.calls.filter(([, method]) => method === 'bots.connect.redeem')).toHaveLength(1)
 })
 
+it('redeems a different token after an in-flight stale one fails', async () => {
+  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+  const called = Promise.withResolvers<void>()
+  const response = Promise.withResolvers<{ ok: false; error: string }>()
+  rpc.mockImplementationOnce(() => {
+    called.resolve()
+    return response.promise
+  })
+
+  const stale = redeemConnectorLink('github', 'stale')
+  await called.promise
+  const valid = redeemConnectorLink('github', 'valid')
+  await Promise.resolve()
+  response.resolve({ ok: false, error: 'expired' })
+
+  expect(await stale).toEqual({ ok: false, error: 'expired' })
+  expect(await valid).toEqual({ ok: true, value: link })
+  expect(
+    rpc.mock.calls
+      .filter(([, method]) => method === 'bots.connect.redeem')
+      .map(([, , params]) => params.result)
+  ).toEqual(['stale', 'valid'])
+})
+
 it('rejects a regular-browser trip before an older paired host starts its loopback', async () => {
   capabilities([])
   const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'github'))

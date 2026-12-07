@@ -120,8 +120,11 @@ export function rememberConnectorReturnHost(
 
 export function forgetPairedConnectorReturn(
   source: ConnectorConnectSource,
-  record: PairedConnectorReturn
+  record: PairedConnectorReturn | undefined
 ): void {
+  if (!record) {
+    return
+  }
   const removed = removeStoredReturn(source, record)
   if (removed || returnHosts.get(source) === record) {
     // A reload must still distinguish an ended return from the legacy local fallback.
@@ -148,6 +151,20 @@ export function connectorReturnHost(source: ConnectorConnectSource): ReturnHost 
   return host === undefined ? (hasEndedReturn(source) ? null : LOCAL_EXECUTION_HOST_ID) : host
 }
 
+export function hasConnectorReturnHost(
+  source: ConnectorConnectSource,
+  route: Exclude<ReturnHost, null>
+): boolean {
+  const current = connectorReturnHost(source)
+  return typeof route === 'string'
+    ? current === route
+    : current !== null &&
+        typeof current !== 'string' &&
+        current.hostId === route.hostId &&
+        current.pairingRevision === route.pairingRevision &&
+        current.expiresAt === route.expiresAt
+}
+
 export async function isCurrentPairedConnectorReturn(
   source: ConnectorConnectSource,
   record: PairedConnectorReturn
@@ -169,12 +186,5 @@ export async function isCurrentPairedConnectorReturn(
     forgetPairedConnectorReturn(source, record)
     return false
   }
-  const current = connectorReturnHost(source)
-  return (
-    current !== null &&
-    typeof current !== 'string' &&
-    current.hostId === record.hostId &&
-    current.pairingRevision === record.pairingRevision &&
-    current.expiresAt === record.expiresAt
-  )
+  return hasConnectorReturnHost(source, record)
 }
