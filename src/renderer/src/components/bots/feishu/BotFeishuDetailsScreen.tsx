@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botHostHas } from '@/lib/bot-host-status'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_FEISHU_GROUP_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
   FeishuDmAllowlist,
@@ -39,7 +39,12 @@ export function BotFeishuDetailsScreen({
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const sourceOwner = feishuSourceOwner(bot)
   const appMethod = state.method === 'sdk'
-  const groupAvailable = appMethod && botHostHas(bot.hostId, BOTS_FEISHU_GROUP_CAPABILITY)
+  const groupCapability = useBotHostHas(bot.hostId, BOTS_FEISHU_GROUP_CAPABILITY)
+  const groupAvailable = appMethod && groupCapability
+  const rulesLocked =
+    state.status === 'disconnect-failed' ||
+    state.status === 'credentials-required' ||
+    state.status === 'expired'
   const dm = FeishuDmAllowlist.safeParse(feishuIds(dmText))
   const group =
     groupAvailable && (chatText.trim() || senderText.trim())
@@ -79,7 +84,7 @@ export function BotFeishuDetailsScreen({
     setBusy(false)
   }
   const saveRules = async (): Promise<void> => {
-    if (!dm.success || group?.success === false) {
+    if (rulesLocked || !dm.success || group?.success === false) {
       onError()
       return
     }
@@ -100,6 +105,9 @@ export function BotFeishuDetailsScreen({
     setBusy(false)
   }
   const allowRefused = async (refused: FeishuRefusal): Promise<void> => {
+    if (rulesLocked) {
+      return
+    }
     const nextDmText =
       refused.kind === 'dm' ? [...feishuIds(dmText), refused.id].join('\n') : dmText
     const nextChatText =
@@ -179,7 +187,7 @@ export function BotFeishuDetailsScreen({
           setSenderText(value)
           setSaved(false)
         }}
-        disabled={busy}
+        disabled={busy || rulesLocked}
         dmInvalid={dm.success === false}
         groupInvalid={group?.success === false}
         showGroup={groupAvailable}
@@ -190,13 +198,13 @@ export function BotFeishuDetailsScreen({
             {t('bots.feishu.rulesSaved', 'Access rules saved.')}
           </p>
         ) : null}
-        <Button disabled={busy || rulesInvalid} onClick={() => void saveRules()}>
+        <Button disabled={busy || rulesLocked || rulesInvalid} onClick={() => void saveRules()}>
           {t('bots.feishu.saveRules', 'Save rules')}
         </Button>
       </div>
       <BotFeishuRefusedSource
         refused={state.lastRefused}
-        disabled={busy}
+        disabled={busy || rulesLocked}
         onAllow={(refused) => void allowRefused(refused)}
       />
       <p className="text-xs text-muted-foreground">
