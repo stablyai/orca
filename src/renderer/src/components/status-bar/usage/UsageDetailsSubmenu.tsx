@@ -95,10 +95,12 @@ export function UsageDetailsSubmenu({
   const settings = useAppStore((s) => s.settings)
   const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
-  const codexSyncKey = useAppStore((s) =>
-    s.settings
-      ? `${s.settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(s.settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${s.settings.codexManagedAccounts.map((account) => `${account.id}:${account.updatedAt}`).join('|')}:${JSON.stringify(s.settings.managedAccountDisplayNames?.codex ?? null)}`
-      : 'no-settings'
+  const codexSyncKey = useMemo(
+    () =>
+      settings
+        ? `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((account) => `${account.id}:${account.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`
+        : 'no-settings',
+    [settings]
   )
   const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
 
