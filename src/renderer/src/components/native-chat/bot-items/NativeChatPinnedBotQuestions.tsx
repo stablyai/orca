@@ -16,22 +16,27 @@ import { pinnedBotQuestionItems } from './pinned-bot-questions'
  *  message box one at a time until each is answered or its item stops needing the owner. */
 export function NativeChatPinnedBotQuestions({
   bot,
-  sessionId
+  sessionId,
+  down
 }: {
-  /** Null where the chat isn't a bot's, or its server can't take an answer. */
+  /** Null where the chat isn't a bot's. */
   bot: Bot | null
   sessionId: string
+  /** The chat's host can't take an answer: hidden, not unmounted, so unfinished answers are kept. */
+  down: boolean
 }): React.JSX.Element | null {
   const pinned = useAppStore((state) => nativeChatPinsBotQuestions(state.settings))
-  return pinned && bot ? <PinnedQuestions bot={bot} sessionId={sessionId} /> : null
+  return pinned && bot ? <PinnedQuestions bot={bot} sessionId={sessionId} down={down} /> : null
 }
 
 function PinnedQuestions({
   bot,
-  sessionId
+  sessionId,
+  down
 }: {
   bot: Bot
   sessionId: string
+  down: boolean
 }): React.JSX.Element | null {
   const { read } = useBotItems(bot)
   // A snooze that ends brings its question back.
@@ -64,6 +69,7 @@ function PinnedQuestions({
     <div
       className="scrollbar-sleek max-h-1/2 min-h-0 shrink-[4] overflow-y-auto"
       data-native-chat-pinned-bot-questions=""
+      hidden={down}
     >
       <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
         {items.map((entry) =>
@@ -74,6 +80,7 @@ function PinnedQuestions({
                 bot={bot}
                 listed={entry}
                 stepper={entry === item ? stepper : undefined}
+                paused={down || entry !== item}
               />
             </div>
           ) : null

@@ -16,7 +16,7 @@ export function NativeChatBotAsks({
   return (
     <>
       <NativeChatPairedServerAskStack bot={bot} sessionId={sessionId} />
-      <NativeChatPinnedBotQuestions bot={down ? null : bot} sessionId={sessionId} />
+      <NativeChatPinnedBotQuestions bot={bot} sessionId={sessionId} down={down} />
     </>
   )
 }
