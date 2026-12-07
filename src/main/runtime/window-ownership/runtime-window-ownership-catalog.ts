@@ -36,6 +36,7 @@ import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 import {
+  collectLocalBotGroupHomes,
   collectLocalBotIdsByHome,
   createCatalogBotLookup,
   type CatalogBotGroupRef
@@ -142,7 +143,7 @@ export function createRuntimeWindowOwnershipCatalog(
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
     pairedBotRosters: deps.getPairedBotRosters?.(),
-    localBotGroups: deps.getLocalBotGroups?.(),
+    getLocalBotGroups: deps.areBotsEnabled?.() === false ? undefined : deps.getLocalBotGroups,
     collectRows: () => collectUnfilteredRows().rows
   })
 
@@ -229,13 +230,17 @@ export function createRuntimeWindowOwnershipCatalog(
         }
       }
 
+      const botsDisabled = deps.areBotsEnabled?.() === false
       return {
         registeredProjects,
         existingFolderWorkspaces,
         knownInstanceIdByWorkspace,
         archivedWorkspaces,
-        existingBotIdsByHome: collectLocalBotIdsByHome(store, deps.getLocalBotGroups?.()),
-        botsDisabled: deps.areBotsEnabled?.() === false
+        existingBotIdsByHome: botsDisabled
+          ? new Map()
+          : collectLocalBotIdsByHome(store, deps.getLocalBotGroups?.()),
+        existingBotGroupHomes: botsDisabled ? undefined : collectLocalBotGroupHomes(store),
+        botsDisabled
       }
     },
 

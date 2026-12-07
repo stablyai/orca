@@ -424,5 +424,33 @@ describe('REVIEW-55791 F8: worktrees:create and worktrees:adoptProvisionedRoot o
     expect(
       wsWin.webContents.sent.filter(([ch]) => ch === OWNERSHIP_CREATED_ELSEWHERE_CHANNEL)
     ).toEqual([])
+
+    // If claiming into the sender workspace window throws, create still succeeds and reports main as owner.
+    const createdWhenClaimThrows = makeWorktree('repo-a::/ws-claim-throws', '/ws-claim-throws')
+    mocks.createLocalWorktree.mockImplementationOnce(async () => ({
+      worktree: createdWhenClaimThrows
+    }))
+    const claimSpy = vi.spyOn(ownership, 'claim').mockRejectedValueOnce(new Error('quiesce boom'))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const fallbackResult = await createHandler(
+        asDouble<IpcMainInvokeEvent>({ sender: asDouble<WebContents>(wsWin.webContents) }),
+        { repoId: 'repo-a', name: 'ws-claim-throws' }
+      )
+      expect(fallbackResult).toMatchObject({
+        worktree: createdWhenClaimThrows,
+        ownerWindowKey: MAIN_WINDOW_KEY
+      })
+      expect(wsWin.webContents.sent).toContainEqual([
+        OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+        {
+          workspace: workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, createdWhenClaimThrows.id),
+          windowKey: MAIN_WINDOW_KEY
+        }
+      ])
+    } finally {
+      claimSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
   })
 })

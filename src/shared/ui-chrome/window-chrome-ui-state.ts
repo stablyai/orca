@@ -90,7 +90,8 @@ export function snapshotWindowChromeUIState(ui: PersistedUIState): WindowChromeU
       ? { ...picked.botSidebarView }
       : { ...DEFAULT_BOT_SIDEBAR_VIEW },
     botsVisibleHostIds: picked.botsVisibleHostIds ?? null,
-    collapsedGroups: picked.collapsedGroups ? [...picked.collapsedGroups] : []
+    // Newly seeded secondary windows start unfolded so a collapsed section in main never hides their sidebar.
+    collapsedGroups: []
   }
 }
 

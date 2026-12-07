@@ -99,7 +99,7 @@ export function BotSidebarSearchHost({
       ref={regionRef}
       // With a query it fills the held section, so an empty result can center in it. Not while the
       // list shows: growing around the list as it reappears would clamp the scroll position it kept.
-      className={cn('flex min-h-0 flex-col', (fillHeight || (open && hasQuery)) && 'flex-1')}
+      className={cn('flex min-h-0 flex-col', fillHeight ? 'flex-1' : open && hasQuery && 'grow')}
       onBlur={(event) => {
         // Focus moved to something else: a result still opening leaves the search alone.
         const next = event.relatedTarget

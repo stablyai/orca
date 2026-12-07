@@ -33,21 +33,21 @@ export function getHostKeyedBotSidebarEntries(
   }))
 }
 
-/** Keys of bot or bot-group entries currently owned by another window. */
+/** Keys of bot entries currently owned by another window. */
 export function poppedOutBotEntryKeys(
   entries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[],
   ownershipIndex: WindowOwnershipLookup
 ): Set<string> {
   return new Set(
-    entries.flatMap((entry) => {
-      const hostId = entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
-      return getWorkspaceMarkerWindowKey(
+    entries.flatMap((entry) =>
+      entry.kind === 'bot' &&
+      getWorkspaceMarkerWindowKey(
         folderWorkspaceKey(entry.home.id),
-        hostId,
+        entry.bot.hostId,
         ownershipIndex
       ) !== null
         ? [entry.id]
         : []
-    })
+    )
   )
 }

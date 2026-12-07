@@ -46,6 +46,51 @@ export function registerWorktreeCreateHandlers(
 ): void {
   const { mainWindow, store, runtime, options } = context
 
+  const finalizeCreatedWorktreeOwnership = async (
+    sender: Electron.WebContents,
+    repoId: string,
+    worktree: CreateWorktreeResult['worktree'],
+    hostId: ReturnType<typeof getRepoExecutionHostId>
+  ): Promise<string> => {
+    await runtime.noteWorkspaceCreated?.(
+      worktree.hostId === hostId ? worktree : { ...worktree, hostId }
+    )
+    runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
+    const createdWorkspace = runtime.resolveWorkspaceIdentity(worktree.id, hostId)
+    const senderWindow = windowOfSender(sender)
+    const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
+    if (senderWindow?.kind === 'workspace' && ownerOf(createdWorkspace) !== creatorWindowKey) {
+      try {
+        await runtime.windowOwnership.claim(
+          {
+            kind: 'workspace',
+            hostId,
+            workspaceKey: worktree.id,
+            ...(worktree.instanceId ? { instanceId: worktree.instanceId } : {})
+          },
+          { windowKey: creatorWindowKey },
+          { cause: 'user', select: true }
+        )
+      } catch (error) {
+        // Worktree already exists on disk; fall through to ownerOf so create still succeeds without duplicating on retry.
+        console.warn('[worktrees:create] Failed to claim created worktree in sender window:', {
+          repoId,
+          worktreeId: worktree.id,
+          creatorWindowKey,
+          error
+        })
+      }
+    }
+    const ownerWindowKey = ownerOf(createdWorkspace)
+    if (creatorWindowKey !== ownerWindowKey) {
+      sendToSenderWindow(sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
+        workspace: createdWorkspace,
+        windowKey: ownerWindowKey
+      })
+    }
+    return ownerWindowKey
+  }
+
   ipc.handle(
     'worktrees:create',
     async (event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
@@ -123,40 +168,12 @@ export function registerWorktreeCreateHandlers(
 
           // Register the fresh row and flush placement before reading ownerOf (N6, Owner Decision 5, F8/R3).
           const createdHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
-          await runtime.noteWorkspaceCreated?.(
-            result.worktree.hostId === createdHostId
-              ? result.worktree
-              : { ...result.worktree, hostId: createdHostId }
-          )
-          runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
-          const createdWorkspace = runtime.resolveWorkspaceIdentity(
-            result.worktree.id,
+          const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
+            event.sender,
+            repo.id,
+            result.worktree,
             createdHostId
           )
-          const senderWindow = windowOfSender(event.sender)
-          const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
-          if (
-            senderWindow?.kind === 'workspace' &&
-            ownerOf(createdWorkspace) !== creatorWindowKey
-          ) {
-            await runtime.windowOwnership.claim(
-              {
-                kind: 'workspace',
-                hostId: createdHostId,
-                workspaceKey: result.worktree.id,
-                ...(result.worktree.instanceId ? { instanceId: result.worktree.instanceId } : {})
-              },
-              { windowKey: creatorWindowKey },
-              { cause: 'user', select: true }
-            )
-          }
-          const ownerWindowKey = ownerOf(createdWorkspace)
-          if (creatorWindowKey !== ownerWindowKey) {
-            sendToSenderWindow(event.sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
-              workspace: createdWorkspace,
-              windowKey: ownerWindowKey
-            })
-          }
 
           // Stamp after the create notification bumps generation so the reply names its resulting catalog.
           return {
@@ -221,34 +238,12 @@ export function registerWorktreeCreateHandlers(
           ...createdWorktreeLifecycleIdentity(result.worktree)
         })
         const adoptedHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
-        await runtime.noteWorkspaceCreated?.(
-          result.worktree.hostId === adoptedHostId
-            ? result.worktree
-            : { ...result.worktree, hostId: adoptedHostId }
+        const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
+          event.sender,
+          repo.id,
+          result.worktree,
+          adoptedHostId
         )
-        runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
-        const createdWorkspace = runtime.resolveWorkspaceIdentity(result.worktree.id, adoptedHostId)
-        const senderWindow = windowOfSender(event.sender)
-        const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
-        if (senderWindow?.kind === 'workspace' && ownerOf(createdWorkspace) !== creatorWindowKey) {
-          await runtime.windowOwnership.claim(
-            {
-              kind: 'workspace',
-              hostId: adoptedHostId,
-              workspaceKey: result.worktree.id,
-              ...(result.worktree.instanceId ? { instanceId: result.worktree.instanceId } : {})
-            },
-            { windowKey: creatorWindowKey },
-            { cause: 'user', select: true }
-          )
-        }
-        const ownerWindowKey = ownerOf(createdWorkspace)
-        if (creatorWindowKey !== ownerWindowKey) {
-          sendToSenderWindow(event.sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
-            workspace: createdWorkspace,
-            windowKey: ownerWindowKey
-          })
-        }
         return {
           ...result,
           catalogVersion: getLocalWorktreeCatalogVersion(repo.id),

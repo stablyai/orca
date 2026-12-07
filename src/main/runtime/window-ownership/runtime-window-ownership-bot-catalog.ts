@@ -15,6 +15,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
+import { botsRootFolder, isBotsProjectGroup } from '../../bots/bot-home'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 
@@ -48,13 +49,52 @@ export function collectLocalBotIdsByHome(
   return existingBotIdsByHome
 }
 
+export type CatalogBotGroupsSource =
+  | readonly CatalogBotGroupRef[]
+  | (() => readonly CatalogBotGroupRef[])
+
+function resolveBotGroups(source?: CatalogBotGroupsSource): readonly CatalogBotGroupRef[] {
+  return typeof source === 'function' ? source() : (source ?? [])
+}
+
+export function collectLocalBotGroupHomes(
+  store: RuntimeStore | null,
+  botsRoot: string = botsRootFolder()
+): Set<WorkspaceIdentity> {
+  const homes = new Set<WorkspaceIdentity>()
+  if (!store) {
+    return homes
+  }
+  const botsProjectGroupIds = new Set(
+    (store.getProjectGroups?.() ?? [])
+      .filter((group) => isBotsProjectGroup(group, botsRoot))
+      .map((group) => group.id)
+  )
+  if (botsProjectGroupIds.size === 0) {
+    return homes
+  }
+  const knownBotFolderIds = new Set((store.getBots?.() ?? []).map((bot) => bot.folderWorkspaceId))
+  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+    if (
+      !folder.isArchived &&
+      folder.projectGroupId &&
+      botsProjectGroupIds.has(folder.projectGroupId) &&
+      !knownBotFolderIds.has(folder.id) &&
+      (!folder.executionHostId || folder.executionHostId === LOCAL_EXECUTION_HOST_ID)
+    ) {
+      homes.add(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(folder.id)))
+    }
+  }
+  return homes
+}
+
 export function hasCatalogBot(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,
   homeWorkspaceKey: string,
   botId: string,
-  botGroups: readonly CatalogBotGroupRef[] = []
+  botGroups?: CatalogBotGroupsSource
 ): boolean {
   if (!botsEnabled) {
     return false
@@ -70,7 +110,7 @@ export function hasCatalogBot(
     ) {
       return true
     }
-    return botGroups.some(
+    return resolveBotGroups(botGroups).some(
       (group) =>
         group.id === botId && folderWorkspaceKey(group.folderWorkspaceId) === homeWorkspaceKey
     )
@@ -87,7 +127,7 @@ export function isCatalogBotHome(
   botsEnabled: boolean,
   hostId: ExecutionHostId,
   workspaceKey: string,
-  botGroups: readonly CatalogBotGroupRef[] = []
+  botGroups?: CatalogBotGroupsSource
 ): boolean {
   if (!botsEnabled || hostId !== LOCAL_EXECUTION_HOST_ID) {
     return false
@@ -97,7 +137,9 @@ export function isCatalogBotHome(
   ) {
     return true
   }
-  return botGroups.some((group) => folderWorkspaceKey(group.folderWorkspaceId) === workspaceKey)
+  return resolveBotGroups(botGroups).some(
+    (group) => folderWorkspaceKey(group.folderWorkspaceId) === workspaceKey
+  )
 }
 
 export function createCatalogBotLookup(deps: {
@@ -113,7 +155,7 @@ export function createCatalogBotLookup(deps: {
         hostId,
         homeKey,
         botId,
-        deps.getLocalBotGroups?.()
+        deps.getLocalBotGroups
       ),
     isBotHome: (hostId: ExecutionHostId, workspaceKey: string) =>
       isCatalogBotHome(
@@ -121,7 +163,7 @@ export function createCatalogBotLookup(deps: {
         deps.areBotsEnabled?.() !== false,
         hostId,
         workspaceKey,
-        deps.getLocalBotGroups?.()
+        deps.getLocalBotGroups
       )
   }
 }

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { botsRootFolder } from '../../bots/bot-home'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -618,5 +621,109 @@ describe('multi-claim windows', () => {
       wsWin.windowKey,
       botWin.windowKey
     ])
+  })
+
+  it('restores a bot group in a bot window without opening the group DB, and skips group reads when Bots is off or a bot matches', () => {
+    const botsRoot = botsRootFolder()
+    const groupHomeId = 'fw-group-relaunch'
+    const groupHomeKey = folderWorkspaceKey(groupHomeId)
+    const botHomeId = 'fw-bot-relaunch'
+    const botHomeKey = folderWorkspaceKey(botHomeId)
+    let groupFolderPresent = true
+    let botsEnabled = true
+    const getLocalBotGroups = vi.fn(() => [])
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double exposes only the store reads used by createRuntimeWindowOwnershipCatalog
+    const fakeStore = {
+      getRepos: () => [{ id: REPO_A, path: '/work/repo-a', displayName: 'Repo A' }],
+      getAllWorktreeMeta: () => ({}),
+      getProjectGroups: () => [{ id: 'pg-bots', name: 'Bots', parentPath: botsRoot }],
+      getBots: () => [{ id: 'bot-1', name: 'Triage', folderWorkspaceId: botHomeId }],
+      getFolderWorkspaces: () => [
+        {
+          id: botHomeId,
+          name: 'Triage',
+          folderPath: `${botsRoot}/triage`,
+          projectGroupId: 'pg-bots',
+          executionHostId: HOST
+        },
+        ...(groupFolderPresent
+          ? [
+              {
+                id: groupHomeId,
+                name: 'Design Squad',
+                folderPath: `${botsRoot}/group-design-squad`,
+                projectGroupId: 'pg-bots',
+                executionHostId: HOST
+              }
+            ]
+          : [])
+      ],
+      getFolderWorkspace: (id: string) =>
+        id === groupHomeId && groupFolderPresent
+          ? { id: groupHomeId, name: 'Design Squad', folderPath: `${botsRoot}/group-design-squad` }
+          : undefined
+    } as unknown as RuntimeStore
+
+    const catalog = createRuntimeWindowOwnershipCatalog({
+      getStore: () => fakeStore,
+      getWorkspaceRows: () => null,
+      getPairedServerRows: () => null,
+      getCachedResolvedWorktrees: () => [],
+      getOwnInstallationId: () => undefined,
+      areBotsEnabled: () => botsEnabled,
+      getLocalBotGroups
+    })
+
+    const groupRecord: PersistedOwnershipWindowRecord = {
+      windowKey: 'win-bot-group',
+      kind: 'bot',
+      payload: {
+        v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+        claims: [botClaim('group-1', groupHomeKey)],
+        view: {
+          activeWorkspace: { hostId: HOST, workspaceKey: groupHomeKey },
+          activeRepoId: null
+        }
+      }
+    }
+
+    // Relaunch before orchestration DB opens: group claim survives via its Bots home folder and title falls back to folder name.
+    const restored = pruneRestoredWindowClaims([groupRecord], catalog.getRestoreCatalogSnapshot())
+    expect(restored.prunedWindowKeys).toEqual([])
+    expect(restored.restorable.map((r) => r.windowKey)).toEqual(['win-bot-group'])
+    expect(restored.restorable[0].payload.claims).toEqual([botClaim('group-1', groupHomeKey)])
+
+    // Regular bot and non-bot claim lookups never touch getLocalBotGroups.
+    getLocalBotGroups.mockClear()
+    expect(catalog.hasBot?.(HOST, botHomeKey, 'bot-1')).toBe(true)
+    expect(catalog.isBotHome?.(HOST, botHomeKey)).toBe(true)
+    expect(
+      catalog.describeClaimTitles?.([
+        { kind: 'project', hostId: HOST, repoId: REPO_A },
+        botClaim('bot-1', botHomeKey)
+      ])
+    ).toEqual(['Repo A', 'Triage'])
+    expect(getLocalBotGroups).not.toHaveBeenCalled()
+
+    // Deleting the group's home folder prunes the window on relaunch.
+    groupFolderPresent = false
+    expect(
+      pruneRestoredWindowClaims([groupRecord], catalog.getRestoreCatalogSnapshot()).prunedWindowKeys
+    ).toEqual(['win-bot-group'])
+
+    // When Bots is turned off, getLocalBotGroups is skipped on every path and bot-group claims are pruned.
+    groupFolderPresent = true
+    botsEnabled = false
+    getLocalBotGroups.mockClear()
+    expect(
+      pruneRestoredWindowClaims([groupRecord], catalog.getRestoreCatalogSnapshot()).prunedWindowKeys
+    ).toEqual(['win-bot-group'])
+    expect(catalog.hasBot?.(HOST, groupHomeKey, 'group-1')).toBe(false)
+    expect(catalog.isBotHome?.(HOST, groupHomeKey)).toBe(false)
+    expect(catalog.describeClaimTitles?.([botClaim('group-1', groupHomeKey)])).toEqual([
+      'Design Squad'
+    ])
+    expect(getLocalBotGroups).not.toHaveBeenCalled()
   })
 })

@@ -31,7 +31,7 @@ export function describeWindowClaimTitles(params: {
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
   readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
-  readonly localBotGroups?: readonly CatalogBotGroupRef[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
   readonly collectRows: () => readonly Worktree[]
   readonly options?: DescribeWindowClaimTitleOptions
 }): readonly (string | null)[] {
@@ -40,7 +40,7 @@ export function describeWindowClaimTitles(params: {
     store,
     pairedServerRows,
     pairedBotRosters,
-    localBotGroups,
+    getLocalBotGroups,
     collectRows,
     options
   } = params
@@ -104,6 +104,14 @@ export function describeWindowClaimTitles(params: {
     return rowsByIdentity.get(identity)
   }
 
+  let cachedLocalBotGroups: readonly CatalogBotGroupRef[] | null = null
+  const readLocalBotGroups = (): readonly CatalogBotGroupRef[] => {
+    if (cachedLocalBotGroups === null) {
+      cachedLocalBotGroups = getLocalBotGroups?.() ?? []
+    }
+    return cachedLocalBotGroups
+  }
+
   return claims.map((claim) => {
     if (claim.kind === 'project') {
       const repoName = resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId
@@ -121,7 +129,8 @@ export function describeWindowClaimTitles(params: {
             (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
           )
         botName = matched?.name?.trim() || null
-        if (!botName && localBotGroups && localBotGroups.length > 0) {
+        if (!botName && getLocalBotGroups) {
+          const localBotGroups = readLocalBotGroups()
           const matchedGroup =
             localBotGroups.find((entry) => entry.id === claim.botId) ??
             localBotGroups.find(
@@ -189,7 +198,7 @@ export function describeWindowClaimTitle(params: {
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
   readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
-  readonly localBotGroups?: readonly CatalogBotGroupRef[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
   readonly collectRows: () => readonly Worktree[]
   readonly options?: DescribeWindowClaimTitleOptions
 }): string | null {
@@ -199,7 +208,7 @@ export function describeWindowClaimTitle(params: {
       store: params.store,
       pairedServerRows: params.pairedServerRows,
       pairedBotRosters: params.pairedBotRosters,
-      localBotGroups: params.localBotGroups,
+      getLocalBotGroups: params.getLocalBotGroups,
       collectRows: params.collectRows,
       options: params.options
     })[0] ?? null

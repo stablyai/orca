@@ -323,6 +323,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     const store = createFakeStore({
       groupBy: 'workspace-status',
       sortBy: 'name',
+      collapsedGroups: ['projects', 'bots'],
       hideSleepingWorkspaces: true,
       hideBotCreatedWorkspaces: undefined,
       botSidebarView: {
@@ -346,11 +347,13 @@ describe('multi-window per-window UI state isolation and restore', () => {
     const initialA = invokeGetUI(winA)
     const initialB = invokeGetUI(winB)
 
-    // Popped-out windows start from the main window's values when they open.
+    // Popped-out windows start from the main window's values when they open, but always start unfolded.
     expect(initialA.groupBy).toBe('workspace-status')
     expect(initialA.sortBy).toBe('name')
+    expect(initialA.collapsedGroups).toEqual([])
     expect(initialA.hideSleepingWorkspaces).toBe(true)
     expect(initialA.hideBotCreatedWorkspaces).toBe(true)
+    expect(initialB.collapsedGroups).toEqual([])
     expect(initialB.botSidebarView).toEqual({
       sortBy: 'recent',
       hidePausedBots: true,
@@ -359,6 +362,12 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hidePoppedOutBots: false,
       hideSleepingWorkers: true
     })
+
+    // A secondary window that writes before reading (ui:set fallback seed) also starts unfolded.
+    const winC = openRegisteredWindow('workspace', 'ws-c')
+    invokeSetUI(winC, { sortBy: 'recent' })
+    expect(invokeGetUI(winC).collapsedGroups).toEqual([])
+    expect(invokeGetUI(winC).groupBy).toBe('workspace-status')
 
     // Main toggles an initially-absent optional flag; secondary windows must not receive it even after a shared broadcast.
     invokeSetUI(mainWin, { hideBotCreatedWorkspaces: false, hideSleepingWorkspaces: false })

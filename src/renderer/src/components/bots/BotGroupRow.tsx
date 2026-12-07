@@ -86,14 +86,14 @@ export function BotGroupRow({
       windowBadge={null}
       windowMarkerKey={windowMarkerKey}
       workspaceId={workspaceId}
-      hostId={group.hostId ?? LOCAL_EXECUTION_HOST_ID}
+      hostId={LOCAL_EXECUTION_HOST_ID}
       status={status}
       isUnread={home.isUnread}
       isActive={isActive && !windowMarkerKey}
       dragHandle={dragHandle}
       onOpen={() => {
         if (windowMarkerKey) {
-          void focusWindowByKey(windowMarkerKey)
+          void focusWindowByKey(windowMarkerKey).catch(() => {})
           return
         }
         void openBotGroup(group)

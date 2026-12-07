@@ -68,10 +68,22 @@ export function withGroupRoomChats(
     botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id)
 }
 
-/** Safe snapshot of local bot groups for ownership checks (empty before orchestration db opens). */
-export function listLocalBotGroupsForOwnership(runtime: OrcaRuntimeService): readonly BotGroup[] {
+/** Cached snapshot of local bot groups for ownership checks without opening SQLite or querying when Bots is off. */
+export function listLocalBotGroupsForOwnership(
+  runtime: OrcaRuntimeService
+): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
+  if (!runtime.bots.enabled()) {
+    return []
+  }
+  const existing = runtimes.get(runtime)
+  if (existing) {
+    return existing.ownershipGroupRefs()
+  }
+  if (!runtime.getExistingOrchestrationDb?.()) {
+    return []
+  }
   try {
-    return runtimeBotGroups(runtime).store.listing()
+    return runtimeBotGroups(runtime).ownershipGroupRefs()
   } catch {
     return []
   }
@@ -190,6 +202,9 @@ export class BotGroupRuntime {
   readonly store: BotGroupStore
   private readonly homeFolderIdSet = new Set<string>()
   private homeFolderIdSnapshot: readonly string[] = []
+  private ownershipGroupRefsCache:
+    | readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[]
+    | null = null
   /** Serializes membership, send and stop per room. */
   readonly queues = new Map<string, Promise<void>>()
   /** Operations whose native admission is in flight. */
@@ -206,7 +221,19 @@ export class BotGroupRuntime {
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
+    this.ownershipGroupRefsCache = null
     this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+  }
+
+  ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
+    if (this.ownershipGroupRefsCache === null) {
+      this.ownershipGroupRefsCache = this.store.list().map((group) => ({
+        id: group.id,
+        folderWorkspaceId: group.folderWorkspaceId,
+        name: group.name
+      }))
+    }
+    return this.ownershipGroupRefsCache
   }
 
   homeFolderIds(): readonly string[] {
@@ -217,12 +244,14 @@ export class BotGroupRuntime {
     if (folderWorkspaceId && !this.homeFolderIdSet.has(folderWorkspaceId)) {
       this.homeFolderIdSet.add(folderWorkspaceId)
       this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+      this.ownershipGroupRefsCache = null
     }
   }
 
   untrackHomeFolderId(folderWorkspaceId: string): void {
     if (this.homeFolderIdSet.delete(folderWorkspaceId)) {
       this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+      this.ownershipGroupRefsCache = null
       notifyLocalBotOwnershipGone(folderWorkspaceId)
     }
   }
