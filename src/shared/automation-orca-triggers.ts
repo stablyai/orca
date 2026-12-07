@@ -26,18 +26,18 @@ const ITEM_STATUS_CLI_NAMES: Record<BotItemStatus, string> = {
   canceled: 'canceled'
 }
 
-const ITEM_STATUS_ALIASES: Record<string, BotItemStatus> = {
-  planned: 'planned',
-  'in-progress': 'working',
-  in_progress: 'working',
-  working: 'working',
-  waiting: 'waiting',
-  'needs-you': 'needs_you',
-  needs_you: 'needs_you',
-  done: 'done',
-  canceled: 'canceled',
-  cancelled: 'canceled'
-}
+const ITEM_STATUS_ALIASES = new Map<string, BotItemStatus>([
+  ['planned', 'planned'],
+  ['in-progress', 'working'],
+  ['in_progress', 'working'],
+  ['working', 'working'],
+  ['waiting', 'waiting'],
+  ['needs-you', 'needs_you'],
+  ['needs_you', 'needs_you'],
+  ['done', 'done'],
+  ['canceled', 'canceled'],
+  ['cancelled', 'canceled']
+])
 
 /** Canonical CLI spelling of a bot item status (`in-progress`, `needs-you`, `canceled`). */
 export function orcaItemStatusCliName(status: BotItemStatus): string {
@@ -46,7 +46,7 @@ export function orcaItemStatusCliName(status: BotItemStatus): string {
 
 /** Parses a CLI or stored item status (case-insensitive, accepting `cancelled` and `in_progress`). */
 export function parseOrcaItemStatus(raw: string): BotItemStatus | null {
-  return ITEM_STATUS_ALIASES[raw.trim().toLowerCase()] ?? null
+  return ITEM_STATUS_ALIASES.get(raw.trim().toLowerCase()) ?? null
 }
 
 /** Parses a worker settlement outcome (case-insensitive). */

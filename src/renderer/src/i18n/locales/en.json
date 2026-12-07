@@ -30087,7 +30087,10 @@
         "linearIssueMoved": "When a Linear issue moves",
         "webhookCall": "When its webhook is called",
         "gmailNewEmail": "On a new email",
-        "calendarStartingSoon": "Before a meeting starts"
+        "calendarStartingSoon": "Before a meeting starts",
+        "orcaItemClosed": "When an item closes",
+        "orcaItemStatusChanged": "When an item changes status",
+        "orcaWorkerSettled": "When a worker settles"
       },
       "google": {
         "minutesBefore": "{{count}} min before",
@@ -30112,7 +30115,14 @@
       "nextAt": "next {{time}}",
       "deleting": "Deleting…",
       "deleteFailed": "Couldn’t delete {{name}}",
-      "deleteDescription": "Delete <name/> and its run history."
+      "deleteDescription": "Delete <name/> and its run history.",
+      "orca": {
+        "dispatch": "dispatch {{dispatch}}",
+        "item": "item #{{item}}",
+        "outcome": "outcome {{outcome}}",
+        "bot": "bot {{bot}}",
+        "status": "status {{status}}"
+      }
     },
     "access": {
       "thisComputer": "this computer",

@@ -415,8 +415,11 @@ describe('--on trigger specs', () => {
     ['orca.item_closed bot="   "', 'needs one value for bot='],
     ['orca.item_closed status=needs-you', 'status= on orca.item_closed must be done or canceled'],
     ['orca.item_closed status=bogus', 'status= must be done or canceled'],
+    ['orca.item_closed status=constructor', 'status= must be done or canceled'],
     ['orca.item_closed dispatch=ctx_1', 'Unknown filter "dispatch="'],
     ['orca.item_status_changed status=bogus', 'status= must be planned, in-progress'],
+    ['orca.item_status_changed status=constructor', 'status= must be planned, in-progress'],
+    ['orca.item_status_changed status=toString', 'status= must be planned, in-progress'],
     ['orca.item_status_changed outcome=succeeded', 'Unknown filter "outcome="'],
     ['orca.worker_settled dispatch="bad id"', 'dispatch= takes a dispatch id'],
     ['orca.worker_settled outcome=crashed', 'outcome= must be one of succeeded, failed, stopped'],
@@ -447,6 +450,8 @@ describe('--on trigger specs', () => {
     const orcaOnly = formatAutomationTriggerOptions('orca', { name: 'Scout' })
     expect(orcaOnly).toContain('orca.item_closed')
     expect(orcaOnly).toContain('dispatch=<id>')
+    expect(orcaOnly).toContain('For Slack, GitHub and Linear events, `--results-to thread`')
+    expect(orcaOnly).toContain('Orca events have no event thread and use `--results-to chat`')
     expect(orcaOnly).not.toContain('slack.mentioned')
   })
 })

@@ -28,9 +28,8 @@ function orcaLines(event: AutomationRunEvent): string[] {
     const transition = orca.fromStatus
       ? `${orcaItemStatusCliName(orca.fromStatus)} -> ${orcaItemStatusCliName(orca.toStatus)}`
       : orcaItemStatusCliName(orca.toStatus)
-    const chat = orca.chatTitle ? ` · chat: ${orca.chatTitle}` : ''
     return [
-      `Item #${orca.itemNumber} (${orca.botName}): ${transition}${chat}. Run \`orca bot item show ${orca.itemNumber}\` for full details.`
+      `Item #${orca.itemNumber}: ${transition}. Run \`orca bot item show ${orca.itemNumber}\` for full details.`
     ]
   }
   const agent = orca.agent ? ` · agent: ${orca.agent}` : ''
@@ -39,6 +38,18 @@ function orcaLines(event: AutomationRunEvent): string[] {
     : ''
   const worktree = orca.worktreeId ? ` · worktree: ${orca.worktreeId}` : ''
   return [`Dispatch ${orca.dispatchId} (${orca.outcome})${agent}${items}${worktree}.`]
+}
+
+/** Authored or sender-controlled names on an Orca lifecycle event, kept inside the fence. */
+function orcaQuotedLines(event: AutomationRunEvent): string[] {
+  const orca = event.orca
+  if (!orca || orca.kind !== 'item') {
+    return []
+  }
+  return [
+    ...(orca.botName ? [`Bot: ${orca.botName}`] : []),
+    ...(orca.chatTitle ? [`Chat: ${orca.chatTitle}`] : [])
+  ]
 }
 
 /** The Google account and Orca's ref for the mail or event, so the run reads it as the owner. */
@@ -148,6 +159,7 @@ export function automationRunPrompt(
     !authored && event.actor && `From: ${event.actor}`,
     event.place && `Where: ${event.place}`,
     event.url && `Link: ${event.url}`,
+    ...orcaQuotedLines(event),
     authored
       ? `${event.actor ?? 'Someone'} (via ${AUTOMATION_EVENT_SOURCE_NAMES[event.source]}) wrote:\n${text}`
       : text

@@ -6,7 +6,11 @@ import {
   isConnectorTrigger,
   type AutomationEventTrigger
 } from './automation-event-triggers'
-import { assertOrcaTrigger, type AutomationOrcaTrigger } from './automation-orca-triggers'
+import {
+  assertOrcaTrigger,
+  parseOrcaItemStatus,
+  type AutomationOrcaTrigger
+} from './automation-orca-triggers'
 import type { Automation } from './automations/automation-definition'
 import {
   botEventSources,
@@ -167,5 +171,21 @@ describe('local-first Orca lifecycle triggers', () => {
         dispatch: 'ctx bad id'
       })
     ).toThrow('dispatch= is invalid')
+  })
+
+  it('rejects inherited Object.prototype keys in status lookup and mentions Orca events in connectorless refusal copy', () => {
+    expect(parseOrcaItemStatus('constructor')).toBeNull()
+    expect(parseOrcaItemStatus('toString')).toBeNull()
+    expect(parseOrcaItemStatus('__proto__')).toBeNull()
+    expect(parseOrcaItemStatus('valueOf')).toBeNull()
+    expect(parseOrcaItemStatus('in-progress')).toBe('working')
+    expect(parseOrcaItemStatus('cancelled')).toBe('canceled')
+
+    const refusal = botEventTriggerRefusal({ name: 'Ranger' }, [
+      { source: 'slack', event: 'mentioned' }
+    ])
+    expect(refusal).toContain('Orca events')
+    expect(refusal).toContain('schedule')
+    expect(refusal).toContain('--once --by')
   })
 })

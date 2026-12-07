@@ -10,7 +10,9 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
 import {
   matchOrcaItemAutomations,
-  matchOrcaWorkerAutomations
+  matchOrcaWorkerAutomations,
+  type OrcaItemStatusTransition,
+  type OrcaWorkerSettlement
 } from './orca-lifecycle-trigger-match'
 import {
   readUnseenItemTransitions,
@@ -32,6 +34,7 @@ export type OrcaLifecycleTriggerWatcherDeps = {
 export class OrcaLifecycleTriggerWatcher {
   private readonly pendingItemUids = new Set<string>()
   private readonly pendingDispatchIds = new Set<string>()
+  private readonly itemEventCursors = new Map<string, number>()
   private readonly seenItemEventIds = new Set<number>()
   private readonly seenWorkerSettlements = new Set<string>()
   private itemFlushQueued = false
@@ -155,14 +158,24 @@ export class OrcaLifecycleTriggerWatcher {
       if (this.disposed) {
         return
       }
-      const transitions = await readUnseenItemTransitions({
-        store,
-        uid,
-        botsById,
-        chatTitle: this.deps.chatTitle,
-        earliestCreatedAt,
-        seenEventIds: this.seenItemEventIds
-      })
+      let transitions: OrcaItemStatusTransition[]
+      try {
+        transitions = await readUnseenItemTransitions({
+          store,
+          uid,
+          botsById,
+          chatTitle: this.deps.chatTitle,
+          earliestCreatedAt,
+          seenEventIds: this.seenItemEventIds,
+          itemCursors: this.itemEventCursors
+        })
+      } catch (error) {
+        this.warn(`reading item lifecycle events for ${uid} failed`, error)
+        if (!this.disposed) {
+          this.pendingItemUids.add(uid)
+        }
+        continue
+      }
       for (const transition of transitions) {
         const matches = matchOrcaItemAutomations(itemAutomations, transition)
         for (const match of matches) {
@@ -195,15 +208,24 @@ export class OrcaLifecycleTriggerWatcher {
       if (this.disposed) {
         return
       }
-      const settlement = await readUnseenWorkerSettlement({
-        db,
-        dispatchId,
-        bots,
-        itemsStore: this.deps.itemsStore,
-        earliestCreatedAt,
-        seenSettlements: this.seenWorkerSettlements,
-        now
-      })
+      let settlement: OrcaWorkerSettlement | null
+      try {
+        settlement = await readUnseenWorkerSettlement({
+          db,
+          dispatchId,
+          bots,
+          itemsStore: this.deps.itemsStore,
+          earliestCreatedAt,
+          seenSettlements: this.seenWorkerSettlements,
+          now
+        })
+      } catch (error) {
+        this.warn(`reading worker settlement for ${dispatchId} failed`, error)
+        if (!this.disposed) {
+          this.pendingDispatchIds.add(dispatchId)
+        }
+        continue
+      }
       if (!settlement) {
         continue
       }

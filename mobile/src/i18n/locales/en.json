@@ -6042,7 +6042,13 @@
       "githubFallback": "On a GitHub event",
       "linearFallback": "On a Linear event",
       "webhookFallback": "When its webhook is called",
-      "anyFallback": "On an event"
+      "anyFallback": "On an event",
+      "orca": {
+        "itemClosed": "When an item closes",
+        "itemStatusChanged": "When an item changes status",
+        "workerSettled": "When a worker settles"
+      },
+      "orcaFallback": "On an Orca event"
     },
     "chatStartFailed": "Couldn’t start the chat",
     "newHomeChat": {
