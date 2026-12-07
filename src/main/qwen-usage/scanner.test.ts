@@ -396,6 +396,55 @@ describe('scanQwenUsageFiles', () => {
     expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(10)
   })
 
+  it('reclaims deferred usage when a later owner shard drops the event before the earlier shard', async () => {
+    const qwenHome = join(root, 'qwen-home')
+    const usageDir = join(qwenHome, 'usage')
+    mkdirSync(usageDir, { recursive: true })
+    const earlierDeferredShard = join(usageDir, 'token-usage-2025-09.jsonl')
+    const laterOwnerShard = join(usageDir, 'token-usage-2025-10.jsonl')
+    const retainedEvent = {
+      schemaVersion: 1,
+      id: 'retained-event',
+      sessionId: 'sess-retained',
+      timestamp: '2025-09-01T00:00:00.000Z',
+      inputTokens: 10,
+      outputTokens: 0
+    }
+    const reclaimedEvent = {
+      schemaVersion: 1,
+      id: 'reclaimed-event',
+      sessionId: 'sess-reclaimed',
+      timestamp: '2025-09-01T01:00:00.000Z',
+      inputTokens: 10,
+      outputTokens: 0
+    }
+    const bothLines = `${JSON.stringify(retainedEvent)}\n${JSON.stringify(reclaimedEvent)}\n`
+    writeFileSync(laterOwnerShard, bothLines, 'utf8')
+
+    const worktrees = [
+      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
+    ]
+    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
+    expect(first.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
+
+    writeFileSync(earlierDeferredShard, bothLines, 'utf8')
+    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
+    expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
+    expect(
+      second.processedFiles.find((file) => file.path === earlierDeferredShard)?.hasDeferredClaims
+    ).toBe(true)
+
+    writeFileSync(laterOwnerShard, `${JSON.stringify(retainedEvent)}\n`, 'utf8')
+    const third = await scanQwenUsageFiles(worktrees, second.processedFiles, undefined, [qwenHome])
+    expect(third.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
+    expect(
+      third.processedFiles.find((file) => file.path === earlierDeferredShard)?.ownedEventKeys
+    ).toContain('reclaimed-event')
+
+    const fourth = await scanQwenUsageFiles(worktrees, third.processedFiles, undefined, [qwenHome])
+    expect(fourth.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
+  })
+
   it('reclaims deferred usage when the owning shard is rewritten in place', async () => {
     const qwenHome = join(root, 'qwen-home')
     const usageDir = join(qwenHome, 'usage')

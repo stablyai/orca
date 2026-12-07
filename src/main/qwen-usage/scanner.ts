@@ -174,10 +174,13 @@ export async function scanQwenUsageFiles(
     return true
   }
 
-  // Reserve retained claims before other shards parse; released again on full reparse.
+  // Reserve only unchanged shards; reparsing shards must not pin stale keys for deferred reclaim.
   for (const file of files) {
     const previous = previousByPath.get(file.path)
-    for (const eventKey of previous?.ownedEventKeys ?? []) {
+    if (!previous || needsParsing(file)) {
+      continue
+    }
+    for (const eventKey of previous.ownedEventKeys) {
       if (!eventOwnerByKey.has(eventKey)) {
         eventOwnerByKey.set(eventKey, file.path)
       }
