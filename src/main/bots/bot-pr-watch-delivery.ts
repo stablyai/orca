@@ -227,12 +227,14 @@ export async function admitBotPrWatchDelivery(
     Promise.all(
       list.map(async (w) => {
         const ex = { lastKey: event.key, itemUid: w.itemUid, pausedReason: paused },
+          rb = rollback(w),
           min = { lastKey: w.lastKey, ...(paused !== null ? { pausedReason: w.pausedReason } : {}) }
-        const r =
-          (await store
-            .prWatchUpdate(w.botId, pr, rollback(w), { ...ex, ownerEventId: w.ownerEventId })
-            .catch(() => null)) ??
-          (await store.prWatchUpdate(w.botId, pr, min, ex).catch(() => null))
+        let r = await store
+          .prWatchUpdate(w.botId, pr, rb, { ...ex, ownerEventId: w.ownerEventId })
+          .catch(() => null)
+        if (r && !patchApplied(r, rb)) {
+          r = await store.prWatchUpdate(w.botId, pr, min, ex).catch(() => null)
+        }
         void (r && ctx.onChanged({ updated: r }))
       })
     )

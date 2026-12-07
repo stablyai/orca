@@ -434,6 +434,7 @@ describe('BotPrWatchRuntime', () => {
         await h.send('bot-a', 'bpw:comment', { key: 'k-rb-human', occurredAt: NOW + 15_000 })
       ).toBe(false)
       expect(h.byPr()[0]?.humanAt).toBe(NOW + 15_000)
+      expect(h.byPr()[0]?.lastKey).not.toBe('k-rb-human')
       h.setWakeImpl(null)
 
       // Closing item mid-fetch cancels the wake before persistence.
