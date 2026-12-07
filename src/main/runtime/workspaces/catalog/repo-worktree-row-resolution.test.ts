@@ -9,7 +9,11 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
-import { scanRepoWorktreeRows, type RepoWorktreeRowDeps } from './repo-worktree-row-resolution'
+import {
+  resolveRepoWorktreeRows,
+  scanRepoWorktreeRows,
+  type RepoWorktreeRowDeps
+} from './repo-worktree-row-resolution'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
 import { resolveScopedWorktreeIdRow } from './scoped-worktree-row-resolution'
@@ -48,6 +52,7 @@ function createHarness(options: {
   getCachedSuccessfulScan?: RepoWorktreeRowDeps['getCachedSuccessfulScan']
   initialMeta?: Record<string, Partial<WorktreeMeta>>
   setups?: readonly ProjectHostSetup[]
+  ambiguousIds?: readonly string[]
 }) {
   const meta = new Map<string, WorktreeMeta>()
   for (const [id, partial] of Object.entries(options.initialMeta ?? {})) {
@@ -79,6 +84,9 @@ function createHarness(options: {
       updates: Partial<WorktreeMeta> = {}
     ) => {
       const existing = meta.get(target.id)
+      if (options.ambiguousIds?.includes(target.id) && updates.instanceId === undefined) {
+        throw new Error('Worktree identity is ambiguous for this host and locator.')
+      }
       const row = mergeWorktreeMetaForWrite(existing, {
         hostId: target.hostId,
         instanceId: existing?.instanceId ?? `instance:${target.id}`,
@@ -258,6 +266,52 @@ describe('stampRepoWorktreeRows project host setup ownership', () => {
     expect(saved?.projectHostSetupId).toBeUndefined()
     expect(row?.instanceId).toBe('keep-me')
     expect(row?.projectId).toBeUndefined()
+  })
+
+  it('keeps the listing when an owned row has an ambiguous identity alias', async () => {
+    const otherId = `${repo.id}::/work/orca/wt-a`
+    const { deps } = createHarness({
+      scanRepo: async () => ({
+        ok: true,
+        worktrees: [
+          checkout('/work/orca', 'refs/heads/main', true),
+          checkout('/work/orca/wt-a', 'refs/heads/feat-a')
+        ]
+      }),
+      setups: [readySetup('setup-1', 'project-1')],
+      ambiguousIds: [mainId],
+      initialMeta: {
+        [mainId]: {
+          instanceId: 'keep-me',
+          displayName: 'Main checkout',
+          displayNameIsPinned: true
+        },
+        [otherId]: { instanceId: 'other-me', displayName: 'Feature' }
+      }
+    })
+
+    const rows = await resolveRepoWorktreeRows(
+      deps,
+      repo,
+      deps.store.getAllWorktreeMeta(),
+      new Map()
+    )
+    const ambiguous = rows.find((row) => row.id === mainId)
+    const other = rows.find((row) => row.id === otherId)
+    const saved = deps.store.getWorktreeMeta(mainId)
+
+    expect(ambiguous?.id).toBe(mainId)
+    expect(ambiguous?.instanceId).toBe('keep-me')
+    expect(ambiguous?.displayName).toBe('Main checkout')
+    expect(ambiguous?.projectId).toBeUndefined()
+    expect(ambiguous?.projectHostSetupId).toBeUndefined()
+    expect(saved?.instanceId).toBe('keep-me')
+    expect(saved?.displayName).toBe('Main checkout')
+    expect(saved?.projectId).toBeUndefined()
+    expect(saved?.projectHostSetupId).toBeUndefined()
+    expect(other?.instanceId).toBe('other-me')
+    expect(other?.projectId).toBe('project-1')
+    expect(other?.projectHostSetupId).toBe('setup-1')
   })
 })
 

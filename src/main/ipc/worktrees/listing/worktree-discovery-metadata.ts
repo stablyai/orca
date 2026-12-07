@@ -84,7 +84,18 @@ export function createProjectHostSetupStamp(
     if (!stampIdentity && !(existing && Object.keys(ownershipUpdates).length > 0)) {
       return undefined
     }
-    return store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), ownershipUpdates)
+    try {
+      return store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), ownershipUpdates)
+    } catch (error) {
+      // An ambiguous alias stays readable; this refusal must not fail the repo listing.
+      if (
+        error instanceof Error &&
+        error.message === 'Worktree identity is ambiguous for this host and locator.'
+      ) {
+        return undefined
+      }
+      throw error
+    }
   }
 }
 
