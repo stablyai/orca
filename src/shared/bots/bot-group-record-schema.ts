@@ -29,7 +29,15 @@ export const BotGroupMemberSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     sessionId: z.string().min(1),
-    stoppedThroughSequence: z.number().int().nonnegative().optional()
+    stoppedThroughSequence: z.number().int().nonnegative().optional(),
+    /** Per-group model override for this member; absent inherits the bot's or user's default. */
+    model: z
+      .string()
+      .min(1)
+      .max(512)
+      .refine((value) => !value.includes('\0'))
+      .optional()
+      .catch(undefined)
   })
 )
 

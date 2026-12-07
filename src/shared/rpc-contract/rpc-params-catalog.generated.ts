@@ -12,11 +12,13 @@ import { UsageCallParams } from '../backend/backend-service-contract'
 import {
   BotGroupCreate,
   BotGroupDelete,
+  BotGroupModelsRead,
   BotGroupNewThread,
   BotGroupRead,
   BotGroupRenameThread,
   BotGroupReorder,
   BotGroupSend,
+  BotGroupSetModel,
   BotGroupStop,
   BotGroupUpdate
 } from '../bots/bot-group'
@@ -1449,11 +1451,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.create': BotGroupCreate,
   'bots.groups.delete': BotGroupDelete,
   'bots.groups.list': null,
+  'bots.groups.models': BotGroupModelsRead,
   'bots.groups.newThread': BotGroupNewThread,
   'bots.groups.read': BotGroupRead,
   'bots.groups.renameThread': BotGroupRenameThread,
   'bots.groups.reorder': BotGroupReorder,
   'bots.groups.send': BotGroupSend,
+  'bots.groups.setModel': BotGroupSetModel,
   'bots.groups.stop': BotGroupStop,
   'bots.groups.update': BotGroupUpdate,
   'bots.import.done': BotImportDoneCard,

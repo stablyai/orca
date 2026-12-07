@@ -8,6 +8,7 @@ import type { NativeChatMentionChatDrill } from './composer/pickers/use-native-c
  *  members `@` shows but can't pick. */
 export const NativeChatRoomContext = createContext<{
   replies: ReactNode
+  models?: (focusComposer?: () => void) => ReactNode
   mentions: NativeChatComposerRoom['mentions']
   withFiles: boolean
   unavailable: readonly string[]

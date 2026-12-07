@@ -6,6 +6,7 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
+import { parseBotJsonLaunch, type BotLaunch } from '../../shared/bots/bot-launch'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
@@ -179,6 +180,10 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           id: bot.id,
           name: bot.name,
           agent: bot.agent,
+          ...(bot.launch?.model ? { model: bot.launch.model } : {}),
+          ...(bot.launch?.options && Object.keys(bot.launch.options).length
+            ? { launchOptions: bot.launch.options }
+            : {}),
           avatar: bot.avatar,
           avatarColor: bot.avatarColor ?? clearedLook,
           avatarOutfit: bot.avatarOutfit ?? clearedLook,
@@ -228,6 +233,22 @@ export async function writeBotHome(
     if ((await fs.readText(path)) !== file.text) {
       await fs.writeText(path, file.text)
     }
+  }
+}
+
+/** Reads a bot's model/launch override from its home `bot.json`, or undefined when absent/invalid. */
+export async function readBotHomeLaunch(
+  fs: Pick<BotHomeFilesystem, 'readText'>,
+  folder: string
+): Promise<BotLaunch | undefined> {
+  const text = await fs.readText(join(folder, 'bot.json'))
+  if (!text) {
+    return undefined
+  }
+  try {
+    return parseBotJsonLaunch(JSON.parse(text))
+  } catch {
+    return undefined
   }
 }
 

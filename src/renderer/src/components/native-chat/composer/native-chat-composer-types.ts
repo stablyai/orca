@@ -41,6 +41,8 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 
 export type NativeChatComposerRoom = {
   replies?: (draft: string) => React.ReactNode
+  /** Replaces the composer's model slot when present (e.g. per-bot model picker in group chats). */
+  models?: (focusComposer?: () => void) => React.ReactNode
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
   withFiles?: true

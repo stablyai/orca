@@ -83,4 +83,23 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
   Room.required({ threadId: true }).extend({ title: ThreadName })
 )
 
+const BotGroupModelValue = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(512)
+    .refine((value) => !value.includes('\0'), 'Invalid model')
+)
+
+export const BotGroupModelsRead = Room
+
+export const BotGroupSetModel = lazyZodSchema(() =>
+  Room.extend({
+    botId: z.string().min(1),
+    /** Model id to apply for this bot in the group room, or null to reset to inherited default. */
+    model: BotGroupModelValue.nullable()
+  })
+)
+
 export const BotGroupDelete = GroupId

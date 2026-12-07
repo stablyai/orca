@@ -1,7 +1,9 @@
 import {
   BotGroupCreate,
+  BotGroupModelsRead,
   BotGroupRead,
   BotGroupSend,
+  BotGroupSetModel,
   BotGroupUpdate,
   BotGroupStop,
   BotGroupDelete,
@@ -143,6 +145,20 @@ export const BOT_GROUP_METHODS = [
       context.runtime.bots.assertEnabled()
       return { group: await runtimeBotGroups(context.runtime).renameThread(params) }
     }
+  }),
+  defineMethod({
+    name: 'bots.groups.models',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupModelsRead,
+    handler: async (params, context) => runtimeBotGroups(context.runtime).models(params)
+  }),
+  defineMethod({
+    name: 'bots.groups.setModel',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupSetModel,
+    handler: async (params, context) => runtimeBotGroups(context.runtime).setModel(params)
   }),
   defineMethod({
     name: 'bots.groups.delete',

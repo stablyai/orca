@@ -66,6 +66,46 @@ export function botLaunchFromChoices(choices: {
   return { ...(model ? { model } : {}), ...(Object.keys(options).length ? { options } : {}) }
 }
 
+const BotJsonLaunchInputSchema = lazyZodSchema(() =>
+  z.object({
+    model: z.string().optional(),
+    launchOptions: z.record(z.string(), z.unknown()).optional(),
+    launch: z
+      .object({
+        model: z.string().optional(),
+        options: z.record(z.string(), z.unknown()).optional()
+      })
+      .optional()
+  })
+)
+
+/** Reads a bot's model and launch options from its on-disk `bot.json` manifest; invalid values are ignored. */
+export function parseBotJsonLaunch(record: unknown): BotLaunch | undefined {
+  const input = BotJsonLaunchInputSchema.safeParse(record)
+  if (!input.success) {
+    return undefined
+  }
+  const rawModel = input.data.model ?? input.data.launch?.model
+  const model = rawModel?.trim() || undefined
+  const rawOptions = input.data.launchOptions ?? input.data.launch?.options
+  const options = rawOptions
+    ? Object.fromEntries(
+        Object.entries(rawOptions).filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string'
+        )
+      )
+    : undefined
+  const candidate = {
+    ...(model ? { model } : {}),
+    ...(options && Object.keys(options).length ? { options } : {})
+  }
+  if (!candidate.model && !candidate.options) {
+    return undefined
+  }
+  const parsed = BotLaunchSchema.safeParse(candidate)
+  return parsed.success ? botLaunchFromChoices(parsed.data) : undefined
+}
+
 type BotLaunchPick = {
   modelId: string
   optionId: string

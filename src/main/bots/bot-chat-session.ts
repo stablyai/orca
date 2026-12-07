@@ -39,6 +39,8 @@ import type { BotController } from './bot-controller'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
+import { botHomeFolder, localBotHomeFilesystem, readBotHomeLaunch } from './bot-home'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
@@ -233,7 +235,26 @@ export async function startBotSession(
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
-  const saved = botStartOptions(settings, bot, input.background === true)
+  const botJsonLaunch =
+    !input.modelOverride && !bot.launch?.model
+      ? await readBotHomeLaunch(localBotHomeFilesystem, botHomeFolder(bot))
+      : undefined
+  const homeRecord =
+    input.inheritChatDefault &&
+    !input.modelOverride &&
+    !bot.launch?.model &&
+    !botJsonLaunch?.model &&
+    bot.chatSessionId
+      ? getStructuredAgentSessionHost()?.deps.store.getRecord(bot.chatSessionId)
+      : undefined
+  const homeSessionModel =
+    homeRecord?.provider === bot.agent ? homeRecord.options?.model : undefined
+  const saved = botStartOptions(settings, bot, input.background === true, {
+    ...(input.modelOverride ? { modelOverride: input.modelOverride } : {}),
+    ...(botJsonLaunch ? { botJsonLaunch } : {}),
+    ...(homeSessionModel ? { homeSessionModel } : {}),
+    ...(input.inheritChatDefault ? { inheritChatDefault: true } : {})
+  })
   const launch = supportedStructuredSeedOptions(bot.agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
   if (dropped.length) {
