@@ -1110,7 +1110,8 @@
       "showOtherDevicesWorkspaces": "Other devices",
       "showNoBranch": "No branch",
       "saving": "Saving…",
-      "stillSaving": "Still saving…"
+      "stillSaving": "Still saving…",
+      "clearProjectFilter": "Clear project filter"
     },
     "hostBottomBar": {
       "workspaceOptions": "Workspace options",

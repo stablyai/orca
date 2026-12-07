@@ -2961,7 +2961,8 @@
       "reset": "Сбросить",
       "computers": "Компьютеры",
       "saving": "Сохранение…",
-      "stillSaving": "Всё ещё сохраняется…"
+      "stillSaving": "Всё ещё сохраняется…",
+      "clearProjectFilter": "Сбросить фильтр проектов"
     },
     "workspaceRenameSheet": {
       "title": "Переименовать рабочее пространство",
