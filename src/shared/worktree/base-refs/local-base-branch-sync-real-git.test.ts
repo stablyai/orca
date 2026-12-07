@@ -168,7 +168,12 @@ describe('local-only commit count from the inspection', () => {
     const fixture = await createDivergedRepo()
     expect(await inspectLocalBaseBranch(realGit(fixture), refs(fixture))).toEqual({
       status: 'skipped_not_fast_forward',
-      localOnly: { commits: 2, localOid: fixture.localOid, remoteOid: fixture.remoteOid }
+      localOnly: {
+        commits: 2,
+        localOid: fixture.localOid,
+        remoteOid: fixture.remoteOid,
+        remoteTrackingRef: 'refs/remotes/origin/main'
+      }
     })
   })
 
@@ -237,6 +242,21 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
 
     expect(result).toEqual({ status: 'failed', reason: 'changed' })
     expect(tipOf(fixture, 'main')).toBe(newer)
+    expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
+  })
+
+  it('refuses when the remote branch moved after the card was shown', async () => {
+    const fixture = await createDivergedRepo()
+    const fetched = newCommitOn(fixture, fixture.remoteOid, 'fetched')
+    fixture.git(['update-ref', 'refs/remotes/origin/main', fetched])
+
+    const result = await syncLocalBaseBranchToRemote(realGit(fixture), fixture.repoPath, {
+      ...request(fixture),
+      remoteTrackingRef: 'refs/remotes/origin/main'
+    })
+
+    expect(result).toEqual({ status: 'failed', reason: 'not_eligible' })
+    expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
     expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
   })
 

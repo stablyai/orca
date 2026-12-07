@@ -27,8 +27,16 @@ export async function checkEligible(
   if (invalid) {
     return invalid
   }
-  const { localOid, remoteOid } = request
+  const { localOid, remoteOid, remoteTrackingRef } = request
   if ((await revParseCommit(git, repoPath, remoteOid)) !== remoteOid) {
+    return { status: 'failed', reason: 'not_eligible' }
+  }
+  // A fetch since the card was shown must not let Sync move the branch to a tip the remote left.
+  if (
+    remoteTrackingRef !== undefined &&
+    (!remoteTrackingRef.startsWith('refs/remotes/') ||
+      (await readTip(git, repoPath, remoteTrackingRef)) !== remoteOid)
+  ) {
     return { status: 'failed', reason: 'not_eligible' }
   }
   // A shallow boundary makes old commits look local-only; only a proven-complete repo with real local commits qualifies.

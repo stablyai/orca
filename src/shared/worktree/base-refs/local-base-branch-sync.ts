@@ -15,6 +15,8 @@ export type LocalBaseBranchSyncRequest = {
   /** The local tip the card counted; Sync refuses if the branch moved since. */
   localOid: string
   remoteOid: string
+  /** The remote branch the card counted against; Sync refuses if it no longer points at `remoteOid`. */
+  remoteTrackingRef?: string
 }
 
 export type LocalBaseBranchUndoRequest = LocalBaseBranchSyncRequest & { backupBranch: string }

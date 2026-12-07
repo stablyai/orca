@@ -170,7 +170,12 @@ export const GitLocalBaseBranchSync = lazyZodSchema(() =>
     localBranch: z.string().min(1).max(1024),
     // Lowercase only: the host compares these to `rev-parse` output, and refuses all-zero ids.
     localOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
-    remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+    remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    remoteTrackingRef: z
+      .string()
+      .max(1024)
+      .regex(/^refs\/remotes\/\S+$/)
+      .optional()
   })
 )
 

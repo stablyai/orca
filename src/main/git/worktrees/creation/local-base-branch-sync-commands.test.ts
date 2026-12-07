@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SyncModule from '../../../../shared/worktree/base-refs/local-base-branch-sync'
 import type * as BaseRefreshModule from './worktree-base-refresh'
+import type { LocalBaseBranchGit } from '../../../../shared/worktree/base-refs/local-base-branch-fast-forward'
 import {
+  localBaseBranchCommonDir,
   readLocalBaseBranchSyncStatus,
   syncLocalBaseBranch,
   undoLocalBaseBranchSyncOnHost
@@ -296,4 +298,19 @@ describe('local base branch Sync on the host', () => {
     expect(await undoing).toEqual({ status: 'failed', reason: 'not_eligible' })
     expect(git(repoPath, ['rev-parse', 'main'])).toBe(remoteOid)
   })
+})
+
+// WSL Git names a linked checkout's common dir by its Linux path; status and Undo from another
+// checkout of the same Windows-drive repo must still find their receipt.
+it('names one repository from its main and linked checkouts under WSL Git', async () => {
+  const printing = (stdout: string) =>
+    ({ exec: async () => ({ stdout }) }) as unknown as LocalBaseBranchGit
+  const options = { wslDistro: 'Ubuntu' }
+  expect(
+    await localBaseBranchCommonDir(
+      printing('/mnt/c/Users/dev/repo/.git\n'),
+      'C:\\Users\\dev\\repo-task',
+      options
+    )
+  ).toBe(await localBaseBranchCommonDir(printing('.git\n'), 'C:\\Users\\dev\\repo', options))
 })
