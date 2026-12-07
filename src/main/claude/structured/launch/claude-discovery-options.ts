@@ -1,7 +1,10 @@
 // What decides which commands and skills Claude loads. A chat's launch and its resting `/` probe
 // both take these, so the menu at rest lists what the chat would load.
 import type { NativeChatSkillRoot } from '../../../native-chat/native-chat-skill-roots'
-import { claudeStructuredLaunchArgs } from './claude-structured-launch-args'
+import {
+  claudeStructuredLaunchArgs,
+  withClaudeSourceTerminalArgs
+} from './claude-structured-launch-args'
 
 export const CLAUDE_DEFAULT_SETTING_SOURCES = ['user', 'project', 'local'] as const
 
@@ -17,13 +20,18 @@ export type ClaudeDiscoveryOptions = {
 export function claudeDiscoveryOptions(input: {
   /** The user's saved Arguments for Claude. */
   configuredArgs: readonly string[]
+  /** A continued terminal's recorded arguments; they win over configured ones. */
+  sourceTerminalArgs?: readonly string[]
   attachmentDirectory?: string
   /** Visuals, when on: the bundled plugin (null when the CLI takes no plugin folders), and the
    *  chat's own scratch folder, for its launch only, which holds the chat's output, not skills. */
   visuals?: { pluginDir: string | null; scratchDirectory?: string } | null
   linkedRoot?: NativeChatSkillRoot | null
 }): ClaudeDiscoveryOptions {
-  const configured = claudeStructuredLaunchArgs(input.configuredArgs)
+  const configured = withClaudeSourceTerminalArgs(
+    claudeStructuredLaunchArgs(input.configuredArgs),
+    input.sourceTerminalArgs
+  )
   return {
     additionalDirectories: [
       ...configured.additionalDirectories,

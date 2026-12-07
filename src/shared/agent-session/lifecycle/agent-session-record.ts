@@ -161,6 +161,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  /** The continued terminal's arguments; Claude launches add them to the configured ones. */
+  sourceTerminalArgs?: AgentSessionLaunchArgs
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number
@@ -223,8 +225,7 @@ export function isAgentSessionProcessIdentity(
     Number.isSafeInteger(identity.pid) &&
     (identity.pid as number) > 0 &&
     (identity.processStartTimeMs === null ||
-      (Number.isSafeInteger(identity.processStartTimeMs) &&
-        (identity.processStartTimeMs as number) >= 0)) &&
+      isNonNegativeSafeInteger(identity.processStartTimeMs)) &&
     isBoundedString(identity.spawnToken, MAX_ID_LENGTH) &&
     (identity.runtime === undefined || isBoundedString(identity.runtime, MAX_ID_LENGTH))
   )
@@ -278,9 +279,7 @@ function isPersistedAgentSessionObservationLease(
     isStoredRecordObject(lease) &&
     isAgentSessionId(lease.sessionId) &&
     isPersistedAgentSessionRuntimeKind(lease.runtimeKind) &&
-    typeof lease.runtimeFence === 'number' &&
-    Number.isSafeInteger(lease.runtimeFence) &&
-    lease.runtimeFence >= 0 &&
+    isNonNegativeSafeInteger(lease.runtimeFence) &&
     (lease.handoffStage === null || isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
     (lease.provenHandleLinkId === null || isBoundedString(lease.provenHandleLinkId, 128)) &&
     (lease.ownerProcess === null || isAgentSessionProcessIdentity(lease.ownerProcess)) &&
@@ -332,6 +331,8 @@ export function isPersistedAgentSessionObservationRecord(
       (record.conversationNameSource === undefined || record.conversationNameSource === 'user') &&
       (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
       hasValidOptionalProviderSwitchFields(record) &&
+      (record.sourceTerminalArgs === undefined ||
+        isAgentSessionLaunchArgs(record.sourceTerminalArgs)) &&
       !Object.hasOwn(record, 'launchEnv') &&
       isPersistedAgentSessionObservationLease(record.lease) &&
       record.lease.sessionId === record.sessionId &&

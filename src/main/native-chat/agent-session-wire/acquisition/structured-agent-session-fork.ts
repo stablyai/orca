@@ -48,7 +48,8 @@ export async function prepareStructuredAgentSessionFork(
         ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: record.permissionMode }
         : {})
     },
-    ...(record.launchArgs ? { launchArgs: record.launchArgs } : {})
+    ...(record.launchArgs ? { launchArgs: record.launchArgs } : {}),
+    ...(record.sourceTerminalArgs ? { sourceTerminalArgs: record.sourceTerminalArgs } : {})
   }
   const fork = (prepared: JournalSqlForkCopy) => ({
     sessionId: record.sessionId,

@@ -219,6 +219,7 @@ export function claudeStructuredLaunchPart(
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
+      ...(record.sourceTerminalArgs ? { sourceTerminalArgs: record.sourceTerminalArgs } : {}),
       ...(deps.attachmentDirectory ? { attachmentDirectory: deps.attachmentDirectory } : {}),
       visuals: visuals && {
         pluginDir: visuals.pluginDir,
@@ -267,7 +268,8 @@ export function claudeStructuredLaunchPart(
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
-    const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
+    const chromeInput = [...prefixArgs, ...launchArgs, ...(record.sourceTerminalArgs ?? [])]
+    const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, chromeInput)
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
