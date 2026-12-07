@@ -1513,6 +1513,7 @@
       "modelListFallback": "Встроенный список. Orca не удалось получить список моделей с этого хоста.",
       "chatUnavailableOnWindows": "{{value0}} Chat пока недоступен в Windows, поэтому {{value0}} открывается в терминале на этом хосте. Чаты на хосте macOS или Linux по-прежнему работают.",
       "undetectedCommandHint": "Если CLI {{agent}} установлен вне PATH, укажите полный путь к исполняемому файлу на этом хосте.",
+      "chatCommandTerminalOnly": "Параметр «Команда» применяется, только когда {{agent}} открывается в режиме «Командная строка». Чаты запускают {{agent}} командой {{command}}.",
       "agentActions": "Действия агента {{agent}}",
       "showAgentDetails": "Показать сведения о {{agent}}",
       "hideAgentDetails": "Скрыть сведения о {{agent}}",
