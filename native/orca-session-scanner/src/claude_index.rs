@@ -2,7 +2,7 @@ use crate::claude_scan::{
     antigravity_candidate_times, available, candidate_sort_key, provider_files, provider_roots,
     roots, text_task,
 };
-use crate::claude_text::{cut, trim, whitespace};
+use crate::claude_text::{cut, token_boundary, trim};
 use crate::claude_transcript::{indexed_messages, parse, Transcript};
 use crate::{opencode2, provider_transcript};
 use chrono::Utc;
@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::Duration;
@@ -200,7 +201,7 @@ impl ClaudeIndex {
             seen.insert(path.to_owned());
             let changed=!self.db.query_row(
                 "SELECT EXISTS(SELECT 1 FROM files WHERE path=?1 AND size_bytes IS ?2 AND mtime_ms=?3 AND state='current' AND byte_offset>=0)",
-                params![path,stat.as_ref().map(|stat| stat.len() as i64),file.modified_ms()], |r|r.get::<_,bool>(0))?;
+                params![path,file_version(&file, stat.as_ref()),file.modified_ms()], |r|r.get::<_,bool>(0))?;
             if changed
                 && write_file(
                     &mut self.db,
@@ -318,11 +319,20 @@ fn write_file(
         }
     };
     let path = file.path.to_str().ok_or("Invalid transcript path")?;
+    let byte_offset = match (file.revision, stat) {
+        (Some(revision), _) => Some(revision),
+        (None, Some(stat)) if newline_resumable(file.agent, &file.path) => {
+            Some(consumed_through(&file.path, stat.len())? as i64)
+        }
+        (None, Some(stat)) => Some(stat.len() as i64),
+        (None, None) => None,
+    };
+    let version = file_version(file, stat);
     let tx = db.transaction()?;
     remove_file(&tx, path)?;
     let insert_file = |id: Option<i64>| {
-        tx.execute("INSERT INTO files(path,dev,ino,byte_offset,mtime_ms,size_bytes,session_row_id) VALUES(?1,?2,?3,coalesce(?4,0),?5,?4,?6)",
-        params![path,stat.map(|stat|stat.dev() as i64),stat.map(|stat|stat.ino() as i64),stat.map(|stat|stat.len() as i64),file.modified_ms(),id])
+        tx.execute("INSERT INTO files(path,dev,ino,byte_offset,mtime_ms,size_bytes,session_row_id) VALUES(?1,?2,?3,coalesce(?4,0),?5,?6,?7)",
+        params![path,stat.map(|stat|stat.dev() as i64),stat.map(|stat|stat.ino() as i64),byte_offset,file.modified_ms(),version,id])
     };
     if text_task(&row) || row["sessionId"].as_str().is_none_or(str::is_empty) {
         if let Some(stat) = stat {
@@ -405,6 +415,38 @@ fn write_file(
     Ok(())
 }
 
+fn file_version(file: &Transcript, stat: Option<&fs::Metadata>) -> Option<i64> {
+    stat.map(|stat| stat.len() as i64).or(file.revision)
+}
+
+// Node resumes these JSONL-backed transcripts only through newline-terminated records.
+fn newline_resumable(agent: &str, path: &Path) -> bool {
+    match agent {
+        "claude" | "codex" | "codebuddy" | "qoder" | "copilot" | "droid" | "pi" | "omp"
+        | "prime-agent" | "openclaw" => true,
+        "gemini" => path.extension().is_some_and(|ext| ext == "jsonl"),
+        _ => false,
+    }
+}
+
+// Node commits only newline-terminated JSONL records; an unterminated tail stays unread.
+fn consumed_through(path: &Path, size: u64) -> std::io::Result<u64> {
+    let mut file = fs::File::open(path)?;
+    let mut end = size;
+    let mut buf = [0u8; 8192];
+    while end > 0 {
+        let start = end.saturating_sub(buf.len() as u64);
+        let len = (end - start) as usize;
+        file.seek(SeekFrom::Start(start))?;
+        file.read_exact(&mut buf[..len])?;
+        if let Some(at) = buf[..len].iter().rposition(|&b| b == b'\n') {
+            return Ok(start + at as u64 + 1);
+        }
+        end = start;
+    }
+    Ok(0)
+}
+
 fn check_stat(file: &Transcript, expected: &fs::Metadata) -> SearchResult<()> {
     let current = fs::metadata(&file.path)?;
     if (
@@ -439,9 +481,11 @@ fn write_message(
         let mut chunk = cut(text, 8000);
         if chunk.len() < text.len() {
             let floor = cut(chunk, 4000).len();
-            if let Some((offset, c)) = chunk.char_indices().rev().find(|(i, c)| {
-                *i >= floor && (whitespace(*c) || !c.is_alphanumeric() && !"_./+-".contains(*c))
-            }) {
+            if let Some((offset, c)) = chunk
+                .char_indices()
+                .rev()
+                .find(|(i, c)| *i >= floor && token_boundary(*c))
+            {
                 chunk = &chunk[..offset + c.len_utf8()];
             }
         }

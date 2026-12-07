@@ -17,69 +17,87 @@ const MESSAGE_CANDIDATES: usize = 2000;
 
 pub fn identifier_terms(text: &str, limit: usize) -> Vec<String> {
     static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_./-]+").unwrap());
-    static CAMEL: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[A-Z]+[0-9]*|[a-z0-9]+").unwrap());
+    static INTERESTING: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"[_./-]|[a-z0-9][A-Z]|^[A-Z]{2,}[0-9_]*$").unwrap());
     let mut terms = Vec::new();
+    if limit == 0 {
+        return terms;
+    }
     let mut seen = HashSet::new();
-    for m in TOKEN.find_iter(text) {
-        let token = m.as_str();
-        if !(3..=120).contains(&token.len()) {
+    for token in TOKEN.find_iter(text).map(|m| m.as_str()) {
+        if !(3..=120).contains(&token.len()) || !INTERESTING.is_match(token) {
             continue;
         }
-        let separator = token.contains(['_', '.', '/', '-']);
-        if !separator
-            && !token.as_bytes().windows(2).any(|p| {
-                (p[0].is_ascii_lowercase() || p[0].is_ascii_digit()) && p[1].is_ascii_uppercase()
-            })
-            && !token
-                .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-        {
-            continue;
-        }
-        for piece in token.split(['_', '.', '/', '-']) {
-            let upper = piece.bytes().any(|b| b.is_ascii_uppercase());
-            let lower = piece.bytes().any(|b| b.is_ascii_lowercase());
-            let mut add = |term: &str| {
-                if term.len() >= 2 {
-                    let term = term.to_ascii_lowercase();
-                    if seen.insert(term.clone()) {
-                        terms.push(term);
-                    }
-                }
-                terms.len() >= limit
-            };
-            if add(piece) {
+        for piece in token.split(['_', '.', '/', '-']).filter(|p| !p.is_empty()) {
+            if push_identifier_term(piece, &mut seen, &mut terms, limit) {
                 return terms;
             }
-            if upper && lower {
-                let mut start = 0;
-                for i in 1..piece.len() {
-                    let b = piece.as_bytes();
-                    if b[i].is_ascii_uppercase()
-                        && (b[i - 1].is_ascii_lowercase()
-                            || b[i - 1].is_ascii_digit()
-                            || b.get(i + 1).is_some_and(u8::is_ascii_lowercase))
-                    {
-                        if add(&piece[start..i]) {
-                            return terms;
-                        }
-                        start = i;
+            if piece.bytes().any(|b| b.is_ascii_uppercase())
+                && piece.bytes().any(|b| b.is_ascii_lowercase())
+            {
+                for part in camel_parts(piece) {
+                    if push_identifier_term(part, &mut seen, &mut terms, limit) {
+                        return terms;
                     }
-                }
-                if start == 0 {
-                    for part in CAMEL.find_iter(piece) {
-                        if add(part.as_str()) {
-                            return terms;
-                        }
-                    }
-                } else if add(&piece[start..]) {
-                    return terms;
                 }
             }
         }
     }
     terms
+}
+
+fn push_identifier_term(
+    part: &str,
+    seen: &mut HashSet<String>,
+    terms: &mut Vec<String>,
+    limit: usize,
+) -> bool {
+    if part.len() >= 2 {
+        let lowered = part.to_ascii_lowercase();
+        if seen.insert(lowered.clone()) {
+            terms.push(lowered);
+        }
+    }
+    terms.len() >= limit
+}
+
+// Mirrors /[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+/g from session-search-identifier-split.ts.
+fn camel_parts(piece: &str) -> Vec<&str> {
+    let bytes = piece.as_bytes();
+    let lower_or_digit = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    let mut parts = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let start = at;
+        if bytes[at].is_ascii_uppercase() {
+            let mut run = at;
+            while run < bytes.len() && bytes[run].is_ascii_uppercase() {
+                run += 1;
+            }
+            let acronym = if run == bytes.len() || !bytes[run].is_ascii_lowercase() {
+                Some(run)
+            } else if run - at >= 2 {
+                Some(run - 1)
+            } else {
+                None
+            };
+            match acronym {
+                Some(end) => at = end,
+                None => {
+                    at += 1;
+                    while at < bytes.len() && lower_or_digit(bytes[at]) {
+                        at += 1;
+                    }
+                }
+            }
+        } else {
+            while at < bytes.len() && lower_or_digit(bytes[at]) {
+                at += 1;
+            }
+        }
+        parts.push(&piece[start..at]);
+    }
+    parts
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -759,4 +777,17 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::identifier_terms;
+
+    #[test]
+    fn identifier_terms_match_node_split() {
+        assert_eq!(
+            identifier_terms("H264 A11 HTML5Parser Abc_Def", 4000),
+            ["html5parser", "html", "parser", "abc", "def"]
+        );
+    }
 }

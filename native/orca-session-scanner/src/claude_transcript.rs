@@ -18,6 +18,8 @@ pub struct Transcript {
     pub modified: SystemTime,
     pub agent: &'static str,
     pub root: Option<PathBuf>,
+    /// Journal lastSequence; the version stamp that replaces a stat size for journal rows.
+    pub revision: Option<i64>,
 }
 
 impl Transcript {
@@ -27,6 +29,7 @@ impl Transcript {
             modified: stat.modified()?,
             agent: "claude",
             root: None,
+            revision: None,
         })
     }
 

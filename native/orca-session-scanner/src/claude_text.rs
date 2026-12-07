@@ -1,9 +1,23 @@
+use regex::Regex;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 pub fn whitespace(c: char) -> bool {
     matches!(c, '\u{0009}'..='\u{000d}' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+}
+
+// Mirrors TOKEN_BOUNDARY and FOLDED_DIACRITIC in session-search-message-rows.ts.
+pub fn token_boundary(c: char) -> bool {
+    static TOKEN_CHAR: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"[\p{L}\p{N}\p{Co}_.\-/+]").unwrap());
+    static FOLDED_DIACRITIC: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"[\x{0300}-\x{0304}\x{0306}-\x{030c}\x{030f}\x{0311}\x{031b}\x{0323}-\x{0328}\x{032d}-\x{032e}\x{0330}-\x{0331}]").unwrap()
+    });
+    let mut buf = [0; 4];
+    let text = c.encode_utf8(&mut buf);
+    c.len_utf16() == 1 && !TOKEN_CHAR.is_match(text) && !FOLDED_DIACRITIC.is_match(text)
 }
 
 pub fn trim(value: &str) -> &str {

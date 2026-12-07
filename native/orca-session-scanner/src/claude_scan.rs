@@ -1376,6 +1376,7 @@ pub fn subagents(request: &Value) -> Result<Value, &'static str> {
             modified: SystemTime::UNIX_EPOCH,
             agent: "omp",
             root: None,
+            revision: None,
         };
         let mut rows = Vec::new();
         let mut issues = Vec::new();
@@ -1410,6 +1411,7 @@ pub fn subagents(request: &Value) -> Result<Value, &'static str> {
         modified: SystemTime::UNIX_EPOCH,
         agent: "claude",
         root: None,
+        revision: None,
     };
     let entries: Vec<_> = children(&parent).collect();
     let statuses = if entries.is_empty() {

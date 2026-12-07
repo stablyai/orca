@@ -88,6 +88,7 @@ pub fn discover(paths: &[PathBuf]) -> Vec<Transcript> {
                         modified,
                         agent: "opencode2",
                         root: None,
+                        revision: None,
                     },
                 );
             }
@@ -301,6 +302,7 @@ fn parse_row(database: &Path, id: &str, host: &str, full: bool) -> rusqlite::Res
                 modified,
                 agent: "opencode2",
                 root: None,
+                revision: None,
             };
             let mut session = Session::new(&file);
             session.id = id.to_owned();

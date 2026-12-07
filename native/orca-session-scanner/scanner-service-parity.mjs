@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import {
   additional,
+  indexedDetailRows,
   indexedRows,
+  writeIdentifierFixture,
   writeFixture,
   seedJournalFixtures,
   seedProviderFixtures
@@ -358,7 +360,9 @@ async function run(binary, native, existingDatabase) {
       delete answers.searchSessions.at(-1).value?.durationMs
       delete answers.searchStatus.at(-1).value?.lastReconcileAt
       delete answers.searchStatus.at(-1).value?.lastSweepCompletedAt
-      assert.ok(searchStates.some(({ idle, epoch, status }) => idle && epoch === 1 && status.enabled))
+      assert.ok(
+        searchStates.some(({ idle, epoch, status }) => idle && epoch === 1 && status.enabled)
+      )
       const ranked = { query: 'phaseword', limit: 1, filters: { agents: ['claude'] } }
       async function query(request) {
         const answer = (await requestSearch(request)).at(-1)
@@ -515,6 +519,10 @@ try {
       id: 'phase-older',
       time: olderFixture
     })
+    await writeIdentifierFixture(
+      join(projects, 'synthetic', 'identifier-shadow.jsonl'),
+      new Date('2025-12-29T23:00:00Z')
+    )
   }
   await transcript(parent, prompt, {
     extra: [
@@ -581,6 +589,7 @@ try {
     console.log(`Rust matched Node on ${workload} and invalidation`)
     if (indexed) {
       assertParity(...indexedRows(fixture), 'indexedRows')
+      assertParity(...indexedDetailRows(fixture), 'indexedDetailRows')
       const rustReadsNode = await run(rustArg, true, join(fixture, 'node-index.db'))
       const nodeReadsRust = await run(electronArg, false, join(fixture, 'rust-index.db'))
       if (providers) {

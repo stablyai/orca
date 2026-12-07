@@ -208,7 +208,7 @@ pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Ve
         ""
     };
     let sql = format!(
-        "SELECT r.session_id, r.record_json, r.adopted_native_id, c.last_activity_at
+        "SELECT r.session_id, r.record_json, r.adopted_native_id, c.last_activity_at, c.last_sequence
          FROM agent_session_records AS r
          JOIN journal_chat_state AS c ON c.session_id = r.session_id
          WHERE c.epoch IS NOT NULL AND c.last_sequence > 0 {forgotten}
@@ -227,13 +227,14 @@ pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Ve
             row.get::<_, String>(1)?,
             row.get::<_, Option<String>>(2)?,
             row.get::<_, Option<i64>>(3)?,
+            row.get::<_, Option<i64>>(4)?,
         ))
     }) else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for row in rows.filter_map(Result::ok) {
-        let (session_id, record_json, adopted_native_id, last_activity) = row;
+        let (session_id, record_json, adopted_native_id, last_activity, last_sequence) = row;
         let Ok(parsed): Result<Value, _> = serde_json::from_str(&record_json) else {
             continue;
         };
@@ -257,6 +258,7 @@ pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Ve
             path: PathBuf::from(format!("{}#orca-journal:{}", db_path.display(), session_id)),
             modified: UNIX_EPOCH + Duration::from_millis(mtime_ms.max(0) as u64),
             root: None,
+            revision: Some(last_sequence.unwrap_or(0).max(0)),
         });
     }
     out
@@ -449,6 +451,7 @@ pub fn read_session(
         modified: UNIX_EPOCH + Duration::from_millis(mtime_ms.max(0) as u64),
         agent: provider,
         root: None,
+        revision: None,
     };
     preview.id = native_id.to_owned();
     preview.title = title;

@@ -294,14 +294,48 @@ export function indexedRows(directory) {
   )
 }
 
+export function indexedDetailRows(directory) {
+  return ['rust-index.db', 'node-index.db'].map((filename) => {
+    const path = join(directory, filename)
+    return {
+      messages: readSqlRows(
+        path,
+        `SELECT s.agent, s.session_id, s.file_path, m.role, m.ts, m.text_truncated,
+          f.user_text, f.assistant_text, f.tool_text, f.identifiers
+          FROM messages m JOIN sessions s ON s.id = m.session_row_id
+          JOIN messages_fts f ON f.rowid = m.id
+          ORDER BY s.agent, s.session_id, s.file_path, m.role, m.ts, f.user_text,
+          f.assistant_text, f.identifiers`
+      ),
+      files: readSqlRows(path, 'SELECT path, byte_offset, size_bytes FROM files ORDER BY path')
+    }
+  })
+}
+
+export function writeIdentifierFixture(path, modified) {
+  const user = {
+    type: 'user',
+    sessionId: 'identifier-shadow',
+    timestamp: modified.toISOString(),
+    cwd: dirname(path),
+    message: { role: 'user', content: 'shadowcheck HTML5Parser H264 Abc_Def parseJSONResponse' }
+  }
+  return writeFixture(path, `${JSON.stringify(user)}\n`, modified)
+}
+
 function readIndexRows(path) {
+  return readSqlRows(
+    path,
+    `SELECT agent, session_id, file_path, title, cwd, cwd_key, branch,
+        created_at, updated_at, message_count, resume_command, codex_home, content_hash,
+        content_hash_count FROM sessions ORDER BY agent, session_id, file_path`
+  )
+}
+
+function readSqlRows(path, sql) {
   const db = new DatabaseSync(path, { readOnly: true })
   try {
-    return db
-      .prepare(`SELECT agent, session_id, file_path, title, cwd, cwd_key, branch,
-        created_at, updated_at, message_count, resume_command, codex_home, content_hash,
-        content_hash_count FROM sessions ORDER BY agent, session_id, file_path`)
-      .all()
+    return db.prepare(sql).all()
   } finally {
     db.close()
   }
