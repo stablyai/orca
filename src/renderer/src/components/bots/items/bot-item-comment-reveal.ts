@@ -2,6 +2,7 @@
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { BotItemViewRead } from './use-bot-item-view'
+import { useScrollPaddingBelow } from './use-bot-item-scroll-padding'
 import {
   BOT_ITEM_ACTIVITY_DRAW_EVENT,
   BOT_ITEM_COMMENT_SLOT_ATTRIBUTE
@@ -80,15 +81,19 @@ export function revealBotItemComment(
   flash(target, still)
 }
 
-/** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open. */
+/** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open.
+ *  A reopened item paints from its last read first; if the fresh read names another question, it scrolls there once more.
+ *  Returns the sticky header's ref: its height is the scroller's padding, set before this scroll reads it. */
 export function useScrollToInitialBotItemQuestion(
   scrollRef: RefObject<HTMLDivElement | null>,
   questionId: string | undefined,
   view: BotItemViewRead,
   activityMounted: boolean,
   scrollMessageToTop: (element: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
-): void {
-  const { events, eventsRead, hasEarlier, loadEarlier } = view
+): RefObject<HTMLDivElement | null> {
+  const { events, eventsRead, refreshed, hasEarlier, loadEarlier } = view
+  // Declared first: layout effects run in order, and the scroll below reads this padding.
+  const headerRef = useScrollPaddingBelow(scrollRef, view.item)
   const earliest = events[0]?.id
   const questionUnread =
     eventsRead && questionId !== undefined && !events.some((event) => event.id === questionId)
@@ -98,33 +103,44 @@ export function useScrollToInitialBotItemQuestion(
     }
   }, [questionUnread, hasEarlier, earliest, loadEarlier])
 
-  const settled = useRef(false)
+  // The question scrolled to; `final` once the fresh read has confirmed it (or that there is none).
+  const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
   useLayoutEffect(() => {
-    if (settled.current || !eventsRead || !activityMounted) {
+    const done = settled.current
+    if (done?.final || !eventsRead || !activityMounted) {
+      return
+    }
+    if (done && done.questionId === questionId) {
+      settled.current = { questionId, final: refreshed }
       return
     }
     if (!questionId) {
-      settled.current = true
+      // An older read with no question may predate a new one; only the fresh read settles it.
+      if (refreshed) {
+        settled.current = { questionId, final: true }
+      }
       return
     }
     const target = scrollRef.current?.querySelector<HTMLElement>(
       `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(questionId)}"]`
     )
     if (!target) {
-      if (!hasEarlier) {
-        settled.current = true
+      if (!hasEarlier && refreshed) {
+        settled.current = { questionId, final: true }
       }
       return
     }
-    settled.current = true
+    settled.current = { questionId, final: refreshed }
     scrollMessageToTop(target, undefined, 8)
   }, [
     questionId,
     eventsRead,
+    refreshed,
     activityMounted,
     events.length,
     hasEarlier,
     scrollRef,
     scrollMessageToTop
   ])
+  return headerRef
 }
