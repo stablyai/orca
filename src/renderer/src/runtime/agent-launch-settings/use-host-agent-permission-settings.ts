@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { AgentPermissionSettings } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { useAppStore } from '@/store/index'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
@@ -8,31 +8,79 @@ import {
   type AgentLaunchSettingsOwner
 } from './agent-launch-settings-transport'
 
-// One read per host at a time, so every view of that host shows the same answer.
-const inflight = new Map<string, Promise<AgentPermissionSettings | null>>()
+/** One host's answer, shared by every view of it while any is open; the latest read wins. */
+type HostPermission = {
+  value: AgentPermissionSettings | null
+  read: number
+  listeners: Set<() => void>
+  stop: () => void
+}
 
-function readHostAgentPermission(
-  key: string,
-  owner: AgentLaunchSettingsOwner
-): Promise<AgentPermissionSettings | null> {
-  let read = inflight.get(key)
-  if (!read) {
-    read = readHostAgentLaunchSettings(owner)
-      .then((value) => {
-        const permission = value?.agentPermission
-        return permission
+const hosts = new Map<string, HostPermission>()
+
+function read(key: string, owner: AgentLaunchSettingsOwner, host: HostPermission): void {
+  const current = ++host.read
+  const settle = (value: AgentPermissionSettings | null): void => {
+    if (host.read === current && hosts.get(key) === host) {
+      host.value = value
+      host.listeners.forEach((listener) => listener())
+    }
+  }
+  readHostAgentLaunchSettings(owner).then(
+    (settings) => {
+      const permission = settings?.agentPermission
+      settle(
+        permission
           ? {
               agentPermissionDefault: permission.default,
               agentPermissionOverrides: permission.overrides
             }
           : null
-      })
-      .catch(() => null)
-      .finally(() => inflight.delete(key))
-    inflight.set(key, read)
-  }
-  return read
+      )
+    },
+    () => settle(null)
+  )
 }
+
+function subscribeHost(
+  key: string,
+  owner: AgentLaunchSettingsOwner,
+  listener: () => void
+): () => void {
+  let host = hosts.get(key)
+  if (!host) {
+    const created: HostPermission = { value: null, read: 0, listeners: new Set(), stop: () => {} }
+    const refresh = (): void => read(key, owner, created)
+    const unsubscribe = subscribeHostAgentLaunchSettings((changed) => {
+      if (
+        changed.environmentId === owner.environmentId &&
+        changed.pairingRevision === owner.pairingRevision
+      ) {
+        refresh()
+      }
+    })
+    const disconnect = subscribeRuntimeHostContactRegained(owner.environmentId, refresh)
+    created.stop = () => {
+      unsubscribe()
+      disconnect()
+    }
+    hosts.set(key, created)
+    host = created
+    refresh()
+  }
+  const entry = host
+  entry.listeners.add(listener)
+  return () => {
+    entry.listeners.delete(listener)
+    // Closed everywhere: a later view reads the host again rather than show this answer.
+    if (entry.listeners.size === 0 && hosts.get(key) === entry) {
+      entry.stop()
+      hosts.delete(key)
+    }
+  }
+}
+
+const NO_HOST = (): (() => void) => () => {}
 
 /** A paired host's own Agent Permissions, re-read when they change or contact returns; null until
  *  it answers, when it can't, or with no host. */
@@ -47,41 +95,14 @@ export function useHostAgentPermissionSettings(
   const pairingRevision = environment?.pairingRevision ?? environment?.createdAt
   const runtimeId = environment?.runtimeId ?? undefined
   const key = JSON.stringify([environmentId, pairingRevision, runtimeId])
-  const [answer, setAnswer] = useState<{
-    key: string
-    permission: AgentPermissionSettings | null
-  } | null>(null)
-  useEffect(() => {
-    if (!environmentId) {
-      return
-    }
-    const owner = { environmentId, pairingRevision, runtimeId }
-    let generation = 0
-    const refresh = (): void => {
-      const current = ++generation
-      void readHostAgentPermission(key, owner).then((permission) => {
-        if (current === generation) {
-          setAnswer({ key, permission })
-        }
-      })
-    }
-    const unsubscribe = subscribeHostAgentLaunchSettings((changedOwner) => {
-      if (
-        changedOwner.environmentId === environmentId &&
-        changedOwner.pairingRevision === pairingRevision
-      ) {
-        refresh()
-      }
-    })
-    const disconnect = subscribeRuntimeHostContactRegained(environmentId, refresh)
-    refresh()
-    return () => {
-      generation = -1
-      unsubscribe()
-      disconnect()
-      // A later return to this host must not show this answer before it is read again.
-      setAnswer(null)
-    }
-  }, [environmentId, pairingRevision, runtimeId, key])
-  return answer?.key === key ? answer.permission : null
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId
+        ? subscribeHost(key, { environmentId, pairingRevision, runtimeId }, listener)
+        : NO_HOST(),
+    [environmentId, key, pairingRevision, runtimeId]
+  )
+  return useSyncExternalStore(subscribe, () =>
+    environmentId ? (hosts.get(key)?.value ?? null) : null
+  )
 }
