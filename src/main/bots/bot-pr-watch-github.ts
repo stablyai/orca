@@ -118,8 +118,7 @@ export async function fetchGitHubPrMeta(
 export function createBotPrWatchMetaCache(
   fetchPrMeta: (pr: string, signal?: AbortSignal) => Promise<BotPrWatchLiveMeta | null>,
   now: () => number,
-  signal: AbortSignal,
-  isStopped: () => boolean
+  signal: AbortSignal
 ) {
   const inflight = new Map<string, Promise<BotPrWatchLiveMeta | null>>()
   const fresh = new Map<string, { meta: BotPrWatchLiveMeta; fetchedAt: number }>()
@@ -127,9 +126,7 @@ export function createBotPrWatchMetaCache(
     delete: (pr: string) => void fresh.delete(pr),
     clear: () => (fresh.clear(), inflight.clear()),
     fetch(pr: string, sha: string | null, bypass = false): Promise<BotPrWatchLiveMeta | null> {
-      if (bypass) {
-        fresh.delete(pr)
-      }
+      void (bypass && fresh.delete(pr))
       const hit = !bypass ? fresh.get(pr) : undefined
       const ok =
         hit && now() - hit.fetchedAt <= PR_WATCH_FRESH_CACHE_MS && hit.meta.state === 'open'
@@ -142,7 +139,7 @@ export function createBotPrWatchMetaCache(
       }
       const req = fetchPrMeta(pr, signal)
         .then((meta) => {
-          if (meta && !isStopped()) {
+          if (meta && !signal.aborted) {
             void (fresh.size >= 512 && !fresh.has(pr) && fresh.delete(fresh.keys().next().value!))
             fresh.set(pr, { meta, fetchedAt: now() })
           }
@@ -152,5 +149,16 @@ export function createBotPrWatchMetaCache(
         .finally(() => void (inflight.get(pr) === req && inflight.delete(pr)))
       return !bypass ? (inflight.set(pr, req), req) : req
     }
+  }
+}
+export function createPrLaneQueue() {
+  const lanes = new Map<string, Promise<void>>(),
+    noop = () => undefined
+  return <T>(pr: string, op: () => Promise<T>): Promise<T> => {
+    const next = (lanes.get(pr) ?? Promise.resolve()).catch(noop).then(op)
+    const tail = next.then(noop, noop)
+    lanes.set(pr, tail)
+    void tail.finally(() => void (lanes.get(pr) === tail && lanes.delete(pr)))
+    return next
   }
 }

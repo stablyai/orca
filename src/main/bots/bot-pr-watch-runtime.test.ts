@@ -165,6 +165,12 @@ describe('BotPrWatchRuntime', () => {
 
     const setStatus = (uid: string, botId: string, status: 'done' | 'working') =>
       store.set(uid, { status }, { kind: 'bot', botId, chatId: `chat-${botId}` })
+    const send = (
+      botId: string,
+      triggerId: string,
+      ev: Partial<Exclude<TriggerDelivery['event'], { webhook: unknown }>> & { key: string }
+    ) => runtime.handleTriggerDelivery(delivery(botId, triggerId, ev))
+    const byPr = (pr = 'acme/app#42') => store.prWatchByPr(pr)
 
     return {
       store,
@@ -174,6 +180,8 @@ describe('BotPrWatchRuntime', () => {
       syncCalls,
       addPrItem,
       setStatus,
+      send,
+      byPr,
       get metaCalls() {
         return metaCalls
       },
@@ -224,16 +232,12 @@ describe('BotPrWatchRuntime', () => {
       await h.runtime.flush()
 
       // Non-owner bot-a drops before fetchPrMeta; owner bot-b wakes with memorySource + automationRun.
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
-      )
+      await h.send('bot-a', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
       expect(h.wakes).toHaveLength(0)
       expect(h.metaCalls).toBe(0)
 
       expect(
-        await h.runtime.handleTriggerDelivery(
-          delivery('bot-b', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
-        )
+        await h.send('bot-b', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
       ).toBe(true)
       expect(h.wakes).toHaveLength(1)
       expect(h.wakes[0]?.botId).toBe('bot-b')
@@ -241,9 +245,7 @@ describe('BotPrWatchRuntime', () => {
       expect(h.wakes[0]?.run.automationRun?.event?.place).toBe('acme/app#42')
 
       // Duplicate key and explicit watch-pr suppression drop cleanly.
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-b', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
-      )
+      await h.send('bot-b', 'bpw:ci_failed', { key: 'k-ci-1', occurredAt: NOW + 11_000 })
       h.setAutomations([
         {
           enabled: true,
@@ -252,38 +254,28 @@ describe('BotPrWatchRuntime', () => {
           on: [{ id: 't1', source: 'github', event: 'ci_failed', subject: 'acme/app#42' }]
         }
       ])
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-b', 'bpw:ci_failed', { key: 'k-exp', occurredAt: NOW + 12_000 })
-      )
+      await h.send('bot-b', 'bpw:ci_failed', { key: 'k-exp', occurredAt: NOW + 12_000 })
       expect(h.wakes).toHaveLength(1)
       h.setAutomations([])
 
       // Non-owner receiving pr_merged first MUST NOT tombstone owner bot-b's active watch.
       h.setClock(NOW + 13_000)
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:pr_merged', { key: 'k-m-nonowner', occurredAt: NOW + 13_000 })
-      )
-      expect(h.store.prWatchByPr('acme/app#42').every((w) => w.pausedReason === null)).toBe(true)
+      await h.send('bot-a', 'bpw:pr_merged', { key: 'k-m-nonowner', occurredAt: NOW + 13_000 })
+      expect(h.byPr().every((w) => w.pausedReason === null)).toBe(true)
 
       // Pause-before-dispatch on 4th CI failure.
       h.store.prWatchUpdate('bot-b', 'acme/app#42', { ciCycles: 3, updatedAt: NOW + 13_500 })
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-b', 'bpw:ci_failed', { key: 'k-cap', occurredAt: NOW + 13_500 })
-      )
+      await h.send('bot-b', 'bpw:ci_failed', { key: 'k-cap', occurredAt: NOW + 13_500 })
       expect(h.handoffs).toHaveLength(1)
       expect(h.handoffs[0]?.dbPausedBefore).toBe('ci_conflict_cap')
 
       // Terminal-before-dispatch: bot-a (now sole active owner) merges -> DB already 'merged' before wakeBot.
       h.setClock(NOW + 14_000)
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:pr_merged', { key: 'k-merged', occurredAt: NOW + 14_000 })
-      )
+      await h.send('bot-a', 'bpw:pr_merged', { key: 'k-merged', occurredAt: NOW + 14_000 })
       expect(h.wakes).toHaveLength(2)
       expect(h.wakes[1]?.botId).toBe('bot-a')
       expect(h.wakes[1]?.dbPausedBefore).toBe('merged')
-      expect(h.store.prWatchByPr('acme/app#42').every((w) => w.pausedReason === 'merged')).toBe(
-        true
-      )
+      expect(h.byPr().every((w) => w.pausedReason === 'merged')).toBe(true)
       expect(h.runtime.triggers()).toEqual([])
     } finally {
       h.dispose()
@@ -314,56 +306,40 @@ describe('BotPrWatchRuntime', () => {
       expect(picked?.data.headSha).toBe('newsha')
 
       // Review-bot comment drops before fetchPrMeta; failed fetch enforces 5m cooldown.
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:comment', {
-          key: 'k-bot',
-          actor: 'coderabbitai[bot]',
-          occurredAt: NOW + 1_000
-        })
-      )
+      await h.send('bot-a', 'bpw:comment', {
+        key: 'k-bot',
+        actor: 'coderabbitai[bot]',
+        occurredAt: NOW + 1_000
+      })
       expect(h.metaCalls).toBe(0)
       h.setMeta(null)
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:ci_failed', { key: 'k-f1', occurredAt: NOW + 2_000 })
-      )
+      await h.send('bot-a', 'bpw:ci_failed', { key: 'k-f1', occurredAt: NOW + 2_000 })
       h.setClock(NOW + 60_000)
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:ci_failed', { key: 'k-f2', occurredAt: NOW + 60_000 })
-      )
+      await h.send('bot-a', 'bpw:ci_failed', { key: 'k-f2', occurredAt: NOW + 60_000 })
       expect(h.metaCalls).toBe(1)
 
       // After cooldown, 5 same-SHA comments make only 1 live fetchPrMeta call (burst reuse).
       h.setClock(NOW + 400_000)
       h.setMeta({ draft: false, headSha: 'aaa111', state: 'open' })
       for (let i = 0; i < 5; i++) {
-        await h.runtime.handleTriggerDelivery(
-          delivery('bot-a', 'bpw:comment', {
-            key: `k-burst-${i}`,
-            occurredAt: NOW + 400_000 + i * 100
-          })
-        )
+        await h.send('bot-a', 'bpw:comment', {
+          key: `k-burst-${i}`,
+          occurredAt: NOW + 400_000 + i * 100
+        })
       }
       expect(h.metaCalls).toBe(2)
       expect(h.wakes).toHaveLength(5)
 
       // Duplicate SHA-less bot pr_pushed must NOT false-pause; human SHA-less push after ci_passed MUST bypass burst cache.
       h.setMeta({ draft: false, headSha: null, state: 'open' })
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
-      )
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
-      )
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBeNull()
+      await h.send('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
+      await h.send('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
+      expect(h.byPr()[0]?.pausedReason).toBeNull()
       h.setMeta({ draft: false, headSha: 'aaa111', state: 'open' })
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:ci_passed', { key: 'k-pass-1', occurredAt: NOW + 402_500 })
-      )
+      await h.send('bot-a', 'bpw:ci_passed', { key: 'k-pass-1', occurredAt: NOW + 402_500 })
       h.setMeta({ draft: false, headSha: 'bbb222', state: 'open' })
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:pr_pushed', { key: 'k-human-push', occurredAt: NOW + 403_000 })
-      )
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('human_takeover')
+      await h.send('bot-a', 'bpw:pr_pushed', { key: 'k-human-push', occurredAt: NOW + 403_000 })
+      expect(h.byPr()[0]?.pausedReason).toBe('human_takeover')
       expect(h.handoffs).toHaveLength(1)
     } finally {
       h.dispose()
@@ -398,12 +374,10 @@ describe('BotPrWatchRuntime', () => {
 
       h.setWakeError(new Error('chat busy'))
       expect(
-        await h.runtime.handleTriggerDelivery(
-          delivery('bot-a', 'bpw:ci_failed', { key: 'k-retry', occurredAt: NOW + 1_500 })
-        )
+        await h.send('bot-a', 'bpw:ci_failed', { key: 'k-retry', occurredAt: NOW + 1_500 })
       ).toBe(false)
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.lastKey).toBe('k-retry-ok')
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.ciCycles).toBe(1)
+      expect(h.byPr()[0]?.lastKey).toBe('k-retry-ok')
+      expect(h.byPr()[0]?.ciCycles).toBe(1)
       h.setWakeError(null)
 
       // Global botsEnabled=false blocks non-terminal delivery before fetchPrMeta.
@@ -411,16 +385,14 @@ describe('BotPrWatchRuntime', () => {
       h.runtime.onBotsOrSettingsChanged()
       expect(h.runtime.triggers()).toEqual([])
       const callsBefore = h.metaCalls
-      await h.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:comment', { key: 'k-off', occurredAt: NOW + 2_000 })
-      )
+      await h.send('bot-a', 'bpw:comment', { key: 'k-off', occurredAt: NOW + 2_000 })
       expect(h.metaCalls).toBe(callsBefore)
       expect(h.wakes).toHaveLength(1)
       h.setBotsEnabled(true)
       h.runtime.onBotsOrSettingsChanged()
       await h.runtime.flush()
 
-      // Closing item while wakeBot waits withdraws via beforeDelivery; atomic rollback never clobbers item_closed.
+      // Closing item while wakeBot waits withdraws via beforeDelivery; atomic rollback preserves item_closed & owner activity.
       h.setClock(NOW + 10_000)
       h.setWakeImpl(async () => {
         h.setStatus(item.uid, 'bot-a', 'done')
@@ -428,44 +400,48 @@ describe('BotPrWatchRuntime', () => {
         await h.runtime.flush()
       })
       expect(
-        await h.runtime.handleTriggerDelivery(
-          delivery('bot-a', 'bpw:comment', { key: 'k-close-in-lock', occurredAt: NOW + 10_000 })
-        )
+        await h.send('bot-a', 'bpw:comment', { key: 'k-close-in-lock', occurredAt: NOW + 10_000 })
       ).toBe(false)
       expect(h.wakes).toHaveLength(1)
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('item_closed')
+      expect(h.byPr()[0]?.pausedReason).toBe('item_closed')
       h.setWakeImpl(null)
       h.setStatus(item.uid, 'bot-a', 'working')
       h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
       await h.runtime.flush()
-      // Intervening item_closed right before atomic rollback write must not be overwritten.
       h.setWakeError(new Error('chat busy'))
       h.setUpdateHook(async () => {
-        if (h.store.prWatchByPr('acme/app#42')[0]?.lastKey === 'k-race-rb') {
+        if (h.byPr()[0]?.lastKey === 'k-race-rb') {
           h.setStatus(item.uid, 'bot-a', 'done')
           h.store.prWatchSync({ itemUid: item.uid }, NOW + 12_000)
         }
       })
       expect(
-        await h.runtime.handleTriggerDelivery(
-          delivery('bot-a', 'bpw:comment', { key: 'k-race-rb', occurredAt: NOW + 12_000 })
-        )
+        await h.send('bot-a', 'bpw:comment', { key: 'k-race-rb', occurredAt: NOW + 12_000 })
       ).toBe(false)
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('item_closed')
+      expect(h.byPr()[0]?.pausedReason).toBe('item_closed')
       h.setUpdateHook(null)
       h.setWakeError(null)
       h.setStatus(item.uid, 'bot-a', 'working')
       h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
       await h.runtime.flush()
+      // Failed-send rollback preserves intervening owner activity synced during retry.
+      h.setClock(NOW + 15_000)
+      h.setWakeImpl(async () => {
+        h.store.ownerComment(item.uid, 'owner reply', { kind: 'owner' }, [], NOW + 15_000)
+        throw new Error('chat busy')
+      })
+      expect(
+        await h.send('bot-a', 'bpw:comment', { key: 'k-rb-human', occurredAt: NOW + 15_000 })
+      ).toBe(false)
+      expect(h.byPr()[0]?.humanAt).toBe(NOW + 15_000)
+      h.setWakeImpl(null)
 
       // Closing item mid-fetch cancels the wake before persistence.
       let releaseFetch!: () => void
       let markFetchStarted!: () => void
       const fetchStarted = new Promise<void>((r) => (markFetchStarted = r))
-      let seenSignal: AbortSignal | undefined
       h.setClock(NOW + 200_000)
-      h.setFetchImpl(async (_pr, signal) => {
-        seenSignal = signal
+      h.setFetchImpl(async () => {
         const gate = new Promise<void>((r) => (releaseFetch = r))
         markFetchStarted()
         await gate
@@ -525,9 +501,28 @@ describe('BotPrWatchRuntime', () => {
         h3.dispose()
       }
 
-      // dispose() aborts signal cleanly.
+      // dispose() while fetch is still pending aborts signal and settles without waking.
+      h.setStatus(item.uid, 'bot-a', 'working')
+      h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
+      await h.runtime.flush()
+      let markDispStarted!: () => void
+      const dispStarted = new Promise<void>((r) => (markDispStarted = r))
+      let dispSignal: AbortSignal | undefined
+      h.setClock(NOW + 300_000)
+      h.setFetchImpl(async (_pr, signal) => {
+        dispSignal = signal
+        markDispStarted()
+        await new Promise<void>((r) => signal?.addEventListener('abort', () => r(), { once: true }))
+        return { draft: false, headSha: 'aaa111', state: 'open' }
+      })
+      const dispPending = h.runtime.handleTriggerDelivery(
+        delivery('bot-a', 'bpw:comment', { key: 'k-disp-fetch', occurredAt: NOW + 300_000 })
+      )
+      await dispStarted
       h.runtime.dispose()
-      expect(seenSignal?.aborted).toBe(true)
+      expect(dispSignal?.aborted).toBe(true)
+      expect(await dispPending).toBe(false)
+      expect(h.wakes).toHaveLength(1)
     } finally {
       h.dispose()
     }

@@ -24,11 +24,10 @@ export function createRuntimeBotPrWatch(runtime: OrcaRuntimeService, store: Stor
       const items = runtime.botItems.openedStore() ?? (await runtime.botItems.existingStore(false))
       const item = items ? await items.get(itemUid) : null
       if (items && item && isOpenBotItemStatus(item.status)) {
-        await items.set(
-          item.uid,
-          { status: 'needs_you', comment },
-          { kind: 'bot', botId: item.ownerBotId, chatId: item.chatId }
-        )
+        const actor = { kind: 'bot' as const, botId: item.ownerBotId, chatId: item.chatId }
+        await (item.status === 'needs_you'
+          ? items.comment(item.uid, comment, actor)
+          : items.set(item.uid, { status: 'needs_you', comment }, actor))
         runtime.botItems.changed([item])
       }
     }
