@@ -42,8 +42,10 @@ export function IntegrationsPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const reviewHostScope = isWebClientLocation() ? undefined : hostScope
-  const pickedPreflight = usePickedPreflightCardStatuses(reviewHostScope)
-  useIntegrationProviderStatusRefresh(hostScope, !pickedPreflight)
+  const usesStorePreflight = useIntegrationProviderStatusRefresh(hostScope, reviewHostScope)
+  const pickedPreflight = usePickedPreflightCardStatuses(
+    usesStorePreflight ? undefined : reviewHostScope
+  )
   const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight }
 
   return (

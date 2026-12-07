@@ -4,10 +4,8 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { useAppStore } from '@/store/index'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { getActiveWorkspaceOwnerTarget } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
-import { isSameHost, NO_PICKED_HOST } from '../task-trackers/integration-card-connection'
+import { NO_PICKED_HOST } from '../task-trackers/integration-card-connection'
 import { useHostIntegrationConnection } from '../task-trackers/use-host-integration-connection'
 import { PREFLIGHT_ADAPTER } from './source-control-host-adapters'
 import { getPreflightIntegrationStatuses } from './integrations-pane-status'
@@ -71,12 +69,8 @@ export type ReviewProviderCardProps = {
 export function usePickedPreflightCardStatuses(
   hostScope?: SettingsHostScope
 ): PreflightCardStatuses | undefined {
-  const usesStore = useStorePreflightForHost(hostScope)
-  const picked = useHostIntegrationConnection(
-    usesStore ? NO_PICKED_HOST : (hostScope ?? NO_PICKED_HOST),
-    PREFLIGHT_ADAPTER
-  )
-  if (usesStore || !hostScope) {
+  const picked = useHostIntegrationConnection(hostScope ?? NO_PICKED_HOST, PREFLIGHT_ADAPTER)
+  if (!hostScope) {
     return undefined
   }
   return {
@@ -87,18 +81,6 @@ export function usePickedPreflightCardStatuses(
     refresh: () => picked.recheck(),
     refreshAfterWrite: () => picked.recheck({ supersedePending: true })
   }
-}
-
-function useStorePreflightForHost(hostScope?: SettingsHostScope): boolean {
-  return useAppStore(
-    (s) =>
-      !hostScope ||
-      (hostScope.available &&
-        isSameHost(
-          hostScope.target,
-          getActiveWorkspaceOwnerTarget(s) ?? defaultScopeHost(s.settings)
-        ))
-  )
 }
 
 export function usePreflightCardStatuses(

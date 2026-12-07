@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
   getEnvironmentRuntimeIdentityKey,
+  getEnvironmentRuntimeContextKey,
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
@@ -12,8 +14,8 @@ import { useAppStore } from '@/store/index'
 
 export function useIntegrationProviderStatusRefresh(
   hostScope?: SettingsHostScope,
-  usesStorePreflight = true
-): void {
+  reviewHostScope?: SettingsHostScope
+): boolean {
   const settings = useAppStore((s) => s.settings)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
@@ -24,9 +26,22 @@ export function useIntegrationProviderStatusRefresh(
   const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
   const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
   const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const expectedPreflightContextKey = useAppStore((s) =>
-    localPreflightContextKey(getLocalPreflightContext(s))
+  const { expectedPreflightContextKey, storePreflightRuntimeKey } = useAppStore(
+    useShallow((s) => {
+      const context = getLocalPreflightContext(s)
+      return {
+        expectedPreflightContextKey: localPreflightContextKey(context),
+        storePreflightRuntimeKey: context?.runtimeContextKey
+      }
+    })
   )
+  const pickedPreflightRuntimeKey =
+    reviewHostScope?.target.kind === 'environment'
+      ? getEnvironmentRuntimeContextKey(reviewHostScope.target.environmentId)
+      : undefined
+  const usesStorePreflight =
+    !reviewHostScope ||
+    (reviewHostScope.available && storePreflightRuntimeKey === pickedPreflightRuntimeKey)
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
@@ -84,4 +99,5 @@ export function useIntegrationProviderStatusRefresh(
     providerRuntimeContextKey,
     refreshPreflightStatus
   ])
+  return usesStorePreflight
 }
