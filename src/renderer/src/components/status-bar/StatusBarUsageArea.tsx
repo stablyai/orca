@@ -9,6 +9,11 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
+import { isUsageOptionsMenuTarget } from './usage/UsageOptionsMenu'
+import {
+  getAvailableStatusBarUsageItems,
+  type StatusBarUsageAgentId
+} from './composition/StatusBarVisibilityMenu'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -48,6 +53,7 @@ export function StatusBarUsageArea({
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
+    detectedAgentIds,
     handleManageAccounts,
     handleOpenProviderAccounts,
     handleRefresh,
@@ -59,15 +65,28 @@ export function StatusBarUsageArea({
     isProviderRefreshing,
     isRefreshing,
     ownerUsage,
+    recordFeatureInteraction,
     remoteOwner,
     rosterProviders,
     setStatusBarUsageMode,
     showEmptyUsageCta,
+    statusBarItems,
     statusBarUsageMode,
+    toggleStatusBarItem,
     usageMenuFocusHandoff,
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const agentItems = getAvailableStatusBarUsageItems({
+    detectedAgentIds,
+    rateLimits: ownerUsage.rateLimits,
+    statusBarItems,
+    t
+  })
+  const handleToggleAgent = (id: StatusBarUsageAgentId): void => {
+    recordFeatureInteraction('usage-tracking')
+    toggleStatusBarItem(id)
+  }
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -168,12 +187,12 @@ export function StatusBarUsageArea({
                 variant="picker"
                 className="w-[440px] max-w-[calc(100vw-1rem)]"
                 onInteractOutside={(event) => {
-                  if (isUsageDialogTarget(event.target)) {
+                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                     event.preventDefault()
                   }
                 }}
                 onPointerDownOutside={(event) => {
-                  if (isUsageDialogTarget(event.target)) {
+                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                     event.preventDefault()
                     return
                   }
@@ -201,6 +220,8 @@ export function StatusBarUsageArea({
                   canSignIn={canSignInFromUsageRow}
                   onManageAccounts={handleManageAccounts}
                   onUsageDetails={handleUsageDetails}
+                  agentItems={agentItems}
+                  onToggleAgent={handleToggleAgent}
                   renderRow={(p, rowNode, renderRowWithAction) => {
                     // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
                     if (isOwnerNotSetUpPlaceholder(p)) {
