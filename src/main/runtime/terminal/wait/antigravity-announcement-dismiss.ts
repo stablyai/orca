@@ -110,9 +110,11 @@ export async function isWorkerStartStillBlocked(
   reusesTerminal: boolean
 ): Promise<boolean> {
   const mode = reusesTerminal ? { acceptsMidTurnInput: true } : { launchReadiness: true }
-  const probe = await runtime
-    .waitForTerminal(handle, { condition: 'tui-idle', ...mode, timeoutMs: 1 })
-    .catch(() => null)
+  const probeWait = () =>
+    runtime
+      .waitForTerminal(handle, { condition: 'tui-idle', ...mode, timeoutMs: 1 })
+      .catch(() => null)
+  const probe = await probeWait()
   if (probe?.satisfied !== false || probe.blockedReason === undefined) {
     return false
   }
@@ -125,13 +127,18 @@ export async function isWorkerStartStillBlocked(
   const screen = await Promise.resolve()
     .then(() => runtime.readTerminal?.(handle, { screen: true }))
     .catch(() => null)
-  return !(
-    screen !== null &&
-    screen !== undefined &&
-    screen.source !== 'screen-unavailable' &&
-    !hasAntigravityAnnouncementBanner(screen.tail) &&
-    detectTerminalWaitBlockedReason(screen.tail.join('\n')) === null
-  )
+  if (
+    !screen ||
+    screen.source === 'screen-unavailable' ||
+    hasAntigravityAnnouncementBanner(screen.tail) ||
+    detectTerminalWaitBlockedReason(screen.tail.join('\n')) !== null
+  ) {
+    return true
+  }
+  // Only unblock once readiness itself observes the refreshed screen; if readTerminal did not
+  // refresh the cache that waitForTerminal reads, stay blocked to avoid spinning the background loop.
+  const recheck = await probeWait()
+  return recheck?.satisfied === false && recheck.blockedReason !== undefined
 }
 
 function screenShowsDismissibleAnnouncement(

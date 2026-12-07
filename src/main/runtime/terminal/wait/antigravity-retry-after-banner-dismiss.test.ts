@@ -75,63 +75,68 @@ describe('Antigravity worker-start retry after banner dismiss (#59684)', () => {
     vi.useRealTimers()
   })
 
-  it('auto-dismisses an Antigravity announcement banner on a reused pane while refusing drafts', async () => {
-    const runtime = new TestAntigravityRuntime()
-    const ptyId = 'pty-agy-reuse-banner'
-    const handle = 'term_agy_reuse_banner'
-    const writes: string[] = []
-    let seq = 1
+  it(
+    'auto-dismisses an Antigravity announcement banner on a reused pane while refusing drafts',
+    async () => {
+      const runtime = new TestAntigravityRuntime()
+      const ptyId = 'pty-agy-reuse-banner'
+      const handle = 'term_agy_reuse_banner'
+      const writes: string[] = []
+      let seq = 1
 
-    runtime.setPtyController({
-      write: (_ptyId: string, data: string) => {
-        writes.push(data)
-        if (data === '\x1b') {
-          queueMicrotask(() => {
-            runtime.onPtyData(ptyId, CLEAN_SCREEN, ++seq)
-          })
-        }
-        return true
-      },
-      kill: () => false,
-      getForegroundProcess: async () => 'agy',
-      getSize: () => ({ cols: COLS, rows: ROWS })
-    })
-    runtime.registerPty(ptyId, 'workspace')
-    runtime.registerPreAllocatedHandleForPty(ptyId, handle)
-
-    try {
-      runtime.onPtyData(ptyId, `\x1b]0;agy\x07\x1b]133;C\x07${BANNER_SCREEN}`, seq)
-      await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
-      expect(await runtime.isTerminalRunningSettledPromptAgent(handle)).toBe(true)
-
-      // 1. Reused pane with active banner auto-dismisses with Esc and becomes ready.
-      const ready = await waitForWorkerAgentReady(runtime, handle, {
-        agent: 'antigravity',
-        reusesTerminal: true,
-        timeoutMs: 10_000
+      runtime.setPtyController({
+        write: (_ptyId: string, data: string) => {
+          writes.push(data)
+          if (data === '\x1b') {
+            queueMicrotask(() => {
+              runtime.onPtyData(ptyId, CLEAN_SCREEN, ++seq)
+            })
+          }
+          return true
+        },
+        kill: () => false,
+        getForegroundProcess: async () => 'agy',
+        getSize: () => ({ cols: COLS, rows: ROWS })
       })
-      expect(ready).toMatchObject({
-        satisfied: true,
-        status: 'running'
-      })
-      expect(writes).toEqual(['\x1b'])
+      runtime.registerPty(ptyId, 'workspace')
+      runtime.registerPreAllocatedHandleForPty(ptyId, handle)
 
-      // 2. Reused pane with a user draft in the composer must NOT send Esc and must stay unready.
-      writes.length = 0
-      runtime.onPtyData(ptyId, BANNER_WITH_DRAFT_SCREEN, ++seq)
-      await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
-      await expect(
-        waitForWorkerAgentReady(runtime, handle, {
+      try {
+        runtime.onPtyData(ptyId, `\x1b]0;agy\x07\x1b]133;C\x07${BANNER_SCREEN}`, seq)
+        await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
+        expect(await runtime.isTerminalRunningSettledPromptAgent(handle)).toBe(true)
+
+        // 1. Reused pane with active banner auto-dismisses with Esc and becomes ready.
+        const ready = await waitForWorkerAgentReady(runtime, handle, {
           agent: 'antigravity',
           reusesTerminal: true,
-          timeoutMs: 400
+          timeoutMs: 10_000
         })
-      ).rejects.toThrow('timeout')
-      expect(writes).toEqual([])
-    } finally {
-      await runtime.onPtyExit(ptyId, 0)
-    }
-  }, 15_000)
+        expect(ready).toMatchObject({
+          satisfied: true,
+          status: 'running'
+        })
+        expect(writes).toEqual(['\x1b'])
+
+        // 2. Reused pane with a user draft in the composer must NOT send Esc and must stay unready.
+        writes.length = 0
+        runtime.onPtyData(ptyId, BANNER_WITH_DRAFT_SCREEN, ++seq)
+        await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
+        await expect(
+          waitForWorkerAgentReady(runtime, handle, {
+            agent: 'antigravity',
+            reusesTerminal: true,
+            timeoutMs: 400
+          })
+        ).rejects.toThrow('timeout')
+        expect(writes).toEqual([])
+      } finally {
+        await runtime.onPtyExit(ptyId, 0)
+      }
+    },
+    // Real PTY bookkeeping plus Antigravity banner dismiss and quiescence wait exceed the 5s default timeout.
+    15_000
+  )
 
   it('becomes ready on retry in the same pane after manual Esc dismissed the banner when readRuledScreen is unavailable (provider-preferred pane with stale tail)', async () => {
     vi.useFakeTimers()
@@ -263,54 +268,127 @@ describe('Antigravity worker-start retry after banner dismiss (#59684)', () => {
     expect(readCount).toBe(2)
   })
 
-  it('unblocks background readiness stillBlocked check when a fresh screen proves the banner is gone', async () => {
-    const baseRuntime = {
-      waitForTerminal: vi.fn(async () => ({
-        handle: 'term-agy-bg',
-        condition: 'tui-idle' as const,
-        satisfied: false,
-        status: 'running' as const,
-        exitCode: null,
-        blockedReason: 'agent-startup-menu-prompt' as const
-      }))
+  it('unblocks background readiness stillBlocked check only when re-probing readiness also clears', async () => {
+    const blockedResult = {
+      handle: 'term-agy-bg',
+      condition: 'tui-idle' as const,
+      satisfied: false,
+      status: 'running' as const,
+      exitCode: null,
+      blockedReason: 'agent-startup-menu-prompt' as const
+    }
+    const cleanScreen = {
+      handle: 'term-agy-bg',
+      status: 'running' as const,
+      nextCursor: '0',
+      source: 'screen' as const,
+      tail: CLEAN_LINES,
+      truncated: false
     }
 
-    // Fresh clean screen clears the stale tail block.
+    // 1. Fresh clean screen refreshes the cache so the re-probe clears -> returns false.
+    let refreshed = false
     await expect(
       isWorkerStartStillBlocked(
         {
-          ...baseRuntime,
-          readTerminal: vi.fn(async () => ({
-            handle: 'term-agy-bg',
-            status: 'running' as const,
-            nextCursor: '0',
-            source: 'screen' as const,
-            tail: CLEAN_LINES,
-            truncated: false
-          }))
+          waitForTerminal: vi.fn(async () =>
+            refreshed
+              ? { ...blockedResult, satisfied: true, blockedReason: undefined }
+              : blockedResult
+          ),
+          readTerminal: vi.fn(async () => {
+            refreshed = true
+            return cleanScreen
+          })
         },
         'term-agy-bg',
         true
       )
     ).resolves.toBe(false)
 
-    // Real Claude startup menu or screen-unavailable stays blocked.
+    // 2. Clean screen did NOT refresh what waitForTerminal reads -> stays blocked to avoid spinning.
     await expect(
       isWorkerStartStillBlocked(
         {
-          ...baseRuntime,
+          waitForTerminal: vi.fn(async () => blockedResult),
+          readTerminal: vi.fn(async () => cleanScreen)
+        },
+        'term-agy-bg',
+        true
+      )
+    ).resolves.toBe(true)
+
+    // 3. screen-unavailable stays blocked.
+    await expect(
+      isWorkerStartStillBlocked(
+        {
+          waitForTerminal: vi.fn(async () => blockedResult),
           readTerminal: vi.fn(async () => ({
-            handle: 'term-agy-bg',
-            status: 'running' as const,
-            nextCursor: '0',
-            source: 'screen-unavailable' as const,
-            tail: CLEAN_LINES,
-            truncated: false
+            ...cleanScreen,
+            source: 'screen-unavailable' as const
           }))
         },
         'term-agy-bg',
         true
       )
     ).resolves.toBe(true)
+  })
+
+  it('holds provider-preferred Antigravity panes when the fresh provider screen contains a user draft', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_NOW)
+    const runtime = new TestAntigravityRuntime()
+    const ptyId = 'pty-agy-provider-draft'
+    const handle = 'term_agy_provider_draft'
+    const draftLines = [
+      'Antigravity CLI 1.5.25',
+      'user@example.com (Google AI Ultra)',
+      RULE,
+      '> user is typing a draft',
+      RULE,
+      '? for shortcuts                                      auto · Gemini 4 Neon · high'
+    ]
+    let seq = 1
+    let outputSeq = 0
+
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => false,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: COLS, rows: ROWS }),
+      canProvideAuthoritativeBufferSnapshot: () => true,
+      serializeProviderBuffer: async () => ({
+        data: '',
+        cols: COLS,
+        rows: ROWS,
+        seq: outputSeq,
+        source: 'headless',
+        alternateScreen: false,
+        visibleProjection: { lines: draftLines }
+      })
+    })
+    runtime.registerPty(ptyId, 'workspace')
+    runtime.registerPreAllocatedHandleForPty(ptyId, handle)
+
+    try {
+      outputSeq = runtime.onPtyData(ptyId, `\x1b]0;agy\x07\x1b]133;C\x07${BANNER_SCREEN}`, seq)
+      await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
+      expect(await runtime.isTerminalRunningSettledPromptAgent(handle)).toBe(true)
+
+      runtime.markProviderSnapshotPreferred(ptyId)
+      outputSeq = runtime.onPtyData(
+        ptyId,
+        '\x1b[3;1H\x1b[2K\x1b[4;1H\x1b[2K\x1b[5;1H\x1b[2K',
+        ++seq
+      )
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      // Populate the fresh provider screen containing a user draft (no banner).
+      await runtime.readTerminal(handle, { screen: true })
+      // Stale tail banner is cleared, but the provider draft must hold readiness (never ready-weak).
+      expect(runtime.evaluateIdle(ptyId)).toEqual({ kind: 'pending', quietForeground: 'closed' })
+    } finally {
+      await runtime.onPtyExit(ptyId, 0)
+    }
   })
 })

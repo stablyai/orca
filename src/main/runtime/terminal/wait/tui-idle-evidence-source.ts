@@ -5,6 +5,7 @@ import {
   antigravityComposerHoldsDraft,
   isAntigravityEmptyIdleComposer
 } from '../../../../shared/terminal/input/antigravity-composer'
+import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
 import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
@@ -233,7 +234,14 @@ export function ptyTuiIdleEvidence(
     }
     if (!antigravityDraftRead) {
       const cursor = source.readCursorLineContext?.(pty.ptyId) ?? null
-      antigravityDraft = cursor !== null && antigravityComposerHoldsDraft(cursor)
+      if (cursor !== null) {
+        antigravityDraft = antigravityComposerHoldsDraft(cursor)
+      } else {
+        const providerLines = source.readProviderScreenLines?.(pty.ptyId) ?? null
+        antigravityDraft =
+          providerLines !== null &&
+          providerVisibleScreenHasComposerDraft({ lines: [...providerLines] }, true, true)
+      }
       antigravityDraftRead = true
     }
     return antigravityDraft
