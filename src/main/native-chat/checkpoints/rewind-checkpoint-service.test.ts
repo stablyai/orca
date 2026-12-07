@@ -19,6 +19,7 @@ import {
   readRewindCheckpointStorage
 } from './rewind-checkpoint-sqlite'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
+import { NoRepositoryWorkspaceCache } from './rewind-checkpoint-no-repository-cache'
 import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
 import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -419,6 +420,37 @@ describe('RewindCheckpointService', () => {
       ).toHaveLength(1)
     }
   )
+
+  it('bounds no-repo drain exclusions so the query still runs and other debt stays reachable', async () => {
+    const cache = new NoRepositoryWorkspaceCache(() => 0)
+    for (let workspace = 0; workspace < 200; workspace++) {
+      const spellings = Array.from({ length: 10 }, (_, s) => `/nongit/${workspace}${'/'.repeat(s)}`)
+      cache.note(`key-${workspace}`, null, spellings.slice(0, 5))
+      cache.matches(`key-${workspace}`, spellings.slice(5))
+    }
+    // A spelling that no longer fits is not reported as skipped, so cleanup re-probes and requeues its rows.
+    expect(cache.matches('key-199', ['/nongit/199/////////////'])).toBe(false)
+    const { storage } = createSqliteStorage()
+    await storage.write({
+      kind: 'upsert',
+      row: {
+        sessionId: 'sess-real',
+        itemId: 'orca:send:r1',
+        checkpointRef: turnCheckpointRef('sess-real', 'orca:send:r1'),
+        cwd: '/real',
+        wslDistro: null,
+        gitCommonDir: null,
+        status: 'deleting',
+        capturedAt: 1
+      }
+    })
+    const pending = await storage.read({
+      kind: 'list-deleting',
+      limit: 64,
+      exclude: cache.exclusions()
+    })
+    expect(pending.map((row) => row.cwd)).toEqual(['/real'])
+  })
 
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {
     const repo = await createRepo()
