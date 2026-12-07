@@ -61,23 +61,27 @@ describe.runIf(process.platform === 'win32')('removeWorkspaceCopy with the copy 
           })
         })
     )
-    const started = Date.now()
+    // Why no timing check: the fake scan only ends when aborted, so a removal that waited for it never returns.
     const removed = await removeWorkspaceCopy(host, ws, 'one', {}, { awaitFolderDeletion: true })
     expect(removed.folderDeleted).toBe(true)
-    expect(Date.now() - started).toBeLessThan(3_000)
     expect((await scan).stderr).toBe('aborted')
   })
 
-  it('refuses without touching Perforce while the copy stays held', async () => {
-    const host = createFakeCopyHost(server, base)
-    await createWorkspaceCopy(host, ws, { name: 'one' })
-    const held = await open(join(base, 'ws.wt', 'one', 'a.txt'), 'r')
-    try {
-      await expect(removeWorkspaceCopy(host, ws, 'one')).rejects.toThrow(/Nothing was changed/)
-      expect(server.client('src_wt_one')).toBeDefined()
-      expect(existsSync(join(base, 'ws.wt', 'one', 'a.txt'))).toBe(true)
-    } finally {
-      await held.close()
-    }
-  }, 20_000)
+  it(
+    'refuses without touching Perforce while the copy stays held',
+    async () => {
+      const host = createFakeCopyHost(server, base)
+      await createWorkspaceCopy(host, ws, { name: 'one' })
+      const held = await open(join(base, 'ws.wt', 'one', 'a.txt'), 'r')
+      try {
+        await expect(removeWorkspaceCopy(host, ws, 'one')).rejects.toThrow(/Nothing was changed/)
+        expect(server.client('src_wt_one')).toBeDefined()
+        expect(existsSync(join(base, 'ws.wt', 'one', 'a.txt'))).toBe(true)
+      } finally {
+        await held.close()
+      }
+    },
+    // Refusing first retries the move aside 15 times while Windows keeps the file locked.
+    20_000
+  )
 })
