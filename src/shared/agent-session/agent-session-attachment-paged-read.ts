@@ -15,12 +15,20 @@ export const ATTACHMENT_RANGE_BASE64_CHARS = (CHUNK_BYTES / 3) * 4
 
 export class AttachmentOverSizeLimitError extends Error {}
 
+export type AttachmentRangeReadOptions = {
+  /** Number of ranges kept in flight at once; defaults to 1 (sequential). */
+  concurrency?: number
+}
+
 /** The file's ranges as base64, in order, every one pinned to the first one's snapshot. */
 export async function* attachmentBase64Ranges(
   read: (request: AttachmentTextRequest) => Promise<unknown>,
   path: string,
-  maxBytes: number
+  maxBytes: number,
+  options?: AttachmentRangeReadOptions
 ): AsyncGenerator<{ base64: string; offset: number; size: number }> {
+  const rawConcurrency = options?.concurrency ?? 1
+  const concurrency = Number.isFinite(rawConcurrency) ? Math.max(1, Math.floor(rawConcurrency)) : 1
   // A one-byte probe learns the size, so a file over the cap costs no real range.
   const { size, snapshot } = attachmentTextChunkSchema.parse(
     await read({ path, offset: 0, length: 1 })
@@ -28,23 +36,37 @@ export async function* attachmentBase64Ranges(
   if (size > maxBytes) {
     throw new AttachmentOverSizeLimitError()
   }
-  let offset = 0
-  while (offset < size) {
-    const chunk = attachmentTextChunkSchema.parse(
-      await read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
-    )
+  const pending: { offset: number; promise: Promise<unknown> }[] = []
+  let nextOffset = 0
+  const launchRead = (offset: number): Promise<unknown> => {
+    const promise = read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
+    // Suppress unhandled rejections if a later prefetched range fails while an earlier one is awaited.
+    void promise.catch(() => {})
+    return promise
+  }
+  const fillWindow = (): void => {
+    while (nextOffset < size && pending.length < concurrency) {
+      const offset = nextOffset
+      nextOffset += CHUNK_BYTES
+      pending.push({ offset, promise: launchRead(offset) })
+    }
+  }
+  fillWindow()
+  while (pending.length > 0) {
+    const current = pending.shift()!
+    const chunk = attachmentTextChunkSchema.parse(await current.promise)
     // The host refuses a changed file per range; these guard a host that never reaches the end.
     if (
       chunk.snapshot !== snapshot ||
       chunk.contentBase64.length !== Math.ceil(chunk.bytesRead / 3) * 4 ||
-      offset + chunk.bytesRead > size ||
-      chunk.eof !== (offset + chunk.bytesRead === size) ||
+      current.offset + chunk.bytesRead > size ||
+      chunk.eof !== (current.offset + chunk.bytesRead === size) ||
       (!chunk.eof && chunk.bytesRead !== CHUNK_BYTES)
     ) {
       throw new Error('Attachment changed while it was loading.')
     }
-    offset += chunk.bytesRead
-    yield { base64: chunk.contentBase64, offset, size }
+    yield { base64: chunk.contentBase64, offset: current.offset + chunk.bytesRead, size }
+    fillWindow()
   }
 }
 
@@ -52,11 +74,12 @@ export async function* attachmentBase64Ranges(
 export async function readAttachmentBase64InRanges(
   read: (request: AttachmentTextRequest) => Promise<unknown>,
   path: string,
-  maxBytes: number
+  maxBytes: number,
+  options?: AttachmentRangeReadOptions
 ): Promise<string | null> {
   const parts: string[] = []
   try {
-    for await (const { base64 } of attachmentBase64Ranges(read, path, maxBytes)) {
+    for await (const { base64 } of attachmentBase64Ranges(read, path, maxBytes, options)) {
       parts.push(base64)
     }
   } catch (error) {

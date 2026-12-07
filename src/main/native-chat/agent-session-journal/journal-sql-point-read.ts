@@ -30,7 +30,6 @@ import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
 import { readJournalDomainItems } from './journal-sql-item-reads'
-import { readJournalItemRevisions } from './journal-sql-item-revisions'
 import { readJournalFindRows, readJournalFindTexts } from './journal-domain-find'
 import {
   readJournalDomainAcpHistory,
@@ -109,11 +108,6 @@ function read(
     case 'accepted-send-of-row':
     case 'first-submitted-prompt':
       return readJournalDomainConsumer(scope, operation)
-    case 'item-revisions':
-      return {
-        kind: operation.kind,
-        items: readJournalItemRevisions(scope.db, scope.prefix, operation.itemIds)
-      }
     case 'history-source-items':
       return {
         kind: operation.kind,

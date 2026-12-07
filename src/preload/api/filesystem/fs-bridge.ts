@@ -1,5 +1,6 @@
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
 import type {
   PrepareDroppedPathsRequest,
@@ -194,8 +195,7 @@ export const fsApi = {
     connectionId?: string
     access?: LocalFileAccess
     wakeWslDistro?: boolean
-  }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
-    ipcRenderer.invoke('fs:stat', args),
+  }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
   saveConvertedImage: (args: {
     name: string
     bytes: Uint8Array

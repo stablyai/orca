@@ -130,7 +130,10 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
   const { channel, info } = relay
   let [endedSince, newerRefused] = [false, false]
   const connected = (await connectedRelayClient(channel.client)) !== null
-  if (keptProviderRelayAttachable(info, relay.reportsOutputEnded) && connected) {
+  if (
+    keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance) &&
+    connected
+  ) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
     const attach = await child.start(info.ackedSeq).catch(() => null)
     // An agent that ended can't answer the chat's open, unless its integration opens ended ones.
@@ -211,9 +214,12 @@ async function launchRelayed(
   const { chatKey, markers, keep } = relay
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(chatKey, 'gone')
+  if (verdict === 'unknown') {
+    throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable')
+  }
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
-  if (verdict === 'unknown' || (verdict === 'kept' && !keptProviderRelay(chatKey))) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+  if (verdict === 'kept' && !keptProviderRelay(chatKey)) {
+    throw new KeptProviderRelayUnreachableError(chatKey, 'held-by-other')
   }
   // A launch reattach whose kept agent ended since ends as gone, so its cut turn gets its offer.
   if (verdict === 'gone' && providerRelayRebinding(chatKey)) {

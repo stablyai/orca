@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useMemo, type ReactNode } from 're
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
-  nativeChatAttachmentPaths,
+  nativeChatAttachmentDisplay,
   chatTextAttachmentName,
   isAbsoluteChatPath,
   isChatAttachmentStorePath
@@ -183,21 +183,23 @@ function AttachmentButton({
 export function NativeChatTextAttachments({
   content,
   structured,
+  hideTokens = true,
   runtimeContext,
   renderText
 }: {
   content: string
   structured: boolean
+  hideTokens?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   renderText: (text: string) => ReactNode
 }) {
-  const paths = useMemo(
-    () => (structured ? nativeChatAttachmentPaths(content) : []),
+  const { paths, text } = useMemo(
+    () => (structured ? nativeChatAttachmentDisplay(content) : { paths: [], text: content }),
     [content, structured]
   )
   return (
     <>
-      {renderText(content)}
+      {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
       {paths.map((path) => (
         <AttachmentButton
           key={JSON.stringify([path, runtimeContext])}

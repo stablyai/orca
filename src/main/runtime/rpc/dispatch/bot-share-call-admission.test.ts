@@ -800,7 +800,6 @@ describe('the share guard', () => {
         'agentSession.setOption',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
-        'agentSession.switchProvider',
         'agentSession.unsubscribe',
         'agentSessionAttachment.read',
         'agentSessionAttachment.readTextChunk',

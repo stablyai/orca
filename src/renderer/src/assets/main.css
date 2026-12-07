@@ -78,11 +78,17 @@
   --color-chat-composer-surface: var(--chat-composer-surface);
   --color-chat-composer-border: var(--chat-composer-border);
   --color-chat-warning: var(--chat-warning);
+  --color-media-scrim: var(--media-scrim);
   --color-media-canvas: var(--media-canvas);
   --color-media-canvas-foreground: var(--media-canvas-foreground);
+  --color-media-surface: var(--media-surface);
+  --color-media-surface-hover: var(--media-surface-hover);
+  --color-media-surface-border: var(--media-surface-border);
   --color-media-note: var(--media-note);
   --color-media-note-hover: var(--media-note-hover);
   --color-media-note-foreground: var(--media-note-foreground);
+  --color-media-note-edge: var(--media-note-edge);
+  --color-media-note-halo: var(--media-note-halo);
   --color-media-note-ring: var(--media-note-ring);
   --color-media-note-selected: var(--media-note-selected);
   --color-media-paper: var(--media-paper);
@@ -293,7 +299,7 @@
   --divider-hover-delay: 200ms;
   --app-header-height: 36px;
   /* The app-rail shell: header row, rail, list, right sidebar, gutter and status bar share the sidebar color;
-     the panes sit on a rounded canvas below the header row. */
+     the workspace panel floats on it as a rounded card. */
   --shell-frame: var(--worktree-sidebar);
   /* Matches the pane card radius so a pane in a card corner follows the same arc. */
   --shell-card-radius: var(--radius-md);
@@ -453,11 +459,11 @@
   --split-divider-hover-line-mix: 85%;
   --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` and `--tab-inactive` are set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
-  /* Active tab pills mix `--foreground` into `--tab-bar`, else the frame the strip sits on (not --card); app themes lower the mix when needed (tab-contrast-mix.ts). */
+  /* Active tab pills mix `--foreground` into `--tab-bar`, else the pane surface the strip sits on; app themes lower the mix when needed (tab-contrast-mix.ts). */
   --tab-contrast-mix: 14%;
-  /* What the active pill mixes into: a theme's --tab-bar, else the frame the strip sits on. Plugin themes, whose
-     tab text is validated over --card, set this to var(--tab-bar, var(--card)) (document-theme.ts). */
-  --tab-active-base: var(--tab-bar, var(--shell-frame));
+  /* What the strip paints and the active pill mixes into: a theme's --tab-bar, else --background (pane surface).
+     Plugin themes, whose tab text is validated over --card, set this to var(--tab-bar, var(--card)) (document-theme.ts). */
+  --tab-active-base: var(--tab-bar, var(--background));
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
@@ -1018,23 +1024,65 @@ body[data-modal-overlay-open]
   border-color: var(--notice-border);
 }
 
-/* Full-window image viewer: a neutral dark surround in either theme, so a picture's own colors read
-   true; numbered note marks in one hue that stays visible on any picture; and light "paper" tools and
-   notes panel floating over it, the same in both themes. */
-:root,
+/* Full-window image viewer: translucent theme-adaptive scrim and frosted dock surfaces, with a
+   fixed mark blue that stays visible on any picture and matches exported annotations. */
+:root {
+  --media-scrim: rgb(242 242 245 / 0.72);
+  --media-canvas: #f5f5f7;
+  --media-canvas-foreground: #0a0a0a;
+  --media-surface: rgb(255 255 255 / 0.88);
+  --media-surface-hover: rgb(240 240 244 / 0.96);
+  --media-surface-border: rgb(0 0 0 / 0.11);
+  --media-note-ring: #1d4ed8;
+  --media-paper: #ffffff;
+  --media-paper-foreground: #171717;
+  --media-paper-muted: #737373;
+  --media-paper-border: #e5e5e5;
+  --media-paper-hover: #f5f5f5;
+}
+
 .dark {
+  --media-scrim: rgb(8 8 10 / 0.68);
   --media-canvas: #121212;
   --media-canvas-foreground: #f5f5f5;
+  --media-surface: rgb(24 24 27 / 0.88);
+  --media-surface-hover: rgb(44 44 49 / 0.94);
+  --media-surface-border: rgb(255 255 255 / 0.11);
+  --media-note-ring: #8fb0ff;
+  --media-paper: #171717;
+  --media-paper-foreground: #fafafa;
+  --media-paper-muted: #a1a1a1;
+  --media-paper-border: rgb(255 255 255 / 0.1);
+  --media-paper-hover: #262626;
+}
+
+:root,
+.dark {
   --media-note: #2f5bd3;
   --media-note-hover: #244bb5;
   --media-note-foreground: #ffffff;
-  --media-note-ring: #8fb0ff;
+  --media-note-edge: #121212;
+  --media-note-halo: #8fb0ff;
   --media-note-selected: #ffd54a;
-  --media-paper: #ffffff;
-  --media-paper-foreground: #171717;
-  --media-paper-muted: #575757;
-  --media-paper-border: #e3e3e3;
-  --media-paper-hover: #ececec;
+}
+
+@keyframes media-stage-crossfade {
+  from {
+    opacity: 0.28;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.media-stage-crossfade {
+  animation: media-stage-crossfade 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-stage-crossfade {
+    animation: none;
+  }
 }
 
 /* Re-evaluate chat colors where the appearance producer supplies their source colors. */
@@ -1700,7 +1748,7 @@ body[data-modal-overlay-open]
 }
 
 /* App-rail shell (AppWorkspaceShell [data-shell-card]): rail, header row, list, right sidebar and status bar share
-   the frame color; the pane canvas is one rounded panel on it, below the header row. */
+   the frame color; the workspace content sits inside it as a rounded card flush at the top edge. */
 .app-shell-frame[data-shell-card] {
   padding-right: var(--shell-card-inset);
   background-color: var(--shell-frame);
@@ -1709,28 +1757,47 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;
   isolation: isolate;
-  border-left: 1px solid var(--sidebar-border);
-  border-radius: 0;
+  border: 1px solid var(--sidebar-border);
+  border-top: none;
+  border-radius: var(--shell-card-radius);
 }
 
-/* The canvas fill starts below the header row, so tab strips sit on the softer --shell-frame color. */
+/* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
+[data-shell-card] .titlebar + * > [data-workspace-shell-content] {
+  border-top: 1px solid var(--sidebar-border);
+}
+
+[data-shell-card] [data-workspace-shell-content][data-shell-card-inset-left] {
+  margin-left: var(--shell-card-inset);
+}
+
+/* Connected directly to the open right sidebar's 1px left seam: no gap, right border, or right corner radius. */
+[data-shell-card] [data-workspace-shell-content][data-shell-card-right-connected] {
+  border-right: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed. */
+.app-shell-frame[data-shell-card]:not(:has(~ [data-orca-status-bar]))
+  :is([data-workspace-shell-content]:not(:has([data-settings-sidebar])), [data-settings-card]) {
+  margin-bottom: var(--shell-card-inset);
+}
+
+/* Paint the full rounded card behind pages and panes; translucent window material clears it below. */
 [data-shell-card] [data-workspace-shell-content]::before {
   content: '';
   position: absolute;
-  inset: var(--app-header-height) 0 0;
+  inset: 0;
   z-index: -1;
-  border-radius: 0;
-  background-color: var(--app-canvas);
+  border-radius: inherit;
+  background-color: var(--background);
   pointer-events: none;
 }
 
-[data-shell-card] [data-workspace-shell-content][data-shell-card-top]::before {
-  top: 0;
-}
-
-/* Tab group strips sit on --shell-frame so they match the sidebar chrome instead of high-contrast --app-canvas. */
+/* Tab group strips sit on the pane surface (--tab-active-base = --background for built-in themes). */
 [data-shell-card] .tab-group-canvas {
-  background-color: var(--shell-frame);
+  background-color: var(--tab-active-base);
 }
 
 /* Header-row chrome sits on the frame. The docked left header keeps its own --worktree-sidebar fill: that is the
@@ -1762,8 +1829,18 @@ body[data-modal-overlay-open]
   margin-right: calc(-1 * var(--shell-card-inset));
 }
 
-/* Settings: the nav sidebar sits on the frame and the page body is the card, so the card's left corners round
-   where it meets the sidebar instead of hiding under the sidebar's frame-colored fill. */
+/* Settings: the nav sidebar sits on the frame and the page body is the floating rounded card, so unframe the
+   outer wrapper around the sidebar and give [data-settings-card] the matching hairline border and radius. */
+[data-shell-card] [data-workspace-shell-content]:has([data-settings-sidebar]) {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+[data-shell-card] [data-workspace-shell-content]:has([data-settings-sidebar])::before {
+  background-color: transparent;
+}
+
 [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) {
   background-color: var(--worktree-sidebar);
 }
@@ -1774,9 +1851,27 @@ body[data-modal-overlay-open]
 
 [data-shell-card] [data-settings-card] {
   overflow: hidden;
-  border-top-left-radius: var(--shell-card-radius);
-  border-bottom-left-radius: var(--shell-card-radius);
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--shell-card-radius);
   background-color: var(--background);
+}
+
+/* A tinted left sidebar differs from --shell-frame; fill behind the card's rounded left corners (both the
+   docked header at top-left and the list at bottom-left) so untinted frame patches don't peek through. */
+[data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted],
+[data-shell-card]
+  [data-app-left-column]:has([data-sidebar-tinted])
+  .titlebar-left:not(.titlebar-left-floating) {
+  box-shadow: var(--shell-card-radius) 0 0 0 var(--worktree-sidebar);
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  :is(
+    [data-sidebar-content-shell][data-sidebar-tinted],
+    [data-app-left-column]:has([data-sidebar-tinted]) .titlebar-left:not(.titlebar-left-floating)
+  ) {
+  box-shadow: none;
 }
 
 /* Window material and theme backgrounds show through the seams and translucent bodies, so the frame and the
@@ -1798,11 +1893,16 @@ body[data-modal-overlay-open]
   :is(
     .titlebar,
     .titlebar-left-floating,
-    [data-tab-group-strip-id],
     :has(> [data-right-sidebar-panel-card]),
     .side-activity-bar-windows-inset
   ) {
   background-color: var(--shell-frame);
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-tab-group-strip-id] {
+  background-color: var(--tab-active-base);
 }
 
 /* A short divider sits between two unselected, unhovered tabs only. It is the left tab's ::after, because the active slot's
@@ -1815,7 +1915,17 @@ body[data-modal-overlay-open]
   [data-tab-group-strip-id]
   [data-tab-strip-slot]:not([data-active-tab-dock], :hover):has(
     + [data-tab-strip-slot]:not([data-active-tab-dock], :hover)
-  )::after {
+  )::after,
+/* The pinned Home sits outside the scroller, so its neighbour is the strip's first slot (none while a scroll chevron
+   sits between them); the scroller's inset equals the gap, so the shared offset centers it. */
+[data-shell-card]
+  [data-tab-group-strip-id]
+  [data-pinned-home-slot]:has(+ * > [data-tab-strip-scroller] > [data-tab-strip-slot]):not(
+    :has(
+      + * > [data-tab-strip-scroller] > [data-tab-strip-slot]:first-child:is([data-active-tab-dock], :hover)
+    )
+  )
+  > [data-tab-strip-slot]:not([data-active-tab-dock], :hover)::after {
   content: '';
   position: absolute;
   top: 6px;
@@ -1826,10 +1936,9 @@ body[data-modal-overlay-open]
   background-color: var(--tab-strip-divider);
 }
 
-/* Like .tab-group-canvas: the creation stand-in sits on the frame, as a real tab group does, so the swap to the
-   created workspace does not flash a different backdrop. */
+/* Like .tab-group-canvas: the creation stand-in sits on the pane surface so the swap to the created workspace does not flash. */
 [data-shell-card] [data-creation-surface] {
-  background-color: var(--shell-frame);
+  background-color: var(--tab-active-base);
 }
 
 /* The worktree-creation stand-in strip matches the real one: one selected pill, vertically centered and indented. */
@@ -1837,7 +1946,7 @@ body[data-modal-overlay-open]
   align-items: center;
   padding-left: var(--tab-strip-inset);
   border-bottom: 1px solid var(--sidebar-border);
-  background-color: var(--shell-frame);
+  background-color: var(--tab-active-base);
 }
 
 [data-shell-card] [data-creation-tab-strip] > [data-creation-tab] {
@@ -1847,9 +1956,9 @@ body[data-modal-overlay-open]
   background-color: var(--color-pill-active-bg);
 }
 
-/* The strip sits on the frame here, so a docked tab's backing must be frame-colored too. */
+/* The strip sits on --tab-active-base here, so a docked tab's backing matches it too. */
 [data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
-  --tab-dock-fill: var(--shell-frame);
+  --tab-dock-fill: var(--tab-active-base);
 }
 
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
@@ -1949,6 +2058,64 @@ html.native-shell .app-layout {
    around pane cards (painting it per group would stack a translucent --tab-bar). */
 .tab-group-canvas {
   background-color: var(--app-canvas);
+}
+
+/* A strip over a chat or terminal pane takes that pane's surface (chat: --chat-pane; terminal: its theme background,
+   terminal-pane-surface.ts) so the row and the pane read as one. The canvas behind every other strip is already
+   --tab-active-base ([data-shell-card] .tab-group-canvas). Window material, theme images and plugin themes keep their
+   own strip and contrast rules. A terminal surface applies only when its scheme matches the app's, so tab labels stay
+   readable. */
+:root:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas
+  [data-active-chat-surface]
+  > [data-tab-group-strip-id] {
+  --tab-active-base: var(--tab-bar, var(--chat-pane));
+}
+
+:root.dark[data-terminal-pane-scheme='dark']:not(
+    [data-window-material],
+    [data-theme-background],
+    [data-plugin-app-theme]
+  )
+  [data-shell-card]
+  .tab-group-canvas
+  [data-active-terminal-surface]
+  > [data-tab-group-strip-id],
+:root:not(.dark)[data-terminal-pane-scheme='light']:not(
+    [data-window-material],
+    [data-theme-background],
+    [data-plugin-app-theme]
+  )
+  [data-shell-card]
+  .tab-group-canvas
+  [data-active-terminal-surface]
+  > [data-tab-group-strip-id] {
+  --tab-active-base: var(--tab-bar, var(--terminal-pane-surface, var(--background)));
+}
+
+/* Custom properties resolve where declared, so the active pill's colors are re-derived from the strip's own base
+   (pills read them through @theme inline). Mirrors the :root and .dark definitions above. */
+:root:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas
+  :is([data-active-chat-surface], [data-active-terminal-surface])
+  > [data-tab-group-strip-id] {
+  background-color: var(--tab-active-base);
+  --tab-active: color-mix(
+    in srgb,
+    var(--foreground) var(--tab-contrast-mix),
+    var(--tab-active-base)
+  );
+  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-active-base));
+}
+
+:root.dark:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas
+  :is([data-active-chat-surface], [data-active-terminal-surface])
+  > [data-tab-group-strip-id] {
+  --strip-bg-unfocused-group: color-mix(in srgb, var(--tab-active-base) 55%, var(--background));
 }
 
 /* Window material and theme backgrounds show through the seams and translucent bodies; strips keep their fill. */
@@ -2820,6 +2987,23 @@ html.native-shell .app-layout {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+}
+
+/* The next sticky header scrolls the pinned one out of its slot; getStickyHeaderRowProps sets range and distance.
+   Gated: without scroll timelines the animation would run as 0s time-based and hide the pinned header. */
+@keyframes worktree-sticky-push {
+  to {
+    translate: 0 var(--worktree-sticky-push);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  [data-worktree-sticky-push] {
+    animation-name: worktree-sticky-push;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--worktree-sticky-push-range);
+  }
 }
 
 /* Lineage connectors: quiet enough to sit behind cards, strong enough to read the tree at a glance. */

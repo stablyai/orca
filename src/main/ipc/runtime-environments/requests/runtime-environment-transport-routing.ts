@@ -29,6 +29,7 @@ import { shouldUseSharedControlEnvelope } from '../connections/runtime-environme
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
 import { answerSharedHostFirst } from './runtime-environment-shared-hosts'
+import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -49,6 +50,7 @@ type CallOptions = {
   observeOnly?: true
   /** A poll, not the user: it is no use of an idle host. */
   background?: boolean
+  onDispatched?: () => void
   /** The user asked for it: it may wake a WSL host Orca stopped idle (#46567). */
   wake?: boolean
 }
@@ -57,7 +59,8 @@ export async function callRuntimeEnvironment(
   ...args: Parameters<typeof callPairedRuntimeEnvironment>
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   const [userDataPath, selector, method, params, ...rest] = args
-  return answerSharedHostFirst(selector, method, params, (sent, sentParams) =>
+  const rawParams = prepareSharedHostOutboundParams(selector, method, params)
+  return answerSharedHostFirst(selector, method, rawParams, (sent, sentParams) =>
     callPairedRuntimeEnvironment(userDataPath, selector, sent, sentParams, ...rest)
   )
 }
@@ -73,6 +76,7 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  const rawParams = prepareSharedHostOutboundParams(selector, method, params)
   if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
@@ -136,7 +140,7 @@ export async function callPairedRuntimeEnvironment(
             return sendRemoteRuntimeRequestAbortable(
               connection,
               method,
-              params,
+              rawParams,
               timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
               envelope,
               options.signal,
@@ -164,14 +168,15 @@ export async function callPairedRuntimeEnvironment(
           openRelayHostLink(currentEnvironment.id, pairedConnection)
           endpoint = pairedConnection.endpoint
           const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
-          const sharedControlEnvelope = shouldUseSharedControlEnvelope(method, params, envelope)
+          const sharedControlEnvelope = shouldUseSharedControlEnvelope(method, rawParams, envelope)
           const call = {
             method,
-            params,
+            params: rawParams,
             timeoutMs: effectiveTimeoutMs,
             signal: options?.signal,
             prepareGuard: options?.prepareGuard,
             prepareRequest: options?.prepareRequest,
+            onDispatched: options?.onDispatched,
             idlePassive: options?.background
           }
           if (envelope && !sharedControlEnvelope) {
@@ -192,7 +197,7 @@ export async function callPairedRuntimeEnvironment(
               currentEnvironment.id,
               pairedConnection,
               method,
-              params,
+              rawParams,
               effectiveTimeoutMs,
               options?.signal
             )
@@ -214,7 +219,7 @@ export async function callPairedRuntimeEnvironment(
           const response = await sendRemoteRuntimeRequestAbortable(
             pairedConnection,
             method,
-            params,
+            rawParams,
             effectiveTimeoutMs,
             sharedControlEnvelope,
             options?.signal,
@@ -226,7 +231,7 @@ export async function callPairedRuntimeEnvironment(
           return response
         }, options?.wake === true),
       options?.signal,
-      params
+      rawParams
     )
   } catch (error) {
     if (error instanceof Error && error.name !== 'AbortError') {

@@ -11,6 +11,9 @@ import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
  *  which would scroll the list back to the top whenever a header control takes focus. */
 export const BOT_PANEL_STICKY_HEADER_CLEARANCE = '[&_*]:scroll-mt-[74px]'
 
+/** Clearance when the bound-project ambient chip (~28 px) sits below the header row. */
+export const BOT_PANEL_STICKY_HEADER_WITH_PROJECT_CLEARANCE = '[&_*]:scroll-mt-[102px]'
+
 export function revealFocusBelowBotPanelHeader(control: HTMLElement, row = control): void {
   const header = row
     .closest('[data-bot-home-panel]')

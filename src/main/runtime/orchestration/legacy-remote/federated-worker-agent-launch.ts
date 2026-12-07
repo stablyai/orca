@@ -106,6 +106,7 @@ export async function launchFederatedWorkerAgent(args: {
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
           activate: false,
           ...(args.creatorProvenance ? { creatorProvenance: args.creatorProvenance } : {}),
+          ...(params.botOwner ? { botOwner: { ...params.botOwner, how: 'created' as const } } : {}),
           lineage: params.crossStoreParent
             ? {
                 crossStoreParent: params.crossStoreParent,

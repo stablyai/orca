@@ -22,7 +22,9 @@ import type { NativeChatComposerImageAttachment } from './native-chat-image-atta
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAppStore } from '@/store/index'
 import { nativeChatImageNumberLabel } from '../../composer/editor/NativeChatImageReferencePill'
 
 type Props = {
@@ -180,16 +182,24 @@ function NativeChatImageThumbnail({
     hostEnvironmentId && isAgentSessionAttachmentStorePath(attachment.path)
       ? hostEnvironmentId
       : undefined
+  const expectedEnvironmentPairingRevision = useAppStore((state) => {
+    if (!readEnvironmentId) {
+      return undefined
+    }
+    const environment = state.runtimeEnvironments.find((entry) => entry.id === readEnvironmentId)
+    return listedRuntimeEnvironmentRevision(environment, readEnvironmentId)
+  })
   const hostReadContext = useMemo(
     () =>
       readEnvironmentId
         ? {
             target: runtimeTargetForOwnerEnvironment(readEnvironmentId),
             worktreeId: null,
-            worktreePath: null
+            worktreePath: null,
+            expectedEnvironmentPairingRevision
           }
         : undefined,
-    [readEnvironmentId]
+    [expectedEnvironmentPairingRevision, readEnvironmentId]
   )
   const localSrc = useLocalImageSrc(
     !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,

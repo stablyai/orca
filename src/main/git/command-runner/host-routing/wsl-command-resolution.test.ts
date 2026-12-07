@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { offlineGitEnv } from '../git-environment/git-process-env'
 import { resolveGitCommand } from './git-command-resolution'
 import { resolveCommand } from './wsl-command-resolution'
 
@@ -128,6 +129,25 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     expect(inheritedCmd).not.toContain('GIT_NOGLOB_PATHSPECS=')
     expect(inheritedCmd).not.toContain('GIT_LITERAL_PATHSPECS=')
     expect(inheritedCmd).not.toContain('GIT_INDEX_FILE=')
+  })
+
+  it('pins the offline env in login-shell commands, after profiles run', () => {
+    stubWin32Wsl()
+    const env = offlineGitEnv({ ...process.env }, 'win32')
+    const mergeTree = ['merge-tree', '--write-tree', 'a', 'b']
+
+    const login = resolveGitCommand(
+      mergeTree,
+      { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo', wslDistro: 'Ubuntu', env },
+      true,
+      true
+    )
+
+    expect(login.wslMode).toBe('login-shell')
+    const script = login.args.at(-1) ?? ''
+    // The login wrapper re-quotes the command, so match the pins rather than one quoting.
+    expect(script).toMatch(/GIT_NO_LAZY_FETCH=\S*1\S* GIT_ALLOW_PROTOCOL=\S+ /)
+    expect(script.indexOf('GIT_NO_LAZY_FETCH=')).toBeLessThan(script.indexOf('merge-tree'))
   })
 
   it.skipIf(originalPlatform === 'win32')(

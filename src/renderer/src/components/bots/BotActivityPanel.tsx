@@ -16,7 +16,11 @@ import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './BotPanelHeader'
-import { BOT_PANEL_STICKY_HEADER_CLEARANCE, BotPanelStickyHeader } from './BotPanelStickyHeader'
+import {
+  BOT_PANEL_STICKY_HEADER_CLEARANCE,
+  BOT_PANEL_STICKY_HEADER_WITH_PROJECT_CLEARANCE,
+  BotPanelStickyHeader
+} from './BotPanelStickyHeader'
 import {
   botAutomationCardRows,
   botNextRun,
@@ -294,7 +298,10 @@ function BotActivityTab({
         />
       </BotPanelStickyHeader>
       {/* Items act for a teammate as for the owner; only the agent's settings stay the owner's. */}
-      <fieldset disabled={offline} className={`contents ${BOT_PANEL_STICKY_HEADER_CLEARANCE}`}>
+      <fieldset
+        disabled={offline}
+        className={`contents ${bot.projectId ? BOT_PANEL_STICKY_HEADER_WITH_PROJECT_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
+      >
         {list.read ? (
           <BotItemsFilterChips filter={filter} onFilter={setFilter} people={personPick} />
         ) : null}

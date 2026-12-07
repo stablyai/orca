@@ -54,14 +54,14 @@ export class SharedBotHosts {
   readonly store: SharedBotHostStore
   private readonly links = new Map<string, SharedBotHostLink>()
   // Null until the cloud first answers: every kept share is listed meanwhile, none dropped.
-  protected shares: Map<string, MineShare> | null = null
+  private shares: Map<string, MineShare> | null = null
   private readonly held: SharedBotHeldSends
   private readonly reads = new SerialRerun((applied) => this.readMine(applied), SHARES_LIST_WAIT_MS)
   private readonly pace: SharedBotReadPace
   private readonly offerWaits = new SharedBotOfferWaits()
   private readonly now: () => number
   private loaded: Promise<void> | null = null
-  protected stopped = false
+  private stopped = false
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
   readonly phones: SharedBotPhoneGrants
@@ -80,8 +80,7 @@ export class SharedBotHosts {
     })
     this.phones = new SharedBotPhoneGrants({
       store: this.store,
-      // Phones keep the shares this computer hides: theirs reach the agent with it off.
-      listed: () => this.listed(true),
+      listed: () => this.listed(),
       reach: (entry) => this.reach(entry),
       request: (entry, method, params) => this.linkFor(entry).request(method, params),
       account: () => deps.account(),
@@ -158,7 +157,7 @@ export class SharedBotHosts {
   }
 
   /** The kept shares, but for those the cloud's last answer no longer lists. */
-  listed(_withHidden = false): SharedBotHostEntry[] {
+  listed(): SharedBotHostEntry[] {
     return this.store.list().filter((entry) => this.shares?.has(entry.shareId) ?? true)
   }
 
@@ -361,7 +360,7 @@ export class SharedBotHosts {
     return link
   }
 
-  protected publish(): void {
+  private publish(): void {
     this.deps.publish(this.state())
   }
 }
