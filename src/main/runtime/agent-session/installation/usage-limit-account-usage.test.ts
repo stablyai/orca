@@ -4,6 +4,7 @@ import {
   cancelAgentSessionUsageLimitContinue,
   clearAgentSessionUsageLimitContinue
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { structuredStatusSummariesEqual } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary-equality'
@@ -43,11 +44,35 @@ describe('continuesAfterUsageLimit', () => {
 })
 
 describe('earliestOtherCoolingDownAccountResetAt', () => {
-  const claudeAccounts = [
-    { id: 'acct-1', email: 'personal@example.test', managedAuthPath: '/tmp/a1' },
-    { id: 'acct-2', email: 'work@example.test', managedAuthPath: '/tmp/a2' },
-    { id: 'acct-3', email: 'team@example.test', managedAuthPath: '/tmp/a3' }
-  ] as never
+  const claudeAccounts: ClaudeManagedAccount[] = [
+    {
+      id: 'acct-1',
+      email: 'personal@example.test',
+      managedAuthPath: '/tmp/a1',
+      authMethod: 'subscription-oauth',
+      createdAt: NOW,
+      updatedAt: NOW,
+      lastAuthenticatedAt: NOW
+    },
+    {
+      id: 'acct-2',
+      email: 'work@example.test',
+      managedAuthPath: '/tmp/a2',
+      authMethod: 'subscription-oauth',
+      createdAt: NOW,
+      updatedAt: NOW,
+      lastAuthenticatedAt: NOW
+    },
+    {
+      id: 'acct-3',
+      email: 'team@example.test',
+      managedAuthPath: '/tmp/a3',
+      authMethod: 'subscription-oauth',
+      createdAt: NOW,
+      updatedAt: NOW,
+      lastAuthenticatedAt: NOW
+    }
+  ]
 
   it('returns the earliest other cooldown end only when switching is on and all other accounts are cooling down', () => {
     expect(
@@ -173,6 +198,7 @@ describe('earliestOtherCoolingDownAccountResetAt', () => {
 
 describe('clearAgentSessionUsageLimitContinue', () => {
   it('clears a matching cancel (including switched cuts whose resetsAt shifted) and leaves other turns untouched', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture only exercises usageLimitContinueCancel on AgentSessionRecord.
     const base = { sessionId: 's1', updatedAt: 1 } as AgentSessionRecord
     const cut = { turnItemId: 'turn-1', resetsAt: NOW + 60_000 }
     const cancelled = cancelAgentSessionUsageLimitContinue(base, cut)
@@ -197,14 +223,20 @@ describe('clearAgentSessionUsageLimitContinue', () => {
 
 describe('structuredStatusSummariesEqual', () => {
   it('detects switchResetAt changes so projected switch times reach the renderer', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fixture exercising only usageLimitContinue equality.
     const base = {
       sessionId: 's1',
       usageLimitContinue: { turnItemId: 'turn-1', resetsAt: NOW + 3_600_000, state: 'scheduled' }
     } as AgentSessionStatusSummary
-    const withSwitch = {
+    const withSwitch: AgentSessionStatusSummary = {
       ...base,
-      usageLimitContinue: { ...base.usageLimitContinue!, switchResetAt: NOW + 1_200_000 }
-    } as AgentSessionStatusSummary
+      usageLimitContinue: {
+        turnItemId: 'turn-1',
+        resetsAt: NOW + 3_600_000,
+        state: 'scheduled',
+        switchResetAt: NOW + 1_200_000
+      }
+    }
     expect(structuredStatusSummariesEqual(base, withSwitch)).toBe(false)
     expect(structuredStatusSummariesEqual(withSwitch, { ...withSwitch })).toBe(true)
   })

@@ -169,14 +169,24 @@ export function turnOnUsageLimitAutoContinue(): void {
 }
 
 /** Turns automatic account switching on globally; switching implies continuing after a usage limit. */
-export function turnOnAutomaticAccountSwitching(): void {
-  void useAppStore.getState().updateSettings({ automaticAccountSwitching: true })
+export async function turnOnAutomaticAccountSwitching(): Promise<boolean> {
+  try {
+    await useAppStore.getState().updateSettingsOrThrow({ automaticAccountSwitching: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Selects waiting for the usage reset globally, turning automatic account switching off. */
-export function selectResumeOnUsageReset(): void {
-  void useAppStore.getState().updateSettings({
-    nativeChatAutoContinueAfterUsageLimit: true,
-    automaticAccountSwitching: false
-  })
+export async function selectResumeOnUsageReset(): Promise<boolean> {
+  try {
+    await useAppStore.getState().updateSettingsOrThrow({
+      nativeChatAutoContinueAfterUsageLimit: true,
+      automaticAccountSwitching: false
+    })
+    return true
+  } catch {
+    return false
+  }
 }

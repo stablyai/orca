@@ -232,7 +232,7 @@ function UsageLimitResumeMenuTool({
               'components.native-chat.usageLimitActions.switchingAutomatically',
               'Switching accounts automatically'
             )
-          : (autoTime ?? ownResetTime)
+          : auto.kind === 'scheduled' && (autoTime ?? ownResetTime)
             ? t('components.native-chat.usageLimitActions.continuesAt', 'Continues at {{time}}', {
                 time: autoTime ?? ownResetTime
               })
@@ -244,18 +244,22 @@ function UsageLimitResumeMenuTool({
         { time: ownResetTime }
       )
     : t('components.native-chat.usageLimitActions.resumeOnReset', 'Resume when usage resets')
-  const pickDisabled = disabled || (auto.kind === 'cancelled' && auto.resumeDisabled)
-  const pick = (apply: () => void): void => {
-    apply()
-    if (auto.kind === 'cancelled' && !auto.resumeDisabled) {
-      auto.resume?.()
-    }
+  const busy =
+    disabled ||
+    (auto.kind === 'cancelled' && auto.resumeDisabled) ||
+    (auto.kind === 'scheduled' && auto.cancelDisabled)
+  const pick = (apply: () => Promise<boolean>): void => {
+    void apply().then((ok) => {
+      if (ok && auto.kind === 'cancelled' && !auto.resumeDisabled) {
+        auto.resume?.()
+      }
+    })
   }
   return (
     <DropdownMenu
       modal={false}
       open={open}
-      onOpenChange={(next) => setMenuOpen(!closing && !disabled && next)}
+      onOpenChange={(n) => setMenuOpen(!closing && !disabled && n)}
     >
       <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
         <TooltipTrigger asChild>
@@ -279,17 +283,13 @@ function UsageLimitResumeMenuTool({
       <DropdownMenuContent
         align="end"
         data-usage-limit-portal={portalOwnerId ?? ''}
-        onCloseAutoFocus={(e) => {
-          if (closing || !isKeyboardOrVirtualFocus()) {
-            e.preventDefault()
-          }
-        }}
+        onCloseAutoFocus={(e) => (closing || !isKeyboardOrVirtualFocus()) && e.preventDefault()}
       >
         <DropdownMenuRadioGroup value={switchingOn ? 'switch' : autoContinueOn ? 'reset' : ''}>
           <DropdownMenuRadioItem
             value="switch"
             indicator="check"
-            disabled={pickDisabled}
+            disabled={busy}
             onSelect={() => pick(turnOnAutomaticAccountSwitching)}
           >
             <span className="inline-flex items-center gap-1.5">
@@ -309,7 +309,7 @@ function UsageLimitResumeMenuTool({
           <DropdownMenuRadioItem
             value="reset"
             indicator="check"
-            disabled={pickDisabled}
+            disabled={busy}
             onSelect={() => pick(selectResumeOnUsageReset)}
           >
             {resumeLabel}

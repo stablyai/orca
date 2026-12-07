@@ -8,6 +8,7 @@ import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-a
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
@@ -201,12 +202,19 @@ export function earliestOtherCoolingDownAccountResetAt(
   >,
   now: number,
   rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
-  model?: string
+  model?: string,
+  turnEndedAt?: number
 ): number | undefined {
   if (settings.automaticAccountSwitching !== true) {
     return undefined
   }
   if (provider === 'claude' || provider === 'codex') {
+    if (
+      turnEndedAt !== undefined &&
+      turnEndedAt <= automaticAccountSwitchAfter(settings, provider)
+    ) {
+      return undefined
+    }
     const activeId = hostSelectionId(provider, settings)
     const roster =
       (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
@@ -228,7 +236,7 @@ export function earliestOtherCoolingDownAccountResetAt(
     for (const account of others) {
       const cd = cooldowns?.[account.id]
       let until = cd !== undefined && Number.isFinite(cd) && cd > now ? cd : undefined
-      if (until === undefined && observations) {
+      if (observations) {
         const reading = getObservedAccountUsage(observations, {
           accountId: account.id,
           runtime: 'host',
@@ -237,7 +245,7 @@ export function earliestOtherCoolingDownAccountResetAt(
         if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
           const spent = subscriptionSpentUntil(reading, undefined, now)
           if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
-            until = spent
+            until = until === undefined ? spent : Math.max(until, spent)
           }
         }
       }
@@ -251,6 +259,12 @@ export function earliestOtherCoolingDownAccountResetAt(
     return Number.isFinite(earliest) ? earliest : undefined
   }
   if (provider === 'antigravity') {
+    if (
+      turnEndedAt !== undefined &&
+      turnEndedAt <= automaticAccountSwitchAfter(settings, 'antigravity')
+    ) {
+      return undefined
+    }
     const accounts = rateLimits?.cachedAntigravityAccounts()
     if (!accounts || accounts.length < 2) {
       return undefined

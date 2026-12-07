@@ -69,21 +69,20 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.stopAccounts = this.deps.host.usageLimitAutoContinue?.subscribeAccounts?.(this.tick)
     let prev = `${this.enabled()}:${this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true}`
     this.stopSettings = this.deps.host.usageLimitAutoContinue?.subscribe(() => {
-      const nextEnabled = this.enabled()
-      const next = `${nextEnabled}:${this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true}`
-      if (next === prev) {
-        return
+      const enabled = this.enabled()
+      const next = `${enabled}:${this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true}`
+      if (next !== prev) {
+        if (prev.startsWith('true:') !== enabled) {
+          this.told.forEach((listener) => listener())
+        }
+        prev = next
+        void this.publishScheduled().catch((error: unknown) =>
+          this.deps.host.logger.warn('publishing usage-limit schedules failed', {
+            scope: 'usage-limit-continue',
+            error
+          })
+        )
       }
-      if (prev.startsWith('true:') !== nextEnabled) {
-        this.told.forEach((listener) => listener())
-      }
-      prev = next
-      void this.publishScheduled().catch((error: unknown) =>
-        this.deps.host.logger.warn('publishing usage-limit schedules failed', {
-          scope: 'usage-limit-continue',
-          error
-        })
-      )
     })
   }
 
@@ -168,20 +167,16 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempt: this.attempts.get(id),
       isEligible: () => this.eligible(id, cut)
     })
-    const earlier =
+    const canSwitch =
+      cut.chain === 0 &&
       published?.state === 'scheduled' &&
       published.limitedAccount === undefined &&
       !hold.unknownReset &&
       record?.location.wslDistro === null
-        ? this.deps.host.usageLimitAutoContinue?.earliestOtherAccountResetAt?.(
-            record.provider,
-            now,
-            record.options?.model
-          )
-        : undefined
-    return earlier !== undefined &&
-      earlier > now &&
-      earlier < (published!.continueAt ?? published!.resetsAt)
+    const earlier = canSwitch
+      ? this.deps.host.usageLimitAutoContinue?.earliestSwitchResetAt?.(record, now, cut.turnEndedAt)
+      : undefined
+    return earlier && earlier > now && earlier < (published!.continueAt ?? published!.resetsAt)
       ? { ...published!, switchResetAt: earlier }
       : published
   }
@@ -227,15 +222,20 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private updateCancel = (
     input: { sessionId: string; turnItemId: string; resetsAt: number },
-    write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>
+    write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>,
+    allowSwitch = false
   ): Promise<void> =>
     this.deps.serialize(input.sessionId, async () => {
-      const cut = await this.cold.read(input.sessionId, true)
-      if (!cut || identity(cut) !== identity(input)) {
-        return
+      const read = await this.cold.read(input.sessionId, true)
+      const cut = read && this.holds.withSwitchReset(input.sessionId, read)
+      if (
+        cut &&
+        (identity(cut) === identity(input) ||
+          (allowSwitch && cut.resetFromSwitch && cut.turnItemId === input.turnItemId))
+      ) {
+        await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
+        this.deps.publish(input.sessionId)
       }
-      await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
-      this.deps.publish(input.sessionId)
     })
 
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
@@ -247,7 +247,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   resume = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
-    this.updateCancel(input, this.deps.host.store.clearUsageLimitContinueCancel)
+    this.updateCancel(input, this.deps.host.store.clearUsageLimitContinueCancel, true)
 
   tick = async (): Promise<void> => {
     if (this.disposed) {

@@ -175,7 +175,9 @@ export function useNativeChatUsageLimitAutoContinue(
     return kind === 'scheduled'
       ? { kind, resetsAt: switchResetAt ?? continueAt, cancelDisabled: cancelling, cancel }
       : kind === 'cancelled'
-        ? { kind, resumeDisabled: resuming, resume }
+        ? cutState === 'cancelled'
+          ? { kind, resumeDisabled: resuming, resume }
+          : { kind }
         : { kind }
   }, [
     capability,
