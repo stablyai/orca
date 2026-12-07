@@ -23,9 +23,12 @@ function loadRemovedPlanPositions(
   scope: JournalSqlScope,
   minSequence: number
 ): Map<string, RowPos> {
+  // Filter to Antigravity plan frames in SQL so unrelated status rows cannot evict removals from the window.
   const statusRows = scope.db
     .prepare(`SELECT payload_json,sequence,sequence_index,ordinal FROM journal_items
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND sequence>=?
+      AND json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
+      AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed')
     ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT ?`)
     .all(...scope.prefix, minSequence, NEWEST_PLAN_CLEARS)
   const newestClear = new Map<string, RowPos>()

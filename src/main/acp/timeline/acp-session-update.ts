@@ -203,11 +203,9 @@ export function acpSessionUpdate(
       return []
     case 'plan_update':
       if (context.dialect.structuredPlanTasks) {
-        if (update.plan.type === 'items' && update.plan.entries.length > 0) {
-          return [
-            ...prefix,
-            structuredPlanEvent(acpNamedPlanId(update.plan.planId), update.plan.entries)
-          ]
+        const scopedPlanId = acpNamedPlanId(update.plan.planId)
+        if (update.plan.type === 'items' && update.plan.entries.length > 0 && scopedPlanId) {
+          return [...prefix, structuredPlanEvent(scopedPlanId, update.plan.entries)]
         }
         // Put `sessionUpdate`, `type` and `planId` first so >16 KiB markdown payloads keep them in the inline head while preserving `_meta`.
         const { type, planId, ...restPlan } = update.plan
@@ -224,6 +222,13 @@ export function acpSessionUpdate(
       }
       return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]
     case 'plan_removed':
+      if (context.dialect.structuredPlanTasks) {
+        // Put `sessionUpdate` and `planId` ahead of `_meta` so >16 KiB metadata still leaves `planId` in the inline head.
+        const { sessionUpdate, planId, ...rest } = update
+        const payload = { sessionUpdate, planId, ...rest }
+        return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload, ...join }]
+      }
+      return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]
     case 'compaction_update':
     case 'compaction_summary_chunk':
       return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]

@@ -11,7 +11,10 @@ type TaskListProviderFrame = {
 
 /** Cross-turn plan ID for standard ACP `plan` updates (distinct from named `acp-plan:<id>`). */
 export const ACP_STANDARD_PLAN_ID = 'acp-plan-default'
-export const acpNamedPlanId = (planId: string): string => `acp-plan:${planId}`
+export function acpNamedPlanId(planId: string): string | undefined {
+  const trimmed = planId.trim()
+  return trimmed ? `acp-plan:${trimmed}` : undefined
+}
 
 const ANTIGRAVITY_PLAN_KINDS = new Set(['plan', 'plan_update', 'plan_removed'])
 
@@ -35,9 +38,11 @@ export type AntigravityPlanFrame =
 const nonempty = (v: unknown): string | undefined =>
   typeof v === 'string' && v.trim() ? v.trim() : undefined
 
-// Anchor to top-level `"plan":{...}` in truncated >16 KiB frames so `_meta` or item text cannot false-match.
+// Anchor to top-level `"plan":{...}` / `"planId"` in truncated >16 KiB frames so `_meta` or item text cannot false-match.
 const TRUNCATED_PLAN_REPLACEMENT_RE =
   /^\s*\{\s*(?:"sessionUpdate"\s*:\s*"plan_update"\s*,\s*)?"plan"\s*:\s*\{\s*(?:"type"\s*:\s*"(?:markdown|file)"\s*,\s*"planId"\s*:\s*("(?:[^"\\]|\\.)*")|"planId"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*"type"\s*:\s*"(?:markdown|file)")/
+const TRUNCATED_PLAN_REMOVED_RE =
+  /^\s*\{\s*(?:"sessionUpdate"\s*:\s*"plan_removed"\s*,\s*)?"planId"\s*:\s*("(?:[^"\\]|\\.)*")/
 
 function itemsFrame(planId: string, entries: readonly unknown[]): AntigravityPlanFrame | null {
   if (entries.length === 0) {
@@ -67,28 +72,35 @@ export function readAntigravityPlanFrame(
     return null
   }
   if (frame.payload.truncated) {
-    const match =
-      frame.kind === 'plan_update' ? TRUNCATED_PLAN_REPLACEMENT_RE.exec(frame.payload.head) : null
-    const id = nonempty(match?.[1] || match?.[2] ? parseJson((match[1] ?? match[2])!) : null)
-    return id ? { kind: 'removed', planId: acpNamedPlanId(id) } : null
+    const raw =
+      frame.kind === 'plan_update'
+        ? (() => {
+            const m = TRUNCATED_PLAN_REPLACEMENT_RE.exec(frame.payload.head)
+            return m?.[1] ?? m?.[2]
+          })()
+        : frame.kind === 'plan_removed'
+          ? TRUNCATED_PLAN_REMOVED_RE.exec(frame.payload.head)?.[1]
+          : undefined
+    const parsed = raw ? parseJson(raw) : null
+    const scoped = typeof parsed === 'string' ? acpNamedPlanId(parsed) : undefined
+    return scoped ? { kind: 'removed', planId: scoped } : null
   }
   const payload = parseJson(frame.payload.head)
   if (!isRecord(payload)) {
     return null
   }
   if (frame.kind === 'plan_removed') {
-    const id = nonempty(payload.planId)
-    return id ? { kind: 'removed', planId: acpNamedPlanId(id) } : null
+    const scoped = typeof payload.planId === 'string' ? acpNamedPlanId(payload.planId) : undefined
+    return scoped ? { kind: 'removed', planId: scoped } : null
   }
   if (frame.kind === 'plan') {
     return Array.isArray(payload.entries) ? itemsFrame(ACP_STANDARD_PLAN_ID, payload.entries) : null
   }
   const plan = isRecord(payload.plan) ? payload.plan : null
-  const id = nonempty(plan?.planId)
-  if (!plan || !id) {
+  const scoped = typeof plan?.planId === 'string' ? acpNamedPlanId(plan.planId) : undefined
+  if (!plan || !scoped) {
     return null
   }
-  const scoped = acpNamedPlanId(id)
   if (plan.type === 'markdown' || plan.type === 'file') {
     return { kind: 'removed', planId: scoped }
   }

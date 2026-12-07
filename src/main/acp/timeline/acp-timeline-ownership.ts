@@ -75,7 +75,8 @@ export class AcpTimelineOwnership {
       ((input.update.sessionUpdate === 'plan' && input.update.entries.length > 0) ||
         (input.update.sessionUpdate === 'plan_update' &&
           input.update.plan.type === 'items' &&
-          input.update.plan.entries.length > 0))
+          input.update.plan.entries.length > 0 &&
+          input.update.plan.planId.trim().length > 0))
         ? this.messages.planSnapshotKey(input.turn, input.running)
         : undefined
     return { messageKey, planSnapshotKey, events }

@@ -34,7 +34,7 @@ it('assigns distinct replay-safe snapshot keys and scopes standard plan to Antig
     })
     t.openPrompt('m1', 100)
     const emit = (status: string, at: number) => {
-      const plan = { type: 'items', planId: 'b', entries: [entry('Build', status)] }
+      const plan = { type: 'items', planId: ' b ', entries: [entry('Build', status)] }
       return itemOf(send(t, { sessionUpdate: 'plan_update', plan }, at))
     }
     const std = itemOf(
@@ -84,6 +84,22 @@ it('orders markdown plan_update keys before content so truncated frames clear an
       : null
   expect(bounded?.body.providerFrame?.payload.truncated).toBe(true)
   expect(readAntigravityPlanFrame(bounded?.body.providerFrame)).toEqual({
+    kind: 'removed',
+    planId: acpNamedPlanId('big')
+  })
+
+  // Oversized `_meta` on `plan_removed` still keeps top-level `planId` in the truncated head.
+  const rmFrame = send(
+    t,
+    { sessionUpdate: 'plan_removed', _meta: { blob: 'z'.repeat(20_000) }, planId: ' big ' },
+    103
+  ).find((e) => e.type === 'provider.frame')
+  const rmBounded =
+    rmFrame?.type === 'provider.frame'
+      ? unhandledProviderFrameJournalItem('antigravity', rmFrame.frameKind, rmFrame.payload)
+      : null
+  expect(rmBounded?.body.providerFrame?.payload.truncated).toBe(true)
+  expect(readAntigravityPlanFrame(rmBounded?.body.providerFrame)).toEqual({
     kind: 'removed',
     planId: acpNamedPlanId('big')
   })
@@ -140,10 +156,13 @@ it('preserves turn-scoped TodoWrite across thread status rows and clears removed
   write('a', 10, call('update_steps', planA), 't2')
   write('b', 11, call('update_steps', planB), 't2')
   rm('rm-b', 12, 'B')
+  for (let i = 0; i < 135; i++) {
+    write(`noise-${i}`, 13 + i, { kind: 'status', text: 'noise' }, 't2')
+  }
   expect(readJournalDomainLatestTaskList(scope)).toEqual({
     planId: acpNamedPlanId('A'),
     tasks: [{ content: 'A', status: 'in_progress' }]
   })
-  rm('rm-a', 13, 'A')
+  rm('rm-a', 200, 'A')
   expect(readJournalDomainLatestTaskList(scope)).toEqual({ tasks: [] })
 })
