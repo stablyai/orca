@@ -140,6 +140,7 @@ function createFakeStore(initial: Partial<PersistedUIState> = {}): Store {
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
     hideWorkspacesFromOtherDevices: false,
+    hidePoppedOutWorkspaces: false,
     petVisible: true,
     ...initial
   }
@@ -257,6 +258,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hidePausedBots: false,
         hideSleepingBots: false,
         hideSharedBots: false,
+        hidePoppedOutBots: false,
         hideSleepingWorkers: false
       },
       nextValue: {
@@ -264,6 +266,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hidePausedBots: true,
         hideSleepingBots: true,
         hideSharedBots: false,
+        hidePoppedOutBots: false,
         hideSleepingWorkers: true
       }
     },
@@ -276,7 +279,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
   }[] = [
     { key: 'worktreeCardProperties', nextValue: ['status', 'pr'] },
     { key: 'showAgentModels', nextValue: true },
-    { key: 'agentActivityDisplayMode', nextValue: 'full' }
+    { key: 'agentActivityDisplayMode', nextValue: 'full' },
+    { key: 'hidePoppedOutWorkspaces', nextValue: true }
   ]
 
   it('isolates all per-window chrome and sidebar filter fields across secondary and main windows', async () => {
@@ -326,6 +330,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hidePausedBots: true,
         hideSleepingBots: false,
         hideSharedBots: false,
+        hidePoppedOutBots: false,
         hideSleepingWorkers: true
       }
     })
@@ -351,6 +356,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hidePausedBots: true,
       hideSleepingBots: false,
       hideSharedBots: false,
+      hidePoppedOutBots: false,
       hideSleepingWorkers: true
     })
 
@@ -374,6 +380,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hidePausedBots: false,
         hideSleepingBots: true,
         hideSharedBots: false,
+        hidePoppedOutBots: false,
         hideSleepingWorkers: false
       },
       botsVisibleHostIds: ['local']
@@ -419,6 +426,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hidePausedBots: false,
       hideSleepingBots: true,
       hideSharedBots: false,
+      hidePoppedOutBots: false,
       hideSleepingWorkers: false
     })
     expect(bPush.botsVisibleHostIds).toEqual(['local'])

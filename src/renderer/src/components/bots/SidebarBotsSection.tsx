@@ -154,7 +154,12 @@ export function SidebarBotsSection({
       ),
     [savedFacts, poppedOutEntryKeys, activeWorkspaceId, homeWorkersByHostIdentity]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const entries = useBotSidebarArrangement(
+    savedEntries,
+    savedHomeWorkers,
+    asleepIds,
+    poppedOutEntryKeys
+  )
   useBotWindowShortcutTargetsSync(windowScoped, entries, homeWorkersByHostIdentity)
   const selectionForEntry = useBotSidebarSelection({ entries, activeWorkspaceId, activeGroupId })
   const listRef = useRef<HTMLDivElement>(null)
@@ -185,6 +190,8 @@ export function SidebarBotsSection({
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const drag = useBotSidebarReorder(entries, listRef)
   const listShown = !collapsed && entries.length > 0
+  const singleBotExpanded =
+    windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
@@ -360,11 +367,7 @@ export function SidebarBotsSection({
                           isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
                           onOpen={onOpenBot}
                           drag={entryDrag}
-                          alwaysExpanded={
-                            windowScoped &&
-                            savedEntries.length === 1 &&
-                            unresolvedClaims.length === 0
-                          }
+                          alwaysExpanded={singleBotExpanded}
                           beginRename={pendingRenameKey === entry.id}
                           onBeginRenameConsumed={() =>
                             setPendingRenameKey((current) =>

@@ -8,7 +8,10 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
-import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
@@ -26,6 +29,7 @@ import {
 import { botStatusNeedsAttention } from '../../../../shared/bots/bot-collapsed-preview'
 import {
   arrangeBotSidebarEntries,
+  withoutPoppedOutBots,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
 import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
@@ -99,12 +103,14 @@ type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 export function useBotSidebarArrangement(
   entries: readonly Entry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
-  asleepIds: ReadonlySet<string>
+  asleepIds: ReadonlySet<string>,
+  poppedOutIds?: ReadonlySet<string>
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const canHide = canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
@@ -117,14 +123,18 @@ export function useBotSidebarArrangement(
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
-    withoutSharedBots(
-      filterBotSidebarEntriesByHost(
-        entries.map((entry, index) => ({ ...entry, index })),
-        visibleHostIds,
-        isShared
+    withoutPoppedOutBots(
+      withoutSharedBots(
+        filterBotSidebarEntriesByHost(
+          entries.map((entry, index) => ({ ...entry, index })),
+          visibleHostIds,
+          isShared
+        ),
+        view,
+        (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
       ),
-      view,
-      (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
+      canHide ? view : { ...view, hidePoppedOutBots: false },
+      (entry) => poppedOutIds?.has(entry.id) === true
     ),
     view,
     ({ index, ...entry }) => {

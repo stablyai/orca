@@ -20,6 +20,7 @@ import {
   pruneEmptyProjectGroupHeaders,
   type ForeignProjectMarkerContext
 } from './project-window-marker-model'
+import { pruneEmptyHostHeaders } from './popped-out-workspace-filter'
 
 export type SidebarWindowMarkerArgs = {
   readonly rows: HostSectionRow[]
@@ -32,6 +33,8 @@ export type SidebarWindowMarkerArgs = {
   readonly hostLabelById?: ReadonlyMap<string, string>
   readonly collapsedGroups?: ReadonlySet<string>
   readonly hasFilters?: boolean
+  /** When true, omit popped-out project marker rows and the "In other windows" group. */
+  readonly hidePoppedOut?: boolean
 }
 
 /**
@@ -65,16 +68,18 @@ export function applySidebarWindowMarkers(args: SidebarWindowMarkerArgs): HostSe
   }
 
   const hasFilters = args.hasFilters === true
+  const hidePoppedOut = args.hidePoppedOut === true
   if (args.groupBy === 'repo') {
-    return applyRepoModeMarkers(args, context, hasFilters)
+    return applyRepoModeMarkers(args, context, hasFilters, hidePoppedOut)
   }
-  return applyFlatModeMarkers(args, lookup, context, hasFilters)
+  return applyFlatModeMarkers(args, lookup, context, hasFilters, hidePoppedOut)
 }
 
 function applyRepoModeMarkers(
   args: SidebarWindowMarkerArgs,
   ctx: ForeignProjectMarkerContext,
-  hasFilters: boolean
+  hasFilters: boolean,
+  hidePoppedOut: boolean
 ): HostSectionRow[] {
   const result: HostSectionRow[] = []
   let inPinnedSection = false
@@ -137,24 +142,26 @@ function applyRepoModeMarkers(
         })
       }
 
-      for (const { entry, hostRepo } of popped) {
-        if (emittedProjectWindowKeys.has(entry.windowKey)) {
-          continue
+      if (!hidePoppedOut) {
+        for (const { entry, hostRepo } of popped) {
+          if (emittedProjectWindowKeys.has(entry.windowKey)) {
+            continue
+          }
+          const refs = ctx.worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
+          if (hasFilters && refs.length === 0) {
+            continue
+          }
+          emittedProjectWindowKeys.add(entry.windowKey)
+          result.push(
+            ctx.buildProjectMarkerRow(entry, {
+              repo: hostRepo,
+              label: row.label,
+              projectGroupDepth: row.projectGroupDepth,
+              hostContextLabel:
+                headerHosts.length > 1 ? args.hostLabelById?.get(entry.claim.hostId) : undefined
+            })
+          )
         }
-        const refs = ctx.worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
-        if (hasFilters && refs.length === 0) {
-          continue
-        }
-        emittedProjectWindowKeys.add(entry.windowKey)
-        result.push(
-          ctx.buildProjectMarkerRow(entry, {
-            repo: hostRepo,
-            label: row.label,
-            projectGroupDepth: row.projectGroupDepth,
-            hostContextLabel:
-              headerHosts.length > 1 ? args.hostLabelById?.get(entry.claim.hostId) : undefined
-          })
-        )
       }
       continue
     }
@@ -188,14 +195,16 @@ function applyRepoModeMarkers(
     result.push(row)
   }
 
-  return hasFilters ? pruneEmptyProjectGroupHeaders(result) : result
+  const prunedGroups = hasFilters || hidePoppedOut ? pruneEmptyProjectGroupHeaders(result) : result
+  return hidePoppedOut ? pruneEmptyHostHeaders(prunedGroups) : prunedGroups
 }
 
 function applyFlatModeMarkers(
   args: SidebarWindowMarkerArgs,
   lookup: WindowOwnershipLookup,
   ctx: ForeignProjectMarkerContext,
-  hasFilters: boolean
+  hasFilters: boolean,
+  hidePoppedOut: boolean
 ): HostSectionRow[] {
   const result: HostSectionRow[] = []
   let pendingLaneHeader: GroupHeaderRow | null = null
@@ -279,6 +288,10 @@ function applyFlatModeMarkers(
     }
   }
   flushLane()
+
+  if (hidePoppedOut) {
+    return pruneEmptyHostHeaders(result)
+  }
 
   const otherWindowMarkers: ProjectWindowMarkerRow[] = []
   for (const entry of ctx.foreignProjectWindows) {

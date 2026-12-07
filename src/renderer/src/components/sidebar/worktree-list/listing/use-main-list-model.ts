@@ -1,7 +1,10 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
@@ -163,8 +166,15 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
-  const windowOwnershipForSleep = !filterState.showSleepingWorkspaces ? ownershipIndex : undefined
-  const thisWindowKeyForSleep = !filterState.showSleepingWorkspaces ? thisWindowKey : undefined
+  const hidePoppedOutWorkspaces =
+    filterState.hidePoppedOutWorkspaces === true &&
+    canHidePoppedOut({
+      effectiveWindowKey: thisWindowKey,
+      projectScope: args.projectWindowScope
+    })
+  const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
+  const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
+  const thisWindowKeyForPlan = needsWindowOwnership ? thisWindowKey : undefined
   const planned = useMemo(
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
@@ -175,8 +185,9 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         projectWindowScope: args.projectWindowScope,
-        windowOwnership: windowOwnershipForSleep,
-        thisWindowKey: thisWindowKeyForSleep
+        windowOwnership: windowOwnershipForPlan,
+        thisWindowKey: thisWindowKeyForPlan,
+        hidePoppedOutWorkspaces
       }),
     [
       domains,
@@ -189,8 +200,9 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
       args.projectWindowScope,
-      windowOwnershipForSleep,
-      thisWindowKeyForSleep
+      windowOwnershipForPlan,
+      thisWindowKeyForPlan,
+      hidePoppedOutWorkspaces
     ]
   )
 
