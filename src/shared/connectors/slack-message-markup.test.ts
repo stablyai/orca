@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import {
   slackMarkupPlainText,
   slackMarkupSegments,
@@ -106,10 +108,17 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('decodes a link once: an escaped entity name stays in the URL', () => {
-    expect(slackMarkupShownText('<https://x.com/?q=&amp;copy;|t>')?.markdown).toBe(
-      '[t](<https://x.com/?q=%26copy;>)'
-    )
+  it('preserves URL syntax while decoding Slack escapes only once', () => {
+    const shown = slackMarkupShownText('<https://x.com/R&amp;D/?q=%26&amp;copy;=text#A&amp;amp;|t>')
+    const tree = unified()
+      .use(remarkParse)
+      .parse(shown?.markdown ?? '')
+    expect(tree.children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [{ type: 'link', url: 'https://x.com/R&D/?q=%26&copy;=text#A&amp;' }]
+      }
+    ])
   })
 
   it("never lets the asker's own text draw a mention", () => {
