@@ -86,10 +86,8 @@ export async function removeAssistant(
   }
   // The workspace goes first, under its usual unsaved-draft checks, so a refusal keeps the
   // assistant listed and the user can retry.
-  const { deleted } = await runtime.deleteFolderWorkspace(record.folderWorkspaceId)
-  if (!deleted) {
-    throw new Error('assistant_workspace_not_removed')
-  }
+  // A refusal throws; `deleted: false` only means the workspace is already gone.
+  await runtime.deleteFolderWorkspace(record.folderWorkspaceId)
   const remaining = store.getSettings().assistants ?? []
   store.updateSettings(
     { assistants: remaining.filter((entry) => entry.id !== record.id) },
