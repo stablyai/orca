@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
 import { basename } from 'node:path'
 
 export type CopyHostProcessRow = {
@@ -38,15 +38,24 @@ export function parsePosixProcessTable(stdout: string): CopyHostProcessRow[] {
 }
 
 /** The process table of this macOS (or other POSIX) host, with each command line. */
-export function readPosixProcessTable(): Promise<CopyHostProcessRow[]> {
+export async function readPosixProcessTable(): Promise<CopyHostProcessRow[]> {
   // Pin the locale so lstart parses the same everywhere.
   const env = { ...process.env, LANG: 'C', LC_ALL: 'C' }
-  return new Promise((resolve, reject) => {
-    execFile(
-      'ps',
-      PS_ARGS,
-      { env, timeout: PS_TIMEOUT_MS, maxBuffer: PS_MAX_BUFFER_BYTES, killSignal: 'SIGKILL' },
-      (error, stdout) => (error ? reject(error) : resolve(parsePosixProcessTable(stdout)))
-    )
+  const result = await runProcess({
+    program: 'ps',
+    args: PS_ARGS,
+    env,
+    timeoutMs: PS_TIMEOUT_MS,
+    maxOutputBytes: PS_MAX_BUFFER_BYTES,
+    killOnOutputLimit: true
   })
+  if (result.timedOut || result.outputTruncated || result.code !== 0) {
+    const why = result.timedOut
+      ? 'timed out'
+      : result.outputTruncated
+        ? 'printed more than the table allows'
+        : `exited with code ${result.code}: ${result.stderr.trim()}`
+    throw new Error(`ps ${why}`)
+  }
+  return parsePosixProcessTable(result.stdout)
 }
