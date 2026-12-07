@@ -4,6 +4,7 @@ import {
   type AgentSessionProviderConversationTitle
 } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 /** Names are durable metadata, not ownership; normalize without contending on the writer fence. */
 export function setAgentSessionRecordConversationName(
@@ -96,11 +97,18 @@ export function setAgentSessionRecordUserName(
 export function setAgentSessionRecordProviderConversationTitle(
   record: AgentSessionRecord,
   value: AgentSessionProviderConversationTitle | null,
-  now: number
+  now: number,
+  expectedProvider?: string
 ): AgentSessionRecord {
   const title = value ? normalizeAgentSessionConversationName(value.title) : null
   const nextValue = value && title ? { providerSessionId: value.providerSessionId, title } : null
-  if (nextValue && !isAgentSessionProviderConversationTitle(nextValue)) {
+  const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+  if (
+    nextValue &&
+    (!isAgentSessionProviderConversationTitle(nextValue) ||
+      head?.nativeId !== nextValue.providerSessionId ||
+      (expectedProvider !== undefined && record.provider !== expectedProvider))
+  ) {
     return record
   }
   const cur = record.providerConversationTitle

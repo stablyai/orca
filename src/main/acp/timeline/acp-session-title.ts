@@ -63,12 +63,9 @@ export class AcpSessionTitleTracker {
   private readonly acknowledgedRenames = new Set<string>()
   private persisted: PersistedAcpProviderTitle | null = null
   private persistInFlight = false
-  private queuedPersist: {
-    sessionId: string
-    providerSessionId: string
-    title: string
-    providerTitle: ProviderTitleStore
-  } | null = null
+  private queuedPersist:
+    | (PersistedAcpProviderTitle & { sessionId: string; providerTitle: ProviderTitleStore })
+    | null = null
 
   private knows(id: string): boolean {
     return this.confirmed.has(id) || this.inFlight.has(id) || this.failedRetry.has(id)
@@ -213,7 +210,7 @@ export class AcpSessionTitleTracker {
     if (explicitRename && renameRequestId !== null) {
       this.acknowledgedRenames.add(renameRequestId)
       if (this.acknowledgedRenames.size > MAX_ACKNOWLEDGED_RENAME_REQUESTS) {
-        const oldest = this.acknowledgedRenames.values().next().value
+        const [oldest] = this.acknowledgedRenames
         if (oldest !== undefined) {
           this.acknowledgedRenames.delete(oldest)
         }

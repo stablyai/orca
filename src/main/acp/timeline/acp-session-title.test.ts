@@ -15,9 +15,11 @@ type TitleEvent = { title: string; explicitRename: boolean }
 type PushOpts = { live?: boolean; resumed?: boolean; requestedRename?: AcpRequestedRename | null }
 
 const flush = () => Promise.resolve().then(() => undefined)
-const step = async (queue: (() => void)[]) => {
-  queue.shift()?.()
-  await flush()
+const step = async (queue: (() => void)[], count = 1) => {
+  for (let i = 0; i < count; i += 1) {
+    queue.shift()?.()
+    await flush()
+  }
 }
 const rename = (requestId: string, title: string, extra?: Omit<PushOpts, 'requestedRename'>) => ({
   ...extra,
@@ -79,14 +81,12 @@ describe('acp-session-title invariants', () => {
     h.title('p1', '   ')
     h.title('p1', null)
     expect(h.events).toEqual([])
-
     h.title('p1', '  First\nAuto  ')
     expect(h.events).toEqual([{ title: 'First Auto', explicitRename: false }])
-
     // Rejected /rename or unadvertised /name echoing the stale baseline must never overwrite a user name.
     h.title('p1', 'First Auto', rename('r1', 'Requested Title'))
     const unadvertised = acpPromptRequestedRenameTitle(
-      [{ type: 'text', text: '/name Requested Title' }],
+      [{ type: 'text', text: '/name Req' }],
       [{ name: 'rename' }]
     )
     h.title('p1', 'First Auto', {
@@ -103,7 +103,6 @@ describe('acp-session-title invariants', () => {
     expect(req('/rename   ')).toBeNull()
     expect(req('/name My Title')).toBeNull()
     expect(req('/name My Title', [{ name: 'name' }])).toBe('My Title')
-
     const h = harness()
     h.title('p1', 'Baseline', { live: false })
     h.title('p1', 'Async Auto Title', rename('req-1', 'Explicit Title'))
@@ -137,15 +136,14 @@ describe('acp-session-title invariants', () => {
     }
     const h = harness(
       { providerSessionId: 'p1', title: 'Saved Title' },
-      async (title, explicitRename, expectation) => {
+      async (title, explicit, exp) => {
         if (shouldFail) {
           throw new Error('store busy')
         }
-        return explicitRename ? applyRename(title, expectation) : true
+        return explicit ? applyRename(title, exp) : true
       },
       readExp
     )
-
     h.title('p1', 'Transient Title', { resumed: true })
     await flush()
     expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'Saved Title' })
@@ -153,12 +151,10 @@ describe('acp-session-title invariants', () => {
     const afterRestart = harness(h.stored())
     afterRestart.title('p1', 'Transient Title', { resumed: true })
     expect(afterRestart.events).toEqual([{ title: 'Transient Title', explicitRename: false }])
-
     shouldFail = false
     h.title('p1', 'Transient Title', { resumed: true })
     await flush()
     expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'Transient Title' })
-
     shouldFail = true
     h.title('p1', 'Retry Ok', rename('req-ok', 'Retry Ok'))
     await flush()
@@ -169,7 +165,6 @@ describe('acp-session-title invariants', () => {
     const eventsAfterConsume = h.events.length
     h.title('p1', 'Retry Ok', rename('req-ok', 'Retry Ok'))
     expect(h.events.length).toBe(eventsAfterConsume)
-
     shouldFail = true
     h.title('p1', 'Rename X', rename('req-fail', 'Rename X'))
     await flush()
@@ -181,7 +176,6 @@ describe('acp-session-title invariants', () => {
     h.title('p1', 'Rename X', rename('req-new', 'Rename X'))
     await flush()
     expect(record.conversationName).toBe('Rename X')
-
     const holds: (() => void)[] = []
     const q = harness(
       null,
@@ -193,27 +187,21 @@ describe('acp-session-title invariants', () => {
     )
     q.title('p1', 'ACP A', rename('q-a', 'ACP A'))
     q.title('p1', 'ACP B', rename('q-b', 'ACP B'))
-    await step(holds)
-    await step(holds)
+    await step(holds, 2)
     expect(record.conversationName).toBe('ACP B')
-
     q.title('p1', 'ACP C', rename('q-c', 'ACP C'))
     q.title('p1', 'ACP D', rename('q-d', 'ACP D'))
     applyRename('Local Y')
-    await step(holds)
-    await step(holds)
+    await step(holds, 2)
     expect(record.conversationName).toBe('Local Y')
-
     q.title('p1', 'Same Local', rename('q-e', 'Same Local'))
     q.title('p1', 'ACP F', rename('q-f', 'ACP F'))
     applyRename('Same Local')
-    await step(holds)
-    await step(holds)
+    await step(holds, 2)
     expect(record.conversationName).toBe('Same Local')
     q.title('p1', 'Same Local', rename('q-e', 'Same Local'))
     expect(q.events.at(-1)).toEqual({ title: 'Same Local', explicitRename: false })
     await step(holds)
-
     const persistHolds: (() => void)[] = []
     const p = harness(
       { providerSessionId: 'p1', title: 'A' },
@@ -223,8 +211,7 @@ describe('acp-session-title invariants', () => {
     )
     p.title('p1', 'B')
     p.title('p1', 'A')
-    await step(persistHolds)
-    await step(persistHolds)
+    await step(persistHolds, 2)
     expect(p.stored()).toEqual({ providerSessionId: 'p1', title: 'A' })
   })
 
