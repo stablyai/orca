@@ -128,7 +128,7 @@ export class HistorySwipeGesture {
     }
     // Why: once locked horizontally the swipe owns the gesture; vertical drift is ignored and only end() settles.
     const delta = state.direction === 'back' ? -wheel.deltaX : wheel.deltaX
-    // Swiping back toward the start shrinks the arrow; past it, the swipe cancels on release.
+    // Reversing past the start clamps to 0 and hides the arrow; moving back the locked way re-arms it, never flipping direction.
     state.distance = Math.max(0, state.distance + delta)
     return this.progress()
   }
