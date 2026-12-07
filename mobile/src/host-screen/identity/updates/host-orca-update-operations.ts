@@ -75,7 +75,8 @@ const SupportSchema = z
       support.reason === 'manual-service-update-required' ||
       support.reason === 'unpackaged-build' ||
       support.reason === 'pinned-update-unsupported' ||
-      support.reason === 'updates-disabled-by-policy'
+      support.reason === 'updates-disabled-by-policy' ||
+      support.reason === 'disabled-by-host-policy'
         ? support.reason
         : 'updater-unavailable'
   }))

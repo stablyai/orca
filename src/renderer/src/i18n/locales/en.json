@@ -14316,6 +14316,7 @@
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
           "pinnedUpdateUnsupportedHelp": "Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.",
           "updatesDisabledByPolicyHelp": "Remote updates are off: your team disabled Orca updates.",
+          "disabledByHostPolicyHelp": "Remote updates are off: this server’s administrator turned off Orca updates.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
           "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."
@@ -21944,6 +21945,7 @@
         "downloadIncomplete": "The server update did not finish downloading.",
         "reconnectTimeout": "The server did not reconnect on the updated version.",
         "policyBlocked": "This server update is not allowed by your current update policy.",
+        "serverPolicyBlocked": "This server’s administrator policy does not allow this update.",
         "versionMismatch": "The downloaded server update changed before installation. Check again before retrying."
       },
       "webRuntimeSession": {
