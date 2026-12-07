@@ -109,25 +109,35 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
   return args
 }
 
-/**
- * The MCP server names the user's own `-c`/`--config` overrides set (`mcp_servers.<name>.…`, or a
- * whole `mcp_servers={…}` table, which replaces the ones before it), applied in order as Codex
- * does. Codex loads them beside config.toml, so a server from Orca of the same name would merge
- * into one of them.
- */
 export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
+  return codexArgsMcpConfig(tokens).serverNames
+}
+
+/** CLI MCP overrides merge with files. Project overrides can also change which files Codex reads. */
+export function codexArgsMcpConfig(tokens: readonly string[]): {
+  serverNames: string[]
+  overridesProjectConfig: boolean
+} {
   let names = new Set<string>()
+  let overridesProjectConfig = false
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!
     if (token === '--') {
       break
     }
     const option = optionName(token)
+    if (['-C', '--cd', '-p', '--profile'].includes(option) || token.startsWith('CODEX_HOME=')) {
+      overridesProjectConfig = true
+    }
     if (option !== '-c' && option !== '--config') {
       continue
     }
     // Codex also takes `-c=key=value`.
     const value = (inlineValue(token, option) ?? tokens[++index] ?? '').replace(/^=(?=.*=)/, '')
+    const key = value.split('=', 1)[0]?.trim().split('.', 1)[0]
+    if (key === 'projects' || key === 'project_root_markers') {
+      overridesProjectConfig = true
+    }
     const set = configMcpServerNames(value)
     if (set.table) {
       names = new Set()
@@ -136,7 +146,7 @@ export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
       names.add(name)
     }
   }
-  return [...names]
+  return { serverNames: [...names], overridesProjectConfig }
 }
 
 function configMcpServerNames(override: string): { names: string[]; table: boolean } {
