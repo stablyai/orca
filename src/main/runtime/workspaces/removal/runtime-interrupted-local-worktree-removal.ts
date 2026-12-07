@@ -301,7 +301,7 @@ async function finishInterruptedLocalWorktreeRemoval(
           record.worktreePath,
           branch,
           // Recheck after teardown awaits in case a checkout with `.git` appeared meanwhile.
-          () => assertUnregisteredCheckoutMarkerAbsent(record.worktreePath, optionsWithSignal),
+          () => assertUnregisteredCheckoutMarkerAbsent(record, optionsWithSignal),
           branchCleanupOptions
         )
     removed = true
