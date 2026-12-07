@@ -16,7 +16,7 @@ export type AssistantSettings = {
 export type AssistantAddArgs = { agent: TuiAgent; folderPath: string }
 export type AssistantRemoveArgs = { id: string }
 
-/** One conversation in an assistant's folder, listed by its /clear root, newest first. */
+/** One conversation in an assistant's folder, by its live session after any /clear, newest first. */
 export type AssistantChatRow = {
   sessionId: string
   title: string | null
