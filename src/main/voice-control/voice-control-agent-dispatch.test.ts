@@ -5,7 +5,6 @@ import {
   type VoiceAgentDispatchDeps
 } from './voice-control-agent-dispatch'
 import type { VoiceRosterEntry } from './voice-control-roster'
-import { VOICE_CONTROL_HANDLE } from './voice-control-participant'
 
 function entry(overrides: Partial<VoiceRosterEntry> = {}): VoiceRosterEntry {
   return {
@@ -55,14 +54,16 @@ function createDeps(overrides: Partial<VoiceAgentDispatchDeps> = {}) {
 }
 
 describe('dispatchVoiceMessageToAgent', () => {
-  it('creates task + dispatch and sends a coordinator preamble naming the control', async () => {
+  it('creates task + dispatch and sends a coordinator preamble routing mail home', async () => {
     const { deps, sent } = createDeps()
     const result = await dispatchVoiceMessageToAgent(deps, entry(), 'run the tests')
     expect(result).toEqual({ kind: 'dispatched', dispatchId: 'dispatch-1' })
     expect(sent).toHaveLength(1)
     expect(sent[0]?.handle).toBe('term_abc')
     expect(sent[0]?.body).toContain('run the tests')
-    expect(sent[0]?.body).toContain(VOICE_CONTROL_HANDLE)
+    // Why: main stopped printing a terminal coordinator's handle in the preamble (#14570), so
+    // the worker sends to "no recipient" and the coordinator-mail trigger routes it to our run mailbox.
+    expect(sent[0]?.body).toContain('Your coordinator receives mail you send with no recipient.')
     expect(sent[0]?.body).toContain('dispatch-1')
   })
 

@@ -38,9 +38,9 @@ import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-
 import {
   selectAppRootSurfacePetEnabled,
   selectAppRootSurfaceTelemetryOptedIn,
-  selectAppRootSurfaceVoiceControlEnabled,
   selectAppRootSurfaceVoiceEnabled
 } from './root-surfaces/app-root-surface-settings'
+import { VoiceControlSurface } from '../components/voice-control/VoiceControlSurface'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 
@@ -82,11 +82,6 @@ const PreservedBranchBatchReviewModal = lazy(
 const DictationController = lazy(() =>
   import('../components/dictation/DictationController').then((module) => ({
     default: module.DictationController
-  }))
-)
-const VoiceControlController = lazy(() =>
-  import('../components/voice-control/VoiceControlController').then((module) => ({
-    default: module.VoiceControlController
   }))
 )
 const SshPassphraseDialog = lazy(() =>
@@ -135,7 +130,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const activeModal = useAppStore((s) => s.activeModal)
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
   const voiceEnabled = useAppStore(selectAppRootSurfaceVoiceEnabled)
-  const voiceControlEnabled = useAppStore(selectAppRootSurfaceVoiceControlEnabled)
   const petEnabled = useAppStore(selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
@@ -391,14 +385,8 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <DictationController />
           </OverlayBoundary>
         </Suspense>
-      ) : null}
-      {voiceControlEnabled ? (
-        <Suspense fallback={null}>
-          <OverlayBoundary boundaryId="overlay.voice-control" resetKey={activeView}>
-            <VoiceControlController />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
+      )}
+      <VoiceControlSurface activeView={activeView} />
       <OverlayBoundary boundaryId="overlay.recent-tab-switcher" resetKey={activeView}>
         <RecentTabSwitcher />
       </OverlayBoundary>

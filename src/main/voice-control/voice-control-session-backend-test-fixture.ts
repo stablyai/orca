@@ -249,6 +249,7 @@ export function mailRow(overrides: Partial<MessageRow>): MessageRow {
     created_at: '2026-10-07T00:00:00Z',
     delivered_at: null,
     sender_pane_key: null,
+    whole_offer_operation_id: null,
     ...overrides
   }
 }

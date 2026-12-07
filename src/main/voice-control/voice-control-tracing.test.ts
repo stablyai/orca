@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { _resetTracerForTests, setActiveSink } from '../observability/tracer'
+import { setActiveSink } from '../observability/tracer'
 import {
   traceVoiceReplySettled,
   traceVoiceReplySpeak,
@@ -12,7 +12,7 @@ import {
 
 describe('voice-control tracing', () => {
   afterEach(() => {
-    _resetTracerForTests()
+    setActiveSink(null)
   })
 
   it('records without an active sink (noop path)', () => {
