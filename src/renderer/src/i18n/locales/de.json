@@ -2398,7 +2398,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ist gesetzt. Gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), damit Orca deinen Token nur an deinen Gitea-Host sendet.",
-        "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setze für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setze für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Gib eine gültige http://- oder https://-URL für den Gitea-Server ein.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea-Server-URL",
+        "saveServerUrl": "Speichern",
+        "saveFailed": "Die Gitea-Server-URL konnte nicht gespeichert werden.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> ist in dieser Umgebung gesetzt und überschreibt die in den Einstellungen gespeicherte URL.",
+        "remoteHostUnsupported": "Aktualisiere Orca auf diesem Host oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, um die Gitea-Server-URL zu konfigurieren.",
+        "loadFailed": "Die gespeicherte Gitea-Server-URL für diesen Host konnte nicht geladen werden.",
+        "retryLoad": "Erneut versuchen"
       }
     }
   },
@@ -10369,47 +10378,22 @@
           "removeProjectCheckout": "Diesen Checkout aus Orca entfernen. Andere Checkouts dieses Projekts bleiben erhalten.",
           "ee5a290616": "Als Ordner geöffnet. Git-Funktionen sind für diesen Arbeitsbereich nicht verfügbar.",
           "323debba71": "Typ:",
-          "hostSetupStateReady": "Bereit",
-          "hostSetupStateNotSetUp": "Nicht eingerichtet",
-          "hostSetupStateSettingUp": "Wird eingerichtet",
-          "hostSetupStateError": "Fehler",
-          "hostSetupStateUnsupported": "Nicht unterstützt",
-          "removeSetup": "Entfernen",
           "hostSetupBlockedVersion": "Orca-Serverversion ist inkompatibel",
           "hostSetupMissingCapability": "Orca auf diesem Host aktualisieren, um Projekte einzurichten",
-          "hostSetupConnectionRequired": "Diesen Host vor dem Importieren oder Klonen des Projekts verbinden",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "Repository-URL",
           "cloneDestinationPlaceholder": "/destination/on/host",
           "setupKindGit": "Git-Repo",
           "setupKindFolder": "Ordner",
           "settingUpHost": "Wird importiert…",
-          "addingProject": "Wird hinzugefügt…",
-          "setupHost": "Projekt hinzufügen",
           "cloningHost": "Wird geklont…",
           "cloneHost": "Klonen",
-          "creatingPendingSetup": "Wird hinzugefügt…",
           "499a437335": "Identität",
           "hostSetupCheckingCapability": "Host-Funktionen werden geprüft",
-          "addProjectHost": "Projekt auf einem Host hinzufügen",
-          "addProjectHostHelp": "Auswählen, wo dieses Projekt zusätzlich verfügbar sein soll.",
-          "closeHostSetup": "Schließen",
-          "setupHostLabel": "Host",
-          "browseFolder": "Ordner auswählen",
-          "browseFolderHelp": "Einen vorhandenen Checkout oder Ordner auf diesem Host verwenden.",
-          "otherWaysToAdd": "Weitere Möglichkeiten zum Hinzufügen",
           "cloneFromUrl": "Von URL klonen",
-          "cloneFromUrlHelp": "Dieses Repository auf den ausgewählten Host klonen.",
-          "addPlannedHost": "Host-Platzhalter hinzufügen",
-          "addPlannedHostHelp": "Diesen Host vormerken und das Hinzufügen des Projekts später abschließen.",
           "existingFolder": "Vorhandener Ordner",
-          "addPlannedHostToHost": "{{host}} hinzufügen",
-          "addPlannedHostConfirm": "Hier wird nur vermerkt, dass das Projekt auf diesem Host verfügbar sein soll. Der Ordner kann später hinzugefügt oder das Repository geklont werden.",
           "projectRuntimeDescription": "Auswählen, ob dieses Projekt unter Windows oder WSL ausgeführt wird.",
-          "hostStateDisconnected": "Getrennt",
-          "hostStateUnknown": "Unbekannt",
           "nestedHostLabel": "{{value0}} über {{value1}}",
-          "hostStateWorkspaceWindowClosed": "Arbeitsbereichsfenster geschlossen",
           "externalWorktrees": "Externe Worktrees",
           "externalWorktreesDescription": "Für dieses Projekt abweichend festlegen, ob außerhalb von Orca erstellte Worktrees angezeigt werden.",
           "externalWorktreesInherited": "Globale Einstellung wird verwendet: {{value0}}",
@@ -15302,6 +15286,9 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet."
         }
       },
       "right": {
@@ -21913,6 +21900,7 @@
         "working": "Arbeitet…",
         "stopping": "Wird gestoppt…",
         "waitingFor": "Warten auf {{agent}}…",
+        "sendingTo": "Wird an {{agent}} gesendet…",
         "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",
         "sendAfterStop": "Nachricht zur Bearbeitung nach dem Stopp senden",
         "thinking": "Denkt nach",
@@ -26402,17 +26390,7 @@
       "addEmoji": "Emoji hinzufügen",
       "addEmojiTooltip": "Emoji hinzufügen (oder : eingeben)",
       "noEmojiFound": "Kein Emoji gefunden",
-      "labels": "Labels: {{labels}}",
-      "peek": {
-        "closed": "geschlossen",
-        "open": "offen",
-        "merged": "gemergt",
-        "draft": "Entwurf",
-        "failing": "fehlschlagend",
-        "running": "ausstehend",
-        "cancelled": "abgebrochen",
-        "passing": "erfolgreich"
-      }
+      "labels": "Labels: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs zu ändern",
@@ -28404,14 +28382,12 @@
         "many": "{{bots}} antworten jetzt auf GitHub. Sie stoppen, bis du dich wieder als @{{login}} anmeldest."
       },
       "pill": {
-        "on": "<name/> ist auf GitHub",
         "saved": "GitHub hat deine Änderungen gespeichert",
         "addedRepositories_one": "{{count}} Repository hinzugefügt",
         "addedRepositories_other": "{{count}} Repositorys hinzugefügt",
         "added": "{{names}} hinzugefügt",
         "adding": "GitHub-Einrichtung für <name/>",
         "stop": "Hinzufügen von {{name}} zu GitHub stoppen",
-        "review": "Prüfen",
         "expand": "Ausklappen",
         "stopTip": "Stoppen"
       },
@@ -29492,8 +29468,6 @@
         "note": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an; Orca Cloud gibt die Genehmigung an {{host}} weiter.",
         "noteUntilHere": "Funktioniert einmal, bis {{time}}. Melde dich dort mit deinem eigenen Konto bei Slack an.",
         "noteHere": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an.",
-        "openOn": "Slack auf {{host}} öffnen",
-        "otherDevice": "Auf einem anderen Gerät genehmigen",
         "linkLabel": "Slack-Genehmigungslink",
         "copied": "Kopiert"
       }

@@ -13,6 +13,7 @@ type HookWarningResult = {
 type PreservedBranchResult = {
   preservedBranch?: {
     branchName: string
+    reason?: 'detached-commits'
   }
 }
 
@@ -38,9 +39,13 @@ export function printHookWarning(result: HookWarningResult, json: boolean): void
 }
 
 export function printPreservedBranchWarning(result: PreservedBranchResult, json: boolean): void {
-  if (!json && result.preservedBranch) {
-    console.error(
-      `warning: local branch "${result.preservedBranch.branchName}" was kept because Git could not safely delete it`
-    )
+  if (json || !result.preservedBranch) {
+    return
   }
+  const { branchName, reason } = result.preservedBranch
+  console.error(
+    reason === 'detached-commits'
+      ? `warning: saved the workspace's unpushed commits on new local branch "${branchName}"`
+      : `warning: local branch "${branchName}" was kept because Git could not safely delete it`
+  )
 }

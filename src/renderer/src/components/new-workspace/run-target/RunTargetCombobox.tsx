@@ -40,6 +40,7 @@ type RunTargetComboboxProps = {
   emptyMessage?: string
   /** The chosen host's name loses its middle rather than its end when it doesn't fit. */
   truncateMiddle?: boolean
+  disabled?: boolean
 }
 
 const ROOT_ATTRIBUTE = 'data-run-target-combobox-root'
@@ -62,7 +63,8 @@ export default function RunTargetCombobox({
   fieldName,
   errorId,
   emptyMessage,
-  truncateMiddle
+  truncateMiddle,
+  disabled = false
 }: RunTargetComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const [submenu, setSubmenu] = useState<'recipes' | 'add-host' | 'add-host-keyboard' | null>(null)
@@ -102,11 +104,11 @@ export default function RunTargetCombobox({
   }, [combobox, onOpenChange, open])
 
   const openPicker = useCallback((): void => {
-    if (!open) {
+    if (!disabled && !open) {
       setOpen(true)
       onOpenChange?.(true)
     }
-  }, [onOpenChange, open, setOpen])
+  }, [disabled, onOpenChange, open, setOpen])
 
   const selectHost = useCallback(
     (option: RunTargetHostOption): void => {
@@ -207,17 +209,20 @@ export default function RunTargetCombobox({
     : (selectedHost?.detail ?? '')
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={open && !disabled} onOpenChange={handleOpenChange}>
       <RunTargetField
         fieldName={fieldName}
         errorId={errorId}
         query={query}
         onQueryChange={(value) => {
+          if (disabled) {
+            return
+          }
           setQuery(value)
           openPicker()
           setSubmenu(null)
         }}
-        open={open}
+        open={open && !disabled}
         onOpenRequest={openPicker}
         onToggle={() => handleOpenChange(!open)}
         committed={committed}
@@ -231,6 +236,7 @@ export default function RunTargetCombobox({
         inputRef={inputRef}
         onKeyDown={handleKeyDown}
         truncateMiddle={truncateMiddle}
+        disabled={disabled}
       />
       <PopoverContent
         align="start"

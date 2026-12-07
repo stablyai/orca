@@ -9,6 +9,10 @@ import { safelyRevealWindow } from '../../window/activation/focus-existing-windo
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import {
+  scopeSharedFolderWorkspaceKey,
+  shareIdOfSharedHostId
+} from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import type { buildNotificationOptions } from './notification-options'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
@@ -83,7 +87,14 @@ export function deliverNativeNotification(
   }
   notification.on('failed', failedHandler)
 
-  const worktreeId = args.worktreeId
+  const sharedNotificationShareId = shareIdOfSharedHostId(
+    args.workspaceExecutionHostId ?? args.executionHost
+  )
+  // Main-raised notifications for a shared agent may carry raw folder:<id>; route clicks to the share row.
+  const worktreeId =
+    args.worktreeId && sharedNotificationShareId
+      ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
+      : args.worktreeId
   const paneTarget = args.paneKey ? parsePaneKey(args.paneKey) : null
   // Structured chat keys have synthetic leaves; reveal their unified tab instead of a nonexistent PTY pane.
   const chatTarget = args.surface === 'agent-session' ? paneTarget : null
