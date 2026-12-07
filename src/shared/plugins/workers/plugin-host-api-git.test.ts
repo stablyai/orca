@@ -114,7 +114,7 @@ it('TC-007-1 advertises git.remotes as a worker-only workspace read since host A
   expect(spec.capability).toBe('workspace:read')
   expect(spec.mutation).toBe(false)
   expect(spec.surfaces).toEqual(['worker'])
-  expect(PLUGIN_HOST_API_MINOR).toBe(15)
+  expect(PLUGIN_HOST_API_MINOR).toBe(16)
   expect(PLUGIN_HOST_API_MINOR_SINCE[14]).toBe(PLUGIN_HOST_API_1_14_SINCE)
   expect(PLUGIN_HOST_API_1_14_SINCE).toBe('1.4.285')
 })

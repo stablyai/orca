@@ -63,6 +63,25 @@ function callGitWrite(ctx: PluginHostMethodContext): PluginRuntimeRpc {
 }
 
 /**
+ * The runtime call behind a file write: the same route as the reads, the repository named by
+ * `repo`, and paths relative to that repository's root (plan DP-20261208-01 REQ-008).
+ */
+async function runGitFileWrite(
+  ctx: PluginHostMethodContext,
+  params: { workspaceId: string; repo: string; paths: string[] },
+  method: 'git.bulkStage' | 'git.bulkUnstage' | 'git.bulkDiscard'
+): Promise<void> {
+  ctx.scope.assertActive()
+  await callGitOnWorkspace(pluginGitHostDeps(ctx, callGitWrite(ctx)), {
+    workspaceId: params.workspaceId,
+    repo: params.repo,
+    method,
+    params: { filePaths: params.paths },
+    ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+  })
+}
+
+/**
  * The Git writes a worker may run: the same single route as the reads, run only while the
  * plugin's approval still holds, and keeping the runtime's own reason for a refused branch
  * switch or a taken branch name (plan DP-20261201-11 REQ-014, REQ-015).
@@ -125,5 +144,17 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
       }
     )
     return { ok: true as const, branch: answer.branch }
+  }),
+  'git.stage': bind(api['git.stage'], async (params, ctx) => {
+    await runGitFileWrite(ctx, params, 'git.bulkStage')
+    return { ok: true as const }
+  }),
+  'git.unstage': bind(api['git.unstage'], async (params, ctx) => {
+    await runGitFileWrite(ctx, params, 'git.bulkUnstage')
+    return { ok: true as const }
+  }),
+  'git.discard': bind(api['git.discard'], async (params, ctx) => {
+    await runGitFileWrite(ctx, params, 'git.bulkDiscard')
+    return { ok: true as const }
   })
 } satisfies Record<string, ReturnType<typeof bind>>
