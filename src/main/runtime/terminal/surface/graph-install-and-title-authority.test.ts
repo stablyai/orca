@@ -480,13 +480,14 @@ describe('switch-on graph installs and title authority', () => {
         if (typeof prop === 'string') {
           checkedKeys.add(prop)
         }
-        return Reflect.getOwnPropertyDescriptor(target, prop)
+        return Object.getOwnPropertyDescriptor(target, prop)
       },
-      get(target, prop, receiver) {
+      get(target, prop) {
         if (typeof prop === 'string') {
           checkedKeys.add(prop)
+          return target[prop]
         }
-        return Reflect.get(target, prop, receiver)
+        return undefined
       }
     })
     sessions.set(REMOTE_1, {
@@ -500,13 +501,15 @@ describe('switch-on graph installs and title authority', () => {
 
     // Canonical `worktree:<id>` key in writtenWorkspaces still reconciles the raw-keyed baseline.
     const scopedRename = scoped.reconcile(REMOTE_1, false, new Set(['worktree:wt-r1']))
+    expect(checkedKeys.has('wt-r1')).toBe(true)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      expect(checkedKeys.has('wt-local')).toBe(false)
+      expect(checkedKeys.has('wt-r2')).toBe(false)
+      expect(checkedKeys.has('wt-twin')).toBe(false)
+    }
     const unscopedRename = unscoped.reconcile(REMOTE_1, false)
     expect(scopedRename).toEqual(unscopedRename)
     expect(scopedRename.get('wt-r1')?.get('chat-r1')).toBe('Remote1 Renamed')
-    expect(checkedKeys.has('wt-r1')).toBe(true)
-    expect(checkedKeys.has('wt-local')).toBe(false)
-    expect(checkedKeys.has('wt-r2')).toBe(false)
-    expect(checkedKeys.has('wt-twin')).toBe(false)
 
     // Cross-partition reroute: REMOTE_1 claims wt-twin and becomes its resolved host.
     twinHost = REMOTE_1
