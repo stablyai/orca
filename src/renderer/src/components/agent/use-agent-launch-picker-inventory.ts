@@ -179,7 +179,8 @@ export function useAgentLaunchPickerInventorySource(
           context?.pairingRevision,
           context?.runtimeId,
           ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
-          worktreeId,
+          // Entries carry labels, so renaming the custom agent rebuilds them.
+          [worktreeId, getAgentLabel('custom-acp')],
           selector,
           executionHostId,
           model.state === 'settled' ? model.rows : [],

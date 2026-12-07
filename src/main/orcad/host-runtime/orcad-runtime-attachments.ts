@@ -45,6 +45,10 @@ export async function attachOrcadRuntimeServices(args: {
   const { installAgentTurnWorktreeActivity } =
     await import('../../agent-hooks/runtime/agent-turn-worktree-activity')
   registerCleanup(installAgentTurnWorktreeActivity())
+  // The desktop installs this with its core handlers, which a headless host skips.
+  const { installCustomAcpAgentNameSync } =
+    await import('../../custom-acp/custom-acp-agent-name-sync')
+  registerCleanup(installCustomAcpAgentNameSync(store))
 
   args.attachAccounts()
   const { wireGitHubIssueLinkTitleFill } =
