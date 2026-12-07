@@ -159,19 +159,19 @@ export function trackHistorySwipe({
     armed = false
     locked = false
   }
+  // Why: suppression can start after the last wheel sample, so recheck it before a commit.
+  const settle = (update: HistorySwipeUpdate | null): void => {
+    if (update) {
+      onUpdate(update.kind === 'commit' && isSuppressed() ? { kind: 'cancel' } : update)
+    }
+  }
   const release = (): void => {
     disarm()
-    const update = gesture.release()
-    if (update) {
-      onUpdate(update)
-    }
+    settle(gesture.release())
   }
   const end = (): void => {
     disarm()
-    const update = gesture.end()
-    if (update) {
-      onUpdate(update)
-    }
+    settle(gesture.end())
   }
   // Why: losing focus or input ownership is not a release, so it never navigates.
   const cancel = (): void => {
