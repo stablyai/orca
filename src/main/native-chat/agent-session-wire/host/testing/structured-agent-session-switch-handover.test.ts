@@ -307,8 +307,7 @@ describe('send-bound in-chat switching at handover', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(await listDividers(current)).toHaveLength(1)
     expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
-    // As for any card, a person's Retry brings no admission notice.
-    expect(onMessageAdmitted).not.toHaveBeenCalled()
+    expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
   })
 
   it('7. failed start on an idle switch shows on the message, Retry works, and pick-back restores previousHandleChain', async () => {

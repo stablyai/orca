@@ -16,7 +16,6 @@ import type { AgentSessionHandoverContext } from '../host/structured-agent-sessi
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
-import { tellPickedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -143,7 +142,6 @@ export async function beginSubmissionHandover(
     released()
     throw error
   }
-  tellPickedMessageAdmitted(ctx, submission, body, turnScope.kind !== 'thread')
   let baselineCaptured = false
   const ensurePreDispatchBaseline = async (allowSnapshot: boolean): Promise<void> => {
     if (isSignalAborted(attempt?.signal) || !ownsChild()) {
