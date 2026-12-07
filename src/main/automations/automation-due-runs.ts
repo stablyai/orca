@@ -84,8 +84,9 @@ async function removeFinishedWait(
 }
 
 /**
- * A wait at its deadline runs once, knowing the deadline came first; one with no deadline expires
- * unrun. Claimed in the automation's lane, so an event admitted there first wins and this starts nothing.
+ * A wait at its deadline, or a bot wait at its 30-day expiry, runs once; a non-bot wait with no
+ * deadline expires unrun. Claimed in the automation's lane, so an event admitted there first wins
+ * and this starts nothing.
  */
 export async function runOnceDue(
   ctx: AutomationTriggerRunContext,
@@ -103,7 +104,7 @@ export async function runOnceDue(
     ) {
       return null
     }
-    if (automation.once?.by === undefined) {
+    if (automation.once?.by === undefined && !automation.bot) {
       await ctx.once?.expire(automation)
       return null
     }
