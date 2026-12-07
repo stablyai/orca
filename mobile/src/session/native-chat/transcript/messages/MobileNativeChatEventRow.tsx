@@ -246,18 +246,21 @@ function EventRowWords({
           setSize((last) => (last[key] === width ? last : { ...last, [key]: width }))
         }
       : undefined
-  const measured = size as EventRowWordsSize
-  const ready =
+  const { row, before, name, after } = size
+  const share =
     words.after &&
-    [size.row, size.before, size.name, size.after, action ? size.action : 0].every(
-      (width) => width !== undefined
-    )
-  const share = ready ? eventRowNameShare(measured, Boolean(action)) : undefined
+    row !== undefined &&
+    before !== undefined &&
+    name !== undefined &&
+    after !== undefined &&
+    (!action || size.action !== undefined)
+      ? eventRowNameShare({ row, before, name, after, action: size.action ?? 0 }, Boolean(action))
+      : undefined
   const nameShare =
     share === undefined
       ? styles.shrink
       : // A cut name's ellipsis leaves room of its own, so it reaches half into the gap.
-        share < measured.name
+        share < (name ?? 0)
         ? { width: share + spacing.xxs, flexShrink: 0, marginRight: -spacing.xxs }
         : // A point over, as the web reports whole pixels and would cut it a fraction short.
           { width: share + 1, flexShrink: 0 }
