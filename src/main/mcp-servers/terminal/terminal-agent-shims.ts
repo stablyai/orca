@@ -32,12 +32,19 @@ for dir in $PATH; do
 done
 set +f
 IFS=$ifs
+case $real in
+  /*) ;;
+  # A relative PATH entry; the runtime only takes an absolute binary.
+  ?*) real=$PWD/$real ;;
+esac
 if [ -z "$real" ]; then
   printf '%s: command not found\\n' "$name" >&2
   exit 127
 fi
 cli=${quotePosixShell(cli)}
-# Interactive only: probes such as \`codex --help </dev/null\` must stay fast and record nothing.
+# Only a CLI answer is evaluated, never a \`launch\` inherited from the environment.
+launch=
+# Interactive only: probes such as \`codex --help </dev/null\` must stay fast.
 if [ -z "\${${TERMINAL_AGENT_EXEC_ENV}:-}" ] && [ -n "\${ORCA_TERMINAL_HANDLE:-}" ] && [ -t 0 ] && [ -t 1 ] && [ -x "$cli" ]; then
   launch=$("$cli" agent exec "$name" "$real" -- "$@" 2>/dev/null) || launch=
 fi

@@ -8,7 +8,6 @@ import {
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { probeOpenCodeLaunchCapabilities } from '../../opencode/model-launch/opencode-launch-capabilities'
 import { terminalMcpLaunchDir } from './terminal-mcp-launch-files'
-import { terminalMcpPanes } from './terminal-mcp-panes'
 import { withTerminalMcpServers } from './terminal-mcp-launch'
 
 export type TerminalMcpPromptLaunchInput = {
@@ -20,7 +19,7 @@ export type TerminalMcpPromptLaunchInput = {
   /** The shell's env, which the agent runs with. */
   env: Readonly<Record<string, string>>
   /** The local, native terminal it was typed in. */
-  pty: { ptyId: string; worktreeId: string | null }
+  pty: { worktreeId: string | null }
 }
 
 /** What the agent runs instead; null to run it as typed. */
@@ -79,10 +78,6 @@ export async function terminalMcpPromptLaunch(
       return null
     }
     launch = { argv: parsed.tokens, env: added }
-  }
-  // A null fingerprint: nothing of the list reached it, so an earlier launch's record stays.
-  if (result.pane?.fingerprint != null) {
-    terminalMcpPanes.record(input.pty.ptyId, result.pane)
   }
   return launch
 }

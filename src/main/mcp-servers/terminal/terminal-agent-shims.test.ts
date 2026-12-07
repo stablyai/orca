@@ -24,7 +24,12 @@ function shimDir(name: string, cli: string): string {
 }
 
 /** `opencode` typed with this CLI behind the shims: run under `script` so it has a terminal. */
-function typed(cliBody: string | null, args: string[], env: Record<string, string> = {}): string {
+function typed(
+  cliBody: string | null,
+  args: string[],
+  env: Record<string, string> = {},
+  { relativeReal = false } = {}
+): string {
   const cli = join(root, 'orca')
   if (cliBody !== null) {
     executable(cli, cliBody)
@@ -33,7 +38,7 @@ function typed(cliBody: string | null, args: string[], env: Record<string, strin
   const path = [
     shimDir('shims', cli),
     shimDir('other-shims', cli),
-    join(root, 'real'),
+    relativeReal ? 'real' : join(root, 'real'),
     '/usr/bin',
     '/bin'
   ]
@@ -45,6 +50,7 @@ function typed(cliBody: string | null, args: string[], env: Record<string, strin
       : ['-qec', command.map(quotePosixShell).join(' '), '/dev/null']
   execFileSync('script', scriptArgs, {
     env: { PATH: path.join(':'), ORCA_TERMINAL_HANDLE: 'term_1', OUT: out, ...env },
+    cwd: root,
     stdio: 'ignore',
     timeout: 10_000
   })
@@ -74,6 +80,17 @@ describe.skipIf(process.platform === 'win32')('terminal agent shim', () => {
 
   it('never asks the CLI again from an agent a shim started', () => {
     expect(typed('echo "exec /bin/false"', ['x'], { ORCA_TERMINAL_AGENT_EXEC: '1' })).toBe('1||x|')
+  })
+
+  it('never evaluates a `launch` inherited from the environment', () => {
+    expect(typed('exit 0', ['x'], { ORCA_TERMINAL_AGENT_EXEC: '1', launch: 'exit 7' })).toBe(
+      '1||x|'
+    )
+  })
+
+  it('hands the CLI an absolute binary when PATH has a relative entry', () => {
+    typed('printf "%s" "$4" > "$OUT.cli"', ['x'], {}, { relativeReal: true })
+    expect(readFileSync(join(root, 'out.cli'), 'utf8')).toBe(real)
   })
 
   it('execs the launch the CLI printed, with its args and env intact', () => {
