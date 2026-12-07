@@ -16,6 +16,27 @@ function assistantText(message: NativeChatMessage | undefined): string {
     .trim()
 }
 
+function normalizedText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+const STREAMING_PREVIEW_SCAN_CHARS = 4096
+
+// Preview text is single-line and capped; compare it to transcript text on normalized whitespace.
+function sameStreamedText(transcript: string, preview: string): boolean {
+  if (!transcript) {
+    return false
+  }
+  if (transcript.includes(preview) || preview.startsWith(transcript)) {
+    return true
+  }
+  const transcriptText = normalizedText(
+    transcript.slice(0, Math.min(transcript.length, STREAMING_PREVIEW_SCAN_CHARS))
+  )
+  const previewText = normalizedText(preview)
+  return transcriptText.includes(previewText) || previewText.startsWith(transcriptText)
+}
+
 // Read past tool/thought rows for the latest assistant words, stopping at the next user-message boundary.
 export function latestNativeChatReplyText(
   messages: readonly NativeChatMessage[],
@@ -53,14 +74,14 @@ export function deriveNativeChatStreamingText(args: {
     return null
   }
   const messages = args.messages
-  const lastText = assistantText(
-    messages.findLast((message) => !message.queued && message.pendingSend !== 'queued')
+  const lastMessage = messages.findLast(
+    (message) => !message.queued && message.pendingSend !== 'queued'
   )
-  if (lastText.includes(text) || text.length <= lastText.length) {
+  if (sameStreamedText(assistantText(lastMessage), text)) {
     return null
   }
-  // Tool/thought rows may follow a sentence; hide only a caught-up duplicate, never a new shorter reply.
-  if (!lastText && latestNativeChatReplyText(messages).includes(text)) {
+  // Tool/thought rows may follow a sentence; still hide only the same streamed reply.
+  if (sameStreamedText(latestNativeChatReplyText(messages), text)) {
     return null
   }
   return text
