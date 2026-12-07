@@ -76,6 +76,16 @@ describe('history swipe wheel reporting', () => {
     expect(reports.map((report) => report.blocked)).toEqual([false, true, false])
   })
 
+  it('uses RTL scroll bounds, where scrollLeft starts at 0 on the right edge', async () => {
+    document.getElementById('scroller')!.style.direction = 'rtl'
+    scroller(0)
+    await wheel({ deltaX: -120 })
+    await wheel({ deltaX: 120 })
+    scroller(-800)
+    await wheel({ deltaX: -120 })
+    expect(reports.map((report) => report.blocked)).toEqual([true, false, false])
+  })
+
   it('does not block forward swipes when document.scrollingElement has overflow-x: hidden or clip', async () => {
     const root = document.scrollingElement
     if (!(root instanceof HTMLElement)) {

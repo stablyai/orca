@@ -10,12 +10,14 @@ type HistorySwipeIpc = {
   send: (channel: string, wheel: HistorySwipeWheel) => void
 }
 
-// shortcut: assumes LTR scrollLeft, so RTL scrollers can still navigate at their start; fix if an RTL pane needs it.
-function canScrollToward(target: Element, deltaX: number): boolean {
+function canScrollToward(target: Element, deltaX: number, rtl: boolean): boolean {
+  const range = target.scrollWidth - target.clientWidth
+  // Why: RTL scrollLeft runs from -range (left edge) to 0.
+  const fromLeft = rtl ? target.scrollLeft + range : target.scrollLeft
   if (deltaX < 0) {
-    return target.scrollLeft > 0
+    return fromLeft > 0
   }
-  return deltaX > 0 && target.scrollLeft + target.clientWidth < target.scrollWidth - 1
+  return deltaX > 0 && fromLeft < range - 1
 }
 
 const HIDDEN_OVERFLOW = /^(hidden|clip)$/
@@ -32,7 +34,7 @@ function ownsHorizontalScroll(event: WheelEvent): boolean {
       target === document.scrollingElement
         ? !HIDDEN_OVERFLOW.test(style.overflowX)
         : SCROLLABLE_OVERFLOW.test(style.overflowX)
-    if (scroller && canScrollToward(target, event.deltaX)) {
+    if (scroller && canScrollToward(target, event.deltaX, style.direction === 'rtl')) {
       return true
     }
   }
