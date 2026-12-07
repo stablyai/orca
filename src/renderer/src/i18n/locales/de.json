@@ -28406,14 +28406,12 @@
         "many": "{{bots}} antworten jetzt auf GitHub. Sie stoppen, bis du dich wieder als @{{login}} anmeldest."
       },
       "pill": {
-        "on": "<name/> ist auf GitHub",
         "saved": "GitHub hat deine Änderungen gespeichert",
         "addedRepositories_one": "{{count}} Repository hinzugefügt",
         "addedRepositories_other": "{{count}} Repositorys hinzugefügt",
         "added": "{{names}} hinzugefügt",
         "adding": "GitHub-Einrichtung für <name/>",
         "stop": "Hinzufügen von {{name}} zu GitHub stoppen",
-        "review": "Prüfen",
         "expand": "Ausklappen",
         "stopTip": "Stoppen"
       },

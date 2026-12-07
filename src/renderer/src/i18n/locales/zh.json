@@ -30388,14 +30388,12 @@
         "many": "{{bots}} 目前在 GitHub 上响应请求。在你重新以 @{{login}} 身份登录之前，它们将停止响应"
       },
       "pill": {
-        "on": "<name/> 已接入 GitHub",
         "saved": "GitHub 已保存你的更改",
         "addedRepositories_one": "已添加 {{count}} 个仓库",
         "addedRepositories_other": "已添加 {{count}} 个仓库",
         "added": "已添加 {{names}}",
         "adding": "正在将 <name/> 添加到 GitHub",
         "stop": "停止将 {{name}} 添加到 GitHub",
-        "review": "查看",
         "expand": "展开",
         "stopTip": "停止"
       },

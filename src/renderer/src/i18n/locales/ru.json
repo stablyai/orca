@@ -31573,7 +31573,6 @@
         "many": "{{bots}} сейчас отвечают на GitHub. Они не будут отвечать, пока вы снова не войдёте как @{{login}}."
       },
       "pill": {
-        "on": "<name/> на GitHub",
         "saved": "GitHub сохранил ваши изменения",
         "addedRepositories_one": "Добавлен {{count}} репозиторий",
         "addedRepositories_other": "Добавлено {{count}} репозитория",
@@ -31582,7 +31581,6 @@
         "added": "Добавлено: {{names}}",
         "adding": "Добавление <name/> в GitHub",
         "stop": "Прекратить добавление {{name}} в GitHub",
-        "review": "Проверить",
         "expand": "Развернуть",
         "stopTip": "Остановить"
       },
