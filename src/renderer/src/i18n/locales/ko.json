@@ -29417,7 +29417,7 @@
       "hideSleepingBots": "휴면 중인 봇 숨기기",
       "hideSleepingBotsAria": "실행 중인 작업, 내 확인을 기다리는 항목 또는 읽지 않은 항목이 없는 봇 숨기기",
       "hideSleepingWorkers": "절전 중인 워커 숨기기",
-      "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기",
+      "hideSleepingWorkersAria": "봇의 워커 워크스페이스 중 실행 중인 작업이 없는 항목 숨기기",
       "noneMatch": "이 필터와 일치하는 봇이 없습니다."
     },
     "new": {
