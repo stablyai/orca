@@ -6,7 +6,7 @@ import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal
 import { replayPreviewConnectionSnapshot } from './transport/preview-terminal-snapshot-replay'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import {
-  buildPreviewAppearanceOptions,
+  buildPreviewLiveAppearanceOptions,
   buildPreviewTerminalOptions,
   previewAdvertisesKittyKeyboard
 } from '../../standalone-terminal/rendering/preview-terminal-options'
@@ -99,10 +99,11 @@ export function AgentTerminalPreview({
       terminalForcedColors: appearance.forcedColors
     }
   }, [settings, systemPrefersDark, forcedColors])
-  // Settings arrive as cloned snapshots; compare theme values before reconnecting.
+  // Settings arrive as cloned snapshots; compare theme values before reapplying.
   const retainTheme = useShallow((theme: ITheme | null) => theme)
   const terminalTheme = retainTheme(composedTheme)
-  const terminalMinimumContrastRatio = settings?.terminalMinimumContrastRatio
+  // The terminal opens with the latest appearance; later changes, an OS contrast switch too, apply in place.
+  const appearanceRef = useRef({ theme: terminalTheme, mode: terminalMode, terminalForcedColors })
   // A null snapshot means the serializer cannot find the PTY; show unavailable instead of a blank terminal.
   const [ptyGone, setPtyGone] = useState(false)
 
@@ -114,7 +115,18 @@ export function AgentTerminalPreview({
     macOptionAsAltRef.current = macOptionAsAlt
     terminalInputRef.current = terminalInput
     onRequestCloseRef.current = onRequestClose
-  }, [settings, macOptionAsAlt, terminalInput, onRequestClose, linkSource, onBrowserForeground])
+    appearanceRef.current = { theme: terminalTheme, mode: terminalMode, terminalForcedColors }
+  }, [
+    settings,
+    macOptionAsAlt,
+    terminalInput,
+    onRequestClose,
+    linkSource,
+    onBrowserForeground,
+    terminalTheme,
+    terminalMode,
+    terminalForcedColors
+  ])
 
   // Font changes retain the replay-driven fit, grid claim and input-owner reset.
   useEffect(() => {
@@ -222,8 +234,11 @@ export function AgentTerminalPreview({
             settings: settingsRef.current,
             terminalInput: mountTerminalInput,
             macOptionIsMeta: macOptionAsAltRef.current === 'true',
-            theme: terminalTheme,
-            appearance: { mode: terminalMode, forcedColors: terminalForcedColors },
+            theme: appearanceRef.current.theme,
+            appearance: {
+              mode: appearanceRef.current.mode,
+              forcedColors: appearanceRef.current.terminalForcedColors
+            },
             cols: clamp(snap.cols ?? FALLBACK_COLS, 2, 500),
             rows: clamp(snap.rows ?? FALLBACK_ROWS, 2, 200),
             scrollback: PREVIEW_SCROLLBACK_BUFFER_ROWS
@@ -351,10 +366,6 @@ export function AgentTerminalPreview({
     }
   }, [
     ptyId,
-    terminalTheme,
-    terminalMode,
-    terminalForcedColors,
-    terminalMinimumContrastRatio,
     settings?.terminalFontSize,
     settings?.terminalFontFamily,
     settings?.terminalFontWeight,
@@ -363,7 +374,7 @@ export function AgentTerminalPreview({
     settings?.terminalLigatures
   ])
 
-  // Apply appearance and OS Option-as-Alt changes without reconnecting the PTY or repainting its snapshot.
+  // Apply appearance, theme and OS Option-as-Alt changes without reconnecting the PTY or repainting its snapshot.
   useEffect(() => {
     const terminal = terminalRef.current
     if (!terminal) {
@@ -371,10 +382,20 @@ export function AgentTerminalPreview({
     }
     Object.assign(
       terminal.options,
-      buildPreviewAppearanceOptions(settings, macOptionAsAlt === 'true', terminalForcedColors)
+      buildPreviewLiveAppearanceOptions(settings, macOptionAsAlt === 'true', terminalTheme, {
+        mode: terminalMode,
+        forcedColors: terminalForcedColors
+      })
     )
     syncPreviewTerminalLigatures(terminal, settings)
-  }, [settings, terminalFontLoadKey, macOptionAsAlt, terminalForcedColors])
+  }, [
+    settings,
+    terminalFontLoadKey,
+    macOptionAsAlt,
+    terminalTheme,
+    terminalMode,
+    terminalForcedColors
+  ])
 
   return (
     // Fix the box to the viewport so snapshot geometry cannot resize the dialog; fit/clip the true PTY frame at its cursor end.
