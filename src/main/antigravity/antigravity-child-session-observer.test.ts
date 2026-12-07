@@ -47,7 +47,7 @@ describe('resolveAntigravityBrainDir', () => {
     expect(dir).toBe(join('/state/antigravity-agy-chat', 'antigravity-acp', 'brain'))
   })
 
-  it('supports equals-delimited Go flags and falls back to GEMINI_HOME or HOME', () => {
+  it('supports equals-delimited Go flags and falls back to HOME or USERPROFILE', () => {
     expect(
       resolveAntigravityBrainDir(
         {

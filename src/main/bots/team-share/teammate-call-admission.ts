@@ -12,6 +12,7 @@ import {
   writesHostTabList,
   writesNamedTabList
 } from './teammate-rules'
+import { botLinearWorkspaces } from '../../../shared/bot-types'
 import { botOfSession } from '../bot-session-tabs'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
 import {
@@ -50,7 +51,8 @@ const NamedAgent = lazyZodSchema(() =>
     botId: z.string().nullable().optional().catch(undefined),
     hookId: z.string().optional().catch(undefined),
     botToken: z.unknown().optional(),
-    callerSessionId: z.string().optional().catch(undefined)
+    callerSessionId: z.string().optional().catch(undefined),
+    workspaceId: z.string().optional().catch(undefined)
   })
 )
 
@@ -74,6 +76,16 @@ function namesAnotherAgent(
     botOfSession(context.runtime.bots, named.callerSessionId)?.id !== scope.botId
   ) {
     return true
+  }
+  if (methodName === 'bots.linear.members') {
+    const bot = context.runtime.bots.list().find((entry) => entry.id === scope.botId)
+    if (
+      !bot ||
+      !named.workspaceId ||
+      !botLinearWorkspaces(bot).some((ws) => ws.workspaceId === named.workspaceId)
+    ) {
+      return true
+    }
   }
   return named.hookId !== undefined && webhookAgentOf(context.runtime, named.hookId) !== scope.botId
 }

@@ -1,10 +1,15 @@
-/** Share name precedence across surfaces: user alias, host-saved name, host row label. */
+/** Share name precedence across surfaces: host user rename, legacy tab alias, host-saved name, host row label. */
 export function structuredChatDisplayName(
   customLabel: string | null | undefined,
   conversationName: string | null | undefined,
-  fallback: string
+  fallback: string,
+  conversationNameSource?: 'user'
 ): string {
-  return customLabel?.trim() || conversationName || fallback.trim()
+  const savedName = conversationName?.trim() || ''
+  if (conversationNameSource === 'user' && savedName) {
+    return savedName
+  }
+  return customLabel?.trim() || savedName || fallback.trim()
 }
 
 /** Unnamed Claude/Codex rows use chat labels; other unnamed agents retain provider titles. */

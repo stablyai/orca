@@ -18,11 +18,7 @@ import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-ou
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
-import {
-  focusChatOwningGroup,
-  readGridViewPeers,
-  sameGridViewPeers
-} from './native-chat-surface-grid-view'
+import { focusChatOwningGroup, withGridViewPeers } from './native-chat-surface-grid-view'
 import {
   assignNativeChatSurfaceSlots,
   EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE,
@@ -175,7 +171,11 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     >
       <PaneCard>
         <NativeChatViewTabContext value={viewTab}>
-          <NativeChatPaneLifetime isVisible={effectsConnected} conversationKey={conversationKey}>
+          <NativeChatPaneLifetime
+            isVisible={effectsConnected}
+            shown={isActive}
+            conversationKey={conversationKey}
+          >
             <NativeChatHostOutageOwner target={target}>
               <NativeChatComposerEditorOwner>
                 <ActivityPortalContainer visible={isActive}>
@@ -235,11 +235,9 @@ const EMPTY_ENTRIES: readonly ShownNativeChatSurfaceEntry[] = []
 export function createNativeChatSurfaceEntriesSelector(): (
   state: ReturnType<typeof useAppStore.getState>,
   activeWorktreeId: string | null,
-  isTerminalViewActive: boolean,
-  gridViewPeerIds?: readonly string[]
+  isTerminalViewActive: boolean
 ) => readonly ShownNativeChatSurfaceEntry[] {
   let cached: {
-    gridViewPeers: ReturnType<typeof readGridViewPeers>
     activeWorktreeId: string | null
     activeTabs: readonly Tab[]
     activeGroups: readonly TabGroup[]
@@ -256,7 +254,7 @@ export function createNativeChatSurfaceEntriesSelector(): (
     entries: readonly ShownNativeChatSurfaceEntry[]
   } | null = null
 
-  return (state, activeWorktreeId, isTerminalViewActive, gridViewPeerIds) => {
+  return (state, activeWorktreeId, isTerminalViewActive) => {
     if (!isTerminalViewActive) {
       cached = null
       return EMPTY_ENTRIES
@@ -275,7 +273,6 @@ export function createNativeChatSurfaceEntriesSelector(): (
     const handoffWorktreeId =
       pending?.chatInputHandedOff && pending.worktreeId ? pending.worktreeId : null
     const hasDistinctHandoff = Boolean(handoffWorktreeId && handoffWorktreeId !== activeWorktreeId)
-    const peers = readGridViewPeers(state, gridViewPeerIds, [activeWorktreeId, handoffWorktreeId])
     const handoffTabs = hasDistinctHandoff
       ? (state.unifiedTabsByWorktree[handoffWorktreeId!] ?? EMPTY_UNIFIED_TABS)
       : EMPTY_UNIFIED_TABS
@@ -297,7 +294,6 @@ export function createNativeChatSurfaceEntriesSelector(): (
       cached.handoffTabs === handoffTabs &&
       cached.handoffGroups === handoffGroups &&
       cached.handoffActiveGroupId === handoffActiveGroupId &&
-      sameGridViewPeers(cached.gridViewPeers, peers) &&
       (!cached.needsOwnerInputs ||
         (cached.ownerInputs !== null &&
           sameStructuredAgentSessionOwnerInputs(cached.ownerInputs, state)))
@@ -346,24 +342,10 @@ export function createNativeChatSurfaceEntriesSelector(): (
       needsOwnerInputs ||= resolved.needsOwnerInputs
       handoffTabIndexes = resolved.tabIndexes
     }
-    for (const peer of peers) {
-      const resolved = resolveShownEntries(
-        state,
-        peer.worktreeId,
-        peer.tabs,
-        peer.groups,
-        peer.activeGroupId,
-        { isActive: true, preparingHandoff: false, handoffId: null }
-      )
-      // Why: a grid view cell beside the focused one shows its chats, but only the focused cell takes the keyboard.
-      nextEntries.push(...resolved.entries.map((entry) => ({ ...entry, isFocusedGroup: false })))
-      needsOwnerInputs ||= resolved.needsOwnerInputs
-    }
 
     const entries =
       cached && sameEntries(cached.entries, nextEntries) ? cached.entries : nextEntries
     cached = {
-      gridViewPeers: peers,
       activeWorktreeId,
       activeTabs,
       activeGroups,
@@ -398,7 +380,7 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   /** Grid view members on screen beside the active workspace; their chats show but never take the keyboard. */
   gridViewPeerIds?: readonly string[]
 }): React.JSX.Element {
-  const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
+  const selectEntries = useMemo(() => withGridViewPeers(createNativeChatSurfaceEntriesSelector), [])
   const shownEntries = useAppStore((state) =>
     selectEntries(state, activeWorktreeId, isTerminalViewActive, gridViewPeerIds)
   )

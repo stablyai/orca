@@ -93,6 +93,24 @@ const buttonVariants = cva(
         // A chat notice's quiet icon tool: faint until hovered or open; pressed fills with the theme accent.
         'chat-tool':
           'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent aria-pressed:hover:bg-theme-accent/22 aria-pressed:hover:text-theme-accent',
+        // The chat media viewer (theme-adaptive frosted chrome): active affirmative action in mark blue.
+        'media-note':
+          'bg-media-note text-media-note-foreground hover:bg-media-note-hover focus-visible:ring-media-note-ring',
+        // Standalone floating button over the scrim (e.g. top-right Close).
+        'media-tool':
+          'border border-media-surface-border bg-media-surface text-media-paper-foreground backdrop-blur-md hover:bg-media-surface-hover focus-visible:ring-media-note-ring aria-disabled:opacity-40',
+        // Quiet icon or compact text control inside the bottom floating dock.
+        'media-dock-ghost':
+          'text-media-paper-foreground/85 hover:bg-media-surface-hover hover:text-media-paper-foreground focus-visible:ring-media-note-ring aria-disabled:opacity-35',
+        // Monochrome primary action inside the floating dock at rest (switches to `media-note` when active).
+        'media-dock-cta':
+          'bg-media-paper-foreground/10 text-media-paper-foreground hover:bg-media-paper-foreground/16 focus-visible:ring-media-note-ring aria-disabled:opacity-40',
+        // A secondary action on the viewer's notes panel.
+        'media-paper':
+          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
+        // A quiet action on the notes panel.
+        'media-paper-ghost':
+          'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.
         merge: 'bg-workspace-status-review text-white hover:bg-workspace-status-review/90',
         // A small red failure chip the user can open, e.g. a failed rebase.
@@ -127,6 +145,9 @@ const buttonVariants = cva(
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
+        // `toolbar` that collapses to a 28px square icon button below 480px.
+        'toolbar-responsive':
+          'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[480px]:size-7 max-[480px]:px-0 max-[480px]:has-[>svg]:px-0',
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",

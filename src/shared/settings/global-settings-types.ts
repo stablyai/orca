@@ -101,6 +101,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalFontWeight: number
   /** One-shot Windows move from the old 500 default to Regular; pending until its notice is closed. */
   terminalFontWeightWindowsRegular?: 'notice-pending' | 'done'
+  /** One-time notice for profiles that had the retired Terminal attention experiment on; pending until shown. */
+  terminalAttentionDeprecationNotice?: 'notice-pending' | 'done'
   terminalFontWeightBold: number
   terminalLineHeight: number
   terminalScrollSensitivity: number
@@ -466,8 +468,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalAgentDashboardShowIdle?: boolean
   /** One-shot migration guard for defaulting the Agents view off; later explicit opt-ins persist normally. */
   experimentalActivityDefaultedOffForAllUsers?: boolean
-  /** Experimental: persistent terminal-pane attention ring for bell + agent-completion events. Opt-in while tuning signal/noise. */
-  experimentalTerminalAttention: boolean
   /** Experimental: automatically sleep completed, resumable background agent terminals. */
   experimentalAgentHibernation?: boolean
   /** Milliseconds a completed agent must stay idle before hibernation can be considered. */

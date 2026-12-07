@@ -13,6 +13,8 @@ import {
 import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sections/project-order-manual-default-notice'
 import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
+import { normalizeVisibleExecutionHostIds } from '../../../../shared/execution-host/execution-host'
+import { getFewestMachinesInHostIds } from '../../../../shared/workspace-view/workspace-host-visibility'
 import {
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
@@ -259,5 +261,24 @@ export function normalizeLoadedUiState(
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
       : {})
+  }
+}
+
+// A filter of 2+ machines used to draw host sections; Group by Host keeps them once, and groupBy stays for rollback.
+export function migrateGroupByHostFromHostFilterAtLoad(state: PersistedState): PersistedState {
+  if (state.ui._groupByHostFromHostFilterMigrated === true) {
+    return state
+  }
+  const convert =
+    getFewestMachinesInHostIds(
+      normalizeVisibleExecutionHostIds(state.ui.visibleWorkspaceHostIds) ?? []
+    ) >= 2
+  return {
+    ...state,
+    ui: {
+      ...state.ui,
+      ...(convert ? { groupByHost: true } : {}),
+      _groupByHostFromHostFilterMigrated: true
+    }
   }
 }

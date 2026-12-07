@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
+import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { Store } from '../../../persistence/loading-store/store'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
@@ -63,30 +64,72 @@ export async function commitCompanionMember(args: {
   return { commitHash: hash, committedStagedOnly }
 }
 
+function normalizeRepoPath(rawPath: string): string {
+  return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
+}
+
 function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
-  const trimmed = remoteUrl.trim().replace(/\.git$/i, '')
-  const sshMatch = /^git@([^:]+):(.+)$/.exec(trimmed)
-  const httpsMatch = /^https?:\/\/([^/]+)\/(.+)$/.exec(trimmed)
-  const host = sshMatch?.[1] ?? httpsMatch?.[1]
-  const repoPath = sshMatch?.[2] ?? httpsMatch?.[2]
+  const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
+  let protocol: 'http:' | 'https:' = 'https:'
+  let host: string | undefined
+  let repoPath: string | undefined
+
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        protocol = parsed.protocol
+        // Use parsed.host (never userinfo) so embedded HTTPS credentials never leak into browser URLs.
+        host = parsed.host.toLowerCase()
+      } else if (parsed.protocol === 'ssh:' || parsed.protocol === 'git:') {
+        host = normalizeForgeWebHost(parsed.hostname)
+      } else {
+        return null
+      }
+      repoPath = normalizeRepoPath(parsed.pathname)
+    } catch {
+      return null
+    }
+  } else {
+    // Reject `@`, `?`, `#`, `\` inside host/path so malformed SCP remotes cannot inject userinfo or queries.
+    const sshMatch = /^[^@/\s]+@(\[[^\]]+\]|[^:@/?#\\\s]+):([^?#\\\s]+)$/.exec(trimmed)
+    host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
+    repoPath = sshMatch?.[2] ? normalizeRepoPath(sshMatch[2]) : undefined
+  }
   if (!host || !repoPath) {
     return null
   }
   const encodedBranch = encodeURIComponent(branch)
+  let candidate: string
   if (host.includes('gitlab')) {
-    return `https://${host}/${repoPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
+    candidate = `${protocol}//${host}/${repoPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
+  } else if (host.includes('bitbucket')) {
+    candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
+  } else {
+    candidate = `${protocol}//${host}/${repoPath}/compare/${encodedBranch}?expand=1`
   }
-  if (host.includes('bitbucket')) {
-    return `https://${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
+  try {
+    const validated = new URL(candidate)
+    if (
+      (validated.protocol !== 'https:' && validated.protocol !== 'http:') ||
+      validated.username ||
+      validated.password
+    ) {
+      return null
+    }
+    return validated.toString()
+  } catch {
+    return null
   }
-  return `https://${host}/${repoPath}/compare/${encodedBranch}?expand=1`
+}
+
+async function readGitConfigValue(checkoutPath: string, key: string): Promise<string> {
+  return (await runTaskFolderGit(checkoutPath, ['config', '--get', key]).catch(() => '')).trim()
 }
 
 async function resolveFirstPublishRemote(checkoutPath: string, branch: string): Promise<string> {
   for (const key of [`branch.${branch}.pushRemote`, 'remote.pushDefault']) {
-    const val = (
-      await runTaskFolderGit(checkoutPath, ['config', '--get', key]).catch(() => '')
-    ).trim()
+    const val = await readGitConfigValue(checkoutPath, key)
     if (val === '.') {
       throw new Error(
         'Push destination is configured to the local repository ("."); configure a remote to publish.'
@@ -96,18 +139,10 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
       return val
     }
   }
-  const branchRemote = (
-    await runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.remote`]).catch(
-      () => ''
-    )
-  ).trim()
-  if (branchRemote === '.') {
+  if ((await readGitConfigValue(checkoutPath, `branch.${branch}.remote`)) === '.') {
     throw new Error(
       'Branch remote is configured to the local repository ("."); configure a remote to publish.'
     )
-  }
-  if (branchRemote) {
-    return branchRemote
   }
   const remotes = (await runTaskFolderGit(checkoutPath, ['remote']).catch(() => ''))
     .split(/\r?\n/)
@@ -124,10 +159,10 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
 
 async function hasConfiguredUpstream(checkoutPath: string, branch: string): Promise<boolean> {
   const [remote, merge] = await Promise.all([
-    runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.remote`]).catch(() => ''),
-    runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.merge`]).catch(() => '')
+    readGitConfigValue(checkoutPath, `branch.${branch}.remote`),
+    readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
   ])
-  return Boolean(remote.trim() && merge.trim())
+  return Boolean(remote && merge)
 }
 
 function extractDestinationBranch(refspec: string, fallbackBranch: string): string {
@@ -163,15 +198,18 @@ export async function pushCompanionMember(args: {
     throw new Error('Cannot push detached HEAD; checkout a branch first')
   }
 
-  const configuredTarget = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
+  const resolution = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
     stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
   }))
+  if (resolution.kind === 'rejected') {
+    throw new Error(resolution.message)
+  }
 
   let effectiveRemote: string
   let destinationBranch = assertSafeGitArg(branch, 'branch')
-  if (configuredTarget) {
-    effectiveRemote = assertSafeGitArg(configuredTarget.remote, 'remote')
-    const safeRefspec = assertSafeGitArg(configuredTarget.refspec, 'refspec')
+  if (resolution.kind === 'target') {
+    effectiveRemote = assertSafeGitArg(resolution.remote, 'remote')
+    const safeRefspec = assertSafeGitArg(resolution.refspec, 'refspec')
     destinationBranch = extractDestinationBranch(safeRefspec, destinationBranch)
     await runTaskFolderGit(member.checkoutPath, [
       'push',
@@ -181,13 +219,16 @@ export async function pushCompanionMember(args: {
     ])
   } else {
     effectiveRemote = assertSafeGitArg(
-      await resolveFirstPublishRemote(member.checkoutPath, destinationBranch),
+      resolution.remote ??
+        (await resolveFirstPublishRemote(member.checkoutPath, destinationBranch)),
       'remote'
     )
-    const alreadyHasUpstream = await hasConfiguredUpstream(member.checkoutPath, destinationBranch)
-    const pushArgs = alreadyHasUpstream
-      ? ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
-      : ['push', '-u', '--end-of-options', effectiveRemote, destinationBranch]
+    const shouldSetUpstream =
+      Boolean(resolution.remote) ||
+      !(await hasConfiguredUpstream(member.checkoutPath, destinationBranch))
+    const pushArgs = shouldSetUpstream
+      ? ['push', '-u', '--end-of-options', effectiveRemote, `HEAD:refs/heads/${destinationBranch}`]
+      : ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
     await runTaskFolderGit(member.checkoutPath, pushArgs)
   }
 

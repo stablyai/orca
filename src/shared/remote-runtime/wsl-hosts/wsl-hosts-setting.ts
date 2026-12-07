@@ -7,6 +7,19 @@ export type WslHostsSetting = {
   experimentalWslHostsDefaultedOn?: boolean
 }
 
+/** Pre-rollout WSL-drive repos kept on stable's Git split (wsl-drive-legacy-git-projects.ts). */
+export type WslDriveLegacyGitSetting = {
+  wslDriveLegacyGitRepoIds?: string[]
+}
+
+export function isWslDriveLegacyGitRepo(
+  settings: WslDriveLegacyGitSetting | null | undefined,
+  repoId: string
+): boolean {
+  const ids = settings?.wslDriveLegacyGitRepoIds
+  return Array.isArray(ids) && ids.includes(repoId)
+}
+
 /** Whether the user's WSL hosts setting is on; only an explicit false turns it off. */
 export function isWslHostsSettingOn(settings: WslHostsSetting | null | undefined): boolean {
   return !!settings && settings.experimentalWslHosts !== false

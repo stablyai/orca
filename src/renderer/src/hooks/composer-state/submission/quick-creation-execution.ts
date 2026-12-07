@@ -59,8 +59,16 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
       repoId: string,
       options?: QuickSubmitOptions,
-      handoff?: ComposerCreateHandoff
+      handoff?: ComposerCreateHandoff,
+      preSnapshottedMemberBaseBranches?: Record<string, string>
     ): Promise<void> => {
+      const activeProjectId =
+        workspaceRunContext?.projectId ??
+        (selectedWorkspaceTarget.status === 'ready'
+          ? selectedWorkspaceTarget.target.projectId
+          : null)
+      const memberBaseBranches =
+        preSnapshottedMemberBaseBranches ?? getComposerMemberBaseBranches(activeProjectId)
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
@@ -176,17 +184,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         quickStartup.creationStartup.onLegacyPreparationFailure =
           options?.onLegacyPreparationFailure
       }
-      const activeProjectId =
-        useAppStore
-          .getState()
-          .projectHostSetups.find(
-            (entry) =>
-              entry.repoId === repoId &&
-              (!selectedRepoExecutionHostId ||
-                !entry.hostId ||
-                entry.hostId === selectedRepoExecutionHostId)
-          )?.projectId ?? null
-      const memberBaseBranches = getComposerMemberBaseBranches(activeProjectId)
       const request = buildQuickCreationRequest({
         repoId,
         ephemeralVmRecipe,

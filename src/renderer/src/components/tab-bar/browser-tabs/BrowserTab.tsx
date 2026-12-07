@@ -13,7 +13,8 @@ import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import {
   getDropIndicatorClasses,
   getTabRootStateClasses,
-  type DropIndicator
+  type DropIndicator,
+  INACTIVE_TAB_CLOSE_BUTTON_CLASSES
 } from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import '@/i18n/i18n'
@@ -195,7 +196,7 @@ export default function BrowserTab({
           className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
             isActive
               ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
+              : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
           }`}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {

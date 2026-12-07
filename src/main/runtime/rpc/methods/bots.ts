@@ -19,6 +19,7 @@ import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
+import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -317,7 +318,13 @@ export const BOT_METHODS = [
       })
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
-      return { sessionId: empty ?? (await startBotSession(runtime, onAgent, { actsFor })) }
+      if (empty === null) {
+        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
+      }
+      await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
+        console.error('[bots] reused chat tab was not opened:', error)
+      )
+      return { sessionId: empty }
     }
   })
 ]

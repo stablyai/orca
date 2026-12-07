@@ -5,8 +5,7 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
-import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
+import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import {
   assertSafeGitArg,
   resolveTaskFolderMemberBaseRef,
@@ -32,17 +31,24 @@ export function resolvePlainFolderMemberRelativePath(
 ): string {
   const rel = path.relative(path.resolve(anchorPath), path.resolve(member.sourcePath))
   const isNestedInsideAnchor = Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
-  let baseRel = isNestedInsideAnchor
+  let preferred = isNestedInsideAnchor
     ? rel.split(path.sep).filter(Boolean).join('/')
     : member.segment
-  if (!baseRel || baseRel === '.' || baseRel === '..') {
-    baseRel = member.segment
+  if (!preferred || preferred === '.' || preferred === '..') {
+    preferred = member.segment
   }
-  let candidate = baseRel
+  const overlapsAny = (candidate: string): boolean =>
+    [...usedPaths].some((existing) => pathsOverlap(existing, candidate))
+  // If a nested path overlaps an ancestor/descendant already claimed, fall back to a flat sibling segment.
+  const base = overlapsAny(preferred) ? member.segment : preferred
+  let candidate = base
   let suffix = 2
-  while ([...usedPaths].some((existing) => pathsOverlap(existing, candidate))) {
-    candidate = `${baseRel}-${suffix}`
+  while (overlapsAny(candidate) && suffix < 10_000) {
+    candidate = `${base}-${suffix}`
     suffix += 1
+  }
+  if (overlapsAny(candidate)) {
+    candidate = `member-${usedPaths.size + 1}-${crypto.randomUUID().slice(0, 8)}`
   }
   usedPaths.add(candidate)
   return candidate
@@ -58,15 +64,6 @@ async function pathExists(targetPath: string): Promise<boolean> {
     return true
   } catch {
     return false
-  }
-}
-
-async function readWorktreeIncludeFromOrcaYaml(repoPath: string): Promise<string[] | undefined> {
-  try {
-    const raw = await fs.readFile(path.join(repoPath, 'orca.yaml'), 'utf8')
-    return parseOrcaYaml(raw)?.worktree?.include
-  } catch {
-    return undefined
   }
 }
 
@@ -215,8 +212,7 @@ export async function materializePlainFolderTaskFolder(args: {
         ...(!existingBranch ? { createdBranch: safeBranchName } : {})
       })
 
-      const includePaths = await readWorktreeIncludeFromOrcaYaml(companion.sourcePath)
-      await copyWorktreeIncludedFiles(companion.sourcePath, checkoutPath, includePaths)
+      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
 
       const rawGitDir = (
         await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')

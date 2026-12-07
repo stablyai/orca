@@ -324,7 +324,13 @@ export type BrowserSlice = {
     serverClearsAnyProfile?: boolean
   }) => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
-  addBrowserHistoryEntry: (url: string, title: string, faviconUrl?: string | null) => void
+  /** A load or route change counts one visit; a title or icon refresh (bump: false) only renames the row. */
+  addBrowserHistoryEntry: (
+    url: string,
+    title: string,
+    faviconUrl?: string | null,
+    options?: { bump?: boolean }
+  ) => void
   /** Returns the removed entry so an Undo can put it back with its visit count. */
   removeBrowserHistoryEntry: (normalizedUrl: string) => BrowserHistoryEntry | null
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */

@@ -332,7 +332,7 @@ it('an unreadable saved key at a key-only server asks for the key, and saving it
     { name: 'tool-0', detail: app.url, remote: false, keyMissing: true }
   ])
   expect(await botToolProblems(home(folder))).toEqual({
-    'tool-0': { kind: 'failed', detail: BOT_TOOL_LOST_LOGIN }
+    'tool-0': { kind: 'failed', reason: 'lost-login', detail: BOT_TOOL_LOST_LOGIN }
   })
   expect(JSON.parse((await callThroughRelay(folder, 'cred-lost-0002')).body)).toMatchObject({
     error: { message: BOT_TOOL_LOST_LOGIN }
@@ -469,7 +469,7 @@ it('caches failed discovery across back-to-back list and problems checks, recove
     { name: 'tool-0', detail: server.url, remote: false }
   ])
   expect(await botToolProblems(home(folder))).toEqual({
-    'tool-0': { kind: 'failed', detail: BOT_TOOL_LOST_LOGIN }
+    'tool-0': { kind: 'failed', reason: 'lost-login', detail: BOT_TOOL_LOST_LOGIN }
   })
   // Back-to-back list + problems must share the cached failure, never double-probing a down server.
   expect(server.seen).toHaveLength(1)

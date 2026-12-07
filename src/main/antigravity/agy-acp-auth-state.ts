@@ -33,6 +33,21 @@ async function readPersistedMethodId(filePath: string): Promise<unknown> {
   }
 }
 
+/** Removes `filePath` when it persists a key or Agent Platform ACP auth override. */
+export async function clearStaleAgyOverrideAuthStateAt(filePath: string): Promise<void> {
+  const methodId = await lstat(filePath)
+    .then((stats) => (stats.isFile() ? readPersistedMethodId(filePath) : undefined))
+    .catch(() => undefined)
+  if (typeof methodId !== 'string' || !OVERRIDE_METHOD_IDS.has(methodId)) {
+    return
+  }
+  await unlink(filePath).catch((error: unknown) => {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      console.warn('[antigravity] stale ACP auth state was not cleared:', error)
+    }
+  })
+}
+
 /** Drops a persisted key or Agent Platform method so a Google chat on agy's home uses its login. */
 export async function clearStaleAgyOverrideAuthState(
   env: Readonly<Record<string, string>>,
@@ -51,16 +66,7 @@ export async function clearStaleAgyOverrideAuthState(
   ) {
     return
   }
-  const filePath = join(homePath, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
-  const methodId = await lstat(filePath)
-    .then((stats) => (stats.isFile() ? readPersistedMethodId(filePath) : undefined))
-    .catch(() => undefined)
-  if (typeof methodId !== 'string' || !OVERRIDE_METHOD_IDS.has(methodId)) {
-    return
-  }
-  await unlink(filePath).catch((error: unknown) => {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-      console.warn('[antigravity] stale ACP auth state was not cleared:', error)
-    }
-  })
+  await clearStaleAgyOverrideAuthStateAt(
+    join(homePath, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
+  )
 }

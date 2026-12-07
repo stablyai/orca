@@ -43,7 +43,11 @@ export function summarizeToolInput(input: unknown): string {
 
 /** Normalize row display once; format details lazily because collapsed mobile rows never need them. */
 export function createToolInputDisplay(input: unknown): ToolInputDisplay {
-  const normalized = normalizeToolInput(input)
+  return createNormalizedToolInputDisplay(normalizeToolInput(input))
+}
+
+/** Build display metadata for an input that was already passed through `normalizeToolInput`. */
+export function createNormalizedToolInputDisplay(normalized: unknown): ToolInputDisplay {
   const filePath = normalizedToolFilePath(normalized)
   const label = describeNormalizedToolInput(normalized, filePath)
   return {

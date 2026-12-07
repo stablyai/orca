@@ -6,8 +6,8 @@ import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
- * A slim pill on the midpoint of the rail's right edge, shown while the rail is hovered; under the pointer it widens
- * into a tab with a chevron. On the docked rail it hides the rail (auto-hide on); on a peeking rail it pins it back
+ * A slim pill on the midpoint of the rail's right edge, shown while the rail is hovered; with the pointer anywhere
+ * in the middle of the edge it widens into a tab with a chevron (or a pin on a peeking rail). On the docked rail it hides the rail (auto-hide on); on a peeking rail it pins it back
  * into its column. Outside the toolbar, so it never takes a rail slot or a roving stop.
  */
 export function AppRailHideHandle({ autoHide }: { autoHide: boolean }): React.JSX.Element {
@@ -23,18 +23,23 @@ export function AppRailHideHandle({ autoHide }: { autoHide: boolean }): React.JS
           // Pointer-only: the rail stays one tab stop, and keyboard users have the same toggle in Customize / More.
           tabIndex={-1}
           data-app-rail-hide-handle=""
-          className="group/grab absolute top-1/2 -right-[3px] z-50 flex h-10 w-[5px] -translate-y-1/2 items-center justify-center overflow-hidden rounded-full bg-muted-foreground/25 text-muted-foreground opacity-0 transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] outline-none group-hover/rail:opacity-100 hover:-right-[9px] hover:w-[18px] hover:bg-worktree-sidebar hover:text-foreground hover:shadow-sm hover:ring-1 hover:ring-worktree-sidebar-border motion-reduce:transition-none"
+          // Keep the tall hit zone inside the rail; only the pointer-transparent pill overhangs the edge.
+          className="group/grab pointer-events-none absolute top-1/2 right-0 z-50 flex h-24 w-[14px] -translate-y-1/2 items-center justify-center outline-none group-hover/rail:pointer-events-auto"
           onClick={() => {
             trackAppRailAutoHideToggled(!autoHide, 'hide_handle')
             void useAppStore.getState().updateSettings({ appRailAutoHide: !autoHide })
           }}
         >
-          <Icon
-            size={12}
-            strokeWidth={2}
+          <span
             aria-hidden
-            className="shrink-0 opacity-0 transition-opacity group-hover/grab:opacity-100 motion-reduce:transition-none"
-          />
+            className="pointer-events-none absolute left-full flex h-10 w-[5px] -translate-x-1/2 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted-foreground/25 text-muted-foreground opacity-0 transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover/rail:opacity-100 group-hover/grab:w-[18px] group-hover/grab:bg-worktree-sidebar group-hover/grab:text-foreground group-hover/grab:shadow-sm group-hover/grab:ring-1 group-hover/grab:ring-worktree-sidebar-border motion-reduce:transition-none"
+          >
+            <Icon
+              size={12}
+              strokeWidth={2}
+              className="shrink-0 opacity-0 transition-opacity group-hover/grab:opacity-100 motion-reduce:transition-none"
+            />
+          </span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={6}>

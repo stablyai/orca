@@ -174,7 +174,7 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
         { name: bot.name, host }
       )}
     >
-      <div className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
+      <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
         <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <TeamShareAddField {...list} />
         <Button
@@ -269,6 +269,7 @@ function BotShareLinkView({
   return (
     <SettingsInsetGroup title={title} foot={caption}>
       <div
+        data-inset-row=""
         data-row-icon=""
         className="flex min-h-11 min-w-0 items-center gap-2.5 py-1.5 pr-1.5 pl-3"
       >

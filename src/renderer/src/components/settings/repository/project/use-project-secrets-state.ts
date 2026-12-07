@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type {
   Project,
+  ProjectConfig,
   ProjectSecretDeclaration
 } from '../../../../../../shared/project/project-types'
 import type {
@@ -18,7 +19,8 @@ import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
   listProjectSecretBindings,
-  setProjectSecretBinding
+  setProjectSecretBinding,
+  syncProjectConfigToRemoteHost
 } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
@@ -128,6 +130,14 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     void loadBindings()
   }, [loadBindings])
 
+  // Clear cached readiness badges whenever secret connector enablement/config changes.
+  const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)
+  useEffect(() => {
+    readinessSeqRef.current += 1
+    setReadinessByName({})
+    setCheckingReadiness(false)
+  }, [connectorsKey])
+
   const switchHost = (nextId: string): void => {
     const matched = bindingTargets.find((entry) => entry.id === nextId)
     if (!matched) {
@@ -162,18 +172,43 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     }
   }
 
-  const clearValueOnAllHosts = async (name: string): Promise<void> => {
+  const clearValueOnAllHosts = async (name: string): Promise<string[]> => {
     if (!project) {
-      return
+      return []
     }
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       bindingTargets.map((target) => deleteProjectSecretBinding(project.id, name, target.id))
     )
+    const failedHosts: string[] = []
+    for (let i = 0; i < results.length; i++) {
+      if (results[i]?.status === 'rejected') {
+        failedHosts.push(bindingTargets[i]?.label ?? bindingTargets[i]?.id ?? 'unknown')
+      }
+    }
     clearReadinessFor(name)
     await loadBindings()
+    return failedHosts
   }
 
-  const saveBinding = async (input: SecretBindingSaveInput): Promise<void> => {
+  const saveBinding = async (
+    input: SecretBindingSaveInput,
+    configOverride?: ProjectConfig
+  ): Promise<void> => {
+    const latestConfig =
+      configOverride ??
+      (project
+        ? useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config
+        : undefined) ??
+      project?.config
+    // Push the latest config only to the target host so external-provider binding sees connectors without clobbering sibling hosts.
+    if (
+      project &&
+      latestConfig &&
+      activeTarget?.isRemote &&
+      (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
+    ) {
+      await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
+    }
     await setProjectSecretBinding(input, activeHostId)
     clearReadinessFor(input.name)
     await loadBindings()

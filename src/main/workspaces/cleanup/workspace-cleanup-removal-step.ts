@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { getEffectiveHooks } from '../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync } from '../../workspace-hooks/hooks'
 import {
   evaluateWorkspaceCleanup,
   keepFolderWorkspaceSiblings,
@@ -51,8 +51,8 @@ async function decideWorkspaceCleanup(
   // An unattended run never runs repo scripts nobody approved, and never skips the teardown they do.
   // The checkout's own orca.yaml can add one the repo root lacks.
   if (
-    getEffectiveHooks(workspace.repo)?.scripts.archive ||
-    getEffectiveHooks(workspace.repo, workspace.ref.path)?.scripts.archive
+    (await getEffectiveHooksAsync(workspace.repo))?.scripts.archive ||
+    (await getEffectiveHooksAsync(workspace.repo, workspace.ref.path))?.scripts.archive
   ) {
     return { action: 'keep', cause: 'archive-script', reason }
   }
@@ -99,12 +99,17 @@ export async function decideWorkspaceCleanups(
     store?: RuntimeStore
     signal?: AbortSignal
     usageLimitChecker?: BotUsageLimitHoldChecker | null
+    maxColdUsageLimitReads?: number
   }
 ): Promise<WorkspaceCleanupEvaluation[]> {
   const store = options?.store ?? null
   const localUsageLimitChecker =
     options?.usageLimitChecker === undefined && store
-      ? createBotUsageLimitHoldChecker({ store, signal: options?.signal })
+      ? createBotUsageLimitHoldChecker({
+          store,
+          signal: options?.signal,
+          maxColdReads: options?.maxColdUsageLimitReads
+        })
       : null
   const usageLimitChecker =
     options?.usageLimitChecker !== undefined ? options.usageLimitChecker : localUsageLimitChecker
@@ -179,8 +184,12 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     ? null
     : createPassBotAutomationIndex(store, runtime)
   const readAutomationIndex = args.readAutomationIndex ?? localAutomationIndex!.read
-  // Share one event-invalidated usage-limit checker across the removal batch so open-chat indexing stays O(chats) and the cold-read cap applies globally.
-  const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
+  // Rechecks target already-selected removals, so cold reads must not cap out and hold them unverified.
+  const usageLimitChecker = createBotUsageLimitHoldChecker({
+    store,
+    signal,
+    maxColdReads: Number.POSITIVE_INFINITY
+  })
   try {
     const expectedIdsByFolder = new Map<string, string[]>()
     for (const { workspace } of removals) {

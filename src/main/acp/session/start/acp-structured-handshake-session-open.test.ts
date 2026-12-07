@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import { noteAgyLoginChanged } from '../../../antigravity/antigravity-chat-route'
@@ -508,6 +508,11 @@ describe('pre-session authenticate failure on reopen', () => {
     antigravityChatAuth?: AntigravityChatAuthConfig
     kept?: boolean
     cursor?: string
+    commitSessionMigration?: () => Promise<void>
+    discardSessionMigration?: () => Promise<void>
+    poisoned?: Set<string>
+    abandoned?: () => boolean
+    mayBeUnsaved?: () => Promise<boolean>
     request: (method: string, params: unknown) => Promise<unknown>
   }) {
     const initialized: InitializeResponse = {
@@ -550,11 +555,17 @@ describe('pre-session authenticate failure on reopen', () => {
       cwd: tmpdir(),
       env: {},
       antigravityChatAuth: options.antigravityChatAuth ?? { method: 'gemini-api-key' as const },
+      ...(options.commitSessionMigration
+        ? { commitSessionMigration: options.commitSessionMigration }
+        : {}),
+      ...(options.discardSessionMigration
+        ? { discardSessionMigration: options.discardSessionMigration }
+        : {}),
       resume: {
         sessionId: 'saved-conv-1',
         key: 'k',
         ...(options.cursor ? { cursor: options.cursor } : {}),
-        mayBeUnsaved: async () => false,
+        mayBeUnsaved: options.mayBeUnsaved ?? (async () => false),
         lossKeys: []
       }
     }
@@ -582,7 +593,8 @@ describe('pre-session authenticate failure on reopen', () => {
         spec: launch.spec,
         permissionModes: launch.spec.permissionModeConfig?.values
       },
-      abandoned: () => false,
+      abandoned: options.abandoned ?? (() => false),
+      ...(options.poisoned ? { poisoned: options.poisoned } : {}),
       lanes: { create: () => lane, clear: () => {}, finishLoad: () => null },
       onSettled: () => {},
       onSessionLost: () => {}
@@ -695,5 +707,90 @@ describe('pre-session authenticate failure on reopen', () => {
       noteAgyLoginChanged()
       antigravityChatSignIn.set({ auth: 'unknown', flow: null })
     }
+  })
+
+  it('commits staged session migration only after session/resume succeeds, and discards on replacement takeovers', async () => {
+    const commitFailed = vi.fn(async () => undefined)
+    const discardFailed = vi.fn(async () => undefined)
+    const failed = await reopenAntigravityWithApiKey({
+      commitSessionMigration: commitFailed,
+      discardSessionMigration: discardFailed,
+      request: async (method) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(-32002, 'Conversation not found')
+        }
+        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+      }
+    })
+    await failed.result
+    expect(commitFailed).not.toHaveBeenCalled()
+    expect(discardFailed).toHaveBeenCalledOnce()
+
+    const commitMcp = vi.fn(async () => undefined)
+    const discardMcp = vi.fn(async () => undefined)
+    const preResumeReplace = await reopenAntigravityWithApiKey({
+      cursor: '{"v":1,"auth":"gemini-api-key"}',
+      commitSessionMigration: commitMcp,
+      discardSessionMigration: discardMcp,
+      request: async (method) => (method === 'session/new' ? { sessionId: 'replacement-conv' } : {})
+    })
+    await preResumeReplace.result
+    expect(commitMcp).not.toHaveBeenCalled()
+    expect(discardMcp).toHaveBeenCalledOnce()
+
+    const commitPoisoned = vi.fn(async () => undefined)
+    const discardPoisoned = vi.fn(async () => undefined)
+    const poisonedReplace = await reopenAntigravityWithApiKey({
+      poisoned: new Set(['saved-conv-1']),
+      commitSessionMigration: commitPoisoned,
+      discardSessionMigration: discardPoisoned,
+      request: async (method) => (method === 'session/new' ? { sessionId: 'replacement-conv' } : {})
+    })
+    await poisonedReplace.result
+    expect(commitPoisoned).not.toHaveBeenCalled()
+    expect(discardPoisoned).toHaveBeenCalledOnce()
+
+    const commitOk = vi.fn(async () => undefined)
+    const discardOk = vi.fn(async () => undefined)
+    const ok = await reopenAntigravityWithApiKey({
+      commitSessionMigration: commitOk,
+      discardSessionMigration: discardOk,
+      request: async () => ({})
+    })
+    await ok.result
+    expect(commitOk).toHaveBeenCalledOnce()
+    expect(discardOk).not.toHaveBeenCalled()
+
+    const commitKept = vi.fn(async () => undefined)
+    const discardKept = vi.fn(async () => undefined)
+    const kept = await reopenAntigravityWithApiKey({
+      kept: true,
+      commitSessionMigration: commitKept,
+      discardSessionMigration: discardKept,
+      request: async () => ({})
+    })
+    await kept.result
+    expect(commitKept).not.toHaveBeenCalled()
+    expect(discardKept).not.toHaveBeenCalled()
+
+    // Cancellation during acpReopenTakeover's awaited mayBeUnsaved() must not discard staged files.
+    let cancelled = false
+    const discardCancelled = vi.fn(async () => undefined)
+    const cancelledTakeover = await reopenAntigravityWithApiKey({
+      discardSessionMigration: discardCancelled,
+      abandoned: () => cancelled,
+      mayBeUnsaved: async () => {
+        cancelled = true
+        return false
+      },
+      request: async (method) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(-32002, 'Conversation not found')
+        }
+        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+      }
+    })
+    await expect(cancelledTakeover.result).rejects.toThrow()
+    expect(discardCancelled).not.toHaveBeenCalled()
   })
 })

@@ -20,7 +20,9 @@ const FAILED_CONCLUSIONS = new Set([
   'error',
   'startup_failure',
   'timed_out',
-  'cancelled'
+  'cancelled',
+  // GitHub marks a run stale after it sat incomplete too long; it never finishes, so it must be rerun.
+  'stale'
 ])
 
 /** The single provider-neutral verdict for one check; every check surface must route through it. */
