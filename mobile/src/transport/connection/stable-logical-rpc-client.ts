@@ -292,7 +292,6 @@ export function createStableLogicalRpcClient(
       record.params,
       (result) => {
         if (!closed && !record.cancelled && generation === subscriptionGeneration) {
-          terminalSub.stripTerminalSubscribeIntentForReplay(record)
           record.listener(result)
         }
       },

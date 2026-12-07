@@ -253,7 +253,7 @@ export class RpcClientStreamRegistry {
     this.activeBrowserRequestId = null
   }
 
-  private disposeServerSubscription(id: string, stream: StreamRequest): void {
+  private disposeServerSubscription(id: string, stream: req.StreamRequest): void {
     stream.cancelled = true
     if (stream.subscriptionId) {
       this.sendServerSubscriptionUnsubscribe(stream)

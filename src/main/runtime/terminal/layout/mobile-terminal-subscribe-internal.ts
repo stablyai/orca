@@ -39,8 +39,10 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
           this.mobileSubscribers.set(ptyId, inner)
         }
         const fitsPhone = viewport !== undefined && mode !== 'desktop'
-        const currentSize = fitsPhone ? this.getTerminalSize(ptyId) : null
-        const rendererSize = fitsPhone ? this.lastRendererSizes.get(ptyId) : null
+        const someoneAlreadyFitted = Array.from(inner.values()).some((s) => s.wasResizedToPhone)
+        const currentSize = fitsPhone && !someoneAlreadyFitted ? this.getTerminalSize(ptyId) : null
+        const rendererSize =
+          fitsPhone && !someoneAlreadyFitted ? this.lastRendererSizes.get(ptyId) : null
         inner.set(clientId, {
           ...softLeaver.record,
           viewport: viewport ?? null,
