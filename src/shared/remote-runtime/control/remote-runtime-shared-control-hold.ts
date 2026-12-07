@@ -64,15 +64,16 @@ export function schedulePreparedControlRetry(
     publish: () => void
   }
 ): void {
-  // A dial a subscriber's onError started during this close owns recovery: a backoff noted now
-  // would let a later demand arm a retry that replaces that dial's healthy socket.
+  if (args.reconnect.countFailure()) {
+    logSharedControlReconnectCircuitOpen(options.environmentId)
+  }
+  // A dial a subscriber's onError started during this close owns recovery: a backoff written now
+  // would let a later demand arm a retry against that dial's socket.
   if (!args.current()) {
     return
   }
   // Before the hold check awaits, so a caller this close rejected finds the backoff (#58440).
-  if (args.reconnect.noteFailure(args.subscriptionCount())) {
-    logSharedControlReconnectCircuitOpen(options.environmentId)
-  }
+  args.reconnect.startBackoff(args.subscriptionCount())
   void prepareRetryHold(options)
     .then((held) => {
       if (!args.current()) {
