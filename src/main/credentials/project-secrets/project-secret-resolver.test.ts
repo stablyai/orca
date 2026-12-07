@@ -230,4 +230,81 @@ describe('ProjectSecretResolver', () => {
     })
     expect(attempts).toBe(2)
   })
+
+  it('shares one 1Password run between concurrent cold resolves of the same secrets', async () => {
+    let opBatchCalls = 0
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>()
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      onePasswordBatchRunner: async (queries) => {
+        opBatchCalls += 1
+        await gate
+        return {
+          resolved: new Map(queries.map((q) => [q.name, `resolved:${q.reference}`])),
+          errors: new Map()
+        }
+      }
+    })
+    const args = {
+      projectId: 'proj_op',
+      declarations: [{ name: 'NPM_TOKEN', required: true }],
+      bindings: [
+        {
+          projectId: 'proj_op',
+          hostId: 'local',
+          name: 'NPM_TOKEN',
+          value: { kind: 'onepassword' as const, reference: 'op://Eng/npm/token' },
+          updatedAt: 1
+        }
+      ]
+    }
+
+    const first = resolver.resolve(args)
+    const second = resolver.resolve(args)
+    // A fresh resolve skips the shared run, even while it is still in flight.
+    const fresh = resolver.resolve({ ...args, fresh: true })
+    release()
+    const [a, b] = await Promise.all([first, second, fresh])
+
+    expect(opBatchCalls).toBe(2)
+    expect(a.resolvedEnv).toEqual({ NPM_TOKEN: 'resolved:op://Eng/npm/token' })
+    expect(b).toEqual(a)
+    expect(b.resolvedEnv).not.toBe(a.resolvedEnv)
+  })
+
+  it('keeps a required secret failing closed when an optional resolve of it is in flight', async () => {
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>()
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      onePasswordBatchRunner: async (queries) => {
+        await gate
+        return {
+          resolved: new Map(),
+          errors: new Map(queries.map((q) => [q.name, '1Password is locked']))
+        }
+      }
+    })
+    const binding = {
+      projectId: 'proj_op',
+      hostId: 'local',
+      name: 'TOKEN',
+      value: { kind: 'onepassword' as const, reference: 'op://Eng/api/token' },
+      updatedAt: 1
+    }
+    const optional = resolver.resolve({
+      projectId: 'proj_op',
+      declarations: [{ name: 'TOKEN', required: false }],
+      bindings: [binding]
+    })
+    // A bot grant forces required on the same secret name.
+    const required = resolver.resolve({
+      projectId: 'proj_op',
+      declarations: [{ name: 'TOKEN', required: true }],
+      bindings: [binding]
+    })
+    release()
+
+    expect((await optional).ready).toBe(true)
+    expect((await required).ready).toBe(false)
+  })
 })
