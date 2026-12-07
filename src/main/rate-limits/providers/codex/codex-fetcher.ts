@@ -28,7 +28,8 @@ import { getMainHttpClient } from '../../../network/http-client'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
 import {
-  fetchCodexRateLimitsViaBackend,
+  codexHomeUsageWhenCliSignedOut,
+  fetchCodexBackendHomeUsage,
   supplementCodexUsageWindows
 } from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
@@ -191,23 +192,6 @@ function codexUnavailable(error: string, status: 'error' | 'unavailable'): Provi
   }
 }
 
-async function fetchBackendUsage(
-  options: CodexRateLimitFetchOptions | undefined,
-  readUsage = fetchCodexRateLimitsViaBackend
-): Promise<ProviderRateLimits | null> {
-  try {
-    const result = await readUsage(requestCodexBackend, options)
-    if (options?.signal?.aborted) {
-      return abortedCodexRateLimitResult()
-    }
-    return result?.status === 'ok'
-      ? await supplementCodexRateLimitResetCredits(result, requestCodexBackend, options)
-      : result
-  } catch {
-    return options?.signal?.aborted ? abortedCodexRateLimitResult() : null
-  }
-}
-
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
@@ -240,12 +224,14 @@ async function readCodexRateLimits(
 
   if (options?.backendUsageOnly) {
     return (
-      (await fetchBackendUsage(options, readCodexBackendOnlyUsage)) ??
+      (await fetchCodexBackendHomeUsage(requestCodexBackend, options, readCodexBackendOnlyUsage)) ??
       codexUnavailable('Codex usage is unavailable', 'error')
     )
   }
   const isWslHome = Boolean(options?.codexHomePath && parseWslUncPath(options.codexHomePath))
-  const wslBackendResult = isWslHome ? await fetchBackendUsage(options) : null
+  const wslBackendResult = isWslHome
+    ? await fetchCodexBackendHomeUsage(requestCodexBackend, options)
+    : null
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
@@ -265,7 +251,9 @@ async function readCodexRateLimits(
   if (options?.codexHomePath && isCodexStateDbBackfillPending(options.codexHomePath)) {
     void startCodexStateDbBackfillRecoveryInBackground(options.codexHomePath)
     // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
-    const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
+    const backendResult = isWslHome
+      ? wslBackendResult
+      : await fetchCodexBackendHomeUsage(requestCodexBackend, options)
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
@@ -290,8 +278,14 @@ async function readCodexRateLimits(
       return abortedCodexRateLimitResult()
     }
     if (rpcResult.status === 'ok' || rpcResult.status === 'unavailable') {
-      if (rpcResult.status === 'unavailable' && wslBackendResult) {
-        return wslBackendResult
+      // A CLI that sees the signed-out system login must not hide this home's tokens.
+      const fromHome =
+        rpcResult.status === 'unavailable'
+          ? (wslBackendResult ??
+            (await codexHomeUsageWhenCliSignedOut(rpcResult, requestCodexBackend, options)))
+          : null
+      if (fromHome) {
+        return fromHome
       }
       const supplemented = await supplementBackendMetadata(rpcResult, options)
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
@@ -301,9 +295,13 @@ async function readCodexRateLimits(
       if (options?.signal?.aborted) {
         return abortedCodexRateLimitResult()
       }
-      return rejection.usageMetadata?.failureKind === 'usage-unavailable'
-        ? rejection
-        : (wslBackendResult ?? rejection)
+      if (rejection.usageMetadata?.failureKind === 'usage-unavailable') {
+        return rejection
+      }
+      const fromHome =
+        wslBackendResult ??
+        (await codexHomeUsageWhenCliSignedOut(rejection, requestCodexBackend, options))
+      return fromHome ?? rejection
     }
     rpcFailure = rpcResult
   } catch (error) {
@@ -317,7 +315,9 @@ async function readCodexRateLimits(
   }
 
   // Interactive Codex keystrokes can accept startup dialogs, including updates; read HTTP usage instead (#17415).
-  const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
+  const backendResult = isWslHome
+    ? wslBackendResult
+    : await fetchCodexBackendHomeUsage(requestCodexBackend, options)
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }

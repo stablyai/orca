@@ -1,4 +1,6 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isCodexUsageSignInRequired } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -17,7 +19,10 @@ import {
   mapCodexIndividualLimitWindow,
   mapCodexRateLimitWindow
 } from './codex-rate-limit-window-mapper'
-import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
+import {
+  mapBackendRateLimitResetCredits,
+  supplementCodexRateLimitResetCredits
+} from './codex-reset-credit-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
 const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
@@ -64,6 +69,42 @@ function snapshotWindowMinutes(
   return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
     ? duration
     : fallbackWindowMinutes
+}
+
+export async function fetchCodexBackendHomeUsage(
+  request: CodexBackendRequest,
+  options: CodexRateLimitFetchOptions | undefined,
+  readUsage: (
+    request: CodexBackendRequest,
+    options?: CodexRateLimitFetchOptions
+  ) => Promise<ProviderRateLimits | null> = fetchCodexRateLimitsViaBackend
+): Promise<ProviderRateLimits | null> {
+  try {
+    const result = await readUsage(request, options)
+    if (options?.signal?.aborted) {
+      return abortedCodexRateLimitResult()
+    }
+    return result?.status === 'ok'
+      ? await supplementCodexRateLimitResetCredits(result, request, options)
+      : result
+  } catch {
+    return options?.signal?.aborted ? abortedCodexRateLimitResult() : null
+  }
+}
+
+/** A CLI signed-out report can be the system login. This home's tokens still name the active account. */
+export async function codexHomeUsageWhenCliSignedOut(
+  cli: ProviderRateLimits,
+  request: CodexBackendRequest,
+  options: CodexRateLimitFetchOptions | undefined
+): Promise<ProviderRateLimits | null> {
+  const signedOut =
+    cli.status === 'unavailable' || (cli.status === 'error' && isCodexUsageSignInRequired(cli))
+  if (!signedOut) {
+    return null
+  }
+  const backend = await fetchCodexBackendHomeUsage(request, options)
+  return backend?.status === 'ok' ? backend : null
 }
 
 export async function fetchCodexRateLimitsViaBackend(

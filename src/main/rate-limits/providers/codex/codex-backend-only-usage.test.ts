@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +41,48 @@ beforeEach(() => {
     throw new Error('backend-only reads must not start codex app-server')
   })
   httpFetch.mockReset()
+})
+
+/** A CLI that exits signed out, the way a spawn pointed at the empty system login does. */
+function cliThatReportsSignedOut(): EventEmitter & {
+  stdin: EventEmitter & { write: () => boolean }
+  stdout: EventEmitter
+  stderr: EventEmitter
+} {
+  const stdout = new EventEmitter()
+  const stderr = new EventEmitter()
+  const stdin = Object.assign(new EventEmitter(), { write: () => true })
+  const child = Object.assign(new EventEmitter(), { stdin, stdout, stderr })
+  setImmediate(() => {
+    stderr.emit('data', Buffer.from('not logged in\n'))
+    child.emit('close', 1, null)
+  })
+  return child
+}
+
+describe('active managed Codex account', () => {
+  it('reports that home usage when the CLI only sees the signed-out system login', async () => {
+    spawn.mockImplementation(() => cliThatReportsSignedOut())
+    httpFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          plan_type: 'plus',
+          rate_limit: { primary_window: { used_percent: 41, limit_window_seconds: 18_000 } }
+        })
+      )
+    )
+    const result = await fetchCodexRateLimits({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      readingAccount: { accountId: 'work', runtime: 'host', wslDistro: null }
+    })
+    expect(result.status).toBe('ok')
+    expect(result.session?.usedPercent).toBe(41)
+    expect(result.usageMetadata?.readingAccount).toEqual({
+      accountId: 'work',
+      runtime: 'host',
+      wslDistro: null
+    })
+  })
 })
 
 describe('backend-only Codex usage (unselected System default)', () => {
