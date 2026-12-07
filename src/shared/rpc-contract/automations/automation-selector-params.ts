@@ -1,6 +1,8 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { TaskProviderParam } from '../client-ui/client-settings-params'
+import { AzureDevOpsTaskProviderIdentityParam } from './azure-devops-task-provider-identity-param'
 import {
   OptionalBoolean,
   OptionalPositiveInt,
@@ -113,7 +115,8 @@ export const TaskProviderIdentity = lazyZodSchema(() =>
           siteUrl: z.string().nullable().optional(),
           projectKey: z.string().nullable().optional()
         })
-        .passthrough()
+        .passthrough(),
+      AzureDevOpsTaskProviderIdentityParam
     ])
     .optional()
     .nullable()
@@ -123,7 +126,7 @@ export const TaskSourceContext = lazyZodSchema(() =>
   z
     .object({
       kind: z.literal('task-source'),
-      provider: z.enum(['github', 'gitlab', 'linear', 'jira']),
+      provider: TaskProviderParam,
       projectId: requiredString('Missing source project id'),
       hostId: ExecutionHostId,
       projectHostSetupId: OptionalNullablePlainString,

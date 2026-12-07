@@ -40,11 +40,11 @@ import {
   createBranchSwitchHost,
   storeBackedBranchSwitchSources
 } from '../integrations/git/runtime-branch-switch-host'
-import { OrcaRuntimeWithFileCommands } from './runtime-file-command-state'
+import { OrcaRuntimeWithAzureDevOpsCommands } from './runtime-azure-devops-command-state'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 
-export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
+export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithAzureDevOpsCommands {
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
     getRuntimeSettings: () => this.requireStore().getSettings(),
