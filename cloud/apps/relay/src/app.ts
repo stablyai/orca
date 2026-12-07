@@ -526,7 +526,15 @@ export function createRelayApp(
     let judged: EdgeCohortJudgement = { by: 'ask', region: requestedRegion }
     if (edge && body.data.regionCorrection?.action !== 'report') {
       try {
-        judged = await edge.judgeCohort(identity, requestedRegion)
+        judged = await edge.judgeCohort(
+          identity,
+          requestedRegion,
+          // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: a host on a cell that is not admitting is
+          // judged by its recorded region ('drain'). Unset: no extra read, exactly as before.
+          edge.config.regionlessDrainCohort === true
+            ? async (cellId) => await operations.assignments.drainingCellHostRegion(identity, cellId)
+            : undefined
+        )
       } catch (error) {
         if (!isRelayDatabaseTransientError(error)) { throw error }
         logAssignmentRejection({
@@ -539,6 +547,17 @@ export function createRelayApp(
         context.header('Retry-After', String(EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS))
         return context.json({ error: 'assignment_temporarily_unavailable' }, 503)
       }
+    }
+    // 'drain' only ever moves a host onto the edge: one its region's cohort (country exclusion and
+    // front-door rules included) does not take is judged 'none', as without the flag, so nothing
+    // below (leave, alternates, routes) differs for it.
+    if (
+      edge &&
+      judged.by === 'drain' &&
+      !(edge.ready && inEdgeCohort(edge.config, claims.relayHostId, judged.region, claims.sub, country))
+    ) {
+      edge.drainCohortCounters.record('not_in_cohort')
+      judged = { by: 'none' }
     }
     const judgedRegion = judged.by === 'none' ? undefined : judged.region
     // 'any' (a regionless keep without a valid record) is only a cohort judgement: no region is
@@ -653,8 +672,10 @@ export function createRelayApp(
             })
           )
           moved = null
+          if (judged.by === 'drain') { edge.drainCohortCounters.record('deferred') }
         } else {
           if (!(error instanceof EdgeMoveBusyError) && !isRelayDatabaseTransientError(error)) throw error
+          if (judged.by === 'drain') { edge.drainCohortCounters.record('busy') }
           logAssignmentRejection({
             route: 'assign',
             lane: 'none',
@@ -667,6 +688,7 @@ export function createRelayApp(
         }
       }
       if (moved) {
+        if (judged.by === 'drain') { edge.drainCohortCounters.record('moved') }
         // Any later re-placement off the edge (rollback) mints above the edge epoch.
         operations.reservePlacement?.raiseEpochFloor(identity, moved.assignmentEpoch)
         return context.json({

@@ -13,6 +13,8 @@ import {
   type EdgeRelayConfig
 } from './edge-relay.js'
 import { EdgeEvacuation } from './edge-relay-evacuation.js'
+import { RelayAssignmentStore } from './assignment/assignment-store.js'
+import { RegionlessDrainCohortCounters } from './edge-sticky-verify-counters.js'
 
 const fakes = vi.hoisted(() => ({
   verifyRelayToken: vi.fn(async (token: string) => ({ sub: 'user-1', relayHostId: token }))
@@ -87,7 +89,12 @@ function edgeConfig(flags: () => EdgeControlFlags, overrides: Partial<EdgeRelayC
 
 // A director with a phase 2 edge: moves push, leaves export, and the cell path really re-places the
 // row (so a host that left is moved back with a new push).
-async function director(flags: () => EdgeControlFlags, frontDoorUrls?: ReadonlySet<string>) {
+async function director(
+  flags: () => EdgeControlFlags,
+  frontDoorUrls?: ReadonlySet<string>,
+  configOverrides: Partial<EdgeRelayConfig> = {},
+  cellDraining?: (cellId: string, now: number) => boolean
+) {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   // Asks minutes apart, as a desktop's are: never the director's per-host rate limit.
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -110,7 +117,9 @@ async function director(flags: () => EdgeControlFlags, frontDoorUrls?: ReadonlyS
     })
   } as unknown as EdgeAdmin
   const drained: string[] = []
-  const config = edgeConfig(flags, frontDoorUrls ? { frontDoorUrls } : {})
+  const config = edgeConfig(flags, { ...(frontDoorUrls ? { frontDoorUrls } : {}), ...configOverrides })
+  // The real store answers the drain judgement's cell read (ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT).
+  const store = new RelayAssignmentStore(database, Date.now, cellDraining ? { cellDraining } : {})
   const edge = new EdgeAssignments(database, config, Date.now, admin)
   await edge.ensureEdgeCell()
   const assignments = {
@@ -141,7 +150,11 @@ async function director(flags: () => EdgeControlFlags, frontDoorUrls?: ReadonlyS
       }
     }),
     resolve: vi.fn(async () => null),
-    exchangeRegionCorrection: vi.fn(async () => undefined)
+    exchangeRegionCorrection: vi.fn(async () => undefined),
+    drainingCellHostRegion: vi.fn(
+      async (identity: { userId: string; relayHostId: string }, cellId: string) =>
+        await store.drainingCellHostRegion(identity, cellId)
+    )
   }
   const app = createRelayApp(relayConfig(), {
     store: { resolveResume: vi.fn(async () => ({ userId: 'user-1' })) } as never,
@@ -151,11 +164,15 @@ async function director(flags: () => EdgeControlFlags, frontDoorUrls?: ReadonlyS
     drain: vi.fn(),
     ready: vi.fn(async () => true)
   })
-  const assign = async (relayHostId: string, ask: Record<string, unknown>): Promise<string> => {
+  const assign = async (
+    relayHostId: string,
+    ask: Record<string, unknown>,
+    headers: Record<string, string> = {}
+  ): Promise<string> => {
     vi.setSystemTime(Date.now() + 10 * 60_000)
     const response = await app.request('/v1/assign', {
       method: 'POST',
-      headers: { authorization: `Bearer ${relayHostId}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${relayHostId}`, 'content-type': 'application/json', ...headers },
       body: JSON.stringify({ v: 1, relayHostId, ...ask })
     })
     expect(response.status).toBe(200)
@@ -172,7 +189,7 @@ async function director(flags: () => EdgeControlFlags, frontDoorUrls?: ReadonlyS
     await new EdgeEvacuation(database, config, admin, EDGE_CELL_ID, Date.now, () => 0).sweep()
     return [...drained]
   }
-  return { database, edge, pushes, exports, assign, recorded, sweep }
+  return { database, edge, pushes, exports, assign, recorded, sweep, assignments }
 }
 
 // What shipped desktops send (src/main/runtime/mobile-cloud-relay): the initial open and the drain
@@ -543,5 +560,195 @@ describe('edge evacuation agrees with the assign path', () => {
         }
       }
     }
+  })
+})
+
+// ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: when a GCE cell drains, most of its hosts re-ask without
+// a region (a failed region probe, or the retry after a 400). Under cohortRegion 'host' those were
+// judged 'none' and re-placed on another GCE cell; with the flag, a host whose row is on a cell that
+// is not admitting is judged by its recorded region and may move onto the edge.
+describe('regionless asks from a draining cell (regionlessDrainCohort)', () => {
+  const ASIA = { 'us-central1': 1000, 'asia-east2': 500 } as const
+  const drainFlags = (): EdgeControlFlags => ({ mode: 'on', regionRolloutPermille: { ...ASIA }, cohortRegion: 'host' })
+  type CellState = 'general' | 'migration-only' | 'existing-only' | 'disabled' | 'feed-draining' | 'gone'
+
+  // The host's row on GCE cell us-c1 (asia-east2) in the given state, and its last asked-for region.
+  async function onCell(
+    database: RelayDatabase,
+    relayHostId: string,
+    state: CellState,
+    preferred: RelayRegion | undefined
+  ): Promise<void> {
+    if (state !== 'gone') {
+      await database.query(
+        `INSERT INTO relay_cells (cell_id, cell_url, enabled, capacity_requests, reserved_requests,
+           observed_requests, last_heartbeat_at, updated_at)
+         VALUES ('us-c1', ?, ?, 100, 0, 0, 0, 0) ON CONFLICT (cell_id) DO NOTHING`,
+        [CELL_URL, state === 'disabled' ? 0 : 1]
+      )
+      await database.query(
+        `INSERT INTO relay_cell_regions (cell_id, region) VALUES ('us-c1', 'asia-east2') ON CONFLICT (cell_id) DO NOTHING`
+      )
+      const admission = state === 'migration-only' || state === 'existing-only' ? state : 'general'
+      await database.query(
+        `INSERT INTO relay_cell_admission (cell_id, admission_state, updated_at) VALUES ('us-c1', ?, 0)
+         ON CONFLICT (cell_id) DO NOTHING`,
+        [admission]
+      )
+    }
+    await database.query(
+      `INSERT INTO relay_assignments
+       (user_id, relay_host_id, cell_id, assignment_epoch, lease_expires_at, last_activity_at,
+        reserved_controls, reserved_splices, reserved_invites, pending_installs,
+        pending_confirmations, migration_leases)
+       VALUES ('user-1', ?, 'us-c1', 3, 0, 0, 0, 0, 0, 0, 0, 0)`,
+      [relayHostId]
+    )
+    if (preferred) {
+      await database.query(
+        `INSERT INTO relay_assignment_region_preferences (user_id, relay_host_id, preferred_region, observed_at)
+         VALUES ('user-1', ?, ?, 0)`,
+        [relayHostId, preferred]
+      )
+    }
+  }
+
+  it('flag off: a regionless ask from a draining cell is judged none and re-placed, as before', async () => {
+    const flags = drainFlags()
+    const d = await director(() => flags)
+    await onCell(d.database, lowHost, 'migration-only', 'asia-east2')
+    const judge = vi.spyOn(d.edge, 'judgeCohort')
+    for (const ask of [retry, refresh]) { expect(await d.assign(lowHost, ask)).toBe(CELL_URL) }
+    expect(await judge.mock.results.at(-1)!.value).toEqual({ by: 'none' })
+    expect(d.assignments.drainingCellHostRegion).not.toHaveBeenCalled()
+    expect(d.pushes).toEqual([])
+    expect(d.exports).toEqual([])
+  })
+
+  it('flag on: judged by the recorded region and moved onto the edge, for every non-admitting state', async () => {
+    for (const state of ['migration-only', 'existing-only', 'disabled', 'feed-draining', 'gone'] as const) {
+      const flags = drainFlags()
+      const d = await director(() => flags, undefined, { regionlessDrainCohort: true }, () => state === 'feed-draining')
+      await onCell(d.database, lowHost, state, 'asia-east2')
+      const judge = vi.spyOn(d.edge, 'judgeCohort')
+      const counted = vi.spyOn(d.edge.drainCohortCounters, 'record')
+      expect(await d.assign(lowHost, retry)).toBe(EDGE_URL)
+      expect(await judge.mock.results.at(-1)!.value).toEqual({ by: 'drain', region: 'asia-east2' })
+      // A real move (not keep-only): pushed, and the region recorded for later regionless asks.
+      expect(d.pushes).toEqual([lowHost])
+      expect(await d.recorded(lowHost)).toBe('asia-east2')
+      expect(counted.mock.calls.map(([outcome]) => outcome)).toEqual(['judged', 'moved'])
+      // Its later regionless asks keep it there by the record ('record'), with no second push.
+      expect(await d.assign(lowHost, refresh)).toBe(EDGE_URL)
+      expect(await judge.mock.results.at(-1)!.value).toEqual({ by: 'record', region: 'asia-east2' })
+      expect(d.pushes).toEqual([lowHost])
+      expect(d.exports).toEqual([])
+    }
+  })
+
+  it("flag on: with no asked-for region, the cell's region (as a dormant edge move judges it)", async () => {
+    const flags = drainFlags()
+    const d = await director(() => flags, undefined, { regionlessDrainCohort: true })
+    await onCell(d.database, lowHost, 'migration-only', undefined)
+    expect(await d.assign(lowHost, retry)).toBe(EDGE_URL)
+    expect(await d.recorded(lowHost)).toBe('asia-east2')
+  })
+
+  it('flag on: a host on an admitting (general) cell is unchanged', async () => {
+    const flags = drainFlags()
+    const d = await director(() => flags, undefined, { regionlessDrainCohort: true })
+    await onCell(d.database, lowHost, 'general', 'asia-east2')
+    const judge = vi.spyOn(d.edge, 'judgeCohort')
+    const counted = vi.spyOn(d.edge.drainCohortCounters, 'record')
+    for (const ask of [retry, refresh]) { expect(await d.assign(lowHost, ask)).toBe(CELL_URL) }
+    expect(await judge.mock.results.at(-1)!.value).toEqual({ by: 'none' })
+    expect(counted).not.toHaveBeenCalled()
+    expect(d.pushes).toEqual([])
+    expect(d.exports).toEqual([])
+  })
+
+  it('flag on: the deny list still wins, with no cell read', async () => {
+    const flags = drainFlags()
+    const d = await director(() => flags, undefined, { regionlessDrainCohort: true, denyHosts: new Set([lowHost]) })
+    await onCell(d.database, lowHost, 'migration-only', 'asia-east2')
+    for (const ask of [retry, refresh, open('asia-east2')]) { expect(await d.assign(lowHost, ask)).toBe(CELL_URL) }
+    expect(d.assignments.drainingCellHostRegion).not.toHaveBeenCalled()
+    expect(d.pushes).toEqual([])
+  })
+
+  it('flag on: a host its recorded region does not take is not moved, and nothing else differs', async () => {
+    const flags = drainFlags()
+    const d = await director(() => flags, undefined, { regionlessDrainCohort: true })
+    // Bucket in [500, 1000): in us-central1's cohort (what a regionless ask counted as under 'ask'),
+    // out of asia-east2's, where it lives.
+    await onCell(d.database, splitHost, 'migration-only', 'asia-east2')
+    const counted = vi.spyOn(d.edge.drainCohortCounters, 'record')
+    const leave = vi.spyOn(d.edge, 'leaveEdge')
+    for (const ask of [retry, refresh]) { expect(await d.assign(splitHost, ask)).toBe(CELL_URL) }
+    expect(counted.mock.calls.map(([outcome]) => outcome)).toEqual(['judged', 'not_in_cohort', 'judged', 'not_in_cohort'])
+    expect(leave).not.toHaveBeenCalled()
+    expect(d.pushes).toEqual([])
+    expect(d.exports).toEqual([])
+    // Region rollout at 0 or mode off: not moved either.
+    const lowD = await director(() => ({ ...drainFlags(), regionRolloutPermille: { ...ASIA, 'asia-east2': 0 } }), undefined, {
+      regionlessDrainCohort: true
+    })
+    await onCell(lowD.database, lowHost, 'migration-only', 'asia-east2')
+    expect(await lowD.assign(lowHost, retry)).toBe(CELL_URL)
+    const off = await director(() => ({ ...drainFlags(), mode: 'off' }), undefined, { regionlessDrainCohort: true })
+    await onCell(off.database, lowHost, 'migration-only', 'asia-east2')
+    expect(await off.assign(lowHost, retry)).toBe(CELL_URL)
+    expect([...lowD.pushes, ...off.pushes]).toEqual([])
+  })
+
+  it('flag on: a named-region ask is judged by the ask, with no cell read', async () => {
+    const flags = drainFlags()
+    const d = await director(() => flags, undefined, { regionlessDrainCohort: true })
+    await onCell(d.database, splitHost, 'migration-only', 'us-central1')
+    // Named asia-east2: out of its cohort, so not moved, though its record says us-central1.
+    expect(await d.assign(splitHost, drain('asia-east2'))).toBe(CELL_URL)
+    expect(d.assignments.drainingCellHostRegion).not.toHaveBeenCalled()
+    expect(d.pushes).toEqual([])
+  })
+
+  it("flag on: without cohortRegion 'host' nothing changes (regionless asks are judged by the ask)", async () => {
+    const flags: EdgeControlFlags = { mode: 'on', regionRolloutPermille: { ...ASIA } }
+    const d = await director(() => flags, undefined, { regionlessDrainCohort: true })
+    await onCell(d.database, splitHost, 'migration-only', 'asia-east2')
+    // As before: a regionless ask counts as us-central1, whose cohort takes it.
+    expect(await d.assign(splitHost, retry)).toBe(EDGE_URL)
+    expect(d.assignments.drainingCellHostRegion).not.toHaveBeenCalled()
+  })
+
+  it('logs one aggregate line per minute, with no host or account ids', () => {
+    let now = 0
+    const lines: string[] = []
+    const counters = new RegionlessDrainCohortCounters(() => now, (line) => lines.push(line))
+    counters.record('judged')
+    counters.record('moved')
+    counters.record('judged')
+    counters.record('not_in_cohort')
+    expect(lines).toEqual([])
+    now = 60_000
+    counters.record('judged')
+    expect(lines.map((line) => JSON.parse(line))).toEqual([
+      { event: 'orca_relay_edge_regionless_drain_cohort', judged: 2, moved: 1, not_in_cohort: 1, deferred: 0, busy: 0 }
+    ])
+  })
+
+  it('flag on: a country its recorded region excludes is not moved (front-door rules apply)', async () => {
+    const flags: EdgeControlFlags = { ...drainFlags(), regionExcludeCountries: { 'asia-east2': ['CN'] } }
+    let country = 'CN'
+    const d = await director(() => flags, undefined, {
+      regionlessDrainCohort: true,
+      ipCountry: { country: () => country }
+    })
+    await onCell(d.database, lowHost, 'migration-only', 'asia-east2')
+    const forwarded = { 'x-forwarded-for': '203.0.113.7' }
+    expect(await d.assign(lowHost, retry, forwarded)).toBe(CELL_URL)
+    expect(d.pushes).toEqual([])
+    country = 'HK'
+    expect(await d.assign(lowHost, retry, forwarded)).toBe(EDGE_URL)
+    expect(d.pushes).toEqual([lowHost])
   })
 })

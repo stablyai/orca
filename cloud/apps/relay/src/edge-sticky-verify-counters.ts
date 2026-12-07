@@ -11,18 +11,28 @@ export const STICKY_VERIFY_OUTCOMES = [
 ] as const
 export type StickyVerifyOutcome = (typeof STICKY_VERIFY_OUTCOMES)[number]
 
+// Regionless asks judged by the host's recorded region because its cell is not admitting
+// (ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT): judged, then one of moved (onto the edge),
+// not_in_cohort (answered as before), deferred (the move did not happen on this ask) or busy (503).
+export const REGIONLESS_DRAIN_COHORT_OUTCOMES = ['judged', 'moved', 'not_in_cohort', 'deferred', 'busy'] as const
+export type RegionlessDrainCohortOutcome = (typeof REGIONLESS_DRAIN_COHORT_OUTCOMES)[number]
+
 export const STICKY_VERIFY_LOG_INTERVAL_MS = 60_000
 
-export class StickyVerifyCounters {
-  private counts = new Map<StickyVerifyOutcome, number>()
+// One aggregate line per minute per director (`event` with a count per outcome), written at the
+// first record after the minute ends.
+class MinuteOutcomeCounters<Outcome extends string> {
+  private counts = new Map<Outcome, number>()
   private windowStart: number | null = null
 
   constructor(
+    private readonly event: string,
+    private readonly outcomes: readonly Outcome[],
     private readonly now: () => number,
-    private readonly log: (line: string) => void = (line) => console.warn(line)
+    private readonly log: (line: string) => void
   ) {}
 
-  record(outcome: StickyVerifyOutcome): void {
+  record(outcome: Outcome): void {
     const now = this.now()
     this.windowStart ??= now
     if (now - this.windowStart >= STICKY_VERIFY_LOG_INTERVAL_MS) {
@@ -32,10 +42,22 @@ export class StickyVerifyCounters {
   }
 
   private flush(now: number): void {
-    const line: Record<string, string | number> = { event: 'orca_relay_edge_sticky_verify' }
-    for (const outcome of STICKY_VERIFY_OUTCOMES) { line[outcome] = this.counts.get(outcome) ?? 0 }
+    const line: Record<string, string | number> = { event: this.event }
+    for (const outcome of this.outcomes) { line[outcome] = this.counts.get(outcome) ?? 0 }
     this.log(JSON.stringify(line))
     this.counts = new Map()
     this.windowStart = now
+  }
+}
+
+export class StickyVerifyCounters extends MinuteOutcomeCounters<StickyVerifyOutcome> {
+  constructor(now: () => number, log: (line: string) => void = (line) => console.warn(line)) {
+    super('orca_relay_edge_sticky_verify', STICKY_VERIFY_OUTCOMES, now, log)
+  }
+}
+
+export class RegionlessDrainCohortCounters extends MinuteOutcomeCounters<RegionlessDrainCohortOutcome> {
+  constructor(now: () => number, log: (line: string) => void = (line) => console.warn(line)) {
+    super('orca_relay_edge_regionless_drain_cohort', REGIONLESS_DRAIN_COHORT_OUTCOMES, now, log)
   }
 }

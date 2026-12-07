@@ -29,7 +29,7 @@ import {
   type EdgeFrontDoorRampPosition
 } from './edge-relay-control.js'
 import { EdgeRegionCountryTally } from './edge-region-country-log.js'
-import { StickyVerifyCounters } from './edge-sticky-verify-counters.js'
+import { RegionlessDrainCohortCounters, StickyVerifyCounters } from './edge-sticky-verify-counters.js'
 import { hashCredential } from './credential-store.js'
 import type { IpCountryLookup } from './ip-country.js'
 
@@ -117,6 +117,9 @@ export type EdgeRelayConfig = {
   exportSkipAfterMs?: number
   // ORCA_RELAY_EDGE_STICKY_VERIFY=1. Absent: the sticky check is exactly as before.
   stickyVerify?: boolean
+  // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT=1 (EdgeCohortJudgement 'drain'). Absent: a regionless
+  // ask of a host off the edge is judged 'none' exactly as before.
+  regionlessDrainCohort?: boolean
 }
 
 // An edge outage must not strand every leaving host on 503s: after this long of nothing but
@@ -385,11 +388,20 @@ type OwnControl = { cellId: string; assignmentEpoch: number; activityId: string 
 // - record: a regionless ask of a host on the edge, by its recorded region; with no valid record
 //   'any' (the highest in-scope rollout, as the evacuation sweep judges it), never the default
 //   region. It may only keep the host there (keepOnly, which writes no record), never move it on.
+// - drain: (regionlessDrainCohort) a regionless ask of a host whose row is on a cell that is not
+//   admitting (draining, roll-isolated or retiring), by the region a dormant edge move would judge
+//   it by (AssignmentStore.dormantHostRegion). Unlike 'record' it may move the host onto the edge
+//   (and records that region), since re-placing it on another GCE cell is the only other answer.
 // - none: a regionless ask of a host with no edge row: never moved on, and nothing to leave.
 export type EdgeCohortJudgement =
   | { by: 'ask'; region: RelayRegion | undefined }
   | { by: 'record'; region: RelayRegion | 'any' }
+  | { by: 'drain'; region: RelayRegion }
   | { by: 'none' }
+
+// The region a regionless ask of a host on `cellId` (not the edge) is judged by, when that cell is
+// not admitting; null when it is (the host is judged 'none', as before).
+export type EdgeDrainCellHostRegion = (cellId: string) => Promise<RelayRegion | null>
 
 // Thrown out of the switch's first transaction (nothing written): the pending switch must be
 // committed on its own before any push is sent (EdgeAssignments.moveToEdgeWithFrontDoor).
@@ -467,6 +479,8 @@ export class EdgeAssignments {
   private lockedCalls = 0
   // Asks by requested region × country (observe only; relay-server starts it with an IP table).
   readonly regionCountries = new EdgeRegionCountryTally()
+  // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: per-minute aggregates of 'drain' judgements.
+  readonly drainCohortCounters = new RegionlessDrainCohortCounters(() => this.now())
   // verifyOnEdge's refused credentials: key → time the refusal lapses.
   private readonly verifyRefused = new Map<string, number>()
 
@@ -549,7 +563,13 @@ export class EdgeAssignments {
   // exactly as without the flag. Only a regionless ask of a host that may have an edge row reads
   // (one primary key read); hosts listed by id are judged as before, since region never matters
   // for them.
-  async judgeCohort(identity: Identity, requestedRegion: RelayRegion | undefined): Promise<EdgeCohortJudgement> {
+  // drainHostRegion (only with regionlessDrainCohort): a host whose row is on a cell that is not
+  // admitting is judged 'drain' by the region it returns, rather than 'none'.
+  async judgeCohort(
+    identity: Identity,
+    requestedRegion: RelayRegion | undefined,
+    drainHostRegion?: EdgeDrainCellHostRegion
+  ): Promise<EdgeCohortJudgement> {
     const ask = { by: 'ask', region: requestedRegion } as const
     const flags = this.config.control?.() ?? EDGE_CONTROL_DEFAULTS
     if (requestedRegion !== undefined || !this.seeded || flags.mode !== 'on' || !edgeCohortByHost(flags)) { return ask }
@@ -571,7 +591,15 @@ export class EdgeAssignments {
         [userId, relayHostId]
       )
     )[0]
-    if (!row || text(row, 'cell_id') !== EDGE_CELL_ID) { return { by: 'none' } }
+    if (!row) { return { by: 'none' } }
+    const cellId = text(row, 'cell_id')
+    if (cellId !== EDGE_CELL_ID) {
+      if (this.config.regionlessDrainCohort !== true || !drainHostRegion) { return { by: 'none' } }
+      const region = await drainHostRegion(cellId)
+      if (region === null) { return { by: 'none' } }
+      this.drainCohortCounters.record('judged')
+      return { by: 'drain', region }
+    }
     const recorded = RelayRegionSchema.safeParse(row.region)
     return { by: 'record', region: recorded.success ? recorded.data : 'any' }
   }

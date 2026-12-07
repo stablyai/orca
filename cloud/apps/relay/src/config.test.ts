@@ -451,4 +451,18 @@ describe('relay edge configuration', () => {
     expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_STICKY_VERIFY: '1' }).edge?.stickyVerify).toBe(true)
     expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_STICKY_VERIFY: 'yes' })).toThrow()
   })
+
+  it('judges regionless asks from draining cells by host region only for ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT=1 (default off)', () => {
+    const env = {
+      ...directorEnvironment(),
+      ORCA_RELAY_EDGE_CELL_URL: 'https://edge.relay.example.com',
+      ORCA_RELAY_EDGE_ADMIN_SIGNING_KEY: 'edge-admin-key-with-at-least-32-bytes!!'
+    }
+    expect(loadRelayConfig(env).edge).not.toHaveProperty('regionlessDrainCohort')
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: '0' }).edge).not.toHaveProperty(
+      'regionlessDrainCohort'
+    )
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: '1' }).edge?.regionlessDrainCohort).toBe(true)
+    expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: 'yes' })).toThrow()
+  })
 })

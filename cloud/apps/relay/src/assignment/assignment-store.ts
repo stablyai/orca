@@ -6210,6 +6210,33 @@ export class RelayAssignmentStore {
     return await this.cellRegion(this.database, cellId)
   }
 
+  // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: the region a regionless ask of a host on `cellId` is
+  // judged by for the edge cohort when that cell is not admitting (EdgeCohortJudgement 'drain'):
+  // retiring (disabled or gone), any admission state but general (roll-isolated, existing-only),
+  // or its own seat feed says it is draining. Null for an admitting cell: the ask is judged as
+  // before. The region is a dormant edge move's (dormantHostRegion), since a regionless ask, like
+  // a dormant host, names none.
+  async drainingCellHostRegion(identity: AssignmentIdentity, cellId: string): Promise<RelayRegion | null> {
+    const cell = (
+      await this.database.query(
+        `SELECT cell.enabled, admission.admission_state
+         FROM relay_cells cell
+         LEFT JOIN relay_cell_admission admission ON admission.cell_id = cell.cell_id
+         WHERE cell.cell_id = ?`,
+        [cellId]
+      )
+    )[0]
+    const admitting =
+      cell !== undefined &&
+      integer(cell, 'enabled') !== 0 &&
+      (cell['admission_state'] === null ||
+        cell['admission_state'] === undefined ||
+        cell['admission_state'] === 'general') &&
+      !this.cellDraining?.(cellId, this.now())
+    if (admitting) { return null }
+    return await this.dormantHostRegion(identity, cellId)
+  }
+
   // One page of a cell's dormant candidates, in primary key order after `after`. Coarse on
   // purpose: the dormant TTL, and on a database-mode cell no counters. Leases, the seat map and
   // open migrations are judged by the move itself, under its row lock, so a page never decides
