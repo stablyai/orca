@@ -11,7 +11,7 @@ import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
+import type { StructuredAgentSessionAdapterCommandControls as AdapterControls } from './structured-agent-session-adapter-command-reads'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport
@@ -33,7 +33,6 @@ import type {
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
@@ -308,10 +307,6 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): AgentSessionStartFailure | undefined
   /** The start's owner finished: nothing reads this acquisition's ending any more. */
   retireStartup?(sessionId: string, acquisitionGeneration: string): void
-  /** Undefined preserves the client catalog when the provider reports none. */
-  readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
-  /** A menu is about to show the list: re-read adapter-added rows (MCP skills). Never rejects. */
-  refreshCommands?(sessionId: string): Promise<void>
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Claim the live callback, build reply, commit journal CAS, then answer; reject unbuildable replies before commit. */
   answerPrompt(input: {
