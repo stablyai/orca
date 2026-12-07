@@ -153,9 +153,7 @@ function AttachmentButton({
         // Type only in v1: a size would need an owner-scoped read per attachment.
         meta={
           uploadProgress !== undefined
-            ? t('components.native-chat.composer.uploadingPercent', 'Uploading {{percent}}%', {
-                percent: uploadProgress
-              })
+            ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
             : nativeChatFileType(path)
         }
         progress={uploadProgress}

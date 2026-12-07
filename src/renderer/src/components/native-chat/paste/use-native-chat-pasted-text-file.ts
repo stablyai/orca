@@ -1,10 +1,6 @@
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import {
-  stageNativeChatDraftFile,
-  startNativeChatStagedUploads
-} from '../drafts/native-chat-draft-attachment-staging'
+import { stageNativeChatDraftFile } from '../drafts/native-chat-draft-attachment-staging'
 import {
   nativeChatPastedTextLabel,
   nativeChatPastedTextOperations,
@@ -27,7 +23,6 @@ import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-ch
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 import { readNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionIdOfDraftScope } from '../drafts/native-chat-draft-scope'
 import { nativeChatImageRowIds } from '../composer/editor/native-chat-composer-image-references'
 import {
   resolveNativeChatPastedText,
@@ -124,15 +119,10 @@ export function useNativeChatPastedTextFile(args: {
           setNotice(notice)
         }
       }
-      const remoteStaged =
-        owner.kind === 'runtime-session' &&
-        target !== null &&
-        !isWebClientLocation() &&
-        structuredAgentSessionIdOfDraftScope(scopeKey) !== null
       void window.api.ui
         .savePastedTextAsFile({
           text,
-          ...(target && !remoteStaged
+          ...(target
             ? { runtimeEnvironmentId: target.environmentId, agentSessionAttachment: target }
             : {})
         })
@@ -141,12 +131,9 @@ export function useNativeChatPastedTextFile(args: {
             const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
             if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
               const retained = settleNativeChatPastedText(id, path)
-              if ((owner.kind === 'local' && owner.stagingScope) || remoteStaged) {
+              if (owner.kind === 'local' && owner.stagingScope) {
                 if (retained && destinationScope) {
                   stageNativeChatDraftFile(destinationScope, path)
-                  if (remoteStaged && owner.kind === 'runtime-session') {
-                    void startNativeChatStagedUploads(destinationScope, owner, [path])
-                  }
                 } else {
                   releaseBrowserAttachmentFiles([path])
                 }

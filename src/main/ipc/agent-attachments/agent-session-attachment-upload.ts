@@ -45,16 +45,10 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
-export type AgentSessionAttachmentUploadProgressCallback = (progress: {
-  sourcePath: string
-  sentBytes: number
-  totalBytes: number
-}) => void
-
 type UploadContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
   signal?: AbortSignal
-  onProgress?: AgentSessionAttachmentUploadProgressCallback
+  onProgress?: (progress: { sourcePath: string; sentBytes: number; totalBytes: number }) => void
 }
 
 export type AgentSessionAttachmentCallOptions = {

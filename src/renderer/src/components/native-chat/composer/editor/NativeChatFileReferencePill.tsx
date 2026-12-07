@@ -15,6 +15,7 @@ import { AlertCircle, FileX, Hourglass, RotateCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
+import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import {
   retryNativeChatStagedUpload,
@@ -63,22 +64,6 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
     : pasted
       ? nativeChatPastedTextLabel(t)
       : basename(path)
-  const retryButton = uploadFailed ? (
-    <button
-      type="button"
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        event.stopPropagation()
-        retryNativeChatStagedUpload(path)
-      }}
-      title={uploadState.reason}
-      aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
-      className="ml-1 inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded px-1 text-2xs font-medium text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-    >
-      <RotateCw className="size-2.5" aria-hidden />
-      <span>{t('common.retry', 'Retry')}</span>
-    </button>
-  ) : null
   const pill = (
     <NativeChatPromptPill
       icon={
@@ -116,18 +101,10 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
       }
       trailing={
         uploadProgress !== undefined ? (
-          <span
-            role="progressbar"
-            aria-valuenow={uploadProgress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-muted/70"
-          >
-            <span
-              className="block h-full bg-primary transition-[width] duration-150"
-              style={{ width: `${Math.max(4, uploadProgress)}%` }}
-            />
-          </span>
+          <NativeChatUploadProgressBar
+            progress={uploadProgress}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 rounded-none"
+          />
         ) : undefined
       }
       data-native-chat-file-reference={path}
@@ -155,7 +132,22 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
       ) : (
         pill
       )}
-      {retryButton}
+      {uploadFailed ? (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation()
+            retryNativeChatStagedUpload(path)
+          }}
+          title={uploadState.reason}
+          aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
+          className="ml-1 inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded px-1 text-2xs font-medium text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <RotateCw className="size-2.5" aria-hidden />
+          {t('common.retry', 'Retry')}
+        </button>
+      ) : null}
     </NodeViewWrapper>
   )
 }

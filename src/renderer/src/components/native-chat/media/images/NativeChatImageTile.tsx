@@ -13,17 +13,12 @@ import {
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import { ImageLabelChip, useTranscriptImageSrc, type ImageRef } from './transcript-image-source'
+import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
 import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
-
-const LOCAL_STAGED_CONTEXT: RuntimeFileOperationArgs = {
-  target: { kind: 'local' },
-  worktreeId: null,
-  worktreePath: null
-}
 
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
  *  sizes the tile (80 px squares by default) and `imageClassName` fits the image in it. */
@@ -110,10 +105,11 @@ function NativeChatImageTileContent({
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
   }
-  const uploadState = useNativeChatStagedUploadState(block.path)
+  const uploadProgress = uploadProgressPercent(useNativeChatStagedUploadState(block.path))
   const effectiveContext =
-    block.path && isNativeChatStagedUploadPath(block.path) ? LOCAL_STAGED_CONTEXT : runtimeContext
-  const uploadProgress = uploadProgressPercent(uploadState)
+    block.path && isNativeChatStagedUploadPath(block.path)
+      ? ({ target: { kind: 'local' }, worktreeId: null, worktreePath: null } as const)
+      : runtimeContext
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
@@ -168,18 +164,10 @@ function NativeChatImageTileContent({
         />
       </button>
       {uploadProgress !== undefined ? (
-        <span
-          role="progressbar"
-          aria-valuenow={uploadProgress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="pointer-events-none absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-muted/85"
-        >
-          <span
-            className="block h-full bg-primary transition-[width] duration-150"
-            style={{ width: `${Math.max(4, uploadProgress)}%` }}
-          />
-        </span>
+        <NativeChatUploadProgressBar
+          progress={uploadProgress}
+          className="pointer-events-none absolute inset-x-1 bottom-1 h-1"
+        />
       ) : null}
     </div>
   )

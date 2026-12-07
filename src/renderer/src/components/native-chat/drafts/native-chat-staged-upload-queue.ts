@@ -10,138 +10,100 @@ import type { NativeChatComposerDraft } from './native-chat-composer-draft-stora
 
 const envQueues = new Map<
   string,
-  { active: number; waiting: { requestId: string; start: () => void; cancel: () => void }[] }
+  { active: number; waiting: { id: string; start: () => void; cancel: () => void }[] }
 >()
-const restoredDraftPaths = new Map<string, Set<string>>()
+export const restoredDraftPaths = new Map<string, Set<string>>()
 const stagedPathCounts = new Map<string, number>()
 
-export function trackStagedPathAdded(paths: Set<string>, path: string): void {
-  if (!paths.has(path)) {
-    paths.add(path)
-    stagedPathCounts.set(path, (stagedPathCounts.get(path) ?? 0) + 1)
-  }
-}
-
-export function trackStagedPathDeleted(paths: Set<string>, path: string): void {
-  if (!paths.delete(path)) {
+export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
+  if (!(add ? !paths.has(p) : paths.delete(p))) {
     return
   }
-  const next = (stagedPathCounts.get(path) ?? 1) - 1
-  if (next > 0) {
-    stagedPathCounts.set(path, next)
+  if (add) {
+    paths.add(p)
+  }
+  const n = (stagedPathCounts.get(p) ?? 0) + (add ? 1 : -1)
+  if (n > 0) {
+    stagedPathCounts.set(p, n)
   } else {
-    stagedPathCounts.delete(path)
+    stagedPathCounts.delete(p)
   }
 }
-
-export const hasTrackedStagedPath = (path: string): boolean => (stagedPathCounts.get(path) ?? 0) > 0
+export const hasTrackedStagedPath = (p: string): boolean => (stagedPathCounts.get(p) ?? 0) > 0
 
 export function runWithUploadSlot<T>(
-  environmentId: string,
-  requestId: string,
+  envId: string,
+  id: string,
   task: () => Promise<T>
 ): Promise<T> {
-  const queue = envQueues.get(environmentId) ?? { active: 0, waiting: [] }
-  envQueues.set(environmentId, queue)
+  const q = envQueues.get(envId) ?? { active: 0, waiting: [] }
+  envQueues.set(envId, q)
   const release = (): void => {
-    queue.active -= 1
-    const next = queue.waiting.shift()
+    const next = q.waiting.shift()
     if (next) {
-      queue.active += 1
       next.start()
-    } else if (queue.active === 0 && envQueues.get(environmentId) === queue) {
-      envQueues.delete(environmentId)
+    } else if ((q.active -= 1) === 0) {
+      envQueues.delete(envId)
     }
   }
-  if (queue.active < AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY) {
-    queue.active += 1
+  if (q.active < AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY) {
+    q.active += 1
     return task().finally(release)
   }
   return new Promise<T>((resolve, reject) => {
-    queue.waiting.push({
-      requestId,
-      start: () => {
-        task().then(resolve, reject).finally(release)
-      },
+    q.waiting.push({
+      id,
+      start: () => void task().then(resolve, reject).finally(release),
       cancel: () => reject(new Error('Upload cancelled.'))
     })
   })
 }
 
-export function abortQueuedStagedUpload(requestId: string): boolean {
-  for (const [envId, queue] of envQueues) {
-    const index = queue.waiting.findIndex((item) => item.requestId === requestId)
-    if (index !== -1) {
-      const [removed] = queue.waiting.splice(index, 1)
-      if (queue.active === 0 && queue.waiting.length === 0) {
-        envQueues.delete(envId)
-      }
-      removed?.cancel()
+export function abortQueuedStagedUpload(id: string): boolean {
+  for (const q of envQueues.values()) {
+    const i = q.waiting.findIndex((w) => w.id === id)
+    if (i !== -1) {
+      q.waiting.splice(i, 1)[0]?.cancel()
       return true
     }
   }
   return false
 }
 
+const pickPaths = (
+  input: { text: string; attachments?: readonly { path: string; connectionId?: string | null }[] },
+  ok: (p: string) => boolean
+): string[] => [
+  ...new Set([
+    ...(input.attachments ?? []).flatMap((i) =>
+      i.path && !i.connectionId && ok(i.path) ? [i.path] : []
+    ),
+    ...nativeChatTextAttachmentParts(input.text, true, ok).flatMap((part) =>
+      part.path ? [part.path] : []
+    )
+  ])
+]
+
 export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatComposerDraft): void {
-  if (!draft) {
-    restoredDraftPaths.delete(scope)
-    return
-  }
-  const paths = new Set<string>()
-  for (const image of draft.images) {
-    if (image.path && !image.connectionId && !isAgentSessionAttachmentStorePath(image.path)) {
-      paths.add(image.path)
-    }
-  }
-  for (const part of nativeChatTextAttachmentParts(
-    draft.text,
-    true,
-    (path) => isAbsoluteChatPath(path) && !isAgentSessionAttachmentStorePath(path)
-  )) {
-    if (part.path) {
-      paths.add(part.path)
-    }
-  }
-  if (paths.size) {
-    restoredDraftPaths.set(scope, paths)
+  const list = draft
+    ? pickPaths(
+        { text: draft.text, attachments: draft.images },
+        (p) => isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
+      )
+    : []
+  if (list.length) {
+    restoredDraftPaths.set(scope, new Set(list))
   } else {
     restoredDraftPaths.delete(scope)
   }
 }
 
-export const hasRestoredNativeChatDraftPaths = (scope: string): boolean =>
-  (restoredDraftPaths.get(scope)?.size ?? 0) > 0
-
-export function moveRestoredNativeChatDraftPaths(from: string, to: string): void {
-  const restored = restoredDraftPaths.get(from)
-  if (restored) {
-    const dest = restoredDraftPaths.get(to) ?? new Set<string>()
-    restored.forEach((p) => dest.add(p))
-    restoredDraftPaths.set(to, dest)
-    restoredDraftPaths.delete(from)
-  }
+const norm = (p: string): string => {
+  const s = p.replace(/\\/g, '/').replace(/\/+$/, '')
+  return /^[a-zA-Z]:\//.test(s) ? s.toLowerCase() : s
 }
 
-export const clearRestoredNativeChatDraftPaths = (scope: string): void => {
-  restoredDraftPaths.delete(scope)
-}
-
-function normalizeDirPrefix(dirPath: string | undefined): string {
-  const normalized = dirPath?.replace(/\\/g, '/').replace(/\/+$/, '') ?? ''
-  return /^[a-zA-Z]:\//.test(normalized) ? normalized.toLowerCase() : normalized
-}
-
-function isInsideDir(filePath: string, normalizedDir: string): boolean {
-  if (!normalizedDir) {
-    return false
-  }
-  const normalized = filePath.replace(/\\/g, '/')
-  const comparable = /^[a-zA-Z]:\//.test(normalized) ? normalized.toLowerCase() : normalized
-  return `${comparable}/`.startsWith(`${normalizedDir}/`)
-}
-
-/** Existing regular client files from a restored remote draft, excluding the host store and remote worktree. */
+/** Existing regular client files from a restored remote draft, excluding host store and remote worktree. */
 export async function resolveRestoredRemoteClientFiles(
   scope: string,
   input: { text: string; attachments?: readonly { path: string; connectionId?: string | null }[] },
@@ -158,35 +120,19 @@ export async function resolveRestoredRemoteClientFiles(
         .flat()
         .find((w) => w.id === worktreeId)?.path
     : undefined
-  const dir = normalizeDirPrefix(root)
-  const isCandidate = (path: string): boolean =>
-    restored.has(path) &&
-    !alreadyStaged.has(path) &&
-    isAbsoluteChatPath(path) &&
-    !isAgentSessionAttachmentStorePath(path) &&
-    !isInsideDir(path, dir)
-  const candidates = [
-    ...new Set([
-      ...(input.attachments ?? [])
-        .filter((image) => image.path && !image.connectionId && isCandidate(image.path))
-        .map((image) => image.path),
-      ...nativeChatTextAttachmentParts(input.text, true, isCandidate).flatMap((part) =>
-        part.path ? [part.path] : []
-      )
-    ])
-  ]
-  if (!candidates.length) {
-    return []
-  }
-  const checked = await Promise.all(
-    candidates.map(async (filePath) => {
-      try {
-        const info = await stat({ filePath, access: userNamedFileAccess() })
-        return info.isDirectory ? null : filePath
-      } catch {
-        return null
-      }
-    })
+  const dir = root ? norm(root) : ''
+  const candidates = pickPaths(
+    input,
+    (p) => restored.has(p) && !alreadyStaged.has(p) && !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
   )
-  return checked.filter((path): path is string => path !== null)
+  return (
+    await Promise.all(
+      candidates.map((filePath) =>
+        stat({ filePath, access: userNamedFileAccess() }).then(
+          (i) => (i.isDirectory ? null : filePath),
+          () => null
+        )
+      )
+    )
+  ).filter((p): p is string => p !== null)
 }

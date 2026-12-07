@@ -13,6 +13,27 @@ export type NativeChatFileCardAction = {
  * One file a chat message carries: a type badge, its name and a meta line; clicking opens it. `row` is the
  * dense turn-summary line; `card` is the two-line attachment card. Without an action it is inert.
  */
+export const NativeChatUploadProgressBar = ({
+  progress,
+  className
+}: {
+  progress: number
+  className: string
+}) => (
+  <span
+    role="progressbar"
+    aria-valuenow={progress}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    className={cn('overflow-hidden rounded-full bg-muted/85', className)}
+  >
+    <span
+      className="block h-full bg-primary transition-[width] duration-150"
+      style={{ width: `${Math.max(4, progress)}%` }}
+    />
+  </span>
+)
+
 export function NativeChatFileCard({
   variant,
   path,
@@ -54,18 +75,7 @@ export function NativeChatFileCard({
           <span className="truncate text-sm text-chat-foreground">{name}</span>
           <span className="truncate text-xs">{meta}</span>
           {progress !== undefined ? (
-            <span
-              role="progressbar"
-              aria-valuenow={progress}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-muted"
-            >
-              <span
-                className="block h-full bg-primary transition-[width] duration-150"
-                style={{ width: `${Math.max(4, progress)}%` }}
-              />
-            </span>
+            <NativeChatUploadProgressBar progress={progress} className="mt-1 block h-1 w-full" />
           ) : null}
         </span>
       )}

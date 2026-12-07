@@ -106,7 +106,6 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
                 : owner.kind === 'runtime-session'
                   ? (draftScopeKey ?? structuredAgentSessionDraftScopeKey(owner.sessionId))
                   : undefined
-            const uploadsByScope = new Map<string, string[]>()
             for (const { path, chipId } of readable) {
               const scope = stagingScope
                 ? nativeChatPendingAttachmentScope(stagingScope, chipId)
@@ -118,17 +117,10 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
                 retainedPaths.add(path)
                 stageNativeChatDraftFile(scope, path)
                 if (owner.kind === 'runtime-session') {
-                  const list = uploadsByScope.get(scope) ?? []
-                  list.push(path)
-                  uploadsByScope.set(scope, list)
+                  void startNativeChatStagedUploads(scope, owner, [path])
                 }
               }
               attached = retained || attached
-            }
-            if (owner.kind === 'runtime-session') {
-              for (const [scope, paths] of uploadsByScope) {
-                void startNativeChatStagedUploads(scope, owner, paths)
-              }
             }
             return attached
           },

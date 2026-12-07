@@ -9,6 +9,7 @@ import { observeTranscriptVisibility } from '../../media/images/native-chat-imag
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
 import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   retryNativeChatStagedUpload,
@@ -76,7 +77,7 @@ export function NativeChatImageAttachmentPreview({
 
 function ImageNumberBadge({
   number,
-  raised = false
+  raised
 }: {
   number?: number
   raised?: boolean
@@ -297,23 +298,15 @@ function NativeChatImageThumbnail({
             <LoadingSpinner className="size-3 text-muted-foreground" />
           </span>
         ) : uploadProgress !== undefined ? (
-          <span
-            role="progressbar"
-            aria-valuenow={uploadProgress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="pointer-events-none absolute inset-x-0.5 bottom-0.5 h-1 overflow-hidden rounded-full bg-muted/85"
-          >
-            <span
-              className="block h-full bg-primary transition-[width] duration-150"
-              style={{ width: `${Math.max(4, uploadProgress)}%` }}
-            />
-          </span>
+          <NativeChatUploadProgressBar
+            progress={uploadProgress}
+            className="pointer-events-none absolute inset-x-0.5 bottom-0.5 h-1"
+          />
         ) : uploadFailed ? (
           <button
             type="button"
-            onClick={(event) => {
-              event.stopPropagation()
+            onClick={(e) => {
+              e.stopPropagation()
               retryNativeChatStagedUpload(attachment.path)
             }}
             title={uploadState.reason}
@@ -321,7 +314,7 @@ function NativeChatImageThumbnail({
             className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 rounded-b-md bg-destructive/90 py-0.5 text-3xs font-medium text-destructive-foreground hover:bg-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <RotateCw className="size-2.5 shrink-0" aria-hidden />
-            <span>{t('common.retry', 'Retry')}</span>
+            {t('common.retry', 'Retry')}
           </button>
         ) : null}
         {uploadFailed ? (

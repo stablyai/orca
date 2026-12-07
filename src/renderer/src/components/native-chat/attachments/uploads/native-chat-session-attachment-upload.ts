@@ -78,19 +78,17 @@ export async function prepareNativeChatSessionAttachmentUpload(
 }
 
 /** Upload to the paired chat store; chips own progress display and callers report failures. */
-export function uploadNativeChatSessionAttachmentPaths(
+export const uploadNativeChatSessionAttachmentPaths = (
   paths: string[],
   target: AgentSessionAttachmentUploadTarget,
   requestId?: string
-): Promise<AgentSessionAttachmentPathUploadResult> {
-  return window.api.fs.uploadPathsToAgentSessionAttachments({
+): Promise<AgentSessionAttachmentPathUploadResult> =>
+  window.api.fs.uploadPathsToAgentSessionAttachments({
     ...target,
     paths,
     ...(requestId ? { requestId } : {})
   })
-}
-
-export function abortNativeChatSessionAttachmentUpload(requestId: string): void {
+export const abortNativeChatSessionAttachmentUpload = (requestId: string): void => {
   void window.api.fs.abortAgentSessionAttachmentUpload?.({ requestId }).catch(() => {})
 }
 

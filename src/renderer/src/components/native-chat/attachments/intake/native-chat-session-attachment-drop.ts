@@ -76,7 +76,7 @@ function pushQueuedOutcome(
   }
 }
 
-/** Upload paired-server files behind pending chips for non-composer surfaces (questions, item comments). */
+/** Upload paired-server files behind pending chips; Send waits, and removed chips must never attach. */
 export function attachNativeChatSessionAttachmentPaths(args: {
   pending: NativeChatReservedAttachment[]
   owner: NativeChatRuntimeSessionAttachmentOwner

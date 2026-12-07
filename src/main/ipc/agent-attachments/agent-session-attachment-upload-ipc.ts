@@ -26,37 +26,27 @@ export function registerAgentSessionAttachmentUploadHandlers(
       args: AgentSessionAttachmentUploadTarget & { paths: string[]; requestId?: string }
     ): Promise<AgentSessionAttachmentPathUploadResult> => {
       const userDataPath = app.getPath('userData')
-      const requestId = args.requestId
       // Abort on reload/close or explicit chip removal; the server sweeps abandoned part files.
-      const requestController = cancellations.begin(event, requestId)
+      const requestController = cancellations.begin(event, args.requestId)
       const lifetime = requestController ? null : abortWhenRendererGone(event.sender)
-      const signal = requestController?.signal ?? lifetime?.signal
       const lastEmittedAt = new Map<string, number>()
-      const emitProgress = requestId
-        ? ({
-            sourcePath,
-            sentBytes,
-            totalBytes
-          }: Omit<AgentSessionAttachmentUploadProgressEvent, 'requestId'>): void => {
-            if (event.sender.isDestroyed()) {
-              return
-            }
+      const emitProgress = args.requestId
+        ? (p: Omit<AgentSessionAttachmentUploadProgressEvent, 'requestId'>): void => {
             const now = Date.now()
-            const prev = lastEmittedAt.get(sourcePath)
+            const prev = lastEmittedAt.get(p.sourcePath)
             if (
-              sentBytes > 0 &&
-              sentBytes < totalBytes &&
-              prev !== undefined &&
-              now - prev < UPLOAD_PROGRESS_THROTTLE_MS
+              event.sender.isDestroyed() ||
+              (p.sentBytes > 0 &&
+                p.sentBytes < p.totalBytes &&
+                prev !== undefined &&
+                now - prev < UPLOAD_PROGRESS_THROTTLE_MS)
             ) {
               return
             }
-            lastEmittedAt.set(sourcePath, now)
+            lastEmittedAt.set(p.sourcePath, now)
             event.sender.send('agentSessionAttachment:uploadProgress', {
-              requestId,
-              sourcePath,
-              sentBytes,
-              totalBytes
+              requestId: args.requestId!,
+              ...p
             })
           }
         : undefined
@@ -66,24 +56,21 @@ export function registerAgentSessionAttachmentUploadHandlers(
             ...args,
             environmentId: await resolveAttachmentEnvironmentId(userDataPath, args.environmentId),
             userDataPath,
-            signal,
+            signal: requestController?.signal ?? lifetime?.signal,
             onProgress: emitProgress
           },
           args.paths
         )
       } finally {
-        cancellations.finish(event, requestId, requestController)
+        cancellations.finish(event, args.requestId, requestController)
         lifetime?.dispose()
       }
     }
   )
 
-  ipc.handle(
-    'fs:abortAgentSessionAttachmentUpload',
-    async (event, args: { requestId: string }): Promise<void> => {
-      if (args?.requestId) {
-        cancellations.cancel(event, args.requestId)
-      }
+  ipc.handle('fs:abortAgentSessionAttachmentUpload', (event, args: { requestId: string }): void => {
+    if (args?.requestId) {
+      cancellations.cancel(event, args.requestId)
     }
-  )
+  })
 }
