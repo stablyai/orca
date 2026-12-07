@@ -7111,6 +7111,26 @@
             "refreshProvider": "Refresh {{provider}} usage",
             "refreshing": "Refreshing…"
           },
+          "UsageDetails": {
+            "title": "Usage details",
+            "updatedAgo": "Updated {{time}}",
+            "runsOut": "Runs out {{when}}",
+            "lastsUntilReset": "Lasts until reset",
+            "tooEarly": "Too early to estimate",
+            "noReading": "No reading",
+            "limitReached": "Limit reached",
+            "resetsAt": "Resets {{when}}",
+            "evenPaceLeft": "Even pace: {{percent}}% left by now",
+            "evenPaceUsed": "Even pace: {{percent}}% used by now",
+            "emptyState": "No agent reports usage yet.",
+            "balanceSuffix": "{{amount}} balance",
+            "prepaidTooltip": "Prepaid balance · no limit window",
+            "readAgo": "Read {{time}}",
+            "notCheckedTooltip": "Not checked · updates when the agent runs",
+            "readingUsage": "Reading usage…",
+            "notSignedIn": "Not signed in",
+            "partialAccounts": "{{count}} of {{total}}"
+          },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
             "updatingTooltip": "Remote Orca Server updates are in progress",
