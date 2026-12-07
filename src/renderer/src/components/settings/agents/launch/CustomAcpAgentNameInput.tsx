@@ -1,0 +1,49 @@
+import { useState } from 'react'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { Input } from '../../../ui/input'
+import { useTranslate } from '@/i18n/use-translate'
+
+type Props = {
+  settings: Pick<GlobalSettings, 'customAcpAgentName' | 'customAcpAgentReportedName'>
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+}
+
+/** The Custom ACP agent's name; empty uses the name the agent reports. */
+export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): React.JSX.Element {
+  const t = useTranslate()
+  const saved = settings.customAcpAgentName ?? ''
+  const [draft, setDraft] = useState(saved)
+  const commit = (): void => {
+    const name = draft.trim()
+    if (name !== saved) {
+      void updateSettings({ customAcpAgentName: name || undefined })
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-muted-foreground">
+        {t('settings.agents.customAcpName', 'Name')}
+      </span>
+      <Input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.currentTarget.blur()
+          }
+          if (e.key === 'Escape') {
+            setDraft(saved)
+            e.currentTarget.blur()
+          }
+        }}
+        placeholder={
+          settings.customAcpAgentReportedName ??
+          t('auto.lib.agent.catalog.custom_acp_label', 'Custom ACP agent')
+        }
+        spellCheck={false}
+        className="h-7"
+      />
+    </div>
+  )
+}

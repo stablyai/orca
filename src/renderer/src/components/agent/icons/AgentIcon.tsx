@@ -1,4 +1,5 @@
 import type React from 'react'
+import { Plug } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
@@ -33,6 +34,10 @@ export function AgentIcon({
   }
   if (agent === 'claude' || agent === 'claude-agent-teams') {
     return <ClaudeIcon size={size} className={className} monochrome={monochrome} />
+  }
+  // Its name is the user's or the agent's own, so its icon doesn't follow the name's first letter.
+  if (agent === 'custom-acp') {
+    return <Plug size={size} className={cn('text-muted-foreground', className)} aria-hidden />
   }
   if (agent === 'codex') {
     return <OpenAIIcon size={size} className={className} />

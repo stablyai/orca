@@ -1,6 +1,6 @@
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
-import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
+import { observeAcpInitialize } from '../../../custom-acp/observe-acp-initialize'
 // An ACP child's handshake, run after the host has published it: initialize, reopen the chat's
 // session or start a new one, then return its protocol facts to the host. A saved session the agent
 // moved to another folder is reopened there; one it cannot reopen is replaced by a new one, with a
@@ -92,7 +92,7 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   const initialized = await connection.initialize()
   assertStarting()
-  observeAcpForkSupport(spec.agent, initialized)
+  observeAcpInitialize(spec.agent, initialized)
   const sessionMetaRefused = Boolean(
     launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
   )

@@ -160,6 +160,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'custom-acp',
+      label: translate('auto.lib.agent.catalog.custom_acp_label', 'Custom ACP agent'),
+      cmd: 'custom-acp',
+      searchAliases: ['acp'],
+      homepageUrl: 'https://agentclientprotocol.com'
     }
   ]
 }
