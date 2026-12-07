@@ -4,6 +4,8 @@ import {
   type RemoteOwnedWorkerState
 } from '../../../../../shared/orchestration/remote-owned-wire'
 import { getWorkerVerification, recordWorkerVerification } from '../worker-verification-store'
+import { lifecycleRejectionCode } from '../lifecycle-rejection-marker'
+import { applyRemoteVerificationRejection } from './remote-worker-report-mail'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import { OrchestrationError } from '../../orchestration-error'
 import type { MessageType, RunRow } from '../orchestration-records'
@@ -165,13 +167,18 @@ function importWorkerMail(
   mail: RemoteOwnedWorkerMail,
   deletedChat: ((run: RunRow) => string | undefined) | undefined
 ): ImportedRemoteOwnedMail | undefined {
+  const existing = db.getMessageById(mail.id)
+  const rejectedVerification =
+    mail.message.type === 'worker_done' &&
+    lifecycleRejectionCode(mail.message.payload) === 'verification_failed'
+  if (existing) {
+    return rejectedVerification
+      ? applyRemoteVerificationRejection(db, link, mail, existing)
+      : undefined
+  }
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
-    const verificationRejected =
-      mail.message.type === 'worker_done' &&
-      mail.message.subject.startsWith('Rejected worker_done:') &&
-      mail.message.body.startsWith('Orca rejected this worker_done: Verification failed for ')
-    if (mail.message.type === 'worker_done' && !verificationRejected) {
+    if (mail.message.type === 'worker_done' && !rejectedVerification) {
       recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
     }
     if (mail.message.type === 'question') {
@@ -183,9 +190,6 @@ function importWorkerMail(
         )
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
-  }
-  if (db.getMessageById(mail.id)) {
-    return undefined
   }
   const to = `run:${link.run_id}`
   const presented = presentImportedPeerItem({

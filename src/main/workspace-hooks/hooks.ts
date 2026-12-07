@@ -209,9 +209,11 @@ export function runWorkspaceScript(
     identity?: HookWorkspaceIdentity
     timeoutMs?: number
     extraEnv?: Record<string, string>
+    outputTailBytes?: number
   } = {}
 ): Promise<HookProcessOutcome> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
+  const tailBytes = options.outputTailBytes
   const runtimeTarget = getHookRuntimeTarget(projectRuntime)
   const wslInfo = getHookWslContext(cwd, runtimeTarget)
 
@@ -239,12 +241,14 @@ export function runWorkspaceScript(
     return runWslProcess({
       distro: wslInfo.distro ?? undefined,
       loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${script}`,
+      script: `${wslCli.scriptPrefix}${tailBytes !== undefined ? 'exec 2>&1\n' : ''}${script}`,
       // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
       shell: 'bash',
       cwd: wslInfo.linuxPath,
       env: guestEnv,
-      timeoutMs
+      timeoutMs,
+      maxOutputBytes: tailBytes,
+      outputCapture: tailBytes === undefined ? undefined : 'tail'
     })
       .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
       .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
@@ -283,8 +287,15 @@ export function runWorkspaceScript(
           // POSIX groups let signals reach descendants; Windows detached would create a new console.
           ...(process.platform === 'win32' ? {} : { detached: true })
         })
-        const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
-        const stderr = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
+        const stdout = createOutputSink(
+          tailBytes ?? HOOK_OUTPUT_LIMIT_BYTES,
+          tailBytes === undefined ? 'head' : 'tail'
+        )
+        const stderr = tailBytes === undefined ? createOutputSink(HOOK_OUTPUT_LIMIT_BYTES) : stdout
+        const captured = () =>
+          tailBytes === undefined
+            ? { stdout: readSink(stdout), stderr: readSink(stderr) }
+            : { stdout: stdout.text(), stderr: '' }
         child.stdout?.on('data', (chunk: Buffer | string) => stdout.write(chunk))
         child.stderr?.on('data', (chunk: Buffer | string) => stderr.write(chunk))
         // Unhandled stream errors crash main; retain exit reporting even when output fails.
@@ -292,15 +303,15 @@ export function runWorkspaceScript(
           stream?.on('error', () => {})
         }
         child.on('error', (error) => {
-          settle(hookProcessError(error, readSink(stdout), readSink(stderr), { hookName, cwd }))
+          const output = captured()
+          settle(hookProcessError(error, output.stdout, output.stderr, { hookName, cwd }))
         })
         child.on('close', (code, signal) => {
           settle(
             classifyHookProcessResult(
               {
                 code: signal ? null : code,
-                stdout: readSink(stdout),
-                stderr: readSink(stderr),
+                ...captured(),
                 timedOut: false
               },
               { hookName, cwd, timeoutMs }
@@ -312,7 +323,7 @@ export function runWorkspaceScript(
           deadline = setTimeout(() => {
             settle(
               classifyHookProcessResult(
-                { code: null, stdout: readSink(stdout), stderr: readSink(stderr), timedOut: true },
+                { code: null, ...captured(), timedOut: true },
                 { hookName, cwd, timeoutMs }
               )
             )

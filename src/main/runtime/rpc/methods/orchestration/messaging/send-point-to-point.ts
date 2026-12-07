@@ -197,9 +197,11 @@ export function sendPointToPointMessage(
           ? {
               message: exposeMessage(msg),
               lifecycle: reconciled,
-              ...(verification ? { verification } : {}),
               ...(reconciled.action === 'completed' || reconciled.action === 'failed'
-                ? { next: WORKER_DONE_RECORDED_NEXT }
+                ? {
+                    next: WORKER_DONE_RECORDED_NEXT,
+                    verification: verification ?? { status: 'skipped' as const }
+                  }
                 : {})
             }
           : { message: exposeMessage(msg) }

@@ -1,6 +1,7 @@
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { OrchestrationError } from '../../orchestration-error'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../../terminal/input/agent-prompt-submission-verification'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   DispatchContextRow,
   MessageRow,
@@ -72,6 +73,14 @@ export function reportCorrectsUnobservedPrompt(
   )
 }
 
+export function canVerifyWorkerReport(db: OrchestrationDb, dispatch: DispatchContextRow): boolean {
+  if (dispatch.status === 'pending' || dispatch.status === 'dispatched') {
+    return true
+  }
+  const task = db.getTask(dispatch.task_id)
+  return Boolean(task && reportCorrectsUnobservedPrompt(dispatch, task))
+}
+
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
   if (assigneePaneKey === senderPaneKey) {
@@ -84,7 +93,7 @@ function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
 
 export function hasLifecycleAuthority(
   dispatch: { assignee_handle: string | null; assignee_pane_key: string | null },
-  msg: MessageRow
+  msg: Pick<MessageRow, 'from_handle' | 'sender_pane_key'>
 ): boolean {
   if (dispatch.assignee_pane_key) {
     return Boolean(

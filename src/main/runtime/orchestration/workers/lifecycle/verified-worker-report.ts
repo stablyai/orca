@@ -1,35 +1,50 @@
 import {
   getWorkerVerification,
+  readWorkerVerification,
   recordWorkerVerification,
   type WorkerVerification
 } from '../../db/worker-verification-store'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../../db/dispatch-context/dispatch-circuit-breaker'
-import type { DispatchContextRow, WorkerReportOutcome } from '../../db/orchestration-records'
+import type {
+  DispatchContextRow,
+  TaskRow,
+  WorkerReportOutcome
+} from '../../db/orchestration-records'
+import { canVerifyWorkerReport } from '../reports/worker-report-admission'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { LifecycleRejectionResult } from './lifecycle-reconciliation'
 
 export function verifyWorkerReport(
   db: OrchestrationDb,
   params: {
-    taskId: string
+    task: TaskRow
+    messageId: string
     dispatch: DispatchContextRow
     outcome: WorkerReportOutcome
     verification?: WorkerVerification
   }
 ): { action: 'settle'; outcome: WorkerReportOutcome } | LifecycleRejectionResult {
-  const { taskId, dispatch, outcome, verification } = params
-  const required = getWorkerVerification(db, taskId)
+  const { task, messageId, dispatch, outcome, verification } = params
+  const required = getWorkerVerification(db, task.id)
   if (!required || outcome === 'failed' || dispatch.status === 'completed') {
     return { action: 'settle', outcome }
   }
-  if (!verification || !['pending', 'dispatched'].includes(dispatch.status)) {
+  if (
+    (dispatch.status === 'failed' || dispatch.status === 'circuit_broken') &&
+    task.status === 'failed' &&
+    task.result &&
+    readWorkerVerification(task.result, dispatch.id, messageId)?.status === 'failed'
+  ) {
+    return { action: 'settle', outcome: 'failed' }
+  }
+  if (!verification || !canVerifyWorkerReport(db, dispatch)) {
     return {
       action: 'rejected',
       code: 'verification_required',
       reason: 'This Dispatch needs a successful runtime verification.'
     }
   }
-  recordWorkerVerification(db, taskId, dispatch.id, verification)
+  recordWorkerVerification(db, task.id, dispatch.id, verification)
   if (verification.status === 'passed') {
     return { action: 'settle', outcome }
   }

@@ -186,13 +186,13 @@ Choose a command that the execution host owner authorizes to run against worker 
 
 ```bash
 orca orchestration task-create --spec "Fix the failing test" --verify test
-orca orchestration worker-start --task <taskId> --worktree new-child --agent codex
+orca orchestration worker-start --task <taskId> --worktree new-child
 orca orchestration task-list --json
 ```
 
 On a successful `worker_done`, Orca runs the approved command in the worker's workspace with a 60-second command timeout. The check's exit status and bounded output are recorded on its Dispatch. A passing check completes the Task and releases its dependents. After a failed check, the worker can fix the workspace and submit a new `worker_done`. Three failed checks on the same Dispatch trip its circuit breaker. Use the same mutation receipt when recovering a lost response.
 
-A task without `--verify` follows the ordinary completion path. Paired servers must advertise worker verification before Orca places a Task that requires it.
+A task without `--verify` follows the ordinary completion path and reports verification as `skipped` in worker completion receipts and `task-list`. A configured Task shows `pending` in the concise task list until a check runs. The connected runtime must support verification before the CLI creates a Task with `--verify`. Paired servers must also support it before Orca places such a Task there.
 
 ## Decision gates
 

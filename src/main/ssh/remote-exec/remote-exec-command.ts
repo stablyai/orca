@@ -50,7 +50,7 @@ export function isUnconfirmedSshCommandTermination(
 }
 
 /** stdout excludes quoted command text so classifiers see host output only. */
-type SshCommandExitError = Error & { exitCode: number; stdout: string }
+type SshCommandExitError = Error & { exitCode: number; stdout: string; stderr?: string }
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -66,12 +66,14 @@ export function sshCommandExitError(
   command: string,
   code: number,
   stdout: string,
-  output = stdout.trim()
+  output = stdout.trim(),
+  stderr = ''
 ): SshCommandExitError {
   const message = `Command "${redactRelayInstallMarkerTokens(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
-    stdout: redactRelayInstallMarkerTokens(stdout)
+    stdout: redactRelayInstallMarkerTokens(stdout),
+    stderr: redactRelayInstallMarkerTokens(stderr)
   })
 }
 
@@ -267,7 +269,7 @@ async function execCommandOnce(
         // System SSH stderr is local client noise; prefer the remote command's merged stdout.
         const payload = readPayload(stdout)
         const output = [stderr.trim(), payload.trim()].filter(Boolean).join('\n')
-        settle(reject, sshCommandExitError(command, code, payload, output))
+        settle(reject, sshCommandExitError(command, code, payload, output, stderr))
       } else {
         if (stderr && onStderr) {
           onStderr(redactRelayInstallMarkerTokens(stderr))

@@ -37,6 +37,7 @@ import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/ba
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
+  formatWorkerVerificationFailure,
   resolveSendInterruptFlag,
   type OrchestrationSendResult
 } from './send-interrupt-options'
@@ -163,17 +164,21 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         ? { ...response, result: { ...response.result, interrupt: INTERRUPT_UNAVAILABLE } }
         : response
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
+    const verification = result.result.verification
+    const failedCheck = json ? undefined : formatWorkerVerificationFailure(verification)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(
         result.result.lifecycle.code,
-        result.result.lifecycle.reason,
-        result.result.verification ? { verification: result.result.verification } : undefined
+        [result.result.lifecycle.reason, failedCheck].filter(Boolean).join('\n'),
+        verification ? { verification } : undefined
       )
     }
-    if (result.result.verification?.status === 'failed') {
+    if (verification?.status === 'failed') {
       process.exitCode = 1
     }
     if (!flags.has('full')) {
+      const text: typeof formatSendAgentReceipt = (fields) =>
+        [formatSendAgentReceipt(fields), failedCheck].filter(Boolean).join('\n')
       if ('delivery' in result.result) {
         const followUp = withResolvedNextCommands(result.result)
         printOrchestrationResult({ ...result, result: followUp }, json, {
@@ -182,12 +187,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
             ...WORKER_FOLLOW_UP_VIEW.fields(value),
             interrupt: value.interrupt
           }),
-          text: formatSendAgentReceipt
+          text
         })
       } else {
         printOrchestrationResult({ ...result, result: result.result }, json, {
           fields: sendFields,
-          text: formatSendAgentReceipt
+          text
         })
       }
       return
@@ -206,6 +211,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         withReceiptNext(
           [
             line,
+            ...(failedCheck ? [failedCheck] : []),
             ...(unlinked ? [`Question not linked: ${unlinked}`] : []),
             ...warnings.map((warning) => `Warning: ${warning.message}`),
             ...(value.interrupt

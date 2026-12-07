@@ -48,22 +48,31 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const verify = getOptionalStringFlagAllowingEmpty(flags, 'verify')
+    const params = {
+      spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
+      verify,
+      taskTitle: getOptionalStringFlag(flags, 'task-title'),
+      displayName: getOptionalStringFlag(flags, 'display-name'),
+      deps: getOptionalStringFlag(flags, 'deps'),
+      parent: getOptionalStringFlag(flags, 'parent'),
+      run: getOptionalStringFlag(flags, 'run'),
+      callerTerminalHandle
+    }
     const result = await callOrchestrationMutation<TaskReceiptResult>(
       client,
       flags,
       'orchestration.taskCreate',
-      {
-        spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
-        verify,
-        taskTitle: getOptionalStringFlag(flags, 'task-title'),
-        displayName: getOptionalStringFlag(flags, 'display-name'),
-        deps: getOptionalStringFlag(flags, 'deps'),
-        parent: getOptionalStringFlag(flags, 'parent'),
-        run: getOptionalStringFlag(flags, 'run'),
-        callerTerminalHandle
-      },
+      params,
       verify !== undefined
-        ? { orchestrationCapability: ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY }
+        ? {
+            orchestrationCapability: ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY,
+            requestSelection: {
+              paramsForStatus: (status) => {
+                requireWorkerVerificationCapability(status)
+                return params
+              }
+            }
+          }
         : undefined
     )
     if (!flags.has('full')) {
@@ -113,9 +122,8 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
               : ''
           const lines = [`${head}${assignment}`, `  Spec: ${task.spec.replace(/\r?\n/g, '\n    ')}`]
           if (task.verification) {
-            lines.push(
-              `  Verification: ${task.verification.status ?? 'pending'} (${task.verification.command})`
-            )
+            const command = 'command' in task.verification ? ` (${task.verification.command})` : ''
+            lines.push(`  Verification: ${task.verification.status ?? 'pending'}${command}`)
           }
           if (task.result != null) {
             lines.push(`  Result: ${task.result.replace(/\r?\n/g, '\n    ')}`)
@@ -196,6 +204,21 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       r.progressNote !== undefined
         ? `Recorded note on ${r.task.id}: ${r.progressNote}`
         : `Updated ${r.task.id} -> ${r.task.status}`
+    )
+  }
+}
+
+function requireWorkerVerificationCapability(status: unknown): void {
+  if (
+    !status ||
+    typeof status !== 'object' ||
+    !('capabilities' in status) ||
+    !Array.isArray(status.capabilities) ||
+    !status.capabilities.includes(ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      'Update the connected Orca runtime before creating a Task with --verify.'
     )
   }
 }

@@ -194,11 +194,10 @@ export function settleWorkerReportInTransaction(
       : reconnectingWorker || reportingStart
         ? ['pending', 'dispatched']
         : 'dispatched',
-    to:
-      params.outcome === 'succeeded' || !settledByUnobservedPrompt
-        ? verificationCircuitBroken
-          ? 'circuit_broken'
-          : expectedDispatchStatus
+    to: verificationCircuitBroken
+      ? 'circuit_broken'
+      : params.outcome === 'succeeded' || !settledByUnobservedPrompt
+        ? expectedDispatchStatus
         : dispatch.status,
     projection: {
       completed_at: now,

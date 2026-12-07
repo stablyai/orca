@@ -115,6 +115,7 @@ export function recordWorkerVerification(
 
 const VerifiedReport = lazyZodSchema(() =>
   z.object({
+    messageId: z.string().optional(),
     verification: z.object({
       dispatchId: z.string(),
       status: z.enum(['passed', 'failed']),
@@ -126,11 +127,15 @@ const VerifiedReport = lazyZodSchema(() =>
 
 export function readWorkerVerification(
   result: string,
-  dispatchId: string
+  dispatchId: string,
+  messageId?: string
 ): WorkerVerification | undefined {
   try {
     const resultData = VerifiedReport.safeParse(JSON.parse(result))
-    if (!resultData.success) {
+    if (
+      !resultData.success ||
+      (messageId !== undefined && resultData.data.messageId !== messageId)
+    ) {
       return undefined
     }
     const { verification } = resultData.data

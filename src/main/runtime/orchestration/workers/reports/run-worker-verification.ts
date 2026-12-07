@@ -1,17 +1,17 @@
 import { z } from 'zod'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
 import { getSshConnectionManager } from '../../../../ssh/targets/ssh-target-registry'
 import { detectRemoteHostPlatform } from '../../../../ssh/remote-host/ssh-remote-platform-detection'
 import { execCommand, isSshCommandExitError } from '../../../../ssh/remote-exec/remote-exec-command'
-import { powerShellCommand } from '../../../../ssh/remote-exec/ssh-remote-powershell'
 import { runWorkspaceScript } from '../../../../workspace-hooks/hooks'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { WorkerVerification } from '../../db/worker-verification-store'
+import { posixVerificationCommand, windowsVerificationCommand } from './ssh-verification-command'
 
 const VERIFICATION_TIMEOUT_MS = 60_000
 const OUTPUT_TAIL_LIMIT = 4_096
+const OUTPUT_TAIL_BYTES = OUTPUT_TAIL_LIMIT * 4
 const VerificationCommands = lazyZodSchema(() =>
   z.record(z.string(), z.record(z.string(), z.string().trim().min(1)))
 )
@@ -58,14 +58,14 @@ export async function runWorkerVerification(
     }
     const windows = host?.os === 'win32'
     const cwd = workspace.path
-    const psLiteral = (value: string) => `'${value.replaceAll("'", "''")}'`
     if (!connection) {
       const projectRuntime = runtime.resolveProjectRuntimeForWorktree(workspace.id)
       if (projectRuntime?.status === 'repair-required') {
         return failed('The worker’s project runtime is unavailable.')
       }
       const result = await runWorkspaceScript('verify', command, cwd, repo, projectRuntime, {
-        timeoutMs: VERIFICATION_TIMEOUT_MS
+        timeoutMs: VERIFICATION_TIMEOUT_MS,
+        outputTailBytes: OUTPUT_TAIL_BYTES
       })
       return {
         status: result.success ? 'passed' : 'failed',
@@ -78,12 +78,11 @@ export async function runWorkerVerification(
       const stdout = await execCommand(
         connection,
         windows
-          ? powerShellCommand(
-              `$ErrorActionPreference = 'Stop'\nSet-Location -LiteralPath ${psLiteral(cwd)}\n& {\n${command}\n}\nif (!$?) { exit 1 }\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }`
-            )
-          : `cd -- ${quotePosixShell(cwd)} && exec bash -c ${quotePosixShell(command)}`,
+          ? windowsVerificationCommand(cwd, command, VERIFICATION_TIMEOUT_MS)
+          : posixVerificationCommand(cwd, command, VERIFICATION_TIMEOUT_MS, OUTPUT_TAIL_BYTES),
         {
-          timeoutMs: VERIFICATION_TIMEOUT_MS,
+          // Give the host watchdog time to stop the verifier before the transport gives up.
+          timeoutMs: VERIFICATION_TIMEOUT_MS + 15_000,
           wrapCommand: !windows,
           onStderr: (text) => {
             stderr = (stderr + text).slice(-OUTPUT_TAIL_LIMIT)
@@ -100,7 +99,10 @@ export async function runWorkerVerification(
         return {
           status: 'failed',
           exitCode: error.exitCode,
-          outputTail: (error.stdout + stderr).slice(-OUTPUT_TAIL_LIMIT)
+          outputTail: [error.stdout, error.stderr]
+            .filter(Boolean)
+            .join('\n')
+            .slice(-OUTPUT_TAIL_LIMIT)
         }
       }
       return failed('The SSH verification did not return an exit status.')

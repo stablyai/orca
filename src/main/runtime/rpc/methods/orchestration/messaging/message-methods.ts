@@ -119,7 +119,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       const tasks = joined.map((row) => {
         const { assignee_handle, dispatch_id, ...base } = row
         const verification = verifications.get(base.id)
-        const task = verification ? { ...base, verification } : base
+        const task = { ...base, verification: verification ?? { status: 'skipped' as const } }
         if (base.status === 'dispatched') {
           return { ...task, assignee_handle, dispatch_id }
         }

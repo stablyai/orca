@@ -215,6 +215,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_verification_rejection AFTER UPDATE OF payload ON messages
       WHEN NEW.type = 'worker_done' AND NEW.to_handle LIKE 'run:%' AND json_valid(NEW.payload)
+        AND NEW.payload IS NOT OLD.payload
         AND json_extract(NEW.payload, '$._orcaLifecycleRejection.code') = 'verification_failed'
       ${trigger(peerRunMailStatements('NEW', true))}
       CREATE TRIGGER trg_peer_run_correction AFTER DELETE ON peer_run_corrections

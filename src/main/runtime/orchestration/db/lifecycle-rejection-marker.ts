@@ -19,20 +19,28 @@ export function addLifecycleRejectionMarker(
 }
 
 export function hasLifecycleRejectionMarker(payload: string | null): boolean {
+  return lifecycleRejectionCode(payload) !== undefined
+}
+
+export function lifecycleRejectionCode(payload: string | null): string | undefined {
   try {
     const value: unknown = JSON.parse(payload ?? 'null')
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return false
+    if (!value || typeof value !== 'object' || !('_orcaLifecycleRejection' in value)) {
+      return undefined
     }
-    const marker = (value as Record<string, unknown>)._orcaLifecycleRejection
-    return Boolean(
+    const marker = value._orcaLifecycleRejection
+    if (
       marker &&
       typeof marker === 'object' &&
-      !Array.isArray(marker) &&
-      typeof (marker as Record<string, unknown>).code === 'string' &&
-      typeof (marker as Record<string, unknown>).reason === 'string'
-    )
+      'code' in marker &&
+      typeof marker.code === 'string' &&
+      'reason' in marker &&
+      typeof marker.reason === 'string'
+    ) {
+      return marker.code
+    }
   } catch {
-    return false
+    return undefined
   }
+  return undefined
 }

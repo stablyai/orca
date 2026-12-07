@@ -256,7 +256,13 @@ function reconcileWorkerDoneMessage(
     db.convertLifecycleMessageToRejection(msg.id, 'sender_not_assignee', reason)
     return { action: 'rejected', code: 'sender_not_assignee', reason }
   }
-  const checked = verifyWorkerReport(db, { taskId, dispatch, outcome, verification })
+  const checked = verifyWorkerReport(db, {
+    task,
+    messageId: msg.id,
+    dispatch,
+    outcome,
+    verification
+  })
   if (checked.action === 'rejected') {
     return rejectLifecycleMessage(db, msg, checked.code, checked.reason, onLog)
   }

@@ -3,6 +3,10 @@ import { getWorkerVerification } from '../../../../orchestration/db/worker-verif
 import { findConflictingActiveAttempt } from '../../../../orchestration/db/dispatch-context/attempt-task-settlement'
 import { isEarlierTaskOfDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import {
+  canVerifyWorkerReport,
+  hasLifecycleAuthority
+} from '../../../../orchestration/workers/reports/worker-report-admission'
 import { parseRemoteWorkerPayload } from './message-payload'
 import { lifecycleRefusal } from './worker-lifecycle-send-refusal'
 import {
@@ -35,10 +39,10 @@ export async function sendPointToPointWithWorkerVerification(
     (report.taskId === candidate.task_id ||
       (typeof report.taskId === 'string' &&
         isEarlierTaskOfDispatch(db, candidate, report.taskId))) &&
-    db.isDispatchMessageSender({
-      dispatchId: candidate.id,
-      handle: from,
-      paneKey: senderPaneKey
+    canVerifyWorkerReport(db, candidate) &&
+    hasLifecycleAuthority(candidate, {
+      from_handle: from,
+      sender_pane_key: senderPaneKey ?? null
     }) &&
     !findConflictingActiveAttempt(db, candidate.task_id, candidate.id) &&
     !lifecycleRefusal({

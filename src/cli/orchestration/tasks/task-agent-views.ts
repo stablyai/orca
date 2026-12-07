@@ -10,11 +10,9 @@ export type TaskListResult = {
     status: string
     assignee_handle?: string | null
     dispatch_id?: string | null
-    verification?: {
-      command: string
-      status: 'passed' | 'failed' | null
-      dispatchId: string | null
-    }
+    verification?:
+      | { command: string; status: 'passed' | 'failed' | null; dispatchId: string | null }
+      | { status: 'skipped' }
     spec_truncated?: boolean
     deps?: string
     parent_id?: string | null
