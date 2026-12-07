@@ -29,7 +29,6 @@ import { buildSkillDeleteRootSet } from './skill-delete-roots'
 import type { ResolvedSkillDiscoveryTarget } from '../discovery/skill-discovery-target'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
-import type { SkillScanRoot } from '../discovery/skill-discovery-sources'
 
 type IndexedSkillPlacement = { candidate: SkillPlacementCandidate; ordinal: number }
 
@@ -100,6 +99,19 @@ export async function buildSkillDeletePlan(
     semantics,
     roots: await resolvedRoots(roots, input.filesystem, toFilesystemPath)
   }
+  // Keep literal and realpath spellings: a symlinked package root must still contain canonical skill paths.
+  const unverifiedRoots = unverifiedPackageRoots?.length
+    ? [
+        ...unverifiedPackageRoots,
+        ...(
+          await resolvedRoots(
+            unverifiedPackageRoots.map((path) => ({ path })),
+            input.filesystem,
+            toFilesystemPath
+          )
+        ).map((root) => root.path)
+      ]
+    : []
   const requested = input.request.skills
   // Inspect only owned paths; asking the guest about outside paths would throw before returning unowned.
   const inspectable = requested.filter(
@@ -148,7 +160,7 @@ export async function buildSkillDeletePlan(
     // Fail closed: an unreadable Pi package config must not turn a package skill into a deletable one.
     if (
       packageProtectionFailed ||
-      unverifiedPackageRoots?.some((root) => skillPathInside(root, canonicalPath, semantics))
+      unverifiedRoots.some((root) => skillPathInside(root, canonicalPath, semantics))
     ) {
       return blockedEntry(skill, canonicalPath, 'plugin')
     }
@@ -188,11 +200,11 @@ export async function buildSkillDeletePlan(
   }
 }
 
-async function resolvedRoots(
-  roots: readonly SkillScanRoot[],
+async function resolvedRoots<T extends { path: string }>(
+  roots: readonly T[],
   filesystem: SkillInstallFilesystem,
   toFilesystemPath: (path: string) => string
-): Promise<SkillScanRoot[]> {
+): Promise<T[]> {
   const inspections = await filesystem
     .inspectPaths?.(roots.map((root) => toFilesystemPath(root.path)))
     .catch(() => null)

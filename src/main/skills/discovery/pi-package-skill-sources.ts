@@ -30,8 +30,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parsePackageEntries(settingsContent: string | null): ParsedPiPackageEntry[] {
-  const settings = parseSkillMetadataJsonObject(settingsContent)
+function parsePackageEntries(settings: Record<string, unknown> | null): ParsedPiPackageEntry[] {
   if (!settings || !Array.isArray(settings.packages)) {
     return []
   }
@@ -53,6 +52,14 @@ function parsePackageEntries(settingsContent: string | null): ParsedPiPackageEnt
     }
   }
   return entries
+}
+
+// Only a confirmed absence is safe; any other stat failure may hide a real settings file.
+function settingsFileMayExist(pathValue: string): Promise<boolean> {
+  return stat(pathValue).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => error.code !== 'ENOENT' && error.code !== 'ENOTDIR'
+  )
 }
 
 const makePiPackageRoot = (pathValue: string, labelName: string): SkillScanRoot => ({
@@ -100,6 +107,8 @@ export async function discoverPiPackageSkillSources(args: {
   skipUserSettings?: boolean
   /** Delete protection needs every package skill, including ones a settings filter hides from the picker. */
   ignoreSkillFilters?: boolean
+  /** Throw when a settings file exists but cannot be read or parsed, so delete can fail closed. */
+  failOnUnreadableSettings?: boolean
   isPathBlocked?: (path: string) => Promise<boolean>
   unavailableOut?: SkillScanRoot[]
   signal?: AbortSignal
@@ -116,6 +125,19 @@ export async function discoverPiPackageSkillSources(args: {
   const contents = await Promise.all(
     settingsTargets.map((target) => readSkillMetadataFile(target.path, args.signal))
   )
+  const settingsObjects = await Promise.all(
+    settingsTargets.map(async (target, index) => {
+      const settings = parseSkillMetadataJsonObject(contents[index])
+      if (
+        !settings &&
+        args.failOnUnreadableSettings &&
+        (contents[index] !== null || (await settingsFileMayExist(target.path)))
+      ) {
+        throw new Error(`Unreadable Pi settings: ${target.path}`)
+      }
+      return settings
+    })
+  )
 
   const resolvedPackages = new Map<
     string,
@@ -129,7 +151,7 @@ export async function discoverPiPackageSkillSources(args: {
 
   for (let index = 0; index < settingsTargets.length; index++) {
     const scope = settingsTargets[index].scope
-    const entries = parsePackageEntries(contents[index])
+    const entries = parsePackageEntries(settingsObjects[index])
     for (const entry of entries) {
       const resolved = resolvePiPackageRoot({
         source: entry.source,
@@ -203,6 +225,9 @@ export async function discoverPiPackageSkillSources(args: {
         return bounded.value
       }
       args.unavailableOut?.push(makePiPackageRoot(pkg.packageRoot, pkg.labelName))
+      if (pkg.fallbackPackageRoot) {
+        args.unavailableOut?.push(makePiPackageRoot(pkg.fallbackPackageRoot, pkg.labelName))
+      }
       return { labelName: pkg.labelName, skillRoots: [] }
     })
   )

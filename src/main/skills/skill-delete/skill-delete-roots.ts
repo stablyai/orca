@@ -2,6 +2,10 @@ import { homedir } from 'node:os'
 import { posix as pathPosix } from 'node:path'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import {
   POSIX_SKILL_PATH_SEMANTICS,
   nativeSkillPathSemantics,
   type SkillPathSemantics
@@ -39,7 +43,12 @@ async function discoverDeletePiPackageRoots(
     ? [{ cwd }]
     : [
         {},
-        ...[process.cwd(), ...repos.map((repo) => repo.path)].map((path) => ({
+        ...[
+          process.cwd(),
+          ...repos
+            .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+            .map((repo) => repo.path)
+        ].map((path) => ({
           cwd: path,
           skipUserSettings: true
         }))
@@ -51,6 +60,7 @@ async function discoverDeletePiPackageRoots(
       discoverPiPackageSkillSources({
         homeDir: home,
         ignoreSkillFilters: true,
+        failOnUnreadableSettings: true,
         unavailableOut: unavailable,
         ...scope
       }).catch(() => {

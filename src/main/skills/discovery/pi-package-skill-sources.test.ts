@@ -219,6 +219,27 @@ describe('discoverPiPackageSkillSources', () => {
     expect(sources.map((s) => s.path)).toEqual([join(pkg, 'skills', 'keep')])
   })
 
+  it('fails closed on malformed settings only when asked, and treats missing settings as empty', async () => {
+    const root = await createTempDir()
+    const home = join(root, 'home')
+    const cwd = join(root, 'project')
+    await mkdir(join(cwd, '.pi'), { recursive: true })
+    await writeFile(join(cwd, '.pi', 'settings.json'), '{ "packages": [')
+
+    const args = { homeDir: home, cwd, env: {}, skipUserSettings: true }
+    await expect(discoverPiPackageSkillSources(args)).resolves.toEqual([])
+    await expect(
+      discoverPiPackageSkillSources({ ...args, failOnUnreadableSettings: true })
+    ).rejects.toThrow('Unreadable Pi settings')
+    await expect(
+      discoverPiPackageSkillSources({
+        ...args,
+        cwd: join(root, 'none'),
+        failOnUnreadableSettings: true
+      })
+    ).resolves.toEqual([])
+  })
+
   it('expands ~ in PI_CODING_AGENT_DIR and matches basename skill filters', async () => {
     expect(
       resolvePiAgentDir({ homeDir: '/home/u', env: { PI_CODING_AGENT_DIR: '~/.config/pi' } })
