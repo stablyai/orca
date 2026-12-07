@@ -226,4 +226,110 @@ describe('persisted per-turn spend accumulation and report preservation', () => 
       cacheCreationInputTokens: 0
     })
   })
+
+  it('uses fallback spend only for the matching turn id and never leaks an earlier turn onto a zero-usage failure', () => {
+    let activeTurnId = 'turn-a'
+    const settledUsages: (AgentSessionContextUsage | undefined)[] = []
+    const openTurn = {
+      get id() {
+        return activeTurnId
+      },
+      get identity(): AgentJournalItemIdentity {
+        return { provider: 'claude', sessionId: 'sess-leak', uuid: activeTurnId }
+      },
+      settle: (_end: unknown, usage?: AgentSessionContextUsage) => {
+        settledUsages.push(usage)
+      }
+    } as unknown as ClaudeOpenTurn
+    const sink = {
+      setContextUsage: () => {},
+      tryReviseResolvedItemAndPublish: () => true
+    } as unknown as StructuredAgentSessionEventSink
+
+    const facts = new ClaudeContextFacts(openTurn, sink)
+
+    // Turn A records 110 tokens and ends via direct idle/supersession without ClaudeContextFacts.settle().
+    facts.observeResponse(
+      {
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: {
+          id: 'msg_a1',
+          model: 'claude-sonnet-4-5',
+          usage: {
+            input_tokens: 100,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+            output_tokens: 10
+          }
+        }
+      },
+      1_000
+    )
+
+    // Turn B fails before any assistant response with zero result usage -> must not inherit turn A's 110 tokens.
+    activeTurnId = 'turn-b'
+    facts.settle(
+      {
+        type: 'result',
+        usage: {
+          input_tokens: 0,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 0
+        }
+      },
+      { state: 'completed', completedAt: 2_000, outcome: 'failure' }
+    )
+    expect(settledUsages.at(-1)?.turnSpend).toBeUndefined()
+
+    // Same-turn fallback still applies when turn C settles with zero/missing result usage.
+    activeTurnId = 'turn-c'
+    facts.observeResponse(
+      {
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: {
+          id: 'msg_c1',
+          model: 'claude-sonnet-4-5',
+          usage: {
+            input_tokens: 80,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+            output_tokens: 15
+          }
+        }
+      },
+      3_000
+    )
+    facts.settle({ type: 'result' }, { state: 'completed', completedAt: 3_500, outcome: 'success' })
+    expect(settledUsages.at(-1)?.turnSpend).toEqual({
+      inputTokens: 80,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+      outputTokens: 15
+    })
+    expect(settledUsages.at(-1)?.turnSpendCapturedAt).toBe(3_500)
+
+    // Nonzero authoritative result.usage still applies on turn D even if no prior response was observed.
+    activeTurnId = 'turn-d'
+    facts.settle(
+      {
+        type: 'result',
+        usage: {
+          input_tokens: 60,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 12
+        }
+      },
+      { state: 'completed', completedAt: 4_000, outcome: 'success' }
+    )
+    expect(settledUsages.at(-1)?.turnSpend).toEqual({
+      inputTokens: 60,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+      outputTokens: 12
+    })
+  })
 })

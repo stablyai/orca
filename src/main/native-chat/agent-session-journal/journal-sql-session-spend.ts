@@ -72,16 +72,16 @@ export function readJournalSessionSpend(
     if (!turn || turn.state === 'running') {
       continue
     }
-    if (item.sequence > settledThroughSequence) {
-      settledThroughSequence = item.sequence
-    }
     const spend = readBillableTurnSpend(turn.contextUsage)
     if (spend) {
       byTurn.set(turn.turnId, spend)
+      if (item.sequence > settledThroughSequence) {
+        settledThroughSequence = item.sequence
+      }
     }
   }
   if (byTurn.size === 0) {
-    return { settled: null, settledThroughSequence }
+    return { settled: null, settledThroughSequence: 0, countedTurnIds: [] }
   }
   let inputTokens = 0
   let cacheCreationInputTokens = 0
@@ -95,18 +95,19 @@ export function readJournalSessionSpend(
     outputTokens += usage.outputTokens
     totalTokens += contextTokensFromUsage(usage) + usage.outputTokens
   }
+  if (totalTokens <= 0) {
+    return { settled: null, settledThroughSequence: 0, countedTurnIds: [] }
+  }
   return {
-    settled:
-      totalTokens > 0
-        ? {
-            totalTokens,
-            inputTokens,
-            outputTokens,
-            cacheReadInputTokens,
-            cacheCreationInputTokens,
-            turnsCounted: byTurn.size
-          }
-        : null,
-    settledThroughSequence
+    settled: {
+      totalTokens,
+      inputTokens,
+      outputTokens,
+      cacheReadInputTokens,
+      cacheCreationInputTokens,
+      turnsCounted: byTurn.size
+    },
+    settledThroughSequence,
+    countedTurnIds: Array.from(byTurn.keys())
   }
 }

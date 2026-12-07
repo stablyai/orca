@@ -34,6 +34,8 @@ export type AgentSessionJournalSpend = {
   settled: AgentSessionCumulativeSpend | null
   /** Highest journal sequence among settled root turns included in `settled`. */
   settledThroughSequence: number
+  /** Turn IDs of settled root turns whose spend is included in `settled`. */
+  countedTurnIds?: readonly string[]
 }
 
 function positiveTokenCount(value: number): number {
@@ -139,6 +141,8 @@ export type AgentSessionContextUsage = {
   /** Accumulated billed token spend across all root model responses in this turn.
    *  Stored independently from `used` so context reports and resets never erase turn spend. */
   turnSpend?: AgentSessionTokenUsage
+  /** Capture timestamp of `turnSpend` itself, independent of `window` or `/context` reports. */
+  turnSpendCapturedAt?: number
 }
 
 function sameTokenUsage(
@@ -222,7 +226,8 @@ export function sameAgentSessionContextUsage(
     left.window?.tokens === right.window?.tokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
     sameContextUsed(left.used, right.used, true) &&
-    sameTokenUsage(left.turnSpend, right.turnSpend)
+    sameTokenUsage(left.turnSpend, right.turnSpend) &&
+    left.turnSpendCapturedAt === right.turnSpendCapturedAt
   )
 }
 

@@ -132,7 +132,75 @@ describe('readJournalSessionSpend', () => {
         cacheCreationInputTokens: 200,
         turnsCounted: 2
       },
-      settledThroughSequence: 30
+      settledThroughSequence: 30,
+      countedTurnIds: ['t1', 't2']
+    })
+  })
+
+  it('does not advance settledThroughSequence or mark countedTurnIds for legacy turns overwritten by /context reports', () => {
+    const reportOnlyDb = previewJournalDatabase()
+    databases.push(reportOnlyDb)
+
+    insertTurnMarker(reportOnlyDb, 10, 'legacy-overwritten', 'completed', {
+      used: {
+        kind: 'report',
+        model: 'claude-sonnet-4',
+        usedTokens: 18_000,
+        windowTokens: 200_000,
+        percentage: 9,
+        categories: [],
+        capturedAt: 10_500
+      }
+    })
+
+    expect(readJournalSessionSpend(reportOnlyDb, PREVIEW_PREFIX)).toEqual({
+      settled: null,
+      settledThroughSequence: 0,
+      countedTurnIds: []
+    })
+
+    const mixedDb = previewJournalDatabase()
+    databases.push(mixedDb)
+
+    insertTurnMarker(mixedDb, 10, 't-counted-before', 'completed', {
+      turnSpend: {
+        inputTokens: 100,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        outputTokens: 20
+      }
+    })
+    insertTurnMarker(mixedDb, 20, 't-legacy-overwritten', 'completed', {
+      used: {
+        kind: 'report',
+        model: 'claude-sonnet-4',
+        usedTokens: 25_000,
+        windowTokens: 200_000,
+        percentage: 12,
+        categories: [],
+        capturedAt: 20_500
+      }
+    })
+    insertTurnMarker(mixedDb, 30, 't-counted-after', 'completed', {
+      turnSpend: {
+        inputTokens: 200,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        outputTokens: 40
+      }
+    })
+
+    expect(readJournalSessionSpend(mixedDb, PREVIEW_PREFIX)).toEqual({
+      settled: {
+        totalTokens: 360,
+        inputTokens: 300,
+        outputTokens: 60,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        turnsCounted: 2
+      },
+      settledThroughSequence: 30,
+      countedTurnIds: ['t-counted-before', 't-counted-after']
     })
   })
 })

@@ -35,12 +35,19 @@ export class ClaudeTurnSpendAccumulator {
     return {
       used: { kind: 'estimate', usage, capturedAt },
       turnSpend,
+      turnSpendCapturedAt: capturedAt,
       ...(window ? { window } : {})
     }
   }
 
-  take(authoritative: AgentSessionTokenUsage | null): AgentSessionTokenUsage | null {
-    const accumulated = this.byKey.size > 0 ? sumAgentSessionTokenUsages(this.byKey.values()) : null
+  take(
+    turnId: string | null,
+    authoritative: AgentSessionTokenUsage | null
+  ): AgentSessionTokenUsage | null {
+    const accumulated =
+      turnId !== null && this.turnId === turnId && this.byKey.size > 0
+        ? sumAgentSessionTokenUsages(this.byKey.values())
+        : null
     this.turnId = null
     this.byKey.clear()
     this.anonSeq = 0
@@ -48,10 +55,14 @@ export class ClaudeTurnSpendAccumulator {
   }
 
   mergeSettleFacts(
+    turnId: string | null,
     facts: AgentSessionContextUsage | undefined,
-    authoritative: AgentSessionTokenUsage | null
+    authoritative: AgentSessionTokenUsage | null,
+    capturedAt: number
   ): AgentSessionContextUsage | undefined {
-    const turnSpend = this.take(authoritative)
-    return facts || turnSpend ? { ...facts, ...(turnSpend ? { turnSpend } : {}) } : undefined
+    const turnSpend = this.take(turnId, authoritative)
+    return facts || turnSpend
+      ? { ...facts, ...(turnSpend ? { turnSpend, turnSpendCapturedAt: capturedAt } : {}) }
+      : undefined
   }
 }

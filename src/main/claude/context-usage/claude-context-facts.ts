@@ -231,7 +231,8 @@ export class ClaudeContextFacts {
       this.journalMayLackWindow = false
       this.knownWindowTokens = facts.window.tokens
     }
-    const settleFacts = this.turnSpend.mergeSettleFacts(facts, claudeTokenUsage(message.usage))
+    const usage = claudeTokenUsage(message.usage)
+    const settleFacts = this.turnSpend.mergeSettleFacts(this.turn.id, facts, usage, end.completedAt)
     const settled = this.turn.identity
     if (settled === null) {
       this.turn.settle(end, undefined, stopped)

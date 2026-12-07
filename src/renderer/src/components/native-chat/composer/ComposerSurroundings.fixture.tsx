@@ -1,8 +1,12 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../shared/worktree/types'
 import { NativeChatComposerTelemetryBadge } from './controls/NativeChatComposerTelemetryBadge'
 import { NativeChatComposerWorkspace } from './controls/NativeChatComposerWorkspace'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
@@ -185,6 +189,67 @@ function SurroundingsPromptTelemetryFooter(): React.JSX.Element {
   )
 }
 
+function buildSurroundingsWorkspaceStore() {
+  const repo: Repo = {
+    id: 'surroundings-repo',
+    path: '/workspace/orca',
+    displayName: 'orca',
+    badgeColor: '',
+    addedAt: 1,
+    kind: 'git',
+    executionHostId: 'local'
+  }
+  const workspace: Worktree = {
+    id: `${repo.id}::${repo.path}`,
+    repoId: repo.id,
+    hostId: 'local',
+    instanceId: 'surroundings-instance',
+    path: repo.path,
+    displayName: 'orca',
+    branch: 'feat/composer-layout',
+    head: 'a1b2c3d4e5f6',
+    isBare: false,
+    isMainWorktree: true,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 1
+  }
+  return {
+    repos: [repo],
+    worktreesByRepo: { [repo.id]: [workspace] },
+    unifiedTabsByWorktree: {
+      [workspace.id]: [
+        {
+          id: 'surroundings-tab',
+          entityId: 'surroundings-session',
+          contentType: 'agent-session' as const,
+          agentSessionAgent: 'codex' as const,
+          worktreeId: workspace.id,
+          groupId: 'preview',
+          executionHostId: 'local' as const,
+          label: 'Chat',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    }
+  }
+}
+
+function setupSurroundingsMachine(): void {
+  useAppStore.setState((state) => ({
+    settings: { ...getDefaultSettings('/home/fixture'), ...state.settings, machineName: '' }
+  }))
+}
+
 function scene(
   width: number,
   { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
@@ -192,6 +257,8 @@ function scene(
   const awaitingInput = Boolean(question || prompt)
   const sessionId = `surroundings-${width}-${awaitingInput ? 'waiting' : 'idle'}`
   return defineFixture({
+    store: buildSurroundingsWorkspaceStore(),
+    setup: setupSurroundingsMachine,
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>

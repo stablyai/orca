@@ -34,6 +34,47 @@ type RetainedTurnUsage = {
 type SessionUsageTrack = {
   epoch: string | null
   byTurn: Map<string, RetainedTurnUsage>
+  lastBaseline: AgentSessionJournalSpend | null
+}
+
+type BaselineCoverage = {
+  baseline: AgentSessionCumulativeSpend | null
+  settledThroughSequence: number
+  countedTurnIds: ReadonlySet<string> | null
+}
+
+function resolveBaselineCoverage(
+  journalSpend: AgentSessionJournalSpend | null | undefined
+): BaselineCoverage {
+  const baseline = journalSpend?.settled ?? null
+  if (!baseline || baseline.turnsCounted <= 0 || baseline.totalTokens <= 0) {
+    return { baseline: null, settledThroughSequence: 0, countedTurnIds: null }
+  }
+  const ids = journalSpend?.countedTurnIds
+  return {
+    baseline,
+    settledThroughSequence: journalSpend?.settledThroughSequence ?? 0,
+    countedTurnIds: ids !== undefined ? new Set(ids) : null
+  }
+}
+
+function isTurnCoveredByBaseline(
+  turnId: string,
+  entry: RetainedTurnUsage,
+  coverage: BaselineCoverage
+): boolean {
+  if (!coverage.baseline) {
+    return false
+  }
+  if (coverage.countedTurnIds !== null) {
+    return coverage.countedTurnIds.has(turnId)
+  }
+  return (
+    coverage.settledThroughSequence > 0 &&
+    entry.settled &&
+    entry.sequence !== null &&
+    entry.sequence <= coverage.settledThroughSequence
+  )
 }
 
 function readObservedTurnUsage(
@@ -45,9 +86,15 @@ function readObservedTurnUsage(
     return null
   }
   const fromTurnSpend = Boolean(usage?.turnSpend)
-  const usedAt = usage?.used?.capturedAt ?? 0
-  const windowAt = usage?.window?.capturedAt ?? 0
-  const capturedAt = Math.max(usedAt, windowAt, fallbackAt)
+  const estimateAt = usage?.used?.kind === 'estimate' ? usage.used.capturedAt : null
+  const spendAt =
+    typeof usage?.turnSpendCapturedAt === 'number' && Number.isFinite(usage.turnSpendCapturedAt)
+      ? usage.turnSpendCapturedAt
+      : null
+  // Order spend strictly by its own capture timestamp, never `window.capturedAt` or `/context` reports.
+  const capturedAt = fromTurnSpend
+    ? (spendAt ?? estimateAt ?? fallbackAt)
+    : (estimateAt ?? fallbackAt)
   return { usage: parsed, capturedAt, fromTurnSpend }
 }
 
@@ -71,6 +118,23 @@ function shouldReplaceTurnUsage(
   return incoming.capturedAt >= existing.capturedAt
 }
 
+function syncRetainedMeta(
+  byTurn: Map<string, RetainedTurnUsage>,
+  turnId: string,
+  sequence: number | null,
+  settled: boolean
+): void {
+  const existing = byTurn.get(turnId)
+  if (!existing) {
+    return
+  }
+  const nextSequence = sequence ?? existing.sequence
+  const nextSettled = existing.settled || settled
+  if (nextSequence !== existing.sequence || nextSettled !== existing.settled) {
+    byTurn.set(turnId, { ...existing, sequence: nextSequence, settled: nextSettled })
+  }
+}
+
 function upsertRetainedTurnUsage(
   byTurn: Map<string, RetainedTurnUsage>,
   turnId: string,
@@ -83,13 +147,16 @@ function upsertRetainedTurnUsage(
       sequence: incoming.sequence ?? existing?.sequence ?? null,
       settled: incoming.settled || (existing?.settled ?? false)
     })
+  } else {
+    syncRetainedMeta(byTurn, turnId, incoming.sequence, incoming.settled)
   }
 }
 
 function summarizeSpend(
-  baseline: AgentSessionCumulativeSpend | null,
-  extraTurns: Iterable<RetainedTurnUsage>
+  coverage: BaselineCoverage,
+  byTurn: ReadonlyMap<string, RetainedTurnUsage>
 ): NativeChatSessionCumulativeUsage | null {
+  const { baseline } = coverage
   let inputTokens = baseline?.inputTokens ?? 0
   let cacheCreationInputTokens = baseline?.cacheCreationInputTokens ?? 0
   let cacheReadInputTokens = baseline?.cacheReadInputTokens ?? 0
@@ -97,7 +164,10 @@ function summarizeSpend(
   let totalTokens = baseline?.totalTokens ?? 0
   let turnsCounted = baseline?.turnsCounted ?? 0
 
-  for (const entry of extraTurns) {
+  for (const [turnId, entry] of byTurn) {
+    if (isTurnCoveredByBaseline(turnId, entry, coverage)) {
+      continue
+    }
     const { usage } = entry
     inputTokens += usage.inputTokens
     cacheCreationInputTokens += usage.cacheCreationInputTokens
@@ -124,10 +194,10 @@ function summarizeSpend(
 function mergeObservedTurnUsage(
   byTurn: Map<string, RetainedTurnUsage>,
   input: SessionCumulativeUsageInput,
-  baselineSeq: number
+  coverage: BaselineCoverage
 ): void {
   const { journalItems, latestTurn, turnId, liveContextUsage } = input
-  const coveredByBaseline = new Set<string>()
+  const settledSequenceByTurn = new Map<string, number>()
 
   for (const item of journalItems) {
     if (isSubagentItem(item)) {
@@ -138,22 +208,19 @@ function mergeObservedTurnUsage(
       continue
     }
     const settled = turn.state !== 'running'
-    if (settled && baselineSeq > 0 && item.sequence <= baselineSeq) {
-      coveredByBaseline.add(turn.turnId)
-      byTurn.delete(turn.turnId)
-      continue
+    if (settled) {
+      settledSequenceByTurn.set(turn.turnId, item.sequence)
     }
     const parsed = readObservedTurnUsage(turn.contextUsage, turn.completedAt ?? turn.startedAt ?? 0)
     if (parsed) {
-      upsertRetainedTurnUsage(byTurn, turn.turnId, {
-        ...parsed,
-        sequence: item.sequence,
-        settled
-      })
+      upsertRetainedTurnUsage(byTurn, turn.turnId, { ...parsed, sequence: item.sequence, settled })
+    } else {
+      syncRetainedMeta(byTurn, turn.turnId, item.sequence, settled)
     }
   }
 
-  if (latestTurn && !coveredByBaseline.has(latestTurn.turnId)) {
+  if (latestTurn) {
+    const settled = latestTurn.state !== 'running'
     const parsed = readObservedTurnUsage(
       latestTurn.contextUsage,
       latestTurn.completedAt ?? latestTurn.startedAt ?? 0
@@ -161,51 +228,60 @@ function mergeObservedTurnUsage(
     if (parsed) {
       upsertRetainedTurnUsage(byTurn, latestTurn.turnId, {
         ...parsed,
-        sequence: null,
-        settled: latestTurn.state !== 'running'
+        sequence: settledSequenceByTurn.get(latestTurn.turnId) ?? null,
+        settled
       })
+    } else if (settled) {
+      syncRetainedMeta(byTurn, latestTurn.turnId, null, true)
     }
+  }
+
+  // Once a settled whole-journal baseline is present, drop any retained anonymous `'__live__'`
+  // fallback unconditionally (even when the current live reading is absent or report-only) so
+  // the turn counted by the baseline is never double-counted under `'__live__'`.
+  if (coverage.baseline !== null) {
+    byTurn.delete('__live__')
   }
 
   const liveParsed = readObservedTurnUsage(liveContextUsage)
   if (liveParsed) {
     const activeTurnKey = turnId ?? latestTurn?.turnId ?? '__live__'
-    // When the host already provided a settled whole-journal baseline and there is no identified
-    // active turn, an anonymous `liveContextUsage` snapshot (from `options.contextUsage`) mirrors
-    // the latest settled turn and must not be double-counted under `'__live__'`.
-    if (activeTurnKey === '__live__' && baselineSeq > 0) {
+    if (activeTurnKey === '__live__') {
+      if (coverage.baseline === null) {
+        upsertRetainedTurnUsage(byTurn, '__live__', {
+          ...liveParsed,
+          sequence: null,
+          settled: false
+        })
+      }
+    } else {
       byTurn.delete('__live__')
-    } else if (!coveredByBaseline.has(activeTurnKey)) {
       upsertRetainedTurnUsage(byTurn, activeTurnKey, {
         ...liveParsed,
-        sequence: null,
-        settled: false
+        sequence: settledSequenceByTurn.get(activeTurnKey) ?? null,
+        settled: settledSequenceByTurn.has(activeTurnKey)
       })
-      if (activeTurnKey !== '__live__') {
-        byTurn.delete('__live__')
-      }
     }
   }
 }
 
 /**
  * Aggregates cumulative session token spend across the whole-journal baseline (when
- * available) plus loaded/live main-thread turns above it, deduplicated by turnId.
+ * available) plus loaded/live main-thread turns not already counted in it, deduplicated by turnId.
  */
 export function computeSessionCumulativeUsage(
   input: SessionCumulativeUsageInput
 ): NativeChatSessionCumulativeUsage | null {
-  const baseline = input.journalSpend?.settled ?? null
-  const baselineSeq = input.journalSpend?.settledThroughSequence ?? 0
+  const coverage = resolveBaselineCoverage(input.journalSpend)
   const byTurn = new Map<string, RetainedTurnUsage>()
-  mergeObservedTurnUsage(byTurn, input, baselineSeq)
-  return summarizeSpend(baseline, byTurn.values())
+  mergeObservedTurnUsage(byTurn, input, coverage)
+  return summarizeSpend(coverage, byTurn)
 }
 
 /**
- * Session-scoped LRU store that retains observed per-turn spend (with `capturedAt` ordering
- * so stale journal estimates never overwrite newer live readings) across transcript trimming
- * and context-report overwrites, while merging with the host's whole-journal SQL baseline.
+ * Session-scoped LRU store that retains observed per-turn spend (with spend-specific `capturedAt`
+ * ordering so stale journal estimates never overwrite newer live readings) across transcript
+ * trimming and context-report overwrites, while merging with the host's whole-journal SQL baseline.
  */
 export class SessionCumulativeUsageStore {
   private readonly sessions = new Map<string, SessionUsageTrack>()
@@ -215,7 +291,7 @@ export class SessionCumulativeUsageStore {
     if (existing) {
       this.sessions.delete(sessionId)
       if (existing.epoch !== epoch) {
-        const reset: SessionUsageTrack = { epoch, byTurn: new Map() }
+        const reset: SessionUsageTrack = { epoch, byTurn: new Map(), lastBaseline: null }
         this.sessions.set(sessionId, reset)
         return reset
       }
@@ -228,7 +304,7 @@ export class SessionCumulativeUsageStore {
         this.sessions.delete(oldest)
       }
     }
-    const created: SessionUsageTrack = { epoch, byTurn: new Map() }
+    const created: SessionUsageTrack = { epoch, byTurn: new Map(), lastBaseline: null }
     this.sessions.set(sessionId, created)
     return created
   }
@@ -242,19 +318,12 @@ export class SessionCumulativeUsageStore {
       return null
     }
     const track = this.getOrCreate(sessionId, epoch)
-    const baseline = input.journalSpend?.settled ?? null
-    const baselineSeq = input.journalSpend?.settledThroughSequence ?? 0
-
-    if (baselineSeq > 0) {
-      for (const [key, entry] of track.byTurn) {
-        if (entry.settled && entry.sequence !== null && entry.sequence <= baselineSeq) {
-          track.byTurn.delete(key)
-        }
-      }
+    if (input.journalSpend !== undefined && input.journalSpend !== null) {
+      track.lastBaseline = input.journalSpend
     }
-
-    mergeObservedTurnUsage(track.byTurn, input, baselineSeq)
-    return summarizeSpend(baseline, track.byTurn.values())
+    const coverage = resolveBaselineCoverage(input.journalSpend ?? track.lastBaseline)
+    mergeObservedTurnUsage(track.byTurn, input, coverage)
+    return summarizeSpend(coverage, track.byTurn)
   }
 }
 

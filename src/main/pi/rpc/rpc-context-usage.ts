@@ -81,7 +81,8 @@ export class PiRpcContextUsage {
             usage: responseUsage,
             capturedAt: at
           },
-          turnSpend
+          turnSpend,
+          turnSpendCapturedAt: at
         }
       }
     ]
