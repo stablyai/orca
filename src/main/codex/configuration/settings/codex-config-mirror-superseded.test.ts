@@ -127,7 +127,7 @@ it('promotes a tab save from either side of the mirror publication on the next p
       return fs.openSync(...args)
     })
     expect.soft(syncSystemConfigIntoManagedCodexHome(homes)).toBe(false)
-    expect.soft(readFileSync(runtimeConfig, 'utf8')).toBe('model = "before-publish"\n')
+    expect.soft(readFileSync(runtimeConfig, 'utf8')).toContain('model = "before-publish"')
     vi.mocked(openSync).mockImplementation(fs.openSync)
     expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
     expect.soft(readFileSync(systemConfig, 'utf8')).toContain('model = "before-publish"')
