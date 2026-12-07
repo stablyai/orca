@@ -60,9 +60,14 @@ export function chunkDecorations(
     }
   }
   for (const mark of syntax.marks.filter(within)) {
+    const isCode = mark.mark === 'code'
     inline(mark.from + mark.open, mark.to - mark.close, { class: MARK_CLASS[mark.mark] })
-    inline(mark.from, mark.from + mark.open, { class: 'nc-md-hidden' })
-    inline(mark.to - mark.close, mark.to, { class: 'nc-md-hidden' })
+    inline(mark.from, mark.from + mark.open, {
+      class: isCode ? 'nc-md-code nc-md-code-open' : 'nc-md-hidden'
+    })
+    inline(mark.to - mark.close, mark.to, {
+      class: isCode ? 'nc-md-code nc-md-code-close' : 'nc-md-hidden'
+    })
   }
   for (const { line: number, style, marker } of syntax.lines) {
     if (number < firstLine || number > lastLine) {
@@ -97,8 +102,8 @@ export function chunkDecorations(
 }
 
 /** How many lines a code block's frame spans, or null when it is too long to style. */
-export function framedCodeLines(index: PromptTextIndex, block: CodeBlock): number | null {
-  const lines = (block.close ?? index.line(block.body.to)) - block.open + 1
+export function framedCodeLines(_index: PromptTextIndex, block: CodeBlock): number | null {
+  const lines = block.close - block.open + 1
   return lines <= MAX_FRAMED_CODE_LINES ? lines : null
 }
 
@@ -110,7 +115,7 @@ function codeDecorations(
   lineStyles: boolean
 ): Decoration[] {
   const decorations: Decoration[] = []
-  const last = block.close ?? index.line(block.body.to)
+  const last = block.close
   for (let number = block.open; lineStyles && number <= last; number++) {
     const fence = number === block.open || number === block.close ? ' nc-md-code-fence' : ''
     const first = number === block.open ? ' nc-md-code-first' : ''
@@ -210,7 +215,7 @@ export function revealDecorations(
   }
   for (const block of syntax.code) {
     for (const number of [block.open, block.close]) {
-      if (number !== null && onLine(number)) {
+      if (onLine(number)) {
         revealLine(number)
       }
     }

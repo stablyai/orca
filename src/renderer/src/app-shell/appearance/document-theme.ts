@@ -116,6 +116,7 @@ export function applyDocumentTheme(
 
 type PluginThemeRoot = {
   style: Pick<CSSStyleDeclaration, 'setProperty' | 'removeProperty'>
+  toggleAttribute?: (name: string, force?: boolean) => boolean
 }
 
 export type CachedPluginAppTheme = {
@@ -154,6 +155,8 @@ function setPluginTokens(root: PluginThemeRoot, tokens: Record<string, string>):
     root.style.setProperty(token, value)
   }
   appliedPluginTokens.set(root, Object.keys(tokens))
+  // Why: main.css keeps pane-matched tab strips off plugin themes, whose tab contrast is checked over --tab-bar/--card.
+  root.toggleAttribute?.('data-plugin-app-theme', Object.keys(tokens).length > 0)
 }
 
 function documentBuiltIns(): Record<string, string> {

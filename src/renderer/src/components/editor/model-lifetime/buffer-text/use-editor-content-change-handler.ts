@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
-import { isEditorContentUnchanged } from './editor-content-dirty-state'
+import { isEditorContentAtBaseline } from './editor-content-dirty-state'
 import { applyEditorBufferText } from './editor-buffer-adapter'
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
@@ -35,20 +35,23 @@ export function useEditorContentChangeHandler({
       applyEditorBufferText(useAppStore.getState(), file, content)
       const ignoreTrailingWhitespace = file.language === 'markdown'
       if (file.mode === 'edit') {
-        const original = fileContentsRef.current[file.id]?.content ?? ''
-        markFileDirty(
-          file.id,
-          !isEditorContentUnchanged(content, original, ignoreTrailingWhitespace)
-        )
+        const loaded = fileContentsRef.current[file.id]
+        const atBaseline = isEditorContentAtBaseline(content, loaded, ignoreTrailingWhitespace)
+        const atSavedText =
+          atBaseline &&
+          (!ignoreTrailingWhitespace || isEditorContentAtBaseline(content, loaded, false))
+        markFileDirty(file.id, !atBaseline)
         // Why: back at the saved text, a kept draft could later restore stale text into the model.
-        if (content === original) {
+        if (atSavedText) {
           clearEditorDraft(file.id)
         }
         return
       }
       const diffContent = diffContentsRef.current[file.id]
-      const original = diffContent?.kind === 'text' ? diffContent.modifiedContent : ''
-      markFileDirty(file.id, !isEditorContentUnchanged(content, original, ignoreTrailingWhitespace))
+      markFileDirty(
+        file.id,
+        !isEditorContentAtBaseline(content, diffContent, ignoreTrailingWhitespace)
+      )
     },
     [clearEditorDraft, markFileDirty, setEditorDraft]
   )
