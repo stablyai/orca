@@ -19,6 +19,17 @@ export function parseControlPath(stdout: string): string | null {
   return path && path.toLowerCase() !== 'none' ? path : null
 }
 
+/** Bracket bare IPv6 remote hosts so OpenSSH parses host:port unambiguously. */
+export function formatSshForwardSpec(
+  localPort: number,
+  remoteHost: string,
+  remotePort: number
+): string {
+  const host =
+    remoteHost.includes(':') && !remoteHost.startsWith('[') ? `[${remoteHost}]` : remoteHost
+  return `127.0.0.1:${localPort}:${host}:${remotePort}`
+}
+
 /** Read no config: -O cancel also cancels its configured forwards, which may belong to the user. */
 export function buildMuxedLocalForwardCancelArgs(
   controlPath: string,
@@ -35,7 +46,7 @@ export function buildMuxedLocalForwardCancelArgs(
     '-O',
     'cancel',
     '-L',
-    `127.0.0.1:${localPort}:${remoteHost}:${remotePort}`,
+    formatSshForwardSpec(localPort, remoteHost, remotePort),
     '--',
     'orca-muxed-forward-cancel'
   ]

@@ -1,0 +1,385 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer as createHttpServer, type Server as HttpServer } from 'node:http'
+import { createServer as createTcpServer, type Server as TcpServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnection } from '../connection/ssh-connection'
+import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
+import {
+  buildMuxedLocalForwardArgs,
+  tryStartMuxedSystemSshPortForward
+} from '../system-transport/forwarding/system-ssh-muxed-forward'
+import {
+  buildMuxedLocalForwardCancelArgs,
+  formatSshForwardSpec
+} from '../system-transport/forwarding/system-ssh-muxed-forward-cancel'
+import type { PortForwardStartOptions } from './ssh-port-forward-provider'
+import { SystemSshPortForwardProvider } from './system-ssh-port-forward-provider'
+
+type FakeSshReply = { code: number; stdout?: string; stderr?: string; delayMs?: number }
+type FakeSshHandler = (args: string[]) => Promise<FakeSshReply> | FakeSshReply
+
+const BASE_TARGET: SshTarget = {
+  id: 'linux-box',
+  label: 'linux-box',
+  source: 'ssh-config',
+  configHost: 'linux-box',
+  host: 'linux-box.example.com',
+  port: 22,
+  username: 'dev'
+}
+
+function makeConnection(
+  target: SshTarget,
+  buildArgsOptions: SystemSshBuildArgsOptions = {}
+): SshConnection {
+  const stub: Pick<
+    SshConnection,
+    'getClient' | 'usesSystemSshTransport' | 'getTarget' | 'getSystemSshBuildArgsOptions'
+  > = {
+    getClient: () => null,
+    usesSystemSshTransport: () => true,
+    getTarget: () => target,
+    getSystemSshBuildArgsOptions: () => buildArgsOptions
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every SshConnection method SystemSshPortForwardProvider calls
+  return stub as SshConnection
+}
+
+function startOptions(
+  id: string,
+  overrides: Partial<PortForwardStartOptions> = {}
+): PortForwardStartOptions {
+  return {
+    id,
+    connectionId: 'conn-1',
+    localHost: '127.0.0.1',
+    localPort: 0,
+    remoteHost: '127.0.0.1',
+    remotePort: 8000,
+    label: 'http://127.0.0.1:8000/',
+    ...overrides
+  }
+}
+
+function listenTcp(port: number): Promise<TcpServer> {
+  return new Promise((resolve, reject) => {
+    const server = createTcpServer((socket) => socket.end())
+    server.once('error', reject)
+    server.listen(port, '127.0.0.1', () => resolve(server))
+  })
+}
+
+function closeServer(server: TcpServer | HttpServer): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()))
+}
+
+function argAfter(args: readonly string[], flag: string): string | undefined {
+  const index = args.indexOf(flag)
+  return index === -1 ? undefined : args[index + 1]
+}
+
+describe('IPv6 forward spec formatting', () => {
+  it('brackets bare IPv6 remote hosts in -O forward and -O cancel args', () => {
+    expect(formatSshForwardSpec(4100, '::1', 8000)).toBe('127.0.0.1:4100:[::1]:8000')
+    expect(formatSshForwardSpec(4100, '[::1]', 8000)).toBe('127.0.0.1:4100:[::1]:8000')
+    expect(buildMuxedLocalForwardArgs('/tmp/m.sock', 4100, '::1', 8000)).toContain(
+      '127.0.0.1:4100:[::1]:8000'
+    )
+    expect(buildMuxedLocalForwardCancelArgs('/tmp/m.sock', 4100, '::1', 8000)).toContain(
+      '127.0.0.1:4100:[::1]:8000'
+    )
+  })
+})
+
+describe.skipIf(process.platform === 'win32')(
+  'SystemSshPortForwardProvider ControlMaster fallback',
+  () => {
+    const originalSshPath = process.env.ORCA_SYSTEM_SSH_PATH
+    let tempDir = ''
+    let rpcServer: HttpServer | null = null
+    let handler: FakeSshHandler = () => ({ code: 255, stderr: 'unhandled\n' })
+    const invocations: string[][] = []
+    const listeners = new Map<string, TcpServer>()
+
+    beforeEach(async () => {
+      invocations.length = 0
+      tempDir = mkdtempSync(join(tmpdir(), 'orca-ssh-mux-forward-test-'))
+      rpcServer = createHttpServer((req, res) => {
+        const chunks: Buffer[] = []
+        req.on('data', (chunk: Buffer) => chunks.push(chunk))
+        req.on('end', () => {
+          const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf-8'))
+          const args =
+            Array.isArray(parsed) &&
+            parsed.every((item): item is string => typeof item === 'string')
+              ? parsed
+              : []
+          invocations.push(args)
+          Promise.resolve(handler(args)).then(
+            (reply) => {
+              res.writeHead(200, { 'content-type': 'application/json' })
+              res.end(JSON.stringify(reply))
+            },
+            (error) => {
+              res.writeHead(500)
+              res.end(String(error))
+            }
+          )
+        })
+      })
+      await new Promise<void>((resolve) => rpcServer!.listen(0, '127.0.0.1', resolve))
+      const address = rpcServer.address()
+      const rpcPort = typeof address === 'object' && address ? address.port : 0
+      const scriptPath = join(tempDir, 'fake-ssh')
+      writeFileSync(
+        scriptPath,
+        [
+          `#!${process.execPath}`,
+          `const http = require('node:http');`,
+          `const body = JSON.stringify(process.argv.slice(2));`,
+          `const req = http.request({ host: '127.0.0.1', port: ${rpcPort}, method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {`,
+          `  let data = ''; res.setEncoding('utf8');`,
+          `  res.on('data', (chunk) => { data += chunk; });`,
+          `  res.on('end', () => { const reply = JSON.parse(data); const finish = () => { if (reply.stdout) process.stdout.write(reply.stdout); if (reply.stderr) process.stderr.write(reply.stderr); process.exit(reply.code); }; if (reply.delayMs) setTimeout(finish, reply.delayMs); else finish(); });`,
+          `});`,
+          `req.end(body);`
+        ].join('\n')
+      )
+      chmodSync(scriptPath, 0o755)
+      process.env.ORCA_SYSTEM_SSH_PATH = scriptPath
+    })
+
+    afterEach(async () => {
+      if (originalSshPath === undefined) {
+        delete process.env.ORCA_SYSTEM_SSH_PATH
+      } else {
+        process.env.ORCA_SYSTEM_SSH_PATH = originalSshPath
+      }
+      for (const server of listeners.values()) {
+        await closeServer(server)
+      }
+      listeners.clear()
+      if (rpcServer) {
+        await closeServer(rpcServer)
+        rpcServer = null
+      }
+      if (tempDir) {
+        rmSync(tempDir, { recursive: true, force: true })
+        tempDir = ''
+      }
+    })
+
+    function installActiveMasterHandler(
+      controlPath: string,
+      opts: { standaloneDelayMs?: number; masterAlive?: () => boolean } = {}
+    ): void {
+      handler = async (args) => {
+        if (argAfter(args, '-S') === 'none') {
+          return {
+            code: 255,
+            stderr: 'Permission denied (keyboard-interactive).\n',
+            delayMs: opts.standaloneDelayMs
+          }
+        }
+        if (args[0] === '-G') {
+          return { code: 0, stdout: `controlpath ${controlPath}\n` }
+        }
+        const ctl = argAfter(args, '-O')
+        if (ctl === 'check') {
+          return opts.masterAlive && !opts.masterAlive()
+            ? { code: 255, stderr: 'Control socket connect: No such file or directory\n' }
+            : { code: 0, stderr: 'Master running\n' }
+        }
+        if (ctl === 'forward') {
+          const spec = argAfter(args, '-L') ?? ''
+          const boundPort = Number.parseInt(spec.split(':')[1] ?? '0', 10)
+          listeners.set(spec, await listenTcp(boundPort))
+          return { code: 0 }
+        }
+        if (ctl === 'cancel') {
+          const spec = argAfter(args, '-L') ?? ''
+          const server = listeners.get(spec)
+          if (server) {
+            listeners.delete(spec)
+            await closeServer(server)
+          }
+          return { code: 0 }
+        }
+        return { code: 255, stderr: `unexpected args: ${args.join(' ')}\n` }
+      }
+    }
+
+    it('does not fall back when allowMuxedFallback is false (default, used by managed tunnels)', async () => {
+      installActiveMasterHandler('/tmp/orca-mux.sock')
+      const provider = new SystemSshPortForwardProvider()
+
+      await expect(
+        provider.start(makeConnection(BASE_TARGET), startOptions('pf-default-off'))
+      ).rejects.toThrow('Permission denied (keyboard-interactive)')
+
+      expect(invocations).toHaveLength(1)
+    })
+
+    it('falls back to ControlMaster -O forward on keyboard-interactive auth failure and cancels only that forward on close', async () => {
+      const controlPath = '/tmp/orca-mux-100%test.sock'
+      const escapedControlPath = '/tmp/orca-mux-100%%test.sock'
+      installActiveMasterHandler(controlPath)
+
+      const provider = new SystemSshPortForwardProvider({ allowMuxedFallback: true })
+      const started = await provider.start(makeConnection(BASE_TARGET), startOptions('pf-1'))
+
+      expect(started.entry.localPort).toBeGreaterThan(0)
+      expect(started.entry.remoteHost).toBe('127.0.0.1')
+      expect(started.entry.remotePort).toBe(8000)
+      expect(started.lastChannelOpenFailure?.()).toBeNull()
+
+      const expectedSpec = `127.0.0.1:${started.entry.localPort}:127.0.0.1:8000`
+      expect(invocations).toContainEqual([
+        '-F',
+        '/dev/null',
+        '-S',
+        escapedControlPath,
+        '-O',
+        'check',
+        '--',
+        'orca-muxed-forward-check'
+      ])
+      expect(invocations).toContainEqual([
+        '-F',
+        '/dev/null',
+        '-S',
+        escapedControlPath,
+        '-O',
+        'forward',
+        '-L',
+        expectedSpec,
+        '--',
+        'orca-muxed-forward'
+      ])
+
+      await started.close()
+      await started.close()
+      started.dispose()
+
+      const cancelCalls = invocations.filter((args) => argAfter(args, '-O') === 'cancel')
+      expect(cancelCalls).toEqual([
+        [
+          '-F',
+          '/dev/null',
+          '-S',
+          escapedControlPath,
+          '-O',
+          'cancel',
+          '-L',
+          expectedSpec,
+          '--',
+          'orca-muxed-forward-cancel'
+        ]
+      ])
+    })
+
+    it('falls back even when standalone keyboard-interactive auth failure arrives after > 750ms', async () => {
+      installActiveMasterHandler('/tmp/orca-mux-delayed.sock', { standaloneDelayMs: 1_000 })
+      const provider = new SystemSshPortForwardProvider({ allowMuxedFallback: true })
+
+      const started = await provider.start(makeConnection(BASE_TARGET), startOptions('pf-delayed'))
+      expect(started.entry.localPort).toBeGreaterThan(0)
+      expect(invocations.some((args) => argAfter(args, '-O') === 'forward')).toBe(true)
+      await started.close()
+    })
+
+    it('notifies onUnexpectedClose once when the ControlMaster exits', async () => {
+      let alive = true
+      installActiveMasterHandler('/tmp/orca-mux-liveness.sock', { masterAlive: () => alive })
+      const closedDetails: string[] = []
+
+      const muxed = await tryStartMuxedSystemSshPortForward(BASE_TARGET, 0, '127.0.0.1', 8000, {
+        livenessPollMs: 40,
+        onUnexpectedClose: (detail) => closedDetails.push(detail)
+      })
+      expect(muxed).not.toBeNull()
+
+      alive = false
+      await vi.waitFor(() => expect(closedDetails).toHaveLength(1), {
+        timeout: 2_000,
+        interval: 25
+      })
+      expect(closedDetails[0]).toContain('ControlMaster')
+      await muxed!.close()
+    })
+
+    it('honors target and connection ControlMaster opt-outs and non-auth errors', async () => {
+      handler = () => ({ code: 255, stderr: 'Permission denied (keyboard-interactive).\n' })
+      const provider = new SystemSshPortForwardProvider({ allowMuxedFallback: true })
+
+      await expect(
+        provider.start(
+          makeConnection({ ...BASE_TARGET, systemSshConnectionReuse: false }),
+          startOptions('pf-optout-target')
+        )
+      ).rejects.toThrow('Permission denied (keyboard-interactive)')
+      await expect(
+        provider.start(
+          makeConnection(BASE_TARGET, { disableControlMaster: true }),
+          startOptions('pf-optout-conn')
+        )
+      ).rejects.toThrow('Permission denied (keyboard-interactive)')
+
+      handler = () => ({ code: 255, stderr: 'ssh: Could not resolve hostname linux-box\n' })
+      await expect(
+        provider.start(makeConnection(BASE_TARGET), startOptions('pf-non-auth'))
+      ).rejects.toThrow('Could not resolve hostname')
+
+      expect(invocations).toHaveLength(3)
+    })
+
+    it('rethrows original auth error when no master exists, rejects on refused -O forward, and cancels when listener never appears', async () => {
+      const provider = new SystemSshPortForwardProvider({ allowMuxedFallback: true })
+
+      installActiveMasterHandler('/tmp/orca-mux-down.sock', { masterAlive: () => false })
+      await expect(
+        provider.start(makeConnection(BASE_TARGET), startOptions('pf-no-master'))
+      ).rejects.toThrow('Permission denied (keyboard-interactive)')
+      expect(invocations.some((args) => argAfter(args, '-O') === 'forward')).toBe(false)
+
+      handler = (args) => {
+        if (argAfter(args, '-S') === 'none') {
+          return { code: 255, stderr: 'Permission denied (keyboard-interactive).\n' }
+        }
+        if (args[0] === '-G') {
+          return { code: 0, stdout: 'controlpath /tmp/orca-mux.sock\n' }
+        }
+        if (argAfter(args, '-O') === 'check') {
+          return { code: 0 }
+        }
+        if (argAfter(args, '-O') === 'forward') {
+          return { code: 0, stderr: 'Port forwarding failed\n' }
+        }
+        return { code: 255 }
+      }
+      await expect(
+        provider.start(makeConnection(BASE_TARGET), startOptions('pf-refused'))
+      ).rejects.toThrow('Port forwarding failed')
+
+      handler = (args) => {
+        if (argAfter(args, '-S') === 'none') {
+          return { code: 255, stderr: 'Permission denied (keyboard-interactive).\n' }
+        }
+        if (args[0] === '-G') {
+          return { code: 0, stdout: 'controlpath /tmp/orca-mux-probe-fail.sock\n' }
+        }
+        const ctl = argAfter(args, '-O')
+        return ctl === 'check' || ctl === 'forward' || ctl === 'cancel'
+          ? { code: 0 }
+          : { code: 255 }
+      }
+      await expect(
+        provider.start(makeConnection(BASE_TARGET), startOptions('pf-probe-fail'))
+      ).rejects.toThrow('did not listen')
+      expect(invocations.some((args) => argAfter(args, '-O') === 'cancel')).toBe(true)
+    })
+  }
+)
