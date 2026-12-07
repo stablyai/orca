@@ -22,16 +22,18 @@ export function PerforceSidebarModals(): React.JSX.Element {
 
 function PerforceSidebarModal(): React.JSX.Element | null {
   const activeModal = useAppStore((s) => s.activeModal)
-  switch (activeModal) {
-    case 'delete-perforce-copy':
-      return <PerforceCopyDeleteModal />
-    case 'copy-up-perforce-copy':
-      return <PerforceCopyUpModal />
-    case 'perforce-copies':
-      return <PerforceCopiesModal />
-    case 'perforce-open-for-edit':
-      return <PerforceOpenForEditDialog />
-    default:
-      return null
+  // Why not a switch: every other modal belongs to another host component.
+  if (activeModal === 'delete-perforce-copy') {
+    return <PerforceCopyDeleteModal />
   }
+  if (activeModal === 'copy-up-perforce-copy') {
+    return <PerforceCopyUpModal />
+  }
+  if (activeModal === 'perforce-copies') {
+    return <PerforceCopiesModal />
+  }
+  if (activeModal === 'perforce-open-for-edit') {
+    return <PerforceOpenForEditDialog />
+  }
+  return null
 }
