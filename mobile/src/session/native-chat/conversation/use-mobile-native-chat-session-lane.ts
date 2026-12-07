@@ -56,7 +56,10 @@ export function useMobileNativeChatSessionLane({
   /** What the chat's controller shows from this lane as is. */
   controllerFields: Pick<
     MobileNativeChatController,
-    'nativeChatSessionCommands' | 'nativeChatWorkerApprovals' | 'nativeChatWorkerDock'
+    | 'nativeChatSessionCommands'
+    | 'nativeChatWorkerApprovals'
+    | 'nativeChatWorkerDock'
+    | 'nativeChatPromptSuggestion'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -100,6 +103,7 @@ export function useMobileNativeChatSessionLane({
     onCommandsChanged: sessionCommands.invalidate,
     onSendError,
     onQueuedEditNotice,
+    showsPromptSuggestions: true,
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // Claude's journal import stops at 1024 ops, so older tasks live only in the transcript file.
@@ -148,7 +152,8 @@ export function useMobileNativeChatSessionLane({
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
-      nativeChatWorkerDock: workerDock
+      nativeChatWorkerDock: workerDock,
+      nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null
     }
   }
 }

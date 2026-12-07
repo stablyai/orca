@@ -291,6 +291,15 @@ export function useMobileNativeChatComposerMenu(input: {
     input.focusField()
   }
 
+  const acceptSuggestion = (suggestion: string): void => {
+    const clean = input.stripFieldEdit?.('', suggestion) ?? suggestion
+    if (clean !== '') {
+      onFieldChange(clean)
+      placeCaret(clean.length)
+    }
+    input.focusField()
+  }
+
   return {
     onFieldChange,
     /** This chat's own commands, which the + sheet reads for /compact and /goal. */
@@ -301,6 +310,7 @@ export function useMobileNativeChatComposerMenu(input: {
     pick,
     openSlashMenu,
     openFileMenu,
+    acceptSuggestion,
     openBotChats: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => {
       botMenu.openChats(row, mention)
       input.focusField()

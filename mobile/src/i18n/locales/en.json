@@ -3628,7 +3628,9 @@
       "sendSteer": "Steer",
       "sendSteerQueued": "Steer queued",
       "sendQueueHint": "Runs after the current turn",
-      "sendSteerHint": "Goes into what the agent is doing now"
+      "sendSteerHint": "Goes into what the agent is doing now",
+      "promptSuggestionHint": "Swipe right to accept suggestion",
+      "acceptPromptSuggestion": "Accept suggestion"
     },
     "contextUsage": {
       "title": "Context",
@@ -3853,6 +3855,7 @@
       "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
       "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+      "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",
       "signIn": "Sign in",
       "signInHint": "Opens a terminal on the computer running this chat",
@@ -4702,7 +4705,8 @@
       "tooLarge": "This file is too large to preview.",
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
-      "loading": "Loading attachment…"
+      "loading": "Loading attachment…",
+      "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
     }
   },
   "sourceControl": {

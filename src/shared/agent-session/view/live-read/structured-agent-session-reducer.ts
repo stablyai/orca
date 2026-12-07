@@ -70,8 +70,8 @@ export type StructuredAgentHostClock = {
   receivedAt: number
 }
 
-export type StructuredAgentSessionState = AgentSessionCurrentRequestsState &
-  Pick<AgentSessionHistoryPage, 'taskList'> & {
+export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
+  taskList?: AgentSessionHistoryPage['taskList']
   epoch: string | null
   cursor: AgentJournalCursor | null
   fence: number | null

@@ -71,8 +71,8 @@ export function useMobileStructuredAgentSession(
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, agent, sessionId)
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } =
-    useMobileStructuredAgentState(stateArgs)
+  const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
+  const { state, stateRef, queuedMessages, savedAt } = sessionState
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -105,8 +105,10 @@ export function useMobileStructuredAgentSession(
   })
   const { contextUsageSupport, accountUsageReported, ...optionFields } = options
 
-  const { status, epoch } = state
-  const linked = mobileStructuredLinkedPrompts(state, args.itemLink, sessionId)
+  const linked = useMemo(
+    () => mobileStructuredLinkedPrompts(state, args.itemLink, sessionId),
+    [state, args.itemLink, sessionId]
+  )
   const { approvalPrompt, questionPrompt } = linked
 
   const sends = useMobileStructuredSends({
@@ -219,19 +221,18 @@ export function useMobileStructuredAgentSession(
   })
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
-    appendComposerText: args.appendComposerText,
     sessionKey,
     agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
     journalItems: state.items,
     transcriptShown: messages.length > 0,
     // A saved or reloading copy is not this chat's current queue yet.
-    queueCurrent: status !== 'loading' && savedAt === null,
+    queueCurrent: state.status !== 'loading' && savedAt === null,
     batchCapable: hostSupport?.queueBatch === true,
     batchWorking: isWorking || queueSendsNext || sendsOut.sending(),
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,
-    queuePause,
+    queuePause: sessionState.queuePause,
     submissions: state.submissions,
     agentWorking: isWorking,
     imagesCapable: hostSupport?.queuedMessageImageEdit === true,
@@ -257,22 +258,22 @@ export function useMobileStructuredAgentSession(
     journal: { items: state.items, submissions: state.submissions },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
-    ...useMobileStructuredAsyncQuestions(args, epoch),
+    ...useMobileStructuredAsyncQuestions(args, state.epoch),
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,
     submissions: state.submissions,
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
       taskList: state.taskList,
-      status,
+      status: state.status,
       // A stored copy can't answer "is this ask still open?" until a live frame confirms it.
-      transcriptLoading: status === 'loading' || savedAt !== null,
+      transcriptLoading: state.status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state),
       clearing,
-      hasMore: state.hasOlder && olderPages !== 'unavailable' && !clearing,
-      loadingEarlier: olderPages === 'loading',
-      olderPages,
-      loadEarlier,
+      hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,
+      loadingEarlier: sessionState.olderPages === 'loading',
+      olderPages: sessionState.olderPages,
+      loadEarlier: sessionState.loadEarlier,
       savedAt
     },
     isWorking: isWorking || queueSendsNext,
@@ -303,6 +304,7 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     rewind,
     usageLimit,
-    unresolvedFailureRows
+    unresolvedFailureRows,
+    promptSuggestion: sessionState.promptSuggestion
   }
 }
