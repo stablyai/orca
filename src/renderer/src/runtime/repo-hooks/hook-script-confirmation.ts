@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -26,6 +27,18 @@ export function showHookSkippedWarningToast(args: {
     ...(args.action ? { action: args.action } : {}),
     ...(args.secondaryAction ? { cancel: args.secondaryAction } : {})
   })
+}
+
+export function showOrcaYamlReviewInspectionError(): void {
+  toast.error(
+    translate('worktree.archiveTrust.inspectionFailed', "Couldn't load orca.yaml for approval."),
+    {
+      description: translate(
+        'worktree.archiveTrust.inspectionFailedDescription',
+        'Check that the repository host is reachable and orca.yaml is valid, then try again.'
+      )
+    }
+  )
 }
 
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'

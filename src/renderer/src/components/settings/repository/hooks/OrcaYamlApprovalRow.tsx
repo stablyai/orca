@@ -3,7 +3,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { reviewOrcaYamlApproval } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
-import { isDesktopHookRepoTrusted } from '@/runtime/repo-hooks/hook-script-confirmation'
+import {
+  isDesktopHookRepoTrusted,
+  showOrcaYamlReviewInspectionError
+} from '@/runtime/repo-hooks/hook-script-confirmation'
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -15,16 +18,17 @@ type OrcaYamlApprovalRowProps = {
   forceVisible?: boolean
 }
 
-async function requestSettingsOrcaYamlApproval(
+export async function requestSettingsOrcaYamlApproval(
   repoId: string,
   scriptKind: 'setup' | 'archive',
   hostId: ExecutionHostId,
   signal: AbortSignal,
-  onSettled: () => void
+  onSettled: () => void,
+  getState: () => ReturnType<typeof useAppStore.getState> = useAppStore.getState
 ): Promise<void> {
   try {
-    await reviewOrcaYamlApproval(
-      useAppStore.getState,
+    const result = await reviewOrcaYamlApproval(
+      getState,
       repoId,
       scriptKind,
       hostId,
@@ -32,9 +36,17 @@ async function requestSettingsOrcaYamlApproval(
       undefined,
       signal
     )
+    if (
+      !signal.aborted &&
+      result.decision === 'skip' &&
+      result.skipReason === 'inspection-failed'
+    ) {
+      showOrcaYamlReviewInspectionError()
+    }
   } catch (error) {
     if (!signal.aborted) {
       console.error('Failed to review orca.yaml approval:', error)
+      showOrcaYamlReviewInspectionError()
     }
   } finally {
     if (!signal.aborted) {

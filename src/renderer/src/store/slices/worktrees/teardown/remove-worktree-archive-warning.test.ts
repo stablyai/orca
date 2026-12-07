@@ -5,6 +5,7 @@ import {
   makeFolderWorkspace,
   makeProjectGroup
 } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit-fixtures'
+import { requestSettingsOrcaYamlApproval } from '@/components/settings/repository/hooks/OrcaYamlApprovalRow'
 import {
   confirmScriptContent,
   isDesktopHookRepoTrusted
@@ -23,13 +24,16 @@ type ToastWarningOptions = {
   cancel?: { label: string; onClick: () => void }
 }
 
-const { toastWarningSpy, callRuntimeRpcMock, supportsCapabilityMock } = vi.hoisted(() => ({
-  toastWarningSpy: vi.fn<(message: string, opts?: ToastWarningOptions) => void>(),
-  callRuntimeRpcMock: vi.fn(),
-  supportsCapabilityMock: vi.fn(async () => true)
-}))
+const { toastWarningSpy, toastErrorSpy, callRuntimeRpcMock, supportsCapabilityMock } = vi.hoisted(
+  () => ({
+    toastWarningSpy: vi.fn<(message: string, opts?: ToastWarningOptions) => void>(),
+    toastErrorSpy: vi.fn<(message: string, opts?: { description?: string }) => void>(),
+    callRuntimeRpcMock: vi.fn(),
+    supportsCapabilityMock: vi.fn(async () => true)
+  })
+)
 
-vi.mock('sonner', () => ({ toast: { warning: toastWarningSpy, error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { warning: toastWarningSpy, error: toastErrorSpy } }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: callRuntimeRpcMock }))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapability: supportsCapabilityMock
@@ -50,6 +54,7 @@ const warnMsg = (
 describe('archive hook warning state machine', () => {
   beforeEach(() => {
     toastWarningSpy.mockClear()
+    toastErrorSpy.mockClear()
     callRuntimeRpcMock.mockReset()
     supportsCapabilityMock.mockReset().mockResolvedValue(true)
   })
@@ -378,6 +383,86 @@ describe('archive hook warning state machine', () => {
         hasSharedScript: true
       })
       expect(openModal).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows an error toast when review inspection fails from the toast or settings, but stays silent on cancel', async () => {
+    let failCheck = false
+    const checkHooks = vi.fn(async () =>
+      failCheck
+        ? { status: 'error', hasHooks: false, hooks: null, mayNeedUpdate: false }
+        : {
+            status: 'ok',
+            hasHooks: true,
+            hooks: { scripts: { setup: 'pnpm install', archive: 'sh a.sh' } },
+            mayNeedUpdate: false
+          }
+    )
+    vi.stubGlobal('window', {
+      api: {
+        hooks: { check: checkHooks },
+        ui: { set: vi.fn().mockResolvedValue(undefined) }
+      }
+    })
+    try {
+      const store = createTestStore()
+      const openModal = vi.fn((_kind: string, data?: Record<string, unknown>) => {
+        if (typeof data?.onResolve === 'function') {
+          data.onResolve('skip')
+        }
+      })
+      seedStore(store, {
+        repos: [TEST_REPO],
+        trustedOrcaHooks: {},
+        openModal,
+        closeModal: vi.fn()
+      })
+
+      const removal = await prepareWorktreeArchiveHookRemoval(
+        store.getState,
+        TEST_REPO.id,
+        'local',
+        false
+      )
+      expect(removal.warn({ archiveHookSkipped: { reason: 'skipped' } })).toBe(true)
+      const reviewAction = toastWarningSpy.mock.calls.at(-1)?.[1]?.action
+
+      failCheck = true
+      reviewAction?.onClick()
+      await vi.waitFor(() => expect(toastErrorSpy).toHaveBeenCalledTimes(1))
+      expect(toastErrorSpy).toHaveBeenLastCalledWith("Couldn't load orca.yaml for approval.", {
+        description:
+          'Check that the repository host is reachable and orca.yaml is valid, then try again.'
+      })
+
+      toastErrorSpy.mockClear()
+      const activeAc = new AbortController()
+      const onSettled = vi.fn()
+      await requestSettingsOrcaYamlApproval(
+        TEST_REPO.id,
+        'setup',
+        'local',
+        activeAc.signal,
+        onSettled,
+        store.getState
+      )
+      expect(toastErrorSpy).toHaveBeenCalledTimes(1)
+      expect(onSettled).toHaveBeenCalledTimes(1)
+
+      toastErrorSpy.mockClear()
+      const cancelledAc = new AbortController()
+      cancelledAc.abort()
+      await requestSettingsOrcaYamlApproval(
+        TEST_REPO.id,
+        'setup',
+        'local',
+        cancelledAc.signal,
+        onSettled,
+        store.getState
+      )
+      expect(toastErrorSpy).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
     }

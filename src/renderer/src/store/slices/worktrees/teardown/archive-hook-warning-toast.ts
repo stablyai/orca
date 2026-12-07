@@ -7,6 +7,7 @@ import {
 import { findHookRepo } from '@/runtime/repo-hooks/hook-owner-resolution'
 import {
   showHookSkippedWarningToast,
+  showOrcaYamlReviewInspectionError,
   type HookTrustApproval
 } from '@/runtime/repo-hooks/hook-script-confirmation'
 import type { AppState } from '@/store/types'
@@ -212,9 +213,17 @@ function buildReviewAndApproveAction(
       hostId,
       'deleted-archive',
       runtimeEnvironmentId
-    ).catch((error: unknown) => {
-      console.error('Failed to review archive script approval:', error)
-    })
+    ).then(
+      (result) => {
+        if (result.decision === 'skip' && result.skipReason === 'inspection-failed') {
+          showOrcaYamlReviewInspectionError()
+        }
+      },
+      (error: unknown) => {
+        console.error('Failed to review archive script approval:', error)
+        showOrcaYamlReviewInspectionError()
+      }
+    )
   }
 }
 
