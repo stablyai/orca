@@ -54,10 +54,12 @@ type SettingsInsetRowProps = {
   icon?: React.ReactNode
   title: React.ReactNode
   detail?: React.ReactNode
+  /** The title wraps instead of truncating, for rows with inline tags. */
+  wrapTitle?: boolean
   /** The second line wraps instead of truncating, for descriptions. */
   wrapDetail?: boolean
   /** A short muted value at the row's end, such as "Local Mac"; shown only when it fits whole. */
-  value?: string | null
+  value?: React.ReactNode
   /** A control at the row's end (a switch, a button). Without one, `onOpen` draws a chevron. */
   end?: React.ReactNode
   onOpen?: () => void
@@ -75,13 +77,14 @@ const ROW =
 function RowText({
   icon,
   title,
+  wrapTitle,
   detail,
   wrapDetail,
   value,
   muted
 }: Pick<
   SettingsInsetRowProps,
-  'icon' | 'title' | 'detail' | 'wrapDetail' | 'value' | 'muted'
+  'icon' | 'title' | 'wrapTitle' | 'detail' | 'wrapDetail' | 'value' | 'muted'
 >): React.JSX.Element {
   return (
     <>
@@ -99,7 +102,8 @@ function RowText({
       <span className={cn('min-w-0', value ? 'max-w-[70%] flex-[1_0_auto]' : 'flex-1')}>
         <span
           className={cn(
-            'block truncate font-medium leading-[18px]',
+            'block font-medium leading-[18px]',
+            wrapTitle ? 'whitespace-normal' : 'truncate',
             muted ? 'text-muted-foreground' : null
           )}
         >
