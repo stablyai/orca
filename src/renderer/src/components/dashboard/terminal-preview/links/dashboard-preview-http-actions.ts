@@ -7,6 +7,10 @@ import {
   isRemoteRuntimePtyId
 } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
+import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import type { RuntimeTerminalShow } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { resolveWorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { createBrowserLinkHostMatcher } from '@/lib/browser/navigation/browser-link-owner'
@@ -18,22 +22,109 @@ import {
   openRoutedHttpLink
 } from '@/lib/browser/navigation/http-link-destinations'
 import type {
+  HttpLinkActionChoice,
+  LinkActionContext,
   HttpLinkDestination,
   HttpLinkActionDestinations
 } from '@/lib/browser/navigation/http-link-destinations'
+import { captureLinkActionContext } from '@/lib/links/preferences/link-action-context'
+import {
+  canRememberLinkChoice,
+  rememberOnAdmission
+} from '@/lib/links/preferences/link-remember-choice'
+import {
+  httpLinkModeForLink,
+  plainClickDestinationsFor,
+  usesHttpLinkMode
+} from '@/lib/links/preferences/http-link-mode'
 import type { DashboardCard } from '../../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import type {
+  HttpLinkAdmission,
+  HttpLinkSourceOwner
+} from '@/lib/browser/navigation/http-link-routing'
 
 export type DashboardPreviewLinkSource = Pick<
   DashboardCard,
-  'worktreeId' | 'executionHostId' | 'tabId'
+  'worktreeId' | 'executionHostId' | 'tabId' | 'leafId'
 > & { ptyId: string }
+
+function isDashboardPreviewSourceBound(source: DashboardPreviewLinkSource): boolean {
+  const state = useAppStore.getState()
+  return Boolean(
+    source.leafId &&
+    state.tabsByWorktree[source.worktreeId]?.some((tab) => tab.id === source.tabId) &&
+    state.terminalLayoutsByTabId[source.tabId]?.ptyIdsByLeafId?.[source.leafId] === source.ptyId &&
+    state.ptyIdsByTabId[source.tabId]?.includes(source.ptyId)
+  )
+}
+
+export function dashboardPreviewDiscoveryRoute(
+  source: DashboardPreviewLinkSource,
+  displayed: DashboardPreviewLinkSource | undefined,
+  url: string,
+  onForegroundOpen?: () => void
+) {
+  if (
+    displayed?.ptyId !== source.ptyId ||
+    displayed.worktreeId !== source.worktreeId ||
+    displayed.executionHostId !== source.executionHostId ||
+    displayed.tabId !== source.tabId ||
+    displayed.leafId !== source.leafId ||
+    !isDashboardPreviewSourceBound(source)
+  ) {
+    return null
+  }
+  const route = dashboardPreviewHttpActions(source, url, onForegroundOpen)
+  return route ? { sourceOwner: route.owner, destinations: route.destinations } : null
+}
+
+async function readLivePreviewPty(
+  source: DashboardPreviewLinkSource
+): Promise<{ ptyId: string; incarnationId?: string | null } | null> {
+  const remote = getRemoteRuntimePtyOwner(source.ptyId)
+  try {
+    if (!remote) {
+      return !isRemoteRuntimePtyId(source.ptyId) && (await window.api.pty.hasPty(source.ptyId))
+        ? { ptyId: source.ptyId }
+        : null
+    }
+    const { terminal } = await callRuntimeRpc<{ terminal: RuntimeTerminalShow }>(
+      remote.target,
+      'terminal.show',
+      { terminal: remote.terminal },
+      { timeoutMs: 5_000 }
+    )
+    if (
+      terminal.handle !== remote.terminal ||
+      !terminal.connected ||
+      (terminal.verdict && terminal.verdict !== 'live') ||
+      !terminal.ptyId
+    ) {
+      return null
+    }
+    return { ptyId: terminal.ptyId, incarnationId: terminal.incarnationId }
+  } catch {
+    return null
+  }
+}
 
 type DashboardHttpActions = ReturnType<typeof buildHttpLinkActions> & {
   owner: HttpLinkSourceOwner
   canOpen: boolean
   destinations: HttpLinkActionDestinations
-  open: (destination: HttpLinkDestination | undefined, inSourceGroup?: boolean) => void
+  open: (
+    destination: HttpLinkDestination | undefined,
+    inSourceGroup?: boolean,
+    choice?: HttpLinkActionChoice
+  ) => void
+  /** Desktop: the click-time capture and whether a plain-click chooser may offer Remember. */
+  rememberEligible: boolean
+  openDiscovery: (
+    destination: HttpLinkDestination,
+    onAdmission: (outcome: HttpLinkAdmission) => void,
+    isSourceCurrent: () => boolean,
+    capturedContext: LinkActionContext
+  ) => void
 }
 
 export function dashboardPreviewHttpActions(
@@ -85,12 +176,42 @@ export function dashboardPreviewHttpActions(
       'enabled' &&
     (owner.kind === 'local' || canOpenRemoteLinkInWorkspaceBrowser(state, source.worktreeId, owner))
   )
+  // The preview has no middle-click route, so its one order is the plain-click order.
   const destinations = canOpen
-    ? httpLinkActionDestinationsFor(state.settings, owner, true, url, source.worktreeId)
+    ? plainClickDestinationsFor(
+        httpLinkActionDestinationsFor(state.settings, owner, true, url, source.worktreeId)
+      )
     : { primary: 'system' as const }
-  const open = (destination: HttpLinkDestination | undefined, inSourceGroup = false): void => {
+  // Captured when the chooser is built at click; desktop only.
+  const actionContext = usesHttpLinkMode()
+    ? captureLinkActionContext(source.worktreeId, source.tabId)
+    : undefined
+  const rememberEligible = Boolean(
+    actionContext &&
+    canRememberLinkChoice({
+      plainClick: true,
+      mode: httpLinkModeForLink(state.settings, destinations),
+      destinations,
+      actionContext
+    })
+  )
+  const open = (
+    destination: HttpLinkDestination | undefined,
+    inSourceGroup = false,
+    choice?: HttpLinkActionChoice,
+    discovery?: {
+      onAdmission: (outcome: HttpLinkAdmission) => void
+      isSourceCurrent: () => boolean
+      capturedContext: LinkActionContext
+    }
+  ): void => {
+    const target = destination ?? destinations.primary
+    // Only an eligible chooser saves, whatever the caller passes.
+    const onAdmission =
+      discovery?.onAdmission ?? (rememberEligible ? rememberOnAdmission(target, choice) : undefined)
     const current = dashboardPreviewHttpActions(source, url, onForegroundOpen)
     if (!current || (destination === 'orca' && !current.canOpen)) {
+      onAdmission?.('refused')
       toast.error(intentPresentation({ kind: 'url' }, url).error)
       return
     }
@@ -100,6 +221,9 @@ export function dashboardPreviewHttpActions(
       sourceOwner: owner,
       forceDestination: destination ?? current.destinations.primary,
       ...(inSourceGroup ? { openInSourceGroup: true } : {}),
+      ...(actionContext ? { actionContext: discovery?.capturedContext ?? actionContext } : {}),
+      ...(discovery ? { isSourceCurrent: discovery.isSourceCurrent } : {}),
+      ...(onAdmission ? { onAdmission } : {}),
       onBrowserOpenComplete: ({ pageId, background }) => {
         if (!pageId || background || !onForegroundOpen) {
           return
@@ -130,9 +254,38 @@ export function dashboardPreviewHttpActions(
     canOpen,
     destinations,
     open,
+    rememberEligible,
+    openDiscovery: (destination, onAdmission, isSourceCurrent, capturedContext) => {
+      const isLatest = beginLinkOpenRequest()
+      void readLivePreviewPty(source).then((before) => {
+        if (!before || !isLatest() || !isSourceCurrent()) {
+          onAdmission('superseded')
+          return
+        }
+        open(destination, false, undefined, {
+          isSourceCurrent,
+          capturedContext,
+          onAdmission: (outcome) => {
+            if (outcome !== 'admitted' || !isSourceCurrent()) {
+              onAdmission(outcome === 'admitted' ? 'superseded' : outcome)
+              return
+            }
+            void readLivePreviewPty(source).then((after) =>
+              onAdmission(
+                after?.ptyId === before.ptyId &&
+                  after.incarnationId === before.incarnationId &&
+                  isSourceCurrent()
+                  ? 'admitted'
+                  : 'superseded'
+              )
+            )
+          }
+        })
+      })
+    },
     ...buildHttpLinkActions(
       destinations,
-      open,
+      (destination, choice) => open(destination, false, choice),
       canOpen
         ? {
             worktreeId: source.worktreeId,

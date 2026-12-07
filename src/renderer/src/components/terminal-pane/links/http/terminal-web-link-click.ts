@@ -1,7 +1,4 @@
-import type {
-  HttpLinkActionDestinations as TerminalHttpLinkActionDestinations,
-  HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
-} from '@/lib/browser/navigation/http-link-destinations'
+import type { HttpLinkActionDestinations as TerminalHttpLinkActionDestinations } from '@/lib/browser/navigation/http-link-destinations'
 import type { Terminal } from '@xterm/xterm'
 import type { LinkHandlerDeps } from '../files/terminal-link-handlers'
 import { isTerminalOwnedLinkGesture } from '../gestures/terminal-link-activation'
@@ -24,7 +21,6 @@ type TerminalWebLinkClickDeps = Pick<
 > & {
   terminal: Terminal | null
   sourceOwner?: HttpLinkSourceOwner
-  requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
   linkActionContext?: TerminalLinkActionContext | null
   getActionDestinations?: (url: string) => TerminalHttpLinkActionDestinations
 }
@@ -49,7 +45,6 @@ export function handleTerminalWebLinkClick(
         (deps.runtimeEnvironmentId
           ? { kind: 'runtime', runtimeEnvironmentId: deps.runtimeEnvironmentId }
           : { kind: 'local' }),
-      requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
       linkActionContext: deps.linkActionContext,
       actionDestinations: deps.getActionDestinations?.(completeUrl)
     })

@@ -1,4 +1,10 @@
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
+import {
+  domLinkDiscoveryTrigger,
+  linkDiscoveryContext,
+  showLinkDiscovery,
+  type LinkDiscoveryRoute
+} from '@/components/link-actions/link-discovery-request'
 // Chat shares the terminal's link-click vocabulary: plain click asks, modifier click opens.
 import {
   isTerminalLinkActionActivation,
@@ -10,9 +16,19 @@ import {
   httpLinkDirectClickDestination,
   openRoutedHttpLink,
   type HttpLinkActionDestinations,
-  type HttpLinkDestination
+  type HttpLinkDestination,
+  type LinkActionContext
 } from '@/lib/browser/navigation/http-link-destinations'
-import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import type {
+  HttpLinkAdmission,
+  HttpLinkSourceOwner
+} from '@/lib/browser/navigation/http-link-routing'
+import { captureLinkActionContext } from '@/lib/links/preferences/link-action-context'
+import {
+  canRememberLinkChoice,
+  rememberOnAdmission
+} from '@/lib/links/preferences/link-remember-choice'
+import type { HttpLinkMode } from '@/lib/links/preferences/http-link-mode'
 
 export type NativeChatWebLinkDeps = {
   worktreeId: string
@@ -22,6 +38,16 @@ export type NativeChatWebLinkDeps = {
   /** Off: a plain click opens the routed destination outright, as it did before actions existed. */
   actionsEnabled: boolean
   plainClickBehavior?: TerminalLinkClickBehavior
+  /** Chat transcripts on desktop: chooser actions keep their click capture and may offer Remember. */
+  rememberHost?: { mode: HttpLinkMode }
+  discoveryHost?: {
+    event: MouseEvent
+    anchor: HTMLElement
+    scrollAnchor?: HTMLElement | null
+    currentRoute: () => LinkDiscoveryRoute | null
+    close: (request: LinkActionRequest) => void
+    onOutside?: (event: PointerEvent) => void
+  }
   restoreFocus: () => void
   request: (request: LinkActionRequest) => void
 }
@@ -38,7 +64,11 @@ type ChatLinkMouseEvent = Pick<
 
 export function openNativeChatWebLink(
   url: string,
-  deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId'>,
+  deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId'> & {
+    actionContext?: LinkActionContext
+    onAdmission?: (outcome: HttpLinkAdmission) => void
+    isSourceCurrent?: () => boolean
+  },
   destination: HttpLinkDestination | undefined,
   openInSourceGroup = false
 ): void {
@@ -48,49 +78,107 @@ export function openNativeChatWebLink(
     ...(openInSourceGroup ? { openInSourceGroup: true } : {}),
     sourceOwner: deps.sourceOwner,
     modifierHeld: false,
-    ...(destination ? { forceDestination: destination } : {})
+    ...(destination ? { forceDestination: destination } : {}),
+    ...(deps.actionContext ? { actionContext: deps.actionContext } : {}),
+    ...(deps.isSourceCurrent ? { isSourceCurrent: deps.isSourceCurrent } : {}),
+    ...(deps.onAdmission ? { onAdmission: deps.onAdmission } : {})
   })
 }
 
-/** Returns true when the click was consumed; false leaves the anchor's default. */
 export function handleNativeChatWebLink(
   event: ChatLinkMouseEvent,
   url: string,
   deps: NativeChatWebLinkDeps
-): boolean {
+): 'unhandled' | 'opened' | 'chooser' {
   const open = (destination: HttpLinkDestination | undefined): void =>
     openNativeChatWebLink(url, deps, destination)
 
   if (isTerminalLinkDirectActivation(event)) {
     event.preventDefault()
     open(httpLinkDirectClickDestination(deps.destinations, event.shiftKey))
-    return true
+    return 'opened'
   }
   if (!isTerminalLinkActionActivation(event)) {
-    return false
+    return 'unhandled'
+  }
+
+  const host = deps.discoveryHost
+  if (host && host.anchor.isConnected && host.event.isTrusted) {
+    const source = { ...deps, route: deps, currentRoute: host.currentRoute }
+    const actionContext = linkDiscoveryContext(url, source)
+    if (actionContext) {
+      event.preventDefault()
+      showLinkDiscovery({
+        url,
+        source,
+        actionContext,
+        event: host.event,
+        trigger: domLinkDiscoveryTrigger(host.anchor, host.scrollAnchor),
+        extra: {},
+        restoreFocus: deps.restoreFocus,
+        present: deps.request,
+        close: host.close,
+        onOutside: host.onOutside,
+        open: (destination, onAdmission, isSourceCurrent) =>
+          openNativeChatWebLink(
+            url,
+            { ...deps, actionContext, onAdmission, isSourceCurrent },
+            destination
+          )
+      })
+      return 'chooser'
+    }
   }
 
   if (!deps.actionsEnabled) {
     if (deps.plainClickBehavior === 'none') {
-      return false
+      return 'unhandled'
     }
     event.preventDefault()
     open(deps.destinations.primary)
-    return true
+    return 'opened'
   }
   event.preventDefault()
   const keyboardAnchor = event.detail === 0 ? event.currentTarget?.getBoundingClientRect() : null
+  const actionContext = deps.rememberHost
+    ? captureLinkActionContext(deps.worktreeId, deps.sourceTabId)
+    : undefined
+  const chooserDeps = actionContext ? { ...deps, actionContext } : deps
+  const rememberEligible = Boolean(
+    deps.rememberHost &&
+    actionContext &&
+    canRememberLinkChoice({
+      plainClick: true,
+      mode: deps.rememberHost.mode,
+      destinations: deps.destinations,
+      actionContext
+    })
+  )
   deps.request({
     anchorX: keyboardAnchor?.left ?? event.clientX,
     anchorY: keyboardAnchor?.bottom ?? event.clientY,
     destination: url,
     kind: 'url',
     restoreFocus: deps.restoreFocus,
-    ...buildHttpLinkActions(deps.destinations, open, {
-      ...deps,
-      url,
-      openInSourceGroup: () => openNativeChatWebLink(url, deps, 'orca', true)
-    })
+    ...(deps.rememberHost && actionContext ? { linkPreferenceHost: true, rememberEligible } : {}),
+    ...buildHttpLinkActions(
+      deps.destinations,
+      (destination, choice) => {
+        // Only an eligible chooser saves, whatever the caller passes.
+        const onAdmission =
+          rememberEligible && destination ? rememberOnAdmission(destination, choice) : undefined
+        openNativeChatWebLink(
+          url,
+          { ...chooserDeps, ...(onAdmission ? { onAdmission } : {}) },
+          destination
+        )
+      },
+      {
+        ...deps,
+        url,
+        openInSourceGroup: () => openNativeChatWebLink(url, chooserDeps, 'orca', true)
+      }
+    )
   })
-  return true
+  return 'chooser'
 }

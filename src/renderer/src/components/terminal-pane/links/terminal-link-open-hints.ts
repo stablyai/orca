@@ -3,6 +3,9 @@ import {
   type HttpLinkActionDestinations
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import { httpLinkModeFor, usesHttpLinkMode } from '@/lib/links/preferences/http-link-mode'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { terminalLinkClickBehaviorFor } from './gestures/terminal-link-click-behavior'
 
 export function isMacPlatform(): boolean {
   return navigator.userAgent.includes('Mac')
@@ -26,14 +29,14 @@ export function getTerminalOrcaFileOpenHint(showActions = true): string {
     : `${prefix}Ctrl+click to open in Orca`
 }
 
-// Why: Shift+modifier on a local HTML file always takes the other link-routing destination.
+// Why: Shift+modifier on a local HTML file follows the same destinations as its routing and chooser badge.
 export function getTerminalHtmlFileOpenHint(
   destinations: HttpLinkActionDestinations,
   showActions = true
 ): string {
   return getTerminalUrlOpenHint({
     openLinksInApp: destinations.primary === 'orca',
-    modifierInverts: true,
+    modifierInverts: destinations.shiftOpensAlternate === true,
     showActions
   })
 }
@@ -78,6 +81,24 @@ export function getTerminalUrlOpenHint(options: TerminalUrlOpenHintOptions = {})
   return isMacPlatform()
     ? `${prefix}⌘+click to open, or ⇧⌘+click for system browser`
     : `${prefix}Ctrl+click to open, or Shift+Ctrl+click for system browser`
+}
+
+/** A terminal URL's hover hint; a localhost link Orca can open goes there on a plain click, so the
+ *  hint names Orca for Cmd/Ctrl-click and offers no chooser. */
+export function getTerminalUrlLinkHint(
+  settings: GlobalSettings | null | undefined,
+  hintOptions: TerminalUrlOpenHintOptions,
+  destinations: HttpLinkActionDestinations | undefined
+): string {
+  const localhost = destinations?.plainClick !== undefined
+  const plainClick = terminalLinkClickBehaviorFor(settings)
+  return getTerminalUrlOpenHint({
+    ...hintOptions,
+    ...(localhost ? { openLinksInApp: true } : {}),
+    showActions: usesHttpLinkMode()
+      ? !localhost && plainClick !== 'none' && httpLinkModeFor(settings) === 'ask'
+      : plainClick === 'actions'
+  })
 }
 
 export function getTerminalUrlSystemBrowserHint(): string {

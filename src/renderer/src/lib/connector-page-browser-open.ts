@@ -15,7 +15,7 @@ import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-op
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
 
-const loadWorkspaceBrowser = () => import('./browser/workspace/workspace-browser-tab-open')
+const loadWorkspaceBrowser = () => import('./browser/workspace/workspace-browser-tab-open-for-link')
 
 function connectorLinkContext(signal: AbortSignal) {
   return {

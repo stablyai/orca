@@ -25,6 +25,20 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
+const LINK_PREFERENCE_KEYS = [
+  'httpLinkClickBehavior',
+  'openLinksInApp',
+  'openLinksInAppPreferencePrompted'
+] as const satisfies readonly (keyof GlobalSettings)[]
+
+/** Resolves only once every earlier write is on disk, so a lost reply reconciles against stored state. */
+export function readCommittedSettings(store: Store): Promise<GlobalSettings> {
+  return store.runDurableMutation(() => ({
+    value: { ...store.getSettings() },
+    persist: 'if-dirty'
+  }))
+}
+
 export async function handleSettingsSet(
   store: Store,
   agentAwakeService: AgentAwakeService | undefined,
@@ -137,9 +151,11 @@ export async function handleSettingsSet(
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
+  // A link preference reply announces Saved, so it waits for the committed write (D11 §5).
   const result =
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+    LINK_PREFERENCE_KEYS.some((key) => key in sanitizedArgs)
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.

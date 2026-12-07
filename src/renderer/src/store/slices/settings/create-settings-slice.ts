@@ -276,6 +276,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
         environmentId: nextId
       })
+      ownerHydration.applyArrivedLinkFields(set, nextSettings)
       bumpProviderRuntimeSessionGeneration()
       // Why: this is a focus change, so keep other host state while hydrating only the new owner's default.
       const focusedSettings =
@@ -288,7 +289,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
           return true
         }
         set((state) => ({
-          settings: hydrated.settings,
+          settings: ownerHydration.withCurrentLinkFields(hydrated.settings, state.settings),
           worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
             state.worktreeVisibilityDefaultsByHost,
             atStart,

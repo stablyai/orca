@@ -25,6 +25,7 @@ import {
   type TerminalLinkActionContext
 } from '../terminal-link-action-request'
 import { translate } from '@/i18n/i18n'
+import { isFileFallbackRelease } from '../files/terminal-file-fallback-release'
 
 export type ParsedTerminalHandleLink = {
   handle: string
@@ -197,7 +198,8 @@ export function createTerminalHandleLinkProvider(
             range,
             text: parsed.text,
             activate: (event) => {
-              if (!isTerminalOwnedLinkGesture(event)) {
+              // A release the file click fallback already settled is not a second open.
+              if (isFileFallbackRelease(event) || !isTerminalOwnedLinkGesture(event)) {
                 return
               }
               let handled = false

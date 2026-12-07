@@ -64,8 +64,13 @@ export function WorktreeCardDetailsHover({
     contextMenuOpen,
     handleHoverOpenChange,
     referencePeekOpen,
-    handleReferencePeekOpenChange
+    handleReferencePeekOpenChange,
+    registerInvoker
   } = detailsHoverControl
+  const attachHoverInvoker = React.useCallback(
+    (node: HTMLAnchorElement | null) => registerInvoker(node),
+    [registerInvoker]
+  )
   const [workspaceTitleEditing, setWorkspaceTitleEditing] = React.useState(false)
   const pendingWorkspaceTitleCloseRef = React.useRef(false)
   const handleWorkspaceTitleEditingChange = React.useCallback(
@@ -135,6 +140,7 @@ export function WorktreeCardDetailsHover({
       <WorktreeCardReferencePeekContext value={handleReferencePeekOpenChange}>
         <HoverCardTrigger
           asChild
+          ref={attachHoverInvoker}
           {...hoverIntent.triggerHandlers}
           onPointerEnter={(event) => {
             hoverIntent.triggerHandlers.onPointerEnter(event)

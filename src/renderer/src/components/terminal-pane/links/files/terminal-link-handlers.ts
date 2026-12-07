@@ -7,6 +7,7 @@ import { preferLongestNonOverlappingMatches } from '../../../../../../shared/tex
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
+import { markFileFallbackRelease } from './terminal-file-fallback-release'
 import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
@@ -46,6 +47,10 @@ export type LinkHandlerDeps = {
   /** The pane's terminal on its paired server, which may grant files it printed. */
   getRuntimeTerminalHandleForPane?: (paneId: number) => string | null
   getLinkActionContext?: (paneId: number) => TerminalLinkActionContext | null
+  /** Drops the pane's held PTY mouse reports for a winning open, even when link menus are off. */
+  claimPaneMouseGesture?: (paneId: number) => boolean
+  /** A direct open's claim: false when this gesture's held press already went to the PTY. */
+  claimPaneDirectMouseGesture?: (paneId: number) => boolean
   /** The terminal tab whose panes print these links; editor opens place beside its group. */
   sourceTabId?: string
 }
@@ -153,6 +158,7 @@ export function createFilePathLinkProvider(
                       wslDistro: deps.wslDistro,
                       terminalHandle,
                       sourceTabId: deps.sourceTabId,
+                      claimPtyMouse: () => deps.claimPaneMouseGesture?.(paneId) ?? false,
                       onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
                     },
                     deps.getLinkActionContext?.(paneId)
@@ -211,6 +217,22 @@ export function createFilePathLinkProvider(
   }
 }
 
+function fileClickDeps(paneId: number, deps: LinkHandlerDeps) {
+  return {
+    startupCwd: deps.getPaneLinkCwd?.(paneId) ?? deps.startupCwd,
+    terminalHomePath: deps.terminalHomePath,
+    worktreeId: deps.worktreeId,
+    worktreePath: deps.worktreePath,
+    runtimeEnvironmentId:
+      deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null,
+    wslDistro: deps.wslDistro,
+    terminalHandle: deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null,
+    pathExistsCache: deps.pathExistsCache,
+    sourceTabId: deps.sourceTabId,
+    onOpenFailure: showFileLinkOpenFailureToast
+  }
+}
+
 export function installFilePathLinkClickFallback(
   paneId: number,
   terminal: Terminal,
@@ -226,30 +248,29 @@ export function installFilePathLinkClickFallback(
     if (!position) {
       return
     }
-    const runtimeEnvironmentId =
-      deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null
-    // Retry hit testing on modifier mouseup: wrapped links can hover active without clickable-row activation. Opening coalesces duplicates.
+    let ownsGesture = true
+    // Retry hit testing on modifier mouseup: wrapped links can hover active without clickable-row activation.
     const opened = openFilePathLinkAtBufferPosition(
       terminal.buffer.active,
       position,
       terminal.cols,
       {
-        startupCwd: deps.getPaneLinkCwd?.(paneId) ?? deps.startupCwd,
-        terminalHomePath: deps.terminalHomePath,
-        worktreeId: deps.worktreeId,
-        worktreePath: deps.worktreePath,
-        runtimeEnvironmentId,
-        wslDistro: deps.wslDistro,
-        terminalHandle: deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null,
-        pathExistsCache: deps.pathExistsCache,
-        openWithSystemDefault: Boolean(event.shiftKey),
-        sourceTabId: deps.sourceTabId,
-        onOpenFailure: showFileLinkOpenFailureToast
+        ...fileClickDeps(paneId, deps),
+        openWithSystemDefault: event.shiftKey,
+        claimGesture: () => {
+          ownsGesture = deps.claimPaneDirectMouseGesture?.(paneId) ?? true
+          return ownsGesture
+        }
       }
     )
-    if (opened) {
+    // Why: marked, not stopped. Xterm drops its document mouse listeners on this release, so a
+    // swallowed release would leave a TUI's drag/release reports armed; later link handlers skip it.
+    if (!ownsGesture) {
+      // A drag already gave the press to the TUI, so the file it lands on stays unopened.
+      markFileFallbackRelease(event)
+    } else if (opened) {
+      markFileFallbackRelease(event)
       event.preventDefault()
-      event.stopPropagation()
       terminal.clearSelection()
     }
   }

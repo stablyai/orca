@@ -3,12 +3,21 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import {
   getLinkRoutingModifierDescription,
-  getLinkRoutingModifierTitle
+  getLinkRoutingModifierTitle,
+  linkRoutingSubRowClass
 } from './browser-link-routing-copy'
 import { useTranslate } from '../../../../i18n/use-translate'
+import { httpLinkModeFor, usesHttpLinkMode } from '@/lib/links/preferences/http-link-mode'
 
 type BrowserLinkRoutingModifierSettingProps = {
-  settings: Pick<GlobalSettings, 'openLinksInApp' | 'openLinksInAppModifierInverts'>
+  settings: Pick<
+    GlobalSettings,
+    | 'openLinksInApp'
+    | 'openLinksInAppModifierInverts'
+    | 'httpLinkClickBehavior'
+    | 'terminalLinkClickBehavior'
+    | 'terminalLinkActionPopoverEnabled'
+  >
   isMac: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
@@ -21,7 +30,9 @@ export function BrowserLinkRoutingModifierSetting({
   const t = useTranslate()
   const openLinksInApp = settings.openLinksInApp === true
   const title = getLinkRoutingModifierTitle(openLinksInApp, t)
-  const description = getLinkRoutingModifierDescription({ openLinksInApp, isMac }, t)
+  const desktopLinkMode = usesHttpLinkMode()
+  const asks = desktopLinkMode && httpLinkModeFor(settings) === 'ask'
+  const description = getLinkRoutingModifierDescription({ openLinksInApp, isMac, asks }, t)
 
   return (
     <SearchableSetting
@@ -35,10 +46,12 @@ export function BrowserLinkRoutingModifierSetting({
         'modifier',
         'invert',
         'opposite',
+        // The catalog entry's description, so a search that finds it never hides this row.
+        getLinkRoutingModifierDescription({ openLinksInApp: false, isMac }, t),
         isMac ? 'cmd' : 'ctrl'
       ]}
     >
-      <div className="ml-4 border-l border-border pl-4">
+      <div className={linkRoutingSubRowClass(desktopLinkMode)}>
         <SettingsSwitchRow
           label={title}
           description={description}

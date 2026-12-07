@@ -2,7 +2,97 @@ import { useCallback, useRef, useState } from 'react'
 
 type WorktreeCardDetailMenu = 'issue' | 'review' | 'link-actions'
 
+const TABBABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+
+function isTabbable(element: Element): boolean {
+  return (
+    element instanceof HTMLElement &&
+    element.matches(TABBABLE_SELECTOR) &&
+    element.tabIndex >= 0 &&
+    !element.closest('[hidden], [inert], [aria-hidden="true"]')
+  )
+}
+
+// The classic row's own title, a tab stop when rename is enabled; focusing it selects nothing.
+const ROW_TITLE_SELECTOR = '[data-worktree-title-inline-rename=""]'
+
+// Why: hover triggers are often plain rows that ignore focus(); fall back to the trigger's own
+// tab stop (an Activity row's activation button), then to its row's title, then to the nearest
+// focusable container. A listbox is the last of these: it keeps its own active row.
+function focusTargetFor(invoker: HTMLElement): HTMLElement | null {
+  if (isTabbable(invoker)) {
+    return invoker
+  }
+  const inner = Array.from(invoker.querySelectorAll(TABBABLE_SELECTOR)).find(isTabbable)
+  if (inner instanceof HTMLElement) {
+    return inner
+  }
+  // The exact row instance: a pinned and a grouped copy of one workspace are separate options.
+  const title = invoker.closest('[role="option"]')?.querySelector(ROW_TITLE_SELECTOR)
+  if (title && isTabbable(title) && title instanceof HTMLElement) {
+    return title
+  }
+  for (let parent = invoker.parentElement; parent; parent = parent.parentElement) {
+    if (isTabbable(parent)) {
+      return parent
+    }
+  }
+  return null
+}
+
+/** A closed link chooser returns to its link while that link is still shown, else to the trigger. */
+export function restoreLinkActionFocus(
+  anchor: EventTarget,
+  anchorHref: string | null,
+  focusInvoker: () => void
+): void {
+  if (
+    anchor instanceof HTMLElement &&
+    anchor.isConnected &&
+    anchor.getAttribute('href') === anchorHref
+  ) {
+    anchor.focus({ preventScroll: true })
+  } else {
+    focusInvoker()
+  }
+}
+
 export function useWorktreeCardDetailsHoverControl() {
+  const invokerRef = useRef<HTMLAnchorElement | null>(null)
+  // Kept after the invoker unmounts, so a removed row returns focus to its own list only.
+  const listboxRef = useRef<HTMLElement | null>(null)
+  const registerInvoker = useCallback((invoker: HTMLAnchorElement | null) => {
+    invokerRef.current = invoker
+    if (invoker) {
+      listboxRef.current = invoker.closest<HTMLElement>('[role="listbox"]')
+    }
+  }, [])
+  const focusInvoker = useCallback(() => {
+    const invoker = invokerRef.current
+    const listbox = listboxRef.current
+    const target = invoker?.isConnected
+      ? focusTargetFor(invoker)
+      : listbox?.isConnected
+        ? listbox
+        : null
+    target?.focus({ preventScroll: true })
+  }, [])
+  // Why: a chooser whose row unmounts never closes, so nothing else hands focus back. Return to
+  // that row's own list only while the chooser still holds focus in a focused window.
+  const focusListAfterChooserTeardown = useCallback((chooser: Element | null) => {
+    const listbox = listboxRef.current
+    const doc = chooser?.ownerDocument
+    if (
+      chooser &&
+      doc?.hasFocus() &&
+      chooser.contains(doc.activeElement) &&
+      listbox?.isConnected &&
+      isTabbable(listbox)
+    ) {
+      listbox.focus({ preventScroll: true })
+    }
+  }, [])
   const [open, setOpen] = useState(false)
   const [contextMenuOpen, setContextMenuOpenState] = useState(false)
   const contextMenuOpenRef = useRef(false)
@@ -102,6 +192,10 @@ export function useWorktreeCardDetailsHoverControl() {
   }, [])
 
   return {
+    registerInvoker,
+    getInvoker: () => invokerRef.current,
+    focusInvoker,
+    focusListAfterChooserTeardown,
     hoverOpen: open || Boolean(openMenu),
     contextMenuOpen,
     setContextMenuOpen,

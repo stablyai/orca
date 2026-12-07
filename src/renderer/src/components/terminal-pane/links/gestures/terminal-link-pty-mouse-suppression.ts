@@ -16,6 +16,8 @@ type DeferredPtyInput = {
 
 export type TerminalLinkPtyMouseSuppression = IDisposable & {
   claimAction: () => boolean
+  /** For a direct open: claims a still-held press; false once this gesture's press went to the PTY. */
+  claimDirectAction: () => boolean
   handlePtyInput: (data: string, forward: (data: string) => void) => void
 }
 
@@ -23,7 +25,8 @@ export function installTerminalLinkPtyMouseSuppression(
   terminal: Terminal,
   shouldSuppressMouseEvent: (event: MouseEvent) => boolean,
   shouldDeferPlainMouseEvent: (event: MouseEvent) => boolean = () => false,
-  shouldContinueDeferring: (event: MouseEvent) => boolean = () => true
+  shouldContinueDeferring: (event: MouseEvent) => boolean = () => true,
+  shouldDeferDirectMouseEvent: (event: MouseEvent) => boolean = () => false
 ): TerminalLinkPtyMouseSuppression {
   const terminalElement = terminal.element
   const ownerDocument = terminalElement?.ownerDocument
@@ -33,6 +36,8 @@ export function installTerminalLinkPtyMouseSuppression(
   let deferredPtyInput: DeferredPtyInput[] | null = null
   let capturesPtyInput = false
   let actionClaimed = false
+  // This gesture's held press already reached the PTY, so the terminal app owns its release.
+  let releasedToPty = false
   let deferredInputFallbackTimer: number | null = null
   let deferredListenersInstalled = false
 
@@ -65,6 +70,7 @@ export function installTerminalLinkPtyMouseSuppression(
     actionClaimed = false
     removeDeferredListeners()
     if (shouldForward) {
+      releasedToPty = true
       for (const input of deferred) {
         input.forward(input.data)
       }
@@ -74,11 +80,13 @@ export function installTerminalLinkPtyMouseSuppression(
     capturesPtyInput = true
   }
   const handleMouseDown = (event: MouseEvent): void => {
+    finishDeferredInput()
+    releasedToPty = false
     if (
-      (isTerminalLinkActionActivation(event) || isTerminalMiddleClickActivation(event)) &&
-      shouldDeferPlainMouseEvent(event)
+      ((isTerminalLinkActionActivation(event) || isTerminalMiddleClickActivation(event)) &&
+        shouldDeferPlainMouseEvent(event)) ||
+      (isTerminalLinkDirectActivation(event) && shouldDeferDirectMouseEvent(event))
     ) {
-      finishDeferredInput()
       deferredPtyInput = []
       addDeferredListeners()
       captureCurrentMouseEvent()
@@ -131,7 +139,8 @@ export function installTerminalLinkPtyMouseSuppression(
     ownerWindow?.addEventListener('mousedown', releaseCurrentMouseEvent)
     ownerWindow?.addEventListener('mousemove', releaseCurrentMouseEvent)
     ownerWindow?.addEventListener('mouseup', releaseCurrentMouseEvent)
-    ownerWindow?.addEventListener('mouseup', queueDeferredInputFallback)
+    // The winning file handler can stop mouseup before it reaches the window.
+    ownerDocument?.addEventListener('mouseup', queueDeferredInputFallback, CAPTURE_LISTENER_OPTIONS)
     ownerWindow?.addEventListener('click', queueDeferredInputFallback)
     ownerWindow?.addEventListener('blur', handleBlur)
   }
@@ -155,20 +164,29 @@ export function installTerminalLinkPtyMouseSuppression(
     ownerWindow?.removeEventListener('mousedown', releaseCurrentMouseEvent)
     ownerWindow?.removeEventListener('mousemove', releaseCurrentMouseEvent)
     ownerWindow?.removeEventListener('mouseup', releaseCurrentMouseEvent)
-    ownerWindow?.removeEventListener('mouseup', queueDeferredInputFallback)
+    ownerDocument?.removeEventListener(
+      'mouseup',
+      queueDeferredInputFallback,
+      CAPTURE_LISTENER_OPTIONS
+    )
     ownerWindow?.removeEventListener('click', queueDeferredInputFallback)
     ownerWindow?.removeEventListener('blur', handleBlur)
   }
 
   terminalElement?.addEventListener('mousedown', handleMouseDown, CAPTURE_LISTENER_OPTIONS)
   terminalElement?.addEventListener('mouseup', queueRestore, CAPTURE_LISTENER_OPTIONS)
+  const claimAction = (): boolean => {
+    if (deferredPtyInput === null || actionClaimed) {
+      return false
+    }
+    actionClaimed = true
+    return true
+  }
   return {
-    claimAction: () => {
-      if (deferredPtyInput === null) {
-        return false
-      }
-      actionClaimed = true
-      return true
+    claimAction,
+    claimDirectAction: () => {
+      claimAction()
+      return !releasedToPty
     },
     handlePtyInput: (data, forward) => {
       if (deferredPtyInput !== null && capturesPtyInput && isXtermMouseReport(data)) {

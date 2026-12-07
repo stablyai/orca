@@ -7,7 +7,6 @@ import { ConfirmationDialogProvider } from './components/dismiss/confirmation/co
 import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-prompts/browser-webauthn-account-dialog'
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
-import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
 import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
@@ -126,20 +125,18 @@ function App(): React.JSX.Element {
             <ConfirmationDialogProvider>
               <BrowserPagePrompts />
               <AddToChatPointMenuHost />
-              <LinkRoutingPreferenceDialogProvider>
-                <AppBackgroundServices />
-                {showsDockBadge && (
-                  <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
-                )}
-                <SpaceWindowStatePublisher />
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
-                <AppRootSurfaces
-                  floatingWorkspace={floatingWorkspace}
-                  onboardingGate={onboardingGate}
-                />
-                <BrowserWebAuthnAccountDialog />
-                <BrowserExtensionInstallDialog />
-              </LinkRoutingPreferenceDialogProvider>
+              <AppBackgroundServices />
+              {showsDockBadge && (
+                <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
+              )}
+              <SpaceWindowStatePublisher />
+              <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+              <AppRootSurfaces
+                floatingWorkspace={floatingWorkspace}
+                onboardingGate={onboardingGate}
+              />
+              <BrowserWebAuthnAccountDialog />
+              <BrowserExtensionInstallDialog />
             </ConfirmationDialogProvider>
             <PlainSshTerminalPanels />
             <PluginShotReplayMount />

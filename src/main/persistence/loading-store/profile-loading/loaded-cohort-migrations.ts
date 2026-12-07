@@ -21,6 +21,7 @@ import {
   NEW_PROFILE_WORKTREE_CARD_NOTICES,
   ONE_SHOT_MIGRATION_MARKERS
 } from './new-profile-cohort-seeds'
+import { mapLinkOpenMode } from './loaded-link-open-mode'
 
 const APP_RAIL_ROLLOUT_KEYS = ['experimentalAppRail', 'experimentalActivityCenter'] as const
 
@@ -32,6 +33,9 @@ export class LoadedCohortMigrationOperations {
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
+    state = mapLinkOpenMode(state, existingProfile, () => {
+      this.runtime.loadNeedsSave = true
+    })
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',

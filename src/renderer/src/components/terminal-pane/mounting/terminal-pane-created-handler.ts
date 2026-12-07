@@ -156,7 +156,6 @@ export function createTerminalPaneCreatedHandler(
       refs,
       linkDeps: context.linkDeps,
       fileOpenLinkHint: context.fileOpenLinkHint,
-      requestOpenLinksInAppPreference: context.requestOpenLinksInAppPreference,
       getHttpLinkSourceOwnerForPane: context.getHttpLinkSourceOwnerForPane,
       getHttpLinkActionDestinations: context.getHttpLinkActionDestinations,
       getLinkActionContext: context.getLinkActionContext,

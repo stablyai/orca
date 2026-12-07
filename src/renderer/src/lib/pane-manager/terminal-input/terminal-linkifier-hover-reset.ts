@@ -1,4 +1,4 @@
-import type { Terminal } from '@xterm/xterm'
+import type { ILink, Terminal } from '@xterm/xterm'
 
 type LinkifierHoverCache = {
   _lastBufferCell?: unknown
@@ -83,4 +83,16 @@ export function isTerminalLinkifierHoverActive(terminal: Terminal): boolean {
   } catch {
     return false
   }
+}
+
+export function getTerminalLinkifierActiveLink(terminal: Terminal): ILink | undefined {
+  const current = (terminal as unknown as TerminalCoreWithLinkifier)._core?.linkifier?._currentLink
+  if (!current || typeof current !== 'object' || !('link' in current)) {
+    return undefined
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: private xterm state is guarded before reading the public ILink fields.
+  const link = current.link as (ILink & { isBufferValid?: () => boolean }) | undefined
+  return link?.range && typeof link.text === 'string' && link.isBufferValid?.() !== false
+    ? link
+    : undefined
 }

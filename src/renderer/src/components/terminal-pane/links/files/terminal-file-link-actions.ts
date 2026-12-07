@@ -1,4 +1,5 @@
 import { buildHttpLinkActions } from '@/lib/browser/navigation/http-link-destinations'
+import { isFileFallbackRelease } from './terminal-file-fallback-release'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -43,6 +44,8 @@ export type TerminalFileLinkActionDeps = {
   sourceTabId?: string | null
   /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */
   omitOpenInNewTab?: boolean
+  /** The pane's own claim on held PTY mouse reports; it works when the action context is off. */
+  claimPtyMouse?: () => boolean
 }
 
 export type FileLinkActions = Pick<
@@ -59,8 +62,14 @@ export function handleTerminalFileLink(
   actionContext?: TerminalLinkActionContext | null,
   actionDestination?: string
 ): boolean {
+  // The file click fallback already settled this release.
+  if (isFileFallbackRelease(event)) {
+    return false
+  }
   if (isTerminalLinkDirectActivation(event)) {
     event?.preventDefault?.()
+    // The open wins the gesture, so the mouse reports held back for the TUI are dropped.
+    ;(deps.claimPtyMouse ?? actionContext?.claimPtyMouse)?.()
     openDetectedFilePath(filePath, line, column, {
       ...deps,
       openWithSystemDefault: Boolean(event?.shiftKey)

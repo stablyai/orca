@@ -53,7 +53,6 @@ export function createTerminalPaneManagerOptions(
     paneTransportsRef,
     panePtyBindingsRef,
     isVisibleRef,
-    requestOpenLinksInAppPreference,
     resolveExternalPaneDropTarget,
     onExternalPaneDrop
   } = deps
@@ -205,8 +204,7 @@ export function createTerminalPaneManagerOptions(
           ? (context.linkDeps.getRuntimeEnvironmentIdForPane?.(paneId) ?? null)
           : null,
         sourceOwner: activePane ? context.getHttpLinkSourceOwnerForPane(paneId) : { kind: 'local' },
-        requestOpenLinksInAppPreference,
-        linkActionContext: context.getLinkActionContext(paneId),
+        linkActionContext: context.getLinkActionContext(paneId, true),
         getActionDestinations: (linkUrl) => context.getHttpLinkActionDestinations(paneId, linkUrl)
       })
     },

@@ -35,6 +35,8 @@ type FileLinkHitTestDeps = {
   sourceTabId?: string | null
   /** Tells the user why a click opened nothing; skipped once a later click supersedes it. */
   onOpenFailure?: (absolutePath: string, failure: FileOpenFailure) => void
+  /** Asked once a file is accepted, before it opens; false leaves the gesture with the terminal app. */
+  claimGesture?: () => boolean
 }
 
 type ClickedFileLink = FileLinkTarget & {
@@ -48,13 +50,12 @@ type ClickedFileLink = FileLinkTarget & {
 // Why: a slow probe from an earlier click must not open its file after a later click.
 let latestClickGesture = 0
 
-export function openFilePathLinkAtBufferPosition(
+function resolveTerminalFileClick(
   buffer: { getLine(y: number): IBufferLine | undefined },
   position: { x: number; y: number },
   terminalColumns: number,
   deps: FileLinkHitTestDeps
-): boolean {
-  const gesture = ++latestClickGesture
+) {
   const host: FileLinkHost = {
     ...deps,
     cwd: deps.startupCwd,
@@ -72,7 +73,7 @@ export function openFilePathLinkAtBufferPosition(
     !readings.links.some((link) => /[,;]/.test(link.logicalLine.text[link.startIndex - 1] ?? '')) &&
     findSoftWrappedTerminalHttpLinkAtBufferPosition(buffer, position, terminalColumns)
   ) {
-    return false
+    return null
   }
   const links: ClickedFileLink[] = []
   for (const [parsed, guess] of [
@@ -107,23 +108,10 @@ export function openFilePathLinkAtBufferPosition(
 
   // Why: only a written path or a confirmed guess takes the click; prose beside a path stays ordinary text.
   if (!links.some((link) => !link.guess || link.cachedExists === true)) {
-    return false
+    return null
   }
   // Why: a failure names the path the user sees, never a guess.
   const shown = shortestPath(links.filter((link) => !link.guess))
-  const open = (link: ClickedFileLink, verified = link.cachedExists === true): void => {
-    const { onOpenFailure } = deps
-    // Why: a bare dotted word (`console.log`, `example.com`) is not a claim that a file exists.
-    const reportsFailure =
-      onOpenFailure && (verified || link.isKnownWorktreeRoot || /[\\/]/.test(link.pathText))
-    const reportedPath =
-      verified || link.isKnownWorktreeRoot || !shown ? link.absolutePath : shown.absolutePath
-    openDetectedFilePath(link.absolutePath, link.line, link.column, {
-      ...deps,
-      openWithSystemDefault: deps.openWithSystemDefault === true,
-      onOpenFailure: reportsFailure ? (failure) => onOpenFailure(reportedPath, failure) : undefined
-    })
-  }
   // Never stat external shares unprompted; open the path as written and let the host resolve it.
   const settled = (link: ClickedFileLink): boolean =>
     link.cachedExists === true ||
@@ -142,12 +130,39 @@ export function openFilePathLinkAtBufferPosition(
   )
   // Why the visible path last: a click on a missing path still says so. An OSC 8 hyperlink there is xterm's to open.
   const visible = shown && !shown.hasOscLink && /[\\/]/.test(shown.pathText) ? shown : undefined
-  if (toProbe.length === 0 || (!best && toProbe.length === 1 && !toProbe[0].guess)) {
-    const link = best ?? toProbe[0] ?? visible
-    if (link) {
-      open(link)
-    }
-    return link !== undefined
+  const needsProbe = toProbe.length > 0 && (best || toProbe.length > 1 || toProbe[0].guess)
+  const immediate = needsProbe ? undefined : (best ?? toProbe[0] ?? visible)
+  return needsProbe || immediate ? { shown, best, toProbe, visible, immediate } : null
+}
+
+export function openFilePathLinkAtBufferPosition(
+  buffer: { getLine(y: number): IBufferLine | undefined },
+  position: { x: number; y: number },
+  terminalColumns: number,
+  deps: FileLinkHitTestDeps
+): boolean {
+  const gesture = ++latestClickGesture
+  const reading = resolveTerminalFileClick(buffer, position, terminalColumns, deps)
+  if (!reading || deps.claimGesture?.() === false) {
+    return false
+  }
+  const { shown, best, toProbe, visible, immediate } = reading
+  const open = (link: ClickedFileLink, verified = link.cachedExists === true): void => {
+    const { onOpenFailure } = deps
+    // Why: a bare dotted word (`console.log`, `example.com`) is not a claim that a file exists.
+    const reportsFailure =
+      onOpenFailure && (verified || link.isKnownWorktreeRoot || /[\\/]/.test(link.pathText))
+    const reportedPath =
+      verified || link.isKnownWorktreeRoot || !shown ? link.absolutePath : shown.absolutePath
+    openDetectedFilePath(link.absolutePath, link.line, link.column, {
+      ...deps,
+      openWithSystemDefault: deps.openWithSystemDefault === true,
+      onOpenFailure: reportsFailure ? (failure) => onOpenFailure(reportedPath, failure) : undefined
+    })
+  }
+  if (immediate) {
+    open(immediate)
+    return true
   }
 
   // Probe before choosing a longer hard-wrap or spaced reading; otherwise a bad join can hide the real path.

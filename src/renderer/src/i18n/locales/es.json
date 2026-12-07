@@ -498,6 +498,10 @@
           "performance": "rendimiento"
         }
       },
+      "links": {
+        "heading": "Enlaces",
+        "headingDescription": "Dónde se abren los enlaces web en los que haces clic en Orca."
+      },
       "sessionHost": {
         "sshDetail": "Las páginas de este host SSH se abren en este equipo."
       }
@@ -19794,25 +19798,6 @@
           "createFailed": "No se pudo crear un worktree en {{repo}}."
         }
       },
-      "link": {
-        "routing": {
-          "preference": {
-            "dialog": {
-              "orca": {
-                "button": "Abrir en Orca"
-              },
-              "system": {
-                "button": "Usar navegador del sistema"
-              },
-              "keep": {
-                "orca": {
-                  "button": "Mantener Orca"
-                }
-              }
-            }
-          }
-        }
-      },
       "task": {
         "project": {
           "source": {
@@ -23929,6 +23914,26 @@
         "serverDescription": "Temas de terminal usados por {{host}} para teléfonos y terminales sin interfaz.",
         "serverLoadFailed": "No se pudieron cargar los temas de terminal desde {{host}}.",
         "retry": "Reintentar"
+      },
+      "browser": {
+        "openLinks": {
+          "orcaBrowser": "Navegador de Orca",
+          "systemBrowser": "Navegador del sistema",
+          "ask": "Preguntar cada vez",
+          "openDirectlyIn": "Abrir directamente en",
+          "openDirectlyInDescription": "{{modifier}}+clic y la primera opción cuando Orca pregunta.",
+          "askModifierOrca": "Cuando está habilitado, {{chord}}+clic abre un enlace en Orca.",
+          "askModifierSystem": "{{chord}}+clic abre un enlace en el navegador de su sistema.",
+          "title": "Abrir enlaces",
+          "description": "Enlaces en el chat, las terminales y los botones. Los enlaces de localhost de este equipo se abren en el navegador de Orca.",
+          "search": {
+            "ask": "preguntar",
+            "system": "navegador del sistema"
+          }
+        },
+        "terminalLinkClicks": {
+          "plainClickDescription": "Para rutas de archivo en la terminal. Los enlaces web siguen «Abrir enlaces» salvo que los clics se dejen a la aplicación de terminal."
+        }
       }
     },
     "onboarding": {
@@ -24366,14 +24371,20 @@
       }
     },
     "link": {
-      "routing": {
-        "preference": {
-          "dialog": {
-            "keepInOrcaTitle": "¿Seguir abriendo los enlaces del terminal en Orca?",
-            "openInOrcaTitle": "¿Abrir los enlaces del terminal en Orca?",
-            "shortcutSummary": "{{shortcut}}-clic abre tu navegador del sistema una vez. Cámbialo en Ajustes."
-          }
-        }
+      "actions": {
+        "linkSettings": "Ajustes de enlaces",
+        "rememberChoice": "Abrir siempre los enlaces así"
+      },
+      "preferences": {
+        "savedOrca": "Los enlaces se abrirán en el navegador de Orca",
+        "savedSystem": "Los enlaces se abrirán en el navegador del sistema",
+        "saveFailed": "No se pudo guardar tu elección.",
+        "saveUnknown": "No se pudo confirmar que tu elección se guardara.",
+        "settings": "Ajustes"
+      },
+      "discovery": {
+        "title": "Abrir enlaces en",
+        "helper": "Puedes cambiarlo en Ajustes."
       }
     },
     "shared": {
