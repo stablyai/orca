@@ -135,3 +135,32 @@ it('steps up when a list scroller cannot show its first item whole', () => {
   height.client = 48
   expect(runNativeChatDockFit(root, dock)).toBe(0)
 })
+
+it('a message box under a row of images gives up text lines before the transcript gives up its room', () => {
+  document.body.innerHTML = `<div data-native-chat-root><div data-native-chat-dock>
+    <div id="composer" data-composer-field>
+      <div data-native-chat-dock-pinned id="box"><div data-native-chat-composer-attachments></div></div>
+    </div>
+  </div></div>`
+  const root = document.querySelector<HTMLElement>('[data-native-chat-root]')!
+  const dock = document.querySelector<HTMLElement>('[data-native-chat-dock]')!
+  const tokens = (): string[] =>
+    (root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? '').split(' ')
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fitting reads only `length`, which a one-rect array has.
+    () => [new DOMRect()] as unknown as DOMRectList
+  )
+  // A 300 px pane. The transcript keeps 80 px until its level; the message box is a 70 px row of
+  // images, its chrome, and a text box of 168 px, or 72 px once capped.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const top = tokens().includes('transcript') ? 0 : 80
+    const height = 70 + 76 + (tokens().includes('composer') ? 72 : 168)
+    return this.hasAttribute('data-native-chat-dock')
+      ? new DOMRect(0, top, 100, 300 - top)
+      : new DOMRect(0, top, 100, height)
+  })
+  expect(runNativeChatDockFit(root, dock)).toBe(2)
+  expect(tokens()).not.toContain('transcript')
+})

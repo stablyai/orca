@@ -5,6 +5,7 @@ import {
   nativeChatVideoSeeksWhole,
   seekNativeChatVideo
 } from './native-chat-video-frames'
+import { followNativeChatVideoPictures } from './native-chat-video-picture'
 
 export const NATIVE_CHAT_VIDEO_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5]
 
@@ -80,6 +81,10 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
           broken: video.videoWidth === 0
         })
       },
+      // From its first picture on, the pictures it shows are recorded, so a capture can tell a
+      // picture held past the end of a file cut short from the picture at its time.
+      onLoadedData: (event: React.SyntheticEvent<HTMLVideoElement>) =>
+        followNativeChatVideoPictures(event.currentTarget),
       onDurationChange: (event: React.SyntheticEvent<HTMLVideoElement>) =>
         update(event.currentTarget),
       onTimeUpdate: (event: React.SyntheticEvent<HTMLVideoElement>) => update(event.currentTarget),

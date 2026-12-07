@@ -22835,6 +22835,7 @@
         "videoNotLocal": "Las notas en fotogramas de vídeo funcionan con vídeos de espacios de trabajo en este equipo, no en hosts SSH ni servidores vinculados.",
         "zoomWhileAnnotating": "Las notas van sobre el fotograma completo",
         "seekValue": "{{time}} de {{duration}}",
+        "captureUnreadable": "No se puede leer el video en este punto.",
         "closeBusy": "Se están añadiendo otras notas. Vuelve a cerrar en un momento.",
         "addingNotes": "Añadiendo notas al mensaje…",
         "seekValueNoted": "{{position}}, fotograma con notas",

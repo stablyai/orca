@@ -183,7 +183,8 @@ async function captureNow(
     png = image.toPNG()
   }
   const size = image.getSize()
-  return { png: new Uint8Array(png), width: size.width, height: size.height }
+  // The encoded Buffer itself (a Uint8Array): the plan counts the PNG once, so it isn't copied.
+  return { png, width: size.width, height: size.height }
 }
 
 /** Copies a tile's rows (same pixel format) into the assembled bitmap at its target. */

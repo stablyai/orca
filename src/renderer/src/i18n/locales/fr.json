@@ -23235,6 +23235,7 @@
         "videoNotLocal": "Les notes sur les images d’une vidéo fonctionnent pour les vidéos des espaces de travail de cet ordinateur, pas sur les hôtes SSH ni les serveurs appairés.",
         "zoomWhileAnnotating": "Les notes portent sur l’image entière",
         "seekValue": "{{time}} sur {{duration}}",
+        "captureUnreadable": "Impossible de lire la vidéo à cet instant.",
         "closeBusy": "D’autres notes sont en cours d’ajout. Refermez dans un instant.",
         "addingNotes": "Ajout des notes au message…",
         "seekValueNoted": "{{position}}, image annotée",

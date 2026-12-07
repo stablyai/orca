@@ -190,7 +190,8 @@ export function useNativeChatDelayedFlag(on: boolean, delayMs: number): boolean 
 }
 
 /** Why a frame wasn't captured, and what helps: a failed read can be tried again; a full store
- *  can't take one more until the notes so far are added. */
+ *  can't take one more until the notes so far are added; a time the file has no picture for
+ *  never will, so that one doesn't say to retry. */
 export function nativeChatVideoCaptureFailedText(
   t: Translate,
   result: Exclude<NativeChatVideoCaptureResult, 'held'>
@@ -200,6 +201,9 @@ export function nativeChatVideoCaptureFailedText(
       'components.native-chat.notes.captureFull',
       'No room for another frame. Close to add these notes, then open the video again for more.'
     )
+  }
+  if (result === 'unreadable') {
+    return t('components.native-chat.notes.captureUnreadable', 'Can’t read the video at this time.')
   }
   return result === 'covered'
     ? t(

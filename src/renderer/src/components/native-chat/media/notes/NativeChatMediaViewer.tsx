@@ -325,6 +325,8 @@ function ViewerBody({
             viewportRef.current = element
             setCanvas(element)
           }}
+          // A frame capture waits for the picture to lie inside this before reading it.
+          data-native-chat-media-viewport=""
           onPointerDownCapture={() => {
             onFreezeDockTop(null)
             menuOpenAtPointerDownRef.current = Boolean(

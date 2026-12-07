@@ -14,10 +14,18 @@ import {
   nextVideoFrame,
   type NativeChatVideoSnapshot
 } from './native-chat-video-frames'
+import {
+  nativeChatPictureSettled,
+  nativeChatVideoShowsTime,
+  nextPresentedPicture,
+  NATIVE_CHAT_VIDEO_PICTURE_WAIT_MS
+} from './native-chat-video-picture'
 
-/** What capturing a frame came to: held, failed, refused because the frames kept are full, or
- *  refused because something was on top of the picture and would have been sent with it. */
-export type NativeChatVideoCaptureResult = 'held' | 'failed' | 'full' | 'covered'
+/** What capturing a frame came to: held, failed, refused because the frames kept are full,
+ *  refused because something was on top of the picture and would have been sent with it, or
+ *  refused because the file has no picture at that time (it is cut short) and the one on screen
+ *  is from earlier. */
+export type NativeChatVideoCaptureResult = 'held' | 'failed' | 'full' | 'covered' | 'unreadable'
 
 /** The capture rect: the frame's on-screen box, inset to whole pixels so no letterbox edge shows. */
 function frameRect(layer: HTMLElement): { x: number; y: number; width: number; height: number } {
@@ -25,6 +33,10 @@ function frameRect(layer: HTMLElement): { x: number; y: number; width: number; h
   const x = Math.ceil(box.left)
   const y = Math.ceil(box.top)
   return { x, y, width: Math.floor(box.right) - x, height: Math.floor(box.bottom) - y }
+}
+
+function sameRect(a: ReturnType<typeof frameRect>, b: ReturnType<typeof frameRect>): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 }
 
 /** Captures the frame at `time` from the window, in the media-work queue, and offers it to `add`.
@@ -71,6 +83,15 @@ async function captureVideoFrame({
       ) {
         return 'failed'
       }
+      // A file cut short says it is longer than its pictures and holds its last one past them: a
+      // picture labelled with this time must be this time's.
+      if (pending && !nativeChatVideoShowsTime(pending, time)) {
+        // The picture of a time just moved to may still be on its way to the screen.
+        await nextPresentedPicture(pending, NATIVE_CHAT_VIDEO_PICTURE_WAIT_MS)
+        if (!nativeChatVideoShowsTime(pending, time)) {
+          return 'unreadable'
+        }
+      }
       const element = onFrame()
       const target = layer.current
       if (!captureFrame || !element || !target || element !== pending) {
@@ -79,12 +100,19 @@ async function captureVideoFrame({
       if (element.currentSrc !== source) {
         return 'failed'
       }
-      const rect = frameRect(target)
       const showOverlays = hideNativeChatCaptureOverlays()
       let shot: Awaited<ReturnType<typeof captureFrame>>
+      let rect: ReturnType<typeof frameRect>
       try {
         // The marks, focus ring and overlays are hidden by now: let that paint, then read.
         await nextVideoFrame(element)
+        // Measured only once the picture has its place for the viewer's present size: measured
+        // earlier, a resize or the notes panel opening moves the picture off the rect, and the
+        // cover check and the read both land beside it.
+        if (!(await nativeChatPictureSettled(target))) {
+          return 'failed'
+        }
+        rect = frameRect(target)
         const picture = target.parentElement ?? target
         if (nativeChatFrameCovered(picture, rect)) {
           return 'covered'
@@ -93,8 +121,12 @@ async function captureVideoFrame({
       } finally {
         showOverlays()
       }
-      // Published only if nothing moved while it was read.
-      if (onFrame() !== element || element.currentSrc !== source) {
+      // Published only if nothing moved while it was read: the frame, the file, or the picture.
+      if (
+        onFrame() !== element ||
+        element.currentSrc !== source ||
+        !sameRect(frameRect(target), rect)
+      ) {
         return 'failed'
       }
       const snapshot: NativeChatVideoSnapshot = {
@@ -146,6 +178,7 @@ export function useNativeChatVideoFrames({
   useEffect(() => {
     alive.current = true
     const held = snapshots.current
+    held.enter()
     return () => {
       alive.current = false
       held.leave()

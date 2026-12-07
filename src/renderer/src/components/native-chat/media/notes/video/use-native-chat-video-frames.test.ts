@@ -4,6 +4,7 @@
 // (its width is the PNG's byte length), so each test checks the picture a note would be drawn on.
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { followNativeChatVideoPictures } from './native-chat-video-picture'
 import { useNativeChatVideoFrames } from './use-native-chat-video-frames'
 
 let captures = 0
@@ -75,7 +76,9 @@ function setup(keepTimes: readonly number[] = []) {
     seek: (to: boolean) => (seeking = to),
     decode: (state: number) => (readyState = state),
     swapSource: (src: string) => (currentSrc = src),
-    cover: (element: Element) => (onTop = element)
+    cover: (element: Element) => (onTop = element),
+    layer,
+    picture
   }
 }
 
@@ -172,6 +175,95 @@ it('waits for the first frame to be decoded: metadata alone has no picture yet',
     expect(await result).toBe('held')
   })
   expect(await drawnFrom(hook, 0.5)).toBe(captured(1))
+})
+
+it('a file cut short never has its last picture captured under a later time', async () => {
+  // Says 20 s; its pictures end at 8.867 s. Moved past them, the element keeps showing the last.
+  const times = [2, 15, 19.9, 9, 8.85, 5]
+  const { video, hook } = setup(times)
+  const lastPicture = 8.867
+  let onScreen = 0
+  const waiting: VideoFrameRequestCallback[] = []
+  video.requestVideoFrameCallback = (callback) => waiting.push(callback)
+  // Puts the picture for the video's time on screen; an unchanged picture is not presented again.
+  const moveTo = (time: number): void => {
+    video.currentTime = time
+    const picture = Math.min(time, lastPicture)
+    if (picture !== onScreen) {
+      onScreen = picture
+      for (const callback of waiting.splice(0)) {
+        callback(0, {
+          mediaTime: picture,
+          presentationTime: 0,
+          expectedDisplayTime: 0,
+          width: 960,
+          height: 540,
+          presentedFrames: 1
+        })
+      }
+    }
+  }
+  followNativeChatVideoPictures(video)
+  // A capture reads the screen: its bytes say which picture it holds (in milliseconds).
+  const readScreen = async () => ({
+    png: new Uint8Array(Math.round(onScreen * 1000)),
+    width: 960,
+    height: 540
+  })
+  Object.assign(window, { api: { nativeChat: { captureFrame: readScreen } } })
+  const results: Record<number, string> = {}
+  for (const time of times) {
+    moveTo(time)
+    await act(async () => {
+      results[time] = await hook.result.current.ensure(time)
+    })
+  }
+  expect(results).toEqual({
+    2: 'held',
+    15: 'unreadable',
+    19.9: 'unreadable',
+    9: 'unreadable',
+    8.85: 'held',
+    5: 'held'
+  })
+  // Every frame kept holds the picture of its own time.
+  for (const time of times.filter((at) => results[at] === 'held')) {
+    expect((await drawnFrom(hook, time)) / 1000).toBe(time)
+  }
+})
+
+it('a capture just after the viewer narrows reads the picture where it settles, not under the panel', async () => {
+  const { video, hook, layer, picture } = setup()
+  // The viewport beside the notes panel: x 0 to 856 in a 1200 px window. The panel is on top
+  // of everything right of it.
+  const viewport = document.createElement('div')
+  viewport.setAttribute('data-native-chat-media-viewport', '')
+  viewport.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 856, height: 780 })
+  picture.replaceWith(viewport)
+  viewport.append(picture)
+  const panel = document.createElement('section')
+  document.body.append(panel)
+  Object.defineProperty(document, 'elementFromPoint', {
+    configurable: true,
+    value: (x: number) => (x > 856 ? panel : layer)
+  })
+  // The picture keeps its place for the full 1200 px width until the viewer's new size reaches
+  // it, three frames after the click.
+  let frames = 0
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames += 1
+    callback(0)
+    return 0
+  })
+  layer.getBoundingClientRect = () =>
+    frames < 3
+      ? DOMRect.fromRect({ x: 96, y: 64, width: 1008, height: 567 })
+      : DOMRect.fromRect({ x: 20, y: 160, width: 816, height: 459 })
+  video.currentTime = 1
+  await act(async () => {
+    expect(await hook.result.current.ensure(1)).toBe('held')
+  })
+  expect(await drawnFrom(hook, 1)).toBe(captured(1))
 })
 
 it('refuses a frame something covers', async () => {

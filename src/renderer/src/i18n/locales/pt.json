@@ -24511,6 +24511,7 @@
         "videoNotLocal": "Notas em quadros de vídeo funcionam para vídeos em espaços de trabalho neste computador, não em hosts SSH nem em servidores pareados.",
         "zoomWhileAnnotating": "As notas vão no quadro inteiro",
         "seekValue": "{{time}} de {{duration}}",
+        "captureUnreadable": "Não é possível ler o vídeo neste ponto.",
         "closeBusy": "Outras notas estão sendo adicionadas. Feche de novo em instantes.",
         "addingNotes": "Adicionando notas à mensagem…",
         "seekValueNoted": "{{position}}, quadro com notas",

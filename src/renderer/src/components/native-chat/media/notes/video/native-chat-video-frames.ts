@@ -85,8 +85,13 @@ export class NativeChatVideoSnapshots {
     this.reserve()
   }
 
-  /** The viewer closed. Its share of the ledger goes back once no hand-off reads these frames: one
-   *  that outlives the viewer (it closed mid-hand-off) keeps them, and their share, until it ends. */
+  /** The viewer is open, again after a remount (which leaves first). */
+  enter(): void {
+    this.left = false
+  }
+
+  /** The viewer closed. The frames and their share of the ledger go once no hand-off reads them:
+   *  one that outlives the viewer (it closed mid-hand-off) keeps them until it ends. */
   leave(): void {
     this.left = true
     this.releaseIfDone()
@@ -109,6 +114,8 @@ export class NativeChatVideoSnapshots {
     if (this.left && this.holds === 0) {
       this.reservation?.()
       this.reservation = null
+      // Nothing reads them now: their bytes go with the last reference, not with the viewer's.
+      this.frames.length = 0
     }
   }
 

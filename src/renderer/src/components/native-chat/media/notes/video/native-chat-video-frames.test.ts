@@ -201,8 +201,23 @@ describe('NativeChatVideoSnapshots', () => {
     const handOff = first.hold()
     first.leave()
     expect(nativeChatMediaBytesHeld().frames).toBe(3 * quarter)
+    expect(first.find(0)).toBeDefined()
     handOff()
     expect(nativeChatMediaBytesHeld().frames).toBe(quarter)
+    // And the frames themselves go with their share: nothing can read them now.
+    expect(first.size).toBe(0)
     expect(second.add(sized(1, 2 * quarter), [0, 1])).toBe(true)
+  })
+
+  it('a viewer mounted again keeps its frames when a hand-off ends', () => {
+    const frames = fresh()
+    // A remount leaves, then enters again, with the viewer still open.
+    frames.leave()
+    frames.enter()
+    expect(frames.add(sized(0, 10), [0])).toBe(true)
+    const handOff = frames.hold()
+    handOff()
+    expect(frames.find(0)).toBeDefined()
+    expect(nativeChatMediaBytesHeld().frames).toBe(10)
   })
 })
