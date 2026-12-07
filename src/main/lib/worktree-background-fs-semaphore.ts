@@ -50,8 +50,12 @@ export type BackgroundWorktreeFsSlotOptions = {
   stallReleaseMs?: number
 }
 
+// Cap early stall permit releases so total in-flight native FS ops (2 active + 1 stalled <= 3) never exhaust Node's 4-thread libuv pool.
+const MAX_EARLY_STALL_RELEASES = 1
+
 const backgroundWorktreeFsSemaphore = new PrioritySemaphore(BACKGROUND_WORKTREE_FS_CONCURRENCY)
 const stalledScopes = new Map<string, ScopeStallState>()
+let earlyReleasedStalls = 0
 
 function waitUntilScopeUnstalled(scopeKey: string, signal?: AbortSignal): Promise<void> {
   const state = stalledScopes.get(scopeKey)
@@ -125,6 +129,7 @@ export async function withBackgroundWorktreeFsSlot<T>(
 
   let released = false
   let markedStalled = false
+  let releasedEarly = false
   const releaseOnce = (): void => {
     if (released) {
       return
@@ -143,7 +148,11 @@ export async function withBackgroundWorktreeFsSlot<T>(
             markedStalled = true
             markScopeStalled(scopeKey)
           }
-          releaseOnce()
+          if (earlyReleasedStalls < MAX_EARLY_STALL_RELEASES) {
+            earlyReleasedStalls += 1
+            releasedEarly = true
+            releaseOnce()
+          }
         }, stallReleaseMs)
       : null
   stallTimer?.unref()
@@ -153,6 +162,9 @@ export async function withBackgroundWorktreeFsSlot<T>(
   } finally {
     if (stallTimer !== null) {
       clearTimeout(stallTimer)
+    }
+    if (releasedEarly) {
+      earlyReleasedStalls -= 1
     }
     releaseOnce()
     if (markedStalled && scopeKey) {

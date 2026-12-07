@@ -475,3 +475,35 @@ it('falls back queued reads after the 3rd crash without spawning a 4th worker', 
     await rm(fixture, { recursive: true, force: true })
   }
 })
+
+it('evicts removed pending folder markers so healthy folders keep detecting Git upgrades', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-removed-markers-'))
+  const healthy = join(fixture, 'healthy')
+  await mkdir(join(healthy, '.git'), { recursive: true })
+  const held = Promise.withResolvers<Stats>()
+  const releaseOne = Promise.withResolvers<Stats>()
+  const stalePaths = Array.from({ length: 16 }, (_, index) => join(fixture, `stale-${index}`))
+  stalePaths.forEach((path, index) => {
+    delayedStats.set(join(path, '.git'), () => (index === 2 ? releaseOne.promise : held.promise))
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const first = readWorktreeStats({ type: 'folder-markers', paths: stalePaths })
+    await vi.advanceTimersByTimeAsync(20_000)
+    await expect(first).resolves.toEqual({ type: 'folder-markers', signatures: [] })
+
+    const secondPromise = readWorktreeStats({ type: 'folder-markers', paths: [healthy] })
+    releaseOne.resolve(await stat(fixture))
+    const second = await secondPromise
+    expect(second.type).toBe('folder-markers')
+    if (second.type === 'folder-markers') {
+      expect(second.signatures).toHaveLength(1)
+      expect(second.signatures[0]![0]).toBe(0)
+    }
+  } finally {
+    releaseOne.resolve(await stat(fixture))
+    held.resolve(await stat(fixture))
+    delayedStats.clear()
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
