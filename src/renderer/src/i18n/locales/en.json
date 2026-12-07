@@ -3303,7 +3303,8 @@
             "7d4bc516ee": "Failed to switch profile",
             "f518e89aa5": "Project already exists in that profile",
             "f03ae7f27b": "Failed to transfer project",
-            "signInTimedOut": "Sign-in timed out"
+            "signInTimedOut": "Sign-in timed out",
+            "authStatusFailed": "Could not verify your organization sign-in status."
           }
         },
         "runtime": {
@@ -21935,7 +21936,10 @@
         "orgSwitchTitle": "Switch to an approved organization",
         "orgSwitchDescription": "Your active organization is not approved for this device. Switch to an approved organization to continue.",
         "switchToNamedOrg": "Switch to {{org}}",
-        "switchOrg": "Switch organization"
+        "switchOrg": "Switch organization",
+        "statusErrorTitle": "Unable to verify organization access",
+        "statusErrorDescription": "Orca could not check your organization sign-in status. Try again to continue.",
+        "retryStatusCheck": "Retry"
       }
     },
     "i18n": {
