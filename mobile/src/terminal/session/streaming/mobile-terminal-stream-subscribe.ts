@@ -6,13 +6,14 @@ import { keepsTerminalPaneVisible } from '../pane-layout/mobile-terminal-pane-la
 import type { MobileSessionTerminalListModel } from '../inventory/use-mobile-session-terminal-list'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
 import type { TerminalWebViewHandle } from '../../webview/terminal-webview-contract'
+import { terminalViewportUpdate } from '../../host-operations/mobile-terminal-operations'
 import { terminalDisplayModeAdopter } from './terminal-stream-layout'
 
 type Sub = MobileSessionTerminalSubscriptionFoundationModel
+type SubFn = (handle: string, options?: MobileTerminalSubscribeOptions) => void
 type List = Partial<Omit<MobileSessionTerminalListModel, 'subscribeToTerminal'>> & {
   subscribeToTerminal?: SubFn
 }
-type SubFn = (handle: string, options?: MobileTerminalSubscribeOptions) => void
 export type MobileTerminalSubscribeOptions = { intent?: 'user' }
 export type MobileTerminalUnsubscribeOptions = { preserveExplicitOpen?: boolean }
 export type ExplicitOpenIntentTracker = {
@@ -20,16 +21,16 @@ export type ExplicitOpenIntentTracker = {
   markAcknowledged: () => void
   restoreIfUnacknowledged: () => void
 }
-const coveredByChat = (s: Partial<Sub>, h: string): boolean =>
+const coveredByChat = (s: Partial<Sub>, h: string) =>
   !!s.showNativeChatRef &&
   !!s.activeHandleRef &&
   isTerminalCoveredByNativeChat(s.showNativeChatRef.current, s.activeHandleRef.current, h)
-export function setPendingOpenTarget(s: Partial<Sub>, value: boolean | string): void {
+export function setPendingOpenTarget(s: Partial<Sub>, v: boolean | string): void {
   if (s.awaitingInitialRouteOpenRef) {
-    s.awaitingInitialRouteOpenRef.current = value
+    s.awaitingInitialRouteOpenRef.current = v
   }
 }
-export const preservesExplicitOpenOnRelease = (s: Partial<Sub>, h: string): boolean =>
+export const preservesExplicitOpenOnRelease = (s: Partial<Sub>, h: string) =>
   Boolean(
     s.visibleTerminalHandlesRef?.current.includes(h) ||
     ps.pendingSelectionWantsHandle(s.pendingSelectionRef?.current ?? null, h)
@@ -39,12 +40,12 @@ export function applyPendingRouteOpen(s: Partial<Sub>, subscribe: SubFn): void {
     return
   }
   const h = s.activeHandleRef?.current
+  const tabType = s.activeSessionTabTypeRef?.current
   if (h) {
     subscribe(h, { intent: 'user' })
-  } else if (s.activeSessionTabTypeRef?.current === 'terminal') {
-    s.awaitingInitialRouteOpenRef.current = s.activeSessionTabIdRef?.current ?? true
-  } else if (s.activeSessionTabTypeRef?.current !== null) {
-    s.awaitingInitialRouteOpenRef.current = false
+  } else if (tabType !== null) {
+    s.awaitingInitialRouteOpenRef.current =
+      tabType === 'terminal' ? (s.activeSessionTabIdRef?.current ?? true) : false
   }
 }
 export function noteExplicitTerminalOpen(
@@ -60,11 +61,17 @@ export function noteExplicitTerminalOpen(
   const busy = s.subscribingHandlesRef?.current.has(h) ?? false
   const lease = s.leaseOnlyHandlesRef?.current.has(h) ?? false
   const mode = s.terminalModesRef?.current.get(h)
-  const upgrade = unsub && !busy && !lease && (mode === undefined || mode === 'desktop')
-  const ready = s.client && s.clientId != null && s.unsubscribeTerminalRef
-  if (ready && upgrade && !coveredByChat(s, h)) {
-    s.unsubscribeTerminalRef?.current(h)
-    s.terminalResume?.forget(h)
+  const vp = s.getTerminalPaneViewport?.(h).viewportRef.current ?? s.viewportRef?.current
+  const up = mode === undefined || mode === 'desktop' || !vp || s.client?.getState() !== 'connected'
+  if (s.client && s.clientId != null && unsub && !busy && !lease && !coveredByChat(s, h)) {
+    if (up && s.unsubscribeTerminalRef) {
+      s.unsubscribeTerminalRef.current(h)
+      s.terminalResume?.forget(h)
+    } else if (!up && vp) {
+      const client = { id: s.clientId, type: 'mobile' as const }
+      const req = { terminal: h, client, viewport: vp, claim: true }
+      void terminalViewportUpdate.request(s.client, req).catch(() => {})
+    }
   }
   if (lease || !s.terminalUnsubsRef?.current.has(h) || busy) {
     s.explicitOpenHandlesRef?.current.add(h)
@@ -103,7 +110,6 @@ export function clearPendingTerminalSelection(
     s.explicitOpenHandlesRef?.current.delete(dropped)
   }
 }
-
 export function applyActiveTabTerminalSelection(
   s: List,
   active: { id: string; type: string; terminal?: string | null },
@@ -132,7 +138,6 @@ export function applyActiveTabTerminalSelection(
     s.subscribeToTerminal?.(next, explicit ? { intent: 'user' } : undefined)
   }
 }
-
 export function createExplicitOpenIntentTracker(
   handles: Set<string>,
   handle: string,
@@ -145,12 +150,11 @@ export function createExplicitOpenIntentTracker(
   return {
     userOpenIntent,
     markAcknowledged() {
-      if (acked) {
-        return
-      }
-      acked = true
-      if (userOpenIntent || (covered && had && (isStillCovered?.() ?? true))) {
-        handles.delete(handle)
+      if (!acked) {
+        acked = true
+        if (userOpenIntent || (covered && had && (isStillCovered?.() ?? true))) {
+          handles.delete(handle)
+        }
       }
     },
     restoreIfUnacknowledged() {
@@ -160,13 +164,7 @@ export function createExplicitOpenIntentTracker(
     }
   }
 }
-
-export function armMobileTerminalSubscription(
-  s: Sub,
-  h: string,
-  cov: boolean,
-  recover: () => void
-) {
+export function armMobileTerminalSubscription(s: Sub, h: string, cov: boolean, rec: () => void) {
   s.subscribingHandlesRef.current.add(h)
   s.leaseOnlyHandlesRef.current[cov ? 'add' : 'delete'](h)
   s.terminalModesRef.current.delete(h)
@@ -174,11 +172,11 @@ export function armMobileTerminalSubscription(
   s.subscribeSeqRef.current.set(h, seq)
   let lifetime!: ReturnType<typeof createMobileTerminalStreamLifetime>
   const still = () => lifetime.isCurrent() && coveredByChat(s, h)
-  const explicit = s.explicitOpenHandlesRef.current
-  const explicitOpenIntent = createExplicitOpenIntentTracker(explicit, h, cov, still)
+  const exp = s.explicitOpenHandlesRef.current
+  const explicitOpenIntent = createExplicitOpenIntentTracker(exp, h, cov, still)
   const onEnd = () => {
     s.unsubscribeTerminalRef.current(h)
-    recover()
+    rec()
     explicitOpenIntent.restoreIfUnacknowledged()
   }
   lifetime = createMobileTerminalStreamLifetime({

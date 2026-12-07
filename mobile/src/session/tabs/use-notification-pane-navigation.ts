@@ -32,14 +32,14 @@ export function useNotificationPaneNavigation({
 
   useEffect(() => {
     const paneKey = request?.value
-    if (!request || applied.current === request) {
+    if (!request || applied.current === request || !paneKey) {
       return
     }
-    if (!paneKey || !terminalsLoaded) {
-      return
-    }
-    // A targeted pane navigation owns its target; prevent a same-session route open from claiming the old terminal.
+    // A targeted pane navigation owns its target; clear generic route open before waiting for inventory.
     setPendingOpenTarget({ awaitingInitialRouteOpenRef }, false)
+    if (!terminalsLoaded) {
+      return
+    }
     if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
       applied.current = request
       return
