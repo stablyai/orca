@@ -38,6 +38,9 @@ function tellSentMessageAdmitted(
   if (
     record &&
     !('queued' in sent) &&
+    !(
+      sent.submission?.targetSelection && sent.submission.targetSelection.agent !== record.provider
+    ) &&
     !params.continuation &&
     params.usageLimitContinuationOfTurnItemId === undefined
   ) {

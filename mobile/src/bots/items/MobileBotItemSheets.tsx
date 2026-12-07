@@ -29,6 +29,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import {
   MobileBotItemSnoozeSheets,
@@ -283,7 +284,7 @@ function WaitNoteSheet({
         title={t('bots.items.wait.placeholder', 'Waiting on')}
         subtitle={count === 1 ? title : t('bots.items.wait.count', '{{count}} items', { count })}
         value={note}
-        onChangeText={(text) => setNote(text.slice(0, BOT_ITEM_LIMITS.wait))}
+        onChangeText={(text) => setNote(sliceAtCodeUnitLimit(text, BOT_ITEM_LIMITS.wait))}
         placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
         busy={busy}
         submitBlocked={!online}

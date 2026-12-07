@@ -5,6 +5,7 @@ export type MobileConnectionDiagnosticPath = 'lan' | 'tailscale' | 'relay'
 
 export type ConnectionDiagnosticCode =
   | 'native-render-failed'
+  | 'js-thread-stalled'
   | 'client-session-started'
   | 'app-resumed'
   | 'network-changed'

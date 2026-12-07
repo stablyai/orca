@@ -10,6 +10,8 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
+import { finishWorktreeNameSegment } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
@@ -17,24 +19,23 @@ import { cleanupCompanionMembersForWorktree } from './project-worktree-companion
 type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1]
 
 function sanitizeWorkspaceSegment(raw: string, fallback: string): string {
-  const cleaned = raw
+  const cleaned = foldLatinAccents(raw)
     .trim()
     .toLowerCase()
     .replaceAll(/[\\/\s]+/g, '-')
     .replaceAll(/[^a-z0-9._-]+/g, '-')
-    .replace(/^\.+/, '')
-    .replace(/^-+|-+$/g, '')
-  return cleaned || fallback
+  return finishWorktreeNameSegment(cleaned, process.platform) || fallback
 }
 
 function sanitizeBranchName(raw: string, fallback: string): string {
-  const cleaned = raw
+  const cleaned = foldLatinAccents(raw)
     .trim()
     .replaceAll(/\s+/g, '-')
     .replaceAll(/[^a-zA-Z0-9._/-]+/g, '-')
-    .replaceAll(/\/{2,}/g, '/')
-    .replace(/^\/+|\/+$/g, '')
-    .replace(/^-+|-+$/g, '')
+    .split('/')
+    .map((segment) => finishWorktreeNameSegment(segment, process.platform))
+    .filter(Boolean)
+    .join('/')
   return cleaned || fallback
 }
 

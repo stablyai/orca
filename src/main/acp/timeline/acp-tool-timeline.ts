@@ -284,7 +284,11 @@ export class AcpToolTimeline {
             kind: 'diff',
             path: content.path,
             patch: journalPayload(
-              boundedPatch(content.path, content.oldText ?? '', content.newText)
+              boundedPatch(
+                content.path,
+                content.oldText ?? (dialect.diffNullOldTextIsNewFile ? null : ''),
+                content.newText
+              )
             )
           },
           join

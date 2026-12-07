@@ -23,6 +23,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import {
   applyChatTabReference,
+  chatTabReferenceFields,
   chatTabReferenceForPublication
 } from './structured-session-chat-tab-reference'
 import type { StructuredSessionTabPublicationInput } from './structured-session-tab-publication-input'
@@ -231,25 +232,6 @@ export function projectStructuredSessionTab(
     }
     return
   }
-  const tab: RuntimeMobileSessionAgentTab = {
-    type: 'agent-session',
-    id,
-    title: defaultAgentChatLabel(input.agent),
-    sessionId: input.sessionId,
-    agent: input.agent,
-    ...(resolvedReference
-      ? {
-          tabReference: resolvedReference.reference,
-          tabReferenceSource: resolvedReference.source
-        }
-      : {}),
-    isActive: input.activate
-  }
-  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
-    ...candidate,
-    isActive: input.activate ? false : candidate.isActive
-  }))
-  tabs.push(tab)
   const navigation = existing ?? input.savedOrder
   const priorGroups = navigation?.tabGroups ?? [
     {
@@ -271,6 +253,23 @@ export function projectStructuredSessionTab(
         input.placement,
         existing?.tabs.flatMap((row) => (row.type === 'agent-session' ? [row] : []))
       )
+  const appendToGroup =
+    !input.savedOrder && !listingGroupId && !input.placedByWindow && !placement.afterTabId
+  const tab: RuntimeMobileSessionAgentTab = {
+    type: 'agent-session',
+    id,
+    title: defaultAgentChatLabel(input.agent),
+    sessionId: input.sessionId,
+    agent: input.agent,
+    ...chatTabReferenceFields(resolvedReference),
+    ...(appendToGroup ? { appendToGroup: true as const } : {}),
+    isActive: input.activate
+  }
+  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
+    ...candidate,
+    isActive: input.activate ? false : candidate.isActive
+  }))
+  tabs.push(tab)
   const groupId =
     (input.savedOrder ? placement.groupId : (listingGroupId ?? placement.groupId)) ??
     priorGroups[0]?.id ??

@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import {
   createQueuedMessageTestRig,
@@ -74,7 +73,7 @@ it('retries a held pick on its own agent, switching first', async () => {
   await current.settleAccepted(running, 'running')
   await eventually(async () =>
     expect(await card(current, messageId)).toMatchObject({
-      holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+      state: 'returned'
     })
   )
   const before = current.dispatch.mock.calls.length
@@ -103,7 +102,7 @@ it('never steers a pick into the running turn; it switches once the turn ends', 
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })
 
-it('keeps a card picked for another agent out of Send all', () => {
+it('splits Send all where the target agent changes', () => {
   const row = (targetSelection?: { agent: string }) => ({
     body: {
       kind: 'message' as const,
@@ -114,15 +113,21 @@ it('keeps a card picked for another agent out of Send all', () => {
     queuedAt: null,
     ...(targetSelection ? { targetSelection } : {})
   })
-  expect(queueBatchCompatibility([row(), row({ agent: 'claude' })], undefined, 'claude')).toEqual({
-    options: null
+  const r1 = row()
+  const r2 = row({ agent: 'claude' })
+  const r3 = row({ agent: 'codex' })
+  expect(queueBatchCompatibility([r1, r2], undefined, 'claude')).toMatchObject({
+    runs: [{ cards: [r1, r2], options: null }]
   })
-  expect(queueBatchCompatibility([row(), row({ agent: 'codex' })], undefined, 'claude')).toEqual({
-    block: 'separate'
+  expect(queueBatchCompatibility([r1, r3], undefined, 'claude')).toMatchObject({
+    runs: [
+      { cards: [r1], options: null },
+      { cards: [r3], options: null, targetSelection: { agent: 'codex' } }
+    ]
   })
-  // Unreleased, picks are ignored, so Send all batches exactly as before.
-  expect(queueBatchCompatibility([row(), row({ agent: 'codex' })], undefined, undefined)).toEqual({
-    options: null
+  // Unreleased, picks are ignored, so Send all batches into one run exactly as before.
+  expect(queueBatchCompatibility([r1, r3], undefined, undefined)).toMatchObject({
+    runs: [{ cards: [r1, r3], options: null }]
   })
 })
 
@@ -133,7 +138,7 @@ it('sends a saved picked card now with its own options once switching is off, as
   await current.settleAccepted(running, 'running')
   await eventually(async () =>
     expect(await card(current, messageId)).toMatchObject({
-      holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+      state: 'returned'
     })
   )
   const before = current.dispatch.mock.calls.length
