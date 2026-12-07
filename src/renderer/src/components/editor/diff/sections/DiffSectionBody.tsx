@@ -33,6 +33,7 @@ import type { EditorTypography } from '../../../../../../shared/editor/editor-ty
 import { MarkdownDiffViewer } from '../../editor-lazy-views'
 import { MarkdownDiffFallbackNotice } from '../../markdown-diff/markdown-diff-blocks'
 import type { EffectiveMarkdownDiffViewMode } from '../../markdown-diff/markdown-diff-mode'
+import { useDiffEditorRegistration } from '../review/diff-navigation-context'
 
 const ImageDiffViewer = lazy(() => import('../large-files/ImageDiffViewer'))
 
@@ -88,11 +89,13 @@ export function DiffSectionBody({
   const t = useTranslate()
   const language = usePluginSyntaxLanguage(section.path, coreLanguage)
   const monacoTheme = useMonacoTheme(isDark)
+  const { registerDiffEditor, unregisterDiffEditor } = useDiffEditorRegistration()
   const renderLimit = section.largeDiffRenderLimit?.limited ? section.largeDiffRenderLimit : null
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const wordWrapMountFrameRef = useRef(0)
   const diffWordWrapRef = useRef(diffWordWrap)
+  const sectionIndexRef = useRef(index)
   // Why: @monaco-editor/react calls updateOptions whenever this object's identity changes.
   const editorOptions = useMemo<editor.IDiffEditorConstructionOptions>(
     () => ({
@@ -120,19 +123,34 @@ export function DiffSectionBody({
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
-  }, [diffWordWrap])
+    sectionIndexRef.current = index
+  }, [diffWordWrap, index])
+  useEffect(() => {
+    if (diffEditorRef.current) {
+      registerDiffEditor(diffEditorRef.current, { order: index })
+    }
+  }, [index, registerDiffEditor])
+  useEffect(() => {
+    return () => {
+      if (diffEditorRef.current) {
+        unregisterDiffEditor(diffEditorRef.current)
+      }
+    }
+  }, [unregisterDiffEditor])
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
     applyModelLanguage([models?.original, models?.modified], language)
   }, [language])
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
+    registerDiffEditor(diffEditor, { order: sectionIndexRef.current })
     applyModelLanguage([diffEditor.getModel()?.original, diffEditor.getModel()?.modified], language)
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
     diffEditor.getModifiedEditor().onDidDispose(() => {
       cleanupHorizontalWheelScroll()
       cleanupCursorReveal()
+      unregisterDiffEditor(diffEditor)
       if (diffEditorRef.current !== diffEditor) {
         return
       }
@@ -265,17 +283,19 @@ export function DiffSectionBody({
           reason="oversized"
           onSwitchToSource={onSwitchMarkdownToSource}
         />
-      ) : markdownDiffMode === 'rendered' ? (
+      ) : markdownDiffMode === 'rendered' && markdownFilePath ? (
         // Row-local Suspense prevents virtualized-list unmount loops while the lazy chunk loads.
         <Suspense fallback={null}>
           <MarkdownDiffViewer
             originalContent={section.originalContent}
             modifiedContent={section.modifiedContent}
-            filePath={markdownFilePath ?? section.path}
+            filePath={markdownFilePath}
             sourceWorktreeId={worktreeId ?? null}
             sourceRuntimeEnvironmentId={runtimeEnvironmentId ?? undefined}
             layout="intrinsic"
             onSwitchToSource={onSwitchMarkdownToSource}
+            registerChangeNavigation
+            navigationOrder={index}
           />
         </Suspense>
       ) : (

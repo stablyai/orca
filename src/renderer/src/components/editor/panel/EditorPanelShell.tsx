@@ -1,4 +1,4 @@
-import { Suspense, type JSX, type Ref } from 'react'
+import { Suspense, useEffect, type JSX, type Ref } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
 import { useAppStore } from '@/store/index'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
@@ -102,6 +102,12 @@ export function EditorPanelShell({
   onRenameConfirm,
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
+  useEffect(() => {
+    if (model.shouldLockAutoMarkdownSourceFallback) {
+      onSwitchMarkdownDiffToSource?.()
+    }
+  }, [model.shouldLockAutoMarkdownSourceFallback, onSwitchMarkdownDiffToSource])
+
   return (
     <div ref={panelRef} className="flex flex-col flex-1 min-w-0 min-h-0">
       {shouldShowEditorPanelHeader(activeFile, model.isCombinedDiff) && (

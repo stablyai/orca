@@ -1,8 +1,81 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 export type DiffScrollAnchor = {
   sourceTop: number
   targetTop: number
+}
+
+const PROGRAMMATIC_JUMP_IDLE_SETTLE_MS = 120
+const PROGRAMMATIC_JUMP_MAX_DURATION_MS = 800
+
+export type ScrollSyncSuppressor = {
+  isSuppressed: () => boolean
+  beginProgrammaticJump: () => void
+  noteProgrammaticScrollEvent: () => void
+  clear: () => void
+}
+
+/** Suppresses cross-pane scroll sync while a programmatic change jump settles across both panes. */
+export function createScrollSyncSuppressor({
+  now = () => Date.now(),
+  setTimer = (callback, ms) => window.setTimeout(callback, ms),
+  clearTimer = (id) => window.clearTimeout(id)
+}: {
+  now?: () => number
+  setTimer?: (callback: () => void, ms: number) => number
+  clearTimer?: (id: number) => void
+} = {}): ScrollSyncSuppressor {
+  let active = false
+  let deadline = 0
+  let settleTimer: number | null = null
+
+  const cancelTimer = (): void => {
+    if (settleTimer !== null) {
+      clearTimer(settleTimer)
+      settleTimer = null
+    }
+  }
+
+  const clear = (): void => {
+    active = false
+    deadline = 0
+    cancelTimer()
+  }
+
+  const scheduleSettle = (): void => {
+    cancelTimer()
+    const remaining = deadline - now()
+    if (remaining <= 0) {
+      clear()
+      return
+    }
+    settleTimer = setTimer(clear, Math.min(PROGRAMMATIC_JUMP_IDLE_SETTLE_MS, remaining))
+  }
+
+  return {
+    isSuppressed: () => {
+      if (!active) {
+        return false
+      }
+      if (now() >= deadline) {
+        clear()
+        return false
+      }
+      return true
+    },
+    beginProgrammaticJump: () => {
+      active = true
+      deadline = now() + PROGRAMMATIC_JUMP_MAX_DURATION_MS
+      scheduleSettle()
+    },
+    noteProgrammaticScrollEvent: () => {
+      if (!active) {
+        return
+      }
+      scheduleSettle()
+    },
+    clear
+  }
 }
 
 /** Map a pane scroll offset across matched block anchors via piecewise-linear interpolation. */
@@ -29,17 +102,16 @@ export function computeSyncedScrollTop({
 
   const points: DiffScrollAnchor[] = [{ sourceTop: 0, targetTop: 0 }]
   for (const anchor of anchors) {
-    const clampedSource = Math.max(0, Math.min(sourceMaxScroll, anchor.sourceTop))
+    if (anchor.sourceTop <= 0 || anchor.sourceTop >= sourceMaxScroll) {
+      continue
+    }
     const clampedTarget = Math.max(0, Math.min(targetMaxScroll, anchor.targetTop))
     const prev = points.at(-1)
-    if (prev && clampedSource > prev.sourceTop && clampedTarget >= prev.targetTop) {
-      points.push({ sourceTop: clampedSource, targetTop: clampedTarget })
+    if (prev && anchor.sourceTop > prev.sourceTop && clampedTarget >= prev.targetTop) {
+      points.push({ sourceTop: anchor.sourceTop, targetTop: clampedTarget })
     }
   }
-  const last = points.at(-1)
-  if (last && last.sourceTop < sourceMaxScroll) {
-    points.push({ sourceTop: sourceMaxScroll, targetTop: targetMaxScroll })
-  }
+  points.push({ sourceTop: sourceMaxScroll, targetTop: targetMaxScroll })
 
   for (let i = 0; i < points.length - 1; i++) {
     const start = points[i]
@@ -96,12 +168,18 @@ export function useSyncedDiffPaneScroll({
   leftRef: RefObject<HTMLDivElement | null>
   rightRef: RefObject<HTMLDivElement | null>
   enabled: boolean
-}): void {
+}): { suppressSyncForJump: () => void } {
   const syncingFromRef = useRef<'left' | 'right' | null>(null)
   const releaseFrameRef = useRef<number | null>(null)
+  const [suppressor] = useState(() => createScrollSyncSuppressor())
+
+  const suppressSyncForJump = useCallback(() => {
+    suppressor.beginProgrammaticJump()
+  }, [suppressor])
 
   useEffect(() => {
     if (!enabled) {
+      suppressor.clear()
       return
     }
     const left = leftRef.current
@@ -121,6 +199,10 @@ export function useSyncedDiffPaneScroll({
     }
 
     const sync = (side: 'left' | 'right'): void => {
+      if (suppressor.isSuppressed()) {
+        suppressor.noteProgrammaticScrollEvent()
+        return
+      }
       if (syncingFromRef.current && syncingFromRef.current !== side) {
         return
       }
@@ -144,17 +226,33 @@ export function useSyncedDiffPaneScroll({
 
     const onLeftScroll = (): void => sync('left')
     const onRightScroll = (): void => sync('right')
+    const onUserScrollInput = (): void => suppressor.clear()
 
     left.addEventListener('scroll', onLeftScroll, { passive: true })
     right.addEventListener('scroll', onRightScroll, { passive: true })
+    left.addEventListener('wheel', onUserScrollInput, { passive: true })
+    right.addEventListener('wheel', onUserScrollInput, { passive: true })
+    left.addEventListener('pointerdown', onUserScrollInput, { passive: true })
+    right.addEventListener('pointerdown', onUserScrollInput, { passive: true })
+    left.addEventListener('touchstart', onUserScrollInput, { passive: true })
+    right.addEventListener('touchstart', onUserScrollInput, { passive: true })
     return () => {
       left.removeEventListener('scroll', onLeftScroll)
       right.removeEventListener('scroll', onRightScroll)
+      left.removeEventListener('wheel', onUserScrollInput)
+      right.removeEventListener('wheel', onUserScrollInput)
+      left.removeEventListener('pointerdown', onUserScrollInput)
+      right.removeEventListener('pointerdown', onUserScrollInput)
+      left.removeEventListener('touchstart', onUserScrollInput)
+      right.removeEventListener('touchstart', onUserScrollInput)
       if (releaseFrameRef.current !== null) {
         window.cancelAnimationFrame(releaseFrameRef.current)
         releaseFrameRef.current = null
       }
       syncingFromRef.current = null
+      suppressor.clear()
     }
-  }, [enabled, leftRef, rightRef])
+  }, [enabled, leftRef, rightRef, suppressor])
+
+  return { suppressSyncForJump }
 }

@@ -15,15 +15,20 @@ export function MarkdownDiffIntrinsicBody({
   diffDoc,
   components,
   themeClass,
-  fontSizeStyle
+  fontSizeStyle,
+  containerRef,
+  activeRowId = null
 }: {
   diffDoc: ReadyDiffDocument
   components: Components
   themeClass: string
   fontSizeStyle: { fontSize: string }
+  containerRef?: RefObject<HTMLDivElement | null>
+  activeRowId?: string | null
 }): React.JSX.Element {
   return (
     <div
+      ref={containerRef}
       className={cn('markdown-diff-intrinsic-grid', themeClass)}
       style={fontSizeStyle}
       translate="no"
@@ -33,7 +38,11 @@ export function MarkdownDiffIntrinsicBody({
           <div className="markdown-diff-aligned-cell border-r border-border">
             {diffDoc.frontMatter.original !== null ? (
               <div className="markdown-body">
-                <MarkdownDiffFrontMatterCard frontMatter={diffDoc.frontMatter} side="original" />
+                <MarkdownDiffFrontMatterCard
+                  frontMatter={diffDoc.frontMatter}
+                  side="original"
+                  active={activeRowId === 'md-diff-frontmatter'}
+                />
               </div>
             ) : (
               <div className="markdown-diff-empty-slot" aria-hidden="true" />
@@ -42,7 +51,11 @@ export function MarkdownDiffIntrinsicBody({
           <div className="markdown-diff-aligned-cell">
             {diffDoc.frontMatter.modified !== null ? (
               <div className="markdown-body">
-                <MarkdownDiffFrontMatterCard frontMatter={diffDoc.frontMatter} side="modified" />
+                <MarkdownDiffFrontMatterCard
+                  frontMatter={diffDoc.frontMatter}
+                  side="modified"
+                  active={activeRowId === 'md-diff-frontmatter'}
+                />
               </div>
             ) : (
               <div className="markdown-diff-empty-slot" aria-hidden="true" />
@@ -72,6 +85,7 @@ export function MarkdownDiffIntrinsicBody({
                     kind={row.kind}
                     block={row.left}
                     components={components}
+                    active={activeRowId === row.id}
                   />
                 </div>
               ) : (
@@ -87,6 +101,7 @@ export function MarkdownDiffIntrinsicBody({
                     kind={row.kind}
                     block={row.right}
                     components={components}
+                    active={activeRowId === row.id}
                   />
                 </div>
               ) : (

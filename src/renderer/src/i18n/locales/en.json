@@ -880,9 +880,9 @@
       "renderedToggle": "Rendered diff",
       "noRenderedChanges": "No visible content changes",
       "oversizedBlock": "This block exceeds the preview complexity limit. Switch to source diff to inspect it.",
-      "emptyOriginal": "New file — no original content",
+      "emptyOriginal": "No original content",
       "emptyDocument": "Empty Markdown document",
-      "emptyModified": "File deleted — no modified content",
+      "emptyModified": "No modified content",
       "tooLarge": "File exceeds the {{limit}} rendered diff limit. Switch to source diff to inspect changes.",
       "complexityLimit": "This document exceeds the rendered diff complexity limit. Switch to source diff to inspect changes.",
       "switchToSource": "Switch to source diff"

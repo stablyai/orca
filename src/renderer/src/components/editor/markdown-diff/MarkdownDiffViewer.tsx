@@ -9,7 +9,11 @@ import type { MarkdownPreviewAnnotationRenderers } from '../markdown-preview/rev
 import { MarkdownPreviewImageContext } from '../markdown-preview/render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewComponents } from '../markdown-preview/render-tree/use-markdown-preview-components'
 import { useMarkdownPreviewSourceFoundation } from '../markdown-preview/surface/use-markdown-preview-source-foundation'
-import { useDiffEditorRegistration } from '../diff/review/diff-navigation-context'
+import { installDiffChangeNavigationShortcut } from '../commands/editor-shortcuts'
+import {
+  useDiffEditorRegistration,
+  type CustomDiffNavigator
+} from '../diff/review/diff-navigation-context'
 import { MarkdownDiffIntrinsicBody, MarkdownDiffSplitBody } from './MarkdownDiffBodies'
 import { MarkdownDiffFallbackNotice } from './markdown-diff-blocks'
 import { buildMarkdownDiffDocument } from './markdown-diff-model'
@@ -41,6 +45,7 @@ export type MarkdownDiffViewerProps = {
   layout?: 'fill' | 'intrinsic'
   onSwitchToSource?: () => void
   registerChangeNavigation?: boolean
+  navigationOrder?: number
 }
 
 function scrollPaneToRow(pane: HTMLDivElement | null, rowId: string): void {
@@ -65,15 +70,19 @@ export default function MarkdownDiffViewer({
   onOpenDocument,
   layout = 'fill',
   onSwitchToSource,
-  registerChangeNavigation = false
+  registerChangeNavigation = false,
+  navigationOrder
 }: MarkdownDiffViewerProps): React.JSX.Element {
   const t = useTranslate()
   const isIntrinsicLayout = layout === 'intrinsic'
+  const containerRef = useRef<HTMLDivElement>(null)
   const leftPaneRef = useRef<HTMLDivElement>(null)
   const rightPaneRef = useRef<HTMLDivElement>(null)
+  const intrinsicRef = useRef<HTMLDivElement>(null)
   const [activeRowIdState, setActiveRowIdState] = useState<string | null>(null)
   const activeRowIdRef = useRef<string | null>(null)
-  const { registerCustomDiffNavigator, unregisterCustomDiffNavigator } = useDiffEditorRegistration()
+  const { registerCustomDiffNavigator, unregisterCustomDiffNavigator, navigateFromDiffTarget } =
+    useDiffEditorRegistration()
 
   const sourceFoundation = useMarkdownPreviewSourceFoundation({
     content: modifiedContent,
@@ -93,7 +102,8 @@ export default function MarkdownDiffViewer({
     const encoded = CSS.escape(anchor)
     const target =
       rightPaneRef.current?.querySelector<HTMLElement>(`#${encoded}`) ??
-      leftPaneRef.current?.querySelector<HTMLElement>(`#${encoded}`)
+      leftPaneRef.current?.querySelector<HTMLElement>(`#${encoded}`) ??
+      intrinsicRef.current?.querySelector<HTMLElement>(`#${encoded}`)
     if (!target) {
       return false
     }
@@ -118,7 +128,7 @@ export default function MarkdownDiffViewer({
     [originalContent, modifiedContent]
   )
 
-  useSyncedDiffPaneScroll({
+  const { suppressSyncForJump } = useSyncedDiffPaneScroll({
     leftRef: leftPaneRef,
     rightRef: rightPaneRef,
     enabled: !isIntrinsicLayout && diffDoc.ok
@@ -130,8 +140,20 @@ export default function MarkdownDiffViewer({
     activeRowIdState !== null && changedRowIds.includes(activeRowIdState) ? activeRowIdState : null
 
   useEffect(() => {
-    if (!registerChangeNavigation || !diffDoc.ok) {
+    if (!diffDoc.ok) {
       return
+    }
+    const selectIndex = (nextIndex: number): void => {
+      const nextRowId = changedRowIds[nextIndex]
+      activeRowIdRef.current = nextRowId
+      setActiveRowIdState(nextRowId)
+      if (isIntrinsicLayout) {
+        scrollPaneToRow(intrinsicRef.current, nextRowId)
+      } else {
+        suppressSyncForJump()
+        scrollPaneToRow(leftPaneRef.current, nextRowId)
+        scrollPaneToRow(rightPaneRef.current, nextRowId)
+      }
     }
     const jump = (delta: 1 | -1): void => {
       if (changedRowIds.length === 0) {
@@ -144,25 +166,65 @@ export default function MarkdownDiffViewer({
             ? 0
             : changedRowIds.length - 1
           : (current + delta + changedRowIds.length) % changedRowIds.length
-      const nextRowId = changedRowIds[next]
-      activeRowIdRef.current = nextRowId
-      setActiveRowIdState(nextRowId)
-      scrollPaneToRow(leftPaneRef.current, nextRowId)
-      scrollPaneToRow(rightPaneRef.current, nextRowId)
+      selectIndex(next)
     }
-    const navigator = {
+    const stepDiff: NonNullable<CustomDiffNavigator['stepDiff']> = (direction, options) => {
+      if (changedRowIds.length === 0) {
+        return false
+      }
+      if (options?.fromBoundary) {
+        selectIndex(direction === 'next' ? 0 : changedRowIds.length - 1)
+        return true
+      }
+      const current = activeRowIdRef.current ? changedRowIds.indexOf(activeRowIdRef.current) : -1
+      if (current < 0) {
+        selectIndex(direction === 'next' ? 0 : changedRowIds.length - 1)
+        return true
+      }
+      const next = current + (direction === 'next' ? 1 : -1)
+      if (next < 0 || next >= changedRowIds.length) {
+        return false
+      }
+      selectIndex(next)
+      return true
+    }
+    const navigator: CustomDiffNavigator = {
       changeCount,
       goToNextDiff: () => jump(1),
-      goToPreviousDiff: () => jump(-1)
+      goToPreviousDiff: () => jump(-1),
+      stepDiff,
+      clearActiveDiff: () => {
+        activeRowIdRef.current = null
+        setActiveRowIdState(null)
+      }
     }
-    registerCustomDiffNavigator(navigator)
-    return () => unregisterCustomDiffNavigator(navigator)
+    if (registerChangeNavigation) {
+      registerCustomDiffNavigator(navigator, { order: navigationOrder })
+    }
+    const cleanupShortcut = containerRef.current
+      ? installDiffChangeNavigationShortcut(containerRef.current, (direction) => {
+          if (registerChangeNavigation && navigateFromDiffTarget(navigator, direction)) {
+            return
+          }
+          jump(direction === 'next' ? 1 : -1)
+        })
+      : null
+    return () => {
+      cleanupShortcut?.()
+      if (registerChangeNavigation) {
+        unregisterCustomDiffNavigator(navigator)
+      }
+    }
   }, [
     changeCount,
     changedRowIds,
     diffDoc.ok,
+    isIntrinsicLayout,
+    navigateFromDiffTarget,
+    navigationOrder,
     registerChangeNavigation,
     registerCustomDiffNavigator,
+    suppressSyncForJump,
     unregisterCustomDiffNavigator
   ])
 
@@ -200,10 +262,12 @@ export default function MarkdownDiffViewer({
     <MarkdownPreviewAnnotationContext value={PASS_THROUGH_ANNOTATION_RENDERERS}>
       <MarkdownPreviewImageContext value={previewImageContext}>
         <div
+          ref={containerRef}
+          tabIndex={-1}
           data-markdown-diff-viewer
           data-markdown-diff-layout={layout}
           className={cn(
-            'markdown-diff-shell flex min-w-0 flex-col bg-editor-surface',
+            'markdown-diff-shell flex min-w-0 flex-col bg-editor-surface outline-none',
             isIntrinsicLayout ? 'h-auto' : 'h-full min-h-0'
           )}
         >
@@ -223,6 +287,8 @@ export default function MarkdownDiffViewer({
               components={components}
               themeClass={themeClass}
               fontSizeStyle={fontSizeStyle}
+              containerRef={intrinsicRef}
+              activeRowId={activeRowId}
             />
           ) : (
             <MarkdownDiffSplitBody

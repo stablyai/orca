@@ -24,6 +24,7 @@ const SEMANTIC_ATTR_KEYS = [
   'checked',
   'type',
   'align',
+  'start',
   'open',
   'dataCallout',
   'dataOrcaToggle',

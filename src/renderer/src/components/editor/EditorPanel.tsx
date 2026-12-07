@@ -225,6 +225,12 @@ function EditorPanelInner({
     }
   }, [activeFile, clearCopiedPathToastResetTimer])
 
+  const handleSwitchMarkdownDiffToSource = useCallback(() => {
+    if (activeFile) {
+      setMarkdownViewMode(activeFile.id, 'source')
+    }
+  }, [activeFile, setMarkdownViewMode])
+
   if (!activeFile) {
     return null
   }
@@ -356,7 +362,7 @@ function EditorPanelInner({
             void updateSettings({ diffDefaultView: sideBySide ? 'inline' : 'side-by-side' })
           }
           onEditorToggleChange={handleEditorToggleChange}
-          onSwitchMarkdownDiffToSource={() => setMarkdownViewMode(activeFile.id, 'source')}
+          onSwitchMarkdownDiffToSource={handleSwitchMarkdownDiffToSource}
           onToggleMarkdownTableOfContents={() =>
             setMarkdownTableOfContentsVisible(
               markdownDocumentStateFileId,

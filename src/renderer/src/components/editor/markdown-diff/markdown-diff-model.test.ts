@@ -233,4 +233,86 @@ describe('buildMarkdownDiffDocument', () => {
       expect(deletedDoc.removedCount).toBe(2)
     }
   })
+
+  it('detects ordered list start attribute changes as modified blocks', () => {
+    const doc = buildMarkdownDiffDocument('1. Step', '3. Step')
+    expect(doc.ok).toBe(true)
+    if (!doc.ok) {
+      return
+    }
+
+    expect(doc.rows.map((r) => r.kind)).toEqual(['modified'])
+    expect(doc.modifiedCount).toBe(1)
+    const rightOl = doc.rows[0].right
+      ? collectElements(doc.rows[0].right.tree, (el) => el.tagName === 'ol')
+      : []
+    expect(rightOl[0]?.properties.start).toBe(3)
+  })
+
+  it('preserves leading YAML indentation in front-matter comparisons', () => {
+    const original = '---\n  a: 1\n  b: 2\n---\n\nBody'
+    const modified = '---\na: 1\n  b: 2\n---\n\nBody'
+
+    const doc = buildMarkdownDiffDocument(original, modified)
+    expect(doc.ok).toBe(true)
+    if (!doc.ok) {
+      return
+    }
+
+    expect(doc.frontMatter).toEqual({
+      kind: 'modified',
+      original: '  a: 1\n  b: 2',
+      modified: 'a: 1\n  b: 2'
+    })
+    expect(doc.modifiedCount).toBe(1)
+    expect(doc.changedRowIds).toContain('md-diff-frontmatter')
+  })
+
+  it('keeps punctuation-heavy inline diffs bounded and falls back to row highlight only', () => {
+    const original = ',.;:?/'.repeat(1_800)
+    const modified = '!@()=+'.repeat(1_800)
+
+    const doc = buildMarkdownDiffDocument(original, modified)
+    expect(doc.ok).toBe(true)
+    if (!doc.ok) {
+      return
+    }
+
+    expect(doc.rows.map((r) => r.kind)).toEqual(['modified'])
+    expect(doc.modifiedCount).toBe(1)
+    const row = doc.rows[0]
+    expect(row.left && extractText(row.left.tree)).toBe(original)
+    expect(row.right && extractText(row.right.tree)).toBe(modified)
+    expect(row.left && inlineHighlights(row.left.tree, 'markdown-diff-inline-removed')).toEqual([])
+    expect(row.right && inlineHighlights(row.right.tree, 'markdown-diff-inline-added')).toEqual([])
+  })
+
+  it('bounds synchronous block diffs on large disjoint rewrites while allowing small edits in large docs', () => {
+    const originalBlocks = Array.from({ length: 500 }, (_, i) => `Original paragraph ${i}`)
+    const disjointModifiedBlocks = Array.from({ length: 500 }, (_, i) => `Rewritten paragraph ${i}`)
+
+    const disjointDoc = buildMarkdownDiffDocument(
+      originalBlocks.join('\n\n'),
+      disjointModifiedBlocks.join('\n\n')
+    )
+    expect(disjointDoc).toEqual({ ok: false, reason: 'complexity-limit' })
+
+    const singleEditBlocks = [...originalBlocks]
+    singleEditBlocks[250] = 'Original paragraph 250 updated'
+    const singleEditDoc = buildMarkdownDiffDocument(
+      originalBlocks.join('\n\n'),
+      singleEditBlocks.join('\n\n')
+    )
+    expect(singleEditDoc.ok).toBe(true)
+    if (singleEditDoc.ok) {
+      expect(singleEditDoc.modifiedCount).toBe(1)
+      expect(singleEditDoc.rows).toHaveLength(500)
+    }
+
+    const newlyAddedDoc = buildMarkdownDiffDocument('', originalBlocks.join('\n\n'))
+    expect(newlyAddedDoc.ok).toBe(true)
+    if (newlyAddedDoc.ok) {
+      expect(newlyAddedDoc.addedCount).toBe(500)
+    }
+  })
 })

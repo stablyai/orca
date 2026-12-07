@@ -1,4 +1,3 @@
-import { setRendererUiLanguage } from '@/i18n/i18n'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { DiffSectionHeader } from '../diff/sections/DiffSectionHeader'
@@ -63,18 +62,13 @@ pnpm build:release
 const store = {
   settings: {
     ...getDefaultSettings('/home/fixture'),
-    language: 'en'
+    uiLanguage: 'en' as const
   }
-}
-
-async function setupEnglishLocale(): Promise<void> {
-  await setRendererUiLanguage('en')
 }
 
 export const singleFileRenderedDiff = defineFixture({
   width: 1120,
   store,
-  setup: setupEnglishLocale,
   render: () => (
     <div className="h-[680px] border border-border bg-editor-surface">
       <MarkdownDiffViewer
@@ -90,7 +84,6 @@ export const singleFileRenderedDiff = defineFixture({
 export const combinedDiffSection = defineFixture({
   width: 1120,
   store,
-  setup: setupEnglishLocale,
   render: () => (
     <div className="border border-border bg-editor-surface">
       <DiffSectionHeader
@@ -117,7 +110,6 @@ export const combinedDiffSection = defineFixture({
 export const rawSourceComparison = defineFixture({
   width: 1120,
   store,
-  setup: setupEnglishLocale,
   render: () => (
     <div className="border border-border bg-editor-surface">
       <DiffSectionHeader

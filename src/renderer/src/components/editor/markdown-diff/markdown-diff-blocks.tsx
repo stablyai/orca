@@ -137,10 +137,10 @@ export function MarkdownDiffEmptyPane({
   const message =
     side === 'original'
       ? otherSideHasContent
-        ? t('editor.markdownDiff.emptyOriginal', 'New file — no original content')
+        ? t('editor.markdownDiff.emptyOriginal', 'No original content')
         : t('editor.markdownDiff.emptyDocument', 'Empty Markdown document')
       : otherSideHasContent
-        ? t('editor.markdownDiff.emptyModified', 'File deleted — no modified content')
+        ? t('editor.markdownDiff.emptyModified', 'No modified content')
         : t('editor.markdownDiff.emptyDocument', 'Empty Markdown document')
 
   return (

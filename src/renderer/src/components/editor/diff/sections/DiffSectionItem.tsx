@@ -26,6 +26,7 @@ import { joinPath } from '@/lib/path'
 import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import {
+  hasValidMarkdownDiffResourceBase,
   resolveSectionMarkdownDiffState,
   type MarkdownDiffViewPreference
 } from '../../markdown-diff/markdown-diff-mode'
@@ -88,7 +89,8 @@ export function DiffSectionItem({
     isLargeDiffLimited: section.largeDiffRenderLimit?.limited === true,
     originalContent: section.originalContent,
     modifiedContent: section.modifiedContent,
-    requestedMode: section.markdownDiffViewMode
+    requestedMode: section.markdownDiffViewMode,
+    resourceBasePath: worktreePath
   })
   const handleMarkdownDiffModeChange = useCallback(
     (next: MarkdownDiffViewPreference) => {
@@ -98,7 +100,10 @@ export function DiffSectionItem({
     },
     [index, setSections]
   )
-  const markdownFilePath = worktreePath ? joinPath(worktreePath, section.path) : section.path
+  const markdownFilePath =
+    hasValidMarkdownDiffResourceBase(worktreePath) && worktreePath
+      ? joinPath(worktreePath, section.path)
+      : undefined
   const runtimeEnvironmentId =
     'runtimeEnvironmentId' in noteSource ? noteSource.runtimeEnvironmentId : undefined
   const modelPathBase = useMemo(

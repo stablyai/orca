@@ -1,5 +1,9 @@
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  isPosixAbsolutePath,
+  isWindowsAbsolutePathLike
+} from '../../../../../shared/file-access/cross-platform-path'
 
 /** Cap each rendered diff side at the benchmarked rich-Markdown budget to avoid main-thread stalls. */
 export const MARKDOWN_DIFF_MAX_BYTES = RICH_MARKDOWN_MAX_SIZE_BYTES
@@ -94,6 +98,14 @@ export function resolveEffectiveMarkdownDiffViewMode({
   return requestedMode ?? 'rendered'
 }
 
+export function hasValidMarkdownDiffResourceBase(basePath: string | undefined): boolean {
+  if (!basePath) {
+    return false
+  }
+  const trimmed = basePath.trim()
+  return isPosixAbsolutePath(trimmed) || isWindowsAbsolutePathLike(trimmed)
+}
+
 export function resolveSingleFileMarkdownDiffViewState({
   diffContent,
   hasUnresolvedConflict,
@@ -114,7 +126,7 @@ export function resolveSingleFileMarkdownDiffViewState({
   hasUnresolvedConflict: boolean
   draftContent: string | undefined
   storedMode: 'source' | 'preview' | 'rich' | undefined
-}): { mode: 'source' | 'preview'; hideToggle: boolean } {
+}): { mode: 'source' | 'preview'; hideToggle: boolean; automaticSourceFallback: boolean } {
   const eligibility: MarkdownDiffEligibility =
     diffContent !== undefined
       ? resolveMarkdownDiffEligibility({
@@ -130,12 +142,29 @@ export function resolveSingleFileMarkdownDiffViewState({
       : hasUnresolvedConflict
         ? { eligible: false, reason: 'unresolved-conflict' }
         : { eligible: true }
+  const baseIneligible =
+    draftContent !== undefined &&
+    diffContent?.kind === 'text' &&
+    !resolveMarkdownDiffEligibility({
+      isMarkdown: true,
+      isLargeDiffLimited: diffContent.largeDiffRenderLimit?.limited === true,
+      hasUnresolvedConflict,
+      originalContent: diffContent.originalContent,
+      modifiedContent: diffContent.modifiedContent
+    }).eligible
   const requestedMode: MarkdownDiffViewPreference | undefined =
     storedMode === 'source' ? 'source' : storedMode === 'preview' ? 'rendered' : undefined
-  const effective = resolveEffectiveMarkdownDiffViewMode({ requestedMode, eligibility })
+  const automaticSourceFallback =
+    requestedMode === undefined &&
+    diffContent !== undefined &&
+    (!eligibility.eligible || baseIneligible)
+  const effective = automaticSourceFallback
+    ? 'source'
+    : resolveEffectiveMarkdownDiffViewMode({ requestedMode, eligibility })
   return {
     mode: effective === 'source' ? 'source' : 'preview',
-    hideToggle: !eligibility.eligible && eligibility.reason !== 'oversized'
+    hideToggle: !eligibility.eligible && eligibility.reason !== 'oversized',
+    automaticSourceFallback
   }
 }
 
@@ -148,7 +177,8 @@ export function resolveSectionMarkdownDiffState({
   isLargeDiffLimited,
   originalContent,
   modifiedContent,
-  requestedMode
+  requestedMode,
+  resourceBasePath
 }: {
   language: string
   loading: boolean
@@ -159,6 +189,7 @@ export function resolveSectionMarkdownDiffState({
   originalContent: string
   modifiedContent: string
   requestedMode: MarkdownDiffViewPreference | undefined
+  resourceBasePath?: string
 }): {
   effectiveMode: EffectiveMarkdownDiffViewMode
   isRendered: boolean
@@ -170,7 +201,8 @@ export function resolveSectionMarkdownDiffState({
     !error &&
     !loadOnDemand &&
     diffKind === 'text' &&
-    !isLargeDiffLimited
+    !isLargeDiffLimited &&
+    hasValidMarkdownDiffResourceBase(resourceBasePath)
   if (!isMarkdownTextDiff) {
     return { effectiveMode: 'source', isRendered: false, showToggle: false }
   }

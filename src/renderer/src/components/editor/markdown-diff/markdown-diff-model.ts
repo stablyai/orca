@@ -4,10 +4,7 @@ import {
   parseMarkdownPreviewDocument,
   renderMarkdownPreviewBlock
 } from '../markdown-preview/document-worker/markdown-preview-document-tree'
-import {
-  extractFrontMatter,
-  markdownFrontMatterInner
-} from '../markdown/source-scanning/markdown-frontmatter'
+import { extractFrontMatter } from '../markdown/source-scanning/markdown-frontmatter'
 import {
   alignChangedMarkdownHunk,
   toParsedMarkdownDiffBlocks,
@@ -72,6 +69,17 @@ function makeModifiedRow(
   return { id, kind: 'modified', left, right }
 }
 
+const BLOCK_DIFF_MAX_EDIT_LENGTH = 400
+const BLOCK_DIFF_TIMEOUT_MS = 100
+
+/** Strip front-matter delimiters without trimming body indentation so YAML structure diffs remain visible. */
+function extractFrontMatterBody(raw: string): string {
+  return raw
+    .replace(/^\uFEFF?(?:---|\+\+\+)\r?\n/, '')
+    .replace(/(?:\r?\n)?(?:---|\+\+\+)\r?\n?$/, '')
+    .replace(/\r\n/g, '\n')
+}
+
 function buildFrontMatterDiff(
   originalContent: string,
   modifiedContent: string
@@ -81,8 +89,8 @@ function buildFrontMatterDiff(
   if (!origRaw && !modRaw) {
     return null
   }
-  const origInner = origRaw ? markdownFrontMatterInner(origRaw) : null
-  const modInner = modRaw ? markdownFrontMatterInner(modRaw) : null
+  const origInner = origRaw ? extractFrontMatterBody(origRaw.raw) : null
+  const modInner = modRaw ? extractFrontMatterBody(modRaw.raw) : null
   if (origInner !== null && modInner !== null) {
     return {
       kind: origInner === modInner ? 'unchanged' : 'modified',
@@ -111,10 +119,36 @@ export function buildMarkdownDiffDocument(
     return { ok: false, reason: 'complexity-limit' }
   }
 
-  const diffParts = diffArrays(
-    origBlocks.map((b) => b.fingerprint),
-    modBlocks.map((b) => b.fingerprint)
-  )
+  const diffParts =
+    origBlocks.length === 0
+      ? modBlocks.length > 0
+        ? [
+            {
+              value: modBlocks.map((b) => b.fingerprint),
+              added: true,
+              removed: false,
+              count: modBlocks.length
+            }
+          ]
+        : []
+      : modBlocks.length === 0
+        ? [
+            {
+              value: origBlocks.map((b) => b.fingerprint),
+              added: false,
+              removed: true,
+              count: origBlocks.length
+            }
+          ]
+        : diffArrays(
+            origBlocks.map((b) => b.fingerprint),
+            modBlocks.map((b) => b.fingerprint),
+            { maxEditLength: BLOCK_DIFF_MAX_EDIT_LENGTH, timeout: BLOCK_DIFF_TIMEOUT_MS }
+          )
+
+  if (!diffParts) {
+    return { ok: false, reason: 'complexity-limit' }
+  }
 
   const rows: MarkdownDiffRow[] = []
   let rowSeq = 0

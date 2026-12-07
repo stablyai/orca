@@ -2,6 +2,8 @@ import { diffWordsWithSpace } from 'diff'
 import type { Element, ElementContent, Root, Text } from 'hast'
 
 const INLINE_DIFF_MAX_CHARS = 24_000
+const INLINE_DIFF_MAX_EDIT_LENGTH = 500
+const INLINE_DIFF_TIMEOUT_MS = 25
 
 // HTML forbids phrasing elements like <span> as direct children of these structural containers.
 const STRUCTURAL_CONTAINER_TAGS = new Set([
@@ -221,7 +223,13 @@ export function annotateInlineDiffTrees(leftTree: Root, rightTree: Root): void {
     return
   }
 
-  const changes = diffWordsWithSpace(left.text, right.text)
+  const changes = diffWordsWithSpace(left.text, right.text, {
+    maxEditLength: INLINE_DIFF_MAX_EDIT_LENGTH,
+    timeout: INLINE_DIFF_TIMEOUT_MS
+  })
+  if (!changes) {
+    return
+  }
   const leftRanges: TextRange[] = []
   const rightRanges: TextRange[] = []
   let leftOffset = 0

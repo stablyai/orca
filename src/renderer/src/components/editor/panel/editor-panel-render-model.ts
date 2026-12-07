@@ -250,6 +250,9 @@ export function getEditorPanelRenderModel({
     isDiffSurface: isSingleDiff || isChangesMode,
     isRenderedMarkdownDiff:
       isSingleDiff && viewerLanguage === 'markdown' && mdViewMode === 'preview',
+    shouldLockAutoMarkdownSourceFallback: Boolean(
+      singleDiffMarkdownState?.automaticSourceFallback && storedMarkdownViewMode === undefined
+    ),
     isCombinedDiff,
     worktreeEntries,
     resolvedLanguage,
