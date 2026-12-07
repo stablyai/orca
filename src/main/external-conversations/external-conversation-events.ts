@@ -79,9 +79,7 @@ export type ConversationEvent =
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
     })
-  // Whether orchestration workers the chat started still run, told on each change.
-  | (ConversationPane & { kind: 'workers'; running: boolean })
-  // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
+  | (ConversationPane & { kind: 'workers'; running: boolean; open: number; active: number })
   | ActivityEvent
 
 export type ConversationSnapshot = {
@@ -96,6 +94,8 @@ export type ConversationSnapshot = {
     activeAt: number
     /** Once the chat's workers were read. */
     workersRunning?: boolean
+    /** Counts once the chat's workers were read. */
+    workers?: { open: number; active: number }
     /** Why the entry reads as it does, for the snapshot's trace only; never sent. */
     trace?: SnapshotEntryTrace
   })[]
@@ -156,7 +156,8 @@ export class ConversationEvents {
   private readonly chats: ChatTurns
   private readonly answered = new AnsweredPrompts({
     working: (paneKey) =>
-      this.linkedFor(paneKey) !== null && conversationWorking(this.deps.readHookRow(paneKey)),
+      findLinkForPane(this.deps.store, paneKey) !== null &&
+      conversationWorking(this.deps.readHookRow(paneKey)),
     emit: (event) => this.emit(event),
     resolvedPrompt: (sessionId, itemId) => this.deps.resolvedPrompt?.(sessionId, itemId) ?? null
   })
@@ -171,11 +172,11 @@ export class ConversationEvents {
       ...deps,
       emit: (event) => this.emit(event),
       toldTurn: (paneKey) => this.chats.toldTurn(paneKey),
-      linkedFor: (paneKey) => this.linkedFor(paneKey)
+      linkedFor: (paneKey) => findLinkForPane(this.deps.store, paneKey)
     })
     this.chats = new ChatTurns({
       ...deps,
-      linkedFor: (paneKey) => this.linkedFor(paneKey),
+      linkedFor: (paneKey) => findLinkForPane(this.deps.store, paneKey),
       emit: (event) => this.emit(event),
       keepAdoptedTurn: ({ link, workspace }, adoptedTurn) => {
         try {
@@ -281,15 +282,11 @@ export class ConversationEvents {
       conversations: [...allLinks(this.deps.store)].map((linked) => {
         const { workspace, link } = linked
         const row = this.deps.readHookRow(link.paneKey)
-        // First, as showing a prompt can adopt the turn that raised it.
         const live = this.chats.shownPrompt(linked, false)
         const hears = this.chats.hears(link)
-        // A prompt the cloud shows stays shown while the chat's journal still holds it.
         const restated = live
           ? null
-          : this.shown.restate(link, (promptId, cursor) =>
-              this.deps.promptStanding(link, promptId, cursor)
-            )
+          : this.shown.restate(link, (id, cur) => this.deps.promptStanding(link, id, cur))
         const prompt = live ?? restated?.prompt ?? null
         const entry: ConversationSnapshot['conversations'][number] = {
           ...conversationPane(link, workspace.worktreeId),
@@ -317,13 +314,9 @@ export class ConversationEvents {
 
   /** Where this chat's agent replies: its conversation and the turn it is in, as turn events name it. */
   replyTarget(paneKey: string): ReplyTarget | null {
-    const linked = this.linkedFor(paneKey)
+    const linked = findLinkForPane(this.deps.store, paneKey)
     const opener = linked && this.deps.turnOpener(linked.link.sessionId)
     return linked && replyTargetOf(linked, this.chats.turnOf(paneKey), opener)
-  }
-
-  private linkedFor(paneKey: string): LinkedConversation | null {
-    return findLinkForPane(this.deps.store, paneKey)
   }
 
   /** A turn end told from outside the chats' feed (one the Slack mirror held); false with no watcher. */
@@ -351,7 +344,7 @@ export class ConversationEvents {
       if (event.answered) {
         this.shown.forgetPrompt(event.paneKey, event.prompt.promptId)
       } else {
-        const linked = this.linkedFor(event.paneKey)
+        const linked = findLinkForPane(this.deps.store, event.paneKey)
         if (linked) {
           this.publishPrompt(event, linked.link, event.prompt.promptId, true)
         }

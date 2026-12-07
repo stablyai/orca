@@ -9,6 +9,7 @@ import {
 import {
   CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE,
   CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE,
+  CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   CONNECTOR_REPLIES_PAUSED_FEATURE,
   CONNECTOR_REPLIES_STOP_COVERED_FEATURE
 } from '../../shared/connector-cloud-features'
@@ -109,6 +110,16 @@ export function toConnectorEvent(
             ...(event.turnFor ? { turnFor: event.turnFor } : {})
           }
     case 'workers':
+      if (cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)) {
+        return {
+          kind: 'workers',
+          conversation,
+          paneKey,
+          running: event.open > 0,
+          open: event.open,
+          active: event.active
+        }
+      }
       return cloudFeatures.has('workers' satisfies ConnectorCloudFeature)
         ? { kind: 'workers', conversation, paneKey, running: event.running }
         : null
@@ -169,6 +180,18 @@ export function answerFor(
       : event.prose
     const prose = answerTextFor(said, cloudFeatures)
     return prose === event.prose ? event : { ...event, prose }
+  }
+  if (
+    event.kind === 'workers' &&
+    (event.open !== undefined || event.active !== undefined) &&
+    !cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)
+  ) {
+    return {
+      kind: 'workers',
+      conversation: event.conversation,
+      paneKey: event.paneKey,
+      running: event.running
+    }
   }
   return event
 }
