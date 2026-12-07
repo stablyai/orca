@@ -9,6 +9,7 @@ import {
   isSystemSshAuthFailure,
   tryStartMuxedSystemSshPortForward
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
+import { cancelMuxedLocalForward } from '../system-transport/forwarding/system-ssh-muxed-forward-cancel'
 import type {
   ForwardChannelOpenFailure,
   PortForwardStartOptions,
@@ -39,6 +40,17 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   async start(conn: SshConnection, options: PortForwardStartOptions): Promise<StartedPortForward> {
     const target = conn.getTarget()
     const allowMuxedFallback = this.providerOptions.allowMuxedFallback === true
+    const cancelMuxedForward =
+      allowMuxedFallback && options.localPort !== 0
+        ? () =>
+            cancelMuxedLocalForward(
+              target,
+              options.localPort,
+              options.remoteHost,
+              options.remotePort,
+              conn.getSystemSshBuildArgsOptions()
+            )
+        : undefined
     let forward: Awaited<ReturnType<typeof startSystemSshPortForwardProcess>> | null = null
     try {
       forward = await startSystemSshPortForwardProcess(
@@ -46,7 +58,9 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
         options.localPort,
         options.remoteHost,
         options.remotePort,
-        systemSshForwardBuildArgsOptions(conn)
+        systemSshForwardBuildArgsOptions(conn),
+        undefined,
+        cancelMuxedForward
       )
       await forward.waitForStartup(allowMuxedFallback ? MUXED_FALLBACK_STARTUP_WAIT_MS : undefined)
     } catch (error) {

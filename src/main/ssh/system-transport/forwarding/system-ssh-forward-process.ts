@@ -80,14 +80,15 @@ export function startSystemSshPortForwardProcess(
   remoteHost: string,
   remotePort: number,
   options?: SystemSshBuildArgsOptions,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cancelMuxedForward?: () => Promise<boolean>
 ): Promise<SystemSshPortForwardProcess> {
   signal?.throwIfAborted()
   const orphanArgs =
     localPort === 0
       ? undefined
       : buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  return reserveLocalForwardPort(localPort, orphanArgs).then((boundPort) => {
+  return reserveLocalForwardPort(localPort, orphanArgs, cancelMuxedForward).then((boundPort) => {
     signal?.throwIfAborted()
     const process = spawnSystemSshPortForward(target, boundPort, remoteHost, remotePort, options)
     stopOnOwnListenFailure(process, boundPort)

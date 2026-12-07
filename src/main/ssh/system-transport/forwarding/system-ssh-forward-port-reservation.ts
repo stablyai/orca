@@ -92,3 +92,37 @@ export function probeLocalForward(
     }
   })
 }
+
+export function waitForLocalForwardListener(
+  localPort: number,
+  timeoutMs: number,
+  probeIntervalMs: number
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false
+    let probeTimer: ReturnType<typeof setTimeout> | null = null
+    const finish = (ready: boolean): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(deadlineTimer)
+      if (probeTimer) {
+        clearTimeout(probeTimer)
+      }
+      resolve(ready)
+    }
+    const deadlineTimer = setTimeout(() => finish(false), timeoutMs)
+    const probe = (): void => {
+      probeLocalForward(localPort, probeIntervalMs).then(
+        () => finish(true),
+        () => {
+          if (!settled) {
+            probeTimer = setTimeout(probe, probeIntervalMs)
+          }
+        }
+      )
+    }
+    probe()
+  })
+}

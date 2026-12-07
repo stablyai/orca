@@ -706,7 +706,6 @@
 4 src/main/managed-server/lifecycle/orcad-managed-auto-update.ts
 1 src/main/managed-server/lifecycle/orcad-managed-runtime-context.ts
 1 src/main/managed-server/lifecycle/orcad-managed-stale-lock-reclaim.ts
-1 src/main/managed-server/lifecycle/orcad-managed-tunnel-transport.ts
 4 src/main/managed-server/lifecycle/orcad-managed-wake.ts
 1 src/main/managed-server/lifecycle/orcad-runtime-conversion.ts
 1 src/main/managed-server/lifecycle/orcad-runtime-decommission.ts
@@ -1288,7 +1287,7 @@
 3 src/main/ssh/system-transport/forwarding/system-ssh-forward-process.ts
 4 src/main/ssh/system-transport/forwarding/system-ssh-loopback-route-admission.ts
 3 src/main/ssh/system-transport/forwarding/system-ssh-loopback-route.ts
-2 src/main/ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel.ts
+1 src/main/ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel.ts
 2 src/main/ssh/system-transport/ssh-control-socket.ts
 1 src/main/ssh/system-transport/ssh-transport-selection.ts
 3 src/main/ssh/system-transport/system-ssh-args.ts

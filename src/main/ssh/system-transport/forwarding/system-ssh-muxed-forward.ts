@@ -1,10 +1,12 @@
 /** Fallback to an existing authenticated ControlMaster via `-O forward` when standalone `-S none` auth fails. */
 import { runProcess } from '@orca/process-host'
-import { connect } from 'node:net'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { SystemSshBuildArgsOptions } from '../system-ssh-args'
-import { findSystemSsh } from '../system-ssh-binary'
-import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
+import { findSystemSshAsync } from '../system-ssh-binary'
+import {
+  reserveLocalForwardPort,
+  waitForLocalForwardListener
+} from './system-ssh-forward-port-reservation'
 import {
   buildControlPathQueryArgs,
   buildMuxedLocalForwardCancelArgs,
@@ -16,6 +18,7 @@ const SYSTEM_SSH_MUXED_FORWARD_TIMEOUT_MS = 5_000
 const SYSTEM_SSH_MUXED_FORWARD_PROBE_TIMEOUT_MS = 2_000
 const SYSTEM_SSH_MUXED_FORWARD_PROBE_INTERVAL_MS = 50
 const SYSTEM_SSH_MUXED_LIVENESS_POLL_MS = 2_000
+const CONTROL_PATH_SCOPE_PROBE_HOST = 'orca-controlpath-probe.invalid'
 const SYSTEM_SSH_AUTH_FAILURE =
   /permission denied|keyboard-interactive|authentication failed|too many authentication failures/i
 const REFUSED_MUXED_FORWARD = /request failed|port forwarding failed/i
@@ -31,6 +34,7 @@ export type MuxedSystemSshPortForwardOptions = {
   buildArgsOptions?: SystemSshBuildArgsOptions
   onUnexpectedClose?: (detail: string) => void
   livenessPollMs?: number
+  forwardTimeoutMs?: number
 }
 
 export function isSystemSshAuthFailure(error: unknown): boolean {
@@ -44,6 +48,11 @@ export function parseControlMasterPid(output: string): number | null {
   }
   const pid = Number.parseInt(match[1], 10)
   return Number.isInteger(pid) && pid > 0 ? pid : null
+}
+
+/** Probe whether a user-configured ControlPath varies with HostName rather than sharing one literal socket across hosts. */
+export function buildControlPathScopeProbeArgs(queryArgs: readonly string[]): string[] {
+  return ['-G', '-o', `HostName=${CONTROL_PATH_SCOPE_PROBE_HOST}`, ...queryArgs.slice(1)]
 }
 
 export function buildMuxedControlCheckArgs(controlPath: string): string[] {
@@ -80,11 +89,15 @@ export function buildMuxedLocalForwardArgs(
   ]
 }
 
-async function runSsh(sshPath: string, args: string[]) {
+async function runSsh(
+  sshPath: string,
+  args: string[],
+  timeoutMs = SYSTEM_SSH_MUXED_FORWARD_TIMEOUT_MS
+) {
   return runProcess({
     program: sshPath,
     args,
-    timeoutMs: SYSTEM_SSH_MUXED_FORWARD_TIMEOUT_MS
+    timeoutMs
   }).catch(() => null)
 }
 
@@ -107,7 +120,23 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-/** Returns null when multiplexing is unavailable, opted out, or has no active master. */
+async function isControlPathEndpointScoped(
+  sshPath: string,
+  queryArgs: readonly string[],
+  controlPath: string
+): Promise<boolean> {
+  const orcaControlPath =
+    queryArgs.find((arg) => arg.startsWith('ControlPath='))?.slice('ControlPath='.length) ?? null
+  if (orcaControlPath !== null && controlPath === orcaControlPath) {
+    return true
+  }
+  const probe = await runSsh(sshPath, buildControlPathScopeProbeArgs(queryArgs))
+  const probePath =
+    probe && !probe.timedOut && probe.code === 0 ? parseControlPath(probe.stdout) : null
+  return probePath !== null && probePath !== controlPath
+}
+
+/** Returns null when multiplexing is unavailable, opted out, shared across hosts, or has no active master. */
 export async function tryStartMuxedSystemSshPortForward(
   target: SshTarget,
   localPort: number,
@@ -123,62 +152,99 @@ export async function tryStartMuxedSystemSshPortForward(
   ) {
     return null
   }
-  const sshPath = findSystemSsh()
+  const sshPath = await findSystemSshAsync()
   if (!sshPath) {
     return null
   }
-  const query = await runSsh(sshPath, buildControlPathQueryArgs(target, buildArgsOptions))
-  const controlPath = query?.code === 0 ? parseControlPath(query.stdout) : null
+  const queryArgs = buildControlPathQueryArgs(target, buildArgsOptions)
+  const query = await runSsh(sshPath, queryArgs)
+  const controlPath =
+    query && !query.timedOut && query.code === 0 ? parseControlPath(query.stdout) : null
   if (!controlPath) {
     return null
   }
+  if (!(await isControlPathEndpointScoped(sshPath, queryArgs, controlPath))) {
+    return null
+  }
   const check = await runSsh(sshPath, buildMuxedControlCheckArgs(controlPath))
-  if (check?.code !== 0) {
+  if (!check || check.timedOut || check.code !== 0) {
     return null
   }
   const masterPid = parseControlMasterPid(`${check.stderr}\n${check.stdout}`)
 
+  const isMasterAlive = async (): Promise<boolean> => {
+    if (masterPid !== null) {
+      return isPidAlive(masterPid)
+    }
+    const status = await runSsh(sshPath, buildMuxedControlCheckArgs(controlPath))
+    return Boolean(status && !status.timedOut && status.code === 0)
+  }
+
   const boundPort = await reserveLocalForwardPort(localPort)
+  const forwardTimeoutMs = options?.forwardTimeoutMs ?? SYSTEM_SSH_MUXED_FORWARD_TIMEOUT_MS
   let cancelPromise: Promise<void> | null = null
   const cancelOnce = (): Promise<void> => {
     if (!cancelPromise) {
-      cancelPromise = runSsh(
-        sshPath,
-        buildMuxedLocalForwardCancelArgs(controlPath, boundPort, remoteHost, remotePort)
-      ).then(() => undefined)
+      cancelPromise = (async () => {
+        const result = await runSsh(
+          sshPath,
+          buildMuxedLocalForwardCancelArgs(controlPath, boundPort, remoteHost, remotePort)
+        )
+        const succeeded =
+          Boolean(result && !result.timedOut && result.code === 0) &&
+          !REFUSED_MUXED_FORWARD.test(result?.stderr ?? '')
+        if (succeeded || !(await isMasterAlive())) {
+          return
+        }
+        const detail = bestStderrLine(result?.stderr ?? '')
+        throw new Error(
+          `System SSH multiplexed port forward cancel failed${
+            !result || result.timedOut ? ' (timed out)' : ` (exit ${result.code})`
+          }${detail ? `: ${detail}` : ''}`
+        )
+      })().catch((error) => {
+        cancelPromise = null
+        throw error
+      })
     }
     return cancelPromise
   }
+  const cancelBestEffort = (): Promise<void> => cancelOnce().catch(() => undefined)
 
   const forward = await runSsh(
     sshPath,
-    buildMuxedLocalForwardArgs(controlPath, boundPort, remoteHost, remotePort)
+    buildMuxedLocalForwardArgs(controlPath, boundPort, remoteHost, remotePort),
+    forwardTimeoutMs
   )
-  if (!forward || forward.code !== 0 || REFUSED_MUXED_FORWARD.test(forward.stderr)) {
-    if (!forward) {
-      // Timeout may have occurred after the master accepted the forward; release it best-effort.
-      await cancelOnce()
+  if (
+    !forward ||
+    forward.timedOut ||
+    forward.code !== 0 ||
+    REFUSED_MUXED_FORWARD.test(forward.stderr)
+  ) {
+    if (!forward || forward.timedOut) {
+      await cancelBestEffort()
     }
     const detail = bestStderrLine(forward?.stderr ?? '')
     throw new Error(
-      `System SSH multiplexed port forward failed${forward ? ` (exit ${forward.code})` : ' (timed out)'}${
-        detail ? `: ${detail}` : ''
-      }`
+      `System SSH multiplexed port forward failed${
+        !forward || forward.timedOut ? ' (timed out)' : ` (exit ${forward.code})`
+      }${detail ? `: ${detail}` : ''}`
     )
   }
 
   const listening = await waitForLocalForwardListener(
     boundPort,
-    SYSTEM_SSH_MUXED_FORWARD_PROBE_TIMEOUT_MS
+    SYSTEM_SSH_MUXED_FORWARD_PROBE_TIMEOUT_MS,
+    SYSTEM_SSH_MUXED_FORWARD_PROBE_INTERVAL_MS
   )
   if (!listening) {
-    await cancelOnce()
+    await cancelBestEffort()
     throw new Error(`System SSH multiplexed port forward did not listen on 127.0.0.1:${boundPort}`)
   }
 
   const stopWatching = watchControlMasterLiveness({
-    sshPath,
-    controlPath,
+    isMasterAlive,
     masterPid,
     pollMs: options?.livenessPollMs ?? SYSTEM_SSH_MUXED_LIVENESS_POLL_MS,
     onExit: (detail) => options?.onUnexpectedClose?.(detail)
@@ -187,25 +253,23 @@ export async function tryStartMuxedSystemSshPortForward(
   return {
     localPort: boundPort,
     close: async () => {
-      stopWatching()
       await cancelOnce()
+      stopWatching()
     },
     dispose: () => {
       stopWatching()
-      void cancelOnce()
+      void cancelBestEffort()
     }
   }
 }
 
 function watchControlMasterLiveness({
-  sshPath,
-  controlPath,
+  isMasterAlive,
   masterPid,
   pollMs,
   onExit
 }: {
-  sshPath: string
-  controlPath: string
+  isMasterAlive: () => Promise<boolean>
   masterPid: number | null
   pollMs: number
   onExit: (detail: string) => void
@@ -233,69 +297,20 @@ function watchControlMasterLiveness({
     if (stopped) {
       return
     }
-    if (masterPid !== null) {
-      if (!isPidAlive(masterPid)) {
-        stop()
-        onExit(`ControlMaster (pid=${masterPid}) exited`)
+    if (!(await isMasterAlive())) {
+      if (stopped) {
         return
       }
-      schedule()
-      return
-    }
-    const check = await runSsh(sshPath, buildMuxedControlCheckArgs(controlPath))
-    if (stopped) {
-      return
-    }
-    if (check?.code !== 0) {
       stop()
-      onExit('ControlMaster is no longer running')
+      onExit(
+        masterPid !== null
+          ? `ControlMaster (pid=${masterPid}) exited`
+          : 'ControlMaster is no longer running'
+      )
       return
     }
     schedule()
   }
   schedule()
   return stop
-}
-
-function waitForLocalForwardListener(localPort: number, timeoutMs: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false
-    let probeTimer: ReturnType<typeof setTimeout> | null = null
-    const finish = (ready: boolean): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(deadlineTimer)
-      if (probeTimer) {
-        clearTimeout(probeTimer)
-      }
-      resolve(ready)
-    }
-    const deadlineTimer = setTimeout(() => finish(false), timeoutMs)
-    const probe = (): void => {
-      const socket = connect({ host: '127.0.0.1', port: localPort })
-      const cleanup = (): void => {
-        socket.off('connect', onConnect)
-        socket.off('error', onFailure)
-        socket.off('timeout', onFailure)
-        socket.destroy()
-      }
-      const onConnect = (): void => {
-        cleanup()
-        finish(true)
-      }
-      const onFailure = (): void => {
-        cleanup()
-        if (!settled) {
-          probeTimer = setTimeout(probe, SYSTEM_SSH_MUXED_FORWARD_PROBE_INTERVAL_MS)
-        }
-      }
-      socket.setTimeout(SYSTEM_SSH_MUXED_FORWARD_PROBE_INTERVAL_MS)
-      socket.once('connect', onConnect)
-      socket.once('error', onFailure)
-      socket.once('timeout', onFailure)
-    }
-    probe()
-  })
 }
