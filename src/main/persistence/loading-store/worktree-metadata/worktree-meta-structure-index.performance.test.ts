@@ -36,11 +36,12 @@ function countRecordAccesses<T extends Record<string, unknown>>(
       counts.ownKeys += 1
       return Reflect.ownKeys(obj)
     },
-    get(obj, prop, receiver) {
+    get(obj, prop) {
       if (typeof prop === 'string') {
         counts.gets += 1
+        return obj[prop]
       }
-      return Reflect.get(obj, prop, receiver)
+      return undefined
     }
   })
   return {
