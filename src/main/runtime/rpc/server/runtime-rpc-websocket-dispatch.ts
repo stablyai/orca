@@ -31,7 +31,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
   private relayMobileRequest(
     request: RpcRequest,
     rawMessage: string,
-    reply: (response: string) => void,
+    reply: (response: string, method?: string) => void,
     sendBinary: RpcBinarySender,
     socket: AuthenticatedMobileSocket | undefined
   ): RpcRequest | null {
@@ -82,9 +82,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
           deviceId: socket.device.deviceId,
           deviceToken: socket.device.clientId,
           clientCapabilities: () => socket.clientCapabilities,
-          reply,
+          reply: (response, method) => reply(response, method ?? 'other'),
           sendBinary: (bytes) => {
-            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
+            sendBinary(bytes, {
+              compressible: readTerminalStreamFrameId(bytes) !== null,
+              method: 'other'
+            })
           }
         },
         target.environmentId,
@@ -98,7 +101,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
   // Why: WebSocket dispatch is streaming (multiple responses) and auths via per-device tokens, not the shared token.
   protected async handleWebSocketMessage(
     rawMessage: string,
-    reply: (response: string) => void,
+    reply: (response: string, method?: string) => void,
     sendBinary: RpcBinarySender,
     wsTransport?: WebSocketTransport,
     ws?: WebSocket,

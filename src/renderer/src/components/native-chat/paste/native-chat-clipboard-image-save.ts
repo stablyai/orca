@@ -1,4 +1,5 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { translate } from '@/i18n/i18n'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
@@ -110,6 +111,15 @@ export async function saveNativeChatClipboardImage(
       })
     }
     if (tempPath) {
+      // Seed exact drawn-notes PNG bytes uploaded from desktop (web pastes seed normalized PNG bytes directly).
+      if (!web && owner.kind === 'runtime-session' && report.png) {
+        seedCommittedAttachmentImageBlob({
+          storedPath: tempPath,
+          blob: new Blob([new Uint8Array(report.png)], { type: 'image/png' }),
+          environmentId: owner.environmentId,
+          pairingRevision: owner.pairingRevision
+        })
+      }
       return { status: 'saved', tempPath }
     }
     // Its chip is dropped, so say why instead of losing the picture silently.

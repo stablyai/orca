@@ -48,6 +48,8 @@ export async function readHostAgentLaunchSettings(
   ) {
     return null
   }
+  // A caller that left while the capability was checked sends nothing.
+  signal?.throwIfAborted()
   const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.getAgentLaunch',

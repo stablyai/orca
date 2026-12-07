@@ -141,7 +141,12 @@ export function useNativeChatPasteBridge({
         return
       }
       const activeElement = document.activeElement
-      if (!(activeElement instanceof Element) || !root.contains(activeElement)) {
+      // Leave focused frames (e.g. `::orca-visual`) unclaimed so native paste reaches their inputs.
+      if (
+        !(activeElement instanceof Element) ||
+        !root.contains(activeElement) ||
+        activeElement instanceof HTMLIFrameElement
+      ) {
         return
       }
       const field = findNativeChatPasteField(activeElement, root)

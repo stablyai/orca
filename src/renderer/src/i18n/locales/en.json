@@ -1462,6 +1462,7 @@
       "modelListFallback": "Built-in list. Orca could not get a model list from this host.",
       "chatUnavailableOnWindows": "{{value0}} Chat isn't available on Windows yet, so {{value0}} opens in a terminal on this host. Chats on a macOS or Linux host still work.",
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
+      "chatCommandTerminalOnly": "The Command setting only applies when {{agent}} opens in the CLI. Chats launch {{agent}} with {{command}}.",
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",
@@ -1950,6 +1951,7 @@
         "hostMcp": "Your MCP servers",
         "hostMcpAndMore": "Your MCP servers, {{rest}}",
         "hostMcpOffForAgent": "All host servers are off for {{agent}}",
+        "hostMcpHostDefault": "Uses this host’s MCP server workspace settings",
         "hostMcpWorkspaceOnly": "Host servers are limited to specific workspaces",
         "hostMcpManage": "Manage"
       },
@@ -22501,6 +22503,7 @@
         "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
         "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+        "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat",
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
@@ -24411,7 +24414,10 @@
         },
         "chatRename": {
           "empty": "A chat name can't be empty",
-          "failed": "Couldn't rename this chat"
+          "failed": "Couldn't rename this chat",
+          "hostUnreachable": "Orca couldn't confirm this chat's host can save names. Try again once it's connected.",
+          "windowOnly": "Renamed in this window only",
+          "windowOnlyUnavailable": "Saving chat names isn't available on this host or the Orca versions are incompatible, so other windows and devices keep the old name."
         }
       }
     },

@@ -214,6 +214,7 @@ export async function beginSubmissionHandover(
                       ctx,
                       clientMessageId,
                       outgoing(),
+                      body,
                       requestedAt,
                       submission.options,
                       queued,

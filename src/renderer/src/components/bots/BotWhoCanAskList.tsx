@@ -278,12 +278,15 @@ export function BotWhoCanAskList({
         )
       ) : (
         <>
-          <BotAccessDetails
-            bot={bot}
-            others={listed.length}
-            connector={service.kind}
-            onKeepOnlyMe={keepOnlyMe}
-          />
+          {/* Only you can ask: nothing shows, so its access isn't read. */}
+          {listed.length > 0 ? (
+            <BotAccessDetails
+              bot={bot}
+              others={listed.length}
+              connector={service.kind}
+              onKeepOnlyMe={keepOnlyMe}
+            />
+          ) : null}
           <p className="mt-2.5 text-xs text-muted-foreground">
             {service.outsiders ?? service.notYet}
           </p>

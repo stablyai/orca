@@ -123,6 +123,9 @@ export const AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY =
   'agent-session.question-answer-attachments.v1' as const
 // Paired attachments belong on the server; refuse unsupported servers instead of passing local machine paths.
 export const AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY = 'agent-session.attachments.v1' as const
+// Host queues bounded in-order uploadAppend chunks so clients can pipeline chunks per file.
+export const AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY =
+  'agent-session.attachment-pipelined-upload.v1' as const
 // Why: hosts before this advertise attachments.v1 but refuse the upload methods from a phone.
 export const AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY =
   'agent-session.attachments.phone.v1' as const
@@ -219,6 +222,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
     AGENT_SESSION_MCP_RUNTIME_CAPABILITY,

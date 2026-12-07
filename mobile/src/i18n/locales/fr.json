@@ -6652,6 +6652,8 @@
         "needsYouCount_many": "{{count}} ont besoin de vous",
         "workingCount_many": "{{count}} en cours"
       },
+      "closeThread": "Fermer le fil",
+      "closedThreads": "Fils fermés",
       "newThreadTab": "Nouveau fil",
       "newThreadHint": "repart de zéro",
       "newThread": "Nouveau fil dans {{name}}",

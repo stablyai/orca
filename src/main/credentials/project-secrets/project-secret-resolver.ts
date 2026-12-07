@@ -101,10 +101,16 @@ export class ProjectSecretResolver {
       return declStage === 'runtime' || declStage === 'both'
     })
     const now = (this.deps.now ?? Date.now)()
-    const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${activeDeclarations.map((d) => d.name).join(',')}`
+    const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
+    // Key by each secret's binding source (refs, never values) so a run over replaced bindings
+    // can neither serve nor overwrite the result for their replacement.
+    const sources = JSON.stringify(
+      activeDeclarations.map((d) => [d.name, bindingByName.get(d.name)?.value ?? null])
+    )
+    const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${sources}`
     if (args.fresh) {
       return copyResult(
-        await this.resolveUncached(args.bindings, activeDeclarations, cacheKey, now)
+        await this.resolveUncached(bindingByName, activeDeclarations, cacheKey, now)
       )
     }
     const cached = this.cache.get(cacheKey)
@@ -116,18 +122,17 @@ export class ProjectSecretResolver {
     const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
     return copyResult(
       await dedupeInFlightRun(this.inFlight, runKey, () =>
-        this.resolveUncached(args.bindings, activeDeclarations, cacheKey, now)
+        this.resolveUncached(bindingByName, activeDeclarations, cacheKey, now)
       )
     )
   }
 
   private async resolveUncached(
-    bindings: readonly HostProjectSecretBinding[],
+    bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
     activeDeclarations: readonly ProjectSecretDeclaration[],
     cacheKey: string,
     now: number
   ): Promise<ProjectSecretReadinessResult> {
-    const bindingByName = new Map(bindings.map((b) => [b.name, b]))
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
     const awsQueries: { name: string; query: AwsSecretQuery; required: boolean }[] = []

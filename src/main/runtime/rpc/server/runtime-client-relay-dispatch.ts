@@ -26,7 +26,7 @@ export async function relayRuntimeClientCall(
   call: {
     request: RpcRequest
     raw: string
-    reply: (response: string) => void
+    reply: (response: string, method?: string) => void
     sendBinary: RpcBinarySender
     device: DeviceEntry
     callerScope: RpcCallerScope
@@ -71,10 +71,11 @@ export async function relayRuntimeClientCall(
       deviceId: device.deviceId,
       deviceToken: socket.device.clientId,
       clientCapabilities: () => socket.clientCapabilities,
-      reply: call.reply,
+      reply: (response, method) => call.reply(response, method ?? 'other'),
       sendBinary: (bytes) => {
         call.sendBinary(bytes, {
-          compressible: readTerminalStreamFrameId(bytes) !== null
+          compressible: readTerminalStreamFrameId(bytes) !== null,
+          method: 'other'
         })
       }
     },

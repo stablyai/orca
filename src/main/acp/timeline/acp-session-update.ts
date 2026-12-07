@@ -5,10 +5,12 @@ import type {
 import { acpWindowUsage, type AcpContextTimeline } from './acp-context-usage'
 import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import type { AcpIdleWork } from './acp-idle-work'
 import type { AcpSubagents } from './acp-subagents'
 import type { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import type { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { AcpTurnFailures } from './acp-turn-failures'
+import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
@@ -67,6 +69,7 @@ export type AcpPreparedSessionUpdateContext = {
   dialect: AcpDialect
   backgroundTasks: AcpBackgroundTaskTimeline
   subagents: AcpSubagents
+  idleWork: AcpIdleWork
   threadGoal: AcpThreadGoalTimeline
   failures: AcpTurnFailures
 }
@@ -94,6 +97,7 @@ export function translatePreparedAcpSessionUpdate(
     dialect: context.dialect,
     backgroundTasks: context.backgroundTasks,
     subagents: context.subagents,
+    idleWork: context.idleWork,
     failures: context.failures,
     messageKey: prepared.messageKey
   })
@@ -115,6 +119,7 @@ export function acpSessionUpdate(
     dialect: AcpDialect
     backgroundTasks: AcpBackgroundTaskTimeline
     subagents: AcpSubagents
+    idleWork: AcpIdleWork
     failures: AcpTurnFailures
     messageKey?: string
     scope?: AgentJournalTurnScope
@@ -183,14 +188,29 @@ export function acpSessionUpdate(
     case 'tool_call':
     case 'tool_call_update': {
       const { tools, dialect, backgroundTasks, subagents } = context
+      const applyIdleWork = (call?: AgentJournalToolCallItem): void => {
+        if (!dialect.toolIdleWork) {
+          return
+        }
+        context.idleWork.apply(
+          update.toolCallId,
+          dialect.toolIdleWork(update, call),
+          update.status === 'completed' || update.status === 'failed',
+          update.sessionUpdate === 'tool_call'
+        )
+      }
       const backgrounded = tools.backgroundTask(update, dialect, at)
       if (backgrounded) {
+        applyIdleWork()
         return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
       }
       const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
+      if (call) {
+        applyIdleWork(call)
+      }
       const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
