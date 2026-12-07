@@ -11,21 +11,31 @@ import { antigravityUserHome } from './antigravity-chat-user-skills'
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-function stringHeaders(value: unknown): Record<string, string> | undefined {
-  if (!isRecord(value)) {
+const hasNonEmptyArray = (value: unknown): boolean => Array.isArray(value) && value.length > 0
+
+function parseStringHeaders(value: unknown): Record<string, string> | undefined | null {
+  if (value === undefined || value === null) {
     return undefined
+  }
+  if (!isRecord(value)) {
+    return null
   }
   const out: Record<string, string> = {}
   for (const [key, item] of Object.entries(value)) {
-    if (typeof item === 'string') {
-      out[key] = item
+    if (typeof item !== 'string') {
+      return null
     }
+    out[key] = item
   }
   return Object.keys(out).length > 0 ? out : undefined
 }
 
 function parseHttpMcpEntry(name: string, raw: unknown): McpServer | null {
   if (!name.trim() || !isRecord(raw) || raw.disabled === true || raw.enabled === false) {
+    return null
+  }
+  // Never forward an unfiltered session copy that would re-enable user-restricted tools.
+  if (hasNonEmptyArray(raw.disabledTools) || hasNonEmptyArray(raw.enabledTools)) {
     return null
   }
   if (typeof raw.command === 'string' && raw.command.trim().length > 0) {
@@ -62,15 +72,17 @@ function parseHttpMcpEntry(name: string, raw: unknown): McpServer | null {
   } catch {
     return null
   }
-  const headers = stringHeaders(raw.headers)
+  const headers = parseStringHeaders(raw.headers)
+  if (headers === null) {
+    return null
+  }
   return acpMcpServer({ name, url: rawUrl, transport, ...(headers ? { headers } : {}) })
 }
 
-/** Returns `[]` when the config file is absent, or `null` when it cannot be read or parsed. */
 export async function readAntigravityOwnHttpMcpServersForEnv(
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform = process.platform
-): Promise<McpServer[] | null> {
+): Promise<McpServer[]> {
   const [location] = await agentMcpConfigLocations('antigravity', {
     homeDir: antigravityUserHome(env, platform),
     env,
@@ -85,7 +97,7 @@ export async function readAntigravityOwnHttpMcpServersForEnv(
     text = await readAgentConfigText(location.path, { recoverHeld: true })
   } catch (error) {
     console.warn(`[antigravity] Couldn't read ${location.path}:`, error)
-    return null
+    return []
   }
   if (text === null) {
     return []
@@ -93,7 +105,7 @@ export async function readAntigravityOwnHttpMcpServersForEnv(
   const parsed = parseAgentMcpConfigText(text, location.format)
   if (!parsed) {
     console.warn(`[antigravity] ${location.path} doesn't parse; its MCP servers aren't forwarded`)
-    return null
+    return []
   }
   if (parsed.mcpServers === undefined) {
     return []
@@ -102,7 +114,7 @@ export async function readAntigravityOwnHttpMcpServersForEnv(
     console.warn(
       `[antigravity] ${location.path} has a non-object mcpServers; its MCP servers aren't forwarded`
     )
-    return null
+    return []
   }
   const servers: McpServer[] = []
   for (const [name, raw] of Object.entries(parsed.mcpServers)) {

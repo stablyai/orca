@@ -365,12 +365,12 @@ export type AcpChildSessionObserverFactory = (input: {
   deferred?: boolean
 }) => AcpChildSessionObserver | null
 
-/** Reads on the host the agent runs on; returns null on read/parse failure and [] when absent. */
+/** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {
   cwd: string
   env: Readonly<Record<string, string>>
   version: string | null
-}) => Promise<McpServer[] | null>
+}) => Promise<McpServer[]>
 
 export type ManagedCopySettings = Partial<
   Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>

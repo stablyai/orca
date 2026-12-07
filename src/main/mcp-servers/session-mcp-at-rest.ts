@@ -121,7 +121,7 @@ async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): P
   // A non-existent folder avoids reading relative `.omp/mcp.json` when the chat's cwd is unknown.
   const projectDir = cwd ?? join(defined.PI_CODING_AGENT_DIR, '__orca_no_project__')
   const servers = await readOmpMcpServers({ cwd: projectDir, env: defined, version: '18.12.6' })
-  return (servers ?? []).map((server) => server.name)
+  return servers.map((server) => server.name)
 }
 
 async function knownRows(

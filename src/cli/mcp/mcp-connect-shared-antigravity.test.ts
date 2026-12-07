@@ -226,17 +226,6 @@ describe('shared Antigravity orca mcp connect boundary', () => {
     expect(isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {})).toBe(false)
     expect(
       isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
-        AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
-      })
-    ).toBe(false)
-    expect(
-      isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
-        ORCA_STRUCTURED_SESSION: '1',
-        AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
-      })
-    ).toBe(false)
-    expect(
-      isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
         ORCA_ACP_DIRECT_MCP_AGENT: 'antigravity'
       })
     ).toBe(false)

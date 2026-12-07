@@ -183,10 +183,7 @@ export function isInertAntigravityMcpConnect(
 ): boolean {
   const inSharedAgy = env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV]?.trim() === 'antigravity'
   const inDirectAcp =
-    hasStructuredSessionMarker(env) &&
-    env[ORCA_ACP_DIRECT_MCP_AGENT_ENV]?.trim() === 'antigravity' &&
-    !flags.has('workspace') &&
-    flags.get('outside-workspace') !== true
+    hasStructuredSessionMarker(env) && env[ORCA_ACP_DIRECT_MCP_AGENT_ENV]?.trim() === 'antigravity'
   if (
     commandPath.length !== 2 ||
     commandPath[0] !== 'mcp' ||
@@ -202,7 +199,8 @@ export function isInertAntigravityMcpConnect(
     id.trim().length > 0 &&
     typeof agent === 'string' &&
     agent.trim() === 'antigravity' &&
-    flags.get('workspace') !== true
+    !flags.has('workspace') &&
+    flags.get('outside-workspace') !== true
   )
 }
 

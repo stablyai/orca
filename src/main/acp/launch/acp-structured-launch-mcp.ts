@@ -28,16 +28,13 @@ export async function loadAcpLaunchMcpInputs(
 ): Promise<AcpLaunchMcpInputs> {
   const { cwd, env, envToDelete, inherited, launchedVersion } = input
   // The agent's own servers, which a same-named server from the host's list leaves running.
-  const ownResult = basis.readOnly
+  const ownServers = basis.readOnly
     ? []
-    : spec.ownMcpServers
-      ? await spec.ownMcpServers({
-          cwd,
-          env: childEnvironmentView(env, inherited, envToDelete),
-          version: launchedVersion
-        })
-      : []
-  const ownServers = ownResult ?? []
+    : ((await spec.ownMcpServers?.({
+        cwd,
+        env: childEnvironmentView(env, inherited, envToDelete),
+        version: launchedVersion
+      })) ?? [])
   const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, {
     env,
     cwd,
@@ -46,8 +43,8 @@ export async function loadAcpLaunchMcpInputs(
     relays: acpSpecRelays(spec),
     directBridged: spec.directBridgedMcp === true
   })
-  // Leave toolsKey unset when own servers couldn't be read or a version-gated loader lacked a version.
-  const ownRead = ownResult !== null && (!spec.ownMcpServers || launchedVersion !== null)
+  // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
+  const ownRead = !spec.ownMcpServers || launchedVersion !== null
   return {
     ownServers,
     ownRead,

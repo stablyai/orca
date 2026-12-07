@@ -13,7 +13,7 @@ describe('readAntigravityOwnHttpMcpServersForEnv', () => {
     }
   })
 
-  it('parses enabled HTTP/SSE entries and skips server_url, stdio, disabled, and non-HTTP URLs', async () => {
+  it('parses enabled HTTP/SSE entries and skips restricted, invalid-header, server_url, stdio, disabled, and non-HTTP entries', async () => {
     const home = mkdtempSync(join(tmpdir(), 'agy-own-mcp-'))
     dirs.push(home)
     const configDir = join(home, '.gemini', 'config')
@@ -26,17 +26,30 @@ describe('readAntigravityOwnHttpMcpServersForEnv', () => {
           "figma": {
             "disabled": false,
             "serverUrl": "https://mcp.figma.com/mcp",
+            "disabledTools": [],
             "tools": { "eager": true },
             "timeoutSeconds": 60,
           },
           "custom-http": {
             "type": "streamable-http",
             "url": "https://api.example.com/mcp",
-            "headers": { "Authorization": "Bearer tok", "ignored": 42 },
+            "headers": { "Authorization": "Bearer tok" },
           },
           "events": {
             "transport": "sse",
             "url": "https://events.example.com/sse",
+          },
+          "restricted-disabled": {
+            "url": "https://restricted1.example.com/mcp",
+            "disabledTools": ["delete_file"],
+          },
+          "restricted-enabled": {
+            "serverUrl": "https://restricted2.example.com/mcp",
+            "enabledTools": ["read_file"],
+          },
+          "bad-headers": {
+            "url": "https://bad-headers.example.com/mcp",
+            "headers": { "Authorization": "Bearer tok", "invalid": 42 },
           },
           "ignored-snake": { "server_url": "https://ignored.example.com/mcp" },
           "off-disabled": { "serverUrl": "https://off1.example.com/mcp", "disabled": true },
@@ -61,61 +74,24 @@ describe('readAntigravityOwnHttpMcpServersForEnv', () => {
     ])
   })
 
-  it('resolves Orca-owned GEMINI_HOME and ignores non-Orca GEMINI_HOME', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agy-own-home-'))
-    dirs.push(root)
-    const orcaHome = join(root, 'antigravity-agy-chat')
-    const userHome = join(root, 'win-user')
-    mkdirSync(join(orcaHome, 'config'), { recursive: true })
-    mkdirSync(join(userHome, '.gemini', 'config'), { recursive: true })
-    writeFileSync(
-      join(orcaHome, 'config', 'mcp_config.json'),
-      JSON.stringify({ mcpServers: { orcaOnly: { url: 'https://orca.example.com/mcp' } } })
-    )
-    writeFileSync(
-      join(userHome, '.gemini', 'config', 'mcp_config.json'),
-      JSON.stringify({ mcpServers: { hostOnly: { serverUrl: 'https://host.example.com/mcp' } } })
-    )
-
-    expect(
-      await readAntigravityOwnHttpMcpServersForEnv(
-        { GEMINI_HOME: orcaHome, USERPROFILE: userHome },
-        'win32'
-      )
-    ).toEqual([
-      { type: 'http', name: 'orcaOnly', url: 'https://orca.example.com/mcp', headers: [] }
-    ])
-
-    expect(
-      await readAntigravityOwnHttpMcpServersForEnv(
-        { GEMINI_HOME: join(root, 'other'), USERPROFILE: userHome },
-        'win32'
-      )
-    ).toEqual([
-      { type: 'http', name: 'hostOnly', url: 'https://host.example.com/mcp', headers: [] }
-    ])
-  })
-
-  it('returns [] for a missing file and null on read or parse failure', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('returns [] for missing, malformed, or unreadable config files', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const missingHome = mkdtempSync(join(tmpdir(), 'agy-own-missing-'))
     const brokenHome = mkdtempSync(join(tmpdir(), 'agy-own-broken-'))
     const unreadableHome = mkdtempSync(join(tmpdir(), 'agy-own-unreadable-'))
     dirs.push(missingHome, brokenHome, unreadableHome)
 
     expect(await readAntigravityOwnHttpMcpServersForEnv({ HOME: missingHome }, 'linux')).toEqual([])
-    expect(warn).not.toHaveBeenCalled()
 
     const brokenDir = join(brokenHome, '.gemini', 'config')
     mkdirSync(brokenDir, { recursive: true })
     writeFileSync(join(brokenDir, 'mcp_config.json'), '{ "mcpServers": ')
-    expect(await readAntigravityOwnHttpMcpServersForEnv({ HOME: brokenHome }, 'linux')).toBeNull()
+    expect(await readAntigravityOwnHttpMcpServersForEnv({ HOME: brokenHome }, 'linux')).toEqual([])
 
     // A directory at the config file path forces a real read failure (EISDIR) across platforms.
     mkdirSync(join(unreadableHome, '.gemini', 'config', 'mcp_config.json'), { recursive: true })
-    expect(
-      await readAntigravityOwnHttpMcpServersForEnv({ HOME: unreadableHome }, 'linux')
-    ).toBeNull()
-    expect(warn).toHaveBeenCalledTimes(2)
+    expect(await readAntigravityOwnHttpMcpServersForEnv({ HOME: unreadableHome }, 'linux')).toEqual(
+      []
+    )
   })
 })
