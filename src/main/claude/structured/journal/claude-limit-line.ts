@@ -30,6 +30,18 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
   return { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (day < 1 || day > 31) {
+    return false
+  }
+  const probe = new Date(Date.UTC(year, month, day))
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month &&
+    probe.getUTCDate() === day
+  )
+}
+
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
 function claudeResetAt(text: string, now: number): number | undefined {
   const match = RESET.exec(text)
@@ -37,11 +49,12 @@ function claudeResetAt(text: string, now: number): number | undefined {
     return undefined
   }
   const [, monthName, dayText, yearText, hourText, minuteText, meridiem, zone] = match
-  const hour = (Number(hourText) % 12) + (meridiem?.toLowerCase() === 'pm' ? 12 : 0)
+  const rawHour = Number(hourText)
   const minute = minuteText ? Number(minuteText) : 0
-  if (hour > 23 || minute > 59) {
+  if (rawHour < 1 || rawHour > 12 || minute > 59) {
     return undefined
   }
+  const hour = (rawHour % 12) + (meridiem?.toLowerCase() === 'pm' ? 12 : 0)
   const today = zonedDate(now, zone)
   if (!today) {
     return undefined
@@ -56,11 +69,32 @@ function claudeResetAt(text: string, now: number): number | undefined {
         : zonedEpoch(nextDay(today, hour, minute), zone)
   }
   const month = MONTHS.indexOf(monthName.toLowerCase())
+  const day = Number(dayText)
   if (month === -1) {
     return undefined
   }
-  const year = yearText ? Number(yearText) : today.year
-  return zonedEpoch({ year, month, day: Number(dayText), hour, minute }, zone)
+  if (yearText) {
+    const year = Number(yearText)
+    return isValidCalendarDate(year, month, day)
+      ? zonedEpoch({ year, month, day, hour, minute }, zone)
+      : undefined
+  }
+  const sameYearAt = isValidCalendarDate(today.year, month, day)
+    ? zonedEpoch({ year: today.year, month, day, hour, minute }, zone)
+    : undefined
+  if (sameYearAt !== undefined && sameYearAt > now) {
+    return sameYearAt
+  }
+  // Year-less dates across a December→January boundary (e.g. "Jan 3, 3pm" in late December)
+  // refer to the upcoming year when that candidate falls within the valid wait window.
+  const nextYear = today.year + 1
+  const nextYearAt = isValidCalendarDate(nextYear, month, day)
+    ? zonedEpoch({ year: nextYear, month, day, hour, minute }, zone)
+    : undefined
+  if (nextYearAt !== undefined && usageLimitResetsAt(nextYearAt, now) !== undefined) {
+    return nextYearAt
+  }
+  return sameYearAt
 }
 
 type WallClock = { year: number; month: number; day: number; hour: number; minute: number }
