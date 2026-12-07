@@ -7,6 +7,9 @@ import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structure
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import type { JournalConversationBinding } from '../native-chat/agent-session-journal/journal-automatic-submission'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { SlackMirror } from '../external-conversations/slack-mirror'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
@@ -17,6 +20,28 @@ import {
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
+
+/** External conversation binding for mid-turn mail steering; unbound and shared home links skip it. */
+export function externalConversationMailBinding(
+  seam: Pick<ExternalConversationSeam, 'linkForSession' | 'deliveredTurn'> | null,
+  slackMirror: Pick<SlackMirror, 'turnPosted'> | null,
+  sessionId: string
+): JournalConversationBinding | undefined {
+  const link = seam?.linkForSession(sessionId)
+  if (!seam || !link || link.bot?.kind === 'bot-chat') {
+    return undefined
+  }
+  return {
+    link: {
+      source: link.source,
+      externalId: link.externalId,
+      sessionId: link.sessionId,
+      ...(link.bot ? { bot: link.bot } : {})
+    },
+    deliveredOrMirrored:
+      seam.deliveredTurn(sessionId) || Boolean(slackMirror?.turnPosted(sessionId))
+  }
+}
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
@@ -64,6 +89,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      conversationMailBinding: (sessionId: string) => this.readConversationMailBinding(sessionId),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
@@ -77,6 +103,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   }
 
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
+
+  abstract readConversationMailBinding(sessionId: string): JournalConversationBinding | undefined
 
   abstract isWorkspaceNotificationMuted(workspaceId: string): boolean
 

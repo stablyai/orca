@@ -6,6 +6,7 @@ import { readJournalSqlCurrentWork } from './journal-sql-current-work'
 export { readJournalSqlCurrentWork } from './journal-sql-current-work'
 import {
   journalDomainInputEligibility,
+  newestTurnOpener,
   selectJournalEligibleQueueCard
 } from './journal-domain-input-eligibility'
 import { journalSqlFailure } from './journal-sql-failure'
@@ -14,8 +15,6 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { latestStructuredAgentSessionTurn } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
 import type { StructuredAgentSessionWorkPolicy } from '../agent-session-wire/observations/structured-agent-session-work-policy'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalCurrentWorkAuthority, JournalObserverResult } from './journal-observer-read'
 import type {
   JournalSqlWorkRead,
@@ -230,14 +229,4 @@ function journalOpeningSend(
     )
     return placed !== undefined && Number(placed.sequence) > settledAt
   })
-}
-
-/** The newest person's or mail's message that opened a turn, never one sent into a running turn. */
-function newestTurnOpener(context: JournalSqlStatusContext): AgentJournalRenderItem | null {
-  for (const { item } of context.select({ kind: 'users', floor: 0 })) {
-    if (isRootAgentJournalItem(item) && item.turnScope?.kind !== 'turn') {
-      return context.displayed(item.itemId) ?? item
-    }
-  }
-  return null
 }

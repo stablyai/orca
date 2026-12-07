@@ -1,4 +1,5 @@
 import type { JournalQueuePicks } from './journal-domain-submission-consume'
+import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
 import type { AgentSessionJournalPosition } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -6,6 +7,13 @@ import type { StructuredMessageSteeringInputs } from '../../../shared/agent-sess
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
+
+/** External conversation binding facts captured from the host for audience-matched mail steering. */
+export type JournalConversationBinding = {
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'bot'>
+  /** True while a live connector delivery or mirrored owner message owns the running turn. */
+  deliveredOrMirrored: boolean
+}
 
 /** Only external owner observations cross the port; SQL derives work and card eligibility. */
 export type JournalAutomaticSelection = {
@@ -21,6 +29,8 @@ export type JournalAutomaticSelection = {
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
   mailJoinsTurn: boolean
+  /** Present for thread-linked chats so mid-turn mail only joins its own audience. */
+  conversationBinding?: JournalConversationBinding
   /** Journal cursor of the most recent harness switch; cards queued earlier drop stale provider options. */
   ignoreCardOptionsBefore?: AgentSessionJournalPosition
   /** Switching is released, so a card's own pick decides its options; unreleased, picks are ignored. */

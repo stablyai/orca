@@ -5,6 +5,7 @@ import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { isConversationReport } from '../../external-conversations/external-conversation-turn-opener'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
@@ -35,13 +36,15 @@ type JournalDomainQueueSelection = {
   mail?: JournalMailCustody
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
   mailOnly?: boolean
-  /** False keeps mail out of a running turn, as for a person's card queued without steering. */
-  mailJoinsTurn?: boolean
+  /** False keeps mail out of a running turn; `'conversation'` / `'orca'` admits only matching mail. */
+  mailJoinsTurn?: JournalMailJoinsTurn
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
    *  other agents' cards, which that work may need, go past it. */
   picks?: JournalQueuePicks
 }
+
+export type JournalMailJoinsTurn = boolean | 'conversation' | 'orca'
 
 export type JournalQueuePicks = { owner: string; owes?: boolean }
 
@@ -141,7 +144,13 @@ export function nextJournalDomainQueueCard(
           continue
         }
       }
-      const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
+      const mailJoins =
+        selection.mailJoinsTurn === 'conversation'
+          ? isConversationReport(card.body)
+          : selection.mailJoinsTurn === 'orca'
+            ? !isConversationReport(card.body)
+            : selection.mailJoinsTurn !== false
+      const joins = card.deliveryMode === 'steer' || (mail && mailJoins)
       if (steer && (card.body.command || !joins)) {
         continue
       }

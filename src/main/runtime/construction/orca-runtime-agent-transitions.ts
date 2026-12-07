@@ -4,6 +4,8 @@ import { worktreesUnderHomes } from '../../bots/bot-handed-workspaces'
 import { forgetPairedReads } from '../../bots/bot-paired-handed-agents'
 import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import type { JournalConversationBinding } from '../../native-chat/agent-session-journal/journal-automatic-submission'
+import { externalConversationMailBinding } from '../orca-runtime-bot-session-host'
 import { botChatTakingMail } from '../rpc/methods/bots-chats'
 import { watchMovedWorkerResumeSessions } from '../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
 import { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
@@ -147,6 +149,14 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   onChatMessageAdmitted(message: AdmittedMessage): void {
     this.externalConversations.current()?.messageAdmitted(message)
     this.externalConversations.slackMirror()?.admitted(message)
+  }
+
+  readConversationMailBinding(sessionId: string): JournalConversationBinding | undefined {
+    return externalConversationMailBinding(
+      this.externalConversations.current(),
+      this.externalConversations.slackMirror(),
+      sessionId
+    )
   }
 
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; null without a store. */

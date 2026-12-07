@@ -6,11 +6,19 @@ import { readJournalSqlCurrentWork } from './journal-sql-current-work'
 import {
   nextJournalDomainQueueCard,
   type JournalDomainQueuePick,
+  type JournalMailJoinsTurn,
   type JournalQueuePicks
 } from './journal-domain-submission-consume'
+import type { JournalConversationBinding } from './journal-automatic-submission'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlQueueFacts } from './journal-sql-queued-messages'
-import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import { isConversationReport } from '../../external-conversations/external-conversation-turn-opener'
+import { conversationMailReadAudience } from '../../external-conversations/external-conversation-turn-state'
 
 const MAX_OWED_MAIL_STEERS = 32
 
@@ -86,6 +94,38 @@ function owedSendsAreFromAgents(owed: readonly AgentJournalSubmission[]): boolea
   )
 }
 
+/** The newest person's or mail's message that opened a turn, never one sent into a running turn. */
+export function newestTurnOpener(context: JournalSqlStatusContext): AgentJournalRenderItem | null {
+  for (const { item } of context.select({ kind: 'users', floor: 0 })) {
+    if (isRootAgentJournalItem(item) && item.turnScope?.kind !== 'turn') {
+      return context.displayed(item.itemId) ?? item
+    }
+  }
+  return null
+}
+
+function resolveMailJoinsTurn(
+  binding: JournalConversationBinding,
+  readOpener: () => AgentJournalRenderItem | null
+): JournalMailJoinsTurn {
+  if (binding.deliveredOrMirrored) {
+    return 'conversation'
+  }
+  const opener = readOpener()
+  const claimed =
+    opener?.body.kind === 'message' &&
+    Boolean(
+      opener.body.connectorClaim?.origin.some(
+        (stamp) =>
+          stamp.conversation.source === binding.link.source &&
+          stamp.conversation.externalId === binding.link.externalId
+      )
+    )
+  const reported =
+    binding.link.bot?.kind !== 'bot-chat' && Boolean(opener && isConversationReport(opener.body))
+  return conversationMailReadAudience(binding.link, claimed || reported, opener) ?? true
+}
+
 export function selectJournalEligibleQueueCard(
   scope: JournalSqlScope,
   authority: JournalCurrentWorkAuthority,
@@ -95,7 +135,8 @@ export function selectJournalEligibleQueueCard(
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
   childAcceptsInput = true,
   mailJoinsTurn = true,
-  picks?: JournalQueuePicks
+  picks?: JournalQueuePicks,
+  conversationBinding?: JournalConversationBinding
 ): JournalDomainQueuePick & { steer: boolean; command: boolean } {
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
@@ -108,6 +149,10 @@ export function selectJournalEligibleQueueCard(
   if (mailOnly && !(steer && childAcceptsInput && owedSendsAreFromAgents(state.handover))) {
     return none
   }
+  const effectiveMailJoinsTurn: JournalMailJoinsTurn =
+    steer && mailJoinsTurn && conversationBinding
+      ? resolveMailJoinsTurn(conversationBinding, () => newestTurnOpener(state.context))
+      : mailJoinsTurn
   return {
     ...nextJournalDomainQueueCard(
       scope.db,
@@ -119,7 +164,7 @@ export function selectJournalEligibleQueueCard(
         automatic: true,
         mail: facts.mail,
         mailOnly,
-        mailJoinsTurn,
+        mailJoinsTurn: effectiveMailJoinsTurn,
         ...(picks ? { picks } : {})
       },
       state.context.inputHead

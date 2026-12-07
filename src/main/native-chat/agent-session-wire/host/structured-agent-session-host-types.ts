@@ -1,4 +1,5 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalConversationBinding } from '../../agent-session-journal/journal-automatic-submission'
 import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -243,10 +244,7 @@ export type StructuredAgentSessionHostDeps = {
       home: AgentSessionAccountHome
     ) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
-    accountLabel?: (
-      provider: AgentSessionRecord['provider'],
-      accountId: string
-    ) => string | undefined
+    accountLabel?: (provider: string, accountId: string) => string | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
@@ -262,6 +260,8 @@ export type StructuredAgentSessionHostDeps = {
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
   /** Read-only custody for an agent's queued mail; absent: always owed. */
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
+  /** External conversation binding for audience-matched mid-turn mail steering; absent: unbound. */
+  conversationMailBinding?: (sessionId: string) => JournalConversationBinding | undefined
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Advisory tab-hidden notice; failures are logged. */
