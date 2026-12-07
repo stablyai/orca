@@ -31,7 +31,7 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import { prepareAntigravityAccountForTerminalLaunch } from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
   runtime?: OrcaRuntimeService
@@ -50,7 +50,7 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
-    await prepareAntigravityAccountForLaunch({
+    await prepareAntigravityAccountForTerminalLaunch({
       launchAgent: ctx?.launchAgent,
       command: ctx?.command,
       isWsl: ctx?.isWsl,

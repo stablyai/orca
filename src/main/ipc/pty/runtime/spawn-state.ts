@@ -31,6 +31,7 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { localProvider } from '../provider/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { AntigravityTerminalAccountNotice } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
@@ -63,6 +64,7 @@ export type RuntimePtySpawnState = {
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
   codexSelectionTarget: CodexAccountSelectionTarget
+  antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
@@ -221,6 +223,7 @@ export function createRuntimePtySpawnState(
     wslHoldReadAnchor: undefined,
     resumeAdmission: null,
     codexSelectionTarget: { runtime: 'host' },
+    antigravityAccountNotice: undefined,
     launchCommand: undefined,
     claudeAuth: null,
     shouldPersistHostSessionBinding: false,

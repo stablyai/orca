@@ -27083,7 +27083,11 @@
       "notReadYet": "Not read yet",
       "notReadYetHint": "Updates when this account is active",
       "gateway": "Configured gateway",
-      "gatewayOption": "Your configured Antigravity gateway"
+      "gatewayOption": "Your configured Antigravity gateway",
+      "selectedAccount": "the selected account",
+      "terminalAccountFallbackActual": "Antigravity opened on {{account}}",
+      "terminalAccountFallbackCurrent": "Antigravity opened on its current login",
+      "terminalAccountFallbackDescription": "Couldn't use {{selected}}: {{reason}}"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

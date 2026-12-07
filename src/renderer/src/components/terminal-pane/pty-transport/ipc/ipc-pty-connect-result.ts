@@ -57,7 +57,8 @@ export function projectIpcPtyConnectResult(
     spawnResult.agentResumeUnavailable ||
     spawnResult.savedResumeDecision ||
     spawnResult.refusedResume ||
-    spawnResult.launchToken
+    spawnResult.launchToken ||
+    spawnResult.antigravityAccountNotice
   ) {
     return {
       ...facts,

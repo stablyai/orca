@@ -11,7 +11,10 @@ import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import {
+  antigravityTerminalAccountNotice,
+  prepareAntigravityAccountForTerminalLaunch
+} from '../../../antigravity/native-account-launch'
 
 export async function buildRuntimePtySpawnOptions(
   ctx: RuntimePtySpawnState
@@ -42,7 +45,7 @@ export async function buildRuntimePtySpawnOptions(
     settings
   })
   ctx.env = deletions.env
-  await prepareAntigravityAccountForLaunch({
+  const antigravityLaunch = await prepareAntigravityAccountForTerminalLaunch({
     launchAgent: args.launchAgent,
     command: ctx.launchCommand,
     connectionId: args.connectionId,
@@ -50,6 +53,7 @@ export async function buildRuntimePtySpawnOptions(
     env: ctx.env,
     envToDelete: deletions.envToDelete
   })
+  ctx.antigravityAccountNotice = antigravityTerminalAccountNotice(antigravityLaunch)
   ctx.materializedPaneKey = ctx.hostSessionBinding
     ? makePaneKey(ctx.hostSessionBinding.tabId, ctx.hostSessionBinding.leafId)
     : null

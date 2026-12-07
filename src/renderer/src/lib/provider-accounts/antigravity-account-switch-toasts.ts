@@ -4,7 +4,9 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AntigravityAccountState } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
+import type { AntigravityTerminalAccountNotice } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 /** `chats`: the host's own accounts, which its chats follow (a WSL distro's run none). */
 export function announceAntigravityAccountSwitch(
@@ -39,4 +41,40 @@ export function announceAntigravityAccountSwitchFailure(cause: unknown): void {
     translate('accounts.antigravity.switchFailedToast', 'Antigravity account update failed.'),
     reason ? { description: reason } : undefined
   )
+}
+
+const TERMINAL_FALLBACK_TOAST_ID = 'antigravity-terminal-account-fallback'
+
+/** Non-blocking notice when a terminal agy launched on its current login instead of the selected account. */
+export function announceAntigravityTerminalAccountFallback(
+  notice: AntigravityTerminalAccountNotice
+): void {
+  const selected =
+    notice.selectedAccount ??
+    translate('accounts.antigravity.selectedAccount', 'the selected account')
+  const reason =
+    notice.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+      ? translate(
+          'components.native-chat.notices.antigravityNativeAccountChanged',
+          ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+        )
+      : notice.reason
+  const title = notice.actualAccount
+    ? translate(
+        'accounts.antigravity.terminalAccountFallbackActual',
+        'Antigravity opened on {{account}}',
+        { account: notice.actualAccount }
+      )
+    : translate(
+        'accounts.antigravity.terminalAccountFallbackCurrent',
+        'Antigravity opened on its current login'
+      )
+  toast.info(title, {
+    id: TERMINAL_FALLBACK_TOAST_ID,
+    description: translate(
+      'accounts.antigravity.terminalAccountFallbackDescription',
+      "Couldn't use {{selected}}: {{reason}}",
+      { selected, reason }
+    )
+  })
 }
