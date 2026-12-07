@@ -1,6 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAgentLaunchPickerInventorySource } from '../../agent/use-agent-launch-picker-inventory'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  agentMenuRowSupportsChat,
+  type NewTabAgentMenuRow
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-menu-launch'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -21,6 +27,41 @@ import type {
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
+import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+
+function agentSurfaceStorageKey(row: NewTabAgentMenuRow): string | undefined {
+  return row.executionHostId
+    ? `orca.tabBar.lastAgentSurface.${JSON.stringify([row.executionHostId, row.agent])}`
+    : undefined
+}
+
+function withRememberedAgentSurfaces(model: NewTabAgentMenuModel): NewTabAgentMenuModel {
+  if (model.state !== 'settled') {
+    return model
+  }
+  const rows = model.rows.map((row): NewTabAgentMenuRow => {
+    const key = agentSurfaceStorageKey(row)
+    if (
+      !key ||
+      !agentMenuRowSupportsChat(row) ||
+      !model.detection.detectedIds?.includes(row.agent)
+    ) {
+      return row
+    }
+    const { agent, executionHostId } = row
+    try {
+      const surface = window.localStorage.getItem(key)
+      if (surface === 'terminal' && row.kind === 'chat') {
+        return { kind: 'cli', chat: true, agent, executionHostId }
+      }
+      if (surface === 'chat' && row.kind === 'cli') {
+        return { kind: 'chat', agent, executionHostId }
+      }
+    } catch {}
+    return row
+  })
+  return rows.every((row, index) => row === model.rows[index]) ? model : { ...model, rows }
+}
 
 export function useTabBarCreateMenuController({
   worktreeId,
@@ -93,11 +134,19 @@ export function useTabBarCreateMenuController({
     }
   }
   const agentDetectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
-  const agentMenu = useNewTabAgentMenuRows(
+  const baseAgentMenu = useNewTabAgentMenuRows(
     worktreeId,
     newTabMenuOpen && showAgentLaunchItems,
     agentDetectionTarget,
     { wakeOnOpen: true, observationGroup: { worktreeId, groupId: resolvedGroupId } }
+  )
+  const rememberAgentSurface = getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
+  const agentMenu = useMemo(
+    () =>
+      newTabMenuOpen && rememberAgentSurface
+        ? withRememberedAgentSurfaces(baseAgentMenu)
+        : baseAgentMenu,
+    [baseAgentMenu, newTabMenuOpen, rememberAgentSurface]
   )
   const [selectedPickerAgent, selectPickerAgent] = useState<AgentPickerEntry['agent']>()
   // Why: subscribed inside the open menu only; catalog reads landing here would re-render the tab bar.
@@ -199,7 +248,7 @@ export function useTabBarCreateMenuController({
     handleBaseSelectCreateMenuOption,
     resolvedGroupId
   )
-  const launchAgentRow = useTabAgentMenuLaunch({
+  const runLaunch = useTabAgentMenuLaunch({
     worktreeId,
     groupId: resolvedGroupId,
     launchSource: 'tab_bar_quick_launch',
@@ -208,6 +257,26 @@ export function useTabBarCreateMenuController({
     onFocusChat: (tabId) =>
       queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true)
   })
+  const launchAgentRow: typeof runLaunch = useCallback(
+    (row, draft, entry) => {
+      const accepted = runLaunch(row, draft, entry)
+      const key = agentSurfaceStorageKey(row)
+      if (!rememberAgentSurface || !key || !draft || entry?.surfaces.length !== 2) {
+        return accepted
+      }
+      const { surface } = draft
+      const remember = (launched: boolean): boolean => {
+        if (launched) {
+          try {
+            window.localStorage.setItem(key, surface)
+          } catch {}
+        }
+        return launched
+      }
+      return accepted instanceof Promise ? accepted.then(remember) : remember(accepted)
+    },
+    [rememberAgentSurface, runLaunch]
+  )
   const launchAgentFromNewTabEntry = (option: TabAgentLaunchOption) => {
     if (option.row) {
       return option.setup
