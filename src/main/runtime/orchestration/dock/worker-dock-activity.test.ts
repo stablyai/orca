@@ -102,4 +102,24 @@ describe('worker dock activity verdict', () => {
 
     expect(current.identities.map((row) => row.dispatchId)).toEqual([recent])
   })
+
+  it('shows a clean idle evicted worker as idle while mid-turn crashes and legacy exits stay unexpected', () => {
+    const idleEvicted = readyStructuredWorker('structworker_idle_evicted', 'session-idle-evicted')
+    const crashedMidTurn = readyStructuredWorker('structworker_crashed', 'session-crashed')
+    const legacyExit = readyStructuredWorker('structworker_legacy', 'session-legacy')
+    sessions.set('structworker_idle_evicted', { status: 'exited', evictedIdle: true })
+    sessions.set('structworker_crashed', { status: 'exited', canResume: true })
+    sessions.set('structworker_legacy', { status: 'exited' })
+
+    refreshWorkerDockActivity(db, party, runtime)
+    const rows = readWorkerDock(db, { party, direction: 'around', currentOnly: true }).rows
+
+    expect(rows.find((row) => row.dispatchId === idleEvicted)).toMatchObject({
+      state: 'idle',
+      stoppable: true,
+      settlement: null
+    })
+    expect(rows.find((row) => row.dispatchId === crashedMidTurn)?.state).toBe('unexpected')
+    expect(rows.find((row) => row.dispatchId === legacyExit)?.state).toBe('unexpected')
+  })
 })

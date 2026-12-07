@@ -28,6 +28,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
+  idleEvictJournal?: AgentSessionJournal
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -45,6 +46,13 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
       (held) => !held,
       () => false
     ))
+  // Only mark clean idle evicts resumable when no failed turn pause holds the conversation.
+  const evictedIdle =
+    input.idleEvictJournal &&
+    (await input.idleEvictJournal.queuedMessages.pauses().then(
+      (pauses) => !pauses.some((pause) => pause.reason === 'failed'),
+      () => false
+    ))
   return releaseStoredAgentSessionOwnerAfterSurfaceClose(input.store, {
     sessionId: input.sessionId,
     expectedFence: input.expectedFence,
@@ -52,7 +60,8 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     ...(input.deathEvidenceKind ? { deathEvidenceKind: input.deathEvidenceKind } : {}),
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
-    ...(canResumeByMail ? { resumeByMail: true } : {})
+    ...(canResumeByMail ? { resumeByMail: true } : {}),
+    ...(evictedIdle ? { evictedIdle: true } : {})
   })
 }
 
@@ -84,7 +93,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
   fence: number,
   exit: StructuredAgentSessionChildExit,
   observedAt: number,
-  resumableJournal?: AgentSessionJournal
+  resumableJournal?: AgentSessionJournal,
+  cleanIdleEvict = false
 ): Promise<boolean> {
   let released = false
   try {
@@ -96,6 +106,9 @@ export async function releaseExitedStructuredAgentSessionOwner(
       exitObservedAt: observedAt,
       exitReason: exit.reason,
       ...(!exit.expected && resumableJournal ? { unexpectedExitJournal: resumableJournal } : {}),
+      ...(exit.expected && cleanIdleEvict && resumableJournal
+        ? { idleEvictJournal: resumableJournal }
+        : {}),
       ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {})
     })
     released = true

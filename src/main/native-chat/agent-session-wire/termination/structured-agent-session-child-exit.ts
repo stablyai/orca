@@ -202,6 +202,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     return
   }
   let settlement: StructuredAgentSessionExitSettlement | null = null
+  let interrupted = true
   try {
     // Drain the child’s tail before deriving dead-generation settlement.
     try {
@@ -242,6 +243,20 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     const afterFences = new Map(after.itemFences)
     const afterBodies = new Map(after.items.map((item) => [item.itemId, item.body]))
     const afterSends = new Map(after.submissions.map((send) => [send.clientMessageId, send]))
+    const workInterrupted = unfinishedStructuredAgentSessionWorkWasInterrupted(
+      unfinishedWork,
+      {
+        handoverJournal: session.journal,
+        snapshot: () => after,
+        submissions: () => after.submissions,
+        submission: (id) => afterSends.get(id),
+        itemFence: (id) => afterFences.get(id)
+      },
+      observedAt,
+      watched,
+      observation?.heldSends ?? exit.heldSends
+    )
+    interrupted = workInterrupted || unfinishedWork.hadUnsettledSubmissions
     settlement = {
       ownerFence: child.fence,
       settlementId: `${expected ? 'expected-close:' : PROVIDER_EXIT_ROW_PREFIX}${sessionId}:${child.fence}:${child.generation ?? 'unknown'}`,
@@ -255,22 +270,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
         itemBody: (id) => afterBodies.get(id) ?? null
       }),
       // Failed starts need explicit wording because no response can carry the reason.
-      showUnexpectedExitOutcome:
-        startFailed ||
-        (!expected &&
-          unfinishedStructuredAgentSessionWorkWasInterrupted(
-            unfinishedWork,
-            {
-              handoverJournal: session.journal,
-              snapshot: () => after,
-              submissions: () => after.submissions,
-              submission: (id) => afterSends.get(id),
-              itemFence: (id) => afterFences.get(id)
-            },
-            observedAt,
-            watched,
-            observation?.heldSends ?? exit.heldSends
-          )),
+      showUnexpectedExitOutcome: startFailed || (!expected && workInterrupted),
       ...(startFailure ? { exitFailure: startFailure } : {}),
       ...(startFailed && child.generation
         ? {
@@ -288,6 +288,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   } finally {
     // Settle at the child’s own fence, then release on proven root exit even if writes fail; next open retries recovery.
     let released = false
+    let settledCleanly = false
     if (settlement) {
       const settled = await settleStructuredAgentSessionLeftovers({
         store: context.store,
@@ -298,15 +299,24 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       })
       if (!settled.ok) {
         logExitFailure(context, sessionId, 'exit-settlement', settled.error)
+      } else {
+        settledCleanly = settled.planned === 0
       }
     }
+    const cleanIdleEvict =
+      expected &&
+      !exitedDuringStartup &&
+      (close?.cause ?? 'evict') === 'evict' &&
+      !interrupted &&
+      settledCleanly
     released = await releaseExitedStructuredAgentSessionOwner(
       context,
       sessionId,
       child.fence,
       { ...exit, expected },
       observedAt,
-      exitedDuringStartup ? undefined : session.journal
+      exitedDuringStartup ? undefined : session.journal,
+      cleanIdleEvict
     )
     endChild()
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.

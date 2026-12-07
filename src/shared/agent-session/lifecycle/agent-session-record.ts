@@ -1,5 +1,8 @@
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
-import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
+import {
+  isAgentSessionDeathEvidence,
+  type AgentSessionDeathEvidence
+} from './leases/agent-session-death-evidence'
 import {
   isAgentSessionRewindRecord,
   type AgentSessionRewindRecord
@@ -35,7 +38,6 @@ import {
   type AgentSessionProviderContextBoundary
 } from '../conversation-context/agent-session-provider-context'
 import { isStructuredAgentId } from './provider-handles/agent-session-provider-handle-encoding'
-import { isNonNegativeSafeInteger } from '../../remote-runtime/ssh/ssh-retained-payload-limits'
 import {
   isAgentSessionAccountHome,
   isOptionalAgentSessionLaunchedAccount,
@@ -252,27 +254,6 @@ export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLa
   )
 }
 
-function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeathEvidence {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const evidence = value as Partial<AgentSessionDeathEvidence>
-  const { observedAt, lastProvenAliveAt, ownerFence, runtimeEnd } = evidence
-  return (
-    (evidence.kind === 'exit-observed' ||
-      evidence.kind === 'kill-delivered' ||
-      evidence.kind === 'pid-absent' ||
-      evidence.kind === 'identity-mismatch') &&
-    isBoundedString(evidence.detail, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS) &&
-    isNonNegativeSafeInteger(observedAt) &&
-    (ownerFence === undefined || isNonNegativeSafeInteger(ownerFence)) &&
-    (evidence.resumeByMail === undefined || evidence.resumeByMail === true) &&
-    (lastProvenAliveAt === undefined ||
-      (isNonNegativeSafeInteger(lastProvenAliveAt) && lastProvenAliveAt <= observedAt)) &&
-    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))
-  )
-}
-
 function isStoredRecordObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -302,7 +283,12 @@ function isPersistedAgentSessionObservationLease(
       lease.claimStatus === 'conflicted' ||
       lease.claimStatus === 'released') &&
     typeof lease.unreconciled === 'boolean' &&
-    (lease.deathEvidence === null || isAgentSessionDeathEvidence(lease.deathEvidence))
+    (lease.deathEvidence === null ||
+      isAgentSessionDeathEvidence(
+        lease.deathEvidence,
+        MAX_AGENT_SESSION_DEATH_DETAIL_CHARS,
+        MAX_ID_LENGTH
+      ))
   )
 }
 

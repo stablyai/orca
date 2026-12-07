@@ -150,10 +150,11 @@ export function createSessionWorkerLivenessReader(
     const observed = observeStructuredWorker({ sessionId }, { resolveSession })
     const running = resolveSession(sessionId)
     if (observed.status === 'exited') {
+      const death = running.kind === 'here' ? running.record.ownerObservation.deathEvidence : null
       if (
         options.includeResumeGuidance &&
         running.kind === 'here' &&
-        running.record.ownerObservation.deathEvidence?.resumeByMail === true &&
+        (death?.evictedIdle === true || death?.resumeByMail === true) &&
         structuredWorkerOwned(running)
       ) {
         const resource = worker.resource
@@ -166,9 +167,12 @@ export function createSessionWorkerLivenessReader(
               process_incarnation: resource.processIncarnation ?? null,
               worktree_id: resource.worktreeId ?? null,
               host_scope: resource.hostScope ?? null
-            }))
+            })) ??
+          resolveStructuredWorkerIdentity(handle, db)
         if (identity?.sessionId === sessionId) {
-          return { status: 'exited', canResume: true }
+          return death.evictedIdle === true
+            ? { status: 'exited', evictedIdle: true }
+            : { status: 'exited', canResume: true }
         }
       }
       return { status: 'exited' }
