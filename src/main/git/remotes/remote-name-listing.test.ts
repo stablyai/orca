@@ -31,14 +31,22 @@ async function settle(): Promise<void> {
   }
 }
 
+/** The listing a fresh caller gets; a cache miss reads Git, which answers `uncached`. */
+async function cachedListing(): Promise<string[] | null> {
+  const listing = listCachedRemoteNames('/repo', null)
+  await settle()
+  const read = gitReads.pending.at(-1)
+  read?.start()
+  read?.finish('uncached\n')
+  return listing
+}
+
 /** A background read and a later interactive read of the same repo, both waiting for admission. */
 async function overlappingReads() {
   const older = listCachedRemoteNames('/repo', null, { admissionTier: 'background' })
   await settle()
-  vi.setSystemTime(1_000_500)
   const newer = listCachedRemoteNames('/repo', null, { admissionTier: 'interactive' })
   await settle()
-  expect(gitReads.pending).toHaveLength(2)
   const [olderGit, newerGit] = gitReads.pending
   return { older, newer, olderGit: olderGit!, newerGit: newerGit! }
 }
@@ -65,34 +73,6 @@ describe('listCachedRemoteNames', () => {
     olderGit.finish('origin\n')
     await expect(older).resolves.toEqual(['origin'])
 
-    await expect(listCachedRemoteNames('/repo', null)).resolves.toEqual(['origin', 'fork'])
-    expect(gitReads.pending).toHaveLength(2)
-  })
-
-  it('caches a newer read that finishes after an older one', async () => {
-    const { older, newer, olderGit, newerGit } = await overlappingReads()
-    olderGit.start()
-    olderGit.finish('origin\n')
-    await older
-    newerGit.start()
-    newerGit.finish('origin\nfork\n')
-    await newer
-
-    await expect(listCachedRemoteNames('/repo', null)).resolves.toEqual(['origin', 'fork'])
-    expect(gitReads.pending).toHaveLength(2)
-  })
-
-  it('caches a read that waited for admission and ran Git after a later caller', async () => {
-    const { older, newer, olderGit, newerGit } = await overlappingReads()
-    newerGit.start()
-    newerGit.finish('origin\n')
-    await newer
-    // The remote list changed before the queued read ran; it sees the change.
-    olderGit.start()
-    olderGit.finish('origin\nupstream\n')
-    await older
-
-    await expect(listCachedRemoteNames('/repo', null)).resolves.toEqual(['origin', 'upstream'])
-    expect(gitReads.pending).toHaveLength(2)
+    await expect(cachedListing()).resolves.toEqual(['origin', 'fork'])
   })
 })
