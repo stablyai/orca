@@ -21,6 +21,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
+import { resolveTerminalCreatedShell } from '@/store/terminals/tabs/creation/terminal-created-shell'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   useNativeChatHostCommandTerminal,
   type NativeChatHostCommandTerminal
@@ -191,10 +193,19 @@ function useNativeChatSignIn(
     if (!platform) {
       return null
     }
+    // Why: the sign-in tab uses createTab's resolved shell; folder/environment/remote keep the setting.
+    const tabShellOverride =
+      input.target.kind === 'local' &&
+      input.worktreeId &&
+      parseWorkspaceKey(input.worktreeId)?.type !== 'folder'
+        ? resolveTerminalCreatedShell(s, input.worktreeId, undefined, undefined, undefined)
+            .createdShellOverride
+        : undefined
     return (
       resolveHostAgentStartupShell({
         platform,
         isRemote: input.target.kind !== 'local',
+        tabShellOverride,
         hostTerminalWindowsShell:
           input.target.kind === 'local'
             ? s.settings?.terminalWindowsShell
