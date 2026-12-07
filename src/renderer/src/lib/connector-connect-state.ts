@@ -1,7 +1,6 @@
 // One "Connect Linear" / "Connect GitHub" / Sign in with Slack trip per host and source, as every setup surface sees it.
 // The host runs the trip as its own Orca account; this window opens its page where the host's
 // return reaches (a server's own page in Orca's browser) and waits on the host for its end.
-import { useEffect } from 'react'
 import { refreshBotGitHub } from './bot-github-state'
 import { refreshBotLinear } from './bot-linear-state'
 import { refreshConnectorLinks } from './connector-links-state'
@@ -13,10 +12,19 @@ import {
   CONNECT_UPDATE_HOST
 } from '@/components/bots/bot-host-copy'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { botHostTarget, type BotRef } from './bot-hosts'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { openConnectorPageIn } from './connector-page-browser-open'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
+import {
+  cancelPairedConnectorReturn,
+  CONNECTOR_TRIP_MS,
+  connectorReturnHost,
+  forgetPairedConnectorReturn,
+  rememberConnectorReturnHost,
+  type PairedConnectorReturn
+} from './connector-return-host'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
@@ -24,6 +32,7 @@ import type { BotSlackResult } from '../../../shared/connector-bot-slack-contrac
 import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type {
@@ -35,10 +44,7 @@ import {
   IDLE,
   setConnectorTrip,
   subscribeToConnectorTrips,
-  takeConnectorResume,
-  tripOf,
-  useConnectorConnect,
-  type ConnectorConnectView
+  tripOf
 } from './connector-connect-store'
 
 export {
@@ -51,14 +57,9 @@ export {
 const EXPIRED: ConnectorConnectError = 'expired'
 // A trip this window ended, or replaced with a newer one: no error to show.
 const CANCELLED = 'cancelled'
-// The cloud's connect session and its "Open Orca" result live this long.
-const TRIP_MS = 10 * 60_000
 // A dropped connection to the host retries the wait this often; the trip lives there until it expires.
 const RETRY_MS = 2_000
 const FAILED = { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed } as const
-
-// The host of the newest trip per source, which alone redeems an "Open Orca" link.
-const fallbackHost = new Map<ConnectorConnectSource, ExecutionHostId>()
 
 // What a trip's link changes on the host: its linked accounts, and Linear's or GitHub's own state.
 const REFRESH: Record<ConnectorConnectSource, (hostId: ExecutionHostId) => Promise<unknown>> = {
@@ -94,10 +95,10 @@ async function waitOnHost(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
   request: number,
-  tripId: string
+  tripId: string,
+  calls: ReturnType<typeof connectorTripCalls>
 ): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
-  const calls = connectorTripCalls(hostId, source)
-  const until = Date.now() + TRIP_MS
+  const until = Date.now() + CONNECTOR_TRIP_MS
   while (request === tripOf(hostId, source).latest) {
     const waited = await calls.wait(tripId).catch(() => null)
     if (waited?.state === 'done') {
@@ -139,18 +140,26 @@ export async function startConnectorConnect(
   trip.owner = options.owner ?? null
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
-  let returnTo: 'client' | undefined
+  let pairedReturn: PairedConnectorReturn | undefined
   if (bot && destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
     try {
-      const target = botHostTarget(hostId)
-      if (target.kind === 'environment') {
-        await assertRuntimeEnvironmentCapability(
-          target.environmentId,
-          CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
-          CONNECT_UPDATE_HOST
-        )
-        returnTo = 'client'
+      const host = parseRoutableExecutionHostId(hostId)
+      if (host?.kind !== 'runtime') {
+        throw new Error(FAILED.error)
       }
+      const pairingRevision = getRuntimeEnvironmentRevision(host.environmentId)
+      await assertRuntimeEnvironmentCapability(
+        host.environmentId,
+        CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
+        CONNECT_UPDATE_HOST
+      )
+      if (
+        pairingRevision === undefined ||
+        pairingRevision !== getRuntimeEnvironmentRevision(host.environmentId)
+      ) {
+        throw new Error(FAILED.error)
+      }
+      pairedReturn = { hostId: host.id, pairingRevision, expiresAt: Date.now() + CONNECTOR_TRIP_MS }
     } catch (error) {
       await settle(hostId, source, request, {
         ok: false,
@@ -165,8 +174,12 @@ export async function startConnectorConnect(
       return
     }
   }
-  const calls = connectorTripCalls(hostId, source)
-  const started = await calls.start(options.switchAccount === true, options.addAccess, returnTo)
+  const calls = connectorTripCalls(hostId, source, pairedReturn?.pairingRevision)
+  const started = await calls.start(
+    options.switchAccount === true,
+    options.addAccess,
+    pairedReturn ? 'client' : undefined
+  )
   if (!started.ok) {
     await settle(hostId, source, request, started)
     return
@@ -186,8 +199,8 @@ export async function startConnectorConnect(
       return
     }
     // The browser can return a link before its open call reports back.
-    if (returnTo) {
-      fallbackHost.set(source, hostId)
+    if (pairedReturn) {
+      rememberConnectorReturnHost(source, pairedReturn)
     }
     const controller = new AbortController()
     const abortIfReplaced = (): void => {
@@ -214,6 +227,9 @@ export async function startConnectorConnect(
     opened = openBotHostPage(hostId, started.value.authorizeUrl, { bot, local: 'system' })
   }
   if (opened === 'unrouted') {
+    if (pairedReturn) {
+      forgetPairedConnectorReturn(source, pairedReturn)
+    }
     void calls.cancel()
     // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
     const error =
@@ -226,22 +242,36 @@ export async function startConnectorConnect(
     return
   }
   options.onOpened?.(opened)
-  fallbackHost.set(source, hostId)
-  const result = await waitOnHost(hostId, source, request, started.value.tripId)
+  if (!pairedReturn) {
+    rememberConnectorReturnHost(source, hostId)
+  }
+  const result = await waitOnHost(hostId, source, request, started.value.tripId, calls)
   if (!result.ok) {
+    if (pairedReturn && result.error !== CANCELLED) {
+      forgetPairedConnectorReturn(source, pairedReturn)
+    }
     await settle(hostId, source, request, result)
     return
   }
   if (result.value !== null) {
+    if (pairedReturn) {
+      forgetPairedConnectorReturn(source, pairedReturn)
+    }
     await settle(hostId, source, request, { ok: true, value: result.value })
     return
   }
   // No loopback on the host: the trip ends at "Open Orca", which comes back as a deep link, or not.
-  setTimeout(() => {
-    if (request === trip.latest) {
-      setConnectorTrip(trip, { status: 'failed', error: EXPIRED })
-    }
-  }, TRIP_MS)
+  setTimeout(
+    () => {
+      if (pairedReturn) {
+        forgetPairedConnectorReturn(source, pairedReturn)
+      }
+      if (request === trip.latest) {
+        setConnectorTrip(trip, { status: 'failed', error: EXPIRED })
+      }
+    },
+    pairedReturn ? Math.max(0, pairedReturn.expiresAt - Date.now()) : CONNECTOR_TRIP_MS
+  )
 }
 
 /**
@@ -275,11 +305,19 @@ export async function redeemConnectorLink(
   source: ConnectorConnectSource,
   result: string
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
-  const hostId = fallbackHost.get(source) ?? LOCAL_EXECUTION_HOST_ID
+  const route = connectorReturnHost(source)
+  if (route === null) {
+    return { ok: false, error: EXPIRED }
+  }
+  const hostId = typeof route === 'string' ? route : route.hostId
+  const pairingRevision = typeof route === 'string' ? undefined : route.pairingRevision
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
   setConnectorTrip(trip, { status: 'waiting' })
-  const redeemed = await connectorTripCalls(hostId, source).redeem(result)
+  const redeemed = await connectorTripCalls(hostId, source, pairingRevision).redeem(result)
+  if (redeemed.ok && typeof route !== 'string') {
+    forgetPairedConnectorReturn(source, route)
+  }
   await settle(hostId, source, request, redeemed)
   return redeemed
 }
@@ -292,53 +330,5 @@ export function cancelConnectorConnect(
   const trip = tripOf(hostId, source)
   trip.latest++
   setConnectorTrip(trip, IDLE)
-  void connectorTripCalls(hostId, source).cancel()
-}
-
-/**
- * A setup surface's sign-in trip: `start` and `anotherAccount` run it as `owner`, `onStepAside` runs
- * when its page opens in Orca's browser (behind the surface), and `onLinked` runs once when that trip,
- * and no other, links, so the surface carries on without a second click.
- */
-export function useResumeAfterConnect(
-  hostId: ExecutionHostId,
-  source: ConnectorConnectSource,
-  {
-    owner,
-    onLinked,
-    onStepAside,
-    away = false
-  }: {
-    owner: string
-    onLinked: (link: ConnectorConnectRedeem) => void
-    onStepAside?: () => void
-    /** Stepped aside: carries on once back in view (coming back may mount the surface anew). */
-    away?: boolean
-  }
-): {
-  connect: ConnectorConnectView
-  start: (options?: {
-    switchAccount?: boolean
-    bot?: BotRef
-    destination?: ConnectorBrowser
-  }) => Promise<void>
-  anotherAccount: (unlink: () => Promise<BotSlackResult<undefined>>, bot?: BotRef) => Promise<void>
-} {
-  const connect = useConnectorConnect(hostId, source)
-  useEffect(() => {
-    if (!away && connect.status === 'linked' && takeConnectorResume(hostId, source, owner)) {
-      onLinked(connect.link)
-    }
-  })
-  const onOpened = (destination: HttpLinkDestination): void => {
-    if (destination === 'orca-browser') {
-      onStepAside?.()
-    }
-  }
-  return {
-    connect,
-    start: (options = {}) => startConnectorConnect(hostId, source, { ...options, owner, onOpened }),
-    anotherAccount: (unlink, bot) =>
-      connectAnotherAccount(hostId, source, unlink, { bot, owner, onOpened })
-  }
+  void connectorTripCalls(hostId, source, cancelPairedConnectorReturn(source, hostId)).cancel()
 }

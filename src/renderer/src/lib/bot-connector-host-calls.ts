@@ -50,11 +50,15 @@ function call<T>(
   method: string,
   params?: unknown,
   timeoutMs?: number,
-  requiredCapability?: string
+  scope?: { requiredCapability?: string; expectedEnvironmentPairingRevision?: number }
 ): Promise<BotSlackResult<T>> {
   const target = botHostTarget(hostId)
+  const requiredCapability = scope?.requiredCapability
   return callRuntimeRpc<BotSlackResult<T>>(target, method, params, {
     timeoutMs,
+    ...(scope?.expectedEnvironmentPairingRevision === undefined
+      ? {}
+      : { expectedEnvironmentPairingRevision: scope.expectedEnvironmentPairingRevision }),
     ...(requiredCapability
       ? {
           paramsForStatus: (status) => {
@@ -112,7 +116,9 @@ export function botSlackCalls(hostId: ExecutionHostId) {
         'bots.slack.remove',
         args,
         BOT_SLACK_REMOVE_TIMEOUT_MS,
-        requireScoped ? BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY : undefined
+        requireScoped
+          ? { requiredCapability: BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY }
+          : undefined
       ),
     members: (args: { botId: string; query: string; teamId?: string }) =>
       call<ConnectorBotSlackMembersResponse>(hostId, 'bots.slack.members', args),
@@ -154,7 +160,15 @@ export function connectorLinksCalls(hostId: ExecutionHostId) {
   }
 }
 
-export function connectorTripCalls(hostId: ExecutionHostId, source: ConnectorConnectSource) {
+export function connectorTripCalls(
+  hostId: ExecutionHostId,
+  source: ConnectorConnectSource,
+  expectedEnvironmentPairingRevision?: number
+) {
+  const scope =
+    expectedEnvironmentPairingRevision === undefined
+      ? undefined
+      : { expectedEnvironmentPairingRevision }
   return {
     /** The page to open once the host listens for its return; `addAccess` comes back from a host
      *  that has it. */
@@ -167,7 +181,9 @@ export function connectorTripCalls(hostId: ExecutionHostId, source: ConnectorCon
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
           ...(returnTo ? { returnTo } : {})
-        }
+        },
+        undefined,
+        scope
       ),
     /** One slice of waiting for the trip's end. */
     wait: (tripId: string): Promise<ConnectorTripWait> =>
@@ -175,11 +191,20 @@ export function connectorTripCalls(hostId: ExecutionHostId, source: ConnectorCon
         botHostTarget(hostId),
         'bots.connect.wait',
         { tripId },
-        { timeoutMs: TRIP_WAIT_TIMEOUT_MS }
+        { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
       ),
     cancel: () =>
-      callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }).catch(() => {}),
+      (scope
+        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
+        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
+      ).catch(() => {}),
     redeem: (result: string) =>
-      call<ConnectorConnectRedeem>(hostId, 'bots.connect.redeem', { source, result })
+      call<ConnectorConnectRedeem>(
+        hostId,
+        'bots.connect.redeem',
+        { source, result },
+        undefined,
+        scope
+      )
   }
 }

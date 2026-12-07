@@ -14,7 +14,8 @@ import {
   useBotLinear,
   useLinearAwait
 } from '@/lib/bot-linear-state'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
+import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../BotHostSignInButton'

@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import {
   cancelConnectorConnect,
@@ -31,6 +32,7 @@ vi.mock('./bot-host-page', () => ({
 
 const bot = { id: 'bot', hostId: 'runtime:server' } as const
 const target = { kind: 'environment', environmentId: 'server' }
+const pairing = { id: 'server', createdAt: 1, pairingRevision: 4 }
 const url = 'https://example.test/authorize'
 const link = { source: 'github' }
 const openUrl = vi.fn<() => Promise<void>>()
@@ -45,6 +47,8 @@ function capabilities(names: string[]): void {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
+  localStorage.clear()
+  replaceRuntimeEnvironmentRevisions([pairing])
   vi.stubGlobal('api', { shell: { openUrl } })
   openUrl.mockResolvedValue(undefined)
   capabilities([CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY])
@@ -64,6 +68,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -79,7 +84,7 @@ it('returns a paired trip from the regular browser to the host that started it',
       switchAccount: false,
       returnTo: 'client'
     },
-    expect.anything()
+    { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
   )
   expect(openUrl).toHaveBeenCalledWith(url)
   expect(openPairedPage).not.toHaveBeenCalled()
@@ -93,9 +98,46 @@ it('returns a paired trip from the regular browser to the host that started it',
       source: 'github',
       result: 'result'
     },
-    expect.anything()
+    { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
   )
 })
+
+it.each(['current', 're-paired', 'expired'] as const)(
+  'recovers only a current paired return after reloading (%s)',
+  async (status) => {
+    await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+    if (status === 'expired') {
+      vi.setSystemTime(Date.now() + 10 * 60_000)
+    }
+    vi.resetModules()
+    const fresh = await import('./connector-connect-state')
+    if (status === 're-paired') {
+      const registry =
+        await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
+      registry.replaceRuntimeEnvironmentRevisions([{ ...pairing, pairingRevision: 5 }])
+    }
+    rpc.mockClear()
+
+    const result = await fresh.redeemConnectorLink('github', 'result')
+
+    if (status === 'current') {
+      expect(result).toEqual({ ok: true, value: link })
+      expect(rpc).toHaveBeenCalledWith(
+        target,
+        'bots.connect.redeem',
+        {
+          source: 'github',
+          result: 'result'
+        },
+        { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
+      )
+    } else {
+      expect(result).toEqual({ ok: false, error: 'expired' })
+      expect(rpc).not.toHaveBeenCalled()
+    }
+    expect(localStorage.length).toBe(0)
+  }
+)
 
 it('rejects a regular-browser trip before an older paired host starts its loopback', async () => {
   capabilities([])
@@ -130,7 +172,13 @@ it('cancels the host trip if the chosen regular browser fails to open', async ()
   openUrl.mockRejectedValueOnce(new Error('Browser did not open'))
   await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
 
-  expect(rpc).toHaveBeenCalledWith(target, 'bots.connect.cancel', { source: 'github' })
+  expect(rpc).toHaveBeenCalledWith(
+    target,
+    'bots.connect.cancel',
+    { source: 'github' },
+    { expectedEnvironmentPairingRevision: 4 }
+  )
+  expect(localStorage.length).toBe(0)
   expect(rpc.mock.calls.some(([, method]) => method === 'bots.connect.wait')).toBe(false)
 })
 
@@ -148,6 +196,12 @@ it('releases a canceled trip before the regular browser opener returns', async (
   await start
   opening.resolve()
 
-  expect(rpc).toHaveBeenCalledWith(target, 'bots.connect.cancel', { source: 'github' })
+  expect(rpc).toHaveBeenCalledWith(
+    target,
+    'bots.connect.cancel',
+    { source: 'github' },
+    { expectedEnvironmentPairingRevision: 4 }
+  )
+  expect(localStorage.length).toBe(0)
   expect(rpc.mock.calls.some(([, method]) => method === 'bots.connect.wait')).toBe(false)
 })
