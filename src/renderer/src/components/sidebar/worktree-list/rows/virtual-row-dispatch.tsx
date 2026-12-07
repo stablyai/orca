@@ -11,9 +11,10 @@ import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
-  getVirtualRowTransform,
+  getStickyHeaderRowProps,
   getWorktreeVirtualRowTransform,
-  shouldUseHeaderTopSpacing
+  shouldUseHeaderTopSpacing,
+  type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
@@ -31,6 +32,7 @@ import {
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
+import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { WorktreeRowDragState } from '../drag/row-state'
 import type { Translate } from '@/i18n/use-translate'
@@ -39,11 +41,11 @@ export type WorktreeVirtualRowContext = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
+  newCardStyleV2: boolean
   activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
   firstHeaderIndex: number
-  activeStickyHeaderIndexRef: React.MutableRefObject<number | null>
-  activeStickyHostIndexRef: React.MutableRefObject<number | null>
+  activeStickyRef: React.MutableRefObject<ActiveStickyIndexes>
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   groupBy: WorktreeGroupBy
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -74,7 +76,7 @@ function renderHostHeaderVirtualRow(
   vItem: VirtualItem
 ): React.JSX.Element {
   // Incoming hosts must cover the outgoing sticky group before they pin.
-  const isActiveStickyHost = ctx.activeStickyHostIndexRef.current === vItem.index
+  const isActiveStickyHost = ctx.activeStickyRef.current.hostIndex === vItem.index
   const hasHeaderTopSpacing = shouldUseHeaderTopSpacing({
     rows: ctx.renderRows,
     index: vItem.index,
@@ -95,7 +97,11 @@ function renderHostHeaderVirtualRow(
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      style={isActiveStickyHost ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
+      {...getStickyHeaderRowProps(
+        isActiveStickyHost,
+        vItem.start,
+        ctx.activeStickyRef.current.hostPush
+      )}
     >
       <HostSectionHeader
         row={row}
@@ -135,13 +141,15 @@ export function renderWorktreeVirtualRow(
         ctx: ctx.header,
         row,
         vItem,
-        isActiveStickyHeader: ctx.activeStickyHeaderIndexRef.current === vItem.index,
-        hasStickyHost: ctx.activeStickyHostIndexRef.current !== null,
+        isActiveStickyHeader: ctx.activeStickyRef.current.groupIndex === vItem.index,
+        hasStickyHost: ctx.activeStickyRef.current.hostIndex !== null,
+        stickyPush: ctx.activeStickyRef.current.groupPush,
         hasHeaderTopSpacing: shouldUseHeaderTopSpacing({
           rows: ctx.renderRows,
           index: vItem.index,
           firstHeaderIndex: ctx.firstHeaderIndex
         }),
+        collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
         measureVirtualRowElement: ctx.measureVirtualRowElement
       },
       t
@@ -325,6 +333,7 @@ export function renderActiveFamilyBackdrops(
         key={`family-backdrop:${getRenderRowKey(rootRow)}`}
         aria-hidden="true"
         data-worktree-family-segment={familyVariant}
+        data-worktree-card-v2={ctx.newCardStyleV2 ? '' : undefined}
         data-worktree-family-closed={isClosed ? '' : undefined}
         className={cn(
           'pointer-events-none absolute top-0 border-x',

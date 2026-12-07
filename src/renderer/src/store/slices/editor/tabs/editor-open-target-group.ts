@@ -188,7 +188,7 @@ export function prepareEditorLinkTargetGroup(
   fileId: string,
   mode: OpenFile['mode'],
   options?: EditorLinkOpenTargetOptions
-): { targetGroupId?: string } | null {
+): { targetGroupId?: string; createdGroupId?: string } | null {
   const placement = options?.linkIntent
     ? resolveEditorLinkOpenPlacement(state, worktreeId, options.linkIntent, fileId, mode)
     : null
@@ -208,7 +208,10 @@ export function prepareEditorLinkTargetGroup(
         : resolveEditorOpenTargetGroupId(state, worktreeId, options?.targetGroupId)
   return placement?.kind === 'split' && !targetGroupId
     ? null
-    : { targetGroupId: targetGroupId ?? undefined }
+    : {
+        targetGroupId: targetGroupId ?? undefined,
+        ...(placement?.kind === 'split' ? { createdGroupId: targetGroupId ?? undefined } : {})
+      }
 }
 
 export function buildEditorActiveResult(

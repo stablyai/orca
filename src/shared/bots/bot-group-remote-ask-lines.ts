@@ -2,13 +2,17 @@
 // name, a sentence under it while no answer came, and the shortened note; desktop and phone say it here.
 import type { BotGroupRemoteAsk } from './bot-group-schema'
 import { botCodedText } from './bot-failure-copy'
+import { endsInCjkText, joinSentences } from '../text/sentence-joining'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
+// Why: ja/zh-Hant reasons end in 。 and zh ones drop it; a CJK name inside an English reason still gets the ".".
 /** A reason as a sentence, so the line under it can follow. */
 function sentence(text: string): string {
   const trimmed = text.trim()
-  return trimmed === '' || /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`
+  return trimmed === '' || /[.!?…]$/.test(trimmed) || endsInCjkText(trimmed)
+    ? trimmed
+    : `${trimmed}.`
 }
 
 export function botGroupRemoteAskLines(
@@ -48,7 +52,7 @@ export function botGroupRemoteAskLines(
       : ask.state === 'failed'
         ? sentence(error)
         : ask.state === 'unknown'
-          ? [mayAnswer, error ? sentence(error) : ''].join(' ').trim()
+          ? joinSentences([mayAnswer, sentence(error)])
           : ask.stopped
             ? mayAnswer
             : null

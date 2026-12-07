@@ -5,7 +5,7 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionTurnAssistantMessage } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -101,15 +101,17 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
   if (shared && outcome === 'success') {
     return unavailable('shared')
   }
-  return outcome
-    ? {
-        outcome,
-        message: shared ? '' : structuredAgentSessionTurnAssistantMessage(items, sent.itemId),
-        ...(outcome === 'failure'
-          ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
-          : {})
-      }
-    : unavailable('unread')
+  if (!outcome) {
+    return unavailable('unread')
+  }
+  const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
+  return {
+    outcome,
+    message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
+    ...(outcome === 'failure'
+      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
+      : {})
+  }
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still
@@ -119,11 +121,13 @@ export function watchBotTurnEnds(host: BotTurnHost): BotTurnWatch {
   const turnEnds = new Map<string, number>()
   let ended = false
   let wake = (): void => {}
-  const dispose = host.subscribeTurnCompletions({
+  let disposeJournal = (): void => {}
+  const unsubscribeCompletions = host.subscribeTurnCompletions({
     id: `bot-run:${randomUUID()}`,
     emit: (event) => {
       if (event.type === 'end') {
         ended = true
+        disposeJournal()
       } else if (event.type === 'completion') {
         const { sessionId } = event.completion
         turnEnds.set(sessionId, (turnEnds.get(sessionId) ?? 0) + 1)
@@ -133,45 +137,58 @@ export function watchBotTurnEnds(host: BotTurnHost): BotTurnWatch {
       wake()
     }
   })
+  const dispose = (): void => {
+    ended = true
+    turnEnds.clear()
+    disposeJournal()
+    wake()
+    unsubscribeCompletions()
+  }
+  const stopped = () => new Error('Orca stopped watching this run before it reported completion.')
   return {
     dispose,
     next: async (send) => {
+      if (ended) {
+        throw stopped()
+      }
       let changes = 0
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
       }, JOURNAL_WAKE)
+      disposeJournal = () => journalChanged.dispose()
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
         .subscribe({
           id: `bot-run:${randomUUID()}`,
           sessionId: send.sessionId,
           emit: (event) => {
-            if (event.type === 'batch' || event.type === 'reset') {
+            if (!ended && (event.type === 'batch' || event.type === 'reset')) {
               journalChanged.schedule(send.sessionId)
             }
           }
         })
         .catch(() => () => {})
+      disposeJournal = () => {
+        disposeJournal = () => {}
+        journalChanged.dispose()
+        unsubscribe()
+      }
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
-        for (;;) {
+        while (!ended) {
           const before = seen()
           // A journal that can't be read can't tell which turn was the run's.
           const end = await readRunTurn(host, send).catch(() => unavailable('unread'))
-          if (end) {
+          if (end && !ended) {
             return end
           }
-          while (seen() === before) {
-            if (ended) {
-              throw new Error('Orca stopped watching this run before it reported completion.')
-            }
+          while (!ended && seen() === before) {
             await new Promise<void>((resolve) => (wake = resolve))
           }
         }
+        throw stopped()
       } finally {
-        journalChanged.dispose()
-        unsubscribe()
         dispose()
       }
     }

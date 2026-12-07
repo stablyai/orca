@@ -41,7 +41,7 @@ export function createOpenUnstagedDiff(
       }
       const { targetGroupId } = placement
       set((s) => {
-        intent.register(id)
+        intent.register(id, placement.createdGroupId)
         const activeResult = selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
         const existing = s.openFiles.find((f) => f.id === id)
         if (existing) {

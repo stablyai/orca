@@ -47,11 +47,29 @@ function findPrefixCarry(data: string): string {
   return ''
 }
 
-/** OMP closes its own live prompt zones with adjacent B C D;0 (#10923); a shell’s C follows typed command text.
- * adjacentMarkers holds preceding consecutive markers (for example BC). */
+// One terminal row with its styling and links fits well inside this; longer output is no marked row.
+const MAX_MARKED_ROW_SPAN = 16 * 1024
+
+/** OMP marks a user message entering scrollback as a zone it closes in the same write: A <row> B C D;0 (#10923),
+ * or A B <row> C D;0 since 19.3. A shell's B follows prompt text, and its C follows the typed line's line break.
+ * adjacentMarkers holds the preceding markers as withOsc133Output keeps them. */
 export function closesAppOsc133Zone(adjacentMarkers: string, payload: string): boolean {
   const [sequence, exitCode] = payload.split(';')
   return sequence === 'D' && exitCode === '0' && adjacentMarkers.endsWith('BC')
+}
+
+/** Other output breaks marker adjacency, except one row without a line break inside an app's open A B zone. */
+export function withOsc133Output(
+  adjacentMarkers: string,
+  data: string,
+  start: number,
+  end: number
+): string {
+  if (adjacentMarkers !== 'AB' || end - start > MAX_MARKED_ROW_SPAN) {
+    return ''
+  }
+  const span = data.slice(start, end)
+  return span.includes('\n') || span.includes('\r') ? '' : 'AB'
 }
 
 export type Osc133CommandFinishedScanner = {
@@ -71,8 +89,8 @@ export function createOsc133CommandFinishedScanner(
   let adjacentMarkers = ''
   let lastFinishEnd = -1
 
-  const noteOutput = (): void => {
-    adjacentMarkers = ''
+  const noteOutput = (data: string, start: number, end: number): void => {
+    adjacentMarkers = withOsc133Output(adjacentMarkers, data, start, end)
   }
 
   const handleOsc133 = (payload: string, endInChunk: number): void => {
@@ -107,12 +125,12 @@ export function createOsc133CommandFinishedScanner(
         const rest = combined.slice(offset)
         carry = findPrefixCarry(rest)
         if (carry.length < rest.length) {
-          noteOutput()
+          noteOutput(rest, 0, rest.length - carry.length)
         }
         break
       }
       if (start > offset) {
-        noteOutput()
+        noteOutput(combined, offset, start)
       }
 
       const payloadStart = start + OSC_133_PREFIX.length
@@ -128,7 +146,7 @@ export function createOsc133CommandFinishedScanner(
 
       if (terminator.length === 0) {
         // A cancelled sequence is no marker, and breaks marker adjacency; its ESC may start the next one.
-        noteOutput()
+        adjacentMarkers = ''
         offset = terminator.index
         continue
       }

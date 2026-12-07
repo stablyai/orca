@@ -7,6 +7,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { mergeSnapshotAndSessions } from './workspace-attribution/merge-snapshot-and-sessions'
+import { teammateResourceRows } from './workspace-attribution/resource-teammate-rows'
 import { createResourceMergeCache } from './workspace-attribution/resource-chat-row-groups'
 import {
   resolveResourceFolderWorkspace,
@@ -38,6 +39,7 @@ import {
   findDuplicateIds
 } from '../../../lib/workspace/ownership/unified-tab-host-ownership'
 import { useTranslate } from '../../../i18n/use-translate'
+import { getResourceSessionsErrorState } from './resource-sessions-error-state'
 
 export function useResourceUsageDerivedModel({
   open,
@@ -162,6 +164,12 @@ export function useResourceUsageDerivedModel({
     ]
   )
 
+  const teammates = resourceSnapshot?.teammates
+  const teammateRows = useMemo(
+    () => (open && teammates ? teammateResourceRows(teammates, t) : null),
+    [open, teammates, t]
+  )
+
   // Why: open-only and keyed to the 2 s snapshot and daemon inventory; agent status is read here
   // rather than subscribed because it churns many times a second.
   const ownerSplit = useMemo(
@@ -229,10 +237,11 @@ export function useResourceUsageDerivedModel({
       ? formatMemoryCompact(totalPrivateMemory)
       : null
 
-  // Why: memorySnapshotError null means "succeeded" OR "never fetched"; a sessions failure before any snapshot still counts as daemon-unreachable.
-  const daemonUnreachable = sessionsError && (memorySnapshotError !== null || snapshot === null)
-  // Why: sessions IPC can fail while snapshot IPC works; flag it so the empty session list isn't mistaken for healthy.
-  const sessionsOnlyError = sessionsError && memorySnapshotError === null
+  const { daemonUnreachable, sessionsOnlyError } = getResourceSessionsErrorState({
+    sessionsError,
+    memorySnapshotError,
+    snapshot
+  })
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
       sessionCount: triggerSessionCount,
@@ -250,6 +259,7 @@ export function useResourceUsageDerivedModel({
 
   return {
     unifiedRepos,
+    teammateRows,
     ownerSplit,
     sharedAgentUsage,
     orphanCount,

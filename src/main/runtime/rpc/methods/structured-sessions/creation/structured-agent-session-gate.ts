@@ -141,17 +141,19 @@ export async function requireInstalledStructuredHost(
     : requireStructuredHost(ctx)
 }
 
-/** Naming reads no journal, so a client that asked only to rename chats (the paired CLI) may. */
+/** Naming reads no journal, so a paired runtime client that asked only to rename chats (the CLI) may. */
 export async function requireRenameStructuredHost(
   ctx: RpcContext,
   sessionId: string
 ): Promise<StructuredAgentSessionHost> {
   if (
     supportsStructuredSessions(ctx) ||
+    ctx.clientKind !== 'runtime' ||
     !ctx.clientCapabilities?.includes(AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY)
   ) {
     return requireInstalledStructuredHost(ctx, sessionId)
   }
+  assertBotGroupSessionAccess(ctx.runtime, sessionId)
   if (!getStructuredAgentSessionHost()) {
     await ctx.runtime.ensureStructuredAgentSessionHost()
   }

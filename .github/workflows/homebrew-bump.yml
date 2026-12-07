@@ -9,15 +9,28 @@ on:
         description: Release tag to sync (e.g. v1.3.25)
         required: true
         type: string
+      allow_downgrade:
+        description: Allow overwriting the tap cask with an older version
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
         description: Release tag to sync (e.g. v1.3.25)
         required: true
         type: string
+      allow_downgrade:
+        description: Allow overwriting the tap cask with an older version
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   bump-cask:
+    concurrency:
+      group: homebrew-cask-${{ contains(inputs.tag, '-rc.') && 'orca-rc' || 'orca' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Why: only desktop tags have the macOS DMGs this workflow downloads.
     # A mobile tag such as `mobile-v0.0.1` must never rewrite either cask.
@@ -105,16 +118,24 @@ jobs:
           import os, re, pathlib
           p = pathlib.Path(os.environ["CASK_PATH"])
           src = p.read_text()
-          src = re.sub(r'version "[^"]+"',
-                       f'version "{os.environ["VERSION"]}"', src, count=1)
-          src = re.sub(r'sha256 arm:\s*"[0-9a-f]+",\s*\n\s*intel:\s*"[0-9a-f]+"',
-                       'sha256 arm:   "{arm}",\n         intel: "{intel}"'.format(
-                           arm=os.environ["ARM_SHA"],
-                           intel=os.environ["INTEL_SHA"]),
-                       src, count=1)
+          for directive in ("version", "sha256"):
+              declarations = re.findall(rf"(?m)^[ \t]*{directive}\b", src)
+              if len(declarations) != 1:
+                  raise SystemExit(f"Expected one {directive} declaration in {p}")
+          src, versions = re.subn(
+              r'(?m)^  version "[^"]+"$', f'  version "{os.environ["VERSION"]}"', src
+          )
+          src, checksums = re.subn(
+              r'sha256 arm:\s*"[0-9a-f]+",\s*\n\s*intel:\s*"[0-9a-f]+"',
+              f'sha256 arm:   "{os.environ["ARM_SHA"]}",\n         intel: "{os.environ["INTEL_SHA"]}"',
+              src,
+          )
+          if versions != 1 or checksums != 1:
+              raise SystemExit(f"Expected one version and one architecture checksum pair in {p}")
           p.write_text(src)
           print(src)
           PY
+          ruby -c "$CASK_PATH"
 
       # Use org-installed buf0-bot’s short-lived App token for cross-repo pushes; GITHUB_TOKEN is repo-scoped.
       - name: Generate buf0-bot token
@@ -141,8 +162,41 @@ jobs:
           CASK_PATH: ${{ steps.cask.outputs.path }}
           BRANCH: ${{ steps.cask.outputs.branch }}
           TITLE: ${{ steps.cask.outputs.title }}
+          ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade }}
         run: |
           set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, re
+
+          def parse_version(v: str) -> tuple[int, int, int, int, int] | None:
+              m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?", v)
+              if not m:
+                  return None
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              rc = m.group(4)
+              return (major, minor, patch, 0, int(rc)) if rc is not None else (major, minor, patch, 1, 0)
+
+          cask = os.environ["CASK_PATH"]
+          cask_path = pathlib.Path("tap") / cask
+          requested = os.environ["VERSION"]
+          allow_downgrade = os.environ.get("ALLOW_DOWNGRADE", "").lower() == "true"
+
+          # An unreadable tap version cannot be ordered, so it blocks the same way a downgrade does.
+          problem = None
+          if cask_path.exists():
+              matches = re.findall(r'(?m)^[ \t]*version "([^"]+)"$', cask_path.read_text())
+              current = parse_version(matches[0]) if len(matches) == 1 else None
+              wanted = parse_version(requested)
+              if current is None or wanted is None:
+                  problem = f"Cannot order {requested} against the version in the tap's {cask}"
+              elif wanted < current:
+                  problem = f"{cask} would downgrade from {matches[0]} to {requested}"
+          if problem and not allow_downgrade:
+              print(f"::error::{problem} (pass allow_downgrade=true to override)")
+              raise SystemExit(1)
+          if problem:
+              print(f"::warning::{problem}; continuing because allow_downgrade=true")
+          PY
           mkdir -p "tap/$(dirname "$CASK_PATH")"
           cp "$CASK_PATH" "tap/$CASK_PATH"
 
@@ -160,15 +214,16 @@ jobs:
           git checkout -b "$branch"
           git add "$CASK_PATH"
           git commit -m "$TITLE"
+          head_sha=$(git rev-parse HEAD)
           git push -u origin "$branch" --force
 
-          # Backfills can race an existing branch; update its PR title when creation finds one.
-          gh pr create \
-            --title "$TITLE" \
-            --body "Automated bump of $CASK_PATH from stablyai/orca release $TAG." \
-            --base main \
-            --head "$branch" \
-            || gh pr edit "$branch" --title "$TITLE"
+          body="$RUNNER_TEMP/tap-pr.md"
+          printf 'Automated bump of %s from %s release %s.\n\nValidated revision: %s\nArtifact checksums and Ruby syntax: %s/%s/actions/runs/%s/attempts/%s\n' \
+            "$CASK_PATH" "$GITHUB_REPOSITORY" "$TAG" "$head_sha" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$body"
 
-          # Squash immediately: this tap has no gates, so gh pr merge --auto silently no-ops.
-          gh pr merge "$branch" --squash --delete-branch
+          # A backfill can update an existing PR; keep its evidence tied to this revision.
+          gh pr create --title "$TITLE" --body-file "$body" --base main --head "$branch" \
+            || gh pr edit "$branch" --title "$TITLE" --body-file "$body"
+
+          gh pr merge "$branch" --squash --delete-branch --match-head-commit "$head_sha"

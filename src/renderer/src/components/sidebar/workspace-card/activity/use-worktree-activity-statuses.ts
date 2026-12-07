@@ -1,9 +1,15 @@
-import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { selectWorktreeActivityStatus } from './use-worktree-activity-status'
+
+const EMPTY_STATUSES = new Map<string, WorktreeStatus>()
+const subscribeToNothing = (): (() => void) => () => {}
+const getEmptyStatuses = (): Map<string, WorktreeStatus> => EMPTY_STATUSES
+// Non-hook helpers so React Compiler does not treat Zustand store methods as bare hook references.
+const getAppStoreState = (): AppState => useAppStore.getState()
+const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.subscribe(listener)
 
 function selectStatusesForIds(worktreeIds: readonly string[]) {
   let previous = new Map<string, WorktreeStatus>()
@@ -26,6 +32,18 @@ function selectStatusesForIds(worktreeIds: readonly string[]) {
 export function useWorktreeActivityStatuses(
   worktreeIds: readonly string[]
 ): Map<string, WorktreeStatus> {
-  const selectStatuses = useMemo(() => selectStatusesForIds(worktreeIds), [worktreeIds])
-  return useAppStore(useShallow(selectStatuses))
+  const active = worktreeIds.length > 0
+  const selectStatuses = useMemo(
+    () => (active ? selectStatusesForIds(worktreeIds) : null),
+    [active, worktreeIds]
+  )
+  const getSnapshot = useCallback(
+    () => (selectStatuses ? selectStatuses(getAppStoreState()) : EMPTY_STATUSES),
+    [selectStatuses]
+  )
+  return useSyncExternalStore(
+    active ? subscribeAppStore : subscribeToNothing,
+    getSnapshot,
+    getEmptyStatuses
+  )
 }

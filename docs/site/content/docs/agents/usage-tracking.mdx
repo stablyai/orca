@@ -1,20 +1,29 @@
 ---
 title: Usage & rate-limit tracking
+description: Track live AI rate limits, reset timers, and credit balances across Claude, Codex, Gemini, Antigravity, Cursor, OpenCode, DeepSeek, and more in Orca.
 ---
 
-Orca fetches usage for Claude Code, Codex, OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, and GLM Coding Plan and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
+Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCode / OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, DeepSeek, GitHub Copilot CLI, ZCode, and GLM Coding Plans and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
 
-Antigravity usage is off by default because checking usage from outside apps isn't officially supported. You can opt in at your own discretion from the usage menu or **Settings → Accounts → Antigravity**; Antigravity still works normally in Orca with it off.
+Antigravity usage is read via `agy -p /usage` (requires `agy` 1.1.11 or newer) and appears by default whenever `agy` is installed. To stop background usage checks, hide Antigravity from the status bar menu (**Settings → Appearance → Status bar**) or disable the agent. The choice applies to the host running Antigravity.
 
 ## What's shown
 
 - Current usage against the active account's plan.
 - Time to reset for 5-hour, daily, weekly, and Claude Fable weekly windows (where applicable).
 - A warning chip when you cross 80% of a limit.
+- Provider credit balances when the provider reports one — Claude usage credits, OpenCode Zen balance, and Codex credits — alongside the usage limits. A provider that returns no balance reads as unavailable rather than zero.
 
 ## How it works
 
-Orca asks each provider for your usage over the network, using the login that agent already has or a key or session cookie you add in Orca Settings.
+The source depends on the provider. For most providers, Orca fetches your usage over the network using the login that agent already has, or a key or session cookie you add in Orca Settings. Where a provider exposes local state — such as Muse Code's local session logs — Orca reads that locally; Muse usage is local token accounting and does not include a price estimate.
+
+- **OpenCode Go**: usage comes from its console API and needs your full `opencode.ai` Cookie header, including `__Host-console_session`, under **Settings → Accounts**. An `auth` cookie alone can find workspaces but cannot fetch Go usage.
+- **Cursor**: Orca reads the existing Cursor sign-in on your computer and shows the plan's monthly usage in the status bar, Usage popover, and **Settings → Accounts → Cursor**. It does not sign you in; if the saved session expires, run `cursor-agent login`. A refused usage request reads as a usage failure, not an expired login.
+- **DeepSeek prepaid balance**: add an API key under **Settings → Accounts → DeepSeek API**. Orca also uses `DEEPSEEK_API_KEY` when no key is saved in Orca. The balance appears in the Usage popover and on the paired mobile Accounts screen.
+- **GitHub Copilot CLI**: AI credits appear in the status bar and Accounts.
+- **ZCode**: the **Coding Plan** quota appears alongside the session history it reads from on-disk transcripts.
+- **GLM Coding Plan**: link a plan directly under **Settings → Accounts → GLM Coding Plan** by picking the plan site (Z.AI or Zhipu BigModel) and saving the plan API key. No ZCode CLI sign-in is required, and a saved key takes priority over the ZCode CLI sign-in. The plan appears in the usage roster like any other provider.
 
 ### Claude usage polling
 
@@ -41,6 +50,8 @@ The status bar always reflects the _active_ account. Other configured accounts a
 
 Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider (icon · name · plan · soonest reset · per-window bars), sorted so the tightest limit is first. Use the header refresh control to fetch usage again.
 
+In a narrow window, the status bar keeps one line by hiding mini bars and labels, then showing one percentage per provider. If space is still tight, some provider chips become a **+N** chip. Click it to see every provider in the **Usage** popover. Providers at 80% usage or higher are collapsed last. When a provider reports a balance, it shows next to that provider's limits; in the narrow **Compact** segment, a provider that has hit a plan cap reveals its spendable balance.
+
 - **Detailed** — full bars, labels, and percentages for every window
 - **Compact** — only the tightest window per provider
 
@@ -54,4 +65,4 @@ On the companion app, open the host **Accounts** screen for the same switcher/us
 
 ## Estimated cost (Stats)
 
-The Stats breakdown may show **estimated cost** for known model families (including Claude 5-class and Codex GPT-5.6 rows). Rows marked **• inferred pricing** use Orca’s local price table, not a live bill from the provider. Prefer the provider console for authoritative spend.
+The Stats breakdown may show **estimated cost** for known model families, including Claude Opus 5.5, Fable 5.1, and Codex GPT-5.6 and GPT-6 Astra, Sol, and Luna. Orca uses a local price table, not a live bill from the provider. **• inferred pricing** marks an estimate where Orca inferred the model. A Codex cost marked **• excludes unpriced models** leaves those models out of the estimate; the Overview also flags a partial total. Prefer the provider console for authoritative spend.

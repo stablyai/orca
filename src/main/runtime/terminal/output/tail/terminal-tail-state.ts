@@ -1,3 +1,4 @@
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   createTerminalLineRing,
   TerminalLineRing,
@@ -46,10 +47,7 @@ export function buildPreview(lines: TerminalTailLineSource, partialLine: string)
   }
   previewLines.reverse()
 
-  const preview = previewLines.join('\n')
-  return preview.length > MAX_PREVIEW_CHARS
-    ? preview.slice(preview.length - MAX_PREVIEW_CHARS)
-    : preview
+  return sliceTailAtCodeUnitLimit(previewLines.join('\n'), MAX_PREVIEW_CHARS)
 }
 
 export function readTerminalTailPreview(record: {

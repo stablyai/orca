@@ -25,12 +25,16 @@ import {
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 
+const EMPTY_REPO_MAP = new Map<string, Repo>()
+
 // Compute settled order synchronously; selection side effects must not reorder rows under the user.
 function useSettledSidebarWorktreeSortOrder(args: {
   repoMap: Map<string, Repo>
   sortBy: SortBy
 }): string[] {
   const { repoMap, sortBy } = args
+  // repoMap is only consulted by the 'repo' comparator; gate it so unrelated repo updates do not re-sort.
+  const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
   // Coalesce sort bumps so bursts cannot make rows jump.
   const settledSortEpoch = useAppStore((s) => s.settledSortEpoch)
   const sortOrderEpoch = useAppStore((s) => s.sortOrderEpoch)
@@ -56,7 +60,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
       ),
       sortBy,
       latched: sessionHasHadLiveSmartSignal.current,
-      repoMap,
+      repoMap: sortRepoMap,
       now: Date.now(),
       sources: {
         tabsByWorktree: state.tabsByWorktree,
@@ -81,7 +85,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
     }
     // settledSortEpoch is an intentional trigger not read in the memo; its change signals a recompute.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [settledSortEpoch, persistedRankTrigger, repoMap, sortBy])
+  }, [settledSortEpoch, persistedRankTrigger, sortRepoMap, sortBy])
   // Why: stable ID order prevents rank-only refreshes from echoing an unchanged snapshot.
   const sortedIds = useReusedArrayIdentity(recomputedSort.sortedIds)
 
@@ -123,6 +127,7 @@ function useStampSidebarWorktreeSortOrder(args: {
   sortBy: SortBy
 }): string[] {
   const { repoMap, sortBy } = args
+  const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const ranked = useMemo(
     () =>
@@ -132,12 +137,12 @@ function useStampSidebarWorktreeSortOrder(args: {
         ),
         sortBy,
         latched: false,
-        repoMap,
+        repoMap: sortRepoMap,
         // Stamps read no clock and no live sources.
         now: 0,
         sources: NO_LIVE_SMART_SORT_SOURCES
       }).sorted.map(getWorktreeHostIdentity),
-    [worktreesByRepo, repoMap, sortBy]
+    [worktreesByRepo, sortRepoMap, sortBy]
   )
   const sortedIds = useReusedArrayIdentity(ranked)
   // Why: main's sleeping retention lives as long as this list.

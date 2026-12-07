@@ -171,10 +171,13 @@ export function useHostWorktreeCatalog(args: {
     setCatalogError(null)
     // A confirmed catalog proves a transient action failure is no longer current.
     setActionError('')
-    // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path.
-    setWorktrees((current) => (areWorktreeListsEqual(current, confirmed) ? current : confirmed))
+    // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path; compare once.
+    let nextRows = confirmed
+    setWorktrees((current) =>
+      areWorktreeListsEqual(current, confirmed) ? (nextRows = current) : confirmed
+    )
     setLastKnownWorktrees((current) =>
-      areWorktreeListsEqual(current, confirmed) ? current : confirmed
+      current === nextRows || areWorktreeListsEqual(current, nextRows) ? current : nextRows
     )
     setWorktreesLoaded(true)
     // Drop the optimistic active override once the host reports it active, so later desktop changes win.
@@ -280,19 +283,14 @@ export function useHostWorktreeCatalog(args: {
   }, [client, connState, fetchWorktrees, syncViewSettingsFromDesktop, sidebarFeed, onBotsChanged])
 
   useFocusEffect(
-    useCallback(() => {
-      if (!embedded) {
-        return startWorktreeRefresh()
-      }
-    }, [embedded, startWorktreeRefresh])
+    useCallback(
+      () => (embedded ? undefined : startWorktreeRefresh()),
+      [embedded, startWorktreeRefresh]
+    )
   )
 
   // Embedded sidebars never receive route focus; start their refresh lifecycle on mount.
-  useEffect(() => {
-    if (embedded) {
-      return startWorktreeRefresh()
-    }
-  }, [embedded, startWorktreeRefresh])
+  useEffect(() => (embedded ? startWorktreeRefresh() : undefined), [embedded, startWorktreeRefresh])
 
   // A read stuck on a replaced client must not hold the list back: TanStack joins a read in flight.
   const readClientRef = useRef(client)

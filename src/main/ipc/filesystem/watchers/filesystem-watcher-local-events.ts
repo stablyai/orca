@@ -20,7 +20,10 @@ import {
 } from '../watcher-process/parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
-import { isWatcherCrashFuseFailure } from '../watcher-process/parcel-watcher-process-failure'
+import {
+  isWatcherCrashFuseFailure,
+  WATCHER_ROOT_DELETED
+} from '../watcher-process/parcel-watcher-process-failure'
 import {
   noteLocalWatchErrored,
   setLocalWatcherDeliveryStalled
@@ -268,8 +271,8 @@ export async function createLocalWatcher(
   rootKey: string,
   rootPath: string,
   signal?: AbortSignal,
-  /** Receives the listeners of a root the crash fuse dropped, so they can rewatch after the cooldown. */
-  onCrashFuseFailure?: (listeners: WatchedRoot['listeners']) => void
+  /** Retains installed listeners if the owner can recover from a watch failure. */
+  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
@@ -299,6 +302,9 @@ export async function createLocalWatcher(
     root.subscription = await subscribeViaWatcherProcess(
       rootPath,
       (err, events) => {
+        if (root.batch.cancelled) {
+          return
+        }
         if (err) {
           // Errors invalidate path precision; force a conservative renderer refresh.
           console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
@@ -315,18 +321,13 @@ export async function createLocalWatcher(
           cleanedUpError = err
           const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
           watcherLifecycleState.watchedRoots.delete(rootKey)
-          // Why installed only: an error during subscribe rejects the install, which owns its retry.
-          if (wasInstalled && isWatcherCrashFuseFailure(err)) {
-            onCrashFuseFailure?.(root.listeners)
-          } else if (wasInstalled) {
+          // An error during subscribe rejects the install, which owns its retry.
+          if (wasInstalled && !deferWatchRetry?.(root.listeners, err)) {
             noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
           }
           return
         }
 
-        if (root.batch.cancelled) {
-          return
-        }
         notifyLocalWatcherEvents(root, events)
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
@@ -344,14 +345,18 @@ export async function createLocalWatcher(
     // subscribe resolved after error cleanup; retire its orphaned native handle.
     if (errorCleanedUp) {
       void trackDetachedLocalUnsubscribe(rootKey, root)
-      // Keep a crash-fuse failure recognizable so the install retries instead of giving up on the root.
-      throw isWatcherCrashFuseFailure(cleanedUpError)
+      // Retryable errors must keep their reason when they arrive before subscription setup finishes.
+      throw isWatcherCrashFuseFailure(cleanedUpError) ||
+        (cleanedUpError instanceof Error && cleanedUpError.message === WATCHER_ROOT_DELETED)
         ? cleanedUpError
         : new Error(`Watcher for ${rootKey} errored during subscribe`)
     }
   } catch (err) {
-    // Surface synchronous subscription failures through the caller rather than crashing main.
-    console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    // Surface synchronous subscription failures through the caller rather than crashing main. A
+    // subscriber that left mid-setup (its workspace removed) cancelled it: nothing failed.
+    if (!signal?.aborted) {
+      console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    }
     throw err
   }
 

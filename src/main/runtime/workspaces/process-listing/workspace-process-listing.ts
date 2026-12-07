@@ -1,3 +1,5 @@
+import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
+import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
@@ -9,7 +11,6 @@ import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-workt
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { openAgentSessionRecordStoreOnce } from '../../agent-session/records/agent-session-record-store-slot'
-import { localAgentSessionRecordStoreLocation } from '../../agent-session/records/local-agent-session-record-store-startup-open'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import {
@@ -20,6 +21,8 @@ import {
 } from '../catalog/runtime-visible-catalog'
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { worktreePsView } from './worktree-ps-viewer'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
@@ -33,20 +36,29 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     limit = 200,
     sourceDefaultsSupported = true,
     includeAgentWait = false,
-    worktreeId?: string
+    worktreeId?: string,
+    {
+      viewer = 'owner',
+      includeSidebarHidden = false
+    }: {
+      /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
+      viewer?: TabPerson
+      /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
+      includeSidebarHidden?: boolean
+    } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
     const { worktrees: resolvedWorktrees, platformByRepoId } = this.visibleResolvedWorktreeSnapshot(
       await this.listResolvedWorktreeSnapshot(),
-      sourceDefaultsSupported
+      sourceDefaultsSupported,
+      includeSidebarHidden
     )
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const [
       { collectRuntimeWorktreeAgentSources },
       { buildRuntimeWorktreePsSummaries },
-      { buildRuntimeWorktreeSummaryPathIndex, createRuntimeWorktreePsSummaryLookup },
       { applyRuntimeWorktreePsSessionActivity, applyRuntimeWorktreePsTerminalActivity },
       { applyRuntimeWorktreePsUnverifiableTerminals },
       { attachRuntimeWorktreeAgentRows },
@@ -55,7 +67,6 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     ] = await Promise.all([
       import('./runtime-worktree-agent-sources'),
       import('./runtime-worktree-ps-summaries'),
-      import('./runtime-worktree-summary-paths'),
       import('./runtime-worktree-ps-activity'),
       import('./runtime-worktree-ps-unverifiable-terminals'),
       import('./runtime-worktree-agent-rows'),
@@ -68,10 +79,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       platformByRepoId,
       worktreeId
     })
-    const getSummary = createRuntimeWorktreePsSummaryLookup(
-      summaries,
-      buildRuntimeWorktreeSummaryPathIndex(summaries, platformByRepoId)
-    )
+    const ptysById = this.ptysVisibleTo(viewer)
+    const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
     const session = this.store?.getWorkspaceSession?.()
     const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
     const countedPtyIds = new Set<string>()
@@ -79,7 +88,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       freshPtyLiveness,
       countedPtyIds,
       leaves: this.leaves.values(),
-      ptysById: this.ptysById,
+      ptysById,
       tabs: this.tabs,
       session,
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
@@ -90,7 +99,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     applyRuntimeWorktreePsUnverifiableTerminals({
       countedPtyIds,
       leaves: this.leaves.values(),
-      ptysById: this.ptysById,
+      ptysById,
       getLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
       getSummary
     })
@@ -99,7 +108,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         store: this.store,
         summaries,
         repoById: new Map((this.store?.getRepos() ?? []).map((repo) => [repo.id, repo])),
-        ptysById: this.ptysById,
+        ptysById,
         tabs: this.tabs,
         paneOf: (pty) => this.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
@@ -131,17 +140,23 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
 
-  /** Match desktop visibility, including imported worktrees, through the worktree.list gate. */
+  /**
+   * Match desktop visibility, including imported worktrees, through the worktree.list gate.
+   * `includeSidebarHidden` skips only the sidebar filter; hidden repos and ambiguous owners stay out.
+   */
   protected visibleResolvedWorktreeSnapshot(
     snapshot: ResolvedWorktreeSnapshot,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    includeSidebarHidden = false
   ): ResolvedWorktreeSnapshot {
     const visibilitySettings = this.store?.getSettings()
-    const sourceMatchersByRepoId = this.buildRuntimeVisibilitySourceMatchersByRepoId(
-      snapshot.worktrees,
-      sourceDefaultsSupported,
-      visibilitySettings
-    )
+    const sourceMatchersByRepoId = includeSidebarHidden
+      ? undefined
+      : this.buildRuntimeVisibilitySourceMatchersByRepoId(
+          snapshot.worktrees,
+          sourceDefaultsSupported,
+          visibilitySettings
+        )
     const hiddenRepos = runtimeHiddenRepos(this.store)
     const repos = this.store?.getRepos() ?? []
     const repoOwners = createRepoRowExecutionHostLookup(repos)
@@ -152,10 +167,15 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         if (owner.kind === 'ambiguous' || hiddenRepos.hasWorktree(worktree)) {
           return false
         }
+        if (includeSidebarHidden) {
+          return true
+        }
         return this.isRuntimeWorktreeVisible(
           worktree,
           owner.kind === 'resolved'
-            ? sourceMatchersByRepoId.get(getRepoHostIdentityForParts(worktree.repoId, owner.hostId))
+            ? sourceMatchersByRepoId?.get(
+                getRepoHostIdentityForParts(worktree.repoId, owner.hostId)
+              )
             : undefined,
           sourceDefaultsSupported,
           visibilitySettings,
@@ -190,10 +210,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
 
   /** Admission needs only the ledger; a later chat host must reuse this store. */
   async openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> {
-    const { store } = await openAgentSessionRecordStoreOnce(
-      localAgentSessionRecordStoreLocation(this.legacyStructuredSessionTabIds)
-    )
-    return store
+    return (await openAgentSessionRecordStoreOnce(this.recordStoreLocation())).store
   }
 
   /** CI-line watches run on every host once it serves (`admit`), whether or not a chat was ever opened. */
@@ -203,6 +220,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         startRuntimePullRequestWatches(
           {
             legacySessionTabIds: this.legacyStructuredSessionTabIds,
+            teammateHomeBots: this.teammateHomeBots,
             resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
             store: () => this.requireStore()
           },
@@ -212,55 +230,74 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
   }
 
   /** Defer host creation until profile paths are final and chat is used; reuse an admission-opened record store. */
-  async ensureStructuredAgentSessionHost(): Promise<void> {
+  async ensureStructuredAgentSessionHost(
+    request?: StructuredAgentSessionHostRequest
+  ): Promise<void> {
     const { ensureRuntimeStructuredAgentSessionHost } =
       await import('../../agent-session/installation/runtime-structured-agent-session-bootstrap')
-    await ensureRuntimeStructuredAgentSessionHost({
-      legacySessionTabIds: this.legacyStructuredSessionTabIds,
-      claimKeyId: this.agentSessionClaimSigner.keyId,
-      requireStore: () => this.requireStore(),
-      resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
-      getCommitMessageAgentEnvironmentResolvers: () =>
-        this.getCommitMessageAgentEnvironmentResolvers(),
-      getOrchestrationDbIfAvailable: () => this.getOrchestrationDbIfAvailable?.() ?? null,
-      getExistingOrchestrationDb: () => this.getExistingOrchestrationDb(),
-      getOrchestrationDb: () => this.getOrchestrationDb(),
-      readWorkerDockSource: (source) => this._orchestrationDb?.workerDockSources.read(source),
-      refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
-        this.refreshStructuredConversationTabTitle(workspaceId, sessionId),
-      structuredAgentCatalogDependencies: () => this.structuredAgentCatalogDependencies(),
-      botStructuredSessionHostDeps: (requireStore) =>
-        this.botStructuredSessionHostDeps(requireStore),
-      usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
-      resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
-        this.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
-        this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
-      onStructuredRequestFailureForErrorMail: (failure) =>
-        this.onStructuredRequestFailureForErrorMail(failure),
-      onStructuredIdleProviderDeathForMail: (death) =>
-        this.onStructuredIdleProviderDeathForMail(death),
-      onStructuredUserClosedProviderForMail: (closed) =>
-        this.onStructuredUserClosedProviderForMail(closed),
-      notifyCrewChanges: (change) => this.crewChanges.notify(change),
-      onStructuredSessionStatusForMail: (summary) => this.onStructuredSessionStatusForMail(summary),
-      observeWorkerAutoReleaseChat: (summary) =>
-        this.workerAutoReleaseActivity.observeChat(summary),
-      firstWorkRenameRuntime: this,
-      structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
-      onStructuredSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
-      structuredChatMailOwed: (sessionId, from) => this.structuredChatMailOwed(sessionId, from),
-      assertStructuredChatAcquireAdmissible: (record) =>
-        this.assertStructuredChatAcquireAdmissible(record),
-      botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),
-      readOrchestrationForPaneKey: (paneKey) =>
-        this.agentOrchestrationProjection.getForPaneKey(paneKey),
-      dispatchMobileNotification: (event) => this.mobileNotifications.dispatch(event),
-      reconcileStructuredPromptAttention: (state) =>
-        this.mobileNotifications.reconcileStructuredPromptAttention(state),
-      workerTurnStopReportDeps: this.workerTurnStopReportDeps,
-      backfillBotBackgroundChats: () => this.backfillBotBackgroundChats()
-    })
+    await ensureRuntimeStructuredAgentSessionHost(
+      {
+        legacySessionTabIds: this.legacyStructuredSessionTabIds,
+        teammateHomeBots: this.teammateHomeBots,
+        claimKeyId: this.agentSessionClaimSigner.keyId,
+        requireStore: () => this.requireStore(),
+        resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+        getCommitMessageAgentEnvironmentResolvers: () =>
+          this.getCommitMessageAgentEnvironmentResolvers(),
+        getOrchestrationDbIfAvailable: () => this.getOrchestrationDbIfAvailable?.() ?? null,
+        getExistingOrchestrationDb: () => this.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => this.getOrchestrationDb(),
+        readWorkerDockSource: (source) => this._orchestrationDb?.workerDockSources.read(source),
+        refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
+          this.refreshStructuredConversationTabTitle(workspaceId, sessionId),
+        structuredAgentCatalogDependencies: () => this.structuredAgentCatalogDependencies(),
+        botStructuredSessionHostDeps: (requireStore) =>
+          this.botStructuredSessionHostDeps(requireStore),
+        usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
+        resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
+          this.resolveStructuredAgentLaunchAccountHome(record, purpose),
+        // Codex's launch prepares its selected account again, so here it's only read: prepared once.
+        resolveStructuredAgentSwitchAccountHome: (agent, record, permissionMode) =>
+          this.resolveStructuredAgentAccountHome(agent, agent === 'codex' ? 'read' : 'launch', {
+            worktree: `id:${record.location.workspaceId}`,
+            location: record.location,
+            launchDirectory: record.launchDirectory,
+            ...(permissionMode ? { permissionMode } : {})
+          }),
+        prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
+          this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+        codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
+        onStructuredRequestFailureForErrorMail: (failure) =>
+          this.onStructuredRequestFailureForErrorMail(failure),
+        onStructuredIdleProviderDeathForMail: (death) =>
+          this.onStructuredIdleProviderDeathForMail(death),
+        onStructuredUserClosedProviderForMail: (closed) =>
+          this.onStructuredUserClosedProviderForMail(closed),
+        notifyCrewChanges: (change) => this.crewChanges.notify(change),
+        onStructuredSessionStatusForMail: (summary) =>
+          this.onStructuredSessionStatusForMail(summary),
+        observeWorkerAutoReleaseChat: (summary) =>
+          this.workerAutoReleaseActivity.observeChat(summary),
+        firstWorkRenameRuntime: this,
+        structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
+        onStructuredSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
+        structuredChatMailOwed: (sessionId, from) => this.structuredChatMailOwed(sessionId, from),
+        assertStructuredChatAcquireAdmissible: (record) =>
+          this.assertStructuredChatAcquireAdmissible(record),
+        botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),
+        readOrchestrationForPaneKey: (paneKey) =>
+          this.agentOrchestrationProjection.getForPaneKey(paneKey),
+        dispatchMobileNotification: (event) => this.mobileNotifications.dispatch(event),
+        reconcileStructuredPromptAttention: (state) =>
+          this.mobileNotifications.reconcileStructuredPromptAttention(state),
+        workerTurnStopReportDeps: this.workerTurnStopReportDeps,
+        // Gives installed bots' older background chats their rows once the chat host is up.
+        backfillBotBackgroundChats: () =>
+          backfillInstalledBotBackgroundChats(() => this.wiredBots()),
+        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
+      },
+      request
+    )
     // Starts watches not yet running once the host has served: a failed first start or a teardown retries here.
     this.startPullRequestWatches()
   }

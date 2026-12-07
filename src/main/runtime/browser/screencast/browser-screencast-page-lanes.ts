@@ -6,12 +6,14 @@ import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
   BrowserScreencastLaneViewers,
-  BrowserScreencastSession
+  BrowserScreencastSession,
+  BrowserScreencastViewport
 } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
 import { CLEARED_SCREENCAST_VIEWPORT, hasScreencastViewportSize } from './browser-screencast-budget'
 import type {
   ActiveBrowserScreencastLane,
-  ActiveBrowserScreencastPage
+  ActiveBrowserScreencastPage,
+  ActiveBrowserScreencastSubscriber
 } from './browser-screencast-contracts'
 import { screencastSubscriberIsGhost } from './browser-screencast-ghost-subscriber-eviction'
 import {
@@ -29,13 +31,59 @@ export function createScreencastLane(
 ): ActiveBrowserScreencastLane {
   // Joiners await it; a lane nobody joined yet must not report an unhandled rejection.
   opened.catch(() => {})
-  return { opened, subscriptionIds, appliedBudget }
+  return { opened, subscriptionIds, appliedBudget, lastFrame: null }
 }
 
 type ScreencastPageMembers = Pick<
   ActiveBrowserScreencastPage,
-  'subscribers' | 'viewportOwnerSubscriptionId' | 'stopping' | 'lanes'
+  | 'subscribers'
+  | 'viewportOwnerSubscriptionId'
+  | 'appliedViewport'
+  | 'viewportMutationSeq'
+  | 'stopping'
+  | 'lanes'
 >
+
+/** Records the initial stream start viewport as applied if no later mutation superseded it. */
+export function recordInitialScreencastPageViewport(
+  page: Pick<
+    ActiveBrowserScreencastPage,
+    'viewportOwnerSubscriptionId' | 'appliedViewport' | 'viewportMutationSeq'
+  >,
+  subscriptionId: string,
+  viewport: BrowserScreencastViewport
+): void {
+  if (
+    (page.viewportMutationSeq ?? 0) === 0 &&
+    page.viewportOwnerSubscriptionId === subscriptionId
+  ) {
+    page.appliedViewport = viewport
+  }
+}
+
+/** Applies a viewport update to `session` and tracks page-wide applied state across ownership handoffs and coalesced calls. */
+export function startScreencastPageViewportUpdate(
+  page: Pick<
+    ActiveBrowserScreencastPage,
+    'viewportOwnerSubscriptionId' | 'appliedViewport' | 'viewportMutationSeq'
+  >,
+  session: Pick<BrowserScreencastSession, 'updateViewport'>,
+  viewport: BrowserScreencastViewport,
+  ownerSubscriptionId: string | null
+): { seq: number; done: Promise<boolean> } {
+  const seq = (page.viewportMutationSeq ?? 0) + 1
+  page.viewportMutationSeq = seq
+  page.viewportOwnerSubscriptionId = ownerSubscriptionId
+  page.appliedViewport = null
+  const done = session.updateViewport(viewport).then(() => {
+    if (page.viewportMutationSeq !== seq) {
+      return false
+    }
+    page.appliedViewport = viewport
+    return true
+  })
+  return { seq, done }
+}
 
 /** Fans a lane's frames out to its viewers, and tells the lane when one of their links falls behind. */
 export function screencastLaneViewers(
@@ -43,6 +91,10 @@ export function screencastLaneViewers(
   viewers: ReadonlySet<string>
 ): BrowserScreencastLaneViewers {
   const onFrame: BrowserScreencastLaneViewers['onFrame'] = (bytes) => {
+    const lane = record.lanes.find((candidate) => candidate.subscriptionIds === viewers)
+    if (lane) {
+      lane.lastFrame = bytes
+    }
     const ghosts: string[] = []
     for (const subscriptionId of viewers) {
       const subscriber = record.subscribers.get(subscriptionId)
@@ -123,6 +175,7 @@ export function leaveScreencastPage(
   subscriber.resolveDone()
   if (page.subscribers.size === 0) {
     page.viewportOwnerSubscriptionId = null
+    page.appliedViewport = null
     page.stopping = true
     session.stop()
     return
@@ -131,11 +184,13 @@ export function leaveScreencastPage(
     const fallback = Array.from(page.subscribers.entries()).findLast(([, candidate]) =>
       hasScreencastViewportSize(candidate.viewport)
     )
-    page.viewportOwnerSubscriptionId = fallback?.[0] ?? null
     // Clear emulation when the last sized owner leaves while sizeless viewers keep the stream open.
-    void session
-      .updateViewport(fallback?.[1].viewport ?? CLEARED_SCREENCAST_VIEWPORT)
-      .catch(() => {})
+    void startScreencastPageViewportUpdate(
+      page,
+      session,
+      fallback?.[1].viewport ?? CLEARED_SCREENCAST_VIEWPORT,
+      fallback?.[0] ?? null
+    ).done.catch(() => {})
   }
   leaveScreencastLane(page, lane)
 }
@@ -154,6 +209,7 @@ function leaveScreencastLane(
   if (index !== -1) {
     page.lanes.splice(index, 1)
   }
+  lane.lastFrame = null
   void lane.opened.then((opened) => opened.stop()).catch(() => {})
 }
 
@@ -171,4 +227,59 @@ export async function applyScreencastLaneFrameBudget(
   }
   lane.appliedBudget = merged
   await (await lane.opened).updateFrameBudget(merged)
+}
+
+/** Replays the lane's latest encoded frame to a reused-lane joiner that skipped re-emulation. */
+export function replayScreencastLaneFrameToJoiner(
+  page: Pick<ActiveBrowserScreencastPage, 'subscribers'>,
+  lane: ActiveBrowserScreencastLane,
+  subscriptionId: string,
+  subscriber: ActiveBrowserScreencastSubscriber
+): void {
+  if (
+    page.subscribers.get(subscriptionId) === subscriber &&
+    !subscriber.delivery.hasDeliveredFrame &&
+    subscriber.pendingFrame === null &&
+    lane.lastFrame !== null
+  ) {
+    deliverScreencastSubscriberFrame(subscriber, lane.lastFrame)
+  }
+}
+
+export function clearScreencastPageLanes(lanes: ActiveBrowserScreencastLane[]): void {
+  for (const lane of lanes) {
+    lane.lastFrame = null
+  }
+  lanes.length = 0
+}
+
+export function retireReconnectedScreencastSubscribers(
+  page: ScreencastPageMembers,
+  subscriptionId: string,
+  pairedDeviceId: string | undefined,
+  session: BrowserScreencastSession
+): void {
+  if (pairedDeviceId === undefined || !page.subscribers.has(subscriptionId)) {
+    return
+  }
+  for (const [candidateId, candidate] of page.subscribers) {
+    if (candidateId === subscriptionId) {
+      break
+    }
+    if (candidate.pairedDeviceId === pairedDeviceId) {
+      leaveScreencastPage(page, candidateId, session)
+    }
+  }
+}
+
+export function flushScreencastSubscriberPendingFrame(
+  page: Pick<ActiveBrowserScreencastPage, 'subscribers'>,
+  subscriptionId: string
+): void {
+  const subscriber = page.subscribers.get(subscriptionId)
+  const bytes = subscriber?.pendingFrame
+  if (subscriber && bytes) {
+    // Replayed delivery is the first evidence that ghost eviction may use.
+    deliverScreencastSubscriberFrame(subscriber, bytes)
+  }
 }

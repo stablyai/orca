@@ -119,7 +119,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   )
   const drawn: DrawnBotEntry[] = []
   let total = 0
-  let shownTotal = 0
   for (const listing of listings) {
     const host = listing.hostLabel
     if (listing.kind === 'update-needed') {
@@ -154,7 +153,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     drawn.push(...drawnHost.drawn)
     drawnHost.listed.forEach((identity) => listedIdentities.add(identity))
     total += drawnHost.total
-    shownTotal += drawnHost.shownTotal
     groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
   }
   const newBotHostId = defaultNewBotHostId(listings)
@@ -206,8 +204,8 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   return {
     sections: [
       botsSection(t, {
-        // Paused bots the options hide leave the count too, as on the desktop; a search counts its matches.
-        count: searching ? arranged.length : view.hidePausedBots ? shownTotal : total,
+        // What the list shows: rows the options hide leave the count, as on the desktop; a search counts its matches.
+        count: arranged.length,
         lines,
         ...(newBotHostId ? { newBotHostId } : {}),
         // Groups are this computer's: New group counts its bots alone, whatever the search hides.

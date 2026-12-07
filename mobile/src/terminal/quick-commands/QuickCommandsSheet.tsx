@@ -51,6 +51,7 @@ export function QuickCommandsSheet({
   const saveOwnerRef = useRef<symbol | null>(null)
   const draftRevisionRef = useRef(0)
   const editorGenerationRef = useRef(0)
+  const sentCommandIdRef = useRef<string | null>(null)
 
   const previousSurface = useRef({ visible, client, repoId })
   useLayoutEffect(() => {
@@ -93,6 +94,7 @@ export function QuickCommandsSheet({
   const openEditor = (command?: TerminalQuickCommand) => {
     draftRevisionRef.current += 1
     editorGenerationRef.current += 1
+    sentCommandIdRef.current = null
     setDraft(
       command
         ? quickCommandToDraft(command)
@@ -136,10 +138,15 @@ export function QuickCommandsSheet({
     if (!draft || saveOwnerRef.current !== null) {
       return
     }
-    const built = draftToQuickCommand(draft, agentPromptMaxLength)
+    const built = draftToQuickCommand(
+      { ...draft, id: draft.id ?? sentCommandIdRef.current },
+      agentPromptMaxLength
+    )
     if (!built) {
       return
     }
+    // Why: a failed save may still have reached the host, so a retry must upsert the same id.
+    sentCommandIdRef.current = built.id
     // Why: state cannot lock out a second tap until React commits the disabled UI.
     const saveOwner = Symbol()
     saveOwnerRef.current = saveOwner

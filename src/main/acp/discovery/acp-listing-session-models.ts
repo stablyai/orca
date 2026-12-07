@@ -14,6 +14,11 @@ import {
 } from '../protocol/acp-session-setup'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import {
+  acpEffortOption,
+  acpSelectByCategory,
+  acpSelectChoices
+} from '../options/acp-select-choices'
 import type {
   InitializeResponse,
   SetSessionConfigOptionResponse
@@ -86,7 +91,7 @@ export async function readSessionModels(
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
   const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
-  if (!deletes && !listing.sessionFolderArgs && !listing.discardSession) {
+  if (!deletes && !listing.argsInSessionFolder && !listing.discardSession) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
   const auth = authContext
@@ -107,12 +112,13 @@ export async function readSessionModels(
   options.adoptSession(started.response, 'new')
   let models = [...options.read().models]
   const attemptedModels: string[] = []
+  const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
     stopped = true
-    return { models: [...models], attemptedModels: [...attemptedModels] }
+    return snapshot()
   }
   ready?.(cleanup, models.length > 0 ? partial : undefined)
-  const progress = () => publish?.({ models: [...models], attemptedModels: [...attemptedModels] })
+  const progress = () => publish?.(snapshot())
   try {
     if (launchedModel !== undefined) {
       attemptedModels.push(launchedModel)
@@ -124,24 +130,36 @@ export async function readSessionModels(
         )
       }
       progress()
-    } else if (spec.dialect.effortChangesModel) {
+    } else if (spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts) {
       progress()
       const indices = new Map(models.map((model, index) => [model.id, index]))
       const remaining = new Set(selectedModels ?? models.map((model) => model.id))
       const visited = new Set<string>()
+      const initialDemanded = new Set(selectedModels)
       const known = (id: string) => {
         const index = indices.get(id)
         return index !== undefined && models[index].effortsKnown !== false
       }
-      const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
+      const directEffortProbe =
+        !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
+      let hasUnpublishedUpdates = false
       while (!stopped) {
-        const demanded = deferred?.demanded() ?? new Set(selectedModels)
-        for (const id of demanded) {
-          if (!visited.has(id) && indices.has(id)) {
-            remaining.add(id)
+        const demanded = deferred?.demanded() ?? initialDemanded
+        if (deferred) {
+          for (const id of demanded) {
+            if (!visited.has(id) && indices.has(id)) {
+              remaining.add(id)
+            }
           }
         }
-        const id = [...demanded].find((id) => remaining.has(id)) ?? remaining.values().next().value
+        let id: string | undefined
+        for (const candidate of demanded) {
+          if (remaining.has(candidate)) {
+            id = candidate
+            break
+          }
+        }
+        id ??= remaining.values().next().value
         if (id === undefined) {
           break
         }
@@ -154,28 +172,55 @@ export async function readSessionModels(
         assertStructuredAgentResolutionCurrent(operation)
         let conclusive = false
         try {
-          for (let attempt = 0; attempt < 2 && !stopped; attempt++) {
-            const write = options.write('model', id)
-            if (write?.method !== 'config') {
+          const directModelConfigId = directEffortProbe
+            ? acpSelectByCategory(options.configOptions, 'model')?.id
+            : undefined
+          if (directModelConfigId) {
+            const reply = await connection.setConfigOption(directModelConfigId, id)
+            if (!stopped) {
+              assertStructuredAgentResolutionCurrent(operation)
+              options.adoptConfigOptions(reply.configOptions)
+              const modelOpt = acpSelectByCategory(reply.configOptions, 'model')
+              if (modelOpt?.currentValue === id) {
+                const effortOpt = acpEffortOption(reply.configOptions)
+                const efforts = effortOpt
+                  ? acpSelectChoices(effortOpt).map((choice) => ({
+                      value: spec.dialect.wireEffortValue
+                        ? spec.dialect.wireEffortValue.toOrca(choice.value)
+                        : choice.value,
+                      label: choice.name,
+                      ...(choice.description ? { description: choice.description } : {})
+                    }))
+                  : []
+                const { effortsKnown: _known, ...baseRow } = models[index]
+                models[index] = { ...baseRow, efforts }
+                conclusive = true
+              }
+            }
+          } else {
+            for (let attempt = 0; attempt < 2 && !stopped; attempt++) {
+              const write = options.write('model', id)
+              if (write?.method !== 'config') {
+                conclusive = true
+                break
+              }
+              const reply = await connection.setConfigOption(write.configId, write.value)
+              if (stopped) {
+                break
+              }
+              assertStructuredAgentResolutionCurrent(operation)
+              options.adoptConfigOptions(reply.configOptions)
+              const observed = options.read()
+              if (observed.current.model !== id) {
+                continue
+              }
+              const learned = observed.models.find((row) => row.id === id)
+              if (learned) {
+                models[index] = learned
+              }
               conclusive = true
               break
             }
-            const reply = await connection.setConfigOption(write.configId, write.value)
-            if (stopped) {
-              break
-            }
-            assertStructuredAgentResolutionCurrent(operation)
-            options.adoptConfigOptions(reply.configOptions)
-            const observed = options.read()
-            if (observed.current.model !== id) {
-              continue
-            }
-            const learned = observed.models.find((row) => row.id === id)
-            if (learned) {
-              models[index] = learned
-            }
-            conclusive = true
-            break
           }
         } catch {
           assertStructuredAgentResolutionCurrent(operation)
@@ -183,14 +228,18 @@ export async function readSessionModels(
         }
         if (conclusive) {
           attemptedModels.push(id)
+          if (deferred?.demanded().has(id)) {
+            progress()
+          } else if (deferred) {
+            deferred.defer(snapshot, known)
+          } else {
+            // Without deferred flushing, publish once after probing to avoid O(N^2) copies.
+            hasUnpublishedUpdates = true
+          }
         }
-        if (deferred?.demanded().has(id)) {
-          progress()
-        } else if (deferred) {
-          deferred.defer(snapshot, known)
-        } else {
-          progress()
-        }
+      }
+      if (hasUnpublishedUpdates && !stopped) {
+        progress()
       }
       stopped = true
     }

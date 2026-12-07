@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
@@ -18,6 +19,7 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { terminalFileSourceHost } from './terminal-worktree-path-link'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileLinkActionDeps } from './terminal-file-link-actions'
@@ -61,6 +63,15 @@ export function fileLinkDiffAction(
   }
   const run = async (): Promise<void> => {
     const isCurrentRequest = beginLinkOpenRequest()
+    const revealOwner = (): void => {
+      const current = useAppStore.getState()
+      if (
+        current.activeWorktreeId !== worktree.id ||
+        (current.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !== executionHostId
+      ) {
+        activateAndRevealWorkspace(worktree.id, { providesInitialSurface: true, executionHostId })
+      }
+    }
     const options = {
       linkIntent: captureEditorOpenLinkIntent(
         useAppStore.getState(),
@@ -84,6 +95,7 @@ export function fileLinkDiffAction(
       const entry = entries.find((candidate) => candidate.area !== 'staged') ?? entries[0]
       const current = useAppStore.getState()
       if (entry) {
+        revealOwner()
         const language = detectLanguage(entry.path)
         if (entry.conflictKind && entry.conflictStatus) {
           if (entry.conflictStatus === 'unresolved') {
@@ -125,6 +137,7 @@ export function fileLinkDiffAction(
             (candidate) => candidate.status === 'renamed' && matchesPath(candidate.oldPath)
           )
         if (compare.summary.status === 'ready' && branchEntry) {
+          revealOwner()
           useAppStore
             .getState()
             .openBranchDiff(
@@ -138,6 +151,7 @@ export function fileLinkDiffAction(
           return
         }
       }
+      revealOwner()
       useAppStore
         .getState()
         .openDiff(worktree.id, filePath, relativePath, detectLanguage(relativePath), false, options)

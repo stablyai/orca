@@ -46,7 +46,7 @@ export function createOpenConflictFile(
       }
       const { targetGroupId } = placement
       set((s) => {
-        intent.register(id)
+        intent.register(id, placement.createdGroupId)
         const existing = s.openFiles.find((f) => f.id === id)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind

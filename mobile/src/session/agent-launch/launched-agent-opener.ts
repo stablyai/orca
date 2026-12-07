@@ -12,7 +12,7 @@ export type LaunchedAgentOpens = Readonly<{
   paneKey: string | null
 }>
 
-type StackEntry = Readonly<{ name: string; params?: object }>
+type StackEntry = Readonly<{ key?: string; name: string; params?: object }>
 
 // Raw ids, as the host names them and as a stack entry's params hold them: Expo's parser decodes each path segment once, so they are compared as-is and never decoded again.
 type SessionIdentity = Readonly<{
@@ -30,7 +30,7 @@ export type LaunchedAgentOpenPlan =
 
 const SESSION_PATHNAME = '/h/[hostId]/session/[worktreeId]'
 
-function stringParams(entry: StackEntry): Record<string, string> {
+export function stringParams(entry: StackEntry): Record<string, string> {
   return Object.fromEntries(
     Object.entries(entry.params ?? {}).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''
@@ -38,7 +38,7 @@ function stringParams(entry: StackEntry): Record<string, string> {
   )
 }
 
-function showsSession(entry: StackEntry, session: SessionIdentity): boolean {
+export function showsSession(entry: StackEntry, session: SessionIdentity): boolean {
   const params = stringParams(entry)
   return (
     params.hostId === session.hostId &&
@@ -90,20 +90,30 @@ export function planLaunchedAgentOpen(args: {
   return { kind: shellReturns ? 'shell' : 'push', href }
 }
 
-type StackNavigation = {
-  getState: () => { index?: number; routeNames?: readonly string[]; routes: readonly StackEntry[] }
+export type StackNavigation = {
+  getState: () => {
+    key?: string
+    index?: number
+    routeNames?: readonly string[]
+    routes: readonly StackEntry[]
+  }
   getParent: () => StackNavigation | undefined
 }
 
 // The host stack is the navigator that declares the session screen; a nested navigator's state would hide it.
-function hostStackOf(navigation: StackNavigation | undefined): {
+export function hostStackOf(navigation: StackNavigation | undefined): {
+  key?: string
   stack: readonly StackEntry[]
   current: number
 } {
   for (let level = navigation; level; level = level.getParent()) {
     const state = level.getState()
     if (state.routeNames?.includes(HOST_SESSION_ROUTE)) {
-      return { stack: state.routes, current: state.index ?? state.routes.length - 1 }
+      return {
+        key: state.key,
+        stack: state.routes,
+        current: state.index ?? state.routes.length - 1
+      }
     }
   }
   return { stack: [], current: -1 }

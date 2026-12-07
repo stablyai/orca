@@ -332,6 +332,10 @@ export function HostWorkspaceList({
           scrollEventThrottle={16}
           sections={folds.sections}
           extraData={colorScheme}
+          initialNumToRender={16}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}
           stickySectionHeadersEnabled={false}
           // Why: keep the search IME up while tapping clear.

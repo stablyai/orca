@@ -36,4 +36,6 @@ export type PendingProfileStateFlushOptions = {
   signal?: AbortSignal
   drainToStableGeneration?: boolean
   fullCheckpoint?: boolean
+  /** Skip complete-profile escalation when the caller only mutated state through tracked store methods. */
+  trackedOnly?: boolean
 }
