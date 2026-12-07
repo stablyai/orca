@@ -92,8 +92,8 @@ export type ChatNews =
       /** A send the pause refused before any turn started: its completion names the send, not a
        *  provider turn, so it ends nothing that runs (pausedSendCompletion). */
       pausedBeforeAgent?: true
-      /** Told just before a send the pause refused: that send's delivery mark is its own. */
-      beforePausedSend?: true
+      /** Told just before the send the pause refused it names: that send's delivery mark is its own. */
+      beforePausedSend?: string
     }
 
 /** A completion for a send the pause refused before it reached the agent: its id is the send's own
@@ -139,7 +139,9 @@ export function watchChatNews(
             requestId: event.completion.turnId,
             ...(failure ? { failure } : {}),
             ...(paused ? { pausedBeforeAgent: true as const } : {}),
-            ...(event.completion.beforePausedSend ? { beforePausedSend: true as const } : {}),
+            ...(event.completion.beforePausedSend
+              ? { beforePausedSend: event.completion.beforePausedSend }
+              : {}),
             readTurn: () =>
               endedTurn(chat, sessionId, event.completion.turnId, event.completion.journalCursor),
             readAttribution: () =>

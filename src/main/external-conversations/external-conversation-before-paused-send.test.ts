@@ -30,12 +30,15 @@ const PAUSED = agentSessionFailureFact('selectionUnavailableAfterSignInChange', 
   selection: { which: 'model', model: 'Gemini 4 Neon' }
 })
 const stamp = (deliveryId: string) => ({ account: 'account-a', conversation: THREAD, deliveryId })
+// S: the refused thread message, or a message typed in Orca the thread never sent.
+const THREAD_S = { key: 'orca:s', stamps: [stamp('s-delivery')] }
+const LOCAL_S = { key: 'orca:typed', stamps: [] }
 
-async function pendingThreadSend() {
+async function pendingThreadSend(id = 's') {
   const pending = {
-    clientMessageId: 's',
+    clientMessageId: id,
     fence: 1,
-    payloadFingerprint: 's',
+    payloadFingerprint: id,
     dispatchState: 'pending' as const,
     providerItemId: null,
     reason: null,
@@ -61,7 +64,7 @@ async function pendingThreadSend() {
     { worktreeId: 'home', sessionId, agent: 'antigravity' },
     {
       text: 'and the docs?',
-      deliveryId: 's-delivery',
+      deliveryId: `${id}-delivery`,
       reply: { account: 'account-a' },
       signal: new AbortController().signal
     }
@@ -70,17 +73,17 @@ async function pendingThreadSend() {
   return deliveries
 }
 
-function chatOf(deliveries: ChatDeliveries, fill: ConversationReplyFill) {
+function chatOf(deliveries: ChatDeliveries, fill: ConversationReplyFill, chatLink = link) {
   const emitted: ConversationEvent[] = []
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: () => {} }),
     now: () => 50_000,
     workerActivities: async () => null,
-    linkedFor: () => ({ link, workspace: { worktreeId: 'wt', sshHostId: null } }),
+    linkedFor: () => ({ link: chatLink, workspace: { worktreeId: 'wt', sshHostId: null } }),
     emit: (event) => emitted.push(event),
     readHookRow: () => null,
     pendingPrompt: () => null,
-    chatTurnOrigin: (id, at) => deliveries.origin(id, at),
+    chatTurnOrigin: (id, at, before) => deliveries.origin(id, at, before),
     chatTurnDelivered: () => false,
     chatTurnDelivery: () => undefined,
     chatTurnSends: () => [],
@@ -91,13 +94,13 @@ function chatOf(deliveries: ChatDeliveries, fill: ConversationReplyFill) {
     keepAdoptedTurn: () => {},
     replyFill: () => fill
   })
-  const tellBeforeAndPaused = async (r: EndedChatTurn) => {
+  const tellBeforeAndPaused = async (r: EndedChatTurn, s = THREAD_S) => {
     chats.news({
       kind: 'turn-ended',
       sessionId,
       outcome: 'success',
       requestId: 'r',
-      beforePausedSend: true,
+      beforePausedSend: s.key,
       readTurn: async () => r,
       at: 10_000
     })
@@ -105,10 +108,10 @@ function chatOf(deliveries: ChatDeliveries, fill: ConversationReplyFill) {
       kind: 'turn-ended',
       sessionId,
       outcome: 'failure',
-      requestId: 'orca:s',
+      requestId: s.key,
       failure: PAUSED,
       pausedBeforeAgent: true,
-      readTurn: async () => ({ failure: PAUSED, stamps: [stamp('s-delivery')] }),
+      readTurn: async () => ({ failure: PAUSED, stamps: s.stamps }),
       at: 10_001
     })
     await vi.waitFor(() => expect(deliveries.pending(sessionId)).toBe(false))
@@ -145,4 +148,37 @@ it('still answers through the outbox for an R that answered a thread message', a
     expect.objectContaining({ kind: 'turn-ended', stateOnly: true, stopReason: 'success' })
   ])
   expect(chat.emitted[0]).not.toHaveProperty('failure')
+})
+
+// R answered a thread message, so the mark is R's own; S was typed in Orca. R's end takes the mark,
+// and S's refusal, a turn begun in Orca, never reaches the thread.
+const R_ANSWERED = {
+  turnItemId: 'item:r',
+  lastAssistantMessage: 'The docs are updated.',
+  stamps: [stamp('r-delivery')]
+}
+
+it('lets an end told before a refused Orca message take its own delivery mark', async () => {
+  const fill = vi.fn<ConversationReplyFill>(async () => ({
+    covered: new Set([THREAD.externalId]),
+    paused: false
+  }))
+  const chat = chatOf(await pendingThreadSend('r'), fill)
+  await chat.tellBeforeAndPaused(R_ANSWERED, LOCAL_S)
+  expect(fill).toHaveBeenCalledTimes(1)
+  expect(chat.emitted).toEqual([
+    expect.objectContaining({ kind: 'turn-ended', stateOnly: true, stopReason: 'success' })
+  ])
+})
+
+it('answers a bot Chat’s delivered turn told before a refused Orca message', async () => {
+  const fill = vi.fn<ConversationReplyFill>(async () => ({
+    covered: new Set([THREAD.externalId]),
+    paused: false
+  }))
+  const shared = { ...link, bot: { kind: 'bot-chat' as const, botId: 'bot-1' } }
+  const chat = chatOf(await pendingThreadSend('r'), fill, shared)
+  await chat.tellBeforeAndPaused(R_ANSWERED, LOCAL_S)
+  expect(fill).toHaveBeenCalledTimes(1)
+  expect(chat.emitted.filter((event) => 'failure' in event)).toEqual([])
 })

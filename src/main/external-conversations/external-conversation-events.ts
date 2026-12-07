@@ -37,6 +37,7 @@ import {
   type ConversationPane,
   type ReplyTarget
 } from './external-conversation-types'
+import type { ChatTurnOrigin } from './external-conversation-chat-delivery'
 
 export type ConversationEvent =
   // actsFor: whom the linked chat acts for, once Orca recorded it.
@@ -118,7 +119,7 @@ export type ConversationEventsDeps = ProviderTurnReads & {
   onChatNews: (listener: (news: ChatNews) => void) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
-  chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+  chatTurnOrigin: ChatTurnOrigin
   /** Whether a delivery was sent to the chat (or its running turn claims some) and it hasn't ended. */
   chatTurnDelivered: (sessionId: string) => boolean
   /** The delivery a chat turn that began at `turnAt` answers; taken once. */

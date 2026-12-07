@@ -257,10 +257,13 @@ export class StructuredAgentSessionTurnCompletionFeed {
         !sameMark(baseline.settled, request) &&
         !hold(request)
       ) {
-        baseline.deferred = {
-          ...this.completionOf(sessionId, session, state, request.id, request.outcome),
-          beforePausedSend: true
-        }
+        baseline.deferred = this.completionOf(
+          sessionId,
+          session,
+          state,
+          request.id,
+          request.outcome
+        )
       }
       baseline.promptHolds.clearOwed()
       return null
@@ -295,7 +298,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     return {
       completion: this.completionOf(sessionId, session, state, request.id, request.outcome),
-      ...(before ? { before, beforeHeard } : {}),
+      ...(before ? { before: { ...before, beforePausedSend: request.id }, beforeHeard } : {}),
       ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
     }
   }

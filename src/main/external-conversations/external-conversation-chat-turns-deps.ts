@@ -3,13 +3,13 @@
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { LinkedConversation } from './external-conversation-links'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
 import type { ChatTurnReplies, SlackMirrorTurn } from './external-conversation-turn-ends'
+import type { ChatTurnOrigin } from './external-conversation-chat-delivery'
 
 /** The chat's provider turns as its published work reads them; absent where nothing reads them. */
 export type ProviderTurnReads = {
@@ -24,7 +24,7 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
     /** Read once per ended turn. */
-    chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+    chatTurnOrigin: ChatTurnOrigin
     /** Whether a delivery was sent to the chat and its turn hasn't ended. */
     chatTurnDelivered: (sessionId: string) => boolean
     /** The delivery a chat turn that began at `turnAt` answers; taken once. */

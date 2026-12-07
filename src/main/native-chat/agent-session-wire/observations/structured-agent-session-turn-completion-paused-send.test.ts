@@ -40,8 +40,8 @@ function feedOf(workers: () => readonly AgentChildWorkLivenessCandidate[] = () =
     readChildWork: workers
   })
   const ends: [string, string][] = []
-  // The ends told just before a paused send: the connector keeps that send's delivery for its own.
-  const before: string[] = []
+  // The ends told just before a paused send, naming it: the connector keeps its delivery for its own.
+  const before: [string, string][] = []
   feed.subscribe({
     id: 'connectors',
     includePrompts: true,
@@ -50,7 +50,7 @@ function feedOf(workers: () => readonly AgentChildWorkLivenessCandidate[] = () =
       if (event.type === 'completion') {
         ends.push([event.completion.turnId, event.completion.outcome])
         if (event.completion.beforePausedSend) {
-          before.push(event.completion.turnId)
+          before.push([event.completion.turnId, event.completion.beforePausedSend])
         }
       }
     }
@@ -74,7 +74,7 @@ it('tells R’s end before a pending send the pause then refuses, never losing i
     ['r', 'success'],
     ['s', 'failure']
   ])
-  expect(before).toEqual(['r'])
+  expect(before).toEqual([['r', 's']])
 })
 
 it('leaves a true standalone pause as it was: R told once at its own end', () => {

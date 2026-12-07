@@ -10,6 +10,7 @@ import type { EndedChatTurn } from './external-conversation-ended-turn'
 import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
 import { promptRaisedBy } from './external-conversation-prompt-audience'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { ChatTurnOrigin } from './external-conversation-chat-delivery'
 
 /** The lead agent's own state; background work can keep the combined row working across turns. */
 export function leadOf(row: AgentStatusIpcPayload): {
@@ -57,14 +58,13 @@ export function conversationWorking(row: AgentStatusIpcPayload | null): boolean 
   return row ? leadOf(row).state === 'working' : false
 }
 
-/** Where an ended turn came from, read once per end. An end told just before a send the pause
- *  refused takes no delivery mark: the mark is that send's, and its own end takes it. */
+/** Where an ended turn came from, read once per end, naming the paused send it was told before. */
 export function chatTurnEndOrigin(
-  deps: { chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin },
-  news: { sessionId: string; beforePausedSend?: true },
+  deps: { chatTurnOrigin: ChatTurnOrigin },
+  news: { sessionId: string; beforePausedSend?: string },
   turnAt: number | null
 ): ConnectorTurnOrigin {
-  return news.beforePausedSend ? 'local' : deps.chatTurnOrigin(news.sessionId, turnAt)
+  return deps.chatTurnOrigin(news.sessionId, turnAt, news.beforePausedSend)
 }
 
 /** Whom an ended chat turn acts for, as its final post tells Orca Cloud: none for a delivery's turn,

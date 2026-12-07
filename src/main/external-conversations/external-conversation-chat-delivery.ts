@@ -18,6 +18,7 @@ import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
 import { pausedBeforeAgent } from './external-conversation-failure'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 
 /** A native chat a conversation links to; chats run only on this host. */
 export type LinkableChat = {
@@ -44,6 +45,9 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
   return { worktreeId, sessionId, agent, ...(bot ? { bot } : {}) }
 }
 
+/** Where a chat's ended turn came from, read once per end (ChatDeliveries.origin). */
+export type ChatTurnOrigin = ChatDeliveries['origin']
+
 type Unstarted = { deliveryId: string; sentAt: number; sendKey: string }
 
 export class ChatDeliveries {
@@ -51,6 +55,8 @@ export class ChatDeliveries {
   private readonly delivered = new Set<string>()
   /** The delivery attempts whose committed sends hold a chat's mark; none for an adopted turn. */
   private readonly markHolders = new Map<string, Set<object>>()
+  /** The journal keys of the sends, still pending when taken, whose deliveries hold a chat's mark. */
+  private readonly pendingMarks = new Map<string, Set<string>>()
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
@@ -76,6 +82,7 @@ export class ChatDeliveries {
     this.sending.clear()
     this.delivered.clear()
     this.markHolders.clear()
+    this.pendingMarks.clear()
     this.unstarted.clear()
     this.openTurns.clear()
   }
@@ -121,6 +128,7 @@ export class ChatDeliveries {
     // Only this attempt's own: a mark another delivery also holds, an adopted turn's, or one set
     // after a clear, is never touched.
     owner.unadmit()
+    this.pendingMarks.get(sessionId)?.delete(agentJournalSubmissionKey(clientMessageId))
     const holders = this.markHolders.get(sessionId)
     if (holders?.delete(owner.attempt) && holders.size === 0) {
       this.delivered.delete(sessionId)
@@ -166,8 +174,12 @@ export class ChatDeliveries {
     return this.sending.has(sessionId) || this.delivered.has(sessionId)
   }
 
-  /** Read once per ended turn; `turnAt` is its start, null when it was never told. */
-  origin(sessionId: string, turnAt: number | null): ConnectorTurnOrigin {
+  /** Read once per ended turn; `turnAt` is its start, null when it was never told. An end told just
+   *  before `pausedSend`, a pending delivery's send the pause refused, leaves that send's mark. */
+  origin(sessionId: string, turnAt: number | null, pausedSend?: string): ConnectorTurnOrigin {
+    if (pausedSend !== undefined && this.pendingMarks.get(sessionId)?.has(pausedSend)) {
+      return 'local'
+    }
     // One that came during the turn joined it or waits behind it; which, no one can tell.
     this.unstarted.delete(sessionId)
     // A chat's turns run one at a time: this end closes its own start and any before it, or, its
@@ -180,6 +192,7 @@ export class ChatDeliveries {
       this.openTurns.delete(sessionId)
     }
     this.markHolders.delete(sessionId)
+    this.pendingMarks.delete(sessionId)
     return this.delivered.delete(sessionId) ? 'delivery' : 'local'
   }
 
@@ -288,6 +301,11 @@ export class ChatDeliveries {
     this.delivered.add(chat.sessionId)
     this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
     if ('pendingSend' in outcome && host) {
+      const marks = this.pendingMarks.get(chat.sessionId) ?? new Set<string>()
+      this.pendingMarks.set(
+        chat.sessionId,
+        marks.add(agentJournalSubmissionKey(outcome.pendingSend))
+      )
       const admittedHere = sent
       void this.dropIfPaused(host, chat.sessionId, outcome.pendingSend, {
         attempt,
