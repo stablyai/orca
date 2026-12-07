@@ -76,8 +76,12 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
+// Matches a final segment with no file name: empty, a trailing separator, or `.` / `..`.
+// Keep the drive-only check below: `C:` is a Windows root, not a dot directory.
+const PATH_WITHOUT_FILE_NAME = /(?:^|[\\/])\.{0,2}$/
+
 function hasEmptyBasename(path: string): boolean {
-  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
+  return PATH_WITHOUT_FILE_NAME.test(path) || /^[A-Za-z]:$/.test(path)
 }
 
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type React from 'react'
 import {
   handleMarkdownPreviewLinkClick,
@@ -28,6 +28,10 @@ vi.mock('@/store/index', () => ({
   useAppStore: {
     getState: () => ({})
   }
+}))
+
+vi.mock('@/lib/links/ownership/link-source-local-open-owner', () => ({
+  getLinkSourceLocalOpenOwner: () => 'local'
 }))
 
 function createContext(
@@ -117,6 +121,76 @@ describe('markdown preview link refusal for empty-basename :line links', () => {
       expect(openRemoteMarkdownFileWithSystemDefaultMock).not.toHaveBeenCalled()
     }
   )
+})
+
+describe('dot-directory :line links name no file', () => {
+  const pathExistsMock = vi.fn()
+
+  beforeEach(() => {
+    pathExistsMock.mockReset()
+    pathExistsMock.mockResolvedValue(true)
+    vi.stubGlobal('window', { api: { shell: { pathExists: pathExistsMock } } })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const dotDirectories = [
+    '.:30',
+    '.:30#L5',
+    'docs/.:30',
+    'docs/.:30#L5',
+    'docs/..:30',
+    'docs/..:30#L5'
+  ]
+
+  it.each(dotDirectories)(
+    'plain click refuses %s without stat, activation, or OS handoff',
+    async (href) => {
+      const context = createContext()
+      await handleMarkdownPreviewLinkClick({
+        event: createClickEvent(),
+        href,
+        filePath: '/repo/README.md',
+        context
+      })
+
+      expect(statRuntimePathMock).not.toHaveBeenCalled()
+      expect(context.activateMarkdownLink).not.toHaveBeenCalled()
+      expect(openMarkdownFileLinkWithSystemDefaultMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(dotDirectories)(
+    'Cmd+Shift click refuses %s without path probing or OS handoff',
+    (href) => {
+      const context = createContext()
+      const handled = handleMarkdownPreviewSystemLinkClick({
+        event: createClickEvent({ metaKey: true, shiftKey: true }),
+        href,
+        filePath: '/repo/README.md',
+        context
+      })
+
+      expect(handled).toBe(true)
+      expect(pathExistsMock).not.toHaveBeenCalled()
+      expect(openMarkdownFileLinkWithSystemDefaultMock).not.toHaveBeenCalled()
+      expect(openRemoteMarkdownFileWithSystemDefaultMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it('still activates a file whose path passes through a dot directory', async () => {
+    const context = createContext()
+    await handleMarkdownPreviewLinkClick({
+      event: createClickEvent(),
+      href: 'docs/../src/a.ts:30',
+      filePath: '/repo/README.md',
+      context
+    })
+
+    expect(context.activateMarkdownLink).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('markdown preview OS handoff of a bare % file name outside every workspace', () => {

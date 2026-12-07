@@ -133,3 +133,60 @@ describe('refuses trailing :line links that leave no file name', () => {
     })
   })
 })
+
+describe('refuses trailing :line links whose final segment is a dot directory', () => {
+  it.each([
+    ['.:30', '/repo/README.md', '/repo'],
+    ['.:30#L5', '/repo/README.md', '/repo'],
+    ['.:30:5', '/repo/README.md', '/repo'],
+    ['docs/.:30', '/repo/README.md', '/repo'],
+    ['docs/.:30#L5', '/repo/README.md', '/repo'],
+    ['docs/..:30', '/repo/README.md', '/repo'],
+    ['docs/..:30#L5', '/repo/README.md', '/repo'],
+    [String.raw`C:\repo\..:30`, String.raw`C:\repo\README.md`, null],
+    [String.raw`C:\repo\..:30#L5`, String.raw`C:\repo\README.md`, null]
+  ])('returns null for %s', (href, source, root) => {
+    expect(resolveMarkdownLinkTarget(href, source, root)).toBeNull()
+  })
+
+  it('keeps the upstream Windows root and bare-drive refusals', () => {
+    for (const href of [
+      String.raw`C:\:30`,
+      String.raw`C:\:30#L5`,
+      String.raw`C:\repo\:30`,
+      String.raw`C:\repo\:30#L5`
+    ]) {
+      expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toBeNull()
+    }
+  })
+
+  it('keeps normal files whose path contains a dot directory', () => {
+    expect(
+      resolveMarkdownLinkTarget(
+        String.raw`C:\repo\..\src\a.ts:30`,
+        String.raw`C:\repo\README.md`,
+        null
+      )
+    ).toMatchObject({ kind: 'file', absolutePath: 'C:/src/a.ts', line: 30 })
+    expect(
+      resolveMarkdownLinkTarget('docs/../src/a.ts:30', '/repo/README.md', '/repo')
+    ).toMatchObject({ kind: 'file', absolutePath: '/repo/src/a.ts', line: 30 })
+  })
+})
+
+// Why: only a whole `.` / `..` segment is refused. A filename that merely contains dots still
+// names a file, so widening the matcher must not swallow these controls.
+it.each(['...:30', '.hidden:30', 'docs/foo..:30'])(
+  'keeps a literal dot-containing file name: %s',
+  (href) => {
+    const relativePath = href.slice(0, href.lastIndexOf(':30'))
+    expect(resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')).toEqual({
+      kind: 'file',
+      uri: `file:///repo/${relativePath}`,
+      absolutePath: `/repo/${relativePath}`,
+      relativePath,
+      line: 30,
+      column: undefined
+    })
+  }
+)
