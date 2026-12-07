@@ -12,6 +12,7 @@ import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-confi
 import { giteaAuthHeadersForBaseUrl } from './client'
 import { createGiteaPullRequest, isGiteaReviewCreationAuthenticated } from './pull-request-creation'
 import { getGiteaRepoRef } from './repository-ref'
+import { getForgeProviderById } from '../source-control/forge-provider'
 
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
@@ -197,13 +198,14 @@ it('resolves a WSL repository remote through the distro the create request names
     webBaseUrl: 'https://gitea.example',
     explicitHttpRemote: false
   }
+  // Why through the provider: it dropped the options before they reached Gitea.
   // Git on Windows cannot read a WSL Linux path, so the remote resolves only through the distro.
   vi.mocked(getGiteaRepoRef).mockImplementationOnce(async (_repoPath, _connectionId, gitOptions) =>
     gitOptions?.wslDistro === 'Ubuntu' ? repo : null
   )
 
   expect(
-    await createGiteaPullRequest('/home/dev/repo', input, 'local', {
+    await getForgeProviderById('gitea').createReview?.('/home/dev/repo', input, 'local', {
       localGitExecOptions: { wslDistro: 'Ubuntu' }
     })
   ).toMatchObject({ ok: true, number: 31 })
