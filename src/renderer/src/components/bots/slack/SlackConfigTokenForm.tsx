@@ -1,20 +1,20 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import type { BotRef } from '@/lib/bot-hosts'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
+import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
   slackConfigTokenKind
 } from '../../../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 
 export type SlackBrowserHandoff = (
@@ -26,7 +26,6 @@ const SLACK_APPS_URL = 'https://api.slack.com/apps'
 
 /** Paste a workspace's configuration refresh token; it is cleared the moment it is sent. */
 export function SlackConfigTokenForm({
-  hostId,
   submitLabel,
   busy,
   error,
@@ -39,7 +38,6 @@ export function SlackConfigTokenForm({
   onTokenChange,
   browser
 }: {
-  hostId: ExecutionHostId
   submitLabel: string
   busy: boolean
   error: string | null
@@ -109,10 +107,10 @@ export function SlackConfigTokenForm({
     return kind !== null
   }
 
+  // This computer's regular browser, as the picker's default: the token is pasted here either way.
   const openSlack = (): void => {
-    awaitingCopy.current = Promise.resolve(
-      openBotHostPageOrSay(hostId, SLACK_APPS_URL, { local: 'system' }) !== 'unrouted'
-    )
+    reads.current++
+    awaitingCopy.current = openSystemHttpLinkReportingOutcome(SLACK_APPS_URL)
   }
   const browserButton = browser && !compact && !isPairedWebClientWindow() && (
     <ConnectorPageBrowserPicker
@@ -132,6 +130,14 @@ export function SlackConfigTokenForm({
         if (destination !== 'regular') {
           browser.stepAside(currentToken.current, localPage)
         }
+      }}
+      onCopyLink={() => {
+        cancelClipboardRead()
+        void window.api.ui
+          .writeClipboardText(SLACK_APPS_URL)
+          .then(() =>
+            toast.success(t('bots.slack.token.linkCopied', 'Slack app settings link copied'))
+          )
       }}
     />
   )

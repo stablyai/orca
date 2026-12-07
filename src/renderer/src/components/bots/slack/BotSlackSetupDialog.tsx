@@ -76,7 +76,7 @@ function BotSlackSetupFlow({
     forgetTokenDraft()
     void setup.submitToken(token)
   }
-  const { approved, openNewLink, copyLink } = setup
+  const { approved, copyLink } = setup
   const approve = (url: string, autoFocus = false): React.JSX.Element => (
     <ConnectorPageBrowserPicker
       bot={bot}
@@ -96,6 +96,7 @@ function BotSlackSetupFlow({
           return tokenBrowser.onLocalBrowserOpen?.(opening, cancel)
         }
       }}
+      onCopyLink={() => void copyLink()}
     />
   )
   const offer = useSlackHandOffOffer(bot, step)
@@ -176,11 +177,6 @@ function BotSlackSetupFlow({
       hostName={hostName}
       onClose={onClose}
       onNewLink={(newLinkTeam) => void setUp(newLinkTeam)}
-      onOpenNewLink={
-        bot.hostId === LOCAL_EXECUTION_HOST_ID
-          ? undefined
-          : (newLinkTeam) => void openNewLink(newLinkTeam)
-      }
       onReplaceToken={pasteToken}
     />
   ) : null
@@ -230,7 +226,6 @@ function BotSlackSetupFlow({
       case 'token':
         return step.reconnect ? (
           <SlackReconnectStep
-            bot={bot}
             hostName={hostName}
             offer={reconnectOffer}
             mine={step.mine === true}
@@ -250,7 +245,6 @@ function BotSlackSetupFlow({
         ) : (
           <div onFocus={() => setAnotherWay((way) => way || 'in-use')}>
             <SlackConfigTokenForm
-              hostId={bot.hostId}
               browser={tokenBrowser}
               aside={
                 offer && offer.teamIds.length > 1 ? (

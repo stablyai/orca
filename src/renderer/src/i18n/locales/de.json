@@ -29493,8 +29493,6 @@
         "note": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an; Orca Cloud gibt die Genehmigung an {{host}} weiter.",
         "noteUntilHere": "Funktioniert einmal, bis {{time}}. Melde dich dort mit deinem eigenen Konto bei Slack an.",
         "noteHere": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an.",
-        "openOn": "Slack auf {{host}} öffnen",
-        "otherDevice": "Auf einem anderen Gerät genehmigen",
         "linkLabel": "Slack-Genehmigungslink",
         "copied": "Kopiert"
       }

@@ -27874,7 +27874,6 @@
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",
       "regularSignIn": "使用默认浏览器中的 {{service}} 登录状态。",
-      "defaultBrowser": "默认",
       "localOrcaBrowser": "此电脑上的 Orca 浏览器",
       "localOrcaSignIn": "使用此电脑的 Orca 浏览器中的 {{service}} 登录状态。",
       "pairedOrcaBrowser": "{{host}} 上的 Orca 浏览器",
@@ -30998,8 +30997,6 @@
         "note": "仅可使用一次。请在那里以你自己的身份登录 Slack；Orca Cloud 会把批准结果传回 {{host}}",
         "noteUntilHere": "仅可使用一次，有效期至 {{time}}。请在那里以你自己的身份登录 Slack",
         "noteHere": "仅可使用一次。请在那里以你自己的身份登录 Slack",
-        "openOn": "在 {{host}} 上打开 Slack",
-        "otherDevice": "在其他设备上批准",
         "linkLabel": "Slack 批准链接",
         "copied": "已复制"
       }
