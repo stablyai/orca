@@ -4,10 +4,10 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type {
+  AgentSessionHandoverContext,
+  StructuredAgentSessionHostDeps
+} from '../host/structured-agent-session-host-types'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
@@ -59,29 +59,28 @@ function tellSentMessageAdmitted(
 }
 
 /** A picked message's one admission notice: claim and send leave it to its first handover. */
-export async function tellPickedMessageAdmitted(
-  deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'> & {
-    record: (sessionId: string) => AgentSessionRecord | null
-    readWork: (sessionId: string) => JournalWorkReader
-  },
-  sessionId: string,
-  journal: Pick<AgentSessionJournal, 'reads'>,
-  submission: AgentJournalSubmission
-): Promise<void> {
-  const record = deps.record(sessionId)
-  if (!submission.targetSelection || submission.handedOverAt !== undefined || !record) {
-    return
-  }
-  const { clientMessageId } = submission
-  const body = await journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
-  if (body?.kind === 'message' && deps.onMessageAdmitted) {
-    const turn = await readContextStructuredAgentSessionTurn({ readWork: deps.readWork(sessionId) })
-    deps.onMessageAdmitted({
-      sessionId,
-      workspaceId: record.location.workspaceId,
-      clientMessageId,
+export function tellPickedMessageAdmitted(
+  ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'record' | 'onMessageAdmitted'>,
+  submission: AgentJournalSubmission,
+  body: AgentJournalMessageItem,
+  joinsRunningTurn: boolean
+): void {
+  const workspaceId = ctx.record?.()?.location.workspaceId
+  // Direct Send now and Retry submissions skip the notice, matching unpicked cards.
+  const directQueuedSend =
+    submission.queuedMessageId !== undefined && submission.origin === 'client'
+  if (
+    submission.targetSelection &&
+    submission.handedOverAt === undefined &&
+    !directQueuedSend &&
+    workspaceId
+  ) {
+    ctx.onMessageAdmitted?.({
+      sessionId: ctx.sessionId,
+      workspaceId,
+      clientMessageId: submission.clientMessageId,
       body,
-      joinsRunningTurn: turn.activeTurnId !== null
+      joinsRunningTurn
     })
   }
 }

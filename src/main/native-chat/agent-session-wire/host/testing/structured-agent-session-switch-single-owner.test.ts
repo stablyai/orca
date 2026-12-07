@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { closeStructuredAgentSessionHandovers } from '../../delivery/structured-agent-session-handing-over'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -193,4 +195,131 @@ it('writes a divider a failed write still owes before the next switch replaces i
     { fromAgent: 'claude', toAgent: 'codex' },
     { fromAgent: 'codex', toAgent: 'claude' }
   ])
+})
+
+it('first handover of a picked message does zero notice-only journal reads with or without a listener', async () => {
+  async function measureSameAgentSend(options: {
+    picked: boolean
+    withListener: boolean
+  }): Promise<{ bodyReads: number; turnReads: number }> {
+    const onMessageAdmitted = options.withListener ? vi.fn() : undefined
+    const current = await createRig(onMessageAdmitted ? { onMessageAdmitted } : {})
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+    onMessageAdmitted?.mockClear()
+
+    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    const itemBodySpy = vi.spyOn(journal.reads, 'itemBody')
+    const readWorkSpy = vi.spyOn(journal, 'readWork')
+    const before = current.dispatch.mock.calls.length
+
+    const sent = await current.send(
+      'Same-agent message',
+      undefined,
+      options.picked ? { targetSelection: { agent: 'claude' } } : undefined
+    ).result
+    expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
+    const clientMessageId = sent.ok && 'submission' in sent.value ? sent.value.clientMessageId : ''
+
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+
+    if (onMessageAdmitted) {
+      expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+      expect(onMessageAdmitted.mock.calls[0]![0]).toMatchObject({
+        sessionId: SESSION,
+        clientMessageId,
+        joinsRunningTurn: false
+      })
+    }
+
+    const bodyReads = itemBodySpy.mock.calls.filter(
+      ([key]) => key === agentJournalSubmissionKey(clientMessageId)
+    ).length
+    const turnReads = readWorkSpy.mock.calls.filter(([, op]) => op.kind === 'turn').length
+    await current.dispose()
+    rig = undefined
+    return { bodyReads, turnReads }
+  }
+
+  const baseline = await measureSameAgentSend({ picked: false, withListener: true })
+  const pickedWithListener = await measureSameAgentSend({ picked: true, withListener: true })
+  const pickedWithoutListener = await measureSameAgentSend({ picked: true, withListener: false })
+
+  expect(pickedWithListener).toEqual(baseline)
+  expect(pickedWithoutListener).toEqual(baseline)
+})
+
+it('direct Send now and Retry after a failed handover do not fire an admission notice', async () => {
+  const onMessageAdmitted = vi.fn()
+  const current = await createRig({ onMessageAdmitted })
+
+  // 1. Direct Send now of a queued picked card skips onMessageAdmitted (matching unpicked cards).
+  await current.workingSend()
+  const directQueued = await current.send('Direct send now', 'queue-if-active', {
+    targetSelection: { agent: 'claude' }
+  }).result
+  if (!directQueued.ok || !('queued' in directQueued.value)) {
+    throw new Error('expected queued card')
+  }
+  const directCardId = directQueued.value.queued.messageId
+  expect(await current.stop()).toMatchObject({ ok: true })
+  onMessageAdmitted.mockClear()
+  const beforeDirect = current.dispatch.mock.calls.length
+  expect(await current.sendNow(directCardId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(beforeDirect + 1))
+  expect(onMessageAdmitted).not.toHaveBeenCalled()
+  const directDispatchedId = current.dispatch.mock.calls[beforeDirect]![0].clientMessageId
+  expect(await current.resume()).toMatchObject({ ok: true })
+
+  // 2. Retry after a failed handover does not fire a second admission notice.
+  const retryQueued = await current.send('Fail then retry', 'queue-if-active', {
+    targetSelection: { agent: 'claude' }
+  }).result
+  if (!retryQueued.ok || !('queued' in retryQueued.value)) {
+    throw new Error('expected queued card')
+  }
+  const retryCardId = retryQueued.value.queued.messageId
+  onMessageAdmitted.mockClear()
+  const beforeClaim = current.dispatch.mock.calls.length
+  await current.settleAccepted(directDispatchedId, 'direct-send-now')
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(beforeClaim + 1))
+  const claimedId = current.dispatch.mock.calls[beforeClaim]![0].clientMessageId
+  expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+
+  await current.settleRejected(claimedId, 'temporary failure')
+  await eventually(async () => {
+    const cards = await current.drafts()
+    expect(cards.find((c) => c.messageId === retryCardId)).toMatchObject({ state: 'returned' })
+  })
+
+  onMessageAdmitted.mockClear()
+  const beforeRetry = current.dispatch.mock.calls.length
+  expect(await current.sendNow(retryCardId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(beforeRetry + 1))
+  expect(onMessageAdmitted).not.toHaveBeenCalled()
+})
+
+it('a synchronous throw in onMessageAdmitted does not strand the handover finalizer or hang Close', async () => {
+  const onMessageAdmitted = vi.fn(() => {
+    throw new Error('listener boom')
+  })
+  const current = await createRig({ onMessageAdmitted })
+  const first = await current.workingSend()
+  await current.settleAccepted(first, 'first')
+  onMessageAdmitted.mockClear()
+
+  const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  const sent = await current.send('Throwing notice', undefined, {
+    targetSelection: { agent: 'claude' }
+  }).result
+  expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
+  const clientMessageId = sent.ok && 'submission' in sent.value ? sent.value.clientMessageId : ''
+
+  await eventually(async () => {
+    expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+    expect(await current.submission(clientMessageId)).toMatchObject({ dispatchState: 'rejected' })
+  })
+
+  expect(closeStructuredAgentSessionHandovers(journal)).toBeUndefined()
+  await current.host.close(SESSION, 'user-close')
 })
