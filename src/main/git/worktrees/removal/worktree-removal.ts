@@ -24,7 +24,7 @@ import {
 } from '../worktree-operation-options'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
-import { bumpWorktreeScanGeneration, listWorktrees } from '../catalog/worktree-scan-cache'
+import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
@@ -100,7 +100,7 @@ async function performRemoveWorktree(
   const removedWorktree =
     options.knownRemovedWorktree !== undefined
       ? options.knownRemovedWorktree
-      : ((await listWorktrees(repoPath, options)).find((worktree) =>
+      : ((await listWorktreeGraph(repoPath, options)).find((worktree) =>
           areWorktreePathsEqual(worktree.path, worktreePath)
         ) ?? null)
   const branchName = normalizeLocalBranchRef(removedWorktree?.branch ?? '')

@@ -523,6 +523,7 @@
       "safetyReview": "{{agent}} notificó una advertencia de revisión de seguridad. Ver detalles.",
       "truncatedResponse": "Respuesta del proveedor truncada (tamaño original: {{bytes}} bytes).",
       "accountSwitch": "Este turno termina con {{from}}. Tu próximo mensaje usará {{to}}.",
+      "antigravityNativeAccountChanged": "La cuenta nativa de Antigravity cambió. Vuelve a seleccionar la cuenta en «Cuentas» antes de iniciar agy.",
       "accountNotMoved": "No se pudo mover este chat a {{to}}: {{reason}}",
       "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
       "signIn": "Iniciar sesión",
@@ -587,7 +588,8 @@
       "pausedState": "En pausa",
       "queuedState": "En cola",
       "resume": "Reanudar",
-      "resumeSending": "Reanudar el envío de los mensajes en cola"
+      "resumeSending": "Reanudar el envío de los mensajes en cola",
+      "sendAll": "Enviar todo"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",
@@ -637,6 +639,7 @@
       "speed": "Velocidad",
       "standard": "Estándar",
       "thinking": "Razonamiento",
+      "noEffortLevels": "No hay niveles de esfuerzo disponibles",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Supremo",
       "xhigh": "Muy alto",
@@ -820,6 +823,7 @@
       "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
       "interruptedAfter": "Interrumpido tras {{value0}}",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
+      "waitingFor": "Esperando a {{agent}}…",
       "queueAfterStop": "Pon en cola un mensaje para que se ejecute después de detenerse",
       "responding": "El agente está respondiendo",
       "seconds_many": "{{count}} s",
@@ -863,6 +867,7 @@
     },
     "useImageUpload": {
       "attachFailed": "No se pudo adjuntar",
+      "imageCountLimit": "Puedes adjuntar hasta {{max}} imágenes por mensaje. Quita otras imágenes o divide la captura de pantalla.",
       "disconnected": "No se pudo adjuntar (sin conexión)",
       "imageTooLarge": "Imagen demasiado grande para adjuntarla",
       "permissionDenied": "Permiso de acceso a las fotos denegado"
@@ -882,7 +887,8 @@
       "textAttachment": "Adjunto de texto",
       "byteSize": "{{size}} bytes",
       "saveUpdate": "Guardar estará disponible en una actualización del teléfono.",
-      "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono."
+      "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono.",
+      "hostUpdateFeature": "Los adjuntos de texto requieren una versión más reciente."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está sin conexión · a las {{time}}",
@@ -1548,6 +1554,7 @@
     "dictationSetupSheet": {
       "description": "Descarga o elige un modelo y activa el dictado en el equipo emparejado. Todo desde aquí.",
       "download": "Descargar",
+      "hostUpdateFeature": "El dictado por voz requiere una versión más reciente.",
       "downloadFailed": "Falló la descarga",
       "downloadModel": "Descargar {{model}}",
       "enabled": "Dictado activado",
@@ -1789,6 +1796,7 @@
       "openGitHubReleases": "Abrir GitHub Releases",
       "refreshRecoveryNote": "Si este mensaje persiste, elimina este host y vuelve a emparejarlo.",
       "refreshWorkspaceBody": "La versión en caché del espacio de trabajo de este host es anterior a la que espera el host. Vuelve a conectarte a este host para descargar la versión actual.",
+      "desktopUpdateFeature": "Este teléfono necesita una versión más reciente de Orca en el equipo. Abre Orca allí y busca actualizaciones.",
       "refreshWorkspaceTitle": "Actualiza el espacio de trabajo móvil",
       "updateMobileTitle": "Actualiza Orca Mobile",
       "updateRecoveryNote": "¿Ya has actualizado? Vuelve a Hosts y actualiza la conexión. Si este mensaje persiste, elimina este host y vuelve a emparejarlo.",
@@ -2292,6 +2300,7 @@
     "setup": {
       "alreadyActive": "El dictado ya se está usando en el ordenador o en otro teléfono. Actualiza Orca en el ordenador para dictar desde varios dispositivos a la vez.",
       "cloudModelNeedsKey": "Requiere una clave de OpenAI",
+      "inUseNeedsUpdate": "El dictado ya se está usando en otro dispositivo. Para dictar desde ambos, actualiza Orca ({{update}}).",
       "deleteFailed": "No se pudo eliminar el modelo",
       "desktopUpdateRequired": "Actualiza la app de Orca en el escritorio emparejado para usar los ajustes de voz del móvil.",
       "downloadFailed": "No se pudo iniciar la descarga",
@@ -2746,6 +2755,12 @@
       "terminals_other": "{{count}} terminales",
       "upToDate": "Actualizado",
       "alreadyCurrent": "Orca está actualizado",
+      "serverUpdateAnyway": "¿Actualizar {{server}} de todos modos?",
+      "updateAnyway": "Actualizar de todos modos",
+      "notNow": "Ahora no",
+      "updateAnywayUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán.",
+      "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
+      "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
       "updateComputerFirst": "Actualiza primero {{computer}}"
     },
     "updateNotice": {
@@ -3583,7 +3598,6 @@
       "compactionFailed": "La compactación falló.",
       "compactionFailedQuoted": "La compactación falló: {{detail}}.",
       "compactionUnconfirmed": "No se confirmó que la compactación haya terminado.",
-      "conversationOpenElsewhere": "Codex sigue manteniendo abierta esta conversación. Inténtalo de nuevo en un momento o cierra otras terminales de Codex.",
       "conversationOpenInTerminal": "{{agent}} ya está ejecutando esta conversación en otra terminal. Sal de {{agent}} allí o cierra esa terminal para continuar aquí.",
       "couldNotRestart": "{{agent}} no pudo reiniciarse.",
       "couldNotStart": "{{agent}} no pudo iniciarse.",
@@ -3954,7 +3968,9 @@
     "useCloseActions": {
       "closeFailed": "No se pudo cerrar la pestaña. Inténtalo de nuevo.",
       "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
-      "chatNameEmpty": "El nombre del chat no puede estar vacío"
+      "chatNameEmpty": "El nombre del chat no puede estar vacío",
+      "chatRenameChangedElsewhere": "El chat se renombró en otro dispositivo.",
+      "chatRenameNotConfirmed": "Inténtalo de nuevo."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "No se pudo ejecutar el comando del navegador",
@@ -4518,6 +4534,7 @@
       "runsOn": "Se ejecuta en {{name}}",
       "dictationOffFooter": "Habla en lugar de escribir en chats y terminales.",
       "swipeToDelete": "Desliza un modelo descargado hacia la izquierda para eliminarlo.",
+      "hostUpdateFeature": "Los ajustes de voz requieren una versión más reciente.",
       "title": "Voz",
       "toggleMode": "Alternar",
       "updateFailed": "No se pudo actualizar"
@@ -5787,7 +5804,8 @@
       "updateMessage": "Esta pantalla necesita una versión más reciente de Orca en tu teléfono o en {{host}}.",
       "updateMessageNoHost": "Esta pantalla necesita una versión más reciente de Orca.",
       "serverTitle": "No se puede acceder a este servidor",
-      "serverMessage": "Tu teléfono no puede acceder al servidor de este espacio de trabajo a través de {{host}}."
+      "serverMessage": "Tu teléfono no puede acceder al servidor de este espacio de trabajo a través de {{host}}.",
+      "updateFeature": "Esta pantalla requiere una versión más reciente."
     },
     "iosTooOld": {
       "update": "Orca necesita iOS {{version}} o posterior. Actualízalo en Ajustes > General > Actualización de software.",
@@ -8738,5 +8756,19 @@
     "hostUnavailable": "Ese equipo no está disponible",
     "cloneAccessFailed": "No se encontró este repositorio o es privado. Inicia sesión en {{service}} en {{host}} y vuelve a intentarlo.",
     "cloneFailedLine": "No se pudo clonar {{name}}."
+  },
+  "queueBatch": {
+    "changed": "La cola cambió. Revisa los mensajes más recientes y vuelve a intentarlo.",
+    "command": "Los comandos de barra en cola deben enviarse por separado.",
+    "editing": "Termina de editar el mensaje en cola antes de enviar los mensajes en cola.",
+    "held": "Hay un mensaje retenido en la cola. Envíalo por separado.",
+    "incomplete": "Carga toda la cola para poder enviar todos los mensajes.",
+    "limits": "Los mensajes en cola superan los límites de un solo mensaje.",
+    "prompt": "Responde a la solicitud pendiente antes de enviar los mensajes en cola.",
+    "separate": "Hay un mensaje en cola que debe entregarse por separado.",
+    "settings": "Los mensajes en cola tienen configuraciones diferentes.",
+    "stopping": "Espera a que el agente se detenga antes de enviar los mensajes en cola.",
+    "unavailable": "Espera a que la conversación esté lista antes de enviar los mensajes en cola.",
+    "working": "Espera a que el agente termine antes de enviar los mensajes en cola."
   }
 }

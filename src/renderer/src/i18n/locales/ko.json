@@ -1243,6 +1243,9 @@
     "browserUse": {
       "teamDisabled": "팀에서 브라우저 사용을 꺼 두었습니다."
     },
+    "keepAwake": {
+      "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
+    },
     "artifacts": {
       "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다."
     },
@@ -1619,6 +1622,12 @@
         "switch": "전환",
         "unvetted": "검증되지 않은 버전은 정상적으로 작동하지 않을 수 있으며, 다운그레이드도 가능합니다."
       }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수가 설정되어 있습니다. 사용 중인 Gitea 호스트에만 Orca가 토큰을 보내도록 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요).",
+        "configureServerUrlMessage": "공개 저장소는 Git 원격 저장소를 기준으로 감지됩니다. 비공개 저장소의 경우 <tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수를 설정하고 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요)."
+      }
     }
   },
   "menu": {
@@ -1729,7 +1738,9 @@
     "taskSearchRetry": "다시 시도",
     "goToWebsite": "{{value0}}(으)로 이동",
     "websiteBadge": "웹사이트",
-    "openWebsiteInNewTab": "새 브라우저 탭에서 열기"
+    "openWebsiteInNewTab": "새 브라우저 탭에서 열기",
+    "noMatches": "일치하는 결과 없음",
+    "loadingResults": "검색 결과 불러오는 중"
   },
   "auto": {
     "App": {
@@ -1955,6 +1966,7 @@
           "removeProjectFailed": "프로젝트를 삭제하지 못했습니다.",
           "wslFilesystemBoundaryTitle": "이 프로젝트는 Windows 드라이브에 저장되어 있습니다.",
           "wslFilesystemBoundaryDescription": "이 프로젝트의 Git은 WSL 파일 시스템 브리지를 통해 Windows 드라이브에 연결되는 {{distro}}에서 실행됩니다. git은 {{distro}}에 저장된 복사본에 비해 약 20배 느릴 것으로 예상됩니다.",
+          "moveProjectFailed": "프로젝트를 이동할 수 없습니다",
           "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
           "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 참여할 수 있습니다.",
           "pendingRemovalRefused": "서버가 오프라인일 때 제거한 프로젝트를 서버가 유지했습니다",
@@ -2128,6 +2140,9 @@
             "creation": {
               "f3785eddc2": "새 브라우저 탭"
             }
+          },
+          "availability": {
+            "desktopOnly": "데스크톱 앱에서만 사용할 수 있습니다."
           }
         }
       },
@@ -3344,8 +3359,7 @@
         "workspaceSection": "워크스페이스",
         "noWorkspaceYet": "아직 없음",
         "issueDescriptionLabel": "이슈 설명",
-        "namedUserUpdatedIssue": "{{name}}님이 이슈를 업데이트함 · {{time}}",
-        "someoneUpdatedIssue": "누군가 이슈를 업데이트함 · {{time}}"
+        "issueUpdated": "{{time}} 업데이트됨"
       },
       "LinearItemDrawer": {
         "04008e6c46": "워크스페이스 시작",
@@ -3609,8 +3623,26 @@
           "participant": "참여자",
           "teamMember": "팀원"
         },
+        "statusMergedInto": "{{base}}에 병합됨",
+        "statusChecksFailing_other": "체크 {{count}}개 실패",
+        "statusNeedsLocalRepo": "로컬 저장소 필요",
+        "readyForReview": "리뷰 준비 완료로 표시",
+        "mergeOptions": "병합 옵션",
+        "moreActions": "추가 작업",
+        "markedReady": "PR을 리뷰 준비 완료로 표시했습니다",
+        "markReadyFailed": "리뷰 준비 완료로 표시하지 못했습니다",
+        "filesTab": "파일",
+        "hideWhitespace": "공백 숨기기",
+        "diffUnified": "인라인",
+        "diffSplit": "나란히",
+        "filesViewedShort": "{{viewed}}/{{count}}개 확인함",
+        "diffOptions": "차이점 옵션",
+        "wrapLines": "줄 바꿈",
         "eb722a5a8c": "모두 확장",
-        "dd94111c18": "모두 축소"
+        "dd94111c18": "모두 축소",
+        "openFileOnGitHub": "GitHub에서 파일 열기",
+        "review": "리뷰",
+        "reviewOnGitHub": "GitHub에서 리뷰"
       },
       "QuickOpen": {
         "1dbd3f59ff": "이동",
@@ -3663,7 +3695,7 @@
         "93c57f15e5": "프로젝트를 찾을 수 없습니다.",
         "cfb56a7868": "프로젝트 검색...",
         "00022ec0ba": "프로젝트",
-        "0c11ca0b6d": "새 Jira 이슈",
+        "0c11ca0b6d": "Jira 이슈 새로 만들기",
         "d0ca4aa1d0": "라벨",
         "1742eafc14": "프로젝트 없음",
         "69591944e7": "낮음",
@@ -3695,9 +3727,9 @@
         "a98cbe7664": "팀",
         "02f67c0d09": "새 프로젝트",
         "bdebffcbfe": "선택한 팀에 대한 Linear 프로젝트를 만듭니다.",
-        "1361275ec3": "새로운 Linear 프로젝트",
+        "1361275ec3": "Linear 프로젝트 새로 만들기",
         "7f3f7b4c18": "설명(선택사항, markdown)",
-        "d3d0998b7d": "새 GitHub 이슈",
+        "d3d0998b7d": "GitHub 이슈 새로 만들기",
         "6244a02f46": "Linear에서 열기",
         "606a85c774": "열기",
         "592a55611b": "더 많은 팀을 선택하거나 새로고침해 보세요. 팀 필터는 현재 가져온 이슈 세트에 적용됩니다.",
@@ -3762,7 +3794,7 @@
         "0b65d3fb2c": "Linear 프로젝트 검색...",
         "eec0c5c079": "검색...",
         "8964184a8b": "Linear 새로고침",
-        "3feb524d42": "새 Linear 이슈",
+        "3feb524d42": "Linear 이슈 새로 만들기",
         "0cbf7e5cf3": "Linear 작업 모드",
         "ff53631e6f": "GitHub 작업 새로고침",
         "6ffa6be99f": "GitHub 작업 새로고침 중",
@@ -5378,6 +5410,10 @@
             "active": "활성",
             "inactive": "비활성",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "컴퓨터 절전 방지: 켜짐",
+            "tooltipAutoActive": "컴퓨터 절전 방지: 활성",
+            "tooltipAutoIdle": "컴퓨터 절전 방지: 유휴",
+            "tooltipOff": "컴퓨터 절전 방지: 꺼짐",
             "onDescription": "이 컴퓨터가 절전 모드로 전환되지 않도록 항상 유지",
             "autoDescription": "에이전트가 작업하는 동안 절전 모드로 전환되지 않도록 유지",
             "offDescription": "시스템의 기본 절전 동작 허용"
@@ -7534,6 +7570,8 @@
               "lockedReason": "이 워크트리는 Git에 의해 잠겨 있습니다. Git 보고: {{value0}}. 저장소에서 git worktree unlock <worktree-path>을 실행한 후 삭제를 다시 시도하세요.",
               "unstoppedPty": "Orca는 이 워크스페이스의 모든 터미널이 종료되었는지 확인할 수 없어 파일을 삭제하기 전에 중지되었습니다. 어쨌든 제거하려면 강제 삭제를 사용하세요.",
               "unstoppedPtyLive": "이 워크스페이스에는 여전히 실행 중인 터미널이 있으므로 Orca는 파일을 삭제하기 전에 중지되었습니다. 강제 삭제는 해당 작업을 종료하고 해당 작업에 포함된 커밋되지 않은 작업을 모두 삭제합니다.",
+              "runningAgentSession": "Orca가 이 워크스페이스의 모든 에이전트 세션이 닫혔는지 확인하지 못했습니다. 그래도 제거하려면 강제 삭제를 사용하세요.",
+              "runningAgentSessionLive": "이 워크스페이스에 Orca가 닫지 못한 실행 중인 에이전트 세션이 아직 있습니다. 강제 삭제를 사용하면 해당 세션이 보유한 모든 작업이 폐기됩니다.",
               "submodules": "이 워크스페이스에는 하위 모듈이 포함되어 있어 Git에서 강제 삭제로만 삭제할 수 있습니다. 강제 삭제는 하위 모듈에서 푸시하지 않은 커밋, 로컬 브랜치, 스태시도 모두 영구적으로 삭제합니다."
             },
             "failure": {
@@ -8587,7 +8625,8 @@
           "c5a273a809": "{{value0}}에서",
           "80bffd32bf": "쿠키 가져오기",
           "bd7d68f138": "파일에서…",
-          "removeProfile": "프로필 삭제"
+          "removeProfile": "프로필 삭제",
+          "removeFailed": "프로필 '{{value0}}' 삭제에 실패했습니다."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "쿠키 가져오기가 적합하지 않은 경우 컴퓨터 사용은 로컬 앱을 제어할 수 있으며 해당되는 경우 기존 로그인 브라우저 세션을 사용할 수 있습니다. Orca Computer Use 스킬을 설치하세요. macOS에도 개인정보 보호 권한이 필요합니다.",
@@ -8792,9 +8831,6 @@
           "515baa0f5c": "화면 녹화"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "해당 창과 상호 작용할 때까지 터미널 벨 또는 에이전트 완료 이벤트 후에 창 수준 강조 표시를 유지합니다. 신호를 조정하는 동안 실험적입니다.",
-          "ec897e8d89": "터미널 강조 표시",
-          "88b7613afb": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다.",
           "ca2219fe5e": "오른쪽 하단에 고정된 작은 애니메이션 애완동물을 표시합니다. 캐릭터(Claudino, OpenCode, Gremlin)를 선택하거나 상태 표시줄 애완동물 메뉴에서 자신만의 PNG, APNG, GIF, WebP, JPG 또는 SVG를 업로드하세요. 이 설정을 비활성화하지 않고 동일한 메뉴에서 언제든지 숨길 수 있습니다.",
           "dd6f0a1d45": "애완동물",
           "0e89a574ae": "오른쪽 하단에 떠 있는 애니메이션 애완동물.",
@@ -8847,6 +8883,16 @@
             "description": "설정이 같은 Codex 채팅은 채팅마다 백그라운드 프로세스를 시작하지 않고 하나를 공유합니다.",
             "copy": "메모리를 덜 쓰고 새 채팅이 더 빨리 시작됩니다. 공유 프로세스가 중단되면 그 프로세스의 모든 채팅이 다시 연결됩니다. 변경한 뒤 이 컴퓨터에서 시작한 채팅에 적용되며, 원격 및 WSL 호스트는 채팅마다 프로세스를 하나씩 유지합니다.",
             "toggleLabel": "공유 Codex 서버 전환"
+          },
+          "activityCenter": {
+            "title": "활동 센터",
+            "description": "확인이 필요한 에이전트와 봇을 모아 보는 앱 레일의 통합 수신함입니다.",
+            "copy": "사용자의 조치가 필요한 에이전트, 아직 읽지 않은 작업 결과, 봇 요청을 모아 보는 활동 수신함을 앱 레일에 추가합니다. 앱 레일이 필요합니다.",
+            "toggleLabel": "활동 센터 전환",
+            "confirmAppRailTitle": "활동 센터에 필요한 앱 레일을 켤까요?",
+            "confirmAppRailDescription": "활동 센터는 앱 레일에 표시됩니다. 활동 센터를 켜면 실험적 기능인 앱 레일도 함께 켜집니다.",
+            "confirmAppRailCancel": "취소",
+            "confirmAppRailConfirm": "둘 다 켜기"
           }
         },
         "FloatingWorkspacePane": {
@@ -10026,7 +10072,9 @@
           "d9c0df9673": "줄 높이",
           "bb4ac88514": "글꼴 두께",
           "5ae74b7796": "터미널 타이포그래피",
-          "a157b95a08": "글꼴 패밀리"
+          "a157b95a08": "글꼴 패밀리",
+          "a14a427ae4": "창 구분선의 두께입니다.",
+          "835aad4f9d": "구분선 두께"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "px",
@@ -10157,7 +10205,12 @@
           "2318e07c68": "테마 모드",
           "3d91303d0d": "라이트 테마",
           "44a006ab99": "어두운 테마",
-          "match_dark_mode_theme_description": "라이트 모드에서 다크 터미널 테마를 공유합니다."
+          "5e0c24b5c8": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
+          "cbe56a0f79": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
+          "match_dark_mode_description": "라이트 모드에서 다크 터미널 테마와 구분선 색상을 공유합니다.",
+          "match_dark_mode_theme_description": "라이트 모드에서 다크 터미널 테마를 공유합니다.",
+          "43afde3df7": "라이트 디바이더 색상",
+          "3a05b51211": "다크 디바이더 색상"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 마젠타색",
@@ -10921,17 +10974,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "실험적인",
-            "7b79081695": "읽지 않음",
-            "f10d307468": "완료",
-            "5f067ba0f9": "에이전트",
-            "7695fd30e9": "알림",
-            "8facf10138": "벨",
-            "edc49480a1": "창",
-            "268e99d957": "강조 표시",
-            "01567f19ca": "주목",
-            "9bb3bd5098": "터미널",
-            "11877246fc": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다.",
-            "9e4ddf776d": "터미널 강조 표시",
             "9af7a518db": "캐릭터",
             "791fefc0b0": "모서리",
             "65df471ab2": "애니메이션",
@@ -10987,6 +11029,16 @@
               "description": "설정이 같은 Codex 채팅은 채팅마다 백그라운드 프로세스를 시작하지 않고 하나를 공유합니다.",
               "codex": "codex",
               "memory": "메모리"
+            },
+            "activityCenter": {
+              "title": "활동 센터",
+              "description": "확인이 필요한 에이전트와 봇을 모아 보는 앱 레일의 통합 수신함입니다.",
+              "activity": "활동",
+              "activityCenter": "활동 센터",
+              "inbox": "수신함",
+              "notifications": "알림",
+              "agents": "에이전트",
+              "bots": "봇"
             }
           }
         },
@@ -12029,7 +12081,15 @@
             "e4d3288a81": "라이트 테마",
             "3fdccf0277": "수직 패딩",
             "651c993c32": "글꼴 패밀리",
-            "64f6b4fdf6": "마우스를 따라 포커스 이동"
+            "64f6b4fdf6": "마우스를 따라 포커스 이동",
+            "781f49d942": "분할기",
+            "77d9f9cd55": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
+            "9c32726f47": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
+            "f637a7dee9": "두께",
+            "e58d4040d0": "창 구분선의 두께입니다.",
+            "9ae234eae2": "구분선 두께",
+            "88f3d1cec0": "다크 모드 구분선 색상",
+            "18a9f63aff": "라이트 모드 구분선 색상"
           },
           "windows": {
             "search": {
@@ -13449,6 +13509,9 @@
           "fffab5890b": "SIXEL, iTerm2(IIP) 및 Kitty 그래픽 프로토콜을 사용하여 터미널에 이미지를 직접 표시합니다.",
           "08db7947d8": "인라인 이미지"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다"
+        },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
           "expired": "로그인이 만료되었습니다 — Orca가 실행 중인 컴퓨터에서 cursor-agent login을 실행한 뒤 사용량 새로고침을 클릭하세요.",
@@ -14204,7 +14267,6 @@
           "noOtherAccess": "다른 접근 권한 없음",
           "replacesShortcut": "{{value0}}({{value1}})이(가) {{value2}} 단축키를 대체합니다.",
           "updatesKeepApproval": "업데이트는 새 접근 권한이 있을 때만 다시 묻습니다",
-          "fullAccessUpdates": "업데이트가 묻지 않고 코드를 바꿀 수 있습니다",
           "editsFileTypes": "Orca에서 {{value0}} 파일을 열고 편집합니다. 연 파일을 읽을 수도 있습니다.",
           "replacesAction": "Orca의 {{value1}} 대신 {{value0}}이(가) 실행됩니다. 플러그인 페이지에서 되돌릴 수 있습니다.",
           "install": "설치 및 활성화",
@@ -16217,7 +16279,8 @@
           "16a9f0446a": "가져올 Ghostty 설정이 없습니다.",
           "ad19e5c916": "가져오는 중…",
           "906c4373fe": "설정",
-          "moreTerminalOptions": "글꼴, 커서, 팔레트 등 더 많은 터미널 옵션은 <settings>설정 → 터미널</settings>에서 확인하세요"
+          "moreTerminalOptions": "글꼴, 커서, 팔레트 등 더 많은 터미널 옵션은 <settings>설정 → 터미널</settings>에서 확인하세요",
+          "8ca01945f2": "구분선"
         },
         "use": {
           "onboarding": {
@@ -19701,7 +19764,8 @@
           "openAccountSettings": "계정 설정 열기",
           "deleteManyDescription_other": "아티팩트 {{count}}개를 공개 링크에서 더 이상 사용할 수 없습니다.",
           "deleteNamedFailed": "“{{name}}”을(를) 삭제할 수 없습니다.",
-          "deleteBatchStopped_other": "“{{name}}”을(를) 삭제할 수 없습니다. 나머지 {{count}}개는 삭제되지 않았습니다."
+          "deleteBatchStopped_other": "“{{name}}”을(를) 삭제할 수 없습니다. 나머지 {{count}}개는 삭제되지 않았습니다.",
+          "deleted_other": "아티팩트 {{count}}개 삭제됨"
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "아티팩트로 공유",
@@ -20554,7 +20618,6 @@
         "botToolsNeedStatusHooks": "{{agent}} 봇에는 에이전트 상태 훅이 필요합니다. 봇의 도구는 이 훅을 통해 봇으로 동작합니다. 설정 → 에이전트에서 {{agent}}에 대해 켠 다음 새 채팅을 시작하세요.",
         "botToolsGatewayOutdated": "{{agent}}의 게이트웨이가 아직 이전 버전의 Orca 플러그인으로 실행 중이라 이 봇의 도구가 봇으로 동작할 수 없습니다. `hermes gateway stop`을 실행한 다음 새 채팅을 시작하세요.",
         "launchPreparationFailed": "Orca가 이 채팅을 실행하는 컴퓨터에서 {{agent}} 시작을 준비하지 못했습니다.",
-        "conversationOpenElsewhere": "Codex가 아직 이 대화를 열어 두고 있습니다. 잠시 후 다시 시도하거나 다른 Codex 터미널을 닫으세요.",
         "conversationOpenInTerminal": "{{agent}}이(가) 다른 터미널에서 이미 이 대화를 실행 중입니다. 그곳에서 {{agent}}을(를) 종료하거나 해당 터미널을 닫은 후 여기서 계속하세요.",
         "chooseClaudeAccount": "Claude 계정 설정에서 선택하거나 추가하세요.",
         "chooseClaudeAccountThenRunCommand": "Claude 계정 설정에서 선택하거나 추가한 다음 /{{command}}을(를) 다시 실행하세요.",
@@ -20700,6 +20763,7 @@
         "shortenMessage": "줄이거나 나눈 다음 다시 보내세요.",
         "optionRejected": "에이전트가 이 설정을 받아들이지 않았습니다.",
         "goalsUnsupported": "이 에이전트는 목표를 지원하지 않습니다.",
+        "goalsDisabled": "이 에이전트의 설정에서 목표 기능이 꺼져 있어 목표가 변경되지 않았습니다.",
         "agentRefused": "에이전트가 이를 거부했습니다.",
         "ownerUnproven": "이 채팅의 이전 에이전트가 아직 실행 중일 수 있습니다.",
         "reopenChat": "다시 확인하려면 채팅을 다시 여세요.",
@@ -20779,6 +20843,8 @@
         "chooseInAgentPicker": "에이전트 선택기에서 선택…",
         "searchModels": "모델 검색…",
         "noModelsMatch": "검색어와 일치하는 모델이 없습니다.",
+        "noEffortLevels": "사용 가능한 추론 수준 없음",
+        "notSet": "설정 안 됨",
         "toggleOption": "{{value0}} 전환",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "에이전트에 전송됨 — 확인되지 않음",
@@ -20980,6 +21046,7 @@
         "responding": "에이전트가 응답 중입니다.",
         "working": "작업 중…",
         "stopping": "중지하는 중…",
+        "waitingFor": "{{agent}} 응답 대기 중…",
         "queueAfterStop": "중지 후에 실행할 메시지를 대기열에 추가",
         "sendAfterStop": "중지 후에 실행할 메시지 보내기",
         "thinking": "생각 중",
@@ -21202,6 +21269,7 @@
         "autoReviewApproveHint": "{{agent}}이(가) 이 작업을 정확히 한 번 다시 시도할 수 있습니다. 재시도도 리뷰를 거칩니다.",
         "truncatedResponse": "공급자 응답이 잘렸습니다(원래 크기: {{bytes}}바이트).",
         "accountSwitch": "이번 턴은 {{from}}에서 마무리합니다. 다음 메시지부터 {{to}}을(를) 사용합니다.",
+        "antigravityNativeAccountChanged": "Antigravity 자체 계정이 변경되었습니다. agy를 실행하기 전에 ‘AI 공급자 계정’에서 계정을 다시 선택하세요.",
         "accountNotMoved": "이 채팅을 {{to}}(으)로 옮기지 못했습니다: {{reason}}",
         "modelFallback": "Claude가 모델을 전환했습니다: {{from}} → {{to}}.",
         "forkedFrom": "분기 원본",
@@ -21432,6 +21500,7 @@
       },
       "contextUsage": {
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
+        "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
         "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다."
@@ -21487,7 +21556,8 @@
         "showLessRows": "간단히 보기",
         "moreRows": "+{{value0}}개 더",
         "tooLongToSave": "너무 길어서 저장할 수 없습니다. 줄이세요.",
-        "tooLongToSaveQuoted": "너무 길어서 저장할 수 없습니다. 줄이거나 인용을 삭제하세요."
+        "tooLongToSaveQuoted": "너무 길어서 저장할 수 없습니다. 줄이거나 인용을 삭제하세요.",
+        "sendAll": "모두 보내기"
       },
       "thought": "생각함",
       "thoughtForDuration": "{{duration}} 동안 생각함",
@@ -21545,6 +21615,9 @@
       "visualShareImagesLeftOut": "일부 이미지는 공유 사본에 넣을 수 없어 자리 표시자로 표시됩니다: {{names}}",
       "visualLoading": "시각화 로드 중",
       "visualOpenInNewTab": "새 탭에서 열기",
+      "promptSuggestion": {
+        "accept": "추천 문구 사용"
+      },
       "resumeCommand": {
         "description": "에이전트 세션 기록 열기",
         "argumentHint": "[검색]",
@@ -21752,7 +21825,8 @@
         "unavailable": "이 페이지는 미리 볼 수 없습니다."
       },
       "workers": {
-        "stopUnconfirmed": "Orca가 워커가 중지되었는지 확인하지 못했습니다."
+        "stopUnconfirmed": "Orca가 워커가 중지되었는지 확인하지 못했습니다.",
+        "stopHelperUnconfirmed": "Orca가 {{agent}}의 도우미 중지 여부를 확인하지 못했습니다."
       },
       "connectorAsker": {
         "anApp": "어떤 앱",
@@ -21827,10 +21901,13 @@
       "settings": "채팅 설정",
       "textAttachmentPreview": {
         "copiedContents": "내용을 복사했습니다",
-        "textAttachment": "텍스트 첨부 파일",
-        "byteSize": "{{size}}바이트",
         "copyContents": "내용 복사",
         "saveFile": "파일 저장",
+        "tooLargeToCopy": "너무 커서 복사할 수 없음",
+        "moreActions": "추가 작업",
+        "openInOrcaBrowser": "Orca 브라우저에서 열기",
+        "openInSystemBrowser": "시스템 브라우저에서 열기",
+        "openInEditor": "편집기에서 열기",
         "copyTooLarge": "이 파일은 너무 커서 복사할 수 없습니다. 대신 저장하세요.",
         "exportError": "첨부 파일을 내보낼 수 없습니다. 다시 시도하세요.",
         "unreadableReply": "첨부 파일 응답을 읽을 수 없습니다. 다시 시도하세요.",
@@ -22224,7 +22301,10 @@
         "gcloudProject": "프로젝트 {{project}}",
         "otherWaysMenu": "다른 로그인 방법…",
         "useGcloudLogin": "gcloud 로그인 사용",
-        "otherWaysLabel": "다른 로그인 방법"
+        "otherWaysLabel": "다른 로그인 방법",
+        "useGateway": "구성된 게이트웨이 사용",
+        "gatewayFound": "이 호스트의 Antigravity에 구성됨",
+        "askGateway": "대신 구성된 Antigravity 게이트웨이를 사용할까요?"
       },
       "pairedServerAsk": {
         "always": "{{server}}에서 오는 메시지 항상 허용",
@@ -22497,9 +22577,7 @@
         "undo": "실행 취소",
         "videoLoading": "동영상 불러오는 중…",
         "videoUnavailable": "이 동영상은 여기서 재생할 수 없습니다.",
-        "zoom": "확대/축소",
         "zoomIn": "확대",
-        "zoomOut": "축소",
         "annotateTooLarge": "이 이미지는 너무 커서 메모를 그릴 수 없습니다(3,300만 화소 초과).",
         "imageNotReady": "이미지가 아직 준비되지 않았습니다.",
         "closeNoMessageBox": "메시지 입력란이 없습니다.",
@@ -23806,6 +23884,7 @@
       "markdownOpenFailed": "Markdown 파일을 열지 못했습니다.",
       "fileDuplicateFailed": "'{{name}}'을(를) 복제하지 못했습니다.",
       "fileCreateFailed": "'{{name}}'을(를) 만들지 못했습니다.",
+      "undoCreateKeptContent": "만든 후에 내용이 추가되어 실행을 취소해도 '{{name}}' 항목은 삭제되지 않았습니다.",
       "fileMoveFailed": "'{{name}}'을(를) 이동하지 못했습니다.",
       "fileRenameFailed": "'{{name}}'의 이름을 바꾸지 못했습니다.",
       "worktreeCreateFailed": "워크트리를 만들지 못했습니다.",
@@ -25680,7 +25759,9 @@
       "openSwitcherAria": "Antigravity 세부 정보 및 계정 전환기 열기",
       "lastReadAgo": "마지막 확인 {{time}}",
       "notReadYet": "아직 확인되지 않음",
-      "notReadYetHint": "이 계정이 활성화되면 업데이트됩니다"
+      "notReadYetHint": "이 계정이 활성화되면 업데이트됩니다",
+      "gateway": "구성된 게이트웨이",
+      "gatewayOption": "구성된 Antigravity 게이트웨이"
     },
     "claude": {
       "added": "계정이 추가되었습니다. 다음에 시작하는 Claude에 사용하려면 이 계정을 선택하세요.",
@@ -25807,6 +25888,22 @@
       "cancel": "취소",
       "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
+    },
+    "lastSignedInTooltip": "마지막 로그인: {{value0}}",
+    "search": {
+      "placeholder": "계정 검색…",
+      "ariaLabel": "계정 검색",
+      "noMatches": "“{{value0}}”과(와) 일치하는 계정 없음",
+      "resultsStatus": "계정 {{value1}}개 중 {{value0}}개",
+      "matchCount": "{{value1}}개 중 {{value0}}개",
+      "clear": "검색 지우기",
+      "clearButton": "지우기"
+    },
+    "order": {
+      "handle": "{{account}} 순서 바꾸기",
+      "moveDown": "아래로 이동",
+      "moveUp": "위로 이동",
+      "saveFailed": "계정 순서를 저장할 수 없습니다"
     }
   },
   "osDocumentOpen": {
@@ -26083,6 +26180,7 @@
       "keepChildren": "하위 유지",
       "forceReason": {
         "runningAgentSession": "에이전트 세션이 아직 실행 중이어서 삭제할 수 없습니다.",
+        "runningAgentSessionUnconfirmed": "모든 에이전트 세션이 닫혔는지 확인할 수 없었습니다.",
         "unstoppedPty": "터미널 프로세스가 아직 실행 중이어서 삭제할 수 없습니다.",
         "submodules": "서브모듈이 포함되어 있습니다. 강제 삭제하면 푸시되지 않은 커밋, 로컬 브랜치 및 스태시가 영구적으로 제거됩니다.",
         "orphanDirectory": "Git 등록 없이 워크스페이스 폴더가 디스크에 남아 있습니다.",
@@ -26465,6 +26563,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "아직 업데이트 없음"
+    },
     "installOnQuit": {
       "title": "업데이트 설치 준비 완료",
       "summary": "Orca를 종료하세요. 설치가 끝나면 다시 여세요.",
@@ -27295,6 +27396,7 @@
     "noModels": "검색과 일치하는 모델이 없습니다.",
     "argumentsTerminalHint": "터미널(CLI) 실행에만 적용",
     "searchAgentModels": "{{agent}} 모델 검색…",
+    "searchAllModelsAndAgents": "모든 모델과 에이전트 검색",
     "moreModelsWithCount": "모델 더 보기 ({{total}})",
     "select": "에이전트 선택",
     "promptPlaceholder": "프롬프트 추가(선택사항): 스킬은 /, 파일은 @",
@@ -27632,7 +27734,10 @@
         "linearTeam": "Linear 팀 {{count}}개",
         "people": "{{count}}명",
         "linearProject_one": "Linear 프로젝트",
-        "linearProject_other": "Linear 프로젝트 {{count}}개"
+        "linearProject_other": "Linear 프로젝트 {{count}}개",
+        "githubAccount_other": "GitHub 계정 {{count}}개",
+        "slackWorkspace_other": "Slack 워크스페이스 {{count}}개",
+        "linearWorkspace_other": "Linear 워크스페이스 {{count}}개"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
@@ -29625,7 +29730,15 @@
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
-        "suggested": "추천"
+        "suggested": "추천",
+        "other": "기타…",
+        "yourAnswer": "내 답변…",
+        "otherLabel": "기타 답변",
+        "otherToBox": "Shift+Enter를 누르면 댓글 입력란에서 파일을 첨부하여 답변할 수 있습니다",
+        "sendOther": "답변 보내기",
+        "answered": "답변함",
+        "answeredCount": "{{total}}개 중 {{count}}개 답변함",
+        "change": "변경"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {
@@ -31682,5 +31795,24 @@
     "toDo": "할 일",
     "rowCount_one": "항목 {{count}}개",
     "rowCount_other": "항목 {{count}}개"
+  },
+  "queueBatch": {
+    "changed": "대기열이 변경되었습니다. 최신 메시지를 확인한 뒤 다시 시도하세요.",
+    "command": "대기 중인 슬래시 명령은 따로 보내야 합니다.",
+    "editing": "대기 중인 메시지 편집을 마친 뒤 보내세요.",
+    "held": "대기열에 전송이 보류된 메시지가 있습니다. 해당 메시지는 따로 보내야 합니다.",
+    "incomplete": "모든 메시지를 보내려면 대기열 전체를 불러와야 합니다.",
+    "limits": "대기 중인 메시지가 메시지 한 건의 제한을 초과합니다.",
+    "prompt": "응답을 기다리는 요청에 먼저 답한 뒤 대기 중인 메시지를 보내세요.",
+    "separate": "대기열에 따로 전달해야 하는 메시지가 있습니다.",
+    "settings": "대기 중인 메시지의 설정이 서로 다릅니다.",
+    "stopping": "에이전트가 중지된 뒤 대기 중인 메시지를 보내세요.",
+    "unavailable": "대화가 준비된 뒤 대기 중인 메시지를 보내세요.",
+    "working": "에이전트가 작업을 마친 뒤 대기 중인 메시지를 보내세요."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
+    }
   }
 }

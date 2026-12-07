@@ -11,7 +11,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
 
-  async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
+  async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
     const isEnabled = (): boolean =>
       this.isClaudeOAuthUsageEnabled() &&
       (nativeChatPreview
@@ -20,7 +20,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     if (!isEnabled() || this.inactiveClaudeFetchInFlight) {
       return
     }
-    if (Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    if (!force && Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.pruneInactiveClaudeState()
@@ -97,18 +97,20 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  async fetchInactiveCodexAccountsOnOpen(): Promise<void> {
+  async fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
     if (!this.isProviderUsageEnabled('codex')) {
       return
     }
-    if (Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    if (!force && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.pruneInactiveCodexState()
     if (this.inactiveCodexFetchInFlight) {
       return
     }
-    const accounts = this.inactiveCodexAccountsResolver?.() ?? []
+    const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
+      (account) => !this.isRetryAfterActive(this.inactiveCodexCache.get(account.id) ?? null)
+    )
     if (accounts.length === 0) {
       return
     }
