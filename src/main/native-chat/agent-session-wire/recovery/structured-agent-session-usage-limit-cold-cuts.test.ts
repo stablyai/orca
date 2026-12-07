@@ -257,7 +257,27 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
   await pending
   expect(coldRace.has('chat-race')).toBe(false)
 
-  // Direct read(id, true) invalidated by forget/clear while awaiting returns null without caching.
+  // Direct read(id, true) ignores forget of another chat, but returns null on forget(id) or clear().
+  let resolveOther!: () => void
+  const otherGate = new Promise<void>((resolve) => {
+    resolveOther = resolve
+  })
+  const coldOther = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readSavedCut: async () => {
+      await otherGate
+      return { turnItemId: 't-keep', resetsAt: RESET_AT, chain: 0 }
+    },
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+  const otherPending = coldOther.read('chat-cancel', true)
+  coldOther.forget('chat-unrelated')
+  resolveOther()
+  expect(await otherPending).toMatchObject({ turnItemId: 't-keep', resetsAt: RESET_AT })
+  expect(coldOther.has('chat-cancel')).toBe(true)
+
   let resolveDirect!: () => void
   const directGate = new Promise<void>((resolve) => {
     resolveDirect = resolve

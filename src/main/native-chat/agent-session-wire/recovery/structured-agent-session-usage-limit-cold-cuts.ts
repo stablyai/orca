@@ -26,7 +26,8 @@ export class UsageLimitColdCuts {
   /** Chats whose sweep read threw, so each failure is logged once rather than every pass. */
   private readonly sweepFailures = new Set<string>()
   private candidateQueryFailed = false
-  private generation = 0
+  private clearGeneration = 0
+  private readonly activeReads = new Set<Set<string>>()
 
   constructor(private readonly deps: Deps) {}
 
@@ -52,17 +53,23 @@ export class UsageLimitColdCuts {
       return this.deps.readLoadedCut(id)
     }
     if (!this.cuts.has(id) && cold) {
-      const gen = this.generation
-      const cut = await this.deps.readSavedCut(id)
-      if (gen !== this.generation) {
-        return null
+      const clearGen = this.clearGeneration
+      const forgotten = new Set<string>()
+      this.activeReads.add(forgotten)
+      try {
+        const cut = await this.deps.readSavedCut(id)
+        if (clearGen !== this.clearGeneration || forgotten.has(id)) {
+          return null
+        }
+        if (!this.deps.sessions.has(id)) {
+          this.cuts.set(id, cut)
+          this.candidates.delete(id)
+          this.failures.delete(id)
+        }
+        return cut
+      } finally {
+        this.activeReads.delete(forgotten)
       }
-      if (!this.deps.sessions.has(id)) {
-        this.cuts.set(id, cut)
-        this.candidates.delete(id)
-        this.failures.delete(id)
-      }
-      return cut
     }
     return this.cuts.get(id) ?? null
   }
@@ -94,73 +101,94 @@ export class UsageLimitColdCuts {
     if (unread.length === 0) {
       return
     }
-    const gen = this.generation
-    const unclassified = unread.filter((id) => !this.candidates.has(id))
-    let useAllUnread = !this.deps.readUsageLimitCandidates
-    if (unclassified.length > 0 && this.deps.readUsageLimitCandidates) {
-      try {
-        const result = await this.deps.readUsageLimitCandidates(unclassified)
-        if (gen !== this.generation) {
-          return
-        }
-        this.candidateQueryFailed = false
-        if (result === null) {
-          for (const id of unclassified) {
-            if (!this.deps.sessions.has(id) && !this.cuts.has(id) && !this.failures.has(id)) {
-              this.candidates.add(id)
+    const clearGen = this.clearGeneration
+    const forgotten = new Set<string>()
+    this.activeReads.add(forgotten)
+    try {
+      const unclassified = unread.filter((id) => !this.candidates.has(id))
+      let useAllUnread = !this.deps.readUsageLimitCandidates
+      if (unclassified.length > 0 && this.deps.readUsageLimitCandidates) {
+        try {
+          const result = await this.deps.readUsageLimitCandidates(unclassified)
+          if (clearGen !== this.clearGeneration) {
+            return
+          }
+          this.candidateQueryFailed = false
+          if (result === null) {
+            for (const id of unclassified) {
+              if (
+                !forgotten.has(id) &&
+                !this.deps.sessions.has(id) &&
+                !this.cuts.has(id) &&
+                !this.failures.has(id)
+              ) {
+                this.candidates.add(id)
+              }
+            }
+          } else {
+            const matched = new Set(result)
+            for (const id of unclassified) {
+              if (
+                forgotten.has(id) ||
+                this.deps.sessions.has(id) ||
+                this.cuts.has(id) ||
+                this.failures.has(id)
+              ) {
+                continue
+              }
+              if (matched.has(id)) {
+                this.candidates.add(id)
+              } else {
+                this.cuts.set(id, null)
+              }
             }
           }
-        } else {
-          const matched = new Set(result)
-          for (const id of unclassified) {
-            if (this.deps.sessions.has(id) || this.cuts.has(id) || this.failures.has(id)) {
-              continue
-            }
-            if (matched.has(id)) {
-              this.candidates.add(id)
-            } else {
-              this.cuts.set(id, null)
-            }
+        } catch (error) {
+          if (clearGen !== this.clearGeneration) {
+            return
+          }
+          useAllUnread = true
+          if (!this.candidateQueryFailed) {
+            this.candidateQueryFailed = true
+            this.deps.logger.warn('usage-limit continue could not filter unread chats', {
+              scope: 'usage-limit-continue',
+              error
+            })
           }
         }
-      } catch (error) {
-        if (gen !== this.generation) {
+      }
+      const toRead = useAllUnread ? unread : unread.filter((id) => this.candidates.has(id))
+      for (const id of toRead.slice(0, 3)) {
+        if (clearGen !== this.clearGeneration) {
           return
         }
-        useAllUnread = true
-        if (!this.candidateQueryFailed) {
-          this.candidateQueryFailed = true
-          this.deps.logger.warn('usage-limit continue could not filter unread chats', {
-            scope: 'usage-limit-continue',
-            error
-          })
+        if (
+          forgotten.has(id) ||
+          this.deps.sessions.has(id) ||
+          this.cuts.has(id) ||
+          this.failures.has(id)
+        ) {
+          continue
+        }
+        try {
+          await this.readJournal(id, true)
+        } catch (error) {
+          if (clearGen !== this.clearGeneration || forgotten.has(id)) {
+            continue
+          }
+          this.candidates.delete(id)
+          if (!this.failures.has(id)) {
+            this.deps.logger.warn('usage-limit continue could not read a chat', {
+              scope: 'usage-limit-continue',
+              sessionId: id,
+              error
+            })
+          }
+          this.failures.add(id)
         }
       }
-    }
-    const toRead = useAllUnread ? unread : unread.filter((id) => this.candidates.has(id))
-    for (const id of toRead.slice(0, 3)) {
-      if (gen !== this.generation) {
-        return
-      }
-      if (this.deps.sessions.has(id) || this.cuts.has(id) || this.failures.has(id)) {
-        continue
-      }
-      try {
-        await this.readJournal(id, true)
-      } catch (error) {
-        if (gen !== this.generation) {
-          return
-        }
-        this.candidates.delete(id)
-        if (!this.failures.has(id)) {
-          this.deps.logger.warn('usage-limit continue could not read a chat', {
-            scope: 'usage-limit-continue',
-            sessionId: id,
-            error
-          })
-        }
-        this.failures.add(id)
-      }
+    } finally {
+      this.activeReads.delete(forgotten)
     }
   }
 
@@ -181,7 +209,9 @@ export class UsageLimitColdCuts {
   }
 
   forget(id: string): void {
-    this.generation += 1
+    for (const forgotten of this.activeReads) {
+      forgotten.add(id)
+    }
     this.cuts.delete(id)
     this.candidates.delete(id)
     this.failures.delete(id)
@@ -189,7 +219,7 @@ export class UsageLimitColdCuts {
   }
 
   clear(): void {
-    this.generation += 1
+    this.clearGeneration += 1
     this.candidateQueryFailed = false
     this.cuts.clear()
     this.candidates.clear()
