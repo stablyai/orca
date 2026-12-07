@@ -217,7 +217,8 @@ class SyncDatabase {
     this.lastPreparedStmt = undefined
     if ('bun' in process.versions && !this.readOnly) {
       try {
-        this.applyPragma('wal_checkpoint(TRUNCATE)')
+        // Use non-blocking PASSIVE checkpoint so closing never stalls the event loop on concurrent readers.
+        this.applyPragma('wal_checkpoint(PASSIVE)')
       } catch {
         // Ignore when database is not in WAL mode or cannot checkpoint.
       }

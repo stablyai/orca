@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -118,6 +119,42 @@ export async function resolveRustPtyHostBinaryCandidates(
     }
   }
   return found
+}
+
+const RUST_PTY_HOST_PROBE_TIMEOUT_MS = 5_000
+const RUST_PTY_HOST_VERSION_PREFIX = 'orca-terminal-host '
+
+export function probeRustPtyHostBinary(
+  binaryPath: string,
+  timeoutMs = RUST_PTY_HOST_PROBE_TIMEOUT_MS
+): Promise<boolean> {
+  return new Promise((resolveProbe) => {
+    execFile(
+      binaryPath,
+      ['--version'],
+      { timeout: timeoutMs, windowsHide: true, maxBuffer: 4096 },
+      (error, stdout) => {
+        if (error) {
+          resolveProbe(false)
+          return
+        }
+        resolveProbe(stdout.trim().startsWith(RUST_PTY_HOST_VERSION_PREFIX))
+      }
+    )
+  })
+}
+
+export async function resolveVerifiedRustPtyHostBinary(
+  layout?: WorkerEntryLayout,
+  options?: { useRustPtyHost?: boolean; timeoutMs?: number }
+): Promise<string | null> {
+  const candidates = await resolveRustPtyHostBinaryCandidates(layout, options)
+  for (const candidate of candidates) {
+    if (await probeRustPtyHostBinary(candidate, options?.timeoutMs)) {
+      return candidate
+    }
+  }
+  return null
 }
 
 export async function resolveRustPtyHostBinary(
