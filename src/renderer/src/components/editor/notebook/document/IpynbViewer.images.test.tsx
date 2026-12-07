@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import IpynbViewer from './IpynbViewer'
 import { readLocalImagePreview } from '../../document-images/local-image-src-reader'
 import { resetLocalImageCacheState } from '../../document-images/local-image-src-cache'
+import { sameIpynbAttachments } from '../cells/ipynb-markdown-attachments'
 import { useAppStore } from '@/store/index'
 
 vi.hoisted(() => {
@@ -16,10 +17,16 @@ vi.mock('@/diagnostics/crash-reporting/crash-breadcrumb-recorder', () => ({
   recordRendererCrashBreadcrumb: vi.fn()
 }))
 
+beforeEach(() => {
+  // happy-dom's default IntersectionObserver never fires callbacks for 0x0 elements.
+  vi.stubGlobal('IntersectionObserver', undefined)
+})
+
 afterEach(() => {
   cleanup()
   useAppStore.setState({ openFiles: [] })
   resetLocalImageCacheState()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
@@ -153,4 +160,80 @@ it('keeps https images when the notebook owner cannot be resolved', async () => 
     null
   ])
   expect(readLocalImagePreview).not.toHaveBeenCalled()
+})
+
+it('falls back to a subsequent valid attachment image/* entry and ignores non-string payloads', async () => {
+  const images = await renderNotebook([
+    {
+      id: 'a',
+      cell_type: 'markdown',
+      metadata: {},
+      source: '![fallback](attachment:pic.png)',
+      attachments: {
+        'pic.png': {
+          'image/png': '',
+          'image/gif': { nested: { object: true } },
+          'image/jpeg': '/9j/4AAQ='
+        }
+      }
+    }
+  ])
+
+  expect(images.map((image) => image.getAttribute('src'))).toEqual([
+    'data:image/jpeg;base64,/9j/4AAQ='
+  ])
+})
+
+it('treats reordered attachment MIME keys as a change in sameIpynbAttachments', () => {
+  const first = { 'pic.png': { 'image/png': 'aaa=', 'image/jpeg': 'bbb=' } }
+  const reordered = { 'pic.png': { 'image/jpeg': 'bbb=', 'image/png': 'aaa=' } }
+  const identical = { 'pic.png': { 'image/png': 'aaa=', 'image/jpeg': 'bbb=' } }
+
+  expect(sameIpynbAttachments(first, identical)).toBe(true)
+  expect(sameIpynbAttachments(first, reordered)).toBe(false)
+})
+
+it('defers offscreen notebook local image loads until they intersect the viewport', async () => {
+  let ioCallback: IntersectionObserverCallback | null = null
+  const observed: Element[] = []
+  class StubIntersectionObserver {
+    constructor(callback: IntersectionObserverCallback) {
+      ioCallback = callback
+    }
+    observe(target: Element): void {
+      observed.push(target)
+    }
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  vi.stubGlobal('IntersectionObserver', StubIntersectionObserver)
+  try {
+    vi.mocked(readLocalImagePreview).mockResolvedValue({
+      content: 'iVBORw0KGgo=',
+      isBinary: true,
+      mimeType: 'image/png'
+    })
+    const images = await renderNotebook([
+      { id: 'a', cell_type: 'markdown', metadata: {}, source: '![a](../assets/a.png)' },
+      { id: 'b', cell_type: 'markdown', metadata: {}, source: '![b](../assets/b.png)' }
+    ])
+
+    expect(observed).toHaveLength(2)
+    expect(readLocalImagePreview).not.toHaveBeenCalled()
+    expect(images.map((image) => image.getAttribute('src'))).toEqual([null, null])
+
+    await act(async () => {
+      ioCallback?.(
+        [{ target: observed[0], isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      )
+    })
+
+    expect(readLocalImagePreview).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(readLocalImagePreview).mock.calls[0]?.[0]).toBe('/project/assets/a.png')
+    expect(images[0]?.getAttribute('src')?.startsWith('blob:')).toBe(true)
+    expect(images[1]?.getAttribute('src')).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

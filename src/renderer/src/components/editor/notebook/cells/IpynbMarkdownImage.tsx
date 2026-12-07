@@ -1,12 +1,11 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import { MarkdownPreviewImage } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 import { isExternalUrl } from '../../document-images/useLocalImageSrc'
-import { buildImageDataUri } from '../../../../../../shared/file-preview/image-data-uri'
-import { ipynbMimeValueText } from '../outputs/ipynb-mime-value'
+import { observeIpynbImageVisibility } from './ipynb-image-visibility'
 import {
-  findIpynbAttachmentImage,
   isIpynbAttachmentSrc,
+  resolveIpynbAttachmentImageDataUri,
   sameIpynbAttachments
 } from './ipynb-markdown-attachments'
 
@@ -40,15 +39,28 @@ function IpynbAttachmentImage({
   alt,
   ...props
 }: ImageProps & { src: string }): React.JSX.Element {
-  const attachment = findIpynbAttachmentImage(src, useContext(IpynbCellAttachmentsContext))
-  const mime = attachment?.mime
-  const value = attachment?.value
+  const attachments = useContext(IpynbCellAttachmentsContext)
   // Why: attachment producers (JupyterLab, VS Code) store every mime as base64, SVG included.
   const dataUri = useMemo(
-    () => buildImageDataUri(mime, ipynbMimeValueText(value)) ?? undefined,
-    [mime, value]
+    () => resolveIpynbAttachmentImageDataUri(src, attachments),
+    [src, attachments]
   )
   return <img {...props} src={dataUri} alt={alt ?? ''} />
+}
+
+function IpynbViewportLocalImage(props: ImageProps): React.JSX.Element {
+  const [inViewport, setInViewport] = useState(() => typeof IntersectionObserver !== 'function')
+  const imgRef = useRef<HTMLImageElement | null>(null)
+
+  useEffect(() => {
+    const node = imgRef.current
+    if (!node) {
+      return
+    }
+    return observeIpynbImageVisibility(node, setInViewport)
+  }, [])
+
+  return <MarkdownPreviewImage {...props} ref={imgRef} src={inViewport ? props.src : undefined} />
 }
 
 // Why: react-markdown passes its hast `node`; dropping it keeps it off the DOM <img>.
@@ -62,7 +74,7 @@ function IpynbMarkdownImage({ node: _node, ...props }: ImageProps): React.JSX.El
   if (props.src && isExternalUrl(props.src)) {
     return <img {...props} alt={props.alt ?? ''} />
   }
-  return <MarkdownPreviewImage {...props} />
+  return <IpynbViewportLocalImage {...props} />
 }
 
 // Why: a stable component set, so edits don't rebuild the markdown pipeline or remount images.

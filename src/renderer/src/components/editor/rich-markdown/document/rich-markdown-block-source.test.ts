@@ -130,3 +130,18 @@ it.each([
     editor.destroy()
   }
 })
+
+it('parses and round-trips list-nested tilde code fences like backtick fences', () => {
+  const backtickSource = ['- item', '', '    ```ts', '    const a = 1', '      const b = 2', '    ```', ''].join('\n')
+  const tildeSource = ['- item', '', '    ~~~ts', '    const a = 1', '      const b = 2', '    ~~~', ''].join('\n')
+
+  const backtickEditor = createEditor(backtickSource)
+  const tildeEditor = createEditor(tildeSource)
+  try {
+    expect(tildeEditor.state.doc.toJSON()).toEqual(backtickEditor.state.doc.toJSON())
+    expect(tildeEditor.getMarkdown()).toBe(backtickEditor.getMarkdown())
+  } finally {
+    backtickEditor.destroy()
+    tildeEditor.destroy()
+  }
+})

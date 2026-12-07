@@ -8,7 +8,7 @@ function isIpynbJsonMime(mime: string): boolean {
   return /^application\/(.*\+)?json$/.test(mime)
 }
 
-function prettyJsonIndentFits(value: unknown[]): boolean {
+function prettyJsonIndentFits(value: object): boolean {
   let added = 0
   // Why: a work list, not recursion, so untrusted deep nesting cannot overflow the stack.
   const pending: [object, number][] = [[value, 1]]
@@ -36,8 +36,8 @@ function ipynbJsonText(value: unknown): string {
     return value
   }
   try {
-    // Why: only arrays are sized; walking a large object costs about as much as stringifying it.
-    const indent = Array.isArray(value) && !prettyJsonIndentFits(value) ? undefined : 2
+    const indent =
+      typeof value === 'object' && value !== null && !prettyJsonIndentFits(value) ? undefined : 2
     return JSON.stringify(value, null, indent)
   } catch {
     // Why: notebook JSON is untrusted; a value nested past the serializer's stack throws RangeError.
@@ -62,7 +62,7 @@ export function ipynbMimeValueText(value: unknown): string {
   if (value === undefined || value === null) {
     return ''
   }
-  return typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
+  return typeof value === 'object' ? ipynbJsonText(value) : String(value)
 }
 
 /** nbformat stores SVG as text and other images as base64. */
