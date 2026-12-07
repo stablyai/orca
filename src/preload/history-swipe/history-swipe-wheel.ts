@@ -10,28 +10,61 @@ type HistorySwipeIpc = {
   send: (channel: string, wheel: HistorySwipeWheel) => void
 }
 
-function canScrollToward(target: Element, deltaX: number, style: CSSStyleDeclaration): boolean {
+const HIDDEN_OVERFLOW = /^(hidden|clip)$/
+const SCROLLABLE_OVERFLOW = /^(auto|scroll|overlay)$/
+const HISTORY_SWIPE_IGNORE_ATTR = 'data-orca-history-swipe-ignore'
+const VERTICAL_WRITING_MODE = /^(?:vertical|sideways)-(?:rl|lr)$|^tb(?:-rl)?$/
+const RIGHT_BLOCK_START_WRITING_MODE = /^(?:vertical|sideways)-rl$|^tb(?:-rl)?$/
+
+function hasNegativeHorizontalOrigin(
+  target: Element,
+  style: CSSStyleDeclaration,
+  isViewport: boolean
+): boolean {
+  const originStyle =
+    isViewport && target === document.documentElement && document.body
+      ? getComputedStyle(document.body)
+      : style
+  const writingMode = originStyle.writingMode
+  const isVertical = VERTICAL_WRITING_MODE.test(writingMode)
+  const baseNegative = isVertical
+    ? RIGHT_BLOCK_START_WRITING_MODE.test(writingMode)
+    : originStyle.direction === 'rtl'
+  if (isViewport || (style.display !== 'flex' && style.display !== 'inline-flex')) {
+    return baseNegative
+  }
+  const { flexDirection, flexWrap } = style
+  const flexReversed = isVertical
+    ? flexDirection === 'column-reverse' ||
+      ((flexDirection === 'row' || flexDirection === 'row-reverse') && flexWrap === 'wrap-reverse')
+    : flexDirection === 'row-reverse' ||
+      ((flexDirection === 'column' || flexDirection === 'column-reverse') &&
+        flexWrap === 'wrap-reverse')
+  return baseNegative !== flexReversed
+}
+
+function canScrollToward(
+  target: Element,
+  deltaX: number,
+  style: CSSStyleDeclaration,
+  isViewport: boolean
+): boolean {
   const range = target.scrollWidth - target.clientWidth
   if (range <= 1) {
     return false
   }
   const scrollLeft = target.scrollLeft
-  // Why: RTL and LTR row-reverse use negative scrollLeft (-range..0); sign disambiguates off-origin.
-  const isRowReverseFlex =
-    (style.display === 'flex' || style.display === 'inline-flex') &&
-    style.flexDirection === 'row-reverse'
+  // Why: RTL, vertical-rl, and reversed flex use negative scrollLeft (-range..0); sign disambiguates off-origin.
   const negativeOrigin =
-    Math.abs(scrollLeft) > 1 ? scrollLeft < 0 : (style.direction === 'rtl') !== isRowReverseFlex
+    Math.abs(scrollLeft) > 1
+      ? scrollLeft < 0
+      : hasNegativeHorizontalOrigin(target, style, isViewport)
   const fromLeft = negativeOrigin ? scrollLeft + range : scrollLeft
   if (deltaX < 0) {
     return fromLeft > 1
   }
   return deltaX > 0 && fromLeft < range - 1
 }
-
-const HIDDEN_OVERFLOW = /^(hidden|clip)$/
-const SCROLLABLE_OVERFLOW = /^(auto|scroll|overlay)$/
-const HISTORY_SWIPE_IGNORE_ATTR = 'data-orca-history-swipe-ignore'
 
 function effectiveViewportOverflow(
   target: Element,
@@ -76,6 +109,9 @@ function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
     if (!(target instanceof Element)) {
       continue
     }
+    if (target === document.body && bodyPropagatesToViewport()) {
+      continue
+    }
     const style = getComputedStyle(target)
     const isViewport = target === document.scrollingElement
     const overflowX = isViewport
@@ -84,7 +120,7 @@ function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
     const scroller =
       target instanceof HTMLInputElement ||
       (isViewport ? !HIDDEN_OVERFLOW.test(overflowX) : SCROLLABLE_OVERFLOW.test(overflowX))
-    if (scroller && canScrollToward(target, deltaX, style)) {
+    if (scroller && canScrollToward(target, deltaX, style, isViewport)) {
       return true
     }
   }
