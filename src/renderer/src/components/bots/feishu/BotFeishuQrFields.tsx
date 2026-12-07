@@ -175,7 +175,7 @@ export function BotFeishuQrFields({
           <p role="alert" className="text-xs text-destructive">
             {t(
               'bots.feishu.qrReplaced',
-              'This QR code was replaced by another scan. Show a new QR code to continue.'
+              'Only one Feishu QR code can be active at a time; this scan was replaced by another bot’s setup. Generate a new QR code to continue.'
             )}
           </p>
           <div>

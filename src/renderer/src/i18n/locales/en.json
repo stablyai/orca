@@ -29302,7 +29302,7 @@
       "qrErrorSave": "The app was created, but Orca could not save its credentials and will not retry automatically. Open the Feishu developer console, copy the app secret, and connect with App credentials instead. Scanning again will create another app.",
       "qrErrorAlready": "This app is already connected to another bot on this host. Its Feishu developer configuration may already have been updated; disconnect the other connection first.",
       "qrErrorCancelled": "Authorization was cancelled.",
-      "qrReplaced": "This QR code was replaced by another scan. Show a new QR code to continue.",
+      "qrReplaced": "Only one Feishu QR code can be active at a time; this scan was replaced by another bot’s setup. Generate a new QR code to continue.",
       "qrErrorUnknown": "Could not create the app. Try again.",
       "awaitingPair": "The app is saved. Grant the permissions listed below, set up the event subscription, publish it, then start pairing.",
       "awaitingPairHelp": "In the Feishu developer console, grant these permissions under App identity (tenant): im:message, im:message.p2p_msg:readonly, im:message.group_at_msg:readonly, im:message:send_as_bot, im:resource (images and files), im:message.reactions:write_only and im:message.reactions:read (message reactions). Then set Receive message (im.message.receive_v1) to receive events through a long connection, publish the app, and note that admin approval may take a while.",
