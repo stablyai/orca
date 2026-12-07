@@ -17,24 +17,29 @@ type MonacoEditorFactories = {
 
 const installedEditorNamespaces = new WeakSet<object>()
 
-function withTextareaInputDefault<T extends { editContext?: boolean }>(
+function withTextareaInputDefault<T extends { editContext?: boolean; domReadOnly?: boolean }>(
   options: T | undefined
-): T | { editContext: false } {
+): T | { editContext: false; domReadOnly: boolean } {
   // Keep a surface's explicit choice; only the default changes.
   if (options?.editContext !== undefined) {
     return options
   }
-  return { ...options, editContext: false }
+  // The textarea is marked readonly only when domReadOnly and readOnly are both set. Without
+  // it, dictation and app-menu paste treat a read-only editor as writable, report the text
+  // as landed while the model rejects it, and skip their clipboard fallback.
+  return { ...options, editContext: false, domReadOnly: options?.domReadOnly ?? true }
 }
 
 /**
  * Default Monaco to its hidden-textarea input path on Windows.
  *
- * Why: Monaco 0.55 uses the EditContext API whenever Chromium exposes it, and Microsoft
- * Pinyin on Windows draws no candidate window for an EditContext-backed editor; the
- * preedit shows but nothing can be picked (#23360). The textarea path is the one the
- * terminal uses, where the candidate window works. Diff sub-editors and embedded peek
- * editors inherit their parent's options, so these two factories cover every surface.
+ * Why: Monaco 0.55 uses the EditContext API whenever Chromium exposes it. Reports of
+ * Microsoft Pinyin drawing no candidate window in the editor (#23360) match upstream
+ * reports for EditContext-backed editors, where the textarea path is the workaround; the
+ * terminal uses a textarea and its candidate window works. This is a workaround, and the
+ * native result has not been verified on Windows. Diff sub-editors and embedded peek
+ * editors inherit their parent's options, so these two factories cover every surface that
+ * does not choose its own input path (combined diffs already pass `editContext: false`).
  */
 export function installMonacoWindowsImeInput(
   monaco: MonacoEditorFactories,

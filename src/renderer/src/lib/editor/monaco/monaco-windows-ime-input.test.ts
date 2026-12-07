@@ -34,6 +34,16 @@ it('creates both sides of a Windows diff editor on the textarea input path', () 
   expect(diffEditor.getModifiedEditor().getOption(EditorOption.editContext)).toBe(false)
 })
 
+it('makes a read-only textarea refuse DOM text entry unless the surface says otherwise', () => {
+  const defaulted = track(monaco.editor.create(document.createElement('div'), { readOnly: true }))
+  const explicit = track(
+    monaco.editor.create(document.createElement('div'), { readOnly: true, domReadOnly: false })
+  )
+
+  expect(defaulted.getOption(EditorOption.domReadOnly)).toBe(true)
+  expect(explicit.getOption(EditorOption.domReadOnly)).toBe(false)
+})
+
 it('keeps a surface that explicitly opts into EditContext', () => {
   const editorInstance = track(
     monaco.editor.create(document.createElement('div'), { editContext: true })
