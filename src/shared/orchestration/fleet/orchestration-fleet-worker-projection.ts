@@ -229,7 +229,7 @@ export function projectOrchestrationFleetWorker(
       worker: worker.workerState,
       dispatch: worker.dispatchStatus,
       detail: worker.workerStage,
-      activity: stageActivity,
+      activity: evictedIdle ? 'done' : stageActivity,
       // A stale row still names the wait it last saw; an exit ends it.
       ...(activity?.backgroundWait && liveness.verdict !== 'exited'
         ? { backgroundWait: activity.backgroundWait }

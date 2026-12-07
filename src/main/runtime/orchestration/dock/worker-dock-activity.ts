@@ -21,6 +21,8 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
+  /** Clean idle eviction; still ages out of the dock like an unverified row. */
+  exited?: true
 }
 type WorkerDockActivityStore = {
   revision: number
@@ -156,19 +158,14 @@ export function deriveActivity(
     }
     return byPane.get(pane)
   }
-  const sessionFor = createSessionWorkerLivenessReader(
-    db,
-    (pane) => {
-      // A structured worker's status lives at its session's derived pane, not its minted assignee pane.
-      panes?.add(pane)
-      const status = statusOf(pane)
-      return status
-        ? mintFleetAgentStatusEvidence(status, { kind: 'unresolved', reason: 'pane_not_bound' })
-        : undefined
-    },
-    undefined,
-    { includeResumeGuidance: true }
-  )
+  const sessionFor = createSessionWorkerLivenessReader(db, (pane) => {
+    // A structured worker's status lives at its session's derived pane, not its minted assignee pane.
+    panes?.add(pane)
+    const status = statusOf(pane)
+    return status
+      ? mintFleetAgentStatusEvidence(status, { kind: 'unresolved', reason: 'pane_not_bound' })
+      : undefined
+  })
   // Only the given ready workers are kept, so a settled or deleted worker's entry goes with it.
   const next = new Map<string, WorkerDockActivity>()
   let changed = previous !== undefined && previous.size !== candidates.length
@@ -224,9 +221,10 @@ export function deriveActivity(
           backgroundWait: agentBackgroundWait(status) ?? undefined
         })
       : null
+    const evictedIdle = !fresh && session?.status === 'exited' && session.evictedIdle === true
     const state = !fresh
       ? session?.status === 'exited'
-        ? session.evictedIdle
+        ? evictedIdle
           ? 'idle'
           : 'unexpected'
         : 'unavailable'
@@ -240,7 +238,7 @@ export function deriveActivity(
     if (kept?.episode === episode) {
       next.set(id, kept)
     } else {
-      next.set(id, { episode, state, changedAt: now })
+      next.set(id, { episode, state, changedAt: now, ...(evictedIdle ? { exited: true } : {}) })
       changed = true
     }
   }

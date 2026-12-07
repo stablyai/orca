@@ -117,6 +117,7 @@ export type AgentSessionRecordCommand =
       deathEvidenceKind?: 'kill-delivered'
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
+  | { kind: 'clear-evicted-idle' }
   | { kind: 'pooled-run-part-ended'; workload: string }
   | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
   | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
@@ -289,6 +290,16 @@ export function applyAgentSessionRecordCommand(
               }
             }
           : record
+      break
+    case 'clear-evicted-idle':
+      if (!record.lease.deathEvidence?.evictedIdle) {
+        return { record, result: record }
+      }
+      {
+        const { evictedIdle: _cleared, ...evidence } = record.lease.deathEvidence
+        next = { ...record, lease: { ...record.lease, deathEvidence: evidence } }
+      }
+      break
   }
   return { record: next, result: next }
 }

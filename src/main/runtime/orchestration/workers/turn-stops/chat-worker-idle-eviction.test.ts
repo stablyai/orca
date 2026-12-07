@@ -2,7 +2,10 @@ import { afterEach, expect, it } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { workerDockNeedsAttention } from '../../../../../shared/orchestration/dock/worker-dock'
+import {
+  WORKER_DOCK_UNVERIFIED_READY_MS,
+  workerDockNeedsAttention
+} from '../../../../../shared/orchestration/dock/worker-dock'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -18,6 +21,8 @@ import {
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
+import { sessionWorkerActivity } from '../../../rpc/methods/orchestration/worker/session-worker-projection'
+import { sessionWorkerState } from '../../../rpc/methods/orchestration/worker/session-worker-state'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { refreshWorkerDockActivity } from '../../dock/worker-dock-activity'
 import { readWorkerDock } from '../../dock/worker-dock-read'
@@ -89,7 +94,7 @@ async function startWorker() {
   rig = current
   setStructuredAgentSessionHost(current.host)
   await current.store.setSessionTabVisibility(SESSION, true)
-  const { sessions } = current.host.collaboratorsForTests()
+  const { sessions, lifetime } = current.host.collaboratorsForTests()
   await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
   const child = sessions.get(SESSION)?.child
   const sink = providerTimelineSink(current.providerEvents())
@@ -153,17 +158,23 @@ async function startWorker() {
     )
   }
 
-  const project = () =>
-    projectWorkerFleet({
+  const project = (includeResumeGuidance = false) => {
+    const fleet = projectWorkerFleet({
       rows: database.listWorkerTerminalResources({ dispatchIds: [dispatch.id], limit: 1 }),
       attentionFacts: database.getWorkerAttentionFactsForDispatches([dispatch.id], NOW),
       statuses: [],
-      observeSession: createSessionWorkerLivenessReader(database, [], undefined, {
-        includeResumeGuidance: true
-      }),
+      observeSession: createSessionWorkerLivenessReader(
+        database,
+        [],
+        undefined,
+        includeResumeGuidance ? { includeResumeGuidance: true } : {}
+      ),
       limit: 1,
       now: NOW
-    }).workers[0]
+    })
+    const projected = fleet.workers[0]!
+    return { worker: projected, durable: fleet.durable.get(dispatch.id)! }
+  }
 
   const crashMidTurn = async () => {
     timeline.apply([{ type: 'session.ended', verdict: { state: 'interrupted', completedAt: NOW } }])
@@ -184,6 +195,10 @@ async function startWorker() {
 
   return {
     current,
+    database,
+    dispatch,
+    run,
+    lifetime,
     record: () => current.store.requireWritableRecord(SESSION),
     finishTurn,
     readDock,
@@ -192,7 +207,7 @@ async function startWorker() {
   }
 }
 
-it('shows a clean idle worker evicted on quit as Idle with no failure in the dock or fleet', async () => {
+it('shows a clean idle worker evicted on quit as Idle across dock, fleet, and activity, and ages it out after a day', async () => {
   const worker = await startWorker()
   await worker.finishTurn('success')
   await worker.current.host.flushAllStreamedEvents({ trigger: 'quit' })
@@ -204,31 +219,98 @@ it('shows a clean idle worker evicted on quit as Idle with no failure in the doc
   const dock = worker.readDock()
   expect(dock).toMatchObject({ state: 'idle', stoppable: true, settlement: null })
   expect(workerDockNeedsAttention(dock!.state)).toBe(false)
-  expect(worker.project()).toMatchObject({
+
+  // Callers without includeResumeGuidance (crew snapshots, orchestration projections) see the same decision.
+  const { worker: projected, durable } = worker.project(false)
+  expect(projected).toMatchObject({
     liveness: { verdict: 'exited' },
+    stage: { activity: 'done' },
     attention: { requiresAction: false, categories: [] },
     nextAction: { kind: 'none', argv: [] }
   })
+  expect(sessionWorkerState(projected, durable)).toBe('working')
+  expect(sessionWorkerActivity(projected, SESSION, new Map())).toBe('done')
+
+  // Cleanly evicted idle rows still age out of the dock after WORKER_DOCK_UNVERIFIED_READY_MS.
+  worker.database.db
+    .prepare('UPDATE worker_dock_facts SET changed_at = ? WHERE dispatch_id = ?')
+    .run(Date.now() - WORKER_DOCK_UNVERIFIED_READY_MS - 60_000, worker.dispatch.id)
+  expect(worker.readDock()).toBeUndefined()
 })
 
-it('keeps Stopped unexpectedly when a worker is evicted or crashes mid-turn', async () => {
-  const evicted = await startWorker()
-  await evicted.current.host.flushAllStreamedEvents({ trigger: 'quit' })
-  expect(evicted.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
-  expect(evicted.readDock()?.state).toBe('unexpected')
+it('does not show Idle when a message races quit eviction or undelivered mail waits after restart', async () => {
+  // Send accepted right before quit eviction completes.
+  const sendFirst = await startWorker()
+  await sendFirst.finishTurn('success')
+  const [sentFirst] = await Promise.all([
+    sendFirst.current.send('Follow up before quit', undefined, {
+      fence: sendFirst.record().lease.runtimeFence
+    }).result,
+    sendFirst.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  ])
+  expect(sentFirst).toMatchObject({ ok: true })
+  sendFirst.current.crashRestartHostProcess()
+  setStructuredAgentSessionHost(sendFirst.current.host)
+  expect(sendFirst.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(sendFirst.readDock()?.state).toBe('unexpected')
+  expect(sendFirst.project(false).worker.nextAction.kind).toBe('recover')
+
+  // Quit eviction starts first, then a racing send lands before teardown closes the journal.
+  const quitFirst = await startWorker()
+  await quitFirst.finishTurn('success')
+  const fence = quitFirst.record().lease.runtimeFence
+  const [, sentAfter] = await Promise.all([
+    quitFirst.current.host.flushAllStreamedEvents({ trigger: 'quit' }),
+    quitFirst.current.send('Follow up during quit', undefined, { fence }).result
+  ])
+  expect(sentAfter).toMatchObject({ ok: true })
+  await quitFirst.current.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(quitFirst.current.host)
+  expect(quitFirst.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(quitFirst.readDock()?.state).toBe('unexpected')
+  expect(quitFirst.project(false).worker.nextAction.kind).toBe('recover')
+
+  // Undelivered orchestration mail waiting in orchestration.db blocks Idle too.
+  const mailed = await startWorker()
+  await mailed.finishTurn('success')
+  await mailed.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(mailed.readDock()?.state).toBe('idle')
+  mailed.database.insertMessage({
+    from: 'term_coordinator',
+    to: `dispatch:${mailed.dispatch.id}`,
+    subject: 'Next step',
+    body: 'Continue with the verification.',
+    type: 'status',
+    runId: mailed.run.id
+  })
+  expect(mailed.readDock()?.state).toBe('unexpected')
+  expect(mailed.project(false).worker.nextAction.kind).toBe('recover')
+})
+
+it('keeps Stopped unexpectedly for mid-turn quit, mid-turn crash, user stop, and failed-turn exits', async () => {
+  const evictedMidTurn = await startWorker()
+  await evictedMidTurn.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(evictedMidTurn.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(evictedMidTurn.readDock()?.state).toBe('unexpected')
 
   const crashed = await startWorker()
   await crashed.crashMidTurn()
   expect(crashed.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
   expect(crashed.record().lease.deathEvidence?.resumeByMail).toBe(true)
   expect(crashed.readDock()?.state).toBe('unexpected')
-  expect(crashed.project()).toMatchObject({
+  expect(crashed.project(true).worker).toMatchObject({
     attention: { requiresAction: true, categories: ['interruption'] },
     nextAction: { kind: 'recover' }
   })
-})
 
-it('keeps failure visibility when a worker exits after a failed turn', async () => {
+  const userStopped = await startWorker()
+  await userStopped.finishTurn('success')
+  await userStopped.current.host.serialize(SESSION, () =>
+    userStopped.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
+  )
+  expect(userStopped.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(userStopped.readDock()?.state).toBe('unexpected')
+
   const usageLimited = await startWorker()
   await usageLimited.finishTurn('failure', true)
   await usageLimited.current.host.flushAllStreamedEvents({ trigger: 'quit' })

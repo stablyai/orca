@@ -11,6 +11,7 @@ import {
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
+import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 
 export type StructuredAgentSessionLeaseStore = Pick<
@@ -28,7 +29,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
-  idleEvictJournal?: AgentSessionJournal
+  cleanIdleEvict?: boolean
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -41,16 +42,24 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   // Check the same failure hold as agent mail admission once, while settling this exit.
   const journal = input.unexpectedExitJournal
   const canResumeByMail =
+    !input.cleanIdleEvict &&
     journal &&
     (await journal.queuedMessages.failureHolds().then(
       (held) => !held,
       () => false
     ))
-  // Only mark clean idle evicts resumable when no failed turn pause holds the conversation.
   const evictedIdle =
-    input.idleEvictJournal &&
-    (await input.idleEvictJournal.queuedMessages.pauses().then(
-      (pauses) => !pauses.some((pause) => pause.reason === 'failed'),
+    input.cleanIdleEvict &&
+    journal &&
+    (await Promise.all([
+      journal.queuedMessages.pauses(),
+      journal.queuedMessages.list(),
+      journal.reads.input({ kind: 'recoverable-submissions' })
+    ]).then(
+      ([pauses, cards, recoverable]) =>
+        !pauses.some((pause) => pause.reason === 'failed') &&
+        !cards.some((card) => card.state === 'waiting') &&
+        !recoverable.submissions.some(isQueuedAgentJournalSubmission),
       () => false
     ))
   return releaseStoredAgentSessionOwnerAfterSurfaceClose(input.store, {
@@ -105,9 +114,11 @@ export async function releaseExitedStructuredAgentSessionOwner(
       now: context.now(),
       exitObservedAt: observedAt,
       exitReason: exit.reason,
-      ...(!exit.expected && resumableJournal ? { unexpectedExitJournal: resumableJournal } : {}),
-      ...(exit.expected && cleanIdleEvict && resumableJournal
-        ? { idleEvictJournal: resumableJournal }
+      ...((!exit.expected || cleanIdleEvict) && resumableJournal
+        ? {
+            unexpectedExitJournal: resumableJournal,
+            ...(exit.expected ? { cleanIdleEvict: true } : {})
+          }
         : {}),
       ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {})
     })

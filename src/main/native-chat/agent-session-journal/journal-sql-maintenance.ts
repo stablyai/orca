@@ -193,6 +193,21 @@ export function applyJournalSqlMaintenance(
       return rekeyWslDriveUncChats(db, operation.worktreeIds)
     case 'records-install': {
       const records = installAgentSessionStoreRows(db)
+      const clearIdle = db.prepare(`UPDATE agent_session_records
+        SET record_json=json_remove(record_json,'$.lease.deathEvidence.evictedIdle') WHERE session_id=?`)
+      const queuedInput = db.prepare(`SELECT 1 FROM journal_chat_state c
+        WHERE c.session_id=? AND c.epoch IS NOT NULL AND (
+          EXISTS(SELECT 1 FROM journal_queue_cards q WHERE q.session_id=c.session_id AND q.epoch=c.epoch AND q.state='waiting')
+          OR EXISTS(SELECT 1 FROM journal_submission_attempts s
+            WHERE s.session_id=c.session_id AND s.epoch=c.epoch AND s.current=1 AND s.dispatch_state IN ('pending','unknown'))
+        ) LIMIT 1`)
+      for (const [id, record] of records.records) {
+        if (record.lease.deathEvidence?.evictedIdle && queuedInput.get(id) !== undefined) {
+          clearIdle.run(id)
+          const { evictedIdle: _cleared, ...deathEvidence } = record.lease.deathEvidence
+          records.records.set(id, { ...record, lease: { ...record.lease, deathEvidence } })
+        }
+      }
       return {
         kind: 'records',
         records: {
