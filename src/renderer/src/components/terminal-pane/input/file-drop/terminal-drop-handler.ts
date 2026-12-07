@@ -12,7 +12,10 @@ import {
   readWorkspaceFileDragPaths,
   readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
-import { captureTerminalDropTarget } from './terminal-drop-target'
+import { captureTerminalDropTarget, getCurrentTerminalDropTransport } from './terminal-drop-target'
+import { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
+import { captureTerminalMarkdownDrop, isTerminalMarkdownDropPath } from './terminal-markdown-drop'
+import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { resolveInternalTerminalDropPane } from './terminal-drop-pane-resolution'
@@ -23,7 +26,7 @@ import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-f
 import './terminal-native-file-drop-destination'
 import type { NativeTerminalFileDropArgs } from './terminal-native-file-drop-destination'
 
-type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
+type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane' | 'isPaneCurrent'> & {
   dataTransfer: Pick<DataTransfer, 'getData'>
   dropTarget?: EventTarget | null
   paneLeafId?: string
@@ -37,6 +40,8 @@ export type InternalTerminalFileDropResult =
       pathCount: number
     }
   | { status: 'pasted'; pathCount: number }
+  | { status: 'preview-handled' }
+  | { status: 'cancelled'; reason: 'write-failed'; pathCount: 0 }
   | { status: 'rejected'; reason: 'paths-too-large' | 'too-many-paths' | 'source-host-mismatch' }
 
 export async function handleInternalTerminalFileDrop({
@@ -46,6 +51,7 @@ export async function handleInternalTerminalFileDrop({
   tabId,
   cwd,
   dataTransfer,
+  altKey,
   dropTarget,
   paneLeafId
 }: InternalArgs): Promise<InternalTerminalFileDropResult> {
@@ -118,24 +124,63 @@ export async function handleInternalTerminalFileDrop({
     connectionId
   })
 
-  const writeResult = await writeTerminalDropPathsToCapturedTarget({
-    dropTarget: dropTargetSnapshot,
-    manager,
-    paneTransports,
-    paths,
-    targetShell
-  })
-  showTerminalDropWriteFailure(writeResult.failureReason)
-  if (writeResult.sentAnyPath) {
-    recordTerminalUserInputForLeaf(tabId, pane.leafId)
-    if (!runtimeEnvironmentId && connectionId === null && host?.kind === 'local') {
-      for (const path of paths.slice(0, writeResult.pathsWritten)) {
-        recordRecentTerminalImage(pane.terminal, path)
+  let markdown: Awaited<ReturnType<ReturnType<typeof captureTerminalMarkdownDrop>>> | undefined
+  if (altKey && paths.some(isTerminalMarkdownDropPath)) {
+    try {
+      markdown = await captureTerminalMarkdownDrop({
+        worktreeId,
+        worktreePath,
+        source,
+        owner: captureTerminalDropTransportOwner(transport),
+        isPaneCurrent: () =>
+          Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTargetSnapshot))
+      })(paths)
+      if (!markdown.isCurrent()) {
+        return { status: 'cancelled', reason: 'target-stale', pathCount: 0 }
       }
+    } catch (error) {
+      toast.error(terminalFileDropErrorMessage(error, 'drop'))
+      return { status: 'ignored', reason: 'worktree-unavailable' }
     }
   }
-  if (writeResult.targetCurrent) {
-    pane.terminal.focus()
+  const terminalPaths = markdown?.terminalPaths ?? paths
+  if (!terminalPaths.length && markdown) {
+    await markdown.openPreview()
+    return { status: 'preview-handled' }
+  }
+  let writeResult: Awaited<ReturnType<typeof writeTerminalDropPathsToCapturedTarget>> | undefined
+  try {
+    writeResult = await writeTerminalDropPathsToCapturedTarget({
+      dropTarget: dropTargetSnapshot,
+      manager,
+      paneTransports,
+      paths: terminalPaths,
+      targetShell
+    })
+  } catch (error) {
+    toast.error(terminalFileDropErrorMessage(error, 'drop'))
+  }
+  if (writeResult) {
+    showTerminalDropWriteFailure(writeResult.failureReason)
+    if (writeResult.sentAnyPath) {
+      recordTerminalUserInputForLeaf(tabId, pane.leafId)
+      if (!runtimeEnvironmentId && connectionId === null && host?.kind === 'local') {
+        for (const path of terminalPaths.slice(0, writeResult.pathsWritten)) {
+          recordRecentTerminalImage(pane.terminal, path)
+        }
+      }
+    }
+    if (writeResult.targetCurrent) {
+      pane.terminal.focus()
+    }
+  }
+  try {
+    await markdown?.openPreview()
+  } catch (error) {
+    toast.error(terminalFileDropErrorMessage(error, 'drop'))
+  }
+  if (!writeResult) {
+    return { status: 'cancelled', reason: 'write-failed', pathCount: 0 }
   }
   if (writeResult.failureReason) {
     return {
