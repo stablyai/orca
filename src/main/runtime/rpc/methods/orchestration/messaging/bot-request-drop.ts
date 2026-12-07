@@ -7,6 +7,7 @@ import {
   stampQuestionTakes,
   type MailTaker
 } from '../../../../orchestration/db/messages/mail-taker'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ensureSenderRecords, tellSender } from './bot-request-sender-notice'
 
 /** Requests a bot will never answer: it was paused or deleted, or its Chat replaced or deleted. */
@@ -42,9 +43,27 @@ export async function dropUnreadBotRequests(
         droppedById.set(message.id, message)
       }
     }
-    for (const { message } of db.listOpenBotHandoffs(botId)) {
-      if (matchesTarget(message)) {
-        droppedById.set(message.id, message)
+    // Pausing only holds new unread mail and does not abort running turns or workers, so only
+    // terminal chat/bot drops settle read-but-unanswered handoffs (including Run-addressed ones
+    // this chat coordinated, since Run handover repoints unread mail only).
+    if (why !== 'paused') {
+      const targetRunMailboxes = onlyTo
+        ? new Set(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects run_id TEXT column from run_coordinator_handles.
+            (
+              db.db
+                .prepare('SELECT run_id FROM run_coordinator_handles WHERE terminal_handle = ?')
+                .all(`${ORCA_SESSION_ADDRESS_PREFIX}${onlyTo}`) as { run_id: string }[]
+            ).map((row) => `run:${row.run_id}`)
+          )
+        : null
+      for (const { message } of db.listOpenBotHandoffs(botId)) {
+        if (
+          matchesTarget(message) ||
+          (Boolean(message.read) && Boolean(targetRunMailboxes?.has(message.to_handle)))
+        ) {
+          droppedById.set(message.id, message)
+        }
       }
     }
     const dropped = [...droppedById.values()]

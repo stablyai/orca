@@ -3,7 +3,10 @@
 // that can't be read counts toward telling, so a question is never held silently; at worst the
 // asker hears once and the answer still lands later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
+import {
+  selectOrchestrationPointerMessageIds,
+  selectOrchestrationPointerSequence
+} from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
@@ -40,27 +43,43 @@ const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
 
 const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
 
-/** True when any of these mailboxes holds deliverable mail that will wake its reader. */
-export function hasDeliverableMail(
+/** True when any mailbox holds deliverable follow-up mail (and none holds a queued incoming bot
+ *  request that would start a new request turn instead of re-settling the prior acting turn). */
+export function hasDeliverableFollowUpMail(
   db: OrchestrationDb,
   mailboxes: readonly string[],
-  ignoreIds?: ReadonlySet<string>
+  ignoreIds?: readonly string[]
 ): boolean {
-  return mailboxes.some((mailboxHandle) =>
-    selectOrchestrationPointerBatch({
+  let hasFollowUp = false
+  for (const mailboxHandle of mailboxes) {
+    const ids = selectOrchestrationPointerMessageIds({
       db,
       mailboxHandle,
       waiters: undefined,
-      reservedTypes: RESERVED_WAKE_TYPES
-    }).messages.some((message) => !ignoreIds?.has(message.id))
-  )
+      reservedTypes: RESERVED_WAKE_TYPES,
+      excludeIds: ignoreIds
+    })
+    if (ids.length === 0) {
+      continue
+    }
+    if (ids.some((id) => db.getBotRequest(id) !== undefined)) {
+      return false
+    }
+    hasFollowUp = true
+  }
+  return hasFollowUp
 }
 
 function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {
-  const mailboxes = facts.mailboxes(party)
-  return (
-    mailboxes.some((mailboxHandle) => facts.handingOver(party, mailboxHandle)) ||
-    hasDeliverableMail(db, mailboxes)
+  return facts.mailboxes(party).some(
+    (mailboxHandle) =>
+      facts.handingOver(party, mailboxHandle) ||
+      selectOrchestrationPointerSequence({
+        db,
+        mailboxHandle,
+        waiters: undefined,
+        reservedTypes: RESERVED_WAKE_TYPES
+      }) !== undefined
   )
 }
 

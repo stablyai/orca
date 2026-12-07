@@ -560,3 +560,101 @@ it('derives parent suppression from SQLite after a simulated restart (fresh Orch
   expect(db.getBotRequestOutcome(parent)).toBeNull()
   expect(notices()).toEqual([])
 })
+
+it('does not defer parent settlement when an unrelated incoming bot request waits in the mailbox', async () => {
+  const parent = admitHandoff({
+    subject: 'first handoff',
+    record: { askedInConversation: 'slack-dm' }
+  })
+  send('m1', parent, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'm1', 'success')
+
+  // Unrelated incoming request Q arrives before turn-a settles; Q will start its own turn and
+  // would not fall back to parent, so parent must settle now instead of stranding.
+  const unrelated = admitHandoff({
+    subject: 'unrelated next handoff',
+    record: { askedInConversation: 'slack-dm' }
+  })
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
+  expect(db.getBotRequestOutcome(unrelated)).toBeNull()
+  expect(notices()).toHaveLength(1)
+})
+
+it('does not hold a parent open on a group-scoped handoff child whose soft end settles passively', async () => {
+  const parent = admitHandoff({
+    subject: 'parent handoff',
+    record: { askedInConversation: 'slack-dm' }
+  })
+  send('m1', parent, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'm1', 'running')
+  admitHandoff({
+    subject: 'group child handoff',
+    from: 'orca_session_id:chat',
+    to: 'orca_session_id:child-chat',
+    fromBotId: 'helper',
+    fromBotName: 'Helper',
+    toBotId: 'worker-bot',
+    toBotName: 'WorkerBot',
+    record: {
+      answersRequest: parent,
+      group: {
+        id: 'grp_1',
+        rootRequestId: 'msg_root',
+        rootSequence: 1,
+        sourceSessionId: 'chat',
+        targetSessionId: 'child-chat'
+      }
+    }
+  })
+  turn('turn-a', 'm1', 'success')
+
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
+})
+
+it('pausing a bot drops unread handoffs but leaves already-read in-flight handoffs open', async () => {
+  const unread = admitHandoff({
+    subject: 'still unread',
+    to: 'orca_session_id:child-chat',
+    toBotId: 'worker-bot',
+    toBotName: 'WorkerBot'
+  })
+  const readInFlight = admitHandoff({
+    subject: 'already running',
+    to: 'orca_session_id:child-chat',
+    toBotId: 'worker-bot',
+    toBotName: 'WorkerBot'
+  })
+  db.markAsReadAndDelivered([readInFlight], { kind: 'session', sessionId: 'child-chat' })
+
+  await dropUnreadBotRequests(runtime(), 'worker-bot', 'paused')
+  expect(db.getBotRequestOutcome(unread)).toBe('dropped')
+  expect(db.getBotRequestOutcome(readInFlight)).toBeNull()
+  expect(notices()).toEqual([
+    expect.stringContaining('WorkerBot was paused before it read your handoff')
+  ])
+})
+
+it('drops a read-but-unanswered handoff addressed through a Run when its coordinating chat is deleted', async () => {
+  const childChat = testOrcaSessionId('00000000-0000-4000-8000-00000000c11d')
+  const childRun = db.createRun({
+    objective: 'child run',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: childChat
+  })
+  const handoff = admitHandoff({
+    subject: 'run-routed handoff',
+    to: `run:${childRun.id}`,
+    toBotId: 'worker-bot',
+    toBotName: 'WorkerBot'
+  })
+  db.markAsReadAndDelivered([handoff], { kind: 'session', sessionId: childChat })
+
+  await dropUnreadBotRequests(runtime(), 'worker-bot', 'chat-deleted', childChat)
+  expect(db.getBotRequestOutcome(handoff)).toBe('dropped')
+  expect(notices()).toEqual([
+    expect.stringContaining("WorkerBot's chat was deleted before it answered your handoff")
+  ])
+})

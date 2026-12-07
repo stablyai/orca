@@ -29,7 +29,7 @@ import type { AgentJournalSubmission } from '../../../../../../shared/agent-sess
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles } from './bot-status-waiting-ask'
-import { hasDeliverableMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 
@@ -292,7 +292,7 @@ async function settleBotRequests(
   const handles = why === 'ended' ? chatHandles(sessionId) : []
   const toSettle =
     why === 'ended'
-      ? open.filter(({ id, request }) => {
+      ? open.filter(({ id }) => {
           const record = botRequestRecord(db, id)
           // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
           if (record?.answersRequest !== undefined && !record.group) {
@@ -302,8 +302,7 @@ async function settleBotRequests(
           return !db.hasOpenChildBotRequest({
             fromBotId: bot.id,
             fromHandles: handles,
-            parentId: id,
-            parentCreatedAt: request.created_at
+            parentId: id
           })
         })
       : open
@@ -312,10 +311,11 @@ async function settleBotRequests(
   }
   const messages = toSettle.map(({ id }) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
-  // Deliverable mail already waits to wake this chat; let the next turn end re-settle.
+  // Follow-up mail (child answer/notice or worker report) already waits to wake this chat; let its
+  // next turn end re-settle. Queued incoming bot requests would preempt fallback, so do not defer.
   if (
     why === 'ended' &&
-    hasDeliverableMail(db, sessionMailboxes(db, handles), new Set(requestIds))
+    hasDeliverableFollowUpMail(db, sessionMailboxes(db, handles), requestIds)
   ) {
     return
   }
