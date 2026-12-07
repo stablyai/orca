@@ -158,7 +158,17 @@ const testOptions = {
   include: UNIT_INCLUDE,
   exclude: balancedShards ? UNIT_EXCLUDE : defaultExclude,
   hookTimeout: 60_000,
-  testTimeout: 30_000
+  testTimeout: 30_000,
+  // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
+  // Projects (`extends: false`) size their shared pool from their own maxWorkers, so the cap lives here.
+  ...(process.env.CI
+    ? {}
+    : {
+        maxWorkers:
+          process.platform === 'win32'
+            ? 4
+            : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
+      })
 }
 const nodeProject = {
   extends: false,
@@ -194,12 +204,8 @@ export const vitestBaseConfig: ViteUserConfig = {
     // A finished file's background log can lose the race with worker teardown; only that log line is lost.
     onUnhandledError: (error) =>
       !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
-    // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
-    ...(process.platform === 'win32'
-      ? { maxWorkers: 4 }
-      : process.env.CI
-        ? {}
-        : { maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))) })
+    // Single-project configs (performance contracts) keep the Windows cap in CI too.
+    ...(process.platform === 'win32' ? { maxWorkers: 4 } : {})
   }
 }
 
