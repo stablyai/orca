@@ -61,7 +61,13 @@ function cardMark(kind: NativeChatBotCardKind): NativeChatBotUpdateMark {
     case 'botRequest':
     case 'sentSessionRequest':
       return 'request'
-    default:
+    case 'composioSetup':
+    case 'connectorOffer':
+    case 'createOffer':
+    case 'googleSetup':
+    case 'importDone':
+    case 'importPlan':
+    case 'webhook':
       return 'item'
   }
 }
