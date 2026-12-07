@@ -101,6 +101,8 @@ export type McpHostList = {
   agentFiles: McpAgentFiles
   /** By agent id; an agent with no problem is absent. */
   agentProblems?: Record<string, McpAgentProblem>
+  /** Home folder keys (`folder:<id>`) of bots whose host MCP servers are controlled by a bound project repo. */
+  projectBoundBotHomeKeys?: string[]
 }
 
 /** One server in a host's list, as a client shows it. */

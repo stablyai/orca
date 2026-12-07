@@ -6,11 +6,6 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
-import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
-import {
-  resolveQueuedStructuredAgentSessionTarget,
-  stageResolvedStructuredAgentSessionTarget
-} from '../operations/structured-agent-session-queued-target-commit'
 import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -100,8 +95,9 @@ export function wireStructuredAgentSessionQueuedMessages(
           !record ||
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
-        ...(record?.providerSwitchedAt
-          ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
+        ...(record ? { provider: record.provider } : {}),
+        ...(record?.providerSwitchedAtFence !== undefined
+          ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
           : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider } } : {})
@@ -111,18 +107,6 @@ export function wireStructuredAgentSessionQueuedMessages(
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
-    commitPendingProviderSwitch: (sessionId) =>
-      commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
-    resolveTargetSelection: (sessionId, target) =>
-      resolveQueuedStructuredAgentSessionTarget(context(), sessionId, target),
-    stageTargetSelection: (sessionId, target, clientMessageId, accountHome) =>
-      stageResolvedStructuredAgentSessionTarget(
-        context(),
-        sessionId,
-        target,
-        clientMessageId,
-        accountHome
-      ),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)

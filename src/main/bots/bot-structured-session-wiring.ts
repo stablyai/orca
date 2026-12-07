@@ -31,11 +31,7 @@ import {
   linkedSkillListing,
   linkedSkillProjects
 } from './bot-skill-projects'
-import {
-  linkedSkillsSection,
-  NO_LINKED_SKILLS,
-  type LinkedSkills
-} from '../native-chat/native-chat-skill-roots'
+import { linkedSkillsSection, NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -46,7 +42,7 @@ import {
 } from './bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
-  getBotPrimaryProjectRepoId
+  getBotMcpWorkspaceKey
 } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -111,15 +107,18 @@ export function botStructuredSessionWiring(deps: {
     const bot = botById(botId)
     return bot?.firstRun === true && bot.chatSessionId === sessionId
   }
-  /** The projects each session's launch scanned, so a later link is told apart from them. */
-  const launchScans = new Map<string, readonly string[] | null>()
+  /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
+  const launchScans = new Map<
+    string,
+    { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
+  >()
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const botKey = (id: string): string | null | undefined => {
+  const botKey = (id: string): string | undefined => {
     const bot = botById(launchedBotIds.get(id) ?? '')
-    return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+    return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
@@ -142,7 +141,12 @@ export function botStructuredSessionWiring(deps: {
         const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
         return ids.length > 0 ? ids : null
       },
-      launchScanned: (sessionId) => launchScans.get(sessionId) ?? null,
+      launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
+      disabledSkills: (id) => {
+        const bot = botById(id)
+        return bot ? getBotProjectDisabledSkills(bot, deps.store()) : undefined
+      },
+      launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
       listed: async (botId, projects, sessionId) => {
         const store = deps.store()
         const repos = store.getRepos()
@@ -183,15 +187,17 @@ export function botStructuredSessionWiring(deps: {
   const botOfRecord = (record: AgentSessionRecord): Bot | null =>
     lookup.byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
-  const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> => {
+  const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()
-    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, store)
-    return linkedSkillProjects(
-      { ...bot, skillProjects: effectiveSkillProjects },
+    const ids = mergeBotEffectiveSkillRepoIds(bot, store)
+    const disabled = getBotProjectDisabledSkills(bot, store)
+    const linked = await linkedSkillProjects(
+      { ...bot, skillProjects: ids },
       store.getRepos(),
       botLinkedSkillsFolder(bot.id),
-      getBotProjectDisabledSkills(bot, store)
+      disabled
     )
+    return { linked, ids, disabled }
   }
   const mentions = createBotSessionMentions({
     botById,
@@ -239,7 +245,7 @@ export function botStructuredSessionWiring(deps: {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
+        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {
@@ -274,7 +280,7 @@ export function botStructuredSessionWiring(deps: {
     },
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)
-      return bot ? syncLinkedSkills(bot) : NO_LINKED_SKILLS
+      return bot ? (await syncLinkedSkills(bot)).linked : NO_LINKED_SKILLS
     },
     resolveSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)
@@ -282,9 +288,8 @@ export function botStructuredSessionWiring(deps: {
         return NO_LINKED_SKILLS
       }
       try {
-        const linked = await syncLinkedSkills(bot)
-        const ids = mergeBotEffectiveSkillRepoIds(bot, deps.store())
-        launchScans.set(record.sessionId, ids.length > 0 ? ids : null)
+        const { linked, ids, disabled } = await syncLinkedSkills(bot)
+        launchScans.set(record.sessionId, { ids: ids.length > 0 ? ids : null, disabled })
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
           liveSkills.add(record.sessionId)
         } else {

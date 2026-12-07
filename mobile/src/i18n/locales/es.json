@@ -6652,6 +6652,8 @@
         "needsYouCount_many": "{{count}} te necesitan",
         "workingCount_many": "{{count}} trabajando"
       },
+      "closeThread": "Cerrar hilo",
+      "closedThreads": "Hilos cerrados",
       "newThreadTab": "Nuevo hilo",
       "newThreadHint": "empieza de cero",
       "newThread": "Nuevo hilo en {{name}}",

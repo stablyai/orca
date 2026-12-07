@@ -83,29 +83,17 @@ export function rustPtyHostCandidates(
   return [...new Set(candidates)]
 }
 
-export function isRustPtyHostEnabled(experimentalSetting?: boolean): boolean {
+export function isRustPtyHostEnabled(): boolean {
   if (isBunStandaloneRuntime()) {
     return true
   }
-  const env = process.env.ORCA_USE_RUST_PTY_HOST
-  if (env === '1') {
-    return true
-  }
-  if (env === '0') {
-    return false
-  }
-  return experimentalSetting === true
-}
-
-export function isRustPtyHostDisabledByEnv(): boolean {
-  return !isRustPtyHostEnabled()
+  return process.env.ORCA_USE_RUST_PTY_HOST !== '0'
 }
 
 export async function resolveRustPtyHostBinaryCandidates(
-  layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean }
+  layout?: WorkerEntryLayout
 ): Promise<string[]> {
-  if (!isRustPtyHostEnabled(options?.useRustPtyHost)) {
+  if (!isRustPtyHostEnabled()) {
     return []
   }
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
@@ -171,10 +159,10 @@ export type RustPtyHostReadiness = 'ready' | 'unavailable' | 'unanswered'
 
 export async function probeRustPtyHostReadiness(
   layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean; timeoutMs?: number }
+  options?: { timeoutMs?: number }
 ): Promise<RustPtyHostReadiness> {
   let unanswered = false
-  for (const candidate of await resolveRustPtyHostBinaryCandidates(layout, options)) {
+  for (const candidate of await resolveRustPtyHostBinaryCandidates(layout)) {
     const outcome = await probeRustPtyHostBinary(candidate, options?.timeoutMs)
     if (outcome === 'ready') {
       return 'ready'
@@ -184,10 +172,7 @@ export async function probeRustPtyHostReadiness(
   return unanswered ? 'unanswered' : 'unavailable'
 }
 
-export async function resolveRustPtyHostBinary(
-  layout?: WorkerEntryLayout,
-  options?: { useRustPtyHost?: boolean }
-): Promise<string | null> {
-  const candidates = await resolveRustPtyHostBinaryCandidates(layout, options)
+export async function resolveRustPtyHostBinary(layout?: WorkerEntryLayout): Promise<string | null> {
+  const candidates = await resolveRustPtyHostBinaryCandidates(layout)
   return candidates[0] ?? null
 }

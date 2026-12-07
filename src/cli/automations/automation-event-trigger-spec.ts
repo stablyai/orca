@@ -134,6 +134,10 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   const filters = filtersOf(spec, rest)
   const sourceEvent = eventOf(head[3])
   const onSubject = filters.get('subject')?.trim()
+  // A blank subject would silently widen the rule to every thread, issue or pull request.
+  if (onSubject === '') {
+    throw invalid(`--on "${spec}" needs one value for subject=.`)
+  }
   // An id or key in its one spelling, so one rule has one id; the host looks the rest up as refs.
   const ids = filters
     .get('in')
