@@ -155,6 +155,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
+    ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)
       return record ? structuredAgentSessionImmediatePermission(deps, record) : null

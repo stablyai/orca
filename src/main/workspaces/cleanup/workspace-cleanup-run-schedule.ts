@@ -12,14 +12,82 @@ const MAX_SCHEDULED_DELAY_MS = 12 * HOURLY_MS
 // Idling only as long as a run took let a profile with thousands of workspaces scan half of every day.
 const IDLE_PER_RUN_RATIO = 5
 // A budgeted run that left workspaces unread resumes sooner than hourly, still one budget per window.
-export const BACKLOG_DELAY_MS = 10 * 60 * 1000
+export const BACKLOG_DELAY_MS = 20 * 60 * 1000
+const MIN_ADAPTIVE_READ_BUDGET = 20
+const SLOW_PASS_THRESHOLD_MS = 30_000
+const FAST_PASS_THRESHOLD_MS = 15_000
+const MAX_FAILURE_BACKOFF_EXPONENT = 3
 
 /** Idle several times as long as the last run took (1 h to 12 h), so a slow profile scans a small share of the day.
- *  `backlog`: the run's read budget ran out, so the floor drops to ten minutes until every workspace is read. */
-export function scheduledDelayAfterRun(ranMs: number, backlog = false): number {
+ *  `backlog`: the run's read budget ran out, so the floor drops to twenty minutes until every workspace is read.
+ *  `consecutiveFailures`: repeated failed runs back off exponentially instead of retrying on the backlog cadence. */
+export function scheduledDelayAfterRun(
+  ranMs: number,
+  backlog = false,
+  consecutiveFailures = 0
+): number {
+  if (consecutiveFailures > 0) {
+    const failureFloorMs =
+      HOURLY_MS * 2 ** Math.min(consecutiveFailures - 1, MAX_FAILURE_BACKOFF_EXPONENT)
+    return Math.min(MAX_SCHEDULED_DELAY_MS, Math.max(failureFloorMs, ranMs * IDLE_PER_RUN_RATIO))
+  }
   // A tick that ran nothing left nothing unread, whatever an earlier run reported.
   const floorMs = backlog && ranMs > 0 ? BACKLOG_DELAY_MS : HOURLY_MS
   return Math.min(MAX_SCHEDULED_DELAY_MS, Math.max(floorMs, ranMs * IDLE_PER_RUN_RATIO))
+}
+
+/** Shrinks the per-pass read budget after slow or failed runs and recovers it after fast ones. */
+export function nextAdaptiveReadBudget(
+  currentBudget: number,
+  ranMs: number,
+  hadError: boolean
+): number {
+  if (hadError || ranMs >= SLOW_PASS_THRESHOLD_MS) {
+    return Math.max(MIN_ADAPTIVE_READ_BUDGET, Math.floor(currentBudget / 2))
+  }
+  if (ranMs < FAST_PASS_THRESHOLD_MS) {
+    return Math.min(WORKSPACE_CLEANUP_PASS_READ_BUDGET, currentBudget * 2)
+  }
+  return currentBudget
+}
+
+/** Tracks adaptive read budget and failure backoff across scheduled cleanup passes. */
+export class ScheduledCleanupPacer {
+  private consecutiveFailures = 0
+  private readBudget = WORKSPACE_CLEANUP_PASS_READ_BUDGET
+
+  passOptions(
+    trigger: WorkspaceCleanupRunTrigger,
+    now: number
+  ): { reuse: boolean; now: number; readBudget?: number } {
+    return evidencePassOptions(trigger, now, this.readBudget)
+  }
+
+  async measureRun(run: () => Promise<{ error?: string }>): Promise<number> {
+    let hadError = false
+    const ranMs = await awakeMsOf(async () => {
+      try {
+        hadError = (await run()).error !== undefined
+      } catch (error) {
+        hadError = true
+        throw error
+      }
+    }).catch((error) => {
+      this.recordRun(0, true)
+      throw error
+    })
+    this.recordRun(ranMs, hadError)
+    return ranMs
+  }
+
+  private recordRun(ranMs: number, hadError: boolean): void {
+    this.consecutiveFailures = hadError ? this.consecutiveFailures + 1 : 0
+    this.readBudget = nextAdaptiveReadBudget(this.readBudget, ranMs, hadError)
+  }
+
+  nextDelayMs(ranMs: number, backlog: boolean): number {
+    return scheduledDelayAfterRun(ranMs, backlog, this.consecutiveFailures)
+  }
 }
 
 /** How long a launch waits for its first run: a run that finished before the restart still earns its
@@ -59,19 +127,18 @@ export async function deferStartupRun(
   }
 }
 
-// Scheduled runs reuse unchanged kept rows, startup too since the memo is saved, and read within a budget;
-// user-asked runs read fresh. Reuse can only delay a removal: every removal re-reads the workspace's evidence first.
+// User-asked runs read everything fresh; unattended runs (startup from the saved memo, settings/repo changes) reuse
+// unchanged kept rows within a budget. Reuse can only delay a removal: every removal re-reads the workspace's evidence first.
 export function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
-  return trigger === 'hourly' || trigger === 'startup'
+  return trigger === 'hourly' || trigger === 'startup' || trigger === 'settings'
 }
 
 export function evidencePassOptions(
   trigger: WorkspaceCleanupRunTrigger,
-  now: number
+  now: number,
+  readBudget = WORKSPACE_CLEANUP_PASS_READ_BUDGET
 ): { reuse: boolean; now: number; readBudget?: number } {
-  return reusesEvidence(trigger)
-    ? { reuse: true, now, readBudget: WORKSPACE_CLEANUP_PASS_READ_BUDGET }
-    : { reuse: false, now }
+  return reusesEvidence(trigger) ? { reuse: true, now, readBudget } : { reuse: false, now }
 }
 
 /** Awake milliseconds `run` took; time asleep mid-run must not stretch the backoff. */

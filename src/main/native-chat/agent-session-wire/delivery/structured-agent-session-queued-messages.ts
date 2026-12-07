@@ -153,12 +153,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
-      const switchesAgent = Boolean(
-        this.deps.isProviderSwitchReleased?.() &&
-        result.targetSelection &&
-        result.targetSelection.agent !== this.deps.getRecord(sessionId)?.provider
-      )
-      if (!switchesAgent) {
+      // A picked card is told at its handover, whatever agent the chat is on by then.
+      if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
         this.admitted(sessionId, result)
       }
       this.deps.wakeDelivery(sessionId)
