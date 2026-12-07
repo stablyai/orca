@@ -3,12 +3,26 @@ import type { BrowserClientRetainedRendererPage } from './browser-client-page-re
 // Pages this window handed to Memory Saver; their guest loss is a free, not a failure.
 const discards = new Map<string, { pending: boolean }>()
 // The server takes only metadata newer than it has seen, so a remade page continues the count.
-// Why a cap: every retirement keeps an entry, including pages closed for good, so the oldest go.
-export const FREED_METADATA_REVISION_LIMIT = 256
 const freedMetadataRevisions = new Map<
   string,
   { browserPageId: string; pageHostGeneration: number; revision: number }
 >()
+// The kept keys of each page, so a retirement prunes its own page's older generations without
+// scanning every page this window ever retired.
+const freedKeysByPage = new Map<string, Set<string>>()
+
+function forgetFreedRevision(key: string): void {
+  const kept = freedMetadataRevisions.get(key)
+  if (!kept) {
+    return
+  }
+  freedMetadataRevisions.delete(key)
+  const keys = freedKeysByPage.get(kept.browserPageId)
+  keys?.delete(key)
+  if (keys?.size === 0) {
+    freedKeysByPage.delete(kept.browserPageId)
+  }
+}
 
 export function beginBrowserClientPageDiscard(browserPageId: string): (freed: boolean) => void {
   const discard = { pending: true }
@@ -37,33 +51,26 @@ export function noteBrowserClientPageMounted(browserPageId: string): void {
 }
 
 /** Kept on every retirement: main can also re-park a page this window never freed, as after a failed reopen. */
-export function keepFreedBrowserClientPageRevision(
-  page: Pick<BrowserClientRetainedRendererPage, 'key' | 'identity' | 'metadataRevision'>
-): void {
+export function keepFreedBrowserClientPageRevision(page: BrowserClientRetainedRendererPage): void {
   const { browserPageId, pageHostGeneration } = page.identity
-  for (const [key, kept] of freedMetadataRevisions) {
+  const keys = freedKeysByPage.get(browserPageId) ?? new Set<string>()
+  for (const key of keys) {
     // Why: a newer generation replaces the page, so its older counts can never be taken again.
-    if (kept.browserPageId === browserPageId && kept.pageHostGeneration < pageHostGeneration) {
-      freedMetadataRevisions.delete(key)
+    if ((freedMetadataRevisions.get(key)?.pageHostGeneration ?? 0) < pageHostGeneration) {
+      forgetFreedRevision(key)
     }
   }
   const revision = Math.max(
     page.metadataRevision,
     freedMetadataRevisions.get(page.key)?.revision ?? 0
   )
-  // Delete first so the refreshed entry moves to the newest end of the insertion order.
-  freedMetadataRevisions.delete(page.key)
   freedMetadataRevisions.set(page.key, { browserPageId, pageHostGeneration, revision })
-  for (const key of freedMetadataRevisions.keys()) {
-    if (freedMetadataRevisions.size <= FREED_METADATA_REVISION_LIMIT) {
-      break
-    }
-    freedMetadataRevisions.delete(key)
-  }
+  keys.add(page.key)
+  freedKeysByPage.set(browserPageId, keys)
 }
 
 export function takeFreedBrowserClientPageRevision(key: string): number {
   const revision = freedMetadataRevisions.get(key)?.revision ?? 0
-  freedMetadataRevisions.delete(key)
+  forgetFreedRevision(key)
   return revision
 }
