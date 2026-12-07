@@ -120,7 +120,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
         if (live) {
           setFailed(false)
-          setRefreshed(true)
+          // Why: a change during this read is read next; until then this read may be stale.
+          if (!again) {
+            setRefreshed(true)
+          }
         }
       } catch (error) {
         if (live && isItemGone(error)) {
