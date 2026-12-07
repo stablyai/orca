@@ -90,7 +90,9 @@ async function isProxiedByClient(url: URL): Promise<boolean> {
 
 export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   const resolve = options.lookup ?? systemAddressLookup
-  const send = options.fetch ?? ((url, init) => getMainHttpClient().fetch(String(url), init))
+  const send =
+    options.fetch ??
+    ((url, init) => getMainHttpClient().fetch(String(url), { ...init, credentials: 'omit' }))
   const isProxied = async (url: URL): Promise<boolean> =>
     !options.fetch && (await isProxiedByClient(url))
   let resourcePublic: Promise<boolean> | null = null
@@ -147,7 +149,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
       )
       let response: Response
       try {
-        response = await send(url, { ...request, redirect: 'manual', signal })
+        response = await send(url, { ...request, credentials: 'omit', redirect: 'manual', signal })
       } catch (error) {
         if (deadline.aborted) {
           throw new OAuthFetchRefused('timeout', url.origin)

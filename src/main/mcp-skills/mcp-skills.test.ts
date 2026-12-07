@@ -166,13 +166,16 @@ describe('MCP skills manifest & listing invariants', () => {
 
   it('declares skills capability, validates HTTP JSON-RPC framing, and parses split-CRLF SSE', async () => {
     let sentBody = ''
+    let sentCredentials: RequestCredentials | undefined
     const ask = (body: string, status = 200) =>
       httpSkillsConnection(HTTP, async (_url, init) => {
         sentBody = String(init?.body ?? '')
+        sentCredentials = init?.credentials
         return new Response(body, { status, headers: { 'content-type': 'application/json' } })
       }).request('skills/list', {}, new AbortController().signal)
 
     await expect(ask('{"jsonrpc":"2.0","id":1,"result":{"ok":1}}')).resolves.toEqual({ ok: 1 })
+    expect(sentCredentials).toBe('omit')
     const caps = JSON.parse(sentBody).params._meta['io.modelcontextprotocol/clientCapabilities']
     expect(caps).toEqual({ extensions: { 'io.modelcontextprotocol/skills': {} } })
     await expect(ask('{"jsonrpc":"2.0","id":2,"result":{}}')).rejects.toThrow(McpSkillsRequestError)

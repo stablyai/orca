@@ -243,6 +243,7 @@ export function httpSkillsConnection(
       }
       const response = await fetchImpl(server.url, {
         method: 'POST',
+        credentials: 'omit',
         redirect: 'error',
         signal,
         headers,
