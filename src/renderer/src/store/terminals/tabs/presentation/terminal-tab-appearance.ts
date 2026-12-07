@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import { getTerminalTabOwnerWorktreeIds } from '../../ownership/terminal-tab-owner-index'
@@ -63,6 +65,12 @@ export function createTerminalTabAppearanceActions(
               action
             )
           )
+          .catch((error) => {
+            console.warn('[structured-chat-rename] rename did not start', error)
+            toast.error(
+              translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat")
+            )
+          })
           .finally(action.finish)
       } else if (item) {
         get().setTabCustomLabel(item.id, title, opts)

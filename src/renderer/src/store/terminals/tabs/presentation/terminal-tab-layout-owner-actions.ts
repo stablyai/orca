@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { AppState } from '../../../types'
 import { getTabIdFromPaneKey, type GeneratedTabTitleUpdate } from './terminal-tab-title-batch'
 import { getTerminalTabOwnerWorktreeId } from '../../ownership/terminal-tab-owner-index'
@@ -79,6 +81,12 @@ export function routeTerminalTabChangesThroughLayoutOwner(
         .then(({ renameStructuredChatTab }) =>
           renameStructuredChatTab(get, chat, title, opts, keepOnTab, action)
         )
+        .catch((error) => {
+          console.warn('[structured-chat-rename] rename did not start', error)
+          toast.error(
+            translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat")
+          )
+        })
         .finally(action.finish)
     },
     setTabColor: (tabId, color, opts) =>

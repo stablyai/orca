@@ -5,6 +5,10 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { normalizeAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { isRuntimeCompatBlockError } from '../../rpc/compatibility/runtime-protocol-compat'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'
 import {
   structuredAgentSessionHostCapabilityState,
   supportsStructuredAgentSessionRename
@@ -28,6 +32,7 @@ type RenameResult = { name: string | null; applied: boolean }
 type RenameOutcome =
   | 'success'
   | StructuredChatRenameStop
+  | 'alias-changed'
   | 'missing-target'
   | 'rename-unsupported'
   | 'capability-unknown'
@@ -36,6 +41,13 @@ type RenameOutcome =
 
 const isUserStopped = (outcome: RenameOutcome | null): boolean =>
   outcome === 'superseded' || outcome === 'tab-closed'
+
+const isExpectedOutcome = (outcome: RenameOutcome): boolean =>
+  outcome === 'success' ||
+  isUserStopped(outcome) ||
+  outcome === 'rename-unsupported' ||
+  outcome === 'missing-target' ||
+  outcome === 'empty-name'
 
 const toldOlderHosts = new WeakMap<() => AppState, Set<string>>()
 
@@ -60,10 +72,32 @@ export async function renameStructuredChatTab(
   }
   tellRenameOutcome(get, outcome, action.owner)
   const detail = { outcome, target: action.target?.kind ?? 'none' }
-  if (outcome === 'success' || isUserStopped(outcome)) {
+  if (isExpectedOutcome(outcome)) {
     console.info('[structured-chat-rename] outcome', detail)
   } else {
     console.warn('[structured-chat-rename] outcome', detail)
+  }
+}
+
+async function renameHostCapabilityState(
+  target: RuntimeClientTarget
+): Promise<StructuredAgentSessionHostCapabilityState> {
+  if (target.kind === 'local') {
+    return structuredAgentSessionHostCapabilityState(
+      target,
+      STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY
+    )
+  }
+  try {
+    return (await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY
+    ))
+      ? 'supported'
+      : 'unsupported'
+  } catch (error) {
+    // A compat-blocked host answered and cannot accept host RPCs; keep the window-local alias.
+    return isRuntimeCompatBlockError(error) ? 'unsupported' : 'unknown'
   }
 }
 
@@ -80,12 +114,7 @@ async function submitRename(
     return loaded
   }
   const { target } = action
-  const support = target
-    ? await structuredAgentSessionHostCapabilityState(
-        target,
-        STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY
-      )
-    : null
+  const support = target ? await renameHostCapabilityState(target) : null
   const checked = action.stopped()
   if (checked) {
     return checked
@@ -96,7 +125,7 @@ async function submitRename(
   }
   if (!target || support !== 'supported') {
     if (!action.aliasCurrent()) {
-      return 'stale-action'
+      return 'alias-changed'
     }
     keepOnTab()
     return target ? 'rename-unsupported' : 'missing-target'
@@ -147,13 +176,13 @@ function tellRenameOutcome(
   outcome: RenameOutcome,
   owner: string | undefined
 ): void {
-  if (outcome === 'stale-action') {
+  if (outcome === 'stale-action' || outcome === 'alias-changed') {
     toast.error(translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat"))
   } else if (outcome === 'capability-unknown') {
     toast.error(translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat"), {
       description: translate(
         'components.tab.bar.chatRename.hostUnreachable',
-        "Orca couldn't reach the host. Rename the chat again once it's connected."
+        "Orca couldn't confirm this chat's host can save names. Try again once it's connected."
       )
     })
   } else if (outcome === 'rename-unsupported' && owner) {
