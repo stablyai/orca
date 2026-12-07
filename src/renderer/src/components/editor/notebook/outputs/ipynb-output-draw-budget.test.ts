@@ -5,6 +5,7 @@ import {
   prettyJsonLength,
   selectHiddenNotebookOutputs
 } from './ipynb-output-draw-budget'
+import { ipynbOutputItemText } from './ipynb-mime-value'
 
 function notebook(outputs: unknown[][]): string {
   return `${JSON.stringify(
@@ -192,4 +193,35 @@ it('charges number and boolean output as the view draws it', () => {
   expect(drawn(1003)).toEqual([true, true, true, true])
   expect(drawn(1002)).toEqual([true, true, true, false])
   expect(drawn(994)).toEqual([true, false, true, false])
+})
+
+it('charges a JSON mime array as the JSON text the view draws, not as joined lines', () => {
+  const display = (mime: string, value: unknown) => ({
+    output_type: 'display_data',
+    metadata: {},
+    data: { [mime]: value }
+  })
+  const numbers = Array.from({ length: 200 }, (_, index) => index * 1000)
+  const lines = ['first line\n', 'second line']
+  const { cells } = parseIpynb(
+    notebook([
+      [
+        display('application/json', numbers),
+        display('application/vnd.custom+json', 'a JSON string'),
+        display('model/gltf+json', lines)
+      ]
+    ])
+  )
+  const drawnText = cells[0].outputs.map((output) => {
+    const item = output.kind === 'display' ? output.items[0] : undefined
+    return item ? ipynbOutputItemText(item.mime, item.value) : ''
+  })
+  // The numbers draw as indented JSON; joined as lines they would count as no text at all.
+  expect(drawnText[0]).toBe(JSON.stringify(numbers, null, 2))
+  const total = drawnText.reduce((sum, text) => sum + text.length, 0)
+  const drawn = (budget: number) =>
+    cells[0].outputs.map((output) => !selectHiddenNotebookOutputs(cells, budget)?.has(output))
+  expect(drawn(total)).toEqual([true, true, true])
+  expect(drawn(total - 1)).toEqual([true, true, false])
+  expect(drawn(drawnText[0].length - 1)).toEqual([false, true, true])
 })

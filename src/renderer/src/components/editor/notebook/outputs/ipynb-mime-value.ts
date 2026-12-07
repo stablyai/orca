@@ -4,7 +4,7 @@ import type { IpynbOutputItem } from '../document/ipynb-parse'
 const MAX_PRETTY_JSON_INDENT_CHARS = 2 * 1024 * 1024
 
 /** nbformat stores these mimes as JSON values; every other mime holds (multiline) text. */
-function isIpynbJsonMime(mime: string): boolean {
+export function isIpynbJsonMime(mime: string): boolean {
   return /^application\/(.*\+)?json$/.test(mime)
 }
 

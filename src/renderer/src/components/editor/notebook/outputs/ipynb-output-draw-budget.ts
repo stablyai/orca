@@ -1,5 +1,5 @@
 import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
-import { ipynbMimeValueText } from './ipynb-mime-value'
+import { ipynbMimeValueText, isIpynbJsonMime } from './ipynb-mime-value'
 
 /**
  * Output text, images and HTML a notebook draws at once. Drawn output is normally no larger than
@@ -143,9 +143,13 @@ export function prettyJsonLength(value: unknown, limit: number): number {
   return total
 }
 
-function mimeValueChars(value: unknown, limit: number): number {
+function mimeValueChars({ mime, value }: IpynbOutputItem, limit: number): number {
   if (typeof value === 'string') {
     return value.length
+  }
+  // Why: a JSON mime draws any value, arrays too, as JSON text; indented is its longest form.
+  if (isIpynbJsonMime(mime)) {
+    return prettyJsonLength(value, limit)
   }
   if (Array.isArray(value)) {
     let chars = 0
@@ -169,7 +173,7 @@ function outputDrawChars(output: IpynbOutput, limit: number): number {
     return output.traceback.length || output.name.length + output.message.length
   }
   const item = drawnOutputItem(output)
-  return item ? mimeValueChars(item.value, limit) : 0
+  return item ? mimeValueChars(item, limit) : 0
 }
 
 /** Outputs past the budget, in document order; an output that does not fit is skipped whole. */
