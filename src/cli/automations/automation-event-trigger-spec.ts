@@ -134,6 +134,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   const filters = filtersOf(spec, rest)
   const sourceEvent = eventOf(head[3])
   const onSubject = filters.get('subject')?.trim()
+  if (filters.has('subject') && !onSubject) {
+    throw invalid(`--on "${spec}" needs subject= to name a subject.`)
+  }
   // An id or key in its one spelling, so one rule has one id; the host looks the rest up as refs.
   const ids = filters
     .get('in')

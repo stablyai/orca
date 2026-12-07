@@ -30,6 +30,20 @@ describe('--on trigger specs', () => {
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(trigger))).toEqual(trigger)
   })
 
+  it('parses a Gmail rule with normalized address lists and a subject', () => {
+    const trigger = parseAutomationEventTrigger(
+      'gmail.new_email from=Sam@Acme.com,acme.com to=Ada@Acme.dev subject="Invoice ready"'
+    )
+    expect(trigger).toMatchObject({
+      source: 'gmail',
+      event: 'new_email',
+      from: ['acme.com', 'sam@acme.com'],
+      to: ['ada@acme.dev'],
+      subjectContains: 'Invoice ready'
+    })
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(trigger))).toEqual(trigger)
+  })
+
   it('says "1 minute" for a calendar rule one minute before an event', () => {
     const describeBefore = (before: number) =>
       describeAutomationEventTrigger(
@@ -90,6 +104,11 @@ describe('--on trigger specs', () => {
     ['slack.mentioned deploy', 'Unknown filter "deploy"'],
     ['slack.mentioned in=C1 in=C2', 'needs one value for in='],
     ['slack.mentioned contains=', 'needs one value for contains='],
+    ['slack.message subject="   "', 'needs subject= to name a subject'],
+    ['github.ci_failed subject="   "', 'needs subject= to name a subject'],
+    ['gmail.new_email from=,', 'needs from= to list addresses'],
+    ['gmail.new_email to=sam@acme.com,', 'needs to= to list addresses'],
+    ['gmail.new_email from=sam@acme.com,,dana@acme.com', 'needs from= to list addresses'],
     ['webhook.call in=C0123', 'Unknown filter "in="'],
     ['webhook.call where="body.action ~ x"', 'where= takes "<path> <op> <value>"'],
     ['webhook.call pick=a pick=b', 'needs one value for pick=']
