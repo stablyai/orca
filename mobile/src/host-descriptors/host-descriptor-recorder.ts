@@ -8,9 +8,11 @@ export function recordHostDescriptorFromStatus(hostId: string, status: HostStatu
   const descriptor = {
     machineName: status.machineName?.trim() || null,
     platform: status.hostPlatform ?? null,
-    machine: status.hostMachine ?? null
+    machine: status.hostMachine ?? null,
+    runtimeId: status.runtimeId?.trim() || null,
+    installationId: status.hostDescriptor?.installationId?.trim() || null
   }
   recordHostDescriptor(hostId, descriptor)
-  recordHostInstallation(hostId, status.hostDescriptor?.installationId ?? null)
+  recordHostInstallation(hostId, descriptor.installationId)
   void updateHostDescriptor(hostId, descriptor)
 }

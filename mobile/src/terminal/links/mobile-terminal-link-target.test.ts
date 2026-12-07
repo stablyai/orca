@@ -79,7 +79,7 @@ describe('mobile terminal links and --on-client target resolution', () => {
       ]
     })
 
-    // Direct pairing wins over relayed twin with matching installationId (no ambiguity).
+    // Direct pairing comes first over relayed twin with matching installationId while keeping the relay route as fallback.
     expect(
       resolveMobileTerminalEnvironmentTargets(
         { environment: 'Build Server', handle: 'term_1' },
@@ -89,7 +89,10 @@ describe('mobile terminal links and --on-client target resolution', () => {
       )
     ).toEqual({
       kind: 'targets',
-      targets: [{ hostId: 'host-build' }]
+      targets: [
+        { hostId: 'host-build' },
+        { hostId: 'host-laptop', executionHost: 'runtime:env-build-relayed' }
+      ]
     })
 
     expect(
@@ -147,17 +150,30 @@ describe('mobile terminal links and --on-client target resolution', () => {
     ).toBeNull()
   })
 
-  it('keeps relay environment selectors resolving to the direct pairing when superseded', () => {
+  it('keeps relay environment selectors and relay names resolving to the direct pairing when superseded', () => {
+    const renamedRelay = [
+      {
+        pairedHostId: 'host-laptop',
+        executionHost: 'runtime:env-build-relayed' as const,
+        name: 'Build Box',
+        installationId: 'inst-build'
+      }
+    ]
+    const expectedRoutes = [
+      { hostId: 'host-build' },
+      { hostId: 'host-laptop', executionHost: 'runtime:env-build-relayed' }
+    ]
+
     expect(
       resolveMobileTerminalEnvironmentTargets(
         { environment: 'env-build-relayed', handle: 'term_1' },
         { hostId: 'host-laptop' },
         directHosts,
-        relayedHosts
+        renamedRelay
       )
     ).toEqual({
       kind: 'targets',
-      targets: [{ hostId: 'host-build' }]
+      targets: expectedRoutes
     })
 
     expect(
@@ -165,12 +181,78 @@ describe('mobile terminal links and --on-client target resolution', () => {
         { environment: 'runtime:env-build-relayed', handle: 'term_1' },
         { hostId: 'host-laptop' },
         directHosts,
+        renamedRelay
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: expectedRoutes
+    })
+
+    // Relay's environment label stays selectable as an alias even when the direct pairing has a different name.
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'Build Box', handle: 'term_1' },
+        { hostId: 'host-laptop' },
+        directHosts,
+        renamedRelay
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: expectedRoutes
+    })
+
+    expect(
+      resolveMobileClientFocusTargets(
+        'host-laptop',
+        { environmentName: 'Build Box' },
+        directHosts,
+        renamedRelay
+      )
+    ).toEqual(expectedRoutes)
+  })
+
+  it('reconciles a disconnected direct pairing with its relayed twin via retained installationId while keeping distinct same-name servers ambiguous', () => {
+    const idleDirectWithRetainedId = [
+      {
+        hostId: 'host-build',
+        name: 'Build Server',
+        runtimeId: null,
+        installationId: 'inst-build',
+        hasLiveStatus: false
+      }
+    ]
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'Build Server', handle: 'term_1' },
+        { hostId: 'host-laptop' },
+        idleDirectWithRetainedId,
         relayedHosts
       )
     ).toEqual({
       kind: 'targets',
-      targets: [{ hostId: 'host-build' }]
+      targets: [
+        { hostId: 'host-build' },
+        { hostId: 'host-laptop', executionHost: 'runtime:env-build-relayed' }
+      ]
     })
+
+    const distinctSameNameDirect = [
+      {
+        hostId: 'host-build-other',
+        name: 'Build Server',
+        runtimeId: null,
+        installationId: 'inst-build-other',
+        hasLiveStatus: false
+      }
+    ]
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'Build Server', handle: 'term_1' },
+        { hostId: 'host-laptop' },
+        distinctSameNameDirect,
+        relayedHosts
+      )
+    ).toEqual({ kind: 'ambiguous' })
   })
 
   it('merges relayed twin entries sharing an installationId while keeping distinct same-name servers ambiguous', () => {

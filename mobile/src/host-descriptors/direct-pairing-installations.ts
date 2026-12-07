@@ -13,6 +13,10 @@ export function recordHostInstallation(hostId: string, installationId: string | 
   }
 }
 
+export function readRecordedHostInstallation(hostId: string): string | null {
+  return installationByHost.get(hostId) ?? null
+}
+
 export function setHostPairingRefused(hostId: string, refused: boolean): void {
   if (refusedHosts.has(hostId) !== refused) {
     if (refused) {

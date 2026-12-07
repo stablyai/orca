@@ -5,6 +5,8 @@ import {
   readPendingMobileTerminalLink,
   requestMobileTerminalLink
 } from '../../components/markdown/links/markdown-terminal-link-handler'
+import { mergeHostNameIdentity, withReportedDescriptor } from '../../host-catalog/host-name-identity'
+import { StoredHostProfileSchema } from '../../host-catalog/host-profile'
 import { readBridgeNativeVerbCall } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BRIDGE_TERMINAL_OPEN_VERB } from '../../mobile-web-shell/bridge/native-capabilities/bridge-terminal-open-verb'
 import { createPageTerminalLinkBridge } from '../../mobile-web-shell/bridge/page-lifecycle/page-terminal-link-bridge'
@@ -12,6 +14,7 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   acquireConnectedHostClient,
+  buildDirectHostCandidate,
   computeRouteConnectDeadline,
   executeMobileClientFocusRequest,
   executeMobileTerminalLink,
@@ -564,5 +567,291 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         { handle: 'term_single', tabId: 'tab-single' }
       )
     ).toBe('tab-single:leaf-only')
+    // A single remaining pane whose explicit terminal differs from target.handle must be rejected.
+    expect(
+      resolvePaneKeyFromFocusTabs(
+        [{ type: 'terminal', id: 'tab-1', leafId: 'leaf-b', terminal: 'term_b' }],
+        { handle: 'term_a', tabId: 'tab-1' }
+      )
+    ).toBeUndefined()
+  })
+
+  it('continues to alternate routes when client-focus acquisition fails instead of fabricating a pane key from leafId', async () => {
+    const unreachable = fakeClient('disconnected')
+    const reachable = fakeClient('connected')
+    const navigateToPlace = vi.fn()
+    const release = vi.fn()
+
+    const navigated = await executeMobileClientFocusRequest({
+      originHostId: 'host-origin',
+      originClient: unreachable.client,
+      requestTimeoutMs: 120,
+      target: {
+        handle: 'term_alt',
+        worktreeId: 'wt-1',
+        tabId: 'tab-1',
+        leafId: 'leaf-1',
+        environmentName: 'Build Box'
+      },
+      rpcClients: {
+        acquire: vi.fn((hostId: string) =>
+          hostId === 'host-a' ? unreachable.client : reachable.client
+        ),
+        release,
+        getAllClients: () => [{ hostId: 'host-a', client: unreachable.client }],
+        subscribeAllHosts: () => () => {},
+        subscribeHostState: () => () => {}
+      },
+      collectCandidates: async () => ({
+        directHosts: [],
+        relayedHosts: [
+          {
+            pairedHostId: 'host-a',
+            executionHost: 'runtime:env-build-a' as const,
+            name: 'Build Box',
+            installationId: 'inst-build'
+          },
+          {
+            pairedHostId: 'host-b',
+            executionHost: 'runtime:env-build-b' as const,
+            name: 'Build Box',
+            installationId: 'inst-build'
+          }
+        ],
+        clientsByHostId: new Map([['host-a', unreachable.client]])
+      }),
+      navigateToPlace
+    })
+
+    expect(navigated).toBe(true)
+    expect(navigateToPlace).toHaveBeenCalledTimes(1)
+    expect(navigateToPlace).toHaveBeenCalledWith(
+      { hostId: 'host-b', executionHost: 'runtime:env-build-b' },
+      'wt-1',
+      'tab-1:leaf-1'
+    )
+
+    // When every route fails acquisition, never navigate even when leafId is present.
+    navigateToPlace.mockReset()
+    const failed = await executeMobileClientFocusRequest({
+      originHostId: 'host-origin',
+      originClient: unreachable.client,
+      requestTimeoutMs: 40,
+      target: {
+        handle: 'term_dead',
+        worktreeId: 'wt-1',
+        tabId: 'tab-1',
+        leafId: 'leaf-1',
+        environmentName: 'Build Box'
+      },
+      rpcClients: {
+        acquire: vi.fn(() => unreachable.client),
+        release: vi.fn(),
+        getAllClients: () => [{ hostId: 'host-a', client: unreachable.client }],
+        subscribeAllHosts: () => () => {},
+        subscribeHostState: () => () => {}
+      },
+      collectCandidates: async () => ({
+        directHosts: [],
+        relayedHosts: [
+          {
+            pairedHostId: 'host-a',
+            executionHost: 'runtime:env-build-a' as const,
+            name: 'Build Box',
+            installationId: 'inst-build'
+          }
+        ],
+        clientsByHostId: new Map([['host-a', unreachable.client]])
+      }),
+      navigateToPlace
+    })
+
+    expect(failed).toBe(false)
+    expect(navigateToPlace).not.toHaveBeenCalled()
+  })
+
+  it('bounds discovery under the focus request deadline and rejects navigation after expiry', async () => {
+    const origin = fakeClient('connected')
+    const targetHost = fakeClient('connected')
+    const navigateToPlace = vi.fn()
+    let discoveryFinished = false
+
+    const navigated = await executeMobileClientFocusRequest({
+      originHostId: 'host-origin',
+      originClient: origin.client,
+      requestTimeoutMs: 40,
+      target: {
+        handle: 'term_slow',
+        worktreeId: 'wt-1',
+        tabId: 'tab-1',
+        leafId: 'leaf-1',
+        environmentName: 'Build Box'
+      },
+      rpcClients: {
+        acquire: vi.fn(() => targetHost.client),
+        release: vi.fn(),
+        getAllClients: () => [{ hostId: 'host-build', client: targetHost.client }],
+        subscribeAllHosts: () => () => {},
+        subscribeHostState: () => () => {}
+      },
+      collectCandidates: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120))
+        discoveryFinished = true
+        return {
+          directHosts: [
+            {
+              hostId: 'host-build',
+              name: 'Build Box',
+              runtimeId: 'rt-build',
+              installationId: 'inst-build',
+              hasLiveStatus: true
+            }
+          ],
+          relayedHosts: [],
+          clientsByHostId: new Map([['host-build', targetHost.client]])
+        }
+      },
+      navigateToPlace
+    })
+
+    expect(navigated).toBe(false)
+    expect(discoveryFinished).toBe(false)
+    expect(navigateToPlace).not.toHaveBeenCalled()
+    // Ensure late discovery settlement still never triggers navigation.
+    await new Promise((resolve) => setTimeout(resolve, 130))
+    expect(navigateToPlace).not.toHaveBeenCalled()
+  })
+
+  it('discovers identities for disconnected paired hosts before rejecting and keeps live identity authoritative after reconnect', async () => {
+    const origin = fakeClient('connected')
+    const ciHost = fakeClient('disconnected')
+    const otherHost = fakeClient('disconnected')
+    const release = vi.fn()
+    const navigateToPlace = vi.fn()
+
+    const navigated = await executeMobileClientFocusRequest({
+      originHostId: 'host-origin',
+      originClient: origin.client,
+      requestTimeoutMs: 400,
+      target: {
+        handle: 'term_ci_1',
+        worktreeId: 'wt-ci',
+        tabId: 'tab-ci',
+        leafId: 'leaf-ci',
+        targetRuntimeId: 'runtime-build',
+        environmentId: 'env-build',
+        environmentName: 'Build'
+      },
+      rpcClients: {
+        acquire: vi.fn((hostId: string) => {
+          if (hostId === 'host-ci') {
+            ciHost.setState('connected')
+            return ciHost.client
+          }
+          otherHost.setState('connected')
+          return otherHost.client
+        }),
+        release,
+        getAllClients: () => [
+          ...(ciHost.client.getState() === 'connected'
+            ? [{ hostId: 'host-ci', client: ciHost.client }]
+            : []),
+          ...(otherHost.client.getState() === 'connected'
+            ? [{ hostId: 'host-other', client: otherHost.client }]
+            : [])
+        ],
+        subscribeAllHosts: () => () => {},
+        subscribeHostState: () => () => {}
+      },
+      collectCandidates: async () => ({
+        directHosts: [
+          {
+            hostId: 'host-ci',
+            name: 'CI',
+            runtimeId: null,
+            installationId: null,
+            hasLiveStatus: false
+          },
+          {
+            hostId: 'host-other',
+            name: 'Other',
+            runtimeId: null,
+            installationId: null,
+            hasLiveStatus: false
+          }
+        ],
+        relayedHosts: [],
+        clientsByHostId: new Map()
+      }),
+      probeHostIdentity: async (hostId) =>
+        hostId === 'host-ci'
+          ? {
+              runtimeId: 'runtime-build',
+              installationId: 'inst-build',
+              machineName: 'build-box'
+            }
+          : {
+              runtimeId: 'runtime-other',
+              installationId: 'inst-other',
+              machineName: 'other-box'
+            },
+      navigateToPlace
+    })
+
+    expect(navigated).toBe(true)
+    expect(navigateToPlace).toHaveBeenCalledWith({ hostId: 'host-ci' }, 'wt-ci', 'tab-ci:leaf-ci')
+    expect(release).toHaveBeenCalledWith('host-other', expect.any(Object))
+    expect(release).toHaveBeenCalledWith('host-ci', expect.any(Object))
+
+    // StoredHostProfile retains lastKnownRuntimeId/lastKnownInstallationId across disconnects and re-pairs.
+    const stored = StoredHostProfileSchema.parse({
+      id: 'host-ci',
+      name: 'CI',
+      endpoint: 'https://ci.example:4000',
+      publicKeyB64: 'pk-ci',
+      lastConnected: 100
+    })
+    const reported = withReportedDescriptor(stored, {
+      machineName: 'build-box',
+      platform: 'linux',
+      runtimeId: 'runtime-old',
+      installationId: 'inst-build'
+    })
+    expect(reported.lastKnownRuntimeId).toBe('runtime-old')
+    expect(reported.lastKnownInstallationId).toBe('inst-build')
+    expect(mergeHostNameIdentity(stored, reported)).toMatchObject({
+      lastKnownRuntimeId: 'runtime-old',
+      lastKnownInstallationId: 'inst-build'
+    })
+
+    // Disconnected candidate uses retained verified identities; live status overrides stale retained identity after reconnect.
+    expect(
+      buildDirectHostCandidate({
+        hostId: 'host-ci',
+        name: 'CI',
+        profile: reported
+      })
+    ).toMatchObject({
+      runtimeId: 'runtime-old',
+      installationId: 'inst-build',
+      hasLiveStatus: false
+    })
+    expect(
+      buildDirectHostCandidate({
+        hostId: 'host-ci',
+        name: 'CI',
+        liveStatus: {
+          runtimeId: 'runtime-restarted',
+          machineName: 'build-box-2',
+          hostDescriptor: { installationId: 'inst-build' }
+        },
+        profile: reported
+      })
+    ).toMatchObject({
+      runtimeId: 'runtime-restarted',
+      installationId: 'inst-build',
+      machineName: 'build-box-2',
+      hasLiveStatus: true
+    })
   })
 })

@@ -32,6 +32,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     lastKnownMachineName,
     lastKnownHostPlatform,
     lastKnownHostMachine,
+    lastKnownRuntimeId,
+    lastKnownInstallationId,
     endpoint,
     publicKeyB64,
     lastConnected
@@ -43,6 +45,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
     ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {}),
+    ...(lastKnownRuntimeId !== undefined ? { lastKnownRuntimeId } : {}),
+    ...(lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {}),
     endpoint,
     publicKeyB64,
     lastConnected

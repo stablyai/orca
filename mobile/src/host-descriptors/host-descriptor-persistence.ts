@@ -12,7 +12,9 @@ export async function updateHostDescriptor(
   if (
     descriptor.machineName === null &&
     descriptor.platform === null &&
-    (descriptor.machine ?? null) === null
+    (descriptor.machine ?? null) === null &&
+    (descriptor.runtimeId ?? null) === null &&
+    (descriptor.installationId ?? null) === null
   ) {
     return
   }

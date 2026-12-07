@@ -22,6 +22,8 @@ export type MobileTerminalDirectHostCandidate = {
   machineName?: string | null
   runtimeId?: string | null
   installationId?: string | null
+  /** True when `runtimeId`/`installationId`/`machineName` came from a live connected `status.get` reply. */
+  hasLiveStatus?: boolean
 }
 
 export type MobileTerminalRelayedHostCandidate = {
@@ -110,17 +112,19 @@ function buildUnifiedCandidates(
   for (const relayed of relayedHosts) {
     const parsed = parseExecutionHostId(relayed.executionHost)
     const bareId = parsed?.kind === 'runtime' ? parsed.environmentId : relayed.executionHost
-    // Prefer a direct pairing over a relayed twin, while keeping the relay environment selector matchable.
+    const relayPlace: MobileTerminalHostPlace = {
+      hostId: relayed.pairedHostId,
+      executionHost: relayed.executionHost
+    }
+    // Prefer a direct pairing over a relayed twin, while keeping the relay environment selector and route usable.
     const directTwin =
       (relayed.installationId ? directByInstallation.get(relayed.installationId) : undefined) ??
       directByRuntimeId.get(bareId)
     if (directTwin) {
       addUniqueId(directTwin.aliasIds, directTwin.id, bareId)
+      addUniqueName(directTwin.aliasNames, directTwin.name, relayed.name)
+      addUniquePlace(directTwin.places, relayPlace)
       continue
-    }
-    const relayPlace: MobileTerminalHostPlace = {
-      hostId: relayed.pairedHostId,
-      executionHost: relayed.executionHost
     }
     // Merge relayed twins of the same server installation so selectors stay unambiguous and keep every route.
     const existingRelayed = relayed.installationId

@@ -140,6 +140,7 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
       leafId: 'leaf-1'
     })
     expect(failed).toBe(false)
+    expect(mocks.activateAndRevealWorkspace).not.toHaveBeenCalled()
     expect(mocks.state.fetchRuntimeEnvironmentRepos).toHaveBeenCalledWith('env-build')
     expect(mocks.activateTerminalTabOnOwner).toHaveBeenCalledWith(
       'wt-1',
@@ -164,8 +165,12 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
       leafId: 'leaf-1'
     })
     expect(revealed).toBe(true)
+    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('wt-1', {
+      executionHostId: 'runtime:env-build'
+    })
     expect(mocks.activateTabAndFocusPane).toHaveBeenCalledWith('web-terminal-tab-1', 'leaf-1', {
-      flashFocusedPane: true
+      flashFocusedPane: true,
+      collapseExpandedPane: true
     })
   })
 
@@ -186,6 +191,8 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
       leafId: 'leaf-moved'
     })
     expect(revealed).toBe(false)
+    // Rejecting a stale local leaf must not switch away from the user's active worktree.
+    expect(mocks.activateAndRevealWorkspace).not.toHaveBeenCalled()
     expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
     expect(mocks.activateTerminalTabOnOwner).not.toHaveBeenCalled()
   })
@@ -225,10 +232,13 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
     expect(revealedAfterRefresh).toBe(true)
     expect(mocks.refreshWebRuntimeSessionTabsSnapshot).toHaveBeenCalledWith('env-build', 'wt-1')
     expect(mocks.activateTabAndFocusPane).toHaveBeenCalledWith('web-terminal-tab-1', 'leaf-new', {
-      flashFocusedPane: true
+      flashFocusedPane: true,
+      collapseExpandedPane: true
     })
 
     // When the leaf still is not mirrored after refresh, hand off validation/activation to the paired owner.
+    mocks.activateAndRevealWorkspace.mockReset()
+    mocks.activateAndRevealWorkspace.mockReturnValue(true)
     mocks.activateTabAndFocusPane.mockReset()
     mocks.activateTerminalTabOnOwner.mockReset()
     mocks.activateTerminalTabOnOwner.mockReturnValueOnce(Promise.resolve(true))
@@ -240,6 +250,10 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
       leafId: 'leaf-unmirrored'
     })
     expect(revealedByOwner).toBe(true)
+    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('wt-1', {
+      executionHostId: 'runtime:env-build',
+      providesInitialSurface: true
+    })
     expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
     expect(mocks.activateTerminalTabOnOwner).toHaveBeenCalledWith(
       'wt-1',
@@ -248,7 +262,9 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
       'env-build'
     )
 
-    // If the paired owner rejects a genuinely stale leaf, reveal fails without focusing another pane.
+    // If the paired owner rejects a genuinely stale leaf, reveal fails without switching worktrees or focusing another pane.
+    mocks.activateAndRevealWorkspace.mockReset()
+    mocks.activateAndRevealWorkspace.mockReturnValue(true)
     mocks.activateTerminalTabOnOwner.mockReturnValueOnce(Promise.resolve(false))
     const rejectedByOwner = await revealTerminalOnDesktopHost({
       environmentId: 'env-build',
@@ -257,6 +273,7 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
       leafId: 'leaf-stale'
     })
     expect(rejectedByOwner).toBe(false)
+    expect(mocks.activateAndRevealWorkspace).not.toHaveBeenCalled()
     expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
   })
 
@@ -290,7 +307,8 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
     )
     expect(localResult).toBe(true)
     expect(mocks.activateTabAndFocusPane).toHaveBeenCalledWith('tab-local', 'leaf-local', {
-      flashFocusedPane: true
+      flashFocusedPane: true,
+      collapseExpandedPane: true
     })
   })
 })

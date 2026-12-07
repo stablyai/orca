@@ -13,6 +13,9 @@ import {
   sortHostsByLastConnected
 } from '../../host-catalog/host-catalog-selection'
 import { loadHostCatalog } from '../../host-catalog/host-store'
+import { readRecordedHostInstallation } from '../../host-descriptors/direct-pairing-installations'
+import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
+import { readHostDescriptor } from '../../host-descriptors/host-descriptor-store'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
@@ -23,9 +26,14 @@ import { relaysToServers } from '../../worktree/execution-hosts/execution-host-s
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { sessionTerminalClientFocusResult } from '../session/mobile-session-terminal-operations'
 import {
+  buildDirectHostCandidate,
+  DEADLINE_EXCEEDED,
   executeMobileClientFocusRequest,
   executeMobileTerminalLink,
-  type CollectedMobileHostCandidates
+  probeDirectHostIdentity,
+  raceWithDeadline,
+  type CollectedMobileHostCandidates,
+  type ProbedDirectHostIdentity
 } from './mobile-terminal-focus-execution'
 import type {
   MobileTerminalDirectHostCandidate,
@@ -34,7 +42,8 @@ import type {
 } from './mobile-terminal-link-target'
 
 async function collectMobileHostCandidates(
-  allClients: readonly { hostId: string; client: RpcClient }[]
+  allClients: readonly { hostId: string; client: RpcClient }[],
+  deadline?: number
 ): Promise<CollectedMobileHostCandidates> {
   const clientsByHostId = new Map(allClients.map((entry) => [entry.hostId, entry.client]))
   const catalog = await loadHostCatalog().catch(() => [])
@@ -45,54 +54,84 @@ async function collectMobileHostCandidates(
   for (const profile of profiles) {
     seenHostIds.add(profile.id)
     const client = clientsByHostId.get(profile.id)
-    const status = client ? connectionHostStatus(client)?.status : undefined
-    directHosts.push({
-      hostId: profile.id,
-      name: profile.name,
-      machineName: status?.machineName ?? profile.lastKnownMachineName ?? null,
-      runtimeId: status?.runtimeId ?? null,
-      installationId: status?.hostDescriptor?.installationId ?? null
-    })
+    const liveStatus =
+      client?.getState() === 'connected' ? connectionHostStatus(client)?.status : undefined
+    directHosts.push(
+      buildDirectHostCandidate({
+        hostId: profile.id,
+        name: profile.name,
+        liveStatus,
+        recorded: readHostDescriptor(profile.id),
+        recordedInstallationId: readRecordedHostInstallation(profile.id),
+        profile
+      })
+    )
   }
   for (const entry of allClients) {
     if (seenHostIds.has(entry.hostId)) {
       continue
     }
-    const status = connectionHostStatus(entry.client)?.status
-    directHosts.push({
-      hostId: entry.hostId,
-      name: status?.machineName ?? entry.hostId,
-      machineName: status?.machineName ?? null,
-      runtimeId: status?.runtimeId ?? null,
-      installationId: status?.hostDescriptor?.installationId ?? null
-    })
+    const liveStatus =
+      entry.client.getState() === 'connected'
+        ? connectionHostStatus(entry.client)?.status
+        : undefined
+    directHosts.push(
+      buildDirectHostCandidate({
+        hostId: entry.hostId,
+        liveStatus,
+        recorded: readHostDescriptor(entry.hostId),
+        recordedInstallationId: readRecordedHostInstallation(entry.hostId)
+      })
+    )
   }
 
   const relayedHosts: MobileTerminalRelayedHostCandidate[] = []
-  await Promise.all(
-    allClients.map(async ({ hostId, client }) => {
-      const status = connectionHostStatus(client)?.status
-      const capabilities = status?.capabilities ?? []
-      if (client.getState() !== 'connected' || !relaysToServers(client, capabilities)) {
-        return
-      }
-      const feed = relayHostsFeed(client)
-      const hosts = await feed.readAll().catch(() => null)
-      if (!hosts) {
-        return
-      }
-      for (const host of hosts) {
-        relayedHosts.push({
-          pairedHostId: hostId,
-          executionHost: host.hostId,
-          name: host.label,
-          installationId: host.installationId ?? null
-        })
-      }
-    })
-  )
+  const remainingMs = deadline !== undefined ? deadline - Date.now() : Number.POSITIVE_INFINITY
+  if (remainingMs > 0) {
+    // Bound relay discovery within half the remaining request budget so a slow relay cannot starve direct acquisition.
+    const relayDeadline =
+      deadline !== undefined
+        ? Math.min(deadline, Date.now() + Math.max(1, Math.floor(remainingMs / 2)))
+        : undefined
+    await Promise.all(
+      allClients.map(async ({ hostId, client }) => {
+        const status = connectionHostStatus(client)?.status
+        const capabilities = status?.capabilities ?? []
+        if (client.getState() !== 'connected' || !relaysToServers(client, capabilities)) {
+          return
+        }
+        const feed = relayHostsFeed(client)
+        const readPromise = feed.readAll().catch(() => null)
+        const hosts =
+          relayDeadline !== undefined
+            ? await raceWithDeadline(readPromise, relayDeadline)
+            : await readPromise
+        if (!hosts || hosts === DEADLINE_EXCEEDED) {
+          return
+        }
+        for (const host of hosts) {
+          relayedHosts.push({
+            pairedHostId: hostId,
+            executionHost: host.hostId,
+            name: host.label,
+            installationId: host.installationId ?? null
+          })
+        }
+      })
+    )
+  }
 
   return { directHosts, relayedHosts, clientsByHostId }
+}
+
+function probeAndRecordDirectHostIdentity(
+  hostId: string,
+  client: RpcClient,
+  deadline: number
+): Promise<ProbedDirectHostIdentity | null> {
+  return probeDirectHostIdentity(hostId, client, deadline, (status) => {
+    recordHostDescriptorFromStatus(hostId, status)
+  })
 }
 
 /** Handles both tapped `terminal:` markdown links and incoming `orca terminal switch --on-client` focus requests. */
@@ -130,6 +169,7 @@ export function MobileTerminalFocusRouter(): null {
           isCurrent,
           rpcClients,
           collectCandidates: collectMobileHostCandidates,
+          probeHostIdentity: probeAndRecordDirectHostIdentity,
           navigateToPlace
         })
         if (result.kind === 'ambiguous') {
@@ -188,6 +228,7 @@ export function MobileTerminalFocusRouter(): null {
           target,
           rpcClients,
           collectCandidates: collectMobileHostCandidates,
+          probeHostIdentity: probeAndRecordDirectHostIdentity,
           navigateToPlace
         })
       } catch {

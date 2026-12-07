@@ -9,6 +9,8 @@ export type HostMachineDescriptor = {
   platform: NodeJS.Platform | null
   /** Absent reads as null: the desktop predates machine info. */
   machine?: HostMachine | null
+  runtimeId?: string | null
+  installationId?: string | null
 }
 
 // Live descriptor state complements stored lastKnown fields; host-descriptor-recorder writes both.
@@ -21,7 +23,9 @@ export function recordHostDescriptor(hostId: string, descriptor: HostMachineDesc
   if (
     previous?.machineName === descriptor.machineName &&
     previous.platform === descriptor.platform &&
-    sameHostMachine(previous.machine ?? null, descriptor.machine ?? null)
+    sameHostMachine(previous.machine ?? null, descriptor.machine ?? null) &&
+    (previous.runtimeId ?? null) === (descriptor.runtimeId ?? null) &&
+    (previous.installationId ?? null) === (descriptor.installationId ?? null)
   ) {
     return
   }
@@ -29,6 +33,10 @@ export function recordHostDescriptor(hostId: string, descriptor: HostMachineDesc
   for (const listener of listenersByHostId.get(hostId) ?? []) {
     listener()
   }
+}
+
+export function readHostDescriptor(hostId: string): HostMachineDescriptor | null {
+  return descriptorByHostId.get(hostId) ?? null
 }
 
 /** Drops a removed host's entry so a later re-pair cannot inherit the dead pairing's descriptor. */

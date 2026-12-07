@@ -135,12 +135,6 @@ async function tryRevealTerminalOnDesktopHost(args: {
   executionHostId: ExecutionHostId
   allowOwnerActivationFallback: boolean
 }): Promise<boolean> {
-  const activated = activateAndRevealWorkspace(args.worktreeId, {
-    executionHostId: args.executionHostId
-  })
-  if (activated === false) {
-    return false
-  }
   const windowTabId = toDesktopWindowTabId(args.tabId, args.environmentId)
   const localCheck = checkLocalDesktopTerminalTarget(
     useAppStore.getState(),
@@ -149,7 +143,16 @@ async function tryRevealTerminalOnDesktopHost(args: {
     args.leafId
   )
   if (localCheck === 'matched') {
-    activateTabAndFocusPane(windowTabId, args.leafId, { flashFocusedPane: true })
+    const activated = activateAndRevealWorkspace(args.worktreeId, {
+      executionHostId: args.executionHostId
+    })
+    if (activated === false) {
+      return false
+    }
+    activateTabAndFocusPane(windowTabId, args.leafId, {
+      flashFocusedPane: true,
+      collapseExpandedPane: true
+    })
     void activateTerminalTabOnOwner(args.worktreeId, windowTabId, args.leafId, args.environmentId)
     return true
   }
@@ -162,10 +165,15 @@ async function tryRevealTerminalOnDesktopHost(args: {
     args.leafId,
     args.environmentId
   )
-  if (!ownerActivation) {
+  if (!ownerActivation || !(await ownerActivation)) {
     return false
   }
-  return await ownerActivation
+  return (
+    activateAndRevealWorkspace(args.worktreeId, {
+      executionHostId: args.executionHostId,
+      providesInitialSurface: true
+    }) !== false
+  )
 }
 
 /** Reveals a terminal pane on the local host or a paired server, loading the server's catalog once if needed. */
