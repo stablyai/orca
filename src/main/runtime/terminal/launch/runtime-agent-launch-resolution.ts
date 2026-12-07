@@ -108,6 +108,14 @@ export function resolveLaunchedAgent(
   const recognized = resolveLaunchCommandPaneAgent(command)
   // A known agent run headless (`claude --print`) has no composer; only an unrecognized override keeps the plan.
   if (recognized || recognizeAgentLaunchCommand(command, { includeHeadlessOneShot: true })) {
+    // Shared-binary variants (e.g. codebuddy-cn launching `codebuddy`) retain their planned identity.
+    if (
+      recognized &&
+      isTuiAgent(plannedAgent) &&
+      TUI_AGENT_CONFIG[plannedAgent].detectCmd === TUI_AGENT_CONFIG[recognized].detectCmd
+    ) {
+      return plannedAgent
+    }
     return recognized
   }
   return isTuiAgent(plannedAgent) ? plannedAgent : null

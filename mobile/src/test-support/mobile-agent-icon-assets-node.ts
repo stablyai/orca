@@ -12,6 +12,7 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   trae: 8,
   'prime-agent': 9,
   codebuddy: 10,
+  'codebuddy-cn': 42,
   qoder: 11,
   'qoder-cn': 12,
   gemini: 13,

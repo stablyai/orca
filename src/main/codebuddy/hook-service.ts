@@ -32,3 +32,15 @@ export const codebuddyHookService = new ClaudeHookService({
   },
   hookPlan: CODEBUDDY_MANAGED_HOOK_PLAN
 })
+
+export const codebuddyCnHookService = new ClaudeHookService({
+  agent: 'codebuddy-cn',
+  source: 'codebuddy-cn',
+  displayName: 'CodeBuddy CN',
+  settings: {
+    configDirName: '.codebuddy-cn',
+    scriptBaseName: 'codebuddy-cn-hook',
+    usesWindowsCompatLauncher: true
+  },
+  hookPlan: CODEBUDDY_MANAGED_HOOK_PLAN
+})

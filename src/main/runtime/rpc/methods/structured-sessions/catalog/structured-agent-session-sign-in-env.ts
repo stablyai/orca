@@ -37,9 +37,16 @@ export function agentSessionSignInAccountEnv(
   if (!('accountHomeVariable' in account.pin)) {
     return {}
   }
-  const variable = account.pin.accountHomeVariable
-  const value = account.environment(home, launchEnv)[variable]
-  return value === undefined ? {} : { [variable]: value }
+  const applied = account.environment(home, launchEnv)
+  const variables = [account.pin.accountHomeVariable, ...(account.pin.launchVariables ?? [])]
+  const result: Record<string, string> = {}
+  for (const variable of variables) {
+    const value = applied[variable]
+    if (value !== undefined) {
+      result[variable] = value
+    }
+  }
+  return result
 }
 
 export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [

@@ -49,7 +49,7 @@ function readCompatibleState(
 }
 
 export function normalizeCompatibleLifecycleEvent(
-  source: 'qoder' | 'qoder-cn' | 'codebuddy',
+  source: 'qoder' | 'qoder-cn' | 'codebuddy' | 'codebuddy-cn',
   state: HookListenerState,
   eventName: unknown,
   promptText: string,
@@ -59,16 +59,17 @@ export function normalizeCompatibleLifecycleEvent(
   if (shouldIgnoreCompactContinuationUserPromptSubmit(eventName, promptText)) {
     return null
   }
+  const isCodebuddy = source === 'codebuddy' || source === 'codebuddy-cn'
   // CodeBuddy emits SessionStart after UserPromptSubmit, so it cannot settle a turn.
-  if (source === 'codebuddy' && eventName === 'SessionStart') {
+  if (isCodebuddy && eventName === 'SessionStart') {
     return null
   }
   // CodeBuddy also fires PermissionRequest before auto-review allows; real prompts send Notification.
-  if (source === 'codebuddy' && eventName === 'PermissionRequest') {
+  if (isCodebuddy && eventName === 'PermissionRequest') {
     return null
   }
   const stateName =
-    source === 'codebuddy' && eventName === 'PreToolUse'
+    isCodebuddy && eventName === 'PreToolUse'
       ? 'working'
       : readCompatibleState(eventName, hookPayload)
   if (!stateName) {
@@ -77,7 +78,7 @@ export function normalizeCompatibleLifecycleEvent(
   const resetOnNewTurn = isNewTurnEvent(source, eventName)
   const toolFields = extractToolFields(source, eventName, hookPayload)
   if (
-    source === 'codebuddy' &&
+    isCodebuddy &&
     eventName === 'Notification' &&
     hookPayload.notification_type === 'permission_prompt' &&
     hookPayload.message === 'needs your permission to use AskUserQuestion'
@@ -91,7 +92,7 @@ export function normalizeCompatibleLifecycleEvent(
     prompt: resolvePrompt(
       state,
       paneKey,
-      source === 'codebuddy' && eventName === 'Notification' ? '' : promptText,
+      isCodebuddy && eventName === 'Notification' ? '' : promptText,
       { resetOnNewTurn }
     ),
     toolName: snapshot.toolName,

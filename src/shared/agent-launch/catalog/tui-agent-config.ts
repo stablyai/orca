@@ -14,6 +14,9 @@ function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   }
 }
 
+// prettier-ignore
+const CODEBUDDY_TUI_CONFIG: TuiAgentConfigSource = { detectCmd: 'codebuddy', detectCmdAliases: ['cbc'], promptInjectionMode: 'argv' }
+
 const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   claude: {
     detectCmd: 'claude',
@@ -52,11 +55,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: runs the same Claude binary, so Ctrl+Enter must match `claude`.
     ctrlEnterEncoding: 'csi-u'
   },
-  codebuddy: {
-    detectCmd: 'codebuddy',
-    detectCmdAliases: ['cbc'],
-    promptInjectionMode: 'argv'
-  },
+  codebuddy: CODEBUDDY_TUI_CONFIG,
+  'codebuddy-cn': CODEBUDDY_TUI_CONFIG,
   openclaude: {
     detectCmd: 'openclaude',
     promptInjectionMode: 'argv',

@@ -9,7 +9,13 @@ import { resolveStructuredEnvAccountHomePath } from '../../runtime/agent-session
 
 import type { AcpPreparedAccount } from './acp-launch-contract'
 
-type AccountPin = { accountHomeVariable: string } | { accountLocatorKind: 'opencode' }
+type AccountPin =
+  | {
+      accountHomeVariable: string
+      /** Additional child-env variables populated from this account home (e.g. shared-binary variants). */
+      launchVariables?: readonly string[]
+    }
+  | { accountLocatorKind: 'opencode' }
 
 export type AcpAccountBinding = {
   pin: AccountPin

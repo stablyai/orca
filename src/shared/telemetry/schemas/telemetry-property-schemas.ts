@@ -13,6 +13,7 @@ export const AGENT_KIND_VALUES = [
   'claude-code',
   'claude-agent-teams',
   'codebuddy',
+  'codebuddy-cn',
   'openclaude',
   'codex',
   'autohand',

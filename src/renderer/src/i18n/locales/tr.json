@@ -2856,6 +2856,7 @@
           "mimo_code_label": "MiMo Code",
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
+          "codebuddy_cn_label": "CodeBuddy CN",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code"

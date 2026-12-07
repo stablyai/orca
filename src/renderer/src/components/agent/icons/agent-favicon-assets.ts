@@ -68,5 +68,6 @@ export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   zcode: zcodeUrl,
   openclaw: openclawUrl,
   jcode: jcodeUrl,
-  codebuddy: codebuddyUrl
+  codebuddy: codebuddyUrl,
+  'codebuddy-cn': codebuddyUrl
 }

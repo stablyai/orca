@@ -2,6 +2,7 @@
 export const NODE_PACKAGE_SCRIPT_ENTRYPOINTS: Record<string, readonly string[]> = {
   codex: ['node_modules/@openai/codex/'],
   codebuddy: ['node_modules/@tencent-ai/codebuddy-code/'],
+  'codebuddy-cn': ['node_modules/@tencent-ai/codebuddy-code/'],
   gemini: ['node_modules/@google/gemini-cli/'],
   // npm ZCode runs as Node dist/zcode.cjs; only SEA builds expose the foreground name.
   // Why vendor/ only: zcode-app-cli's bin/zcode.js launcher shares the runtime's process group, and a same-group zcode ancestor would make hook ownership unprovable.
