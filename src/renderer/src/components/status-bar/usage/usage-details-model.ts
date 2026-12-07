@@ -116,7 +116,7 @@ export function buildAccountRowFromLimits(options: {
     label,
     sub,
     active,
-    status: isFetching ? 'loading' : 'notChecked',
+    status: 'notChecked',
     updatedAt,
     stale: false,
     windows: []
@@ -269,7 +269,7 @@ export function formatRunOutTimestamp(
   if (sameDay) {
     return time
   }
-  if (timestampMs - now < SIX_DAYS_MS) {
+  if (timestampMs > now && timestampMs - now < SIX_DAYS_MS) {
     const weekday = new Intl.DateTimeFormat(intlLocale, { weekday: 'short' }).format(target)
     return `${weekday} ${time}`
   }

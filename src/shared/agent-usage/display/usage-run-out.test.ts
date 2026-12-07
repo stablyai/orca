@@ -107,4 +107,33 @@ describe('estimateWindowRunOut', () => {
       expect(underDay.at).toBeLessThan(NOW + 180 * MIN)
     }
   })
+
+  it('guards non-finite inputs and never rounds an imminent run-out into the past', () => {
+    expect(
+      estimateWindowRunOut({
+        memberCount: 1,
+        pooledUsedPercent: Number.NaN,
+        windowMinutes: 300,
+        meanElapsedShare: 0.5,
+        soonestResetAt: NOW + 150 * MIN,
+        meanResetRemainingMs: 150 * MIN,
+        now: NOW
+      })
+    ).toEqual({ kind: 'none' })
+
+    const justPastQuarter = NOW + 2 * MIN
+    const imminent = estimateWindowRunOut({
+      memberCount: 1,
+      pooledUsedPercent: 99,
+      windowMinutes: 300,
+      meanElapsedShare: 0.5,
+      soonestResetAt: justPastQuarter + 150 * MIN,
+      meanResetRemainingMs: 150 * MIN,
+      now: justPastQuarter
+    })
+    expect(imminent.kind).toBe('out')
+    if (imminent.kind === 'out') {
+      expect(imminent.at).toBeGreaterThan(justPastQuarter)
+    }
+  })
 })

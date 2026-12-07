@@ -91,4 +91,27 @@ describe('computeAccountWindowPool', () => {
     expect(isReadingStale(NOW - STALE_READING_THRESHOLD_MS - 1, NOW)).toBe(true)
     expect(isReadingStale(0, NOW)).toBe(false)
   })
+
+  it('skips non-finite usedPercent members instead of inflating remaining capacity', () => {
+    const members: AccountPoolMember[] = [
+      {
+        id: 'bad',
+        usedPercent: Number.NaN,
+        windowMinutes: 300,
+        resetsAt: NOW + 60 * MIN,
+        updatedAt: NOW - MIN
+      },
+      {
+        id: 'good',
+        usedPercent: 80,
+        windowMinutes: 300,
+        resetsAt: NOW + 60 * MIN,
+        updatedAt: NOW - MIN
+      }
+    ]
+    const pool = computeAccountWindowPool(members, 'remaining', NOW)!
+    expect(pool.count).toBe(1)
+    expect(pool.pooledUsedPercent).toBe(80)
+    expect(computeAccountWindowPool([members[0]], 'remaining', NOW)).toBeNull()
+  })
 })

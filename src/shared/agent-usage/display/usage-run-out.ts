@@ -23,7 +23,11 @@ export type UsageRunOutInput = {
 
 /** Average-rate run-out estimate for the current window using resetsAt + windowMinutes only. */
 export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstimate {
-  if (input.memberCount <= 0) {
+  if (
+    input.memberCount <= 0 ||
+    !Number.isFinite(input.pooledUsedPercent) ||
+    !Number.isFinite(input.now)
+  ) {
     return { kind: 'none' }
   }
   const used = Math.max(0, Math.min(100, input.pooledUsedPercent))
@@ -33,6 +37,8 @@ export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstima
   }
   if (
     input.meanElapsedShare === null ||
+    !Number.isFinite(input.meanElapsedShare) ||
+    !Number.isFinite(input.windowMinutes) ||
     input.windowMinutes <= 0 ||
     input.meanElapsedShare < MIN_ELAPSED_FOR_ESTIMATE ||
     used < MIN_USED_FOR_ESTIMATE
@@ -43,7 +49,7 @@ export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstima
   const ratePerMin = used / (input.meanElapsedShare * input.windowMinutes)
   const outInMin = left / ratePerMin
   const meanResetMin =
-    input.meanResetRemainingMs !== null
+    input.meanResetRemainingMs !== null && Number.isFinite(input.meanResetRemainingMs)
       ? input.meanResetRemainingMs / MINUTE_MS
       : (1 - input.meanElapsedShare) * input.windowMinutes
   if (outInMin >= meanResetMin) {
@@ -51,6 +57,10 @@ export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstima
   }
 
   const stepMs = (outInMin > DAY_MINUTES ? 60 : 15) * MINUTE_MS
-  const at = Math.round((input.now + outInMin * MINUTE_MS) / stepMs) * stepMs
+  const rawAt = input.now + outInMin * MINUTE_MS
+  let at = Math.round(rawAt / stepMs) * stepMs
+  if (at <= input.now) {
+    at = Math.ceil(rawAt / stepMs) * stepMs
+  }
   return { kind: 'out', at }
 }

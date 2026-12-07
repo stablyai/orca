@@ -43,7 +43,8 @@ export function computeAccountWindowPool(
   display: UsagePercentageDisplay,
   now: number
 ): AccountWindowPool | null {
-  const count = members.length
+  const finiteMembers = members.filter((member) => Number.isFinite(member.usedPercent))
+  const count = finiteMembers.length
   if (count === 0) {
     return null
   }
@@ -58,7 +59,7 @@ export function computeAccountWindowPool(
   const segments: AccountPoolSegment[] = []
   let cursorDeg = 0
 
-  for (const member of members) {
+  for (const member of finiteMembers) {
     const used = clampUsedPercent(member.usedPercent)
     usedSum += used
 
