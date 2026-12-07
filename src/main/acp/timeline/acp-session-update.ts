@@ -199,11 +199,6 @@ export function acpSessionUpdate(
           update.sessionUpdate === 'tool_call'
         )
       }
-      const backgrounded = tools.backgroundTask(update, dialect, at)
-      if (backgrounded) {
-        applyIdleWork()
-        return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
-      }
       const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
@@ -217,6 +212,34 @@ export function acpSessionUpdate(
       const tasks = (
         call ? (dialect.toolBackgroundTasks?.(update, call, dialect) ?? []) : []
       ).filter((task) => !subagents.has(task.taskId))
+      const backgrounded = tools.backgroundTask(update, dialect, at)
+      if (backgrounded) {
+        // A handed-off call's still-running receipt pins its shell id beside the call-keyed task,
+        // or nothing ever settles the shell's own row; the handoff's working row carries the label.
+        const shellId = dialect.toolReceiptRunning?.(update)
+        const pin =
+          shellId && dialect.reactiveWakeups
+            ? [
+                {
+                  taskId: shellId,
+                  state: 'working' as const,
+                  kind: backgrounded.kind ?? 'command',
+                  parentToolUseId: update.toolCallId,
+                  ...(backgrounded.fallbackLabel
+                    ? { fallbackLabel: backgrounded.fallbackLabel }
+                    : {})
+                }
+              ]
+            : []
+        return [
+          ...prefix,
+          ...backgroundTasks.translate([backgrounded], join.join),
+          ...backgroundTasks.translate(
+            pin.filter((task) => task.taskId !== backgrounded.taskId),
+            join.join
+          )
+        ]
+      }
       return [
         ...prefix,
         ...events,

@@ -150,23 +150,30 @@ const shellCommandInputSchema = lazyZodSchema(() =>
   z.looseObject({ command: z.string().trim().min(1) })
 )
 
+/** A completed receipt whose metadata still reports the shell running, keyed by its shell id. */
+function opencodeToolReceiptRunning(update: ToolCallUpdate): string | false {
+  if (update.sessionUpdate !== 'tool_call_update' || update.status !== 'completed') {
+    return false
+  }
+  const shell = backgroundShellSchema.safeParse(update.rawOutput).data
+  return (
+    shell?.metadata?.status === 'running' &&
+    typeof shell.metadata.shellID === 'string' &&
+    shell.metadata.shellID
+  )
+}
+
 function opencodeToolBackgroundTasks(
   update: ToolCallUpdate,
   tool: AgentJournalToolCallItem,
   dialect?: Pick<AcpDialect, 'reactiveWakeups'>
 ): AcpBackgroundTaskUpdate[] {
   // Kilo and Mimo reuse this dialect without reactiveWakeups, so nothing settles a pin there.
-  if (!dialect?.reactiveWakeups) {
-    return []
-  }
-  if (update.sessionUpdate !== 'tool_call_update' || update.status !== 'completed') {
+  if (!dialect?.reactiveWakeups || !opencodeToolReceiptRunning(update)) {
     return []
   }
   const shell = backgroundShellSchema.safeParse(update.rawOutput).data
-  const shellId = shell?.metadata?.shellID
-  if (shell?.metadata?.status !== 'running' || !shellId) {
-    return []
-  }
+  const shellId = shell!.metadata!.shellID!
   const command = shellCommandInputSchema.safeParse(tool.input).data?.command
   return [
     {
@@ -272,5 +279,6 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   // settle early and exits are never read; upgrade once upstream lands per-shell completion
   // (anomalyco/opencode#67647) as a session_info_update carrying the shell id and exit code.
   wakeSettlesBackgroundTasks: true,
-  toolBackgroundTasks: opencodeToolBackgroundTasks
+  toolBackgroundTasks: opencodeToolBackgroundTasks,
+  toolReceiptRunning: opencodeToolReceiptRunning
 }

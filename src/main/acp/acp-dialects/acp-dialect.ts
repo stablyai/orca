@@ -261,6 +261,9 @@ export type AcpDialect = {
     tool: AgentJournalToolCallItem,
     dialect?: AcpDialect
   ): AcpBackgroundTaskUpdate[]
+  /** A receipt reading as final that the dialect knows still runs (e.g. OpenCode background
+   *  shells): its background id, or false; a handed-off task it belongs to must not settle on it. */
+  toolReceiptRunning?(update: ToolCallUpdate): string | false
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(

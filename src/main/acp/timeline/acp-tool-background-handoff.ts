@@ -16,8 +16,8 @@ const rawExitCodeSchema = lazyZodSchema(() => z.looseObject({ exitCode: z.number
 const BACKGROUND_REPORT_MAX_CHARS = 500
 
 type BackgroundedCall =
-  | { state: 'running'; turn?: string; liveInTurn: boolean }
-  | { state: 'settled'; update: AcpBackgroundTaskUpdate; liveInTurn: boolean }
+  | { state: 'running'; turn?: string; liveInTurn: boolean; label?: string }
+  | { state: 'settled'; update: AcpBackgroundTaskUpdate; liveInTurn: boolean; label?: string }
 
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
@@ -41,13 +41,14 @@ export class AcpToolBackgroundHandoff {
     options?: { turn?: string; liveInTurn?: boolean; startedAt?: number }
   ): { event: ProviderTimelineEvent; task: AcpBackgroundTaskUpdate } {
     const liveInTurn = options?.liveInTurn === true
+    const command = commandInputSchema.safeParse(input).data?.command
     this.entries.set(callId, {
       state: 'running',
+      label: command ?? body.name,
       ...(liveInTurn && options?.turn !== undefined
         ? { turn: options.turn, liveInTurn: true }
         : { liveInTurn: false })
     })
-    const command = commandInputSchema.safeParse(input).data?.command
     return {
       event: {
         type: 'item.close',
@@ -77,6 +78,11 @@ export class AcpToolBackgroundHandoff {
     return this.entries.has(toolCallId)
   }
 
+  /** The label the handoff derived from the call's input, for rows the call spawns later. */
+  label(toolCallId: string): string | undefined {
+    return this.entries.peek(toolCallId)?.label
+  }
+
   /** Tasks inferred at turn end (or demoted once idle) stay out of live child work so they never pin an idle session busy. */
   hidesFromChildWork(taskId: string): boolean {
     const entry = this.entries.peek(taskId)
@@ -98,10 +104,20 @@ export class AcpToolBackgroundHandoff {
       return held.update
     }
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
-    if (normalized.status !== 'completed' && normalized.status !== 'failed') {
+    if (
+      (normalized.status !== 'completed' && normalized.status !== 'failed') ||
+      // A receipt the dialect knows still runs must not latch the settlement.
+      (dialect.toolReceiptRunning?.(normalized) !== undefined &&
+        dialect.toolReceiptRunning(normalized) !== false)
+    ) {
       return held.state === 'settled'
         ? held.update
-        : { taskId: normalized.toolCallId, state: 'working' }
+        : {
+            taskId: normalized.toolCallId,
+            state: 'working',
+            // Rows the call spawns off a still-running receipt reuse its label.
+            ...(held.label ? { fallbackLabel: held.label } : {})
+          }
     }
     const exitCode = rawExitCodeSchema.safeParse(normalized.rawOutput).data?.exitCode
     const failed = normalized.status === 'failed' || (exitCode !== undefined && exitCode !== 0)

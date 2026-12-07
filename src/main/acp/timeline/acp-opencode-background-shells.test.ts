@@ -167,6 +167,43 @@ describe('OpenCode background shell tasks', () => {
     }
   )
 
+  it('keeps a handed-off call working and pins its shell when the running receipt arrives after end_turn', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_bg',
+        title: 'shell',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { command: 'gh run watch', background: true }
+      },
+      100
+    )
+    // The turn ends while the call still reads in_progress: Orca hands it off keyed by the call id.
+    h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200)
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['call_bg'])
+
+    // The completed receipt carrying running-shell metadata arrives late.
+    const events = h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_bg',
+        status: 'completed',
+        rawOutput: { metadata: { status: 'running', shellID: 'sh_1' } }
+      },
+      300
+    )
+    const tasks = h.blocks(events)
+    // The call-keyed task must not latch 'done', and the shell must pin beside it.
+    expect(tasks).not.toContainEqual(expect.objectContaining({ taskId: 'call_bg', state: 'done' }))
+    expect(tasks).toContainEqual(
+      expect.objectContaining({ taskId: 'sh_1', state: 'working', label: 'gh run watch' })
+    )
+    expect(h.translator.backgroundTasks.runningIds.sort()).toEqual(['call_bg', 'sh_1'])
+  })
+
   it('does not settle pinned tasks on a dropped frame that minted no accepted wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)
