@@ -160,6 +160,7 @@ export function BotFeishuDetailsScreen({
           appId={state.appId}
           sourceOwner={sourceOwner}
           onError={onError}
+          onSuccess={onSuccess}
         />
       ) : null}
       <BotFeishuRulesFields

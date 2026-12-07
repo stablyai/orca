@@ -14,12 +14,14 @@ export function BotFeishuPairingFields({
   bot,
   appId,
   sourceOwner,
-  onError
+  onError,
+  onSuccess
 }: {
   bot: Bot
   appId: string | undefined
   sourceOwner: HttpLinkSourceOwner
   onError: () => void
+  onSuccess?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
@@ -27,6 +29,7 @@ export function BotFeishuPairingFields({
     setBusy(true)
     try {
       await feishuCall(bot, 'startPairing', { botId: bot.id })
+      onSuccess?.()
     } catch {
       onError()
     }

@@ -40,6 +40,11 @@ export function BotFeishuQrSetup({
   const attempt = useRef(0)
   const closed = useRef(false)
   const started = useRef(false)
+  const onSuccessRef = useRef(onSuccess)
+  // Sync in the preceding effect so a changing callback cannot restart the poll, whose cleanup cancels the QR.
+  useEffect(() => {
+    onSuccessRef.current = onSuccess
+  }, [onSuccess])
 
   useEffect(() => {
     closed.current = false
@@ -115,7 +120,7 @@ export function BotFeishuQrSetup({
           return
         }
         if (next.status === 'connected') {
-          onSuccess?.()
+          onSuccessRef.current?.()
           return
         }
         if (next.status === 'error') {
@@ -142,7 +147,7 @@ export function BotFeishuQrSetup({
       clearTimeout(timer)
       void feishuCall(bot, 'qrCancel', { botId: bot.id, sessionId: session.id }).catch(() => {})
     }
-  }, [bot, session, onSuccess])
+  }, [bot, session])
 
   const cancel = (): void => {
     attempt.current += 1
