@@ -103,4 +103,21 @@ it('hands back an edit that was queued or still flushing when the window unwatch
       { worktreePath: worktree, handOver: true }
     )
   ).toBeUndefined()
+
+  await closeAllWatchers()
+
+  // A file that existed is deleted, recreated and deleted again: only its delete is left (#59267).
+  const recreated = sender()
+  await handlers.get('fs:watchWorktree')!({ sender: recreated }, { worktreePath: worktree })
+  emit(null, [
+    { type: 'delete', path: edit.path },
+    { type: 'create', path: edit.path },
+    { type: 'delete', path: edit.path }
+  ])
+  expect(
+    handlers.get('fs:unwatchWorktree')!(
+      { sender: recreated },
+      { worktreePath: worktree, handOver: true }
+    )
+  ).toEqual({ worktreePath: worktree, events: [{ kind: 'delete', absolutePath: edit.path }] })
 })

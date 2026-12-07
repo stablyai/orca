@@ -17,13 +17,13 @@ final class MobileWebShellKeyboardWarmupState {
 
   func prepare(
     now: TimeInterval,
-    hasActiveTextInput: Bool,
+    hasActiveTextInput: @autoclosure () -> Bool,
     attemptFocus: () -> Bool
   ) -> MobileWebShellKeyboardWarmupPreparation {
     if let readyAt {
       return .ready(after: max(0, readyAt - now))
     }
-    if hasActiveTextInput {
+    if hasActiveTextInput() {
       return .waitingForTextInput
     }
     if attemptFocus() {

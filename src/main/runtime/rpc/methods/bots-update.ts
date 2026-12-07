@@ -6,8 +6,14 @@ import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-out
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import type { RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds
+} from '../../../bots/bot-project-runtime-env'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
@@ -24,14 +30,30 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  const existing = context.runtime.bots.list().find((entry) => entry.id === params.botId)
-  const bot = await context.runtime.bots.update(
-    params.botId,
-    normalizeBotProjectUpdate(existing?.projectId, params.updates)
-  )
-  if (params.updates.skillProjects !== undefined) {
+  let projectChanged = false
+  const bot = await context.runtime.bots.update(params.botId, (current) => {
+    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    projectChanged =
+      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+    return normalized
+  })
+  if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    await relinkBotSkills(bot, context.runtime.listRepos())
+    const repos = context.runtime.listRepos()
+    const projectStore = {
+      getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
+      getProjects: () => context.runtime.listProjects(),
+      getProjectHostSetups: () => context.runtime.listVisibleProjectHostSetups()
+    }
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, projectStore)
+    const disabledSkills = getBotProjectDisabledSkills(bot, projectStore)
+    await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
+  }
+  if (projectChanged) {
+    // Drop live host MCP reach immediately and relaunch running chats on next turn with the new project.
+    const home = botHomeFolder(bot)
+    advanceBotToolsEpoch(home)
+    await botToolRelay.revokeHostMcp(bot.id, home)
   }
   if (params.updates.agent !== undefined) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
