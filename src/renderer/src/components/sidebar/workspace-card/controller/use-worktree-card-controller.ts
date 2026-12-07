@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
@@ -53,7 +53,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const shouldRefreshHostedReview =
     foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR
   const detailsHoverControl = useWorktreeCardDetailsHoverControl()
-  const hoverDetailsOpen = detailsHoverControl.hoverOpen
+  // Counted: a card's PR and Linear icon hovers each read reference details while open.
+  const [openReferenceHovers, setOpenReferenceHovers] = useState(0)
+  const reportReferenceHoverOpen = useCallback(
+    (open: boolean) => setOpenReferenceHovers((count) => Math.max(0, count + (open ? 1 : -1))),
+    []
+  )
+  const hoverDetailsOpen = detailsHoverControl.hoverOpen || openReferenceHovers > 0
   const { closeHover } = detailsHoverControl
   const { setTitleRenaming: setFoundationTitleRenaming } = foundation
   // The details hover stays mounted (held shut) while renaming; close it so it can't reopen when the rename ends.
@@ -188,6 +194,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ...linked,
     setTitleRenaming,
     detailsHoverControl,
+    reportReferenceHoverOpen,
     autoNameFailure,
     referenceDetails,
     reviewChecks,

@@ -132,6 +132,7 @@ const {
 const {
   thinMacFatResourceBinaries
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
+const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -797,6 +798,15 @@ module.exports = {
       // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
       stripGroupWorldWritePermissions(context.appOutDir)
     }
+    // Before app signing/packaging so the read-only compile cache is sealed into the bundle and flows into all formats.
+    await generateNodeCompileCache({
+      appOutDir: context.appOutDir,
+      resourcesDir,
+      platform: context.electronPlatformName,
+      arch: normalizeElectronArchitecture(context.arch),
+      productFilename: context.packager.appInfo.productFilename,
+      executableName: context.packager.executableName
+    })
   },
   win: {
     executableName: 'Orca',

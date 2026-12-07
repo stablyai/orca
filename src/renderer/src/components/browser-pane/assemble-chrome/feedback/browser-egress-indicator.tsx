@@ -109,7 +109,7 @@ function EgressIndicatorButton({
   )
 }
 
-/** Local browser pages in an SSH workspace: routed through the host, or opted out. */
+/** Egress for desktop browser pages in local and remote workspaces. */
 export function SshEgressIndicator({
   worktreeId
 }: {
@@ -130,15 +130,19 @@ export function SshEgressIndicator({
     settings,
     runtimeEnvironments
   )
-  if (!routeEligibility) {
+  const targetId = routeEligibility?.targetId
+  const routed = routeEligibility?.eligible ?? false
+  const hostLabel =
+    host?.kind === 'runtime'
+      ? runtimeHostLabel(settings, host.environmentId, environment?.name)
+      : targetId
+        ? (getHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel') ??
+          sshTargetLabels.get(targetId) ??
+          targetId)
+        : null
+  if (hostLabel === null) {
     return <Globe className="size-3.5 shrink-0 text-muted-foreground" />
   }
-  const { targetId, eligible: routed } = routeEligibility
-  const hostLabel = environment
-    ? runtimeHostLabel(settings, environment.id, environment.name)
-    : (getHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel') ??
-      sshTargetLabels.get(targetId) ??
-      targetId)
   return (
     <EgressIndicatorButton
       icon={routed ? <Server className="size-3.5" /> : <Monitor className="size-3.5" />}
@@ -160,7 +164,11 @@ export function SshEgressIndicator({
             )
           : t('browser.sshEgress.localDetail', 'Pages load from this machine and its network.')
       }
-      settingsSectionId={BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID}
+      settingsSectionId={
+        routeEligibility
+          ? BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
+          : BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID
+      }
     />
   )
 }

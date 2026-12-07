@@ -12,16 +12,19 @@ import type { WebSessionTabsSyncState } from '../state'
 import { environmentIdsMirroringLocalTab } from './tracking-mappings'
 
 // Without a catalog, conservatively treat every runtime named by a row as live.
-export type MirrorRowOwnershipState = WebSessionTabsSyncState &
-  Partial<
-    Pick<
-      AppState,
-      'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
-    >
+export type RuntimeEnvironmentCatalogState = Partial<
+  Pick<
+    AppState,
+    'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
   >
+>
+export type MirrorRowOwnershipState = WebSessionTabsSyncState & RuntimeEnvironmentCatalogState
 
 /** A runtime that can still publish: not removed, and listed once the catalog has settled. */
-function isLiveEnvironment(state: MirrorRowOwnershipState, environmentId: string): boolean {
+export function isLiveEnvironment(
+  state: RuntimeEnvironmentCatalogState,
+  environmentId: string
+): boolean {
   if (state.removedRuntimeEnvironmentIds?.has(environmentId)) {
     return false
   }

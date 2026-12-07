@@ -10,9 +10,9 @@ import {
   BotImportPlanInputSchema
 } from '../../shared/bots/bot-import-cards'
 import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/bot-text-scan'
-import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -28,13 +28,14 @@ function requireCaller(): string {
 }
 
 /** The --file JSON, checked here so a mistake names the field rather than failing on the host. */
-async function readCardFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
-  const text = await readFile(resolve(path), 'utf8').catch(() => {
+async function readCardFile<T>(path: string, cwd: string, schema: z.ZodType<T>): Promise<T> {
+  const bytes = await readFile(resolveCallerFilePath(path, cwd)).catch(() => {
     throw new RuntimeClientError('invalid_argument', `Can't read ${path}.`)
   })
+  const text = decodeInputText(bytes, path)
   let value: unknown
   try {
-    value = parseJsonWithoutByteOrderMark(text)
+    value = JSON.parse(text)
   } catch {
     throw new RuntimeClientError('invalid_argument', `${path} is not valid JSON.`)
   }
@@ -68,14 +69,6 @@ export function formatBotImportSources(sources: readonly BotImportSource[]): str
 
 const READ_MAX_BYTES = 512 * 1024
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.from(chunk))
-  }
-  return Buffer.concat(chunks).toString('utf8')
-}
-
 /** Why a path may not be read, checking where a link leads as well as its own name. */
 async function readRefusal(path: string): Promise<string | null> {
   const real = await realpath(path).catch(() => path)
@@ -101,7 +94,7 @@ async function listFolder(path: string): Promise<string> {
 async function readForImport(path: string): Promise<string> {
   const text =
     path === '-'
-      ? await readStdin()
+      ? await readStdin('text')
       : await (async () => {
           const refusal = await readRefusal(resolve(path))
           if (refusal) {
@@ -118,7 +111,7 @@ async function readForImport(path: string): Promise<string> {
           if (info.size > READ_MAX_BYTES) {
             throw new RuntimeClientError('invalid_argument', `${path} is too large to read.`)
           }
-          return readFile(resolve(path), 'utf8')
+          return decodeInputText(await readFile(resolve(path)), path)
         })()
   if (typeof text !== 'string') {
     return text.listing
@@ -140,18 +133,26 @@ export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       `${await readForImport(path === '-' ? path : resolveCallerFilePath(path, cwd))}\n`
     )
   },
-  'bot import plan': async ({ flags, client, json }) => {
+  'bot import plan': async ({ flags, cwd, client, json }) => {
     const callerSessionId = requireCaller()
-    const plan = await readCardFile(getRequiredStringFlag(flags, 'file'), BotImportPlanInputSchema)
+    const plan = await readCardFile(
+      getRequiredStringFlag(flags, 'file'),
+      cwd,
+      BotImportPlanInputSchema
+    )
     const result = await callBots<{ message: string }>(client, 'bots.import.plan', {
       callerSessionId,
       plan
     })
     printResult(result, json, (value) => value.message)
   },
-  'bot import done': async ({ flags, client, json }) => {
+  'bot import done': async ({ flags, cwd, client, json }) => {
     const callerSessionId = requireCaller()
-    const done = await readCardFile(getRequiredStringFlag(flags, 'file'), BotImportDoneInputSchema)
+    const done = await readCardFile(
+      getRequiredStringFlag(flags, 'file'),
+      cwd,
+      BotImportDoneInputSchema
+    )
     const result = await callBots<{ message: string }>(client, 'bots.import.done', {
       callerSessionId,
       done
