@@ -1,9 +1,9 @@
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds, groupHomeMemberBot } from '../../../bots/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { botCreatedLineage, resolveBotHomeCaller } from './runtime-bot-created-lineage'
+import { botCreatedLineage, resolveBotCaller } from './runtime-bot-created-lineage'
 import { RuntimeWorktreeLineageController } from './runtime-worktree-lineage-controller'
 import {
   enforceCreateLineageHostBoundary,
@@ -15,9 +15,13 @@ type LineageDeps = ConstructorParameters<typeof RuntimeWorktreeLineageController
 type BotLineageDeps = LineageDeps & {
   /** The workspace key an acting agent session on this host runs in; rejects any other claim. */
   getSessionWorkspaceKey(sessionId: string): Promise<string>
+  groupHomeMemberBot?: (
+    workspaceKey: string,
+    sessionId?: string
+  ) => { botId: string; folderWorkspaceId: string } | undefined
 }
 
-/** Lineage where a create from a session or terminal in a bot's home is the bot's. */
+/** Lineage + durable `botOwner` stamping from the actor issuing a create. */
 export class BotWorktreeLineageController extends RuntimeWorktreeLineageController {
   private readonly botDeps: BotLineageDeps
 
@@ -33,7 +37,10 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
           loadedBotGroupHomeFolderIds(runtime as unknown as OrcaRuntimeService)
         ),
-      getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create')
+      getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create'),
+      groupHomeMemberBot: (key, sessionId) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
+        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId)
     })
   }
 
@@ -46,17 +53,26 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
     input?: WorktreeLineageInput,
     childHostId?: ExecutionHostId
   ): Promise<WorktreeLineageResolution> {
-    const botHome = await resolveBotHomeCaller(input, {
-      deps: this.botDeps,
+    const botCaller = await resolveBotCaller(input, {
+      deps: {
+        getStore: () => this.botDeps.getStore(),
+        getSessionWorkspaceKey: (id) => this.botDeps.getSessionWorkspaceKey(id),
+        readStoreInstallationId: () => this.readStoreInstallationId(),
+        groupHomeMemberBot: this.botDeps.groupHomeMemberBot
+      },
       resolveParent: (selector) => this.resolveParent(selector),
       showCallerTerminal: (handle) => this.botDeps.showTerminal(handle)
     })
-    if (!botHome || !input) {
+    if (!botCaller || !input) {
       return super.resolveCreate(input, childHostId)
     }
-    // The bot's home replaces an ambiguous cwd parent, so that ambiguity refuses nothing here.
-    const { cwdParentAmbiguous: _ambiguous, ...unambiguous } = input
-    const resolution = await super.resolveCreate(unambiguous, childHostId)
-    return enforceCreateLineageHostBoundary(botCreatedLineage(resolution, botHome), childHostId)
+    const baseInput = botCaller.home
+      ? (({ cwdParentAmbiguous: _ambiguous, ...unambiguous }) => unambiguous)(input)
+      : input
+    const resolution = await super.resolveCreate(baseInput, childHostId)
+    const placed = botCaller.home
+      ? enforceCreateLineageHostBoundary(botCreatedLineage(resolution, botCaller), childHostId)
+      : resolution
+    return botCaller.botOwner ? { ...placed, botOwner: botCaller.botOwner } : placed
   }
 }
