@@ -2349,7 +2349,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 已設定。請在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>），讓 Orca 只將你的權杖傳送至你的 Gitea 主機。",
-        "configureServerUrlMessage": "Orca 會透過 Git 遠端偵測公開存放庫。若要使用私人存放庫，請設定 <tokenEnv>{{tokenEnv}}</tokenEnv>，並在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。"
+        "configureServerUrlMessage": "Orca 會透過 Git 遠端偵測公開存放庫。若要使用私人存放庫，請設定 <tokenEnv>{{tokenEnv}}</tokenEnv>，並在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。",
+        "invalidServerUrl": "請輸入有效的 http:// 或 https:// Gitea 伺服器 URL。",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea 伺服器 URL",
+        "saveServerUrl": "儲存",
+        "saveFailed": "無法儲存 Gitea 伺服器 URL。",
+        "envOverrideNotice": "此環境已設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>，將覆寫設定中儲存的 URL。",
+        "remoteHostUnsupported": "請更新此主機上的 Orca 或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以設定 Gitea 伺服器 URL。",
+        "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
+        "retryLoad": "重試"
       }
     }
   },
@@ -2460,7 +2469,9 @@
     "taskCreate": "建立工作區",
     "taskSearchLoading": "正在搜尋任務…",
     "taskSearchFailed": "部分任務來源無法搜尋",
-    "taskSearchRetry": "重試"
+    "taskSearchRetry": "重試",
+    "noMatches": "沒有相符結果",
+    "loadingResults": "正在載入搜尋結果"
   },
   "auto": {
     "App": {
@@ -2686,6 +2697,7 @@
           "removeProjectFailed": "刪除專案失敗",
           "wslFilesystemBoundaryTitle": "此專案儲存在 Windows 磁碟機上",
           "wslFilesystemBoundaryDescription": "此專案的 Git 在 {{distro}} 中執行，透過 WSL 檔案系統橋接存取 Windows 磁碟機。預期 git 的速度會比使用儲存在 {{distro}} 內的副本慢約 20 倍。",
+          "moveProjectFailed": "無法移動專案",
           "moveToGroupOtherHost": "無法將專案移至群組",
           "moveToGroupOtherHostDesc": "執行此專案的電腦上沒有此群組。專案只能加入儲存在同一台電腦上的群組。",
           "pendingRemovalRefused": "伺服器仍保留在其離線期間移除的專案",
@@ -4071,8 +4083,7 @@
         "workspaceSection": "工作區",
         "noWorkspaceYet": "暫無",
         "issueDescriptionLabel": "議題說明",
-        "namedUserUpdatedIssue": "{{name}} 更新了議題 · {{time}}",
-        "someoneUpdatedIssue": "有人更新了議題 · {{time}}"
+        "issueUpdated": "更新於 {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "啟動工作區",
@@ -21136,7 +21147,6 @@
         "botToolsNeedStatusHooks": "{{agent}} 機器人需要代理程式狀態鉤子：機器人的工具正是透過它們以機器人身分運作。請在「設定 → 代理程式」中為 {{agent}} 開啟，然後開始新的聊天。",
         "botToolsGatewayOutdated": "{{agent}} 的閘道仍在執行舊版 Orca 外掛，因此此機器人的工具無法以機器人身分運作。請執行 `hermes gateway stop`，然後開始新的聊天。",
         "launchPreparationFailed": "Orca 無法在執行此聊天的電腦上準備啟動 {{agent}}。",
-        "conversationOpenElsewhere": "Codex 尚未關閉此對話。請稍後重試，或關閉其他 Codex 終端機。",
         "conversationOpenInTerminal": "{{agent}} 已在另一個終端機中執行此對話。請在該處結束 {{agent}} 或關閉該終端機，以便在此繼續。",
         "chooseClaudeAccount": "請在 Claude 帳戶設定中選擇或新增一個。",
         "chooseClaudeAccountThenRunCommand": "請在 Claude 帳戶設定中選擇或新增一個，然後重新執行 /{{command}}。",
@@ -21376,6 +21386,7 @@
         "autoReviewApproveHint": "{{agent}} 可能會重試這項完全相同的操作一次，其審查仍會檢查該次重試。",
         "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
         "accountSwitch": "此回合將使用 {{from}} 完成。你的下一則訊息會使用 {{to}}。",
+        "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。請先在「AI 供應商帳戶」重新選擇帳戶，再啟動 agy。",
         "accountNotMoved": "無法將此聊天移至 {{to}}：{{reason}}",
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
@@ -21463,6 +21474,8 @@
         "chooseInAgentPicker": "在代理程式選擇器中選擇…",
         "searchModels": "搜尋模型…",
         "noModelsMatch": "沒有符合搜尋條件的模型。",
+        "noEffortLevels": "沒有可用的推理強度選項",
+        "notSet": "未設定",
         "toggleOption": "切換{{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "已傳送給代理程式 — 尚未確認",
@@ -21582,7 +21595,10 @@
           "triedSearch": "嘗試搜尋",
           "triedList": "嘗試列出",
           "triedFetch": "嘗試取得",
-          "triedSearchWeb": "嘗試搜尋網頁"
+          "triedSearchWeb": "嘗試搜尋網頁",
+          "task": "任務",
+          "scheduling": "正在排程",
+          "scheduled": "已排程"
         },
         "runBrowserOne": "已使用瀏覽器",
         "runPlanOne": "已更新計畫",
@@ -21624,6 +21640,7 @@
         "responding": "代理程式正在回覆",
         "working": "處理中…",
         "stopping": "正在停止…",
+        "waitingFor": "正在等待 {{agent}}…",
         "queueAfterStop": "將訊息加入佇列，在停止後執行",
         "sendAfterStop": "傳送訊息，在停止後執行",
         "thinking": "思考",
@@ -21987,6 +22004,7 @@
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
+        "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
         "deferredNote": "按需載入，不計入已用總量。"
@@ -23033,9 +23051,7 @@
         "stepBlocked": "關閉或清除備註後才能切換圖片",
         "title": "備註",
         "undo": "復原",
-        "zoom": "縮放",
         "zoomIn": "放大",
-        "zoomOut": "縮小",
         "annotateTooLarge": "這張圖片太大，無法繪製備註（超過 3300 萬像素）。",
         "imageNotReady": "圖片尚未準備好。",
         "closeNoMessageBox": "沒有可加入備註的訊息框。",
@@ -24351,6 +24367,7 @@
       "markdownOpenFailed": "無法開啟 Markdown 檔案。",
       "fileDuplicateFailed": "無法建立「{{name}}」的副本。",
       "fileCreateFailed": "無法建立「{{name}}」。",
+      "undoCreateKeptContent": "「{{name}}」建立後已有新增內容，因此復原時已保留。",
       "fileMoveFailed": "無法移動「{{name}}」。",
       "fileRenameFailed": "無法重新命名「{{name}}」。",
       "worktreeCreateFailed": "無法建立工作樹。",
@@ -26026,17 +26043,7 @@
       "addEmoji": "新增表情符號",
       "addEmojiTooltip": "新增表情符號（或輸入 :）",
       "noEmojiFound": "找不到表情符號",
-      "labels": "標籤：{{labels}}",
-      "peek": {
-        "closed": "已關閉",
-        "open": "開啟中",
-        "merged": "已合併",
-        "draft": "草稿",
-        "failing": "失敗",
-        "running": "待處理",
-        "cancelled": "已取消",
-        "passing": "通過"
-      }
+      "labels": "標籤：{{labels}}"
     },
     "attachments": {
       "updateRuntime": "更新遠端執行環境以更改工作區連結",
@@ -26497,6 +26504,19 @@
     },
     "messageTime": {
       "yesterday": "昨天 {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode 標籤",
+        "zeroWidth": "零寬度字元",
+        "direction": "文字方向控制字元",
+        "variationSelector": "多餘的變體選擇器",
+        "control": "控制字元",
+        "other": "其他不可見字元"
+      },
+      "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "listSeparator": "、"
     }
   },
   "quitAndStopAllSessions": {
@@ -29118,8 +29138,6 @@
         "note": "此連結僅可使用一次。請在開啟連結的裝置上用你自己的 Slack 帳戶登入；Orca Cloud 會將核准結果傳回 {{host}}。",
         "noteUntilHere": "此連結僅可使用一次，有效期限為 {{time}}。請在開啟連結的裝置上用你自己的 Slack 帳戶登入。",
         "noteHere": "此連結僅可使用一次。請在開啟連結的裝置上用你自己的 Slack 帳戶登入。",
-        "openOn": "在 {{host}} 上開啟 Slack",
-        "otherDevice": "在其他裝置上核准",
         "linkLabel": "Slack 核准連結",
         "copied": "已複製"
       }
@@ -29398,6 +29416,7 @@
       "resultsToThread": "結果傳送到事件所在的討論串",
       "resultsNowhere": "結果不傳送",
       "resultsToPlace": "結果傳送到 {{place}}",
+      "startsAutomation": "「{{automation}}」· {{results}}",
       "hostOffline": "{{bot}} 的電腦已離線",
       "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能執行此操作。",
       "errors": {
@@ -30596,6 +30615,7 @@
     "noModels": "沒有符合搜尋條件的模型。",
     "argumentsTerminalHint": "僅適用於終端機（CLI）啟動",
     "searchAgentModels": "搜尋 {{agent}} 模型…",
+    "searchAllModelsAndAgents": "搜尋所有模型和代理程式",
     "moreModelsWithCount": "更多模型 ({{total}})",
     "search": "搜尋，例如 Opus 5.5…",
     "searchAgents": "搜尋代理程式…",

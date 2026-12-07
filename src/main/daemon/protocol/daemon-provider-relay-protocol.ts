@@ -25,6 +25,7 @@ export type ProviderRelayCapability =
   | 'providerRelayAcks'
   | 'toolRelayFront'
   | 'providerRelayFlowControl'
+  | 'providerRelayTypedDialogs'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -38,7 +39,14 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
   65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
-  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  71: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs'
+  ]
 }
 
 /** What a relaying daemon of this protocol advertises: its newest row at or below it. */
@@ -280,6 +288,8 @@ export type ProviderRelayKeepSpec = {
   replies?: Record<string, unknown>
   /** The app's own note on this launch (opaque, short), handed back on each attach. */
   note?: string
+  /** Key kept answers, requests, lines and outstanding requests per ACP sessionId. */
+  perSession?: true
 }
 
 /** A kept line's seq and the name it was kept under (`a:<method>`, `q:<method>` or `l:<marker>`). */
@@ -290,6 +300,7 @@ export type ProviderRelayKeptLine = { seq: number; name: string }
 export type ProviderRelayOutstandingRequest = {
   id: number | string
   method: string
+  sessionId?: string
   answered?: true
   /** Every agent line since the request is in this attach's replay. */
   replayedWhole?: true

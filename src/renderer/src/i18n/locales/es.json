@@ -1639,7 +1639,7 @@
         "hideDetails": "Ocultar detalles",
         "showDetails": "Ver detalles",
         "hide": "Ocultar",
-        "details": "Detalles",
+        "details": "Info",
         "copyDetails": "Copiar detalles",
         "copied": "Copiado",
         "copyFailed": "No se pudieron copiar los detalles.",
@@ -1665,7 +1665,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está configurado. Introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que Orca solo envíe tu token a tu host de Gitea.",
-        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Introduce una URL válida de servidor Gitea con http:// o https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL del servidor Gitea",
+        "saveServerUrl": "Guardar",
+        "saveFailed": "No se pudo guardar la URL del servidor Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> está configurada en este entorno y anula la URL guardada en Configuración.",
+        "remoteHostUnsupported": "Actualiza Orca en este host o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para establecer la URL del servidor Gitea.",
+        "loadFailed": "No se pudo cargar la URL del servidor Gitea guardada para este host.",
+        "retryLoad": "Reintentar"
       }
     }
   },
@@ -1778,7 +1787,9 @@
     "taskSearchRetry": "Reintentar",
     "goToWebsite": "Ir a {{value0}}",
     "websiteBadge": "Sitio web",
-    "openWebsiteInNewTab": "Abrir en una nueva pestaña del navegador"
+    "openWebsiteInNewTab": "Abrir en una nueva pestaña del navegador",
+    "noMatches": "Sin resultados",
+    "loadingResults": "Cargando resultados de búsqueda"
   },
   "auto": {
     "App": {
@@ -2004,6 +2015,7 @@
           "removeProjectFailed": "No se ha podido eliminar el proyecto ",
           "wslFilesystemBoundaryTitle": "Este proyecto se almacena en una unidad de Windows",
           "wslFilesystemBoundaryDescription": "Git para este proyecto se ejecuta en {{distro}}, que llega a las unidades de Windows a través del puente del sistema de archivos WSL. Espera que git sea aproximadamente 20 veces más lento de lo que sería en una copia almacenada dentro de {{distro}}.",
+          "moveProjectFailed": "No se pudo mover el proyecto",
           "moveToGroupOtherHost": "No se pudo mover el proyecto al grupo",
           "moveToGroupOtherHostDesc": "El equipo donde se ejecuta este proyecto no tiene este grupo. Un proyecto solo puede unirse a grupos guardados en su propio equipo.",
           "pendingRemovalRefused": "El servidor conservó un proyecto que eliminaste mientras estaba sin conexión",
@@ -3413,8 +3425,7 @@
         "workspaceSection": "Espacio de trabajo",
         "noWorkspaceYet": "Ninguno todavía",
         "issueDescriptionLabel": "Descripción del issue",
-        "namedUserUpdatedIssue": "{{name}} actualizó el issue · {{time}}",
-        "someoneUpdatedIssue": "Alguien actualizó el issue · {{time}}"
+        "issueUpdated": "Actualizado {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Iniciar espacio de trabajo",
@@ -20810,7 +20821,6 @@
         "botToolsNeedStatusHooks": "Los bots de {{agent}} necesitan los Hooks de estado del agente: son lo que permite que las herramientas de un bot actúen como el bot. Actívalos para {{agent}} en Configuración → Agentes y luego inicia un chat nuevo.",
         "botToolsGatewayOutdated": "El gateway de {{agent}} todavía ejecuta una versión anterior del plugin de Orca, así que las herramientas de este bot no pueden actuar como el bot. Ejecuta `hermes gateway stop` y luego inicia un chat nuevo.",
         "launchPreparationFailed": "Orca no pudo preparar el inicio de {{agent}} en el equipo que ejecuta este chat.",
-        "conversationOpenElsewhere": "Codex sigue manteniendo abierta esta conversación. Inténtalo de nuevo en un momento o cierra otras terminales de Codex.",
         "conversationOpenInTerminal": "{{agent}} ya está ejecutando esta conversación en otra terminal. Sal de {{agent}} allí o cierra esa terminal para continuar aquí.",
         "chooseClaudeAccount": "Elija o agregue una en la configuración de Cuentas de Claude.",
         "chooseClaudeAccountThenRunCommand": "Elija o agregue una en la configuración de Cuentas de Claude y vuelva a ejecutar /{{command}}.",
@@ -21045,6 +21055,8 @@
         "chooseInAgentPicker": "Elegir en el selector del agente…",
         "searchModels": "Buscar modelos…",
         "noModelsMatch": "Ningún modelo coincide con la búsqueda.",
+        "noEffortLevels": "No hay niveles de esfuerzo disponibles",
+        "notSet": "Sin configurar",
         "toggleOption": "Alternar {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Enviado al agente — sin confirmar",
@@ -21261,6 +21273,7 @@
       "status": {
         "responding": "El agente está respondiendo",
         "stopping": "Deteniendo…",
+        "waitingFor": "Esperando a {{agent}}…",
         "queueAfterStop": "Pon en cola un mensaje para que se ejecute después de detenerse",
         "sendAfterStop": "Envía un mensaje para que se ejecute después de detenerse",
         "interruptedAfter": "Interrumpido tras {{value0}}",
@@ -21421,6 +21434,7 @@
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
+        "percentLabel": "Contexto utilizado: {{percent}} %",
         "title": "Contexto",
         "estimated": "Estimado a partir de la última respuesta.",
         "deferredNote": "Se cargan cuando se necesitan. No cuentan en el total usado."
@@ -21692,6 +21706,7 @@
         "autoReviewApproveHint": "{{agent}} puede reintentar esta misma acción una vez. Su revisión seguirá comprobando el reintento.",
         "truncatedResponse": "Respuesta del proveedor truncada (tamaño original: {{bytes}} bytes).",
         "accountSwitch": "Este turno termina con {{from}}. Tu próximo mensaje usará {{to}}.",
+        "antigravityNativeAccountChanged": "La cuenta nativa de Antigravity cambió. Vuelve a seleccionar la cuenta en «Cuentas de proveedores de IA» antes de iniciar agy.",
         "accountNotMoved": "No se pudo mover este chat a {{to}}: {{reason}}",
         "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
         "forkedFrom": "Rama creada desde",
@@ -22815,9 +22830,7 @@
         "stepBlocked": "Cierra o borra las notas para cambiar de imagen",
         "title": "Notas",
         "undo": "Deshacer",
-        "zoom": "Zoom",
         "zoomIn": "Acercar",
-        "zoomOut": "Alejar",
         "annotateTooLarge": "Esta imagen es demasiado grande para dibujar notas (más de 33 megapíxeles).",
         "imageNotReady": "La imagen aún no está lista.",
         "closeNoMessageBox": "No hay cuadro de mensaje.",
@@ -24274,6 +24287,7 @@
       "markdownOpenFailed": "No se pudo abrir el archivo markdown.",
       "fileDuplicateFailed": "No se pudo duplicar '{{name}}'.",
       "fileCreateFailed": "No se pudo crear '{{name}}'.",
+      "undoCreateKeptContent": "Se conservó el elemento '{{name}}' al deshacer porque se añadió contenido después de crearlo.",
       "fileMoveFailed": "No se pudo mover '{{name}}'.",
       "fileRenameFailed": "No se pudo cambiar el nombre de '{{name}}'.",
       "worktreeCreateFailed": "No se pudo crear el worktree.",
@@ -26916,17 +26930,7 @@
       "addEmoji": "Agregar emoji",
       "addEmojiTooltip": "Agregar emoji (o escribe :)",
       "noEmojiFound": "No se encontraron emojis",
-      "labels": "Etiquetas: {{labels}}",
-      "peek": {
-        "closed": "cerrado",
-        "open": "abierto",
-        "merged": "fusionado",
-        "draft": "borrador",
-        "failing": "fallando",
-        "running": "en curso",
-        "cancelled": "cancelado",
-        "passing": "superado"
-      }
+      "labels": "Etiquetas: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Actualiza el tiempo de ejecución remoto para cambiar los enlaces del espacio de trabajo",
@@ -27002,6 +27006,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Aún sin actualización"
+    },
     "installOnQuit": {
       "title": "Actualización lista para instalar",
       "summary": "Sal de Orca. Vuelve a abrirlo tras la instalación.",
@@ -27870,6 +27877,7 @@
     "noModels": "Ningún modelo coincide con tu búsqueda.",
     "argumentsTerminalHint": "Solo se aplica a los lanzamientos en terminal (CLI)",
     "searchAgentModels": "Buscar modelos de {{agent}}…",
+    "searchAllModelsAndAgents": "Buscar en todos los modelos y agentes",
     "moreModelsWithCount": "Más modelos ({{total}})",
     "select": "Seleccionar agente",
     "promptPlaceholder": "Agregar un prompt (opcional): / para skills, @ para archivos",
@@ -30229,8 +30237,6 @@
         "note": "Funciona una vez. Inicia sesión en Slack con tu propia cuenta allí; Orca Cloud devuelve la aprobación a {{host}}.",
         "noteUntilHere": "Funciona una vez, hasta {{time}}. Inicia sesión en Slack con tu propia cuenta allí.",
         "noteHere": "Funciona una vez. Inicia sesión en Slack con tu propia cuenta allí.",
-        "openOn": "Abrir Slack en {{host}}",
-        "otherDevice": "Aprobar en otro dispositivo",
         "linkLabel": "Enlace de aprobación de Slack",
         "copied": "Copiado"
       }

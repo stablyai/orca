@@ -174,8 +174,9 @@ describe('composer Markdown syntax', () => {
     expect(styled('1. a\n   - b\n\n    - c').bullets).toEqual(['-', '-'])
     expect(styled('- a\nlazy\n\n  para\n===').lines).toEqual([])
     const lazyFence = styled('- [x] d\n`c`\n   ```\n[r]\n[r]: http://x\n  - [ ] z')
-    // The fence in the item ends with it, at `[r]`, whose definition-like line is paragraph text.
-    expect(lazyFence.code.map((block) => block.lines)).toEqual([[2, null]])
+    // The unclosed fence in the item ends with it, at `[r]`, and stays plain; the definition-like
+    // line after it is paragraph text.
+    expect(lazyFence.code).toEqual([])
     expect(lazyFence.marks).toEqual(['code:`c`', 'link:http://x'])
     expect(lazyFence.tasks).toEqual(['[x]', '[ ]'])
   })
@@ -215,16 +216,21 @@ describe('composer Markdown syntax', () => {
     expect(styled('progress\r# done').marks).toEqual([])
   })
 
-  it('keeps an unclosed fence open to the end and leaves fence text out of the Markdown', () => {
-    expect(styled('see\n```\n**not bold**').code).toEqual([
-      { lines: [1, null], language: '', body: '**not bold**' }
-    ])
-    expect(styled('see\n```\n**not bold**').marks).toEqual([])
-    // A list item's block ends where the item does; an unindented fence then opens its own block.
-    const listed = styled('- ```js\n  x\n```\nmore')
-    expect(listed.code).toEqual([
-      { lines: [0, null], language: 'js', body: '  x' },
-      { lines: [2, null], language: '', body: 'more' }
+  it('leaves an unclosed fence and its body plain instead of framing or parsing them as Markdown', () => {
+    expect(styled('t\n```ts\nt')).toMatchObject({ code: [], marks: [], lines: [] })
+    expect(styled('```py\n# comment\ndef __init__(self, *a, **kw):')).toMatchObject({
+      code: [],
+      marks: [],
+      lines: []
+    })
+    // Once closed, only the fenced region becomes a code block; surrounding text stays Markdown.
+    expect(styled('t\n```ts\nconst x = 1\n```\n**after**')).toMatchObject({
+      code: [{ lines: [1, 3], language: 'ts', body: 'const x = 1' }],
+      marks: ['strong:**after**']
+    })
+    // A list item's unclosed fence ends where the item does; a later closed fence still frames.
+    expect(styled('- ```js\n  x\n```\nmore\n```').code).toEqual([
+      { lines: [2, 4], language: '', body: 'more' }
     ])
     expect(styled('- ```\n  x\n**bold**').marks).toEqual(['strong:**bold**'])
   })

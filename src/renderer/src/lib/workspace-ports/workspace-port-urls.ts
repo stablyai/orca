@@ -91,6 +91,7 @@ export function browserUrlForPortForwardEntry(entry: PortForwardEntry): string {
 /** Case-insensitive, unbracketed and without a root dot (localhost. names localhost too). */
 function loopbackMatchName(host: string): string {
   return host
+    .trim()
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
     .replace(/\.$/, '')

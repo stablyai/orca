@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   applyMarkdownTextEdit,
   markdownKeyEdit,
-  markdownReturnEdit
+  markdownReturnEdit,
+  type MarkdownKey
 } from './native-chat-markdown-line-edits'
 import { parsedStructure } from './native-chat-markdown-tree'
 
 // `«` and `»` mark a selection, `|` a caret; the result is written the same way, or null.
-const key = (name: 'Enter' | 'Tab', shift: boolean) => (marked: string) => {
+const key = (name: MarkdownKey, shift: boolean) => (marked: string) => {
   const caret = marked.indexOf('|')
   const start = caret === -1 ? marked.indexOf('«') : caret
   const end = caret === -1 ? marked.indexOf('»') - 1 : caret
@@ -25,6 +26,9 @@ const enter = key('Enter', false)
 const lineBreak = key('Enter', true)
 const tab = key('Tab', false)
 const shiftTab = key('Tab', true)
+const arrowDown = key('ArrowDown', false)
+const arrowRight = key('ArrowRight', false)
+const shiftArrowDown = key('ArrowDown', true)
 
 describe('markdown line edits', () => {
   it('keeps a phone Return plain after a lone tag, which may open HTML', () => {
@@ -332,6 +336,23 @@ describe('markdown line edits', () => {
     expect(lineBreak('>\t\t>|')).toBe('>\t\t>\n> |')
     // The tab's two spare columns and two spaces make four: the `>` is code, not a marker.
     expect(lineBreak('>\t  >|')).toBe('>\t  >\n> |')
+  })
+
+  it('steps below a trailing closing fence on ArrowDown or ArrowRight at its end', () => {
+    expect(arrowDown('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
+    expect(arrowDown('```ts\nhello\n|```')).toBe('```ts\nhello\n```\n|')
+    expect(arrowRight('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
+    expect(arrowRight('```ts\nhello\n|```')).toBeNull()
+    expect(arrowDown('~~~\nhi\n~~~  |')).toBe('~~~\nhi\n~~~  \n|')
+    expect(arrowDown('- ```\n  x\n  ```|')).toBe('- ```\n  x\n  ```\n|')
+    expect(arrowDown('```\n```|')).toBe('```\n```\n|')
+    expect(shiftArrowDown('```ts\nhello\n```|')).toBeNull()
+    expect(arrowDown('```ts\nhello\n```\nafter|')).toBeNull()
+    expect(arrowDown('```ts\nhello\n```|\nafter')).toBeNull()
+    expect(arrowDown('```ts\nhello|')).toBeNull()
+    expect(arrowDown('```|')).toBeNull()
+    // Inside HTML a fence is HTML text, so there is no code frame to step out of.
+    expect(arrowDown('<!--\n```\nx\n```|')).toBeNull()
   })
 
   it('indents the code lines a selection covers', () => {

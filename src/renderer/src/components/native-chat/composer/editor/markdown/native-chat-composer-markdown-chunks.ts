@@ -4,7 +4,6 @@ import {
   LONE_TAG
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-html'
 import {
-  closesFence,
   columns,
   fencedLines,
   leadingSpace,
@@ -16,10 +15,10 @@ import {
 
 type Range = { from: number; to: number }
 
-/** A fenced block by line: the opening fence, its body, and the closing fence when there is one. */
+/** A closed fenced block by line: the opening fence, its body, and its closing fence. */
 export type CodeBlock = {
   open: number
-  close: number | null
+  close: number
   /** The line's info string, which the language picker rewrites. */
   info: Range
   language: string
@@ -35,8 +34,6 @@ export type MarkdownChunk = {
   /** The text column of the list item that holds the chunk after a blank line; 0 or absent when
    *  none does. An edit above can change it without touching the chunk. */
   context?: number
-  /** A code chunk's fence closes relative to this column: the text of the list item holding it. */
-  fenceColumn?: number
 }
 
 const LIST_MARKERS = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)+/
@@ -49,8 +46,9 @@ function htmlBlockEnd(line: string): RegExp | null {
   return closes && !closes.test(line) ? closes : null
 }
 
-/** Blank-line separated blocks, with every fenced code block as its own chunk. An HTML block that
- *  runs on through blank lines stays one chunk, so what it holds is never read as Markdown. */
+/** Blank-line separated blocks, with every closed fenced code block as its own chunk. Unclosed
+ *  fences and their bodies stay plain: not framed as code and not parsed as Markdown. An HTML block
+ *  that runs on through blank lines stays one chunk, so what it holds is never read as Markdown. */
 export function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
   let code: FencedBlock | null = null
@@ -74,9 +72,8 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
       ignored.add(fenced)
     }
     const block = fenced && !ignored.has(fenced) ? fenced : null
-    // A list item's code block ends with the item, closed or not.
+    // A list item's unclosed fence ends with the item, leaving its lines plain.
     if (code && block !== code) {
-      yield open!
       open = null
       code = null
     }
@@ -85,13 +82,7 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
         if (open) {
           yield open
         }
-        open = {
-          kind: 'code',
-          line: index,
-          from: line.start,
-          to: line.end,
-          fenceColumn: block.container
-        }
+        open = { kind: 'code', line: index, from: line.start, to: line.end }
         code = block
         html = null
       }
@@ -126,7 +117,7 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
       }
     }
   }
-  if (open) {
+  if (open && !code) {
     yield open
   }
 }
@@ -265,23 +256,22 @@ function dedented(
   return { source: lines.map((line, index) => line.slice(cut[index])).join('\n'), place }
 }
 
-/** A code chunk's fences, language and body. */
+/** A closed code chunk's fences, language and body. */
 export function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
   const lines = text.slice(chunk.from, chunk.to).split('\n')
   const first = lines[0]
   const fence = openingFence(first)!
   const infoStart = first.indexOf(fence.marker) + fence.marker.length
   const info = first.slice(infoStart)
-  const closed = lines.length > 1 && closesFence(lines.at(-1)!, fence, chunk.fenceColumn)
   const bodyFrom = chunk.from + first.length + 1
   return {
     open: chunk.line,
-    close: closed ? chunk.line + lines.length - 1 : null,
+    close: chunk.line + lines.length - 1,
     info: { from: chunk.from + infoStart, to: chunk.from + first.length },
     language: info.trim().split(/\s/)[0]?.toLowerCase() ?? '',
     body: {
       from: Math.min(bodyFrom, chunk.to),
-      to: closed ? Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1) : chunk.to
+      to: Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1)
     }
   }
 }

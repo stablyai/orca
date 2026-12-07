@@ -240,18 +240,46 @@ function listBreak(
   return lines && kept.every((made) => blank(made.text) || starts.has(made.start)) ? changes : null
 }
 
+export type MarkdownKey = 'Enter' | 'Tab' | 'ArrowDown' | 'ArrowRight'
+
+/** Moves below a closing fence at the end of the draft, since its line sits inside the code frame.
+ *  A fence inside HTML is HTML text and closes no block. */
+function exitTrailingCodeBlock(
+  text: string,
+  caret: number,
+  key: 'ArrowDown' | 'ArrowRight',
+  structure: MarkdownStructure
+): MarkdownTextEdit | null {
+  const line = lineAt(text, caret)
+  if (line.end !== text.length || (key === 'ArrowRight' && caret !== line.end)) {
+    return null
+  }
+  const opens = (open: Line): boolean => !structure.inHtmlBlock(text, open.start)
+  const last = [...fencedLines(text, 0, opens)].at(-1)
+  return last?.line.start === line.start && last.closes
+    ? {
+        changes: [{ from: text.length, to: text.length, text: '\n' }],
+        selection: { start: text.length + 1, end: text.length + 1 }
+      }
+    : null
+}
+
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
  *  continues a list, a quote or a table. Tab and Shift+Tab indent a code block's selected lines or
- *  nest the list item at the caret. Null leaves the key's default: send, a plain newline, or focus
- *  moving. `structure` reads the lists, HTML and code spans that decide what a line is. */
+ *  nest the list item at the caret. ArrowDown/ArrowRight on a trailing closing fence steps below the
+ *  block. Null leaves the key's default: send, a plain newline, the caret's move, or focus moving.
+ *  `structure` reads the lists, HTML and code spans that decide what a line is. */
 export function markdownKeyEdit(
   text: string,
   start: number,
   end: number,
-  key: 'Enter' | 'Tab',
+  key: MarkdownKey,
   shift: boolean,
   structure: MarkdownStructure
 ): MarkdownTextEdit | null {
+  if (key === 'ArrowDown' || key === 'ArrowRight') {
+    return shift || start !== end ? null : exitTrailingCodeBlock(text, start, key, structure)
+  }
   const block = codeBlockAt(text, start, structure)
   const lineStart = lineAt(text, start).start
   // Only a marker the parser reads opens an item: `2.` under a paragraph, a marker in indented
