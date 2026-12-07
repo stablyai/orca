@@ -35139,7 +35139,9 @@
       "group": "Group"
     },
     "settingsLabel": "Bots board settings",
-    "modeAriaLabel": "Bots board open mode"
+    "modeAriaLabel": "Bots board open mode",
+    "reattach": "Return to main window",
+    "reattachTooltip": "Show the board beside the sidebar again"
   },
   "plugins": {
     "catalogWindowsGitMissing": "Orca can’t find Git on Windows. Git in WSL alone won’t work. Install Git for Windows or add Git to the Windows PATH, then restart Orca and refresh.",

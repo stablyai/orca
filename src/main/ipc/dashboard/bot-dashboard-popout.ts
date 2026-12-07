@@ -53,7 +53,11 @@ export function registerBotDashboardPopoutHandlers(
     }
     createOrFocusDashboardPopout(
       nativeSettings,
-      { getKeybindings: () => keybindings?.getOverrides() },
+      {
+        getKeybindings: () => keybindings?.getOverrides(),
+        // Closing the pop-out docks the board again: the next open is the in-window sheet.
+        onUserClose: () => dockBotBoard(store)
+      },
       'bots'
     )
   })
@@ -94,6 +98,22 @@ export function registerBotDashboardPopoutHandlers(
     mainWindowWebContents() === event.sender ? appWindowOfKind('botDashboard') !== null : false
   )
 
+  // Return to main window: dock the board, close the pop-out, and show the sheet there.
+  ipc.handle('botDashboardPopout:reattach', (event): void => {
+    if (!senderIs(event.sender, 'botDashboard')) {
+      return
+    }
+    dockBotBoard(store)
+    closeDashboardPopout('bots')
+    const main = mainWindow()
+    if (!main) {
+      return
+    }
+    safelyRevealWindow(main)
+    main.webContents.send('ui:openBotDashboard')
+    focusApp()
+  })
+
   // A card click opens the bot in the main window, which comes forward as for an agent reveal.
   ipc.handle('botDashboardPopout:openBot', (event, args: unknown): void => {
     const admitted = admitBotBoardOpenArgs(args)
@@ -106,12 +126,23 @@ export function registerBotDashboardPopoutHandlers(
     }
     safelyRevealWindow(main)
     main.webContents.send('ui:openDashboardBot', admitted)
-    if (!isBackgroundLaunch()) {
-      try {
-        app.focus({ steal: true })
-      } catch {
-        // Best-effort; the per-window focus above may still bring it forward.
-      }
-    }
+    focusApp()
   })
+}
+
+/** The board's remembered mode back to in-window; every window hears the setting change. */
+function dockBotBoard(store: Store): void {
+  if (store.getSettings().botDashboardMode !== 'in-window') {
+    store.updateSettings({ botDashboardMode: 'in-window' }, { notifyListeners: true })
+  }
+}
+
+function focusApp(): void {
+  if (!isBackgroundLaunch()) {
+    try {
+      app.focus({ steal: true })
+    } catch {
+      // Best-effort; the per-window focus above may still bring it forward.
+    }
+  }
 }

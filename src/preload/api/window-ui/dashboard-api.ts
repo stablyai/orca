@@ -24,6 +24,9 @@ export type DashboardApi = {
   /** The Bots board's pop-out: the same relay, its own window and snapshot. */
   openBotPopout: () => Promise<void>
   closeBotPopout: () => Promise<void>
+  /** From the pop-out: back to the in-window sheet. */
+  reattachBotPopout: () => Promise<void>
+  onOpenBotDashboard: (callback: () => void) => () => void
   publishBotSnapshot: (snapshot: BotBoardSnapshot) => Promise<void>
   getBotPopoutOpen: () => Promise<boolean>
   onBotPopoutOpenChanged: (callback: (open: boolean) => void) => () => void
