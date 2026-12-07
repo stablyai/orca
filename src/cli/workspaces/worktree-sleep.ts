@@ -64,12 +64,24 @@ function isSameWorkspace(
   return worktreeIdsEqual(caller.worktreeId, target.id) && !hostsDiffer
 }
 
-async function resolveSelfSleepCaller(
+type ResolvedCallerWorkspace = {
+  worktreeId: string
+  executionHostId?: ExecutionHostId
+  afterCallerTurn: WorktreeSleepAfterCallerTurn
+}
+
+function toExactWorkspaceSelector(worktreeId: string): string {
+  if (worktreeId.startsWith('id:') || worktreeId.startsWith('folder:')) {
+    return worktreeId
+  }
+  return worktreeId.includes('::') ? `id:${worktreeId}` : `folder:${worktreeId}`
+}
+
+async function resolveCallerWorkspace(
   client: RuntimeClient,
-  target: { id: string; hostId?: ExecutionHostId | null },
   immediate: boolean,
   env: NodeJS.ProcessEnv = process.env
-): Promise<WorktreeSleepAfterCallerTurn | undefined> {
+): Promise<ResolvedCallerWorkspace | undefined> {
   if (
     client.isRemote ||
     (client.userDataPath && isLaunchedByAnotherRuntime(env, client.userDataPath))
@@ -85,14 +97,12 @@ async function resolveSelfSleepCaller(
           address
         })
       ).result
-      if (
-        location?.kind === 'chat' &&
-        isSameWorkspace(
-          { worktreeId: location.worktreeId, executionHostId: LOCAL_EXECUTION_HOST_ID },
-          target
-        )
-      ) {
-        return immediate ? { kind: 'immediate' } : { kind: 'chat', sessionId }
+      if (location?.kind === 'chat' && location.worktreeId) {
+        return {
+          worktreeId: location.worktreeId,
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          afterCallerTurn: immediate ? { kind: 'immediate' } : { kind: 'chat', sessionId }
+        }
       }
     } catch (error) {
       if (!hasErrorCode(error, NO_CHAT_CODES)) {
@@ -107,14 +117,18 @@ async function resolveSelfSleepCaller(
       const { terminal } = (
         await client.call<{ terminal: RuntimeTerminalShow }>('terminal.show', { terminal: handle })
       ).result
-      if (isSameWorkspace(terminal, target)) {
-        return immediate
-          ? { kind: 'immediate' }
-          : {
-              kind: 'terminal',
-              terminalHandle: handle,
-              ...(envPaneKey ? { paneKey: envPaneKey } : {})
-            }
+      if (terminal.worktreeId) {
+        return {
+          worktreeId: terminal.worktreeId,
+          executionHostId: terminal.executionHostId,
+          afterCallerTurn: immediate
+            ? { kind: 'immediate' }
+            : {
+                kind: 'terminal',
+                terminalHandle: handle,
+                ...(envPaneKey ? { paneKey: envPaneKey } : {})
+              }
+        }
       }
     } catch (error) {
       if (!hasErrorCode(error, NO_TERMINAL_CODES)) {
@@ -129,21 +143,18 @@ async function resolveSelfSleepCaller(
           paneKey: envPaneKey
         })
       ).result
-      if (
-        terminal.worktreeId &&
-        terminal.connected !== false &&
-        isSameWorkspace(
-          { worktreeId: terminal.worktreeId, executionHostId: terminal.executionHostId },
-          target
-        )
-      ) {
-        return immediate
-          ? { kind: 'immediate' }
-          : {
-              kind: 'terminal',
-              ...(terminal.handle ? { terminalHandle: terminal.handle } : {}),
-              paneKey: envPaneKey
-            }
+      if (terminal.worktreeId && terminal.connected !== false) {
+        return {
+          worktreeId: terminal.worktreeId,
+          executionHostId: terminal.executionHostId,
+          afterCallerTurn: immediate
+            ? { kind: 'immediate' }
+            : {
+                kind: 'terminal',
+                ...(terminal.handle ? { terminalHandle: terminal.handle } : {}),
+                paneKey: envPaneKey
+              }
+        }
       }
     } catch (error) {
       if (!hasErrorCode(error, NO_PANE_CODES)) {
@@ -179,15 +190,25 @@ export const WORKTREE_SLEEP_HANDLERS: Record<string, CommandHandler> = {
         'Missing required --worktree: on a paired host, pass the workspace selector to sleep.'
       )
     }
-    const worktree = explicit ?? (await resolveCurrentWorktreeSelector(cwd, client, 'worktree'))
     const immediate = flags.get('now') === true
-    let afterCallerTurn: WorktreeSleepAfterCallerTurn | undefined
-    if (!client.isRemote) {
+    const caller = !client.isRemote ? await resolveCallerWorkspace(client, immediate) : undefined
+    // Fast-path: when an agent sleeps its own workspace without --worktree, use its session/terminal
+    // identity directly so duplicate-cwd workspaces never hit selector_ambiguous or extra RPCs.
+    const worktree =
+      explicit ??
+      (caller ? toExactWorkspaceSelector(caller.worktreeId) : undefined) ??
+      (await resolveCurrentWorktreeSelector(cwd, client, 'worktree'))
+    let afterCallerTurn: WorktreeSleepAfterCallerTurn | undefined = !explicit
+      ? caller?.afterCallerTurn
+      : undefined
+    if (explicit && caller && !client.isRemote) {
       const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
         worktree,
         matchFolderWorkspaces: true
       })
-      afterCallerTurn = await resolveSelfSleepCaller(client, shown.result.worktree, immediate)
+      if (isSameWorkspace(caller, shown.result.worktree)) {
+        afterCallerTurn = caller.afterCallerTurn
+      }
     }
     const result = await client.call<WorktreeSleepResult>('worktree.sleep', {
       worktree,
