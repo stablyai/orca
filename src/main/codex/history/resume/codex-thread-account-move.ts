@@ -75,8 +75,10 @@ export async function moveCodexThreadIntoAccountHome(args: {
       return
     }
     const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
-    await installReplacingIfPresent(rolloutTwinPath(inTarget), install)
-    await unlink(inTarget).catch(() => undefined)
+    // The plain moves aside first: Codex reads it before a `.zst`, so one left behind would win.
+    await replaceStaleTarget(inTarget, () =>
+      installReplacingIfPresent(rolloutTwinPath(inTarget), install)
+    )
     return
   }
 
@@ -123,9 +125,10 @@ export async function moveCodexThreadIntoAccountHome(args: {
   }
   const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
   if (inTarget && replaceTargetCompressed) {
-    await replaceStaleTarget(inTarget, install)
-    // Remove any older stale plain twin so Codex does not prefer it over the newer `.zst`.
-    await unlink(rolloutTwinPath(inTarget)).catch(() => undefined)
+    // An older plain twin moves aside first, or Codex would read it before the newer `.zst`.
+    await installReplacingIfPresent(rolloutTwinPath(inTarget), () =>
+      replaceStaleTarget(inTarget, install)
+    )
   } else if (inTarget) {
     // A plain twin the target's `.zst` already outdated would refuse the newer plain its name.
     await installReplacingIfPresent(rolloutTwinPath(inTarget), install)

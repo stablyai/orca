@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -110,7 +110,7 @@ describe('moving a compressed Codex thread into another account home', () => {
     await rollout(from, 'newer-compressed', compressed, 3_000)
     await move()
     expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
-    await expect(readFile(at(to, plain))).rejects.toThrow('ENOENT')
+    expect(await readdir(dirname(at(to)))).toEqual([compressed])
   })
 
   it('replaces a plain twin the target already outdated when the source plain is newest', async () => {
@@ -122,7 +122,8 @@ describe('moving a compressed Codex thread into another account home', () => {
     expect(await readFile(at(to), 'utf8')).toBe('stale-compressed')
   })
 
-  it('restores the existing target compressed rollout if replacement installation fails', async () => {
+  it('restores both target twins if replacement installation fails', async () => {
+    await rollout(to, 'older-plain', plain, 500)
     await rollout(to, 'target-backup', compressed, 1_000)
     await rollout(from, 'newer-compressed', compressed, 3_000)
     const spy = vi
@@ -131,6 +132,8 @@ describe('moving a compressed Codex thread into another account home', () => {
     try {
       await expect(move()).rejects.toThrow('install-failed')
       expect(await readFile(at(to), 'utf8')).toBe('target-backup')
+      expect(await readFile(at(to, plain), 'utf8')).toBe('older-plain')
+      expect((await readdir(dirname(at(to)))).sort()).toEqual([plain, compressed])
     } finally {
       spy.mockRestore()
     }

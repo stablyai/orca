@@ -249,7 +249,7 @@ function constrainDynamicToolIdentity(item: CodexThreadItem, savedName: string):
     projected?.kind === 'tool-call' &&
     (projected.name === savedName ||
       // Pre-qualification legacy rows stored bare `tool` without `dynamic/`.
-      (slash === -1 && savedName !== 'dynamic' && projected.name === `dynamic/${savedName}`))
+      (slash === -1 && projected.name === `dynamic/${savedName}`))
   )
 }
 

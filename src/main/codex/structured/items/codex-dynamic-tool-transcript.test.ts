@@ -253,7 +253,19 @@ it('binds/borrows dynamicToolCall arguments, identity, durationMs, and non-trunc
   expect(sparse?.arguments).toBe(saved.body.kind === 'tool-call' ? saved.body.input : undefined)
   expect(retainedSize(sparse, saved)).toBeLessThan(1024)
 
-  // Conflicting tool identity or arguments are rejected.
+  // A row saved before names were qualified keeps matching its tool, even one named `dynamic`.
+  for (const tool of ['get_status', 'dynamic']) {
+    const bare: CodexThreadItem = {
+      type: 'dynamicToolCall',
+      id: 'call-1',
+      tool,
+      status: 'completed'
+    }
+    const body = codexJournalItem(bare).body
+    const legacy = body?.kind === 'tool-call' ? { ...saved, body: { ...body, name: tool } } : null
+    expect(constrainSavedHistoryItem(legacy, bare)?.tool).toBe(tool)
+  }
+
   expect(
     constrainSavedHistoryItem(saved, {
       ...call,
