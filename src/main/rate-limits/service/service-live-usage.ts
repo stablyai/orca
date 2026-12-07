@@ -185,11 +185,20 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       sameLogin && inherited.claudeResetGrants
         ? {
             ...inherited.claudeResetGrants,
-            exhausted: inherited.claudeResetGrants.exhausted.filter(
-              (limit) =>
-                !(limit === 'five_hour' && session && session.usedPercent < 100) &&
-                !(limit === 'seven_day' && weekly && weekly.usedPercent < 100)
-            )
+            exhausted: inherited.claudeResetGrants.exhausted.filter((limit) => {
+              if (limit === 'five_hour') {
+                return session ? session.usedPercent >= 100 : !previous?.session
+              }
+              if (limit === 'seven_day') {
+                return weekly ? weekly.usedPercent >= 100 : !previous?.weekly
+              }
+              if (limit === 'seven_day_overage_included') {
+                return inherited.fableWeekly
+                  ? inherited.fableWeekly.usedPercent >= 100
+                  : !previous?.fableWeekly
+              }
+              return true
+            })
           }
         : undefined
     this.applyLiveUsage(

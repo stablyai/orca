@@ -6,8 +6,5 @@ export const CLAUDE_RESET_GRANT_METHOD = defineMethod({
   ...notShared('accounts-admin'),
   params: UseClaudeResetGrantParams,
   handler: async (params, { runtime }) =>
-    runtime.requireUsageRateLimits().useClaudeResetGrant({
-      ...params,
-      readSelectedAccountId: () => runtime.getClaudeAccountsSnapshot().activeAccountId
-    })
+    runtime.requireUsageRateLimits().useClaudeResetGrant(params)
 })

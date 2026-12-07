@@ -33,31 +33,61 @@ type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: str
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
   private claudeResetInFlight = false
+  private selectedHostClaudeAccountIdResolver: (() => string | null) | null = null
+
+  setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
+    this.selectedHostClaudeAccountIdResolver = resolver
+  }
 
   async useClaudeResetGrant(options: {
     accountId: string | null
     grantId: string
     requestId: string
-    readSelectedAccountId: () => string | null
+    readSelectedAccountId?: () => string | null
   }): Promise<ClaudeRateLimitResetResult> {
-    if (this.claudeResetInFlight) {
-      return { outcome: 'failed', state: await this.getState() }
+    if (this.publicationStopped || this.claudeResetInFlight) {
+      return {
+        outcome: this.publicationStopped ? 'staleOffer' : 'failed',
+        state: await this.getState()
+      }
     }
+    const readSelectedAccountId =
+      options.readSelectedAccountId ?? this.selectedHostClaudeAccountIdResolver
+    if (!readSelectedAccountId) {
+      return { outcome: 'staleOffer', state: await this.getState() }
+    }
+    const generation = this.claudeFetchGeneration
+    const controller = this.beginFetchCycle()
     this.claudeResetInFlight = true
     try {
       const { executeClaudeResetGrant } =
         await import('../providers/claude/claude-reset-grant-client')
+      const isStopped = (): boolean => this.publicationStopped || controller.signal.aborted
+      const isStale = (): boolean =>
+        isStopped() ||
+        this.claudeFetchGeneration !== generation ||
+        this.claudeFetchTarget.runtime !== 'host' ||
+        options.accountId !== readSelectedAccountId()
       return await executeClaudeResetGrant({
-        ...options,
+        accountId: options.accountId,
+        grantId: options.grantId,
+        requestId: options.requestId,
+        signal: controller.signal,
+        isStale,
+        isStopped,
         getClaudeFetchTarget: () => this.claudeFetchTarget,
         resolveAuthPreparation: () =>
           this.claudeAuthPreparationResolver?.({ runtime: 'host', wslDistro: null }),
         getCurrentReading: () => this.usageReading('claude'),
         getNetworkProxySettings: () => this.networkProxySettingsResolver?.(),
-        refreshClaude: () => this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+        refreshClaude: () =>
+          isStopped()
+            ? Promise.resolve()
+            : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
         getState: () => this.getState()
       })
     } finally {
+      this.finishFetchCycle(controller)
       this.claudeResetInFlight = false
     }
   }

@@ -62,10 +62,12 @@ export type ClaudeResetOffer = {
   hitLimit: ClaudeResetLimitType
 }
 
+type ClaudeUsageWindowLike = { usedPercent: number; resetsAt?: number | null }
+
 type ClaudeUsageWindowsLike = {
-  session?: { usedPercent: number } | null
-  weekly?: { usedPercent: number } | null
-  fableWeekly?: { usedPercent: number } | null
+  session?: ClaudeUsageWindowLike | null
+  weekly?: ClaudeUsageWindowLike | null
+  fableWeekly?: ClaudeUsageWindowLike | null
   claudeResetGrants?: ClaudeResetGrantsState | null
 }
 
@@ -105,21 +107,36 @@ export const grantRefillsClaudeLimit = (
   limit: ClaudeResetLimitType
 ): boolean => grant.clears.includes(limit) || (limit === 'seven_day' && grant.kind === 'fable')
 
-export function getClaudeExhaustedLimits(usage: ClaudeUsageWindowsLike): ClaudeResetLimitType[] {
-  const liveByLimit: Partial<Record<ClaudeResetLimitType, { usedPercent: number } | null>> = {
+function isExhaustedLiveWindow(
+  win: ClaudeUsageWindowLike | null | undefined,
+  now: number
+): boolean {
+  return (
+    win !== null &&
+    win !== undefined &&
+    win.usedPercent >= 100 &&
+    (typeof win.resetsAt !== 'number' || win.resetsAt > now)
+  )
+}
+
+export function getClaudeExhaustedLimits(
+  usage: ClaudeUsageWindowsLike,
+  now = Date.now()
+): ClaudeResetLimitType[] {
+  const liveByLimit: Partial<Record<ClaudeResetLimitType, ClaudeUsageWindowLike | null>> = {
     five_hour: usage.session,
     seven_day: usage.weekly,
     seven_day_overage_included: usage.fableWeekly
   }
   const result = (usage.claudeResetGrants?.exhausted ?? []).filter((limit) => {
     const win = liveByLimit[limit]
-    return !win || win.usedPercent >= 100
+    return !win || isExhaustedLiveWindow(win, now)
   })
   for (const [limit, win] of Object.entries(liveByLimit) as [
     ClaudeResetLimitType,
-    { usedPercent: number } | null | undefined
+    ClaudeUsageWindowLike | null | undefined
   ][]) {
-    if ((win?.usedPercent ?? 0) >= 100 && !result.includes(limit)) {
+    if (isExhaustedLiveWindow(win, now) && !result.includes(limit)) {
       result.push(limit)
     }
   }
@@ -142,7 +159,7 @@ export function getClaudeResetOffers(
   now = Date.now()
 ): ClaudeResetOffer[] {
   const grantsState = usage.claudeResetGrants
-  const exhausted = grantsState?.grants.length ? getClaudeExhaustedLimits(usage) : []
+  const exhausted = grantsState?.grants.length ? getClaudeExhaustedLimits(usage, now) : []
   if (!grantsState || exhausted.length === 0) {
     return []
   }

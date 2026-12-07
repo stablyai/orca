@@ -4,6 +4,7 @@ import {
   CLAUDE_ORG_UUID_REGEX,
   CLAUDE_RESET_GRANT_ID_REGEX,
   CLAUDE_RESET_REQUEST_ID_REGEX,
+  getClaudeResetOffers,
   type ClaudeRateLimitResetOutcome
 } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import type {
@@ -32,22 +33,24 @@ const CLAUDE_RESET_CLAIM_TIMEOUT_MS = 25_000
 
 const rawClaimResponseSchema = lazyZodSchema(() =>
   z.object({
-    result: z
-      .enum(['reset', 'already_used', 'not_limited', 'cooldown', 'ineligible', 'unavailable'])
-      .catch('unavailable'),
+    result: z.enum([
+      'reset',
+      'already_used',
+      'not_limited',
+      'cooldown',
+      'ineligible',
+      'unavailable'
+    ]),
     reason: z.string().nullable().optional().catch(null)
   })
 )
 
-const DIRECT_OUTCOMES = {
+const OUTCOMES: Record<string, ClaudeRateLimitResetOutcome> = {
   reset: 'reset',
   already_used: 'alreadyUsed',
   not_limited: 'notLimited',
   cooldown: 'cooldown',
-  ineligible: 'ineligible'
-} as const satisfies Record<string, ClaudeRateLimitResetOutcome>
-
-const UNAVAILABLE_REASON_OUTCOMES: Record<string, ClaudeRateLimitResetOutcome> = {
+  ineligible: 'ineligible',
   not_next_grant: 'notNext',
   expired: 'expired',
   paused: 'unavailable',
@@ -56,20 +59,22 @@ const UNAVAILABLE_REASON_OUTCOMES: Record<string, ClaudeRateLimitResetOutcome> =
 
 /** Reads the org UUID strictly from the token's own login folder; never falls back to System default for a managed account. */
 export async function resolveClaudeOrganizationUuid(
-  authPreparation: ClaudeRuntimeAuthPreparation | undefined
+  auth: ClaudeRuntimeAuthPreparation | undefined
 ): Promise<string | null> {
-  if (!authPreparation || authPreparation.runtime === 'wsl') {
+  if (!auth || auth.runtime === 'wsl') {
     return null
   }
   const configDir =
-    authPreparation.provenance === 'system'
+    auth.provenance === 'system'
       ? (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
-      : authPreparation.envPatch.CLAUDE_CONFIG_DIR
-  if (authPreparation.provenance !== 'system' && !configDir) {
+      : auth.envPatch.CLAUDE_CONFIG_DIR
+  if (auth.provenance !== 'system' && !configDir) {
     return null
   }
-  const login = await readClaudeFolderLoginAsync(await claudeStateFileAsync(configDir))
-  const orgUuid = login?.organizationUuid?.trim() ?? null
+  const orgUuid =
+    (
+      await readClaudeFolderLoginAsync(await claudeStateFileAsync(configDir))
+    )?.organizationUuid?.trim() ?? null
   return orgUuid && CLAUDE_ORG_UUID_REGEX.test(orgUuid) ? orgUuid : null
 }
 
@@ -79,10 +84,7 @@ function mapClaimResponseOutcome(raw: unknown): ClaudeRateLimitResetOutcome {
     return 'unconfirmed'
   }
   const { result, reason } = parsed.data
-  if (result !== 'unavailable') {
-    return DIRECT_OUTCOMES[result]
-  }
-  return (reason && UNAVAILABLE_REASON_OUTCOMES[reason]) || 'unconfirmed'
+  return result !== 'unavailable' ? OUTCOMES[result] : (reason && OUTCOMES[reason]) || 'unconfirmed'
 }
 
 export async function claimClaudeResetGrant(args: {
@@ -91,6 +93,7 @@ export async function claimClaudeResetGrant(args: {
   grantId: string
   requestId: string
   signal?: AbortSignal
+  shouldAbortBeforeSend?: () => boolean
   account?: ClaudeUsageAccount
 }): Promise<ClaudeRateLimitResetOutcome> {
   if (!CLAUDE_ORG_UUID_REGEX.test(args.organizationUuid)) {
@@ -101,6 +104,9 @@ export async function claimClaudeResetGrant(args: {
     !CLAUDE_RESET_REQUEST_ID_REGEX.test(args.requestId)
   ) {
     return 'failed'
+  }
+  if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
+    return 'staleOffer'
   }
   try {
     const response = await requestClaudeOAuthEndpoint(
@@ -113,7 +119,8 @@ export async function claimClaudeResetGrant(args: {
           grant_id: args.grantId,
           request_id: args.requestId
         }),
-        timeoutMs: CLAUDE_RESET_CLAIM_TIMEOUT_MS
+        timeoutMs: CLAUDE_RESET_CLAIM_TIMEOUT_MS,
+        shouldAbortBeforeSend: args.shouldAbortBeforeSend
       },
       args.signal,
       args.account
@@ -125,16 +132,36 @@ export async function claimClaudeResetGrant(args: {
       return 'rateLimited'
     }
     return response.ok ? mapClaimResponseOutcome(await response.json().catch(() => null)) : 'failed'
-  } catch {
-    return 'failed'
+  } catch (error) {
+    return error instanceof DOMException &&
+      error.name === 'AbortError' &&
+      (args.signal?.aborted || args.shouldAbortBeforeSend?.())
+      ? 'staleOffer'
+      : 'failed'
   }
+}
+
+function isOfferValid(
+  reading: ProviderRateLimits | null,
+  grantId: string,
+  auth: ClaudeRuntimeAuthPreparation
+): boolean {
+  const slot = reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
+  return Boolean(
+    reading &&
+    reading.status !== 'unavailable' &&
+    (!slot || !auth.readingAccount || isSameUsageSlot(slot, auth.readingAccount)) &&
+    getClaudeResetOffers(reading).some((offer) => offer.grantId === grantId)
+  )
 }
 
 export async function executeClaudeResetGrant(args: {
   accountId: string | null
   grantId: string
   requestId: string
-  readSelectedAccountId: () => string | null
+  signal: AbortSignal
+  isStale: () => boolean
+  isStopped: () => boolean
   getClaudeFetchTarget: () => RateLimitRuntimeTarget
   resolveAuthPreparation: () => Promise<ClaudeRuntimeAuthPreparation | undefined> | undefined
   getCurrentReading: () => ProviderRateLimits | null
@@ -151,51 +178,46 @@ export async function executeClaudeResetGrant(args: {
   ) {
     throw new Error('Invalid Claude reset request.')
   }
-  if (args.accountId !== args.readSelectedAccountId()) {
-    return { outcome: 'staleOffer', state: await args.getState() }
+  const finish = async (outcome: ClaudeRateLimitResetOutcome) => ({
+    outcome,
+    state: await args.getState()
+  })
+  if (args.isStale()) {
+    return finish('staleOffer')
   }
-  const authPreparation = await args.resolveAuthPreparation()
-  if (!authPreparation || authPreparation.runtime === 'wsl' || authPreparation.usageError) {
-    return { outcome: 'authError', state: await args.getState() }
+  const auth = await args.resolveAuthPreparation()
+  if (args.isStale()) {
+    return finish('staleOffer')
   }
-  const current = args.getCurrentReading()
-  const currentSlot =
-    current?.usageMetadata?.readingAccount ?? current?.usageMetadata?.attemptedAccount
-  if (
-    !current ||
-    current.status === 'unavailable' ||
-    !current.claudeResetGrants?.grants.some((grant) => grant.id === args.grantId) ||
-    (currentSlot &&
-      authPreparation.readingAccount &&
-      !isSameUsageSlot(currentSlot, authPreparation.readingAccount))
-  ) {
-    return { outcome: 'staleOffer', state: await args.getState() }
+  if (!auth || auth.runtime === 'wsl' || auth.usageError) {
+    return finish('authError')
+  }
+  const staleOffer = () =>
+    args.isStale() || !isOfferValid(args.getCurrentReading(), args.grantId, auth)
+  if (staleOffer()) {
+    return finish('staleOffer')
   }
   const [credentials, organizationUuid] = await Promise.all([
-    readClaudeOAuthCredentials(resolveClaudeOAuthCredentialReadOptions(authPreparation)),
-    resolveClaudeOrganizationUuid(authPreparation)
+    readClaudeOAuthCredentials(resolveClaudeOAuthCredentialReadOptions(auth)),
+    resolveClaudeOrganizationUuid(auth)
   ])
-  if (
-    args.getClaudeFetchTarget().runtime !== 'host' ||
-    args.accountId !== args.readSelectedAccountId()
-  ) {
-    return { outcome: 'staleOffer', state: await args.getState() }
+  if (staleOffer()) {
+    return finish('staleOffer')
   }
   if (!credentials.token || !organizationUuid) {
-    return { outcome: 'authError', state: await args.getState() }
+    return finish('authError')
   }
   const outcome = await claimClaudeResetGrant({
     token: credentials.token,
     organizationUuid,
     grantId: args.grantId,
     requestId: args.requestId,
-    account: {
-      configDir: authPreparation.configDir,
-      networkProxySettings: args.getNetworkProxySettings()
-    }
+    signal: args.signal,
+    shouldAbortBeforeSend: staleOffer,
+    account: { configDir: auth.configDir, networkProxySettings: args.getNetworkProxySettings() }
   })
-  if (outcome !== 'rateLimited') {
+  if (outcome !== 'rateLimited' && outcome !== 'staleOffer' && !args.isStopped()) {
     await args.refreshClaude().catch(() => {})
   }
-  return { outcome, state: await args.getState() }
+  return finish(outcome)
 }

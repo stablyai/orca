@@ -73,6 +73,8 @@ type ClaudeOAuthRequestOptions = {
   method?: 'GET' | 'POST'
   body?: string
   timeoutMs?: number
+  /** Checked immediately before transport dispatch after async proxy resolution. */
+  shouldAbortBeforeSend?: () => boolean
 }
 
 function oauthRequestInit(
@@ -127,6 +129,9 @@ async function fetchThroughAccountProxy(
   }
   const isPost = options.method === 'POST'
   const timeoutMs = isPost ? (options.timeoutMs ?? API_TIMEOUT_MS) : PROXY_ATTEMPT_TIMEOUT_MS
+  if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
+    throw new DOMException('Request aborted before send', 'AbortError')
+  }
   try {
     const response = await client.fetchThroughProxy(
       accountProxy,
@@ -136,7 +141,7 @@ async function fetchThroughAccountProxy(
     failedProxySkipUntil.delete(proxyUrl)
     return response
   } catch (error) {
-    if (signal?.aborted || isPost) {
+    if (signal?.aborted || isPost || options.shouldAbortBeforeSend?.()) {
       throw error
     }
     // A settings.json proxy that is down should not hide usage the app-wide route can still read.
@@ -160,6 +165,9 @@ export async function requestClaudeOAuthEndpoint(
     return proxied
   }
   await ensureProxyFromEnvironment(url)
+  if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
+    throw new DOMException('Request aborted before send', 'AbortError')
+  }
   return client.fetch(
     url,
     oauthRequestInit(token, options, signal, options.timeoutMs ?? API_TIMEOUT_MS)
