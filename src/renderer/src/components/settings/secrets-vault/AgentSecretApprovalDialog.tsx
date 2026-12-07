@@ -61,9 +61,13 @@ export function AgentSecretApprovalDialog(): React.JSX.Element | null {
     }
     setSubmittingId(current.id)
     try {
-      await window.api.cliVault.respondApproval({ id: current.id, allowed })
+      const ok = await window.api.cliVault.respondApproval({ id: current.id, allowed })
+      if (ok) {
+        setQueue((prev) => prev.filter((item) => item.id !== current.id))
+      }
+    } catch {
+      // Keep the approval visible so the user can retry.
     } finally {
-      setQueue((prev) => prev.filter((item) => item.id !== current.id))
       setSubmittingId(null)
     }
   }

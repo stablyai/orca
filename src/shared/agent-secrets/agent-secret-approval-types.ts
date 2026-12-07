@@ -17,10 +17,22 @@ export type ParsedApprovalDetail = {
 }
 
 function unescapeCommandDisplay(raw: string): string {
-  return raw
-    .replace(/\\u000a/gi, '\n')
-    .replace(/\\u000d/gi, '')
-    .replace(/\\u0009/gi, '  ')
+  // Only unescape single `\u000a` / `\u0009` sequences produced by escapeForApprovalDisplay,
+  // preserving literal `\\u000a` (even number of backslashes stays literal).
+  return raw.replace(/(\\+)u00(0a|0d|09)/gi, (match, slashes: string, code: string) => {
+    if (slashes.length % 2 === 0) {
+      return match
+    }
+    const prefix = slashes.slice(0, -1)
+    const lower = code.toLowerCase()
+    if (lower === '0a') {
+      return `${prefix}\n`
+    }
+    if (lower === '09') {
+      return `${prefix}  `
+    }
+    return prefix
+  })
 }
 
 /** Parses structured lines from `detail` so the native Orca modal can render badges and code blocks. */

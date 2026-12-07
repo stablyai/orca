@@ -90,6 +90,15 @@ export async function answerAgentToolPluginHooks(
       budget
     ])
     const input = record(decided?.input)
+    if (input && wantsFileProtection) {
+      const recheck = evaluateAgentToolFileProtection(call.payload.tool, input)
+      if (!recheck.allowed) {
+        return claudePreToolUse({
+          permissionDecision: 'deny',
+          permissionDecisionReason: recheck.reason
+        })
+      }
+    }
     // Claude Code takes only an object; any other change is left out.
     return input && JSON.stringify(input) !== JSON.stringify(call.payload.input)
       ? claudePreToolUse({ updatedInput: input })

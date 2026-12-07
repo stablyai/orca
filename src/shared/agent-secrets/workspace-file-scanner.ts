@@ -231,7 +231,7 @@ export function scanWorkspaceProtectedFilesSync(
         }
         continue
       }
-      if (!entry.isFile()) {
+      if (!entry.isFile() && !entry.isSymbolicLink()) {
         continue
       }
       const relPath = relPrefix ? `${relPrefix}/${name}` : name
@@ -242,7 +242,7 @@ export function scanWorkspaceProtectedFilesSync(
       const absPath = path.join(dir, name)
       if (match.mode === 'hard') {
         hardEntries.push({ path: absPath, isFile: true })
-      } else if (match.mode === 'soft-scrub') {
+      } else if (match.mode === 'soft-scrub' && entry.isFile()) {
         softScrubFiles.push(absPath)
       }
     }

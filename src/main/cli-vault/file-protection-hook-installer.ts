@@ -36,10 +36,13 @@ const FILE_TOOLS = new Set([
 ])
 const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'execute_command', 'terminal', 'exec'])
 const FILE_KEYS = [
-  'file_path', 'filePath', 'path', 'Path', 'target_file', 'TargetFile',
+  'file_path', 'filePath', 'path', 'Path', 'AbsolutePath', 'absolutePath',
+  'DirectoryPath', 'SearchPath', 'target_file', 'TargetFile',
   'filename', 'notebook_path', 'source', 'src', 'from', 'destination',
   'dest', 'to', 'old_path', 'new_path', 'target'
 ]
+const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
+const NESTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
 const SHELL_PROTECTED_CMDS = new Set([
   'cat', 'head', 'tail', 'less', 'more', 'bat', 'nl', 'tac', 'rev',
   'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'sed', 'awk', 'gawk',
@@ -148,13 +151,31 @@ function evaluate(toolName, input, rules) {
         ? input.command || input.CommandLine || input.cmd || input.script || ''
         : ''
     if (!cmd) return null
-    for (const seg of String(cmd).split(/&&|\\|\\||;|\\||\\n/)) {
+    const queue = String(cmd).split(/&&|\\|\\||;|\\||\\n/)
+    for (let qi = 0; qi < queue.length && qi < 32; qi += 1) {
+      const seg = queue[qi]
       const toks = tokenize(seg.trim())
       let idx = 0
-      while (idx < toks.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[idx])) idx += 1
+      while (idx < toks.length) {
+        if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[idx])) { idx += 1; continue }
+        const w = (toks[idx].split('/').pop() || toks[idx]).toLowerCase()
+        if (SHELL_WRAPPERS.has(w)) {
+          idx += 1
+          while (idx < toks.length && toks[idx].startsWith('-')) idx += 1
+          continue
+        }
+        break
+      }
       const cmdTok = toks[idx]
       if (!cmdTok) continue
       const base = (cmdTok.split('/').pop() || cmdTok).toLowerCase()
+      if (NESTED_SHELLS.has(base)) {
+        const cIdx = toks.findIndex((t, i) => i > idx && /^-[a-zA-Z]*c$/.test(t))
+        if (cIdx !== -1 && toks[cIdx + 1]) {
+          queue.push(...toks[cIdx + 1].split(/&&|\\|\\||;|\\||\\n/))
+          continue
+        }
+      }
       if (!SHELL_PROTECTED_CMDS.has(base) && !seg.includes('<') && !seg.includes('>')) continue
       for (let i = idx + 1; i < toks.length; i += 1) {
         const arg = toks[i]
@@ -230,10 +251,16 @@ export async function syncFileProtectionHooks(
     try {
       const raw = await fs.readFile(hooksJsonPath, 'utf8')
       const parsed: unknown = JSON.parse(raw)
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        existing = parsed as Record<string, unknown>
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        // Never overwrite an existing non-object hooks.json.
+        return
       }
-    } catch {
+      existing = parsed as Record<string, unknown>
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        // Preserve existing hooks.json on parse or read failure.
+        return
+      }
       // Only create ~/.gemini/config/hooks.json if ~/.gemini exists (Antigravity is installed).
       try {
         await fs.stat(path.join(os.homedir(), '.gemini'))

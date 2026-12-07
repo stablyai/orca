@@ -36,11 +36,22 @@ export function extractDotenvSecretValues(content: string): string[] {
     if (!stripped.slice(0, eqIdx).trim() || !val) {
       continue
     }
-    if (
-      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
-      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
-    ) {
-      val = val.slice(1, -1)
+    if (val.startsWith('"') || val.startsWith("'")) {
+      const quote = val[0]!
+      let endIdx = -1
+      for (let i = 1; i < val.length; i += 1) {
+        if (val[i] === '\\' && quote === '"' && i + 1 < val.length) {
+          i += 1
+          continue
+        }
+        if (val[i] === quote) {
+          endIdx = i
+          break
+        }
+      }
+      if (endIdx !== -1) {
+        val = val.slice(1, endIdx)
+      }
     } else {
       const commentIdx = val.indexOf(' #')
       if (commentIdx !== -1) {

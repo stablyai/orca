@@ -50,6 +50,7 @@ export function AgentFileProtectionCard({
 }: AgentFileProtectionCardProps): React.JSX.Element {
   const t = useTranslate()
   const config = shield?.config ?? createDefaultAgentSecretShieldConfig()
+  const controlsDisabled = saving || shield === null
   const [rulesOpen, setRulesOpen] = useState(true)
   const [homePathsOpen, setHomePathsOpen] = useState(false)
   const [newPattern, setNewPattern] = useState('')
@@ -168,7 +169,7 @@ export function AgentFileProtectionCard({
           </div>
           <Switch
             checked={config.softScrubEnabled}
-            disabled={saving}
+            disabled={controlsDisabled}
             onCheckedChange={(checked) => void onUpdateConfig({ softScrubEnabled: checked })}
             aria-label={t('settings.secretsVault.softScrubToggleAria', 'Enable Soft + Scrub mode')}
           />
@@ -265,7 +266,7 @@ export function AgentFileProtectionCard({
                   <div className="flex shrink-0 items-center gap-2">
                     <Select
                       value={rule.mode}
-                      disabled={saving}
+                      disabled={controlsDisabled}
                       onValueChange={(value) =>
                         updateRule(rule.id, { mode: value as FileProtectionMode })
                       }
@@ -281,7 +282,7 @@ export function AgentFileProtectionCard({
                     </Select>
                     <Switch
                       checked={rule.enabled}
-                      disabled={saving}
+                      disabled={controlsDisabled}
                       onCheckedChange={(checked) => updateRule(rule.id, { enabled: checked })}
                       aria-label={`Toggle rule ${rule.pattern}`}
                     />
@@ -290,7 +291,7 @@ export function AgentFileProtectionCard({
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        disabled={saving}
+                        disabled={controlsDisabled}
                         className="size-7 text-muted-foreground hover:text-destructive"
                         aria-label={`Delete rule ${rule.pattern}`}
                         onClick={() => removeRule(rule.id)}
@@ -318,11 +319,11 @@ export function AgentFileProtectionCard({
                   'Add glob pattern (e.g. **/.env.staging, **/credentials*.json)'
                 )}
                 className="h-8 min-w-[200px] flex-1 font-mono text-xs"
-                disabled={saving}
+                disabled={controlsDisabled}
               />
               <Select
                 value={newMode}
-                disabled={saving}
+                disabled={controlsDisabled}
                 onValueChange={(value) => setNewMode(value as FileProtectionMode)}
               >
                 <SelectTrigger className="h-8 w-[124px] text-xs">
@@ -338,7 +339,7 @@ export function AgentFileProtectionCard({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={saving || !newPattern.trim()}
+                disabled={controlsDisabled || !newPattern.trim()}
                 onClick={addRule}
               >
                 <Plus className="mr-1 size-3.5" />

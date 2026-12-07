@@ -6,31 +6,11 @@
  */
 import { evaluateFileProtectionPath, type FileProtectionRule } from './file-protection-rules'
 
-const FILE_TOOL_NAMES = new Set([
-  'read',
-  'read_file',
-  'view_file',
-  'edit',
-  'edit_file',
-  'multiedit',
-  'write',
-  'write_file',
-  'create_file',
-  'delete_file',
-  'remove_file',
-  'move_file',
-  'rename_file',
-  'copy_file',
-  'patch_file',
-  'apply_patch',
-  'notebookedit',
-  'grep',
-  'grep_search',
-  'glob',
-  'find_by_name',
-  'replace_file_content',
-  'multi_replace_file_content'
-])
+const FILE_TOOL_NAMES = new Set(
+  'read read_file view_file edit edit_file multiedit write write_file create_file delete_file remove_file move_file rename_file copy_file patch_file apply_patch notebookedit grep grep_search glob find_by_name replace_file_content multi_replace_file_content'.split(
+    ' '
+  )
+)
 
 const SHELL_TOOL_NAMES = new Set([
   'bash',
@@ -41,96 +21,19 @@ const SHELL_TOOL_NAMES = new Set([
   'exec'
 ])
 
-const FILE_INPUT_KEYS = [
-  'file_path',
-  'filePath',
-  'path',
-  'Path',
-  'target_file',
-  'TargetFile',
-  'filename',
-  'notebook_path',
-  'source',
-  'src',
-  'from',
-  'destination',
-  'dest',
-  'to',
-  'old_path',
-  'new_path',
-  'target'
-] as const
+const FILE_INPUT_KEYS =
+  'file_path filePath path Path AbsolutePath absolutePath DirectoryPath SearchPath target_file TargetFile filename notebook_path source src from destination dest to old_path new_path target'.split(
+    ' '
+  )
 
-const SHELL_PROTECTED_COMMANDS = new Set([
-  // Read / inspect / dump
-  'cat',
-  'head',
-  'tail',
-  'less',
-  'more',
-  'bat',
-  'nl',
-  'tac',
-  'rev',
-  'grep',
-  'egrep',
-  'fgrep',
-  'rg',
-  'ag',
-  'ack',
-  'sed',
-  'awk',
-  'gawk',
-  'cut',
-  'sort',
-  'uniq',
-  'wc',
-  'strings',
-  'xxd',
-  'od',
-  'hexdump',
-  'base64',
-  'source',
-  '.',
-  // Copy / move / rename / symlink / archive / transfer
-  'cp',
-  'mv',
-  'ln',
-  'install',
-  'rsync',
-  'tar',
-  'zip',
-  'unzip',
-  'gzip',
-  'bzip2',
-  'xz',
-  'dd',
-  'scp',
-  'sftp',
-  'curl',
-  'wget',
-  // Delete / mutate / edit
-  'rm',
-  'unlink',
-  'shred',
-  'truncate',
-  'chmod',
-  'chown',
-  'touch',
-  'tee',
-  'git',
-  'code',
-  'vi',
-  'vim',
-  'nano',
-  // Inline interpreters
-  'python',
-  'python3',
-  'node',
-  'perl',
-  'ruby',
-  'php'
-])
+const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
+const NESTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
+
+const SHELL_PROTECTED_COMMANDS = new Set(
+  'cat head tail less more bat nl tac rev grep egrep fgrep rg ag ack sed awk gawk cut sort uniq wc strings xxd od hexdump base64 source . cp mv ln install rsync tar zip unzip gzip bzip2 xz dd scp sftp curl wget rm unlink shred truncate chmod chown touch tee git code vi vim nano python python3 node perl ruby php'.split(
+    ' '
+  )
+)
 
 function tokenizeShellSegment(segment: string): string[] {
   const tokens: string[] = []
@@ -253,20 +156,41 @@ export function evaluateAgentToolFileAccess(
     if (!commandStr) {
       return { allowed: true }
     }
-    for (const rawSegment of commandStr.split(/&&|\|\||;|\||\n/)) {
+    const segments = commandStr.split(/&&|\|\||;|\||\n/)
+    for (let segIdx = 0; segIdx < segments.length && segIdx < 32; segIdx += 1) {
+      const rawSegment = segments[segIdx]!
       const tokens = tokenizeShellSegment(rawSegment.trim())
       if (tokens.length === 0) {
         continue
       }
       let cmdIdx = 0
-      while (cmdIdx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[cmdIdx]!)) {
-        cmdIdx += 1
+      while (cmdIdx < tokens.length) {
+        if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[cmdIdx]!)) {
+          cmdIdx += 1
+          continue
+        }
+        const wrapper = (tokens[cmdIdx]!.split('/').pop() ?? tokens[cmdIdx]!).toLowerCase()
+        if (SHELL_WRAPPERS.has(wrapper)) {
+          cmdIdx += 1
+          while (cmdIdx < tokens.length && tokens[cmdIdx]!.startsWith('-')) {
+            cmdIdx += 1
+          }
+          continue
+        }
+        break
       }
       const cmdToken = tokens[cmdIdx]
       if (!cmdToken) {
         continue
       }
       const cmdBase = (cmdToken.split('/').pop() ?? cmdToken).toLowerCase()
+      if (NESTED_SHELLS.has(cmdBase)) {
+        const cFlagIdx = tokens.findIndex((t, i) => i > cmdIdx && /^-[a-zA-Z]*c$/.test(t))
+        if (cFlagIdx !== -1 && tokens[cFlagIdx + 1]) {
+          segments.push(...tokens[cFlagIdx + 1]!.split(/&&|\|\||;|\||\n/))
+          continue
+        }
+      }
       const hasRedirect = rawSegment.includes('<') || rawSegment.includes('>')
       if (!SHELL_PROTECTED_COMMANDS.has(cmdBase) && !hasRedirect) {
         continue

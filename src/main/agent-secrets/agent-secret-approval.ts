@@ -110,9 +110,29 @@ async function askWithInAppModal(options: MessageBoxOptions): Promise<AgentSecre
   }
 
   return new Promise<AgentSecretDecision>((resolve) => {
-    pendingApprovals.set(request.id, { request, resolve })
+    const cleanupClosedListeners: (() => void)[] = []
+    const settle = (decision: AgentSecretDecision): void => {
+      for (const off of cleanupClosedListeners.splice(0)) {
+        off()
+      }
+      resolve(decision)
+    }
+    pendingApprovals.set(request.id, { request, resolve: settle })
     for (const win of windows) {
       if (!win.isDestroyed()) {
+        const onClosed = (): void => {
+          const remaining = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
+          if (remaining.length === 0 && pendingApprovals.has(request.id)) {
+            pendingApprovals.delete(request.id)
+            settle({ allowed: false, reason: 'unavailable' })
+          }
+        }
+        win.once('closed', onClosed)
+        cleanupClosedListeners.push(() => {
+          if (!win.isDestroyed()) {
+            win.removeListener('closed', onClosed)
+          }
+        })
         win.webContents.send(SECRET_APPROVAL_REQUEST_EVENT, request)
       }
     }
