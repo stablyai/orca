@@ -80,6 +80,7 @@ export function mergeRuntimeFolderWorkspace(
       ? { automationProvenance: meta.automationProvenance }
       : {}),
     ...(meta.cliProvenance !== undefined ? { cliProvenance: meta.cliProvenance } : {}),
+    ...(meta.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
     diffComments: meta.diffComments,

@@ -39,6 +39,7 @@ type AddRepoHostSelectorProps = {
   wslHostsPausedNote?: string
   /** Opens Remote Orca servers → WSL distros as hosts, for a WSL host listed while that is off. */
   onOpenWslHostsSetting?: () => void
+  onManageHosts?: () => void
 }
 
 export function AddRepoHostSelector({
@@ -52,7 +53,8 @@ export function AddRepoHostSelector({
   onAddRemoteServer,
   onAddWslHost,
   wslHostsPausedNote,
-  onOpenWslHostsSetting
+  onOpenWslHostsSetting,
+  onManageHosts = openManageHostsSettings
 }: AddRepoHostSelectorProps): React.JSX.Element | null {
   const t = useTranslate()
   const [addHostOpen, setAddHostOpen] = useState(false)
@@ -261,7 +263,7 @@ export function AddRepoHostSelector({
                     density="flush"
                     onSelect={() => {
                       onOpenChange(false)
-                      openManageHostsSettings()
+                      onManageHosts()
                     }}
                   >
                     <div className={cn(COMBOBOX_MENU_ROW, 'w-full text-muted-foreground')}>

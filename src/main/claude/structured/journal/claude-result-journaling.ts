@@ -213,7 +213,7 @@ export function journalClaudeResult(
     providerFallback.append(
       kind,
       message,
-      usageLimit ?? failure?.text,
+      usageLimit ?? failure?.display,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn

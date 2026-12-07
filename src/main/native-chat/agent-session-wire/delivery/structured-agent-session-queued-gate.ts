@@ -68,7 +68,6 @@ export function canSteerStructuredQueuedMessage(
   const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
     input.record &&
-    !input.record.pendingProviderSwitch &&
     input.work &&
     input.child &&
     structuredAgentSessionChildAcceptsInput({ ...input, current: true }) &&

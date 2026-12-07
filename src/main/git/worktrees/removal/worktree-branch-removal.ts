@@ -2,9 +2,11 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localBranchHasNoUnmergedChanges } from '../../refs/resolution/local-branch-merge-proof'
-import { isBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { isAnyBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { probeBranchUsageFromWorktreeAdmin } from '../../../../shared/git/worktrees/git-worktree-branch-usage'
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import { isBranchCheckedOutInWorktreeError } from '../../../../shared/git/branches/git-branch-delete-refusal'
+import { buildWorktreeAdminOptions } from './missing-worktree-registration-removal'
 
 import {
   type GitWorktreeExecOptions,
@@ -32,13 +34,16 @@ export async function deleteBranchAfterWorktreeRemoval(
     }
     return {}
   } catch (error) {
-    if (!options.forceBranchDelete && branchHead) {
+    // Re-read the live branch tip so preserved-branch compare-and-delete guards never lag behind concurrent commits.
+    const preservedHead =
+      (await readLiveLocalBranchHead(repoPath, branchName, options)) ?? branchHead
+    if (!options.forceBranchDelete && preservedHead) {
       try {
         if (
           await deleteAlreadyMergedBranchAfterSafeDeleteFailure(
             repoPath,
             branchName,
-            branchHead,
+            preservedHead,
             options
           )
         ) {
@@ -57,7 +62,25 @@ export async function deleteBranchAfterWorktreeRemoval(
       `[git] Preserved local branch "${branchName}" after removing worktree (not fully merged)`,
       error
     )
-    return { preservedBranch: { branchName, ...(branchHead ? { head: branchHead } : {}) } }
+    return { preservedBranch: { branchName, ...(preservedHead ? { head: preservedHead } : {}) } }
+  }
+}
+
+async function readLiveLocalBranchHead(
+  repoPath: string,
+  branchName: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<string | undefined> {
+  try {
+    // `refs/heads/` prevents branch names from looking like flags; `--` would start a pathspec in rev-parse.
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`],
+      gitExecOptions(repoPath, options)
+    )
+    const head = stdout.trim()
+    return head.length > 0 ? head : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -166,10 +189,30 @@ async function isLocalBranchCheckedOut(
   runGit: (args: string[], cwd: string) => Promise<{ stdout: string; stderr: string }>,
   options: GitWorktreeExecOptions
 ): Promise<boolean> {
+  const { adminOptions } = buildWorktreeAdminOptions(repoPath, options)
+  const adminUsage = await probeBranchUsageFromWorktreeAdmin(repoPath, branchName, adminOptions)
+  if (adminUsage.status === 'free') {
+    return false
+  }
+  if (adminUsage.status === 'in-use') {
+    return true
+  }
   const { stdout } = await runGit(['worktree', 'list', '--porcelain'], repoPath)
   const worktrees = parseWorktreeList(stdout)
+  const foldBranch = adminUsage.caseInsensitive
+    ? (name: string) => name.toLowerCase()
+    : (name: string) => name
+  const watchedBranches = new Set(adminUsage.watchedBranches.map(foldBranch))
   return (
-    worktrees.some((worktree) => normalizeLocalBranchRef(worktree.branch) === branchName) ||
-    isBranchReservedByWorktreeOperation(repoPath, branchName, worktrees, options)
+    worktrees.some((worktree) =>
+      watchedBranches.has(foldBranch(normalizeLocalBranchRef(worktree.branch)))
+    ) ||
+    isAnyBranchReservedByWorktreeOperation(
+      repoPath,
+      adminUsage.watchedBranches,
+      worktrees,
+      adminOptions,
+      adminUsage.caseInsensitive
+    )
   )
 }
