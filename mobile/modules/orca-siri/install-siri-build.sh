@@ -33,27 +33,28 @@ if [ -z "$DEVICE" ]; then
 fi
 echo "iPhone $DEVICE, bundle id $BUNDLE_ID"
 
-BUILD_MARK=""
 if [ "$BUILD" = 1 ]; then
   cd "$MOBILE_DIR"
   export ORCA_SIRI=1 ORCA_WATCH_SPIKE="${ORCA_WATCH_SPIKE:-1}" ORCA_IOS_BUNDLE_ID="$BUNDLE_ID" CI=1
   [ "$CLEAN" = 1 ] && npx expo prebuild --platform ios --clean
-  BUILD_MARK="$(mktemp)"
-  trap 'rm -f "$BUILD_MARK"' EXIT
-  # Also installs; on a locked phone only the launch fails, so the exit code alone can't tell a failed build.
-  npx expo run:ios --device "$DEVICE" --configuration Release --no-bundler || true
-fi
-
-# ls -t picks the newest DerivedData build when several exist.
-# shellcheck disable=SC2012
-APP="$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/Orca-*/Build/Products/Release-iphoneos/Orca.app 2>/dev/null | head -1)"
-if [ -z "$APP" ]; then
-  echo "No Release build found. Run with --build." >&2
-  exit 1
-fi
-if [ -n "$BUILD_MARK" ] && [ -z "$(find "$APP" -newer "$BUILD_MARK" -print -quit)" ]; then
-  echo "The build failed, so the older app at $APP was not installed. See the Xcode errors above." >&2
-  exit 1
+  BUILD_OUT="$(mktemp -d)"
+  trap 'rm -rf "$BUILD_OUT"' EXIT
+  # Expo copies the app to --output only after xcodebuild succeeds, before it installs and launches.
+  # A locked phone fails only the launch, so that copy, not the exit code, proves this build worked.
+  npx expo run:ios --device "$DEVICE" --configuration Release --no-bundler --output "$BUILD_OUT" || true
+  APP="$BUILD_OUT/Orca.app"
+  if [ ! -f "$APP/Info.plist" ]; then
+    echo "The build failed, so no app was installed. See the Xcode errors above." >&2
+    exit 1
+  fi
+else
+  # ls -t picks the newest DerivedData build when several exist.
+  # shellcheck disable=SC2012
+  APP="$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/Orca-*/Build/Products/Release-iphoneos/Orca.app 2>/dev/null | head -1)"
+  if [ -z "$APP" ]; then
+    echo "No Release build found. Run with --build." >&2
+    exit 1
+  fi
 fi
 built_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
 version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")"
