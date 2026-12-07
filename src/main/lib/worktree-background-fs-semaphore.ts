@@ -55,6 +55,7 @@ const MAX_EARLY_STALL_RELEASES = 1
 
 const backgroundWorktreeFsSemaphore = new PrioritySemaphore(BACKGROUND_WORKTREE_FS_CONCURRENCY)
 const stalledScopes = new Map<string, ScopeStallState>()
+const deferredStallReleases = new Set<() => void>()
 let earlyReleasedStalls = 0
 
 function waitUntilScopeUnstalled(scopeKey: string, signal?: AbortSignal): Promise<void> {
@@ -137,6 +138,15 @@ export async function withBackgroundWorktreeFsSlot<T>(
     released = true
     release()
   }
+  const grantEarlyRelease = (): void => {
+    if (released || releasedEarly) {
+      return
+    }
+    deferredStallReleases.delete(grantEarlyRelease)
+    earlyReleasedStalls += 1
+    releasedEarly = true
+    releaseOnce()
+  }
 
   const stallTimer =
     stallReleaseMs > 0
@@ -149,9 +159,9 @@ export async function withBackgroundWorktreeFsSlot<T>(
             markScopeStalled(scopeKey)
           }
           if (earlyReleasedStalls < MAX_EARLY_STALL_RELEASES) {
-            earlyReleasedStalls += 1
-            releasedEarly = true
-            releaseOnce()
+            grantEarlyRelease()
+          } else {
+            deferredStallReleases.add(grantEarlyRelease)
           }
         }, stallReleaseMs)
       : null
@@ -163,8 +173,13 @@ export async function withBackgroundWorktreeFsSlot<T>(
     if (stallTimer !== null) {
       clearTimeout(stallTimer)
     }
+    deferredStallReleases.delete(grantEarlyRelease)
     if (releasedEarly) {
       earlyReleasedStalls -= 1
+      const nextStalled = deferredStallReleases.values().next().value
+      if (nextStalled && earlyReleasedStalls < MAX_EARLY_STALL_RELEASES) {
+        nextStalled()
+      }
     }
     releaseOnce()
     if (markedStalled && scopeKey) {

@@ -168,10 +168,17 @@ describe('worktree background FS libuv-bound contract', () => {
     expect(maxInFlight).toBe(3)
     expect(inFlight).toBe(3)
 
-    for (const gate of gates) {
+    // When the early-released probe recovers, the allowance transfers so a healthy probe proceeds while staying <= 3.
+    gates[0]!.resolve()
+    await runs[0]
+    await Promise.resolve()
+    expect(maxInFlight).toBe(3)
+    expect(inFlight).toBe(3)
+
+    for (const gate of gates.slice(1)) {
       gate.resolve()
     }
-    await Promise.all(runs)
+    await Promise.all(runs.slice(1))
     expect(inFlight).toBe(0)
   })
 
