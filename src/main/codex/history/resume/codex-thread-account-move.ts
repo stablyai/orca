@@ -1,14 +1,52 @@
-import { realpath } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { realpath, rename, stat, unlink } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
+import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
   isRolloutTwinKeptFromStore,
+  plainWins,
   rolloutTwinPath
 } from '../rollouts/codex-rollout-compressed-twin'
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
+
+async function replaceStaleTarget(
+  targetPath: string,
+  install: () => Promise<void>
+): Promise<void> {
+  const backup = join(
+    dirname(targetPath),
+    `.${basename(targetPath)}.replacing-${randomBytes(4).toString('hex')}`
+  )
+  await rename(targetPath, backup)
+  try {
+    await install()
+  } catch (error) {
+    await rename(backup, targetPath).catch(() => undefined)
+    throw error
+  }
+  await unlink(backup).catch(() => undefined)
+}
+
+async function installReplacingIfPresent(
+  targetPath: string,
+  install: () => Promise<void>
+): Promise<void> {
+  await ((await lstatIfPresent(targetPath)) ? replaceStaleTarget(targetPath, install) : install())
+}
+
+async function installRolloutIntoHome(transcriptPath: string, targetHome: string): Promise<void> {
+  await prepareCodexAccountRestartResume({
+    // <home>/sessions/<yyyy>/<mm>/<dd>/rollout-*.jsonl
+    sourceHome: resolve(transcriptPath, '../../../../..'),
+    transcriptPath,
+    targetHome,
+    systemCodexHomePath: getSystemCodexHomePath()
+  })
+}
 
 /** Codex resumes a thread only from a rollout in its own CODEX_HOME, and the background history
  *  bridge may not have linked it yet, so a chat moving accounts brings its rollout along first. */
@@ -18,19 +56,64 @@ export async function moveCodexThreadIntoAccountHome(args: {
   fromHome: string
   toHome: string
 }): Promise<void> {
-  // No staleness probe: even a stale target `.zst` holds the path a compressed source needs.
   const inTarget = await resolveSessionFilePath('codex', args.threadId, {
     codexSessionsDirs: [join(args.toHome, 'sessions')],
     strictErrors: true,
     includeCompressedCodex: true
   })
-  if (inTarget && !inTarget.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+  const inSource = await findCodexStoreRollout(join(args.fromHome, 'sessions'), args.threadId)
+  const targetCompressed = inTarget?.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ?? false
+
+  if (inTarget && !targetCompressed) {
+    // Plain rollout in target: only replace when source holds a strictly newer non-empty `.zst`.
+    if (!inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+      return
+    }
+    const transcriptPath = await realpath(inSource)
+    const [targetStats, sourceStats] = await Promise.all([
+      stat(inTarget, { bigint: true }),
+      stat(transcriptPath, { bigint: true })
+    ])
+    if (
+      sourceStats.size === 0n ||
+      plainWins(targetStats, sourceStats) ||
+      sourceStats.mtimeNs <= targetStats.mtimeNs
+    ) {
+      return
+    }
+    const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
+    await installReplacingIfPresent(rolloutTwinPath(inTarget), install)
+    await unlink(inTarget).catch(() => undefined)
     return
   }
-  const inSource = await findCodexStoreRollout(join(args.fromHome, 'sessions'), args.threadId)
-  // A target `.zst` lets only a plain copy join beside it.
-  const source = inTarget && inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ? null : inSource
-  const found = source ?? (await resolveSessionFilePath('codex', args.threadId))
+
+  let found: string | null = inSource
+  let replaceTargetCompressed = false
+  if (inTarget && targetCompressed && inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    const plainFallback = await resolveSessionFilePath('codex', args.threadId)
+    const [targetStats, sourceStats, plainStats] = await Promise.all([
+      stat(inTarget, { bigint: true }),
+      stat(inSource, { bigint: true }),
+      plainFallback ? stat(plainFallback, { bigint: true }).catch(() => null) : null
+    ])
+    if (
+      plainFallback &&
+      plainStats &&
+      plainStats.mtimeNs >= sourceStats.mtimeNs &&
+      plainWins(plainStats, targetStats)
+    ) {
+      found = plainFallback
+    } else if (
+      sourceStats.size > 0n &&
+      (targetStats.size === 0n || sourceStats.mtimeNs > targetStats.mtimeNs)
+    ) {
+      replaceTargetCompressed = true
+    } else {
+      return
+    }
+  } else {
+    found = inSource ?? (await resolveSessionFilePath('codex', args.threadId))
+  }
   if (!found) {
     // Never saved; Codex's own resume refusal decides what happens next.
     return
@@ -38,14 +121,19 @@ export async function moveCodexThreadIntoAccountHome(args: {
   // A bridged symlink names its source; the file itself is what gets linked or copied.
   const transcriptPath = await realpath(found)
   // Codex reads a plain rollout first, so one joins a compressed target only with newer turns.
-  if (inTarget && (await isRolloutTwinKeptFromStore(transcriptPath, rolloutTwinPath(inTarget)))) {
+  if (
+    inTarget &&
+    !replaceTargetCompressed &&
+    (await isRolloutTwinKeptFromStore(transcriptPath, rolloutTwinPath(inTarget)))
+  ) {
     return
   }
-  await prepareCodexAccountRestartResume({
-    // <home>/sessions/<yyyy>/<mm>/<dd>/rollout-*.jsonl
-    sourceHome: resolve(transcriptPath, '../../../../..'),
-    transcriptPath,
-    targetHome: args.toHome,
-    systemCodexHomePath: getSystemCodexHomePath()
-  })
+  const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
+  if (inTarget && replaceTargetCompressed) {
+    await replaceStaleTarget(inTarget, install)
+    // Remove any older stale plain twin so Codex does not prefer it over the newer `.zst`.
+    await unlink(rolloutTwinPath(inTarget)).catch(() => undefined)
+  } else {
+    await install()
+  }
 }

@@ -2,6 +2,8 @@ import {
   codexCommandOutput,
   codexDynamicToolOutput,
   codexReasoningText,
+  qualifiedToolCallName,
+  readCodexCappedOutputMeta,
   toolCallArguments,
   mcpToolOutput
 } from './codex-item-result-readers'
@@ -132,17 +134,6 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
   }
 }
 
-/** Preserve names for exact dispatch; qualify by server or namespace to avoid tool collisions. */
-function qualifiedToolCallName(
-  item: CodexThreadItem,
-  scopeKey: 'server' | 'namespace',
-  fallback: string
-): string {
-  const tool = readString(item, 'tool')
-  const scope = readString(item, scopeKey)
-  return tool === null ? fallback : scope === null ? tool : `${scope}/${tool}`
-}
-
 /** Labels read top-level keys; wrap non-object arguments and omit empty objects. */
 function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const server = readString(item, 'server')
@@ -165,15 +156,22 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
 
 function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const text = codexDynamicToolOutput(item)
+  const capped = text === null ? null : readCodexCappedOutputMeta(item)
+  const output =
+    text === null
+      ? undefined
+      : capped
+        ? { head: text, byteLength: capped.byteLength, digest: capped.digest, truncated: true }
+        : journalPayload(text)
   return {
     body: {
       kind: 'tool-call',
-      name: qualifiedToolCallName(item, 'namespace', 'dynamic'),
+      name: qualifiedToolCallName(item, 'namespace', 'dynamic', 'dynamic'),
       callId: item.id,
       input: toolCallArguments(item.arguments),
       state: codexItemRunState(item),
       ...toolExecutionMetadata(item),
-      ...(text === null ? {} : { output: journalPayload(text) })
+      ...(output === undefined ? {} : { output })
     },
     handled: true
   }
