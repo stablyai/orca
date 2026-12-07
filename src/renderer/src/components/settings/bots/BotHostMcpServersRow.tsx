@@ -55,20 +55,29 @@ function HostServerNames({
   }
 
   // Servers enabled for this bot's agent and effective workspace (bound project repo or bot home folder).
+  // When workspaceKey is absent (e.g. shared view or older host), avoid evaluating `later`-only eligibility.
   const agentAllowed = list.servers.filter((server) => !server.agentsOff.includes(agentId))
-  const names = agentAllowed
-    .filter((server) => isMcpServerOnInWorkspace(server.workspaces, workspaceKey))
-    .map((server) => mcpServerTitle(server.name))
+  const names =
+    workspaceKey === null
+      ? null
+      : agentAllowed
+          .filter((server) => isMcpServerOnInWorkspace(server.workspaces, workspaceKey))
+          .map((server) => mcpServerTitle(server.name))
 
   let text: string
-  if (names.length > 0) {
-    text = names.join(', ')
-  } else if (list.servers.length === 0) {
+  if (list.servers.length === 0) {
     text = t('settings.bots.tools.hostMcpNone', 'None on this host yet')
   } else if (agentAllowed.length === 0) {
     text = t('settings.bots.tools.hostMcpOffForAgent', 'All host servers are off for {{agent}}', {
       agent: mcpAgentLabel(agentId)
     })
+  } else if (names === null) {
+    text = t(
+      'settings.bots.tools.hostMcpHostDefault',
+      'Uses this host’s MCP server workspace settings'
+    )
+  } else if (names.length > 0) {
+    text = names.join(', ')
   } else {
     text = t(
       'settings.bots.tools.hostMcpWorkspaceOnly',

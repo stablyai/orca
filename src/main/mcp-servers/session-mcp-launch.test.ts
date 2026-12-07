@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import {
+  diffProjectBoundBotMcpScopes,
   listProjectBoundBotHomeKeys,
-  resolveBotMcpWorkspaceKey
+  resolveBotMcpWorkspaceKey,
+  snapshotProjectBoundBotMcpScopes
 } from '../bots/bot-project-session-context'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
@@ -304,6 +306,74 @@ describe('the MCP servers a chat launches with', () => {
         { relay: tokenRelay, folder: hostFolder }
       )
     ).toEqual({ on: true, command: 'npx', args: ['repo-only-mcp'], env: {} })
+  })
+
+  it('diffs project-bound bot MCP scope snapshots across repo removal, re-add, and primary repo changes', () => {
+    const projectBot = makeTestBot({ id: 'bot-proj', folderWorkspaceId: 'p', projectId: 'proj-1' })
+    const repoA = {
+      id: 'repo-a',
+      displayName: 'A',
+      path: '/work/a',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    const repoB = {
+      id: 'repo-b',
+      displayName: 'B',
+      path: '/work/b',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    const storeOf = (repoIds: string[]) => {
+      const repos = [repoA, repoB].filter((repo) => repoIds.includes(repo.id))
+      return {
+        getRepo: (id: string) => repos.find((repo) => repo.id === id),
+        getProjects: () => [
+          {
+            id: 'proj-1',
+            displayName: 'Project',
+            badgeColor: '#000000',
+            sourceRepoIds: repoIds,
+            createdAt: 0,
+            updatedAt: 0
+          }
+        ],
+        getProjectHostSetups: () => []
+      }
+    }
+
+    // Cold-start after removing the last local repo still invalidates both exclusions and bot tools.
+    const noLocal = snapshotProjectBoundBotMcpScopes([projectBot], storeOf([]))
+    expect(diffProjectBoundBotMcpScopes(null, noLocal)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: true
+    })
+
+    // Unrelated catalog change with no scope shift emits neither notice.
+    expect(diffProjectBoundBotMcpScopes(noLocal, noLocal)).toEqual({
+      changedBotIds: [],
+      homeKeysChanged: false
+    })
+
+    // Adding local repo A hides the bot home folder again and updates the bot's workspace key.
+    const withA = snapshotProjectBoundBotMcpScopes([projectBot], storeOf(['repo-a']))
+    expect(diffProjectBoundBotMcpScopes(noLocal, withA)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: true
+    })
+
+    // Switching primary local repo A -> B updates the bot's workspace key without changing home exclusions.
+    const withB = snapshotProjectBoundBotMcpScopes([projectBot], storeOf(['repo-b', 'repo-a']))
+    expect(diffProjectBoundBotMcpScopes(withA, withB)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: false
+    })
+
+    // Removing the last local repo un-hides the bot home folder and resets the bot to folder:<home>.
+    expect(diffProjectBoundBotMcpScopes(withB, noLocal)).toEqual({
+      changedBotIds: ['bot-proj'],
+      homeKeysChanged: true
+    })
   })
 
   it('tracks bridged host servers as delivered so edits restart running chats and surface changes', async () => {

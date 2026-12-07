@@ -123,6 +123,53 @@ export function listProjectBoundBotHomeKeys(runtime: {
   return keys
 }
 
+export type ProjectBoundBotMcpScopesSnapshot = {
+  workspaceKeys: ReadonlyMap<string, string>
+  homeKeys: ReadonlySet<string>
+}
+
+export function snapshotProjectBoundBotMcpScopes(
+  bots: readonly Pick<Bot, 'id' | 'projectId' | 'folderWorkspaceId'>[],
+  store: BotProjectRuntimeEnvStore | undefined
+): ProjectBoundBotMcpScopesSnapshot {
+  const workspaceKeys = new Map<string, string>()
+  const homeKeys = new Set<string>()
+  for (const bot of bots) {
+    if (!bot.projectId) {
+      continue
+    }
+    const resolved = getBotMcpWorkspaceKey(bot, store)
+    workspaceKeys.set(bot.id, resolved)
+    const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
+    if (resolved !== homeKey) {
+      homeKeys.add(homeKey)
+    }
+  }
+  return { workspaceKeys, homeKeys }
+}
+
+export function diffProjectBoundBotMcpScopes(
+  previous: ProjectBoundBotMcpScopesSnapshot | null,
+  next: ProjectBoundBotMcpScopesSnapshot
+): { changedBotIds: string[]; homeKeysChanged: boolean } {
+  if (previous === null) {
+    return {
+      changedBotIds: [...next.workspaceKeys.keys()],
+      homeKeysChanged: next.workspaceKeys.size > 0
+    }
+  }
+  const changedBotIds: string[] = []
+  for (const [botId, key] of next.workspaceKeys) {
+    if (previous.workspaceKeys.get(botId) !== key) {
+      changedBotIds.push(botId)
+    }
+  }
+  const homeKeysChanged =
+    next.homeKeys.size !== previous.homeKeys.size ||
+    [...next.homeKeys].some((key) => !previous.homeKeys.has(key))
+  return { changedBotIds, homeKeysChanged }
+}
+
 function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: string }): boolean {
   return Boolean(
     member.sourcePath && (!member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID)

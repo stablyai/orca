@@ -1950,6 +1950,7 @@
         "hostMcp": "Your MCP servers",
         "hostMcpAndMore": "Your MCP servers, {{rest}}",
         "hostMcpOffForAgent": "All host servers are off for {{agent}}",
+        "hostMcpHostDefault": "Uses this host’s MCP server workspace settings",
         "hostMcpWorkspaceOnly": "Host servers are limited to specific workspaces",
         "hostMcpManage": "Manage"
       },

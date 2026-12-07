@@ -51,7 +51,8 @@ export function MobileBotHostMcpServersRow(props: {
       : null
   const loadedForCurrent = names !== null
   useEffect(() => {
-    if (!relayed || !client || !props.online || loadedForCurrent) {
+    // Skip when workspaceKey is unknown (shared view or older host) so we never show a `later`-only list.
+    if (!relayed || !client || !props.online || workspaceKey === null || loadedForCurrent) {
       return undefined
     }
     let live = true
