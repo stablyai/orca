@@ -8,11 +8,8 @@ import {
   beginPtySpawnForWorktree
 } from '../host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
-import {
-  assemblePtySpawnEnvDeletions,
-  assemblePtySpawnLaunchOptions,
-  seedPtySpawnSize
-} from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
 
@@ -81,6 +78,7 @@ export async function buildRuntimePtySpawnOptions(
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
+    gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.spawnIdentityPaneKey,
     sessionId: ctx.sessionId,
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
@@ -92,13 +90,18 @@ export async function buildRuntimePtySpawnOptions(
   })
   ctx.spawnOptions = launch.spawnOptions
   ctx.env = launch.env
+  if (launch.env) {
+    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
+  }
   ctx.launchCommand = launch.launchCommand
+  ctx.terminalMcp = launch.terminalMcp
   ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.sessionId,
     sessionAppId: ctx.effectiveSessionAppId,
     isFreshSessionId: ctx.ownsNewIncarnation,
     // Host requests, including defaults, are intentional; only a live cached grid outranks them.
     requestIsUnmeasured: false,
+    startGridUnmeasured: args.startGridUnmeasured === true,
     cols: args.cols,
     rows: args.rows
   })

@@ -10,7 +10,7 @@ import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingre
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
-import type { PtyBackgroundStreamEvent, PtyDataEvent } from './events'
+import type { PtyBackgroundStreamEvent, PtyDataEvent, PtyWriteUnavailableEvent } from './events'
 import type { PtySpawnResult } from './spawn-result'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type {
@@ -62,6 +62,8 @@ export type PtySpawnOptions = {
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
   command?: string
+  /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
+  startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
   /** Minimal allowlisted launch ownership preserved by daemon reattach. */
@@ -139,7 +141,7 @@ export type IPtyProvider = {
   supportsAgentSessionClaims?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
   /** Whether missing claim metadata in this PTY's process listing proves absence. */
   providesAgentSessionOwnerListings?: (ptyId: string) => boolean
-  supportsFencedTermination?: (id: string) => boolean
+  supportsFencedTermination?: (id: string, requireIdle?: true) => boolean
   killFenced?: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** Whether fresh structured creates can replay one spawn across a lost relay response. */
   supportsAgentSessionCreateOperations?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
@@ -161,7 +163,7 @@ export type IPtyProvider = {
   /** Thinning transports preserve byte order for scan-authority markers, gaps and notification facts from dropped bytes. */
   onBackgroundStreamEvent?: (callback: (payload: PtyBackgroundStreamEvent) => void) => () => void
   /** Endpoint-wide failure requires every affected PTY to remount/reattach; only respawnable providers emit it (STA-2373). */
-  onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
+  onWriteUnavailable?: (callback: (payload: PtyWriteUnavailableEvent) => void) => () => void
   /** Authoritative provider model snapshot after monitoring-stream gaps; optional for other providers. */
   getBufferSnapshot?: (
     id: string,

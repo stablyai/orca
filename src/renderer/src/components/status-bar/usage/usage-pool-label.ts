@@ -15,7 +15,9 @@ import {
   formatPoolLabel,
   formatPoolWindowName,
   isGroupedUsagePool,
-  type GroupedUsagePool
+  type GroupedUsagePool,
+  type PoolGroupLabelContext,
+  type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
@@ -28,20 +30,27 @@ function formatShortPoolWindowName(bucket: RateLimitBucket, t: Translate = trans
   )
 }
 
+export function formatSummaryPoolGroupLabel(
+  p: ProviderRateLimits,
+  window: RateLimitWindow
+): string | null {
+  return isGroupedUsagePool(window) ? formatPoolGroupLabel(window.group, p.buckets ?? []) : null
+}
+
 export function formatPoolRosterLabel(
   bucket: GroupedUsagePool,
-  buckets: readonly RateLimitBucket[],
+  context: PoolGroupLabelContext,
   t: Translate = translate
 ): string {
-  return `${formatPoolGroupLabel(bucket.group, buckets)} ${formatShortPoolWindowName(bucket, t)}`.trim()
+  return `${formatPoolGroupLabel(bucket.group, context)} ${formatShortPoolWindowName(bucket, t)}`.trim()
 }
 
 export function formatPoolCardLabel(
   bucket: GroupedUsagePool,
-  buckets: readonly RateLimitBucket[],
+  context: PoolGroupLabelContext,
   t: Translate = translate
 ): string {
-  return formatPoolLabel(bucket, buckets, (minutes) =>
+  return formatPoolLabel(bucket, context, (minutes) =>
     minutes === WEEKLY_WINDOW_MINUTES
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
       : formatWindowLabel(minutes)
@@ -64,23 +73,24 @@ export function formatPoolWindowLabel(
 
 export function formatPoolShortLabel(
   bucket: RateLimitBucket,
-  buckets: readonly RateLimitBucket[],
+  context: PoolGroupLabelContext,
   now?: number,
   t?: Translate
 ): string {
   if (!bucket.group) {
     return bucket.name
   }
-  return `${formatPoolGroupLabel(bucket.group, buckets)} ${formatPoolWindowLabel(bucket, now, t)}`.trim()
+  return `${formatPoolGroupLabel(bucket.group, context)} ${formatPoolWindowLabel(bucket, now, t)}`.trim()
 }
 
 export function formatStatusBarSectionLabel(
   p: ProviderRateLimits,
   section: { label: string; window: RateLimitWindow },
   now?: number,
-  t?: Translate
+  t?: Translate,
+  poolLabels?: PoolGroupLabelIndex
 ): string {
   return isGroupedUsagePool(section.window)
-    ? formatPoolShortLabel(section.window, p.buckets ?? [], now, t)
+    ? formatPoolShortLabel(section.window, poolLabels ?? p.buckets ?? [], now, t)
     : section.label
 }

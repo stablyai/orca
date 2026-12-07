@@ -15,7 +15,7 @@ import {
   X,
   type LucideIcon
 } from 'lucide-react'
-import { useContext, type MouseEvent, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -38,13 +38,15 @@ import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import {
-  botItemLinkRows,
+  BOT_ITEM_LINK_ROWS,
+  botItemLinkPage,
   botItemWorkerRow,
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
 import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
+import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
 import {
   checksLabel,
   GITHUB_RETRY_KEY,
@@ -260,7 +262,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       githubFallback={fallback.pending}
       githubFailedFallback={fallback.failed}
       retryKey={GITHUB_RETRY_KEY}
-      overPopover
     >
       {line}
     </NativeChatLinkPeek>
@@ -342,19 +343,26 @@ function Row({
         />
       )
     case 'automation':
-      return (
-        <LinkRow
-          icon={<Hourglass className="size-3.5 text-muted-foreground" />}
-          title={row.name ?? t('bots.items.link.automation', 'Automation')}
-          tip={
-            row.active
-              ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-              : t('bots.items.link.automationEnded', 'Ended')
-          }
-          disabled={!row.active}
-        />
-      )
+      return <AutomationRow bot={bot} row={row} />
   }
+}
+
+function AutomationRow({
+  bot,
+  row
+}: {
+  bot: Bot
+  row: Extract<BotItemLinkRow, { kind: 'automation' }>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { facts } = useItemAutomation(bot, row.ref)
+  return (
+    <LinkRow
+      icon={<Hourglass className="size-3.5 text-muted-foreground" />}
+      title={itemAutomationLabel(row, facts, t)}
+      tip={t('bots.items.link.automationOn', 'Will wake the agent for this item')}
+    />
+  )
 }
 
 export function BotItemLinks({
@@ -367,25 +375,37 @@ export function BotItemLinks({
   /** The item's chat, as the worker row's hover card names it. */
   chat: string
 }): React.JSX.Element {
-  return <BotItemLinkRowList bot={bot} rows={botItemLinkRows(links)} chat={chat} />
+  return <BotItemLinkRowList bot={bot} links={links} chat={chat} />
 }
 
-/** Rows already put in order by `botItemLinkRows`, such as the ones a chips row had no room for. */
+/** An item's links as rows, newest page first; each Show more adds the next older page. */
 export function BotItemLinkRowList({
   bot,
-  rows,
+  links,
   chat
 }: {
   bot: Bot
-  rows: readonly BotItemLinkRow[]
+  links: readonly BotItemLinkView[]
   chat: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const fileContext = useBotItemFileContext(bot)
+  const [shown, setShown] = useState(BOT_ITEM_LINK_ROWS)
+  const { rows, more } = useMemo(() => botItemLinkPage(links, shown), [links, shown])
   return (
     <div className="flex flex-col">
       {rows.map((row) => (
         <Row key={row.key} bot={bot} chat={chat} row={row} fileContext={fileContext} />
       ))}
+      {more > 0 ? (
+        <button
+          type="button"
+          className="self-start px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => setShown(shown + BOT_ITEM_LINK_ROWS)}
+        >
+          {t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
+        </button>
+      ) : null}
     </div>
   )
 }

@@ -1,4 +1,12 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
+import { botItemReference } from '../../shared/bots/bot-item-references'
+import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
+import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
+import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
+import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { formatLocalTime } from '../output/local-time'
+import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
@@ -60,6 +68,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(item.madeBy && item.owner.botId !== item.madeBy.botId
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
+      ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
       titleLine(item),
       chatWords(item),
       ...(view.unchanged ? ['nothing changed'] : [])
@@ -71,19 +80,34 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   return lines.join('\n')
 }
 
+/** A list row stays one line: past this many PRs, the newest and a count. */
+const ROW_PRS = 5
+
 function linkSummary(links: readonly BotItemLinkView[]): string[] {
   const workers = links.filter((link) => link.kind === 'dispatch')
-  const parts =
-    workers.length > 0 ? [`${workers.length} worker${workers.length === 1 ? '' : 's'}`] : []
+  const prs: string[] = []
+  let serverPr = false
   for (const link of links) {
     const pr = link.kind === 'pr' || link.kind === 'dispatch' ? link.pr : null
     if (pr?.shown) {
-      parts.push(`#${pr.number}`)
-    } else if (pr && !pr.shown) {
-      parts.push('PR not shown for server work yet')
+      prs.push(`#${pr.number}`)
+    } else if (pr) {
+      serverPr = true
     }
   }
-  return [...new Set(parts)]
+  const unique = [...new Set(prs)]
+  // Past the cap, the newest distinct PRs: a later link to an earlier PR counts as new.
+  const shown =
+    unique.length <= ROW_PRS
+      ? unique
+      : [...new Set(prs.toReversed())].slice(0, ROW_PRS).toReversed()
+  const hidden = unique.length - shown.length
+  return [
+    ...(workers.length > 0 ? [`${workers.length} worker${workers.length === 1 ? '' : 's'}`] : []),
+    ...shown,
+    ...(hidden > 0 ? [`${hidden} more PR${hidden === 1 ? '' : 's'}`] : []),
+    ...(serverPr ? ['PR not shown for server work yet'] : [])
+  ]
 }
 
 function age(at: number, now: number): string {
@@ -95,16 +119,6 @@ function age(at: number, now: number): string {
   return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`
 }
 
-/** `2026-11-19 09:00 (-05:00)`: this computer's time, with its offset so it reads anywhere. */
-export function formatSnoozeTime(at: number): string {
-  const date = new Date(at)
-  const two = (value: number) => String(value).padStart(2, '0')
-  const offset = -date.getTimezoneOffset()
-  const sign = offset < 0 ? '-' : '+'
-  const zone = `${sign}${two(Math.floor(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())} (${zone})`
-}
-
 /** What the bot reads on a snoozed item, in list and show: it carries the guidance, not the Rules. */
 function snoozedWords(until: string): string {
   return `by your owner until ${until}: don't ask about it before then; comments and worker results stay hidden from them until then, and setting it to Needs you or closing it brings it back now`
@@ -113,12 +127,16 @@ function snoozedWords(until: string): string {
 /** When the owner's snooze ends, while it lasts. */
 function snoozedUntil(item: BotItem, now: number): string | null {
   return isBotItemSnoozed(item, now) && item.snoozedUntil !== null
-    ? formatSnoozeTime(item.snoozedUntil)
+    ? formatLocalTime(item.snoozedUntil)
     : null
 }
 
 export function formatBotItemRow(item: BotItem, now: number): string {
-  const what = [item.title, ...linkSummary(item.links)].join(' · ')
+  const what = [
+    titleLine(item),
+    ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
+    ...linkSummary(item.links)
+  ].join(' · ')
   const until = snoozedUntil(item, now)
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
@@ -155,7 +173,20 @@ function linkLine(link: BotItemLinkView): string {
   }
 }
 
-function eventLine(event: BotItemEvent): string {
+/** Links `show` prints: the newest page, so a busy item's 1,000 never flood each read. */
+const SHOWN_LINKS = 50
+
+function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
+  const earlier = links.length - SHOWN_LINKS
+  return [
+    ...(earlier > 0
+      ? [`  ${earlier} earlier link${earlier === 1 ? '' : 's'}; --json lists them all`]
+      : []),
+    ...links.slice(-SHOWN_LINKS).map((link) => `  ${linkLine(link)}`)
+  ]
+}
+
+function eventLine(event: BotItemEvent): string | null {
   const who = event.actor.kind === 'bot' ? '' : event.actor.kind === 'owner' ? 'Owner: ' : 'Orca: '
   const data = event.data
   const words = (() => {
@@ -170,33 +201,55 @@ function eventLine(event: BotItemEvent): string {
         const images = botItemCommentImages(data).map(({ path }) => path)
         return `${String(data.text ?? '')}${images.length > 0 ? `\n    images: ${images.join(', ')}` : ''}`
       }
-      case 'linked':
-        return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}`
+      case 'linked': {
+        const names = linkedWaitFacts(data).map((facts) => ` (${facts.name})`)
+        return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
+      }
+      case 'reassigned': {
+        const [from, to] = [data.from, data.to].map((v) => {
+          const a = botItemEventAssignee(v)
+          return a?.kind === 'owner' ? 'owner' : (a?.name ?? a?.botId ?? '')
+        })
+        const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
+        return `${from ? `reassigned from ${from} to ${to}` : `reassigned to ${to}`}${note}`
+      }
       case 'snoozed':
         return typeof data.until === 'number'
-          ? `snoozed until ${formatSnoozeTime(data.until)}`
+          ? `snoozed until ${formatLocalTime(data.until)}`
           : 'snoozed'
       case 'unsnoozed':
         return data.early ? 'back from snooze early' : 'unsnoozed'
+      case 'wait_ended': {
+        const ended = itemWaitEnded(data)
+        return ended
+          ? `${itemWaitEndedText(ended, automationWaitLabel(ended, englishTranslate, 'activity'), englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · chat ${ended.chatId}` : ''}`
+          : null
+      }
     }
   })()
-  return `${event.id}  ${who}${words}`
+  return words === null ? null : `${event.id}  ${who}${words}`
 }
 
 export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
   const { item } = view
   const until = snoozedUntil(item, now)
+  const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
-    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
+    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
+    `Version: ${item.version}`,
+    `Link as: ${botItemReference(item.title, item.number)}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
     ...(item.question ? [`Asks your owner: ${item.question.text}`] : []),
     ...(item.wait ? [`Waits on: ${item.wait.text}`] : []),
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),
-    ...item.links.map((link) => `  ${linkLine(link)}`),
+    ...shownLinkLines(item.links),
     '',
-    ...view.events.map(eventLine),
+    ...view.events.flatMap((event) => {
+      const line = eventLine(event)
+      return line === null ? [] : [line]
+    }),
     ...(view.nextCursor ? [`More: --after ${view.nextCursor}`] : [])
   ]
   return lines.join('\n')

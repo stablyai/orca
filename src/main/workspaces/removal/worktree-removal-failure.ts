@@ -1,12 +1,8 @@
-import {
-  isRecordedCheckout,
-  registeredRemovalCheckout,
-  isUnregisteredRemovalLeftover
-} from './worktree-removal-leftover'
+import { isRecordedCheckout, registeredRemovalCheckout } from './worktree-removal-leftover'
 import type { WorktreeRemovalFailure, WorktreeRemovalRecord } from './worktree-removal-records'
 import { worktreeCheckoutExists } from './worktree-removal-table'
 
-/** Keep the branch and push target until a retry removes the folder, so a half-done delete loses nothing. */
+/** Keep retryable state only for moved-aside trash, already-gone folders, or still-registered checkouts; never record an unregistered delete of the original path. */
 export async function failureLeftByGit(
   record: WorktreeRemovalRecord,
   error: unknown
@@ -14,11 +10,14 @@ export async function failureLeftByGit(
   const message = error instanceof Error ? error.message : String(error)
   const failure = {
     message: message.replace(
-      / Close (?:that program|any program using it) and delete again\.$/,
+      /(?:, then| and) delete again\.$/,
       () =>
-        ` Close any program using it, then retry deletion. If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
+        `, then retry deletion. If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
     ),
     failedAt: Date.now()
+  }
+  if (record.trashPath) {
+    return failure
   }
   if (!(await worktreeCheckoutExists(record.worktreePath))) {
     return failure
@@ -28,11 +27,9 @@ export async function failureLeftByGit(
     if (registered) {
       return isRecordedCheckout(registered, record) ? { ...failure, message } : undefined
     }
-    return (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))
-      ? failure
-      : undefined
+    return undefined
   } catch (error) {
     console.warn(`[worktrees] could not inspect failed removal of ${record.worktreePath}`, error)
-    return failure
+    return undefined
   }
 }

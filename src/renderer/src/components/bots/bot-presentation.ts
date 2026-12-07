@@ -1,4 +1,5 @@
 import {
+  botFailure,
   botFailureText,
   readBotFailure,
   type BotFailure
@@ -6,6 +7,8 @@ import {
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { BOT_AVATAR_TOO_BUSY } from '../../../../shared/bots/bot-avatar-square'
+import { refusedForOlderHostPurposeLimit } from '../../../../shared/bots/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import {
   agentSessionRefusalFailure,
@@ -18,6 +21,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import { GoogleAccountsNeedHostUpdate } from './google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { BOT_MEMORY_NO_FACT } from '../../../../shared/bot-memory-quick-add'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
 export function botAgentLabel(agent: TerminalAgent): string {
@@ -44,8 +48,15 @@ export function botRefusalText(refusal: AgentSessionRefusalReference, hostName?:
 /** The bot failure code the host sent with an error; null when it sent none. */
 export function botFailureOf(error: unknown): BotFailure | null {
   const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
-  return readBotFailure(
+  const failure = readBotFailure(
     typeof data === 'object' && data !== null && 'botFailure' in data ? data.botFailure : undefined
+  )
+  // Hosts from before the code sent only items_read_only.
+  return (
+    failure ??
+    (error instanceof RuntimeRpcCallError && error.code === 'items_read_only'
+      ? botFailure('itemsReadOnly')
+      : null)
   )
 }
 
@@ -58,6 +69,50 @@ export function botFailureMessage(error: unknown): string | null {
 /** The host's own words for a refusal, translated when it sent a code. */
 export function botErrorText(error: unknown): string {
   return botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+}
+
+// A sentence for people: capital first, end punctuation, and no snake_case code inside.
+const HOST_SENTENCE = /^[A-Z][^\n]*\s[^\n]*[.!?]$/
+const CODE_TOKEN = /\b[a-z0-9]+_[a-z0-9_]+\b/
+
+/** An invalid_argument refusal the host worded for people: its reason beats a generic retry, which
+ *  would fail the same way. Codes and schema errors stay behind the generic copy. */
+function hostSentenceOf(error: unknown): string | null {
+  if (!(error instanceof RuntimeRpcCallError) || error.code !== 'invalid_argument') {
+    return null
+  }
+  const text = error.message.trim()
+  // A paired server's words call itself "this computer", which here would mean the Mac.
+  const remote = error.target?.kind === 'environment' && /this computer/i.test(text)
+  return HOST_SENTENCE.test(text) && !CODE_TOKEN.test(text) && !remote ? text : null
+}
+
+/** A create's refusal; an older host that checks the earlier purpose limit says so. */
+export function botCreateErrorMessage(
+  error: unknown,
+  purpose: string | undefined,
+  /** The picked computer's name, as Runs on shows it: an older paired one, not this Mac. */
+  host: string
+): string {
+  return error instanceof RuntimeRpcCallError &&
+    refusedForOlderHostPurposeLimit(error.code, error.message, purpose)
+    ? translate(
+        'bots.errors.purposeTooLongForHost',
+        "Orca on {{host}} takes up to 200 characters for what it's for. Shorten it, or update Orca on {{host}}.",
+        { host }
+      )
+    : botErrorMessage(error)
+}
+
+/** A room rename's refusal; a host too old to rename a thread says to update it. */
+export function botGroupRenameErrorMessage(error: unknown): string {
+  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found' && error.target
+    ? translate(
+        'bots.groups.renameThreadNeedsHostUpdate',
+        'Update Orca on {{host}} to rename threads.',
+        { host: structuredAgentSessionTargetPlace(useAppStore.getState(), error.target, translate) }
+      )
+    : botErrorMessage(error)
 }
 
 export function botErrorMessage(error: unknown): string {
@@ -78,6 +133,9 @@ export function botErrorMessage(error: unknown): string {
       "Couldn't read the saved picture. Choose it again."
     )
   }
+  if (error instanceof Error && error.message === BOT_MEMORY_NO_FACT) {
+    return translate('settings.bots.memoryNoFact', 'Add some words first.')
+  }
   if (error instanceof Error && error.message === 'bot_folder_not_owned') {
     return translate('bots.errors.folderNotOwned', "Couldn't verify this bot's folder.")
   }
@@ -85,6 +143,12 @@ export function botErrorMessage(error: unknown): string {
     return translate(
       'bots.errors.avatarInvalid',
       'That picture could not be used. Pick a PNG or JPG image.'
+    )
+  }
+  if (error instanceof Error && error.message === BOT_AVATAR_TOO_BUSY) {
+    return translate(
+      'bots.errors.avatarTooBusy',
+      'That image has too much detail to send. Try a simpler one.'
     )
   }
   if (error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL) {
@@ -100,6 +164,10 @@ export function botErrorMessage(error: unknown): string {
       refusal,
       host && structuredAgentSessionTargetPlace(useAppStore.getState(), host, translate)
     )
+  }
+  const reason = hostSentenceOf(error)
+  if (reason) {
+    return reason
   }
   return translate('bots.errors.generic', 'Something went wrong. Try again.')
 }

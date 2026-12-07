@@ -21,6 +21,8 @@ export type AppApi = {
   getSystemLanguageDetection?: (
     browserPreferences?: readonly string[]
   ) => Promise<UiLanguageDetection | null>
+  isProfileStateSaveDelayed: () => Promise<boolean>
+  onProfileStateSaveDelayChanged: (callback: (delayed: boolean) => void) => () => void
   getIdentity: () => Promise<AppIdentity>
   /** Local Windows desktop elevation; null when unavailable. Does not describe remote hosts. */
   getWindowsAdministratorStatus: () => Promise<boolean | null>
@@ -70,6 +72,8 @@ export type AppApi = {
   getKeyboardLayoutSnapshot: () => Promise<KeyboardLayoutSnapshot | null>
   /** Subscribes to active macOS input-source changes. No-op in the browser fallback. */
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void) => () => void
+  /** No-op on Windows/Linux. */
+  setUnreadDockBadgeCount: (count: number) => Promise<void>
   getFloatingTerminalCwd: (args?: FloatingTerminalCwdRequest) => Promise<string>
   /** App-owned directory for auto-created Floating Workspace notes. */
   getFloatingMarkdownDirectory: () => Promise<string>
@@ -98,4 +102,8 @@ export type PlatformApi = {
 
 export type E2EApi = {
   getConfig: () => E2EConfig
+  menuBar: (command: {
+    operation: 'inspect' | 'invoke' | 'tracking'
+    action?: string
+  }) => Promise<unknown>
 }

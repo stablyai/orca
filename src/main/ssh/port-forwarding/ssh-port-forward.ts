@@ -222,6 +222,12 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     return entries
   }
 
+  /** Whether a listed forward still rides `conn`: a reconnect leaves an ssh2 listener on its old client. */
+  isForwardServing(id: string, conn: TConnection): boolean {
+    const forward = this.forwards.get(id)
+    return forward !== undefined && forward.isLive?.(conn) !== false
+  }
+
   /** Local ports held by forwards, including ones still starting or closing. */
   heldLocalPorts(): number[] {
     return [
@@ -234,12 +240,13 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     await this.closeAndSettle(connectionId)
   }
 
-  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<void> {
+  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<PortForwardEntry[]> {
     const stale = [...this.forwards.entries()]
       .filter(([, forward]) => forward.entry.connectionId === connectionId)
       .filter(([, forward]) => forward.isLive?.(conn) === false)
       .map(([id]) => id)
-    await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    const removed = await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    return removed.filter((entry): entry is PortForwardEntry => entry !== null)
   }
 
   async closeAll(): Promise<void> {

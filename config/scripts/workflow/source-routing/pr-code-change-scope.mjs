@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
+import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
   isCloudTestRunnerInput,
   isWindowsBoundaryPath,
@@ -49,6 +50,7 @@ const GLOBAL_FORCE_PREFIXES = [
   'config/scripts/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs',
+  'config/scripts/workflow/source-routing/pr-added-package-imports',
   'config/scripts/pr-package-test-paths',
   'config/scripts/workflow/source-routing/pr-package-test-paths'
 ]
@@ -104,8 +106,8 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
-  // Chat visuals on both mobile surfaces are built from it; their in-page links check runs here.
-  'src/shared/native-chat/visuals/native-chat-visual-shell'
+  // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
+  'src/shared/native-chat/visuals/'
 ]
 
 function changesMobileWebApp(changedFiles) {
@@ -249,6 +251,7 @@ const NATIVE_CACHE_FILES = new Set([
   'config/scripts/native-build/windows/windows-pe-machine.cjs',
   'config/scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs',
   'config/scripts/native-build/windows/windows-process-tree-creation-time.cjs',
+  'config/scripts/native-build/windows/windows-registry-contract.cjs',
   'config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs',
   'config/scripts/electron-installation/platform-layout/electron-platform-path.mjs',
   'config/scripts/zip-extractor-command.mjs',
@@ -378,7 +381,10 @@ export function isDaemonInitTestSupportChange(files, modifiedOnly = false) {
   )
 }
 
-export function classifyPrJobs(changedFiles, { allowDaemonInitTestSupport = false } = {}) {
+export function classifyPrJobs(
+  changedFiles,
+  { allowDaemonInitTestSupport = false, addedPackageImport = false } = {}
+) {
   const emptyDiff = changedFiles.length === 0
   const shouldRun = shouldRunPrChecks(changedFiles)
   const forceAll = emptyDiff || changedFiles.some(isGlobalForcePath)
@@ -391,6 +397,7 @@ export function classifyPrJobs(changedFiles, { allowDaemonInitTestSupport = fals
       shouldRun &&
         (forceAll ||
           ALWAYS_ON_CODE_JOBS.has(job) ||
+          (addedPackageImport && ['package', 'package_windows'].includes(job)) ||
           jobDetector(job)(
             ['package', 'package_windows'].includes(job) ? bundleFiles : changedFiles
           ))
@@ -511,8 +518,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for await (const chunk of process.stdin) {
     input += chunk
   }
+  const diffBaseIndex = process.argv.indexOf('--diff-base')
+  const diffBase = diffBaseIndex === -1 ? null : process.argv[diffBaseIndex + 1]
   const classification = classifyPrJobs(input.split(/\r?\n/).filter(Boolean), {
-    allowDaemonInitTestSupport: process.argv.includes('--daemon-init-test-support')
+    allowDaemonInitTestSupport: process.argv.includes('--daemon-init-test-support'),
+    addedPackageImport: diffBase !== null && prAddsPackageImport(diffBase, isTestFile)
   })
   for (const [name, value] of Object.entries(classification)) {
     process.stdout.write(`${name}=${value ? 'true' : 'false'}\n`)

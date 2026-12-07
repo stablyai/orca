@@ -1,4 +1,7 @@
 import type {
+  MobileWebShellFailureCause,
+  MobileWebShellManifestFacts,
+  MobileWebShellOpenFailureDetailKind,
   MobileWebShellReportedFailure,
   MobileWebShellGates,
   MobileWebShellSession,
@@ -11,21 +14,89 @@ import { CHECKING } from '../host-gates/mobile-web-shell-gates'
 
 const REMOUNT = { kind: 'remount' } as const
 
+export const CLEAR_RETRY_FLAGS = {
+  manifestFirst: false,
+  redownloadBuildId: null,
+  retryingSameBuildId: null,
+  sameBuildReopened: false
+} as const
+
+// Resolve a servable manifest against the cached build and any one-shot retry intent.
+export function resolveManifestOpen(
+  session: MobileWebShellSession,
+  manifest: MobileWebShellManifestFacts,
+  view: Pick<
+    MobileWebShellSession,
+    'ownsHostArea' | 'pageRoutes' | 'pageRouteGrants' | 'routeGrants' | 'routes'
+  >,
+  openCachedGeneration: (
+    session: MobileWebShellSession,
+    cached: NonNullable<MobileWebShellSession['cached']>,
+    patch: Partial<MobileWebShellSession>
+  ) => MobileWebShellStep
+): MobileWebShellStep {
+  const sameBuild = session.cached?.buildId === manifest.buildId
+  const deleteCache = sameBuild && session.redownloadBuildId === manifest.buildId
+  if (sameBuild && !deleteCache && session.cached !== null) {
+    return openCachedGeneration(session, session.cached, {
+      ...view,
+      ...CLEAR_RETRY_FLAGS,
+      verdicted: true,
+      sameBuildReopened: session.retryingSameBuildId === manifest.buildId
+    })
+  }
+  return step(
+    session,
+    {
+      ...view,
+      ...CLEAR_RETRY_FLAGS,
+      ...(deleteCache ? { cached: null, repairedGenerationBuildId: manifest.buildId } : {}),
+      verdicted: true,
+      requestedBuildId: manifest.buildId,
+      requestedCompat: manifest,
+      state: {
+        kind: 'fetching',
+        completedAssets: 0,
+        totalAssets: manifest.totalAssets,
+        receivedBytes: 0,
+        totalBytes: manifest.totalBytes
+      }
+    },
+    deleteCache ? [{ kind: 'delete-cache' }, { kind: 'download' }] : [{ kind: 'download' }]
+  )
+}
+
 // The session reducer owns flow restarts; recovery only decides when deleting the host cache is warranted.
 export type RefetchAfterDelete = (
   session: MobileWebShellSession,
-  gates: MobileWebShellGates
+  gates: MobileWebShellGates,
+  buildId: string
 ) => MobileWebShellStep
 
-// Each failure keeps its own single retry so one cannot use up another's. Only an unreadable manifest deletes files unasked:
+export type ShellFailureContext = {
+  readonly reclaimed?: boolean
+  readonly detail?: string
+  readonly detailKind?: MobileWebShellOpenFailureDetailKind
+}
+
+function isOpenFailureReason(reason: MobileWebShellFailureCause): boolean {
+  return (
+    reason === 'document-load-failed' ||
+    reason === 'page-fault' ||
+    reason === 'generation-unreadable'
+  )
+}
+
+// Each failure keeps its own single retry so one cannot use up another's. Only an unreadable generation not yet repaired this session deletes files unasked (even freshly verified bytes can be evicted later):
 // a failed document proves nothing about its bytes, so a page bug must not cost a redownload on every entry.
 // Ignore reports outside ready: retired-view batches must not interrupt recovery already in flight.
 export function reduceShellFailed(
   session: MobileWebShellSession,
   reason: MobileWebShellReportedFailure,
   refetch: RefetchAfterDelete,
-  reclaimed = false
+  context: ShellFailureContext = {}
 ): MobileWebShellStep {
+  const { reclaimed = false, detail, detailKind } = context
   if (reason === 'host-profile-unreadable') {
     // Terminal failures advance flow so pending startup work is cancelled and its completions rejected.
     return step(session, { state: failedState(session, reason), flow: session.flow + 1 })
@@ -33,6 +104,7 @@ export function reduceShellFailed(
   if (session.state.kind !== 'ready') {
     return step(session, {})
   }
+  const buildId = session.state.buildId
   switch (reason) {
     case 'isolation-unavailable':
       return step(session, { state: failedState(session, reason), flow: session.flow + 1 })
@@ -48,23 +120,38 @@ export function reduceShellFailed(
     }
     case 'document-load-failed':
     case 'page-fault': {
-      if (!session.pageRemountedOnce) {
+      // Skip the extra silent remount when an explicit Retry already reopened the same confirmed build.
+      if (!session.pageRemountedOnce && !session.sameBuildReopened) {
         return step(session, { pageRemountedOnce: true }, [REMOUNT])
       }
-      // Only a painted page proves its bytes render, and only once: an earlier or repeat fault may be a damaged chunk.
-      const buildId = session.state.buildId
-      if (reason === 'page-fault' && session.pagePainted && session.pageFaultBuildId !== buildId) {
-        return step(session, {
-          state: failedState(session, reason),
-          pageFaultBuildId: buildId
+      // Only a painted page proves its bytes render, and only once: an earlier or repeat fault may allow one fresh redownload if unverified.
+      const firstPaintedFault =
+        reason === 'page-fault' && session.pagePainted && session.pageFaultBuildId !== buildId
+      return step(session, {
+        ...(firstPaintedFault ? { pageFaultBuildId: buildId } : {}),
+        sameBuildReopened: false,
+        state: failedState(session, reason, {
+          buildId,
+          detail,
+          detailKind,
+          sameBuildFailed: session.sameBuildReopened,
+          preserveCacheOnRetry: firstPaintedFault
         })
-      }
-      return step(session, { state: failedState(session, 'document-load-failed') })
+      })
     }
-    case 'generation-unreadable':
-      return session.retriedOnce || session.gates === null
-        ? step(session, { state: failedState(session, reason) })
-        : refetch(session, session.gates)
+    case 'generation-unreadable': {
+      const alreadyRepaired = buildId === session.repairedGenerationBuildId
+      return session.retriedOnce || alreadyRepaired || session.gates === null
+        ? step(session, {
+            sameBuildReopened: false,
+            state: failedState(session, reason, {
+              buildId,
+              detail,
+              sameBuildFailed: session.sameBuildReopened
+            })
+          })
+        : refetch(session, session.gates, buildId)
+    }
   }
 }
 
@@ -79,44 +166,62 @@ export function reduceRetryPressed(
   session: MobileWebShellSession,
   startFlow: StartFlow
 ): MobileWebShellStep {
+  const failed = session.state.kind === 'failed' ? session.state : null
+  const openFailure = failed !== null && isOpenFailureReason(failed.reason)
+  const failedBuildId = openFailure ? (failed.buildId ?? null) : null
+  const unreadable = failed?.reason === 'generation-unreadable'
+  const alreadyVerified =
+    failedBuildId !== null && failedBuildId === session.verifiedDownloadBuildId
+  const alreadyRepaired =
+    failedBuildId !== null && failedBuildId === session.repairedGenerationBuildId
+  // Allow at most one fresh redownload for a previously-cached build (or one cache repair for an unreadable build), only after checking the host manifest first.
+  const redownloadIfSameBuild =
+    openFailure &&
+    failedBuildId !== null &&
+    (unreadable ? !alreadyRepaired : !alreadyVerified) &&
+    failed.preserveCacheOnRetry !== true
   // Only explicit retry resets recovery latches; reconnect must not grant another remount.
   const reset = {
     retriedOnce: false,
     remountedOnce: false,
     reclaimedOnce: false,
     pageRemountedOnce: false,
-    manifestFirst: session.state.kind === 'failed' && session.state.reason === 'page-fault'
+    manifestFirst: openFailure,
+    redownloadBuildId: redownloadIfSameBuild ? failedBuildId : null,
+    retryingSameBuildId: openFailure && !redownloadIfSameBuild ? failedBuildId : null,
+    sameBuildReopened: false
   }
-  const fresh: MobileWebShellSessionEffect[] = retryDeletesCache(session.state)
-    ? [{ kind: 'delete-cache' }]
-    : []
   return session.gates === null
-    ? step(
-        session,
-        {
-          ...reset,
-          updateNotice: null,
-          requestedBuildId: null,
-          requestedCompat: null,
-          state: CHECKING,
-          flow: session.flow + 1
-        },
-        fresh
-      )
-    : startFlow(session, session.gates, { ...reset, cached: null }, fresh)
-}
-
-// Try again after these must not reopen the files that just failed: a damaged tree would fail again on every tap.
-function retryDeletesCache(state: MobileWebShellSessionState): boolean {
-  return (
-    state.kind === 'failed' &&
-    (state.reason === 'document-load-failed' || state.reason === 'generation-unreadable')
-  )
+    ? step(session, {
+        ...reset,
+        updateNotice: null,
+        requestedBuildId: null,
+        requestedCompat: null,
+        state: CHECKING,
+        flow: session.flow + 1
+      })
+    : startFlow(session, session.gates, { ...reset, cached: null }, [])
 }
 
 function failedState(
   session: MobileWebShellSession,
-  reason: MobileWebShellReportedFailure
+  reason: MobileWebShellReportedFailure,
+  extra: {
+    readonly buildId?: string
+    readonly detailKind?: MobileWebShellOpenFailureDetailKind
+    readonly detail?: string
+    readonly sameBuildFailed?: boolean
+    readonly preserveCacheOnRetry?: boolean
+  } = {}
 ): MobileWebShellSessionState {
-  return { kind: 'failed', reason, retriedOnce: session.retriedOnce }
+  return {
+    kind: 'failed',
+    reason,
+    retriedOnce: session.retriedOnce,
+    ...(extra.buildId !== undefined ? { buildId: extra.buildId } : {}),
+    ...(extra.detailKind !== undefined ? { detailKind: extra.detailKind } : {}),
+    ...(extra.detail !== undefined && extra.detail !== '' ? { detail: extra.detail } : {}),
+    ...(extra.sameBuildFailed === true ? { sameBuildFailed: true } : {}),
+    ...(extra.preserveCacheOnRetry === true ? { preserveCacheOnRetry: true } : {})
+  }
 }
