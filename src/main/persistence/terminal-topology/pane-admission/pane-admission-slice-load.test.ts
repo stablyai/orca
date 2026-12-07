@@ -357,6 +357,68 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
       })
   ],
   [
+    'a pane start',
+    (s) =>
+      apply(s, {
+        type: 'startPane',
+        workspace: key(3),
+        paneKey: `t3:${leaf(3)}`
+      })
+  ],
+  [
+    'a pane restart',
+    (s) =>
+      apply(s, {
+        type: 'restartPane',
+        workspace: key(3),
+        paneKey: `t3:${leaf(3)}`
+      })
+  ],
+  [
+    'a pane sleep',
+    (s) =>
+      apply(s, {
+        type: 'sleep',
+        workspace: key(3),
+        paneKeys: [`t3:${leaf(3)}`],
+        records: [
+          {
+            paneKey: `t3:${leaf(3)}`,
+            tabId: 't3',
+            worktreeId: key(3),
+            agent: 'claude',
+            providerSession: { key: 'session_id', id: 's-3' },
+            prompt: 'hi',
+            state: 'done',
+            capturedAt: 1000,
+            updatedAt: 1000
+          }
+        ],
+        recordOnly: true
+      })
+  ],
+  [
+    'a pane wake',
+    (s) =>
+      apply(s, {
+        type: 'wake',
+        workspace: key(3),
+        paneKeys: [`t3:${leaf(3)}`],
+        recordOnly: true
+      })
+  ],
+  [
+    'a pane terminal release',
+    (s) =>
+      apply(s, {
+        type: 'releasePaneTerminal',
+        workspace: key(3),
+        tabId: 't3',
+        leafId: leaf(3),
+        ptyId: 'pty-3'
+      })
+  ],
+  [
     'tab props',
     (s) => apply(s, { type: 'setTabProps', workspace: key(4), tabId: 't4', color: 'red' })
   ],
