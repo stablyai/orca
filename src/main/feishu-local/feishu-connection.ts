@@ -77,7 +77,7 @@ export class FeishuConnection {
   }
   /** Starts a fresh pairing challenge for a saved, unpaired connection. */
   startPairing(): boolean {
-    if (this.signal.aborted || this.binding.owner || this.phase === 'expired') {
+    if (this.signal.aborted || !this.transport || this.binding.owner || this.phase === 'expired') {
       return false
     }
     this.pairing?.close()
