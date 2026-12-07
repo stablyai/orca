@@ -75,12 +75,29 @@ function canonicalAzureSshRemoteKey(host: string, path: string): string | null {
     return null
   }
   if (host === 'ssh.dev.azure.com') {
-    return `dev.azure.com/${organization}/${project}/_git/${repository}`
+    return azureHttpsRemoteKey('dev.azure.com', [organization, project, '_git', repository])
   }
   if (!isAzureDevOpsOrganizationName(organization)) {
     return null
   }
-  return `${organization.toLowerCase()}.visualstudio.com/${project}/_git/${repository}`
+  return azureHttpsRemoteKey(`${organization.toLowerCase()}.visualstudio.com`, [
+    project,
+    '_git',
+    repository
+  ])
+}
+
+function azureHttpsRemoteKey(host: string, segments: readonly string[]): string | null {
+  try {
+    const parsed = new URL(`https://${host}/${segments.join('/')}`)
+    const path = normalizeRemotePath(parsed.pathname)
+    if (!path || parsed.hostname.toLowerCase() !== host.toLowerCase()) {
+      return null
+    }
+    return `${parsed.hostname.toLowerCase()}/${path}`
+  } catch {
+    return null
+  }
 }
 
 function canonicalRemoteKey(host: string, path: string, protocol?: string): string {
