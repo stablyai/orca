@@ -79,13 +79,6 @@ function workspaceSectionLabels(t: Translate): Record<WorkspaceViewSection, stri
   }
 }
 
-// Clear project filter sits where Projects does, so a sheet without that group still gets one.
-function withClearProjectFilterPlace(show: boolean, sections: ShownSections): ShownSections {
-  return show && sections[0]?.section !== 'show'
-    ? [{ section: 'show', options: [] }, ...sections]
-    : sections
-}
-
 // Group by is a row with its value, so it shares the arrange rows' group instead of heading its own.
 type ShownSections = ReturnType<typeof getShownWorkspaceViewSections>
 
@@ -100,6 +93,13 @@ function withGroupByInArrange(sections: ShownSections): ShownSections {
     }
   }
   return merged
+}
+
+// Clear project filter sits where Projects does, so a sheet without that group still gets one.
+function withClearProjectFilterPlace(show: boolean, sections: ShownSections): ShownSections {
+  return show && sections[0]?.section !== 'show'
+    ? [{ section: 'show', options: [] }, ...sections]
+    : sections
 }
 
 function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOptionHost[] {
@@ -272,7 +272,6 @@ function WorkspaceOptionsContent({
                 'hostScreen.workspaceOptionsSheet.clearProjectFilter',
                 'Clear project filter'
               )}
-              accent
               onPress={() => settings.setFilter('filterRepoIds', [])}
             />
           )
