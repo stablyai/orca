@@ -179,6 +179,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       this.lastRendererSizes.delete(ptyId)
       this.releaseRecentPtyOutput(ptyId, pty)
       this.launchComposerReadyByPtyId.delete(ptyId)
+      void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
       this.setupCompletionTokenByPtyId.delete(ptyId)
       this.clearWaitBlockedCheckState(ptyId)
       this.ptyOutputSequenceById.delete(ptyId)
