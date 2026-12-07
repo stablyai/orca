@@ -1639,7 +1639,7 @@
         "hideDetails": "Ocultar detalles",
         "showDetails": "Ver detalles",
         "hide": "Ocultar",
-        "details": "Detalles",
+        "details": "Info",
         "copyDetails": "Copiar detalles",
         "copied": "Copiado",
         "copyFailed": "No se pudieron copiar los detalles.",
@@ -1665,7 +1665,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está configurado. Introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que Orca solo envíe tu token a tu host de Gitea.",
-        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Introduce una URL válida de servidor Gitea con http:// o https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL del servidor Gitea",
+        "saveServerUrl": "Guardar",
+        "saveFailed": "No se pudo guardar la URL del servidor Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> está configurada en este entorno y anula la URL guardada en Configuración.",
+        "remoteHostUnsupported": "Actualiza Orca en este host o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para establecer la URL del servidor Gitea.",
+        "loadFailed": "No se pudo cargar la URL del servidor Gitea guardada para este host.",
+        "retryLoad": "Reintentar"
       }
     }
   },
@@ -3416,8 +3425,7 @@
         "workspaceSection": "Espacio de trabajo",
         "noWorkspaceYet": "Ninguno todavía",
         "issueDescriptionLabel": "Descripción del issue",
-        "namedUserUpdatedIssue": "{{name}} actualizó el issue · {{time}}",
-        "someoneUpdatedIssue": "Alguien actualizó el issue · {{time}}"
+        "issueUpdated": "Actualizado {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Iniciar espacio de trabajo",
@@ -20813,7 +20821,6 @@
         "botToolsNeedStatusHooks": "Los bots de {{agent}} necesitan los Hooks de estado del agente: son lo que permite que las herramientas de un bot actúen como el bot. Actívalos para {{agent}} en Configuración → Agentes y luego inicia un chat nuevo.",
         "botToolsGatewayOutdated": "El gateway de {{agent}} todavía ejecuta una versión anterior del plugin de Orca, así que las herramientas de este bot no pueden actuar como el bot. Ejecuta `hermes gateway stop` y luego inicia un chat nuevo.",
         "launchPreparationFailed": "Orca no pudo preparar el inicio de {{agent}} en el equipo que ejecuta este chat.",
-        "conversationOpenElsewhere": "Codex sigue manteniendo abierta esta conversación. Inténtalo de nuevo en un momento o cierra otras terminales de Codex.",
         "conversationOpenInTerminal": "{{agent}} ya está ejecutando esta conversación en otra terminal. Sal de {{agent}} allí o cierra esa terminal para continuar aquí.",
         "chooseClaudeAccount": "Elija o agregue una en la configuración de Cuentas de Claude.",
         "chooseClaudeAccountThenRunCommand": "Elija o agregue una en la configuración de Cuentas de Claude y vuelva a ejecutar /{{command}}.",
@@ -22823,9 +22830,7 @@
         "stepBlocked": "Cierra o borra las notas para cambiar de imagen",
         "title": "Notas",
         "undo": "Deshacer",
-        "zoom": "Zoom",
         "zoomIn": "Acercar",
-        "zoomOut": "Alejar",
         "annotateTooLarge": "Esta imagen es demasiado grande para dibujar notas (más de 33 megapíxeles).",
         "imageNotReady": "La imagen aún no está lista.",
         "closeNoMessageBox": "No hay cuadro de mensaje.",
@@ -27011,6 +27016,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Aún sin actualización"
+    },
     "installOnQuit": {
       "title": "Actualización lista para instalar",
       "summary": "Sal de Orca. Vuelve a abrirlo tras la instalación.",
@@ -30239,8 +30247,6 @@
         "note": "Funciona una vez. Inicia sesión en Slack con tu propia cuenta allí; Orca Cloud devuelve la aprobación a {{host}}.",
         "noteUntilHere": "Funciona una vez, hasta {{time}}. Inicia sesión en Slack con tu propia cuenta allí.",
         "noteHere": "Funciona una vez. Inicia sesión en Slack con tu propia cuenta allí.",
-        "openOn": "Abrir Slack en {{host}}",
-        "otherDevice": "Aprobar en otro dispositivo",
         "linkLabel": "Enlace de aprobación de Slack",
         "copied": "Copiado"
       }

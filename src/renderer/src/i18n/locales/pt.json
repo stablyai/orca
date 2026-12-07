@@ -3301,7 +3301,7 @@
         "hideDetails": "Ocultar detalhes",
         "showDetails": "Mostrar detalhes",
         "hide": "Ocultar",
-        "details": "Detalhes",
+        "details": "Info",
         "copyDetails": "Copiar detalhes",
         "copied": "Copiado",
         "copyFailed": "Não foi possível copiar os detalhes.",
@@ -3327,7 +3327,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está definido. Insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que o Orca envie seu token apenas ao seu host do Gitea.",
-        "configureServerUrlMessage": "Os repositórios públicos são detectados pelo remoto Git. Para repositórios privados, defina <tokenEnv>{{tokenEnv}}</tokenEnv> e insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Os repositórios públicos são detectados pelo remoto Git. Para repositórios privados, defina <tokenEnv>{{tokenEnv}}</tokenEnv> e insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Insira uma URL válida de servidor Gitea com http:// ou https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL do servidor Gitea",
+        "saveServerUrl": "Salvar",
+        "saveFailed": "Falha ao salvar a URL do servidor Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> está definida neste ambiente e substitui a URL salva em Configurações.",
+        "remoteHostUnsupported": "Atualize o Orca neste host ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para configurar a URL do servidor Gitea.",
+        "loadFailed": "Não foi possível carregar a URL do servidor Gitea salva para este host.",
+        "retryLoad": "Tentar novamente"
       }
     }
   },
@@ -20685,8 +20694,7 @@
         "workspaceSection": "Espaço de Trabalho",
         "noWorkspaceYet": "Nenhum ainda",
         "issueDescriptionLabel": "Descrição da issue",
-        "namedUserUpdatedIssue": "{{name}} atualizou a issue · {{time}}",
-        "someoneUpdatedIssue": "Alguém atualizou a issue · {{time}}"
+        "issueUpdated": "Atualizado {{time}}"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Mover",
@@ -23207,7 +23215,6 @@
         "thenSendAgain": "Depois, envie sua mensagem novamente.",
         "runCommandWhenDone": "Execute /{{command}} quando terminar.",
         "commandAfterAnswer": "Responda à pergunta ou ao pedido de aprovação do agente e execute /{{command}}.",
-        "conversationOpenElsewhere": "O Codex ainda está mantendo esta conversa aberta. Tente novamente em instantes ou feche outros terminais do Codex.",
         "conversationOpenInTerminal": "{{agent}} já está executando esta conversa em outro terminal. Saia do {{agent}} lá ou feche esse terminal para continuar aqui.",
         "modelUnavailableUpdate": "{{agent}} não conseguiu usar {{detail}}. Atualize o {{agent}} para {{minimumVersion}} ou posterior para mantê-lo após reiniciar, ou selecione outro modelo e envie novamente.",
         "modelNotSelected": "{{agent}} não tem nenhum modelo selecionado. Verifique a seleção de modelo e o login do {{agent}} e envie novamente.",
@@ -24499,9 +24506,7 @@
         "stepBlocked": "Feche ou limpe as notas para trocar de imagem",
         "title": "Notas",
         "undo": "Desfazer",
-        "zoom": "Zoom",
         "zoomIn": "Aumentar zoom",
-        "zoomOut": "Diminuir zoom",
         "annotateTooLarge": "Esta imagem é grande demais para desenhar notas (mais de 33 megapixels).",
         "imageNotReady": "A imagem não está pronta.",
         "closeNoMessageBox": "Sem caixa de mensagem.",
@@ -26942,6 +26947,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Ainda sem atualização"
+    },
     "installOnQuit": {
       "title": "Atualização pronta para instalar",
       "summary": "Saia do Orca. Reabra após a instalação.",
@@ -30429,8 +30437,6 @@
         "note": "Funciona uma vez. Entre no Slack com a sua própria conta lá; o Orca Cloud repassa a aprovação para {{host}}.",
         "noteUntilHere": "Funciona uma vez, até {{time}}. Entre no Slack com a sua própria conta lá.",
         "noteHere": "Funciona uma vez. Entre no Slack com a sua própria conta lá.",
-        "openOn": "Abrir o Slack em {{host}}",
-        "otherDevice": "Aprovar em outro dispositivo",
         "linkLabel": "Link de aprovação do Slack",
         "copied": "Copiado"
       },

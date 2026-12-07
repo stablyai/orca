@@ -234,4 +234,48 @@ describe('windows-inner-signing-batch', () => {
       })
     ).toThrow(/Unsafe signing list path/)
   })
+
+  it('fast-path stages per-arch exempted executables without consulting cache or deduplicating', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-inner-batch-'))
+    const inputDir = join(rootDir, 'inner-in')
+    const outputDir = join(rootDir, 'combined-inner-stage')
+    const manifestPath = join(rootDir, 'inner-signing-manifest.json')
+    const cacheDir = join(rootDir, 'pe-cache')
+    mkdirSync(cacheDir, { recursive: true })
+
+    const identicalOrca = makeSyntheticUnsignedPe('identical-orca')
+    const identicalUninstaller = makeSyntheticUnsignedPe('identical-uninstaller')
+    // Even if a signed cache entry exists for the same hash, per-arch exempted files bypass cache.
+    const orcaCachePath = join(cacheDir, `${sha256(identicalOrca)}.exe`)
+    writeFileSync(orcaCachePath, makeSyntheticSignedPe(identicalOrca))
+
+    for (const arch of ['x64', 'arm64']) {
+      mkdirSync(join(inputDir, arch, 'signing-stage', 'uninstaller'), { recursive: true })
+      writeFileSync(join(inputDir, arch, 'signing-stage', 'Orca.exe'), identicalOrca)
+      writeFileSync(
+        join(inputDir, arch, 'signing-stage', 'uninstaller', 'orca-uninstaller.exe'),
+        identicalUninstaller
+      )
+      writeFileSync(join(inputDir, arch, 'inner-signing-list.txt'), 'Orca.exe\n')
+    }
+
+    const result = combineInnerSigningBatch({
+      inputDir,
+      outputDir,
+      manifestPath,
+      cacheDir
+    })
+    expect(result).toEqual({
+      uniqueFiles: 4,
+      dedupedFiles: 0,
+      dedupedBytes: 0,
+      cachedFiles: 0,
+      cachedBytes: 0
+    })
+    expect(existsSync(orcaCachePath)).toBe(true)
+    expect(existsSync(join(outputDir, 'x64', 'Orca.exe'))).toBe(true)
+    expect(existsSync(join(outputDir, 'arm64', 'Orca.exe'))).toBe(true)
+    expect(existsSync(join(outputDir, 'x64', 'uninstaller', 'orca-uninstaller.exe'))).toBe(true)
+    expect(existsSync(join(outputDir, 'arm64', 'uninstaller', 'orca-uninstaller.exe'))).toBe(true)
+  })
 })
