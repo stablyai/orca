@@ -73,6 +73,10 @@ export function endMirroredTurn(
   mirrored: SlackMirrorTurn,
   link: ExternalConversationLink
 ): void {
+  // An owner's message the pause refused ran no turn: the thread keeps the message, with no end.
+  if (end.news.pausedBeforeAgent) {
+    return end.leave.settle()
+  }
   void end.news.readTurn().then(async (read) => {
     if (!end.current()) {
       return

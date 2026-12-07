@@ -224,7 +224,8 @@ export function createReportContinuationRig() {
       pushItem(usageLimitStatusItem(input.turnItemId, input.at))
     }
     if (input.refusedBy) {
-      activeTurnOpener = input.opener
+      // As the host publishes it for a send that ran no turn: its opener is found by position.
+      activeTurnOpener = null
     } else {
       pushItem(
         turnRecordItem({

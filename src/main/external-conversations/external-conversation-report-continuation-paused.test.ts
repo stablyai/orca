@@ -88,3 +88,16 @@ it('a report continuation that runs and hits the limit still ends as before', as
     usageLimitPausedEnd
   ])
 })
+
+it('a worker report the pause refuses puts no failure on any turn end', async () => {
+  const r = rig!
+  const report = r.admitMessage('msg-worker-done', r.buildRealWorkerDoneBody())
+  await r.endTurn({
+    turnItemId: 'item:refused',
+    opener: report,
+    outcome: 'failure',
+    at: NOW + 1_000,
+    refusedBy: PAUSED
+  })
+  expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+})
