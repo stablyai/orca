@@ -84,11 +84,11 @@ export function claudeRecoveryLogin(
         keychainConfigDir: login ? home : systemKeychainHome,
         unsuffixedKeychainFallback: !login
       }).then((credential) => {
-        // Claude can't renew once both its access and refresh tokens are past their stored expiry.
+        // Claude can't renew once its refresh token and any access token are past their stored expiry.
         const now = Date.now()
         const lapsed =
           (credential.refreshTokenExpiresAt ?? Infinity) <= now &&
-          (credential.accessTokenExpiresAt ?? Infinity) <= now
+          (!credential.token || (credential.accessTokenExpiresAt ?? Infinity) <= now)
         return !lapsed && Boolean(credential.token || credential.hasRefreshableCredentials)
       })
     return {

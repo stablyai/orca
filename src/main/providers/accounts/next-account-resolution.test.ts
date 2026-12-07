@@ -368,6 +368,13 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
         })
       )
       await expect(pick()).resolves.toBeUndefined()
+      await writeFile(
+        join(homeOf('a'), '.credentials.json'),
+        JSON.stringify({
+          claudeAiOauth: { refreshToken: 'fixture-only', refreshTokenExpiresAt: 1 }
+        })
+      )
+      await expect(pick()).resolves.toBeUndefined()
     }
   )
 })
