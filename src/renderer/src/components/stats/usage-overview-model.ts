@@ -2,7 +2,8 @@ import { buildDailyOverview, countActiveDays } from './usage-overview-daily-seri
 import type {
   UsageOverviewDailyPoint,
   UsageOverviewInput,
-  UsageOverviewModel
+  UsageOverviewModel,
+  UsageProviderOverview
 } from './usage-overview-types'
 import {
   createClaudeProvider,
@@ -82,6 +83,15 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     bestDay,
     lastUpdatedAt
   }
+}
+
+export function formatUsageOverviewProviderList(
+  providers: UsageProviderOverview[],
+  intlLocale: string = getIntlLocale()
+): string {
+  return new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
+    providers.map((provider) => provider.label)
+  )
 }
 
 export function formatUsageTokens(value: number, intlLocale: string = getIntlLocale()): string {

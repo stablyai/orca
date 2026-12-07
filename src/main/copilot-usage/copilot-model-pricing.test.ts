@@ -67,6 +67,15 @@ describe('copilot model pricing', () => {
     expect(normalizeModelForPricing('grok-4.7')).toBeNull()
   })
 
+  it('does not inherit parent Codex GPT rates for unlisted mini and nano siblings', () => {
+    expect(normalizeModelForPricing('gpt-5.2-mini')).toBeNull()
+    expect(normalizeModelForPricing('gpt-5.2-nano')).toBeNull()
+    expect(normalizeModelForPricing('gpt-5.3-mini')).toBeNull()
+    expect(resolveCopilotTokenRates('gpt-5.2-mini')).toBeNull()
+    expect(normalizeModelForPricing('gpt-5.2-high')).toBe('gpt-5.2')
+    expect(normalizeModelForPricing('gpt-5.4-mini')).toBe('gpt-5.4-mini')
+  })
+
   it('does not guess gemini-4-neon or over-price gpt-5.1-codex-mini via codex prefix', () => {
     expect(normalizeModelForPricing('gemini-4-neon')).toBeNull()
     expect(normalizeModelForPricing('gpt-5.1-codex-mini')).toBe('gpt-5.1-codex-mini')

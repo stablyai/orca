@@ -8,7 +8,12 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
-import { buildUsageOverview, formatUsageCost, formatUsageTokens } from './usage-overview-model'
+import {
+  buildUsageOverview,
+  formatUsageCost,
+  formatUsageOverviewProviderList,
+  formatUsageTokens
+} from './usage-overview-model'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -330,8 +335,11 @@ export function UsageOverviewPane(): React.JSX.Element {
             {!overview.hasAnyData && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
-                  'auto.components.stats.UsageOverviewPane.noLocalUsageYetWithCopilot',
-                  'No local Claude, Codex, OpenCode, Muse, or Copilot usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
+                  'No local {{providers}} usage found yet. The overview will populate after the next agent session writes token logs.',
+                  {
+                    providers: formatUsageOverviewProviderList(overview.providers, intlLocale)
+                  }
                 )}
               </div>
             ) : overview.hasAnyData ? (

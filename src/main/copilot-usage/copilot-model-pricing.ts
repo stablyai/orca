@@ -222,6 +222,27 @@ function isUnpricedCodexMini(model: string): boolean {
   return /-codex-mini(?:-|$)/.test(normalized) && normalizeCopilotOpenAiModel(model) === null
 }
 
+function resolveCodexPricingKey(model: string): string | null {
+  const codexKey = normalizeCodexModel(model)
+  if (!codexKey) {
+    return null
+  }
+  const normalized = stripTierSuffixes(model.toLowerCase().trim())
+  if (normalized === codexKey || Object.hasOwn(CODEX_MODEL_PRICING, normalized)) {
+    return Object.hasOwn(CODEX_MODEL_PRICING, normalized) ? normalized : codexKey
+  }
+  const datedKeys = Object.keys(CODEX_MODEL_PRICING)
+    .sort((left, right) => right.length - left.length)
+    .filter((key) => isExactOrDatedSnapshot(normalized, key))
+  if (datedKeys.length > 0) {
+    return datedKeys[0]
+  }
+  if (normalizeCodexModel(normalized) === codexKey && !normalized.startsWith(`${codexKey}-`)) {
+    return codexKey
+  }
+  return null
+}
+
 export function normalizeModelForPricing(model: string | null): string | null {
   if (!model?.trim()) {
     return null
@@ -238,7 +259,7 @@ export function normalizeModelForPricing(model: string | null): string | null {
     return null
   }
   return (
-    normalizeCodexModel(model) ??
+    resolveCodexPricingKey(model) ??
     normalizeClaudeModel(model) ??
     normalizeGeminiModel(lower) ??
     normalizeGrokModel(lower)

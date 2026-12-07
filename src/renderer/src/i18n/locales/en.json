@@ -7604,7 +7604,7 @@
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions",
           "enableCopilot": "Enable Copilot",
-          "noLocalUsageYetWithCopilot": "No local Claude, Codex, OpenCode, Muse, or Copilot usage found yet. The overview will populate after the next agent session writes token logs."
+          "noLocalUsageYet": "No local {{providers}} usage found yet. The overview will populate after the next agent session writes token logs."
         },
         "share": {
           "card": {
@@ -7680,7 +7680,8 @@
               "eventCount_other": "{{formatted}} events",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} tokens",
-              "recentCombinedActivityWithCopilot": "Recent combined Claude, Codex, OpenCode, Muse, and Copilot token activity."
+              "recentCombinedActivityWithCopilot": "Recent combined Claude, Codex, OpenCode, Muse, and Copilot token activity.",
+              "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity."
             }
           }
         },

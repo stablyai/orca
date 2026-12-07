@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CopilotUsageScanState } from '../../../../shared/agent-usage/analytics/copilot-usage-types'
-import { buildUsageOverview } from './usage-overview-model'
+import { buildUsageOverview, formatUsageOverviewProviderList } from './usage-overview-model'
 import type { UsageOverviewInput } from './usage-overview-types'
 
 const tokenTotals = {
@@ -101,5 +101,8 @@ describe('buildUsageOverview', () => {
       })
     )
     expect(overview.providers.map((provider) => provider.id)).not.toContain('copilot')
+    const labels = formatUsageOverviewProviderList(overview.providers, 'en')
+    expect(labels).not.toMatch(/Copilot/i)
+    expect(labels).toMatch(/OpenCode/)
   })
 })
