@@ -1,5 +1,6 @@
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../git/command-runner/git-exec-file'
 import { gitOptionsForWorktree } from '../git/command-runner/git-runtime-options'
+import { offlineGitEnv } from '../git/command-runner/git-environment/git-process-env'
 import { createLocalGitObjectQuarantine } from '../git/objects/local-git-object-quarantine'
 import { withLocalGitCapabilityCacheForExecution } from '../git/command-runner/host-routing/git-capability-state'
 import {
@@ -19,6 +20,15 @@ const proofMemo = new MergedReviewMembershipMemo<Proof>({
   maxWeight: 200,
   ttl: (proof) => (proof === 'equivalent' ? 6 * 60 * 60_000 : 0)
 })
+
+// Offline: a partial clone would otherwise lazy-fetch a missing review head and its whole history.
+function proofGitOptions(repoPath: string, localGitOptions: HostedReviewLocalGitOptions) {
+  return {
+    ...gitOptionsForWorktree(repoPath, localGitOptions),
+    env: offlineGitEnv(),
+    timeout: 10_000
+  }
+}
 
 /**
  * True when HEAD is a remote base commit plus exactly the merged review's changes (an equivalent
@@ -47,10 +57,7 @@ export async function mergedReviewHeadIsEquivalent(args: {
     return false
   }
   try {
-    const gitOptions = {
-      ...gitOptionsForWorktree(args.repoPath, args.localGitOptions),
-      timeout: 10_000
-    }
+    const gitOptions = proofGitOptions(args.repoPath, args.localGitOptions)
     // Missing review objects may arrive on the next fetch; do not retain that inconclusive result.
     await gitExecFileAsync(['cat-file', '-e', `${reviewHead}^{commit}`], gitOptions)
     const baseTips: string[] = []
@@ -101,10 +108,7 @@ async function proveEquivalence(
   baseTips: string[],
   head: string
 ): Promise<Proof> {
-  const gitOptions = {
-    ...gitOptionsForWorktree(repoPath, localGitOptions),
-    timeout: 10_000
-  }
+  const gitOptions = proofGitOptions(repoPath, localGitOptions)
   const read = async (argv: string[]) => (await gitExecFileAsync(argv, gitOptions)).stdout.trim()
   const headTree = await read(['rev-parse', '--verify', `${head}^{tree}`])
   for (const baseTip of baseTips) {
@@ -160,7 +164,7 @@ async function proveEquivalence(
           }
           argv.push(base, reviewHead)
           const run = (env: NodeJS.ProcessEnv | undefined) =>
-            gitExecFileAsync(argv, { ...gitOptions, ...(env ? { env } : {}) })
+            gitExecFileAsync(argv, { ...gitOptions, ...(env ? { env: offlineGitEnv(env) } : {}) })
           try {
             // Quarantine the throwaway merged tree; probe support before older Git sees a quarantine.
             const { stdout } = capabilities.isKnownSupported('merge-tree-write-tree')

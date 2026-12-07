@@ -111,6 +111,35 @@ describe('mergedReviewHeadIsEquivalent', () => {
     await expect(isEquivalent(head, reviewHead)).resolves.toBe(false)
   })
 
+  it('never lazy-fetches a review head missing from a partial clone', async () => {
+    const { reviewHead } = await squashMergedReviewOnNewerBase({ 'feature.txt': 'after\n' })
+    // The review head stays only on the server, like a commit built through the host's API.
+    git(['branch', '-qD', 'review'])
+    git(['config', 'uploadpack.allowFilter', 'true'])
+    git(['config', 'uploadpack.allowAnySHA1InWant', 'true'])
+    const clone = join(root, '.partial-clone')
+    git(['clone', '-q', '--filter=blob:none', '--no-local', `file://${root}`, clone])
+    const cloneGit = (args: string[]) =>
+      execFileSync('git', args, {
+        cwd: clone,
+        stdio: 'pipe',
+        encoding: 'utf8',
+        env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }
+      }).trim()
+    const head = cloneGit(['rev-parse', 'origin/work'])
+
+    await expect(
+      mergedReviewHeadIsEquivalent({
+        repoPath: clone,
+        localGitOptions: {},
+        reviewHeadOid: reviewHead,
+        baseBranchName: 'main',
+        headOid: head
+      })
+    ).resolves.toBe(false)
+    expect(() => cloneGit(['cat-file', '-e', `${reviewHead}^{commit}`])).toThrow()
+  })
+
   it('rejects an earlier merged review on a reused branch name', async () => {
     git(['checkout', '-qb', 'review'])
     const reviewHead = await commit({ 'feature.txt': 'old review\n' }, 'old review')
