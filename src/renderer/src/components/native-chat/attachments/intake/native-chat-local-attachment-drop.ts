@@ -118,7 +118,9 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
                 retainedPaths.add(path)
                 stageNativeChatDraftFile(scope, path)
                 if (owner.kind === 'runtime-session') {
-                  uploads.set(scope, [...(uploads.get(scope) ?? []), path])
+                  const batch = uploads.get(scope) ?? []
+                  batch.push(path)
+                  uploads.set(scope, batch)
                 }
               }
               attached = retained || attached
