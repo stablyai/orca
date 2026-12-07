@@ -3,9 +3,9 @@
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
-import { isDirectory } from '../claude-profile-homes'
 import type { ClaudeProfileRouter } from './claude-profile-router'
 import { claudeBotAccountUnavailable, claudeProfileMissing } from './claude-profile-launch-errors'
+import { isClaudeProfileHomeDirectory } from './claude-profile-launch-preparation'
 
 type PinRouter = Pick<
   ClaudeProfileRouter,
@@ -53,7 +53,7 @@ export async function preparePinnedClaudeLaunch(
   const profile = pinnedClaudeProfile(router, accountId)
   if (profile) {
     await router.prepareManagedLaunch(profile, false, refreshWaitMs)
-    if (!isDirectory(profile.home)) {
+    if (!(await isClaudeProfileHomeDirectory(profile.home))) {
       throw claudeProfileMissing()
     }
   }
