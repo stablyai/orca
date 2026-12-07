@@ -5566,9 +5566,11 @@
       "reopenSetup": "설정 다시 열기",
       "connectedOn": "{{computer}}에서 Jira에 연결했습니다.",
       "couldNotConfirm": "{{computer}}에서 Jira에 연결되었는지 확인할 수 없었습니다.",
-      "checkFailed": "해당 컴퓨터를 확인할 수 없습니다. 다시 연결한 후 재시도하세요.",
-      "statusPresent": "이 컴퓨터에 저장된 Jira 연결이 있습니다.",
-      "statusAbsent": "이 컴퓨터에 저장된 Jira 연결이 없다고 표시됩니다.",
+      "checkUnreachable": "{{computer}}에 연결할 수 없습니다. 다시 연결한 후 재시도하세요.",
+      "checkUnreadable": "{{computer}}에 Jira가 저장되어 있지만 읽을 수 없습니다.",
+      "checkChanged": "이제 Jira 설정이 다른 컴퓨터로 갑니다. {{computer}}에서 직접 Jira를 확인하세요.",
+      "statusPresent": "{{computer}}에 Jira 연결이 있습니다.",
+      "statusAbsent": "{{computer}}에 Jira 연결이 없습니다.",
       "checkConnectionStatus": "연결 상태 확인",
       "startNewSetup": "새 설정 시작",
       "startNewWarning": "이전 설정에서 토큰이 저장되었을 수 있습니다. 다시 시작하면 해당 연결이 바뀔 수 있습니다.",
@@ -5576,7 +5578,12 @@
       "serverAsleep": "선택한 서버의 작업 공간을 열어 서버를 깨운 다음 설정을 다시 여세요.",
       "serverWaking": "선택한 서버가 깨어나는 중입니다. 준비되면 설정을 다시 여세요.",
       "setupExpired": "확인이 만료되었습니다. 설정을 다시 열어 재시도하세요.",
-      "reviewSetup": "Jira 설정 검토"
+      "reviewSetup": "Jira 설정 검토",
+      "noRelay": "{{computer}}에서 선택한 서버에 연결할 수 없습니다.",
+      "connectionLost": "연결이 끊겼습니다. {{computer}}에 다시 연결한 후 설정을 다시 여세요.",
+      "unconfirmedTitle": "Jira 설정 미확인",
+      "unconfirmedMessage": "{{computer}}의 Jira를 확인할 수 없습니다.",
+      "unnamedComputer": "이름 없는 컴퓨터"
     },
     "github": {
       "needsNewerOrca": "GitHub 항목을 편집하려면 더 최신 버전이 필요합니다.",

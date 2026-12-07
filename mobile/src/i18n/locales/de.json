@@ -5557,9 +5557,11 @@
       "reopenSetup": "Einrichtung erneut öffnen",
       "connectedOn": "Jira wurde auf {{computer}} verbunden.",
       "couldNotConfirm": "Orca konnte nicht bestätigen, ob Jira auf {{computer}} verbunden wurde.",
-      "checkFailed": "Der Computer konnte nicht überprüft werden. Stelle die Verbindung erneut her und versuche es noch einmal.",
-      "statusPresent": "Auf diesem Computer ist eine Jira-Verbindung gespeichert.",
-      "statusAbsent": "Dieser Computer meldet keine gespeicherte Jira-Verbindung.",
+      "checkUnreachable": "{{computer}} ist nicht erreichbar. Stelle die Verbindung erneut her und versuche es noch einmal.",
+      "checkUnreadable": "Jira ist auf {{computer}} gespeichert, kann aber nicht gelesen werden.",
+      "checkChanged": "Die Jira-Einrichtung geht jetzt an einen anderen Computer. Prüfe Jira direkt auf {{computer}}.",
+      "statusPresent": "{{computer}} hat eine Jira-Verbindung.",
+      "statusAbsent": "Keine Jira-Verbindung auf {{computer}}.",
       "checkConnectionStatus": "Verbindungsstatus prüfen",
       "startNewSetup": "Neue Einrichtung starten",
       "startNewWarning": "Bei der vorherigen Einrichtung wurde das Token möglicherweise gespeichert. Eine neue Einrichtung kann diese Verbindung ersetzen.",
@@ -5567,7 +5569,12 @@
       "serverAsleep": "Öffne einen Arbeitsbereich auf dem ausgewählten Server, um ihn aufzuwecken. Öffne danach die Einrichtung erneut.",
       "serverWaking": "Der ausgewählte Server wird aufgeweckt. Öffne die Einrichtung erneut, sobald er bereit ist.",
       "setupExpired": "Die Überprüfung ist abgelaufen. Öffne die Einrichtung erneut.",
-      "reviewSetup": "Jira-Einrichtung prüfen"
+      "reviewSetup": "Jira-Einrichtung prüfen",
+      "noRelay": "{{computer}} kann den ausgewählten Server nicht erreichen.",
+      "connectionLost": "Verbindung unterbrochen. Verbinde dich erneut mit {{computer}} und öffne dann die Einrichtung erneut.",
+      "unconfirmedTitle": "Jira-Einrichtung nicht bestätigt",
+      "unconfirmedMessage": "Jira auf {{computer}} konnte nicht bestätigt werden.",
+      "unnamedComputer": "Unbenannter Computer"
     },
     "github": {
       "needsNewerOrca": "Zum Bearbeiten von GitHub-Elementen ist eine neuere Version nötig.",

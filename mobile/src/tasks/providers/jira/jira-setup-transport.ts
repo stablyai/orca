@@ -24,7 +24,8 @@ const leaseBudgetMs = 5_000
 const opened = z.object({
   executionHost: z.string(),
   source: ExpectedRuntimeSourceSchema,
-  label: z.string(),
+  // A host without a name sends none or an empty one; the phone supplies its own name for it.
+  label: z.string().optional(),
   flowId: z.string().uuid()
 })
 const prepared = z.object({ lease: z.string().uuid() })
@@ -52,6 +53,11 @@ function statusOf(client: RpcClient) {
     return shellStatus.safeParse(client.getShellHostStatus()).data
   }
   return readConnectionStatusProbe(client) ?? readRuntimeStatusProbe(client)
+}
+
+/** The installation the client's verified status names right now, if any. */
+export function readJiraSetupInstallation(client: RpcClient): string | undefined {
+  return statusOf(client)?.hostDescriptor?.installationId
 }
 
 export function supportsJiraSetup(capabilities: readonly string[], client: RpcClient | null) {
@@ -150,7 +156,7 @@ export class JiraSetupRoute {
     ) {
       throw new JiraSetupUnavailable('jira_setup_destination_changed')
     }
-    return { ...result.data, executionHost: tag.id }
+    return { ...result.data, label: result.data.label ?? '', executionHost: tag.id }
   }
 
   async connect(
@@ -196,13 +202,17 @@ export class JiraSetupRoute {
         )
       )
       if (!handingOff || !this.current()) {
-        return handingOff ? { kind: 'unknown' } : nothingSent('jira_setup_destination_changed')
+        return handingOff ? { kind: 'unknown' } : nothingSent(this.lostReason())
       }
       return this.outcome(reply)
     } catch (error) {
       if (!handingOff || error instanceof BridgeRequestOversizedError) {
         return nothingSent(
-          error instanceof JiraSetupUnavailable ? error.reason : 'jira_setup_unavailable'
+          error instanceof JiraSetupUnavailable
+            ? error.reason
+            : this.client.getState() === 'connected'
+              ? 'jira_setup_unavailable'
+              : 'jira_setup_connection_lost'
         )
       }
       return { kind: 'unknown' }
@@ -227,8 +237,15 @@ export class JiraSetupRoute {
 
   private requireCurrent(): void {
     if (!this.current()) {
-      throw new JiraSetupUnavailable('jira_setup_destination_changed')
+      throw new JiraSetupUnavailable(this.lostReason())
     }
+  }
+
+  // A dropped connection is recoverable by reconnecting; any other loss means the destination moved.
+  private lostReason(): string {
+    return this.client.getState() === 'connected'
+      ? 'jira_setup_destination_changed'
+      : 'jira_setup_connection_lost'
   }
 
   private options(

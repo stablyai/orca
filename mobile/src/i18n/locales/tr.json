@@ -5557,9 +5557,11 @@
       "reopenSetup": "Kurulumu yeniden aç",
       "connectedOn": "Jira, {{computer}} üzerinde bağlandı.",
       "couldNotConfirm": "Orca, Jira’nın {{computer}} üzerinde bağlanıp bağlanmadığını doğrulayamadı.",
-      "checkFailed": "Bu bilgisayar kontrol edilemedi. Yeniden bağlanıp tekrar deneyin.",
-      "statusPresent": "Bu bilgisayarda kayıtlı bir Jira bağlantısı var.",
-      "statusAbsent": "Bu bilgisayar kayıtlı bir Jira bağlantısı olmadığını bildiriyor.",
+      "checkUnreachable": "{{computer}} bilgisayarına ulaşılamadı. Yeniden bağlanıp tekrar deneyin.",
+      "checkUnreadable": "Jira {{computer}} üzerinde kayıtlı ama okunamıyor.",
+      "checkChanged": "Jira kurulumu artık başka bir bilgisayara gidiyor. Jira’yı doğrudan {{computer}} üzerinde kontrol edin.",
+      "statusPresent": "{{computer}} üzerinde bir Jira bağlantısı var.",
+      "statusAbsent": "{{computer}} üzerinde Jira bağlantısı yok.",
       "checkConnectionStatus": "Bağlantı durumunu kontrol et",
       "startNewSetup": "Yeni kurulum başlat",
       "startNewWarning": "Önceki kurulum belirteci kaydetmiş olabilir. Yeniden başlamak bu bağlantının yerini alabilir.",
@@ -5567,7 +5569,12 @@
       "serverAsleep": "Seçili sunucuyu uyandırmak için bir çalışma alanı açın, ardından kurulumu yeniden açın.",
       "serverWaking": "Seçili sunucu uyanıyor. Hazır olduğunda kurulumu yeniden açın.",
       "setupExpired": "Doğrulamanın süresi doldu. Tekrar denemek için kurulumu yeniden açın.",
-      "reviewSetup": "Jira kurulumunu incele"
+      "reviewSetup": "Jira kurulumunu incele",
+      "noRelay": "{{computer}} seçili sunucuya ulaşamıyor.",
+      "connectionLost": "Bağlantı kesildi. {{computer}} bilgisayarına yeniden bağlanın, ardından kurulumu yeniden açın.",
+      "unconfirmedTitle": "Jira kurulumu doğrulanmadı",
+      "unconfirmedMessage": "{{computer}} üzerinde Jira doğrulanamadı.",
+      "unnamedComputer": "Adsız bilgisayar"
     },
     "github": {
       "needsNewerOrca": "GitHub öğelerini düzenlemek için daha yeni bir sürüm gerekiyor.",

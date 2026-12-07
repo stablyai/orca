@@ -1,8 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type {
-  JiraSetupDestination,
-  JiraSetupOpen
-} from '../../../../../src/shared/work-items/jira-mobile-setup'
+import type { JiraSetupOpen } from '../../../../../src/shared/work-items/jira-mobile-setup'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
 import {
@@ -11,14 +8,16 @@ import {
   type JiraSetupDraft,
   type JiraSetupOutcome
 } from './jira-setup-transport'
+import {
+  checkJiraSetupStatus,
+  type JiraSetupAttempt as Attempt,
+  type JiraSetupStatusCheck,
+  type JiraSetupWork as Work
+} from './jira-setup-status-check'
+
+export type { JiraSetupStatusCheck }
 
 const emptyDraft: JiraSetupDraft = { siteUrl: '', email: '', apiToken: '' }
-
-type Attempt = {
-  installationId: string
-  destination: JiraSetupDestination
-  outcome: 'unknown' | 'connected'
-}
 
 type View =
   | { kind: 'closed' | 'opening' }
@@ -30,16 +29,18 @@ type View =
     }
   | { kind: 'attempt'; attempt: Attempt }
 
-type StatusCheck = 'idle' | 'checking' | 'present' | 'absent' | 'failed'
+// Site and email survive a lost connection so a reopened form needs only the token again.
+type KeptIdentity = { hostId: string; siteUrl: string; email: string }
 
-type Work = { route: JiraSetupRoute; busy: boolean; handedOff: boolean }
-
+/** `hostName` is the phone's own name for the paired host, used when the host sends no name. */
 export function useMobileJiraSetup(
   hostId: string | undefined,
   client: RpcClient | null,
-  active: boolean
+  active: boolean,
+  hostName = ''
 ) {
   const clients = useRpcClientContext()
+  const kept = useRef<KeptIdentity | null>(null)
   const selection = useRef<{
     hostId: string | undefined
     client: RpcClient | null
@@ -50,7 +51,7 @@ export function useMobileJiraSetup(
   const draftRef = useRef(emptyDraft)
   const [draft, setDraft] = useState(emptyDraft)
   const [attempts, setAttempts] = useState(() => new Map<string, Attempt>())
-  const [status, setStatus] = useState<StatusCheck>('idle')
+  const [status, setStatus] = useState<JiraSetupStatusCheck>('idle')
   const [warnBeforeStartingOver, setWarnBeforeStartingOver] = useState(false)
   const unresolved = hostId ? attempts.get(hostId) : undefined
 
@@ -70,6 +71,9 @@ export function useMobileJiraSetup(
 
   useLayoutEffect(() => {
     selection.current = { hostId, client, active }
+    if (kept.current?.hostId !== hostId) {
+      kept.current = null
+    }
     setView({ kind: 'closed' })
     setDraft(emptyDraft)
     setStatus('idle')
@@ -93,7 +97,16 @@ export function useMobileJiraSetup(
     )
   }
 
-  function remember(attempt: Attempt | null) {
+  function keepIdentity() {
+    const { siteUrl, email } = draftRef.current
+    kept.current = hostId && (siteUrl || email) ? { hostId, siteUrl, email } : null
+  }
+
+  function named(destination: JiraSetupOpen): JiraSetupOpen {
+    return { ...destination, label: destination.label.trim() || hostName.trim() }
+  }
+
+  function remember(attempt: Attempt | null | undefined) {
     if (!hostId) {
       return
     }
@@ -120,15 +133,26 @@ export function useMobileJiraSetup(
       if (!client) {
         throw new JiraSetupUnavailable('jira_setup_destination_changed')
       }
+      const lost = () => client.getState() !== 'connected'
       opening = {
         route: new JiraSetupRoute(client, ownsSelection, () => {
           if (work.current === opening) {
+            const disconnected = lost()
+            if (disconnected && !opening?.handedOff) {
+              keepIdentity()
+            }
             discardDraft()
             if (!opening?.handedOff) {
               work.current = null
               setView({
                 kind: 'refused',
-                outcome: { kind: 'nothing-sent', reason: 'jira_setup_destination_changed' }
+                outcome: {
+                  kind: 'nothing-sent',
+                  reason: disconnected
+                    ? 'jira_setup_connection_lost'
+                    : 'jira_setup_destination_changed'
+                },
+                ...(opening?.destination ? { destination: opening.destination } : {})
               })
             }
           }
@@ -137,8 +161,15 @@ export function useMobileJiraSetup(
         handedOff: false
       }
       work.current = opening
-      const destination = await opening.route.open()
+      const destination = named(await opening.route.open())
       if (work.current === opening && opening.route.current()) {
+        opening.destination = destination
+        const keep = kept.current?.hostId === hostId ? kept.current : null
+        kept.current = null
+        if (keep) {
+          draftRef.current = { siteUrl: keep.siteUrl, email: keep.email, apiToken: '' }
+          setDraft(draftRef.current)
+        }
         setView({ kind: 'form', destination, stage: 'editing' })
       }
     } catch (error) {
@@ -149,7 +180,12 @@ export function useMobileJiraSetup(
           kind: 'refused',
           outcome: {
             kind: 'nothing-sent',
-            reason: error instanceof JiraSetupUnavailable ? error.reason : 'jira_setup_unavailable'
+            reason:
+              client?.getState() !== 'connected'
+                ? 'jira_setup_connection_lost'
+                : error instanceof JiraSetupUnavailable
+                  ? error.reason
+                  : 'jira_setup_unavailable'
           }
         })
       }
@@ -171,6 +207,8 @@ export function useMobileJiraSetup(
       return
     }
     const { destination } = view
+    // A new handoff replaces an earlier unresolved attempt; proof that nothing was sent restores it.
+    const previous = unresolved
     pending.busy = true
     setView({ kind: 'form', destination, stage: 'preparing' })
     const { executionHost, source, label } = destination
@@ -198,10 +236,13 @@ export function useMobileJiraSetup(
     }
     pending.route.close()
     work.current = null
+    if ('reason' in outcome && outcome.reason === 'jira_setup_connection_lost') {
+      keepIdentity()
+    }
     discardDraft()
     if ('reason' in outcome) {
       if (pending.handedOff) {
-        remember(null)
+        remember(previous)
       }
       setView({ kind: 'refused', outcome, destination })
     } else {
@@ -217,50 +258,14 @@ export function useMobileJiraSetup(
     if (view.kind !== 'attempt' || !client || work.current) {
       return
     }
-    const { attempt } = view
-    let checking: Work | undefined
-    setStatus('checking')
-    try {
-      checking = {
-        route: new JiraSetupRoute(client, ownsSelection, () => {
-          if (work.current === checking) {
-            setStatus('failed')
-          }
-        }),
-        busy: true,
-        handedOff: false
-      }
-      work.current = checking
-      if (checking.route.installationId !== attempt.installationId) {
-        throw new JiraSetupUnavailable('jira_setup_destination_changed')
-      }
-      const destination = await checking.route.open()
-      if (
-        destination.executionHost !== attempt.destination.executionHost ||
-        destination.source.sourceId !== attempt.destination.source.sourceId
-      ) {
-        throw new JiraSetupUnavailable('jira_setup_destination_changed')
-      }
-      const observed = await checking.route.status(destination)
-      if (work.current === checking && checking.route.current()) {
-        setStatus(observed.credentialError ? 'failed' : observed.connected ? 'present' : 'absent')
-      }
-    } catch {
-      if (!checking || work.current === checking) {
-        setStatus('failed')
-      }
-    } finally {
-      if (checking && work.current === checking) {
-        checking.route.close()
-        work.current = null
-      }
-    }
+    await checkJiraSetupStatus(client, ownsSelection, view.attempt, work, setStatus)
   }
 
   return {
     view,
     draft,
     unresolved,
+    hostName,
     status,
     warnBeforeStartingOver,
     open: () => void begin(),
@@ -268,9 +273,18 @@ export function useMobileJiraSetup(
     edit,
     submit,
     check,
+    /** After a check finds a saved connection: forget the attempt without claiming it saved anything. */
+    done: () => {
+      if (view.kind !== 'attempt' || status !== 'present' || work.current) {
+        return false
+      }
+      remember(null)
+      close()
+      return true
+    },
     startNew: () => {
       if (warnBeforeStartingOver) {
-        remember(null)
+        // The unresolved record stays until a new token is handed off.
         void begin(true)
       } else {
         setWarnBeforeStartingOver(true)

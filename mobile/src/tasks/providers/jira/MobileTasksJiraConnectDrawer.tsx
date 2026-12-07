@@ -11,6 +11,8 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { jiraComputerName } from './jira-setup-computer-name'
+import type { JiraSetupStatusCheck } from './use-mobile-jira-setup'
 
 type DrawerModel = Pick<ConnectionPresentationModel, 'jiraSetup' | 'refreshJiraConnection'>
 
@@ -35,13 +37,20 @@ function MobileTasksJiraConnectDrawer({ model }: { model: DrawerModel }) {
       void refreshJiraConnection().catch(() => {})
     }
   }
+  const done = () => {
+    if (jiraSetup.done()) {
+      void refreshJiraConnection().catch(() => {})
+    }
+  }
   return (
     <BottomDrawer visible={view.kind !== 'closed'} dismissible={!sending} onClose={close}>
       <SheetHeader
         title={t('tasks.jiraConnect.title', 'Connect Jira')}
         leading={{
           label:
-            view.kind === 'attempt' ? t('common.close', 'Close') : t('common.cancel', 'Cancel'),
+            view.kind === 'attempt' || view.kind === 'refused'
+              ? t('common.close', 'Close')
+              : t('common.cancel', 'Cancel'),
           onPress: close,
           disabled: sending
         }}
@@ -65,7 +74,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: DrawerModel }) {
         <>
           <SettingsNote>
             {t('tasks.jiraConnect.storedOnComputer', 'Stored on {{computer}}', {
-              computer: view.destination.label
+              computer: jiraComputerName(t, view.destination.label)
             })}
           </SettingsNote>
           <ListGroup style={groupFieldStyles.underHeader}>
@@ -142,16 +151,24 @@ function MobileTasksJiraConnectDrawer({ model }: { model: DrawerModel }) {
       ) : null}
       {view.kind === 'refused' ? (
         <>
-          <SettingsNote error>
-            {view.outcome.kind === 'nothing-sent'
-              ? t('tasks.jiraConnect.nothingSent', 'Nothing was sent.')
-              : view.destination?.executionHost.startsWith('runtime:')
-                ? t('tasks.jiraConnect.tokenNotSent', 'The token wasn’t sent to the server.')
-                : t('tasks.jiraConnect.setupDidNotStart', 'Jira setup didn’t start.')}
+          {/* Before the form opened nothing could have been typed, so only the recovery shows. */}
+          {view.destination ? (
+            <SettingsNote error>
+              {view.outcome.kind === 'nothing-sent'
+                ? t('tasks.jiraConnect.nothingSent', 'Nothing was sent.')
+                : view.destination.executionHost.startsWith('runtime:')
+                  ? t('tasks.jiraConnect.tokenNotSent', 'The token wasn’t sent to the server.')
+                  : t('tasks.jiraConnect.setupDidNotStart', 'Jira setup didn’t start.')}
+            </SettingsNote>
+          ) : null}
+          <SettingsNote alert={!view.destination}>
+            {recoveryMessage(
+              t,
+              view.outcome.reason,
+              jiraComputerName(t, view.destination?.label ?? jiraSetup.hostName)
+            )}
           </SettingsNote>
-          <SettingsNote>{recoveryMessage(t, view.outcome.reason)}</SettingsNote>
-          {view.outcome.reason !== 'jira_setup_update_needed' &&
-          view.outcome.reason !== 'jira_setup_shell_unavailable' ? (
+          {!REOPEN_CANNOT_HELP.has(view.outcome.reason) ? (
             <SettingsSection>
               <ListRow
                 title={t('tasks.jiraConnect.reopenSetup', 'Reopen setup')}
@@ -165,22 +182,32 @@ function MobileTasksJiraConnectDrawer({ model }: { model: DrawerModel }) {
       {view.kind === 'attempt' ? (
         <JiraSetupResult
           jiraSetup={jiraSetup}
-          computer={view.attempt.destination.label}
+          computer={jiraComputerName(t, view.attempt.destination.label)}
           outcome={view.attempt.outcome}
+          onDone={done}
         />
       ) : null}
     </BottomDrawer>
   )
 }
 
+// Reopening repeats these refusals until something changes on the computer or this phone.
+const REOPEN_CANNOT_HELP = new Set([
+  'jira_setup_update_needed',
+  'jira_setup_shell_unavailable',
+  'jira_setup_no_relay'
+])
+
 function JiraSetupResult({
   jiraSetup,
   computer,
-  outcome
+  outcome,
+  onDone
 }: {
   jiraSetup: DrawerModel['jiraSetup']
   computer: string
   outcome: 'unknown' | 'connected'
+  onDone: () => void
 }) {
   const t = useMobileTranslation()
   const { status, warnBeforeStartingOver } = jiraSetup
@@ -195,60 +222,115 @@ function JiraSetupResult({
               { computer }
             )}
       </SettingsNote>
-      {status === 'failed' ? (
-        <SettingsNote error>
-          {t(
-            'tasks.jiraConnect.checkFailed',
-            'Couldn’t check that computer. Reconnect to it and try again.'
-          )}
-        </SettingsNote>
-      ) : status === 'present' ? (
-        <SettingsNote alert>
-          {t('tasks.jiraConnect.statusPresent', 'This computer has a saved Jira connection.')}
-        </SettingsNote>
-      ) : status === 'absent' ? (
-        <SettingsNote alert>
-          {t('tasks.jiraConnect.statusAbsent', 'This computer reports no saved Jira connection.')}
-        </SettingsNote>
-      ) : null}
-      <SettingsSection>
-        <View>
-          <ListRow
-            title={t('tasks.jiraConnect.checkConnectionStatus', 'Check connection status')}
-            onPress={() => void jiraSetup.check()}
-            busy={status === 'checking'}
-            accent
-          />
-          {outcome === 'unknown' && !warnBeforeStartingOver ? (
-            <ListRow
-              title={t('tasks.jiraConnect.startNewSetup', 'Start new setup')}
-              onPress={jiraSetup.startNew}
-            />
-          ) : null}
-        </View>
-      </SettingsSection>
-      {outcome === 'unknown' && warnBeforeStartingOver ? (
+      {outcome === 'unknown' ? (
         <>
-          <SettingsNote alert>
-            {t(
-              'tasks.jiraConnect.startNewWarning',
-              'The previous setup may still have saved the token. Starting again can replace that connection.'
-            )}
-          </SettingsNote>
+          <StatusNote t={t} status={status} computer={computer} />
           <SettingsSection>
-            <ListRow
-              title={t('tasks.jiraConnect.startNewSetup', 'Start new setup')}
-              accent
-              onPress={jiraSetup.startNew}
-            />
+            <View>
+              {status === 'present' ? (
+                <ListRow title={t('common.done', 'Done')} onPress={onDone} accent />
+              ) : (
+                <ListRow
+                  title={t('tasks.jiraConnect.checkConnectionStatus', 'Check connection status')}
+                  onPress={() => void jiraSetup.check()}
+                  busy={status === 'checking'}
+                  accent
+                />
+              )}
+              {!warnBeforeStartingOver ? (
+                <ListRow
+                  title={t('tasks.jiraConnect.startNewSetup', 'Start new setup')}
+                  onPress={jiraSetup.startNew}
+                />
+              ) : null}
+            </View>
           </SettingsSection>
+          {warnBeforeStartingOver ? (
+            <>
+              <SettingsNote alert>
+                {t(
+                  'tasks.jiraConnect.startNewWarning',
+                  'The previous setup may still have saved the token. Starting again can replace that connection.'
+                )}
+              </SettingsNote>
+              <SettingsSection>
+                <ListRow
+                  title={t('tasks.jiraConnect.startNewSetup', 'Start new setup')}
+                  accent
+                  onPress={jiraSetup.startNew}
+                />
+              </SettingsSection>
+            </>
+          ) : null}
         </>
       ) : null}
     </>
   )
 }
 
-function recoveryMessage(t: Translate, reason: string): string {
+// A check reports what the computer holds now; it never says whether the earlier attempt saved it.
+function StatusNote({
+  t,
+  status,
+  computer
+}: {
+  t: Translate
+  status: JiraSetupStatusCheck
+  computer: string
+}) {
+  switch (status) {
+    case 'present':
+      return (
+        <SettingsNote alert>
+          {t('tasks.jiraConnect.statusPresent', '{{computer}} has a Jira connection.', {
+            computer
+          })}
+        </SettingsNote>
+      )
+    case 'absent':
+      return (
+        <SettingsNote alert>
+          {t('tasks.jiraConnect.statusAbsent', 'No Jira connection on {{computer}}.', {
+            computer
+          })}
+        </SettingsNote>
+      )
+    case 'unreachable':
+      return (
+        <SettingsNote error>
+          {t(
+            'tasks.jiraConnect.checkUnreachable',
+            'Couldn’t reach {{computer}}. Reconnect to it and try again.',
+            { computer }
+          )}
+        </SettingsNote>
+      )
+    case 'unreadable':
+      return (
+        <SettingsNote error>
+          {t(
+            'tasks.jiraConnect.checkUnreadable',
+            'Jira is saved on {{computer}} but can’t be read.',
+            { computer }
+          )}
+        </SettingsNote>
+      )
+    case 'changed':
+      return (
+        <SettingsNote error>
+          {t(
+            'tasks.jiraConnect.checkChanged',
+            'Jira setup now goes to a different computer. Check Jira on {{computer}} directly.',
+            { computer }
+          )}
+        </SettingsNote>
+      )
+    default:
+      return null
+  }
+}
+
+function recoveryMessage(t: Translate, reason: string, computer: string): string {
   switch (reason) {
     case 'jira_setup_update_needed':
       return t(
@@ -261,9 +343,14 @@ function recoveryMessage(t: Translate, reason: string): string {
         'Update the Orca mobile app or connect Jira on your computer.'
       )
     case 'jira_setup_no_relay':
+      return t('tasks.jiraConnect.noRelay', '{{computer}} can’t reach the selected server.', {
+        computer
+      })
+    case 'jira_setup_connection_lost':
       return t(
-        'components.jiraConnectPrompt.connectHint',
-        'Add your Jira site in Orca desktop under Settings → Integrations, then check again.'
+        'tasks.jiraConnect.connectionLost',
+        'Connection lost. Reconnect to {{computer}}, then reopen setup.',
+        { computer }
       )
     case 'runtime_environment_asleep':
       return t(

@@ -5711,9 +5711,11 @@
       "reopenSetup": "Volver a abrir la configuración",
       "connectedOn": "Jira se conectó en {{computer}}.",
       "couldNotConfirm": "Orca no pudo confirmar si Jira se conectó en {{computer}}.",
-      "checkFailed": "No se pudo comprobar ese equipo. Vuelve a conectarte e inténtalo de nuevo.",
-      "statusPresent": "Este equipo tiene una conexión con Jira guardada.",
-      "statusAbsent": "Este equipo indica que no hay una conexión con Jira guardada.",
+      "checkUnreachable": "No se pudo contactar con {{computer}}. Vuelve a conectarte e inténtalo de nuevo.",
+      "checkUnreadable": "Jira está guardado en {{computer}}, pero no se puede leer.",
+      "checkChanged": "La configuración de Jira ahora va a otro equipo. Comprueba Jira directamente en {{computer}}.",
+      "statusPresent": "{{computer}} tiene una conexión con Jira.",
+      "statusAbsent": "No hay conexión con Jira en {{computer}}.",
       "checkConnectionStatus": "Comprobar el estado de la conexión",
       "startNewSetup": "Iniciar una configuración nueva",
       "startNewWarning": "Es posible que la configuración anterior haya guardado el token. Empezar de nuevo puede sustituir esa conexión.",
@@ -5721,7 +5723,12 @@
       "serverAsleep": "Abre un espacio de trabajo en el servidor seleccionado para activarlo y vuelve a abrir la configuración.",
       "serverWaking": "El servidor seleccionado se está activando. Vuelve a abrir la configuración cuando esté listo.",
       "setupExpired": "La verificación ha caducado. Vuelve a abrir la configuración para intentarlo de nuevo.",
-      "reviewSetup": "Revisar la configuración de Jira"
+      "reviewSetup": "Revisar la configuración de Jira",
+      "noRelay": "{{computer}} no puede acceder al servidor seleccionado.",
+      "connectionLost": "Se perdió la conexión. Vuelve a conectarte a {{computer}} y abre de nuevo la configuración.",
+      "unconfirmedTitle": "Configuración de Jira sin confirmar",
+      "unconfirmedMessage": "No se pudo confirmar Jira en {{computer}}.",
+      "unnamedComputer": "Equipo sin nombre"
     },
     "github": {
       "needsNewerOrca": "Para editar elementos de GitHub se necesita una versión más reciente.",

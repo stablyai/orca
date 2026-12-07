@@ -5541,9 +5541,11 @@
       "reopenSetup": "設定を開き直す",
       "connectedOn": "{{computer}} で Jira に接続しました。",
       "couldNotConfirm": "{{computer}} で Jira に接続できたかどうかを確認できませんでした。",
-      "checkFailed": "そのコンピューターを確認できませんでした。再接続してやり直してください。",
-      "statusPresent": "このコンピューターには Jira 接続が保存されています。",
-      "statusAbsent": "このコンピューターには Jira 接続が保存されていないと報告されました。",
+      "checkUnreachable": "{{computer}} に接続できませんでした。再接続してやり直してください。",
+      "checkUnreadable": "{{computer}} に Jira が保存されていますが、読み取れません。",
+      "checkChanged": "Jira の設定先が別のコンピューターに変わりました。{{computer}} で直接 Jira を確認してください。",
+      "statusPresent": "{{computer}} には Jira 接続があります。",
+      "statusAbsent": "{{computer}} に Jira 接続はありません。",
       "checkConnectionStatus": "接続状態を確認",
       "startNewSetup": "新しい設定を開始",
       "startNewWarning": "前回の設定でトークンが保存された可能性があります。設定をやり直すと、その接続が置き換わる場合があります。",
@@ -5551,7 +5553,12 @@
       "serverAsleep": "選択したサーバーのワークスペースを開いて起動し、設定を開き直してください。",
       "serverWaking": "選択したサーバーを起動しています。準備ができたら設定を開き直してください。",
       "setupExpired": "確認の有効期限が切れました。設定を開き直してやり直してください。",
-      "reviewSetup": "Jira の設定を確認"
+      "reviewSetup": "Jira の設定を確認",
+      "noRelay": "{{computer}} は選択したサーバーに接続できません。",
+      "connectionLost": "接続が切れました。{{computer}} に再接続してから、設定を開き直してください。",
+      "unconfirmedTitle": "Jira の設定が未確認です",
+      "unconfirmedMessage": "{{computer}} の Jira を確認できませんでした。",
+      "unnamedComputer": "名前のないコンピューター"
     },
     "github": {
       "needsNewerOrca": "GitHub の項目を編集するには新しいバージョンが必要です。",

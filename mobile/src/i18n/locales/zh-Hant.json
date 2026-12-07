@@ -5542,9 +5542,11 @@
       "reopenSetup": "重新開啟設定",
       "connectedOn": "已在 {{computer}} 上連線至 Jira。",
       "couldNotConfirm": "Orca 無法確認 Jira 是否已在 {{computer}} 上連線。",
-      "checkFailed": "無法檢查這台電腦。請重新連線後再試。",
-      "statusPresent": "這台電腦已儲存 Jira 連線。",
-      "statusAbsent": "這台電腦回報沒有儲存 Jira 連線。",
+      "checkUnreachable": "無法連上 {{computer}}。請重新連線後再試。",
+      "checkUnreadable": "{{computer}} 上已儲存 Jira，但無法讀取。",
+      "checkChanged": "Jira 設定現在會送到另一台電腦。請直接在 {{computer}} 上檢查 Jira。",
+      "statusPresent": "{{computer}} 已有 Jira 連線。",
+      "statusAbsent": "{{computer}} 上沒有 Jira 連線。",
       "checkConnectionStatus": "檢查連線狀態",
       "startNewSetup": "開始新的設定",
       "startNewWarning": "上次設定可能已儲存權杖。重新設定可能會取代該連線。",
@@ -5552,7 +5554,12 @@
       "serverAsleep": "開啟所選伺服器上的工作區以喚醒伺服器，然後重新開啟設定。",
       "serverWaking": "所選伺服器正在喚醒。就緒後請重新開啟設定。",
       "setupExpired": "驗證已過期。請重新開啟設定後再試。",
-      "reviewSetup": "查看 Jira 設定"
+      "reviewSetup": "查看 Jira 設定",
+      "noRelay": "{{computer}} 無法連上所選的伺服器。",
+      "connectionLost": "連線中斷。請重新連線到 {{computer}}，然後重新開啟設定。",
+      "unconfirmedTitle": "Jira 設定未確認",
+      "unconfirmedMessage": "無法確認 {{computer}} 上的 Jira。",
+      "unnamedComputer": "未命名的電腦"
     },
     "github": {
       "needsNewerOrca": "編輯 GitHub 項目需要更新的版本。",

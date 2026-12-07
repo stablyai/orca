@@ -5711,9 +5711,11 @@
       "reopenSetup": "Rouvrir la configuration",
       "connectedOn": "Jira a été connecté sur {{computer}}.",
       "couldNotConfirm": "Orca n’a pas pu confirmer si Jira a été connecté sur {{computer}}.",
-      "checkFailed": "Impossible de vérifier cet ordinateur. Reconnectez-vous à celui-ci et réessayez.",
-      "statusPresent": "Cet ordinateur a une connexion Jira enregistrée.",
-      "statusAbsent": "Cet ordinateur indique qu’aucune connexion Jira n’est enregistrée.",
+      "checkUnreachable": "Impossible de joindre {{computer}}. Reconnectez-vous à celui-ci et réessayez.",
+      "checkUnreadable": "Jira est enregistré sur {{computer}}, mais ne peut pas être lu.",
+      "checkChanged": "La configuration de Jira va désormais vers un autre ordinateur. Vérifiez Jira directement sur {{computer}}.",
+      "statusPresent": "{{computer}} a une connexion Jira.",
+      "statusAbsent": "Aucune connexion Jira sur {{computer}}.",
       "checkConnectionStatus": "Vérifier l’état de la connexion",
       "startNewSetup": "Lancer une nouvelle configuration",
       "startNewWarning": "La configuration précédente a peut-être enregistré le jeton. En recommençant, vous risquez de remplacer cette connexion.",
@@ -5721,7 +5723,12 @@
       "serverAsleep": "Ouvrez un espace de travail sur le serveur sélectionné pour le réveiller, puis rouvrez la configuration.",
       "serverWaking": "Le serveur sélectionné se réveille. Rouvrez la configuration lorsqu’il sera prêt.",
       "setupExpired": "La vérification a expiré. Rouvrez la configuration pour réessayer.",
-      "reviewSetup": "Vérifier la configuration de Jira"
+      "reviewSetup": "Vérifier la configuration de Jira",
+      "noRelay": "{{computer}} ne peut pas joindre le serveur sélectionné.",
+      "connectionLost": "Connexion perdue. Reconnectez-vous à {{computer}}, puis rouvrez la configuration.",
+      "unconfirmedTitle": "Configuration de Jira non confirmée",
+      "unconfirmedMessage": "Impossible de confirmer Jira sur {{computer}}.",
+      "unnamedComputer": "Ordinateur sans nom"
     },
     "github": {
       "needsNewerOrca": "Modifier les éléments GitHub nécessite une version plus récente.",

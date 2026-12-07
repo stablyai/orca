@@ -61,6 +61,8 @@ import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import { useRouteShown } from '../../navigation/route-shown'
 import { supportsJiraSetup } from '../providers/jira/jira-setup-transport'
 import { useMobileJiraSetup } from '../providers/jira/use-mobile-jira-setup'
+import { useHostProfile } from '../../host-catalog/use-host-profile'
+import { useHostDisplay } from '../../host-descriptors/use-host-display'
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId, taskSource } = useLocalSearchParams<{ hostId: string; taskSource?: string }>()
@@ -131,7 +133,15 @@ export function useMobileTasksRouteAndItemState() {
   }, [client, hostCapabilities, hostId])
   const routeShown = useRouteShown()
   const jiraConnectSupported = supportsJiraSetup(hostCapabilities, desktopClient)
-  const jiraSetup = useMobileJiraSetup(hostId, desktopClient, routeShown && provider === 'jira')
+  // The phone's own name for this host labels a Jira destination that sends no name.
+  const hostProfile = useHostProfile(hostId ?? '')
+  const hostDisplayTitle = useHostDisplay(hostProfile).title
+  const jiraSetup = useMobileJiraSetup(
+    hostId,
+    desktopClient,
+    routeShown && provider === 'jira',
+    hostProfile ? hostDisplayTitle : ''
+  )
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState('')
   const [linearConnectState, setLinearConnectState] = useState<'idle' | 'connecting' | 'error'>(
     'idle'

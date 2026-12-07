@@ -44,6 +44,7 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
   })
   const prepare = vi.fn<() => Promise<RpcResponse>>().mockImplementation(async () => ok({ lease }))
   let opening = ok({ executionHost, source, label: 'Same computer name', flowId })
+  let statusInstallation = sourceId
   let commit: RpcResponse | Promise<RpcResponse> = ok({ ok: true })
   let refuseBeforeHandoff = false
   const commitCounts = { invoked: 0, handedOff: 0 }
@@ -109,6 +110,19 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
     setOpen: (reply: RpcResponse) => {
       opening = reply
     },
+    openWith: (fields: Record<string, unknown>) => {
+      opening = ok({ executionHost, source, flowId, ...fields })
+    },
+    setJiraStatus: (result: Record<string, unknown>) => {
+      jiraStatus = { id: 'fake', ok: true, result, _meta: { runtimeId: source.runtimeId } }
+    },
+    replaceInstallation: () => {
+      statusInstallation = `${sourceId}-replacement`
+      recordRuntimeStatusProbe(client, {
+        ...status,
+        hostDescriptor: { installationId: statusInstallation }
+      })
+    },
     setCommit: (reply: RpcResponse | Promise<RpcResponse>) => {
       commit = reply
     },
@@ -143,21 +157,41 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
 let model: ReturnType<typeof useMobileJiraSetup>
 let tree: ReactTestRenderer | undefined
 
-function Probe({ hostId, client }: { hostId: string; client: RpcClient }) {
-  model = useMobileJiraSetup(hostId, client, true)
+function Probe({
+  hostId,
+  client,
+  hostName
+}: {
+  hostId: string
+  client: RpcClient
+  hostName?: string
+}) {
+  model = useMobileJiraSetup(hostId, client, true, hostName)
   return null
 }
 
-async function show(hostId: string, client: RpcClient) {
+async function show(hostId: string, client: RpcClient, hostName?: string) {
   listClients.mockReturnValue([{ hostId, client }])
+  const probe = <Probe hostId={hostId} client={client} hostName={hostName} />
   await act(async () => {
     if (tree) {
-      tree.update(<Probe hostId={hostId} client={client} />)
+      tree.update(probe)
     } else {
-      tree = create(<Probe hostId={hostId} client={client} />)
+      tree = create(probe)
     }
   })
 }
+
+async function leaveUnresolved(host: ReturnType<typeof fakeHost>, hostId = 'paired-a') {
+  host.setCommit({ id: 'fake', ok: true, result: { ok: false }, _meta: { runtimeId: 'x' } })
+  await show(hostId, host.client)
+  await open()
+  await fillDraft()
+  await act(async () => model.submit())
+  expect(model.unresolved?.outcome).toBe('unknown')
+}
+
+const methods = (host: ReturnType<typeof fakeHost>) => host.sent.map(({ method }) => method)
 
 async function open() {
   await act(async () => model.open())
@@ -359,7 +393,7 @@ describe('Jira setup transport ownership', () => {
     await fillDraft()
     await act(async () => model.submit())
     await act(async () => model.check())
-    expect(model.status).toBe('failed')
+    expect(model.status).toBe('unreachable')
     expect(model.view).toMatchObject({ kind: 'attempt', attempt: { outcome: 'connected' } })
     expect(host.sent.filter((call) => call.method === 'jira.connect')).toHaveLength(1)
   })
@@ -466,9 +500,157 @@ describe('Jira setup transport ownership', () => {
     )
     await open()
     await act(async () => model.check())
-    expect(model.status).toBe('failed')
+    // Another installation now answers for this paired id; reconnecting cannot check the attempt.
+    expect(model.status).toBe('changed')
     expect(model.unresolved?.outcome).toBe('unknown')
     expect(first.sent.filter((call) => call.method === 'jira.connect')).toHaveLength(1)
     expect(replacement.sent).toHaveLength(0)
+  })
+})
+
+describe('Jira setup recovery and naming', () => {
+  it('names an unnamed local host with the phone’s own name for it', async () => {
+    const host = fakeHost('a')
+    host.openWith({ label: '' })
+    await show('paired-a', host.client, 'Fixture desk')
+    await open()
+    expect(model.view).toMatchObject({ kind: 'form', destination: { label: 'Fixture desk' } })
+    host.openWith({})
+    await open()
+    expect(model.view).toMatchObject({ kind: 'form', destination: { label: 'Fixture desk' } })
+    host.openWith({ label: 'Published name' })
+    await open()
+    expect(model.view).toMatchObject({ kind: 'form', destination: { label: 'Published name' } })
+  })
+
+  it('offers Done only after a check finds a connection, and Done sends nothing', async () => {
+    const host = fakeHost('a', 'runtime:fake-server')
+    await leaveUnresolved(host)
+    expect(model.done()).toBe(false)
+    host.setJiraStatus({ connected: false })
+    await act(async () => model.check())
+    expect(model.status).toBe('absent')
+    expect(model.done()).toBe(false)
+    host.setJiraStatus({ connected: true })
+    await act(async () => model.check())
+    // A status read alone never settles the attempt.
+    expect(model.status).toBe('present')
+    expect(model.unresolved?.outcome).toBe('unknown')
+    const before = methods(host)
+    let accepted = false
+    await act(async () => {
+      accepted = model.done()
+    })
+    expect(accepted).toBe(true)
+    expect(methods(host)).toEqual(before)
+    expect(host.sent.filter(({ method }) => method === JIRA_CONNECT)).toHaveLength(1)
+    expect(model.unresolved).toBeUndefined()
+    expect(model.view.kind).toBe('closed')
+    await open()
+    expect(model.view.kind).toBe('form')
+  })
+
+  it('tells an unreadable saved credential apart from an unreachable computer', async () => {
+    const host = fakeHost('a', 'runtime:fake-server')
+    await leaveUnresolved(host)
+    host.setJiraStatus({ connected: true, credentialError: 'fixture unreadable' })
+    await act(async () => model.check())
+    expect(model.status).toBe('unreadable')
+    expect(model.done()).toBe(false)
+    host.setState('disconnected')
+    await act(async () => model.check())
+    expect(model.status).toBe('unreachable')
+    host.setState('connected')
+    host.replaceInstallation()
+    await act(async () => model.check())
+    expect(model.status).toBe('changed')
+  })
+
+  it('says the connection was lost and keeps site and email but not the token', async () => {
+    const host = fakeHost('a')
+    await show('paired-a', host.client)
+    await open()
+    await fillDraft()
+    await act(async () => host.setState('disconnected'))
+    expect(model.view).toMatchObject({
+      kind: 'refused',
+      outcome: { kind: 'nothing-sent', reason: 'jira_setup_connection_lost' },
+      destination: { label: 'Same computer name' }
+    })
+    expect(model.draft).toEqual({ siteUrl: '', email: '', apiToken: '' })
+    await act(async () => host.setState('connected'))
+    await open()
+    expect(model.view).toMatchObject({ kind: 'form', stage: 'editing' })
+    expect(model.draft).toEqual({
+      siteUrl: 'fixture.invalid',
+      email: 'fixture@example.invalid',
+      apiToken: ''
+    })
+  })
+
+  it('refuses before the form opens without a destination, and keeps nothing for another host', async () => {
+    const host = fakeHost('a')
+    await show('paired-a', host.client)
+    await open()
+    await fillDraft()
+    await act(async () => host.setState('disconnected'))
+    await open()
+    expect(model.view).toMatchObject({
+      kind: 'refused',
+      outcome: { reason: 'jira_setup_connection_lost' }
+    })
+    expect(model.view).not.toHaveProperty('destination')
+    const other = fakeHost('b')
+    await show('paired-b', other.client)
+    await open()
+    expect(model.draft).toEqual({ siteUrl: '', email: '', apiToken: '' })
+  })
+
+  it('keeps the unresolved record until a new token is handed off', async () => {
+    const host = fakeHost('a', 'runtime:fake-server')
+    await leaveUnresolved(host)
+    const earlier = model.unresolved
+    await act(async () => model.startNew())
+    await act(async () => model.startNew())
+    expect(model.view.kind).toBe('form')
+    expect(model.unresolved).toBe(earlier)
+    await act(async () => model.close())
+    expect(model.unresolved).toBe(earlier)
+
+    // A new handoff that the first hop proves was never dispatched restores the earlier record.
+    host.setCommit({
+      id: 'fake',
+      ok: false,
+      error: { code: 'jira_setup_expired', message: '', data: { jiraSetup: 'not-dispatched' } },
+      _meta: { runtimeId: 'fake-runtime-a' }
+    })
+    await open()
+    await act(async () => model.startNew())
+    await act(async () => model.startNew())
+    await fillDraft()
+    await act(async () => model.submit())
+    expect(model.view).toMatchObject({ kind: 'refused', outcome: { kind: 'not-dispatched' } })
+    expect(model.unresolved).toBe(earlier)
+
+    const pending = Promise.withResolvers<RpcResponse>()
+    host.setCommit(pending.promise)
+    await open()
+    await act(async () => model.startNew())
+    await act(async () => model.startNew())
+    await fillDraft()
+    await act(async () => {
+      void model.submit()
+    })
+    expect(model.unresolved).not.toBe(earlier)
+    expect(model.unresolved?.outcome).toBe('unknown')
+    await act(async () =>
+      pending.resolve({
+        id: 'fake',
+        ok: true,
+        result: { ok: true },
+        _meta: { runtimeId: 'fake-runtime-a' }
+      })
+    )
+    expect(model.unresolved).toBeUndefined()
   })
 })

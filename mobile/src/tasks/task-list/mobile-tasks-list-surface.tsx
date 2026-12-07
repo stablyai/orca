@@ -5,6 +5,7 @@ import { renderMobileTasksGitHubProjectList } from '../project-board/mobile-task
 import { renderMobileTasksLinearList } from '../providers/linear/mobile-tasks-linear-list'
 import { renderMobileTasksProviderItemList } from './mobile-tasks-provider-item-list'
 import { JiraConnectPrompt } from '../providers/JiraConnectPrompt'
+import { jiraComputerName } from '../providers/jira/jira-setup-computer-name'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { renderMobileTasksSupportState } from './mobile-tasks-list-state'
 
@@ -35,14 +36,10 @@ export function renderMobileTasksListSurface(
   // Kept rows are drawn as they were, ahead of connection prompts that a dropped connection resets.
   return provider === 'jira' && jiraSetup.unresolved ? (
     <MobileStateView
-      title={t('tasks.jiraConnect.reviewSetup', 'Review Jira setup')}
-      message={t(
-        'tasks.jiraConnect.couldNotConfirm',
-        'Orca couldn’t confirm whether Jira connected on {{computer}}.',
-        {
-          computer: jiraSetup.unresolved.destination.label
-        }
-      )}
+      title={t('tasks.jiraConnect.unconfirmedTitle', 'Jira setup unconfirmed')}
+      message={t('tasks.jiraConnect.unconfirmedMessage', 'Couldn’t confirm Jira on {{computer}}.', {
+        computer: jiraComputerName(t, jiraSetup.unresolved.destination.label)
+      })}
       action={{
         label: t('tasks.jiraConnect.reviewSetup', 'Review Jira setup'),
         onPress: jiraSetup.open

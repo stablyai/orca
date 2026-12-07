@@ -5711,9 +5711,11 @@
       "reopenSetup": "Reabrir a configuração",
       "connectedOn": "O Jira foi ligado em {{computer}}.",
       "couldNotConfirm": "O Orca não conseguiu confirmar se o Jira foi ligado em {{computer}}.",
-      "checkFailed": "Não foi possível verificar esse computador. Volte a ligar-se e tente novamente.",
-      "statusPresent": "Este computador tem uma ligação ao Jira guardada.",
-      "statusAbsent": "Este computador indica que não tem uma ligação ao Jira guardada.",
+      "checkUnreachable": "Não foi possível contactar {{computer}}. Volte a ligar-se e tente novamente.",
+      "checkUnreadable": "O Jira está guardado em {{computer}}, mas não é possível lê-lo.",
+      "checkChanged": "A configuração do Jira vai agora para outro computador. Verifique o Jira diretamente em {{computer}}.",
+      "statusPresent": "{{computer}} tem uma ligação ao Jira.",
+      "statusAbsent": "Não há ligação ao Jira em {{computer}}.",
       "checkConnectionStatus": "Verificar o estado da ligação",
       "startNewSetup": "Iniciar nova configuração",
       "startNewWarning": "A configuração anterior pode ter guardado o token. Recomeçar pode substituir essa ligação.",
@@ -5721,7 +5723,12 @@
       "serverAsleep": "Abra um espaço de trabalho no servidor selecionado para o reativar e reabra a configuração.",
       "serverWaking": "O servidor selecionado está a ser reativado. Reabra a configuração quando estiver pronto.",
       "setupExpired": "A verificação expirou. Reabra a configuração para tentar novamente.",
-      "reviewSetup": "Rever a configuração do Jira"
+      "reviewSetup": "Rever a configuração do Jira",
+      "noRelay": "{{computer}} não consegue aceder ao servidor selecionado.",
+      "connectionLost": "Ligação perdida. Volte a ligar-se a {{computer}} e reabra a configuração.",
+      "unconfirmedTitle": "Configuração do Jira não confirmada",
+      "unconfirmedMessage": "Não foi possível confirmar o Jira em {{computer}}.",
+      "unnamedComputer": "Computador sem nome"
     },
     "github": {
       "needsNewerOrca": "Editar itens do GitHub requer uma versão mais recente.",

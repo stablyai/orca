@@ -5821,9 +5821,11 @@
       "reopenSetup": "Reopen setup",
       "connectedOn": "Jira connected on {{computer}}.",
       "couldNotConfirm": "Orca couldn’t confirm whether Jira connected on {{computer}}.",
-      "checkFailed": "Couldn’t check that computer. Reconnect to it and try again.",
-      "statusPresent": "This computer has a saved Jira connection.",
-      "statusAbsent": "This computer reports no saved Jira connection.",
+      "checkUnreachable": "Couldn’t reach {{computer}}. Reconnect to it and try again.",
+      "checkUnreadable": "Jira is saved on {{computer}} but can’t be read.",
+      "checkChanged": "Jira setup now goes to a different computer. Check Jira on {{computer}} directly.",
+      "statusPresent": "{{computer}} has a Jira connection.",
+      "statusAbsent": "No Jira connection on {{computer}}.",
       "checkConnectionStatus": "Check connection status",
       "startNewSetup": "Start new setup",
       "startNewWarning": "The previous setup may still have saved the token. Starting again can replace that connection.",
@@ -5831,7 +5833,12 @@
       "serverAsleep": "Open a workspace on the selected server to wake it, then reopen setup.",
       "serverWaking": "The selected server is waking. Reopen setup when it’s ready.",
       "setupExpired": "Verification expired. Reopen setup to try again.",
-      "reviewSetup": "Review Jira setup"
+      "reviewSetup": "Review Jira setup",
+      "noRelay": "{{computer}} can’t reach the selected server.",
+      "connectionLost": "Connection lost. Reconnect to {{computer}}, then reopen setup.",
+      "unconfirmedTitle": "Jira setup unconfirmed",
+      "unconfirmedMessage": "Couldn’t confirm Jira on {{computer}}.",
+      "unnamedComputer": "Unnamed computer"
     },
     "github": {
       "needsNewerOrca": "Editing GitHub items needs a newer version.",
