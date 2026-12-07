@@ -20,6 +20,7 @@ let disposeSparseCheckoutCacheInvalidation: (() => void) | undefined
 
 const WORKTREE_CREATE_CHANNELS = [
   'worktrees:create',
+  'worktrees:createFromExistingBase',
   'worktrees:runApprovedSetup',
   'worktrees:adoptProvisionedRoot'
 ] as const

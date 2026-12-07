@@ -178,6 +178,8 @@ export type PendingWorktreeCreation = {
   environmentCheck?: PendingVmEnvironmentCheck
   // Local git checkout meter; absent when git emits none or creation runs over SSH/runtime.
   checkoutProgress?: WorktreeCheckoutProgress
+  /** Set while a slow local base fetch can be skipped in favor of this tracking ref. */
+  existingBase?: string
   /** Phases entered so far with their start times, so the chat checklist can time each step. */
   phaseLog?: readonly { phase: WorktreeCreationPhase; at: number }[]
   /** Chat message sent before the worktree existed; the chat launch delivers it as its first message. */

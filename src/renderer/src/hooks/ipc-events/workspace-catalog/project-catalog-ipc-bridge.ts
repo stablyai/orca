@@ -122,6 +122,7 @@ export function registerProjectCatalogIpcBridge(
       useAppStore.getState().updatePendingWorktreeCreation(data.creationId, {
         phase: data.phase,
         checkoutProgress: data.checkout ?? undefined,
+        existingBase: data.existingBase,
         ...(data.worktreeId ? { worktreeId: data.worktreeId } : {})
       })
     }) ?? (() => {})

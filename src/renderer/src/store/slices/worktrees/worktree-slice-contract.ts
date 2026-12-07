@@ -205,6 +205,7 @@ export type WorktreeSlice = {
       provisioningLog?: string
       environmentCheck?: PendingWorktreeCreation['environmentCheck']
       checkoutProgress?: PendingWorktreeCreation['checkoutProgress']
+      existingBase?: string
       worktreeId?: string
       heldChatMessage?: string
       heldChatAttachments?: PendingWorktreeCreation['heldChatAttachments']

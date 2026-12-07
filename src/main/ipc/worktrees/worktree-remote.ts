@@ -71,6 +71,7 @@ import type {
   RemoteTrackingBase
 } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { staleRemoteTrackingBaseWarning } from '../../runtime/repositories/runtime-remote-tracking-base-fetch'
+import { awaitBaseRefreshOrExistingBase } from './create/existing-base-choice'
 import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import { getEffectiveHooks, loadHooks } from '../../workspace-hooks/hooks'
 import {
@@ -1004,7 +1005,7 @@ export function emitCreateWorktreeProgress(
   mainWindow: BrowserWindow,
   phase: 'fetching' | 'creating',
   creationId?: string,
-  detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId'>
+  detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId' | 'existingBase'>
 ): void {
   if (!mainWindow.isDestroyed()) {
     const event: CreateWorktreeProgressEvent = { creationId, phase, ...detail }
@@ -1546,7 +1547,20 @@ async function performLocalWorktreeCreate(
   let staleBaseWarning: string | undefined
   if (remoteTrackingRefresh) {
     await timing.time('refresh_base_ref', async () => {
-      const result = await remoteTrackingRefresh.promise
+      const result = await awaitBaseRefreshOrExistingBase({
+        refresh: remoteTrackingRefresh.promise,
+        creationId: args.creationId,
+        // Only a new branch from a tracking ref already on disk can start without the refresh.
+        existingBase:
+          remoteTrackingRefresh.hadLocalBaseRef && !checkoutExistingBranch
+            ? remoteTrackingRefresh.base.base
+            : undefined,
+        offer: (existingBase) =>
+          emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId, { existingBase })
+      })
+      if (result === 'existing-base') {
+        return
+      }
       if (!result.ok && !remoteTrackingRefresh.hadLocalBaseRef) {
         throw new Error(
           `Could not refresh base ref "${baseBranch}" from "${remoteTrackingRefresh.base.remote}". Check your network and try again.`

@@ -25,6 +25,7 @@ import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
 import { adoptProvisionedRootSshCheckout } from '../../../workspaces/catalog/provisioned-root-ssh-adoption'
 import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { createFolderWorkspace } from './folder-workspace-creation'
+import { chooseExistingBase } from './existing-base-choice'
 import { findExactRepoOwner, isCapturedRepoCurrent } from '../listing/worktree-host-ownership'
 import { requireWorktreeCreateRoute } from '../../../workspaces/creation/worktree-create-execution-host-route'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -123,6 +124,12 @@ export function registerWorktreeCreateHandlers(
       })
     }
   )
+
+  ipc.handle('worktrees:createFromExistingBase', (_event, args: { creationId: string }): void => {
+    if (typeof args?.creationId === 'string') {
+      chooseExistingBase(args.creationId)
+    }
+  })
 
   ipc.handle(
     'worktrees:runApprovedSetup',
