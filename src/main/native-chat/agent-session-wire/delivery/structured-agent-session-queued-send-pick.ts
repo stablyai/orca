@@ -2,7 +2,6 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-s
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
@@ -53,31 +52,6 @@ export async function queuedSendWaits(
   )
 }
 
-/** Stage the pick before its hand-off exists, so delivery only ever sees that send with its switch.
- *  Returns why it couldn't, leaving the card untouched. */
-export async function stageQueuedSendPick(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string,
-  row: QueuedMessageRow,
-  submissionId: string
-): Promise<string | null> {
-  if (!row.targetSelection) {
-    return null
-  }
-  try {
-    await stageQueuedStructuredAgentSessionTarget(
-      context,
-      sessionId,
-      row.targetSelection,
-      submissionId,
-      () => false
-    )
-    return null
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
-
 /** Why a manual Send of a pick can't go: a caller that can't use the picked agent, or a returned
  *  card the queue won't pick up after the running turn. */
 export function queuedSendPickRefusal(
@@ -113,26 +87,4 @@ export function queuedSendOptions(
   }
   // Main's one reader for a card's turn options (#56454), as claim and steer use it.
   return queuedCardTurnOptions(row, context.deps.isProviderSwitchReleased?.(), record ?? undefined)
-}
-
-/** A Send whose hand-off never landed leaves no switch staged for it; one that committed keeps it. */
-export async function unstageQueuedSendPick(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string,
-  submissionId: string
-): Promise<void> {
-  const journal = context.sessions.get(sessionId)?.journal
-  if (!journal || (await journal.reads.submission(submissionId))) {
-    return
-  }
-  if (
-    context.deps.store.getRecord(sessionId)?.pendingProviderSwitch?.forSubmission !== submissionId
-  ) {
-    return
-  }
-  await context.deps.store.updateRecord(sessionId, {
-    kind: 'clear-pending-provider-switch',
-    now: context.now()
-  })
-  context.publishWorkChanged(sessionId)
 }
