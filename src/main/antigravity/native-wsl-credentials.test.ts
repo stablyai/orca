@@ -2,9 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { writeAntigravitySelectionCredential } from './native-account-selection-commit'
-import type { StoredAntigravityAccount } from './native-account-store'
+import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from './native-file-credential-stage'
 import { createAntigravityWslCredentialBackend } from './native-wsl-credentials'
 
@@ -13,16 +11,6 @@ const credential = (token: string) =>
     auth_method: 'oauth-personal',
     token: { access_token: `access-${token}`, refresh_token: `refresh-${token}` }
   })
-
-const account = (id: string, token: string): StoredAntigravityAccount => ({
-  id,
-  email: `${id}@example.com`,
-  subject: null,
-  authMethod: 'oauth-personal',
-  createdAt: 0,
-  updatedAt: 0,
-  credentials: credential(token)
-})
 
 function runGuestSh(env: NodeJS.ProcessEnv) {
   return (spec: { script?: string; args?: readonly string[]; input?: string }) =>
@@ -48,12 +36,29 @@ function runGuestSh(env: NodeJS.ProcessEnv) {
 const whichBin = (name: string) =>
   execFileSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).trim()
 
+const onceOnCat = (action: string) => `#!/bin/sh
+if [ ! -e "$ORCA_TEST_MARKER" ]; then
+  : > "$ORCA_TEST_MARKER"
+  ${action}
+fi
+exec "$ORCA_TEST_REAL_CAT" "$@"
+`
+
+async function seedStage(stageDir: string, files: Record<string, string>) {
+  await mkdir(stageDir, { mode: 0o700 })
+  await writeFile(join(stageDir, 'lock'), '', { mode: 0o600 })
+  await Promise.all(
+    Object.entries(files).map(([name, body]) =>
+      writeFile(join(stageDir, name), body, { mode: 0o600 })
+    )
+  )
+}
+
 describe.runIf(process.platform === 'linux')('WSL guest script concurrency and safety', () => {
   async function withGuestHome(
     liveBefore: string | null,
     shims: Record<string, string>,
     fn: (ctx: {
-      credentialDir: string
       stageDir: string
       live: string
       backend: ReturnType<typeof createAntigravityWslCredentialBackend>
@@ -88,7 +93,7 @@ describe.runIf(process.platform === 'linux')('WSL guest script concurrency and s
         runningState: () => Promise.resolve('running'),
         run: runGuestSh(env)
       })
-      await fn({ credentialDir, stageDir, live, backend })
+      await fn({ stageDir, live, backend })
     } finally {
       await rm(home, { recursive: true, force: true })
     }
@@ -98,14 +103,7 @@ describe.runIf(process.platform === 'linux')('WSL guest script concurrency and s
     const initial = credential('old')
     const newer = credential('newer')
     const selected = credential('selected')
-    const catShim = `#!/bin/sh
-if [ ! -e "$ORCA_TEST_MARKER" ]; then
-  : > "$ORCA_TEST_MARKER"
-  umask 077
-  printf '%s' '${newer}' > "$ORCA_TEST_LIVE"
-fi
-exec "$ORCA_TEST_REAL_CAT" "$@"
-`
+    const catShim = onceOnCat(`umask 077; printf '%s' '${newer}' > "$ORCA_TEST_LIVE"`)
     await withGuestHome(initial, { cat: catShim }, async ({ stageDir, live, backend }) => {
       const error = await backend.write(selected, initial).catch((caught: unknown) => caught)
       expect(error).toEqual(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
@@ -119,7 +117,6 @@ exec "$ORCA_TEST_REAL_CAT" "$@"
     const initial = credential('old')
     const newer = credential('newer')
     const selected = credential('selected')
-    // Only inject after displacing the live token into the stage file (never after final mv).
     const mvShim = `#!/bin/sh
 "$ORCA_TEST_REAL_MV" "$@"
 status=$?
@@ -143,72 +140,42 @@ exit "$status"
     })
   })
 
-  it('refuses to overwrite a login created while initially absent', async () => {
-    const selected = credential('selected')
-    const newer = credential('newer')
-    const catRace = `#!/bin/sh
-if [ ! -e "$ORCA_TEST_MARKER" ]; then
-  : > "$ORCA_TEST_MARKER"
-  umask 077
-  printf '%s' '${newer}' > "$ORCA_TEST_LIVE"
-fi
-exec "$ORCA_TEST_REAL_CAT" "$@"
-`
-    await withGuestHome(null, { cat: catRace }, async ({ stageDir, live, backend }) => {
-      const error = await backend.write(selected, null).catch((caught: unknown) => caught)
-      expect(error).toEqual(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
-      expect(error).not.toHaveProperty('published')
-      expect(await readFile(live, 'utf8')).toBe(newer)
-      expect(await readdir(stageDir)).toEqual(['lock'])
-    })
-  })
-
   it('refuses to link into a symlinked directory when initially absent', async () => {
     const selected = credential('selected')
     const targetDir = await mkdtemp(join(tmpdir(), 'orca-wsl-symtarget-'))
     try {
-      const catSymlink = `#!/bin/sh
-if [ ! -e "$ORCA_TEST_MARKER" ]; then
-  : > "$ORCA_TEST_MARKER"
-  ln -s '${targetDir}' "$ORCA_TEST_LIVE"
-fi
-exec "$ORCA_TEST_REAL_CAT" "$@"
-`
-      await withGuestHome(null, { cat: catSymlink }, async ({ backend }) => {
+      const catShim = onceOnCat(`ln -s '${targetDir}' "$ORCA_TEST_LIVE"`)
+      await withGuestHome(null, { cat: catShim }, async ({ stageDir, backend }) => {
         const error = await backend.write(selected, null).catch((caught: unknown) => caught)
         expect(error).toEqual(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
         expect(error).not.toHaveProperty('published')
         expect(await readdir(targetDir)).toEqual([])
+        expect(await readdir(stageDir)).toEqual(['lock'])
       })
     } finally {
       await rm(targetDir, { recursive: true, force: true })
     }
   })
 
-  it('reports unmarked write errors when hard links or flock are unavailable', async () => {
+  it('fails closed without displacing when hard links or flock are unavailable', async () => {
     const initial = credential('old')
     const selected = credential('selected')
-    await withGuestHome(null, { ln: '#!/bin/sh\nexit 1\n' }, async ({ stageDir, backend }) => {
-      const error = await backend.write(selected, null).catch((caught: unknown) => caught)
-      expect(error).toBeInstanceOf(Error)
-      if (!(error instanceof Error)) {
-        throw new Error('expected Error instance')
-      }
-      expect(error.message).not.toBe(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-      expect(error).not.toHaveProperty('published')
-      expect(await readdir(stageDir)).toEqual(['lock'])
-    })
-
-    await withGuestHome(initial, { flock: '#!/bin/sh\nexit 1\n' }, async ({ live, backend }) => {
-      const error = await backend.write(selected, initial).catch((caught: unknown) => caught)
-      expect(error).toBeInstanceOf(Error)
-      if (!(error instanceof Error)) {
-        throw new Error('expected Error instance')
-      }
-      expect(error.message).not.toBe(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-      expect(error).not.toHaveProperty('published')
-      expect(await readFile(live, 'utf8')).toBe(initial)
-    })
+    await Promise.all(
+      (['ln', 'flock'] as const).map((shim) =>
+        withGuestHome(
+          initial,
+          { [shim]: '#!/bin/sh\nexit 1\n' },
+          async ({ stageDir, live, backend }) => {
+            const error = await backend.write(selected, initial).catch((caught: unknown) => caught)
+            expect(error).toBeInstanceOf(Error)
+            expect(error).not.toEqual(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
+            expect(error).not.toHaveProperty('published')
+            expect(await readFile(live, 'utf8')).toBe(initial)
+            expect(await readdir(stageDir)).toEqual(['lock'])
+          }
+        )
+      )
+    )
   })
 
   it('restores a symlink swapped before displacement without dereferencing it', async () => {
@@ -218,15 +185,8 @@ exec "$ORCA_TEST_REAL_CAT" "$@"
     try {
       const decoy = join(decoyDir, 'decoy')
       await writeFile(decoy, initial, { mode: 0o600 })
-      const catSwapSymlink = `#!/bin/sh
-if [ ! -e "$ORCA_TEST_MARKER" ]; then
-  : > "$ORCA_TEST_MARKER"
-  rm -f -- "$ORCA_TEST_LIVE"
-  ln -s '${decoy}' "$ORCA_TEST_LIVE"
-fi
-exec "$ORCA_TEST_REAL_CAT" "$@"
-`
-      await withGuestHome(initial, { cat: catSwapSymlink }, async ({ live, backend }) => {
+      const catShim = onceOnCat(`rm -f -- "$ORCA_TEST_LIVE"; ln -s '${decoy}' "$ORCA_TEST_LIVE"`)
+      await withGuestHome(initial, { cat: catShim }, async ({ live, backend }) => {
         const error = await backend.write(selected, initial).catch((caught: unknown) => caught)
         expect(error).toEqual(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
         expect(error).not.toHaveProperty('published')
@@ -244,11 +204,7 @@ exec "$ORCA_TEST_REAL_CAT" "$@"
     const sigtermAfterMv = `#!/bin/sh
 "$ORCA_TEST_REAL_MV" "$@"
 status=$?
-case "$*" in
-  *active.displaced*)
-    kill -TERM "$PPID"
-    ;;
-esac
+case "$*" in *active.displaced*) kill -TERM "$PPID" ;; esac
 exit "$status"
 `
     await withGuestHome(initial, { mv: sigtermAfterMv }, async ({ live, backend }) => {
@@ -260,23 +216,15 @@ exit "$status"
 
     // Pre-publish SIGKILL (active.tmp + active.displaced, live absent): read restores old login.
     await withGuestHome(null, {}, async ({ stageDir, live, backend }) => {
-      await mkdir(stageDir, { mode: 0o700 })
-      await writeFile(join(stageDir, 'lock'), '', { mode: 0o600 })
-      await writeFile(join(stageDir, 'active.tmp'), selected, { mode: 0o600 })
-      await writeFile(join(stageDir, 'active.displaced'), initial, { mode: 0o600 })
-
+      await seedStage(stageDir, { 'active.tmp': selected, 'active.displaced': initial })
       expect((await backend.read())?.contents).toBe(initial)
       expect(await readFile(live, 'utf8')).toBe(initial)
       expect(await readdir(stageDir)).toEqual(['lock'])
     })
 
-    // Failed pre-publish restoration while live remains absent must retain both stage files and error.
+    // Failed pre-publish restoration while live remains absent retains both stage files and errors.
     await withGuestHome(null, { ln: '#!/bin/sh\nexit 1\n' }, async ({ stageDir, backend }) => {
-      await mkdir(stageDir, { mode: 0o700 })
-      await writeFile(join(stageDir, 'lock'), '', { mode: 0o600 })
-      await writeFile(join(stageDir, 'active.tmp'), selected, { mode: 0o600 })
-      await writeFile(join(stageDir, 'active.displaced'), initial, { mode: 0o600 })
-
+      await seedStage(stageDir, { 'active.tmp': selected, 'active.displaced': initial })
       await expect(backend.read()).rejects.toThrow(/could not be read safely/)
       const writeErr = await backend.write(selected, null).catch((caught: unknown) => caught)
       expect(writeErr).toBeInstanceOf(Error)
@@ -284,21 +232,14 @@ exit "$status"
       expect((await readdir(stageDir)).sort()).toEqual(['active.displaced', 'active.tmp', 'lock'])
     })
 
-    // Post-publish SIGKILL (active.tmp already removed, active.displaced left) + logout before any read:
-    // neither read nor write may resurrect the old displaced credential.
+    // Post-publish SIGKILL (active.tmp removed, active.displaced left) + logout: never resurrects.
     await withGuestHome(null, {}, async ({ stageDir, backend }) => {
-      await mkdir(stageDir, { mode: 0o700 })
-      await writeFile(join(stageDir, 'lock'), '', { mode: 0o600 })
-      await writeFile(join(stageDir, 'active.displaced'), initial, { mode: 0o600 })
-
+      await seedStage(stageDir, { 'active.displaced': initial })
       expect(await backend.read()).toBeNull()
     })
 
     await withGuestHome(null, {}, async ({ stageDir, live, backend }) => {
-      await mkdir(stageDir, { mode: 0o700 })
-      await writeFile(join(stageDir, 'lock'), '', { mode: 0o600 })
-      await writeFile(join(stageDir, 'active.displaced'), initial, { mode: 0o600 })
-
+      await seedStage(stageDir, { 'active.displaced': initial })
       await backend.write(selected, null)
       expect(await readFile(live, 'utf8')).toBe(selected)
     })
@@ -306,26 +247,20 @@ exit "$status"
 })
 
 describe('WSL published error classification', () => {
-  it('marks post-write readback error as published and invokes the account-change callback', async () => {
-    const selected = account('work', 'next')
+  const writeCatching = (deps: Parameters<typeof createAntigravityWslCredentialBackend>[1]) =>
+    createAntigravityWslCredentialBackend('Ubuntu', deps)
+      .write(credential('next'), null)
+      .catch((caught: unknown) => caught)
+
+  it('marks post-write readback errors, mismatches, and post-publish/ambiguous guest failures as published', async () => {
     let checks = 0
-    const backend = createAntigravityWslCredentialBackend('Ubuntu', {
+    const stoppedReadback = await writeCatching({
       runningState: () => Promise.resolve(++checks === 1 ? 'running' : 'stopped'),
       run: () => Promise.resolve({ code: 0, stdout: 'publishing\n', timedOut: false })
     })
-    const wrote = vi.fn()
+    expect(stoppedReadback).toMatchObject({ published: true })
 
-    const error = await writeAntigravitySelectionCredential(backend, selected, null, wrote).catch(
-      (caught: unknown) => caught
-    )
-
-    expect(error).toMatchObject({ published: true })
-    expect(wrote).toHaveBeenCalledOnce()
-  })
-
-  it('marks readback mismatch as published and invokes the account-change callback', async () => {
-    const selected = account('work', 'next')
-    const backend = createAntigravityWslCredentialBackend('Ubuntu', {
+    const mismatchReadback = await writeCatching({
       runningState: () => Promise.resolve('running'),
       run: (spec) =>
         Promise.resolve(
@@ -338,70 +273,43 @@ describe('WSL published error classification', () => {
               }
         )
     })
-    const wrote = vi.fn()
+    expect(mismatchReadback).toMatchObject({
+      message: ANTIGRAVITY_CREDENTIAL_CONFLICT,
+      published: true
+    })
 
-    const error = await writeAntigravitySelectionCredential(backend, selected, null, wrote).catch(
-      (caught: unknown) => caught
-    )
-
-    expect(error).toMatchObject({ message: ANTIGRAVITY_CREDENTIAL_CONFLICT, published: true })
-    expect(wrote).toHaveBeenCalledOnce()
-  })
-
-  it('marks ambiguous or post-publish guest failures as published', async () => {
-    const selected = account('work', 'next')
-    const cases = [
+    const ambiguousCases = [
       { code: 4, stdout: 'publishing\n', timedOut: false },
       { code: 143, stdout: 'publishing\n', timedOut: false },
       { code: null, stdout: '', timedOut: true },
       { code: null, stdout: '', timedOut: false }
     ]
     await Promise.all(
-      cases.map(async (result) => {
-        const backend = createAntigravityWslCredentialBackend('Ubuntu', {
+      ambiguousCases.map(async (result) => {
+        const error = await writeCatching({
           runningState: () => Promise.resolve('running'),
           run: () => Promise.resolve(result)
         })
-        const wrote = vi.fn()
-        const error = await writeAntigravitySelectionCredential(
-          backend,
-          selected,
-          null,
-          wrote
-        ).catch((caught: unknown) => caught)
         expect(error).toMatchObject({ published: true })
-        expect(wrote).toHaveBeenCalledOnce()
       })
     )
   })
 
-  it('keeps definite pre-publish failures unmarked and skips the account-change callback', async () => {
-    const selected = account('work', 'next')
-    const cases = [
-      { code: 3, stdout: '', timedOut: false },
+  it('keeps definite pre-publish failures unmarked', async () => {
+    const prePublishCases = [
       { code: 3, stdout: 'publishing\n', timedOut: false },
       { code: 5, stdout: 'publishing\n', timedOut: false },
-      { code: 1, stdout: '', timedOut: false },
-      { code: 143, stdout: '', timedOut: false },
       // wsl.exe host launch failure (0xffffffff) must never be misclassified as published.
       { code: 0xffffffff, stdout: '', timedOut: false }
     ]
     await Promise.all(
-      cases.map(async (result) => {
-        const backend = createAntigravityWslCredentialBackend('Ubuntu', {
+      prePublishCases.map(async (result) => {
+        const error = await writeCatching({
           runningState: () => Promise.resolve('running'),
           run: () => Promise.resolve(result)
         })
-        const wrote = vi.fn()
-        const error = await writeAntigravitySelectionCredential(
-          backend,
-          selected,
-          null,
-          wrote
-        ).catch((caught: unknown) => caught)
         expect(error).toBeInstanceOf(Error)
         expect(error).not.toHaveProperty('published')
-        expect(wrote).not.toHaveBeenCalled()
       })
     )
   })

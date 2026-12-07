@@ -23,6 +23,8 @@ const defaultDeps: WslCredentialDeps = {
   run: runWslProcess
 }
 
+const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
+
 /** agy's credential file inside one WSL distro; never starts the distro to read or write it. */
 export function createAntigravityWslCredentialBackend(
   distro: string,
@@ -73,29 +75,25 @@ export function createAntigravityWslCredentialBackend(
     read,
     async write(contents, expected) {
       parseAntigravityNativeCredential(contents)
-      const expectedHash =
-        expected === null ? '-' : createHash('sha256').update(expected, 'utf8').digest('hex')
-      const nextHash = createHash('sha256').update(contents, 'utf8').digest('hex')
+      const expectedHash = expected === null ? '-' : sha256(expected)
       const result = await guest({
         script: WSL_CREDENTIAL_WRITE_SCRIPT,
-        args: [expectedHash, nextHash],
+        args: [expectedHash, sha256(contents)],
         input: contents
       })
-      if (!result.timedOut && result.code === WSL_CREDENTIAL_CONFLICT_EXIT) {
-        throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-      }
-      if (!result.timedOut && result.code === WSL_CREDENTIAL_PUBLISHED_CONFLICT_EXIT) {
-        throw markPublishedError(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
-      }
-      if (!result.timedOut && result.code === WSL_CREDENTIAL_UNPUBLISHED_EXIT) {
-        throw new Error(`Antigravity could not update its credential file in ${label}.`)
-      }
-      if (result.code !== 0 || result.timedOut) {
+      if (result.timedOut || result.code !== 0) {
+        if (!result.timedOut && result.code === WSL_CREDENTIAL_CONFLICT_EXIT) {
+          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+        }
+        if (!result.timedOut && result.code === WSL_CREDENTIAL_PUBLISHED_CONFLICT_EXIT) {
+          throw markPublishedError(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
+        }
         const error = new Error(`Antigravity could not update its credential file in ${label}.`)
         const maybePublished =
           result.timedOut ||
           result.code === null ||
-          result.stdout.split(/\r?\n/).includes('publishing')
+          (result.code !== WSL_CREDENTIAL_UNPUBLISHED_EXIT &&
+            result.stdout.split(/\r?\n/).includes('publishing'))
         throw maybePublished ? markPublishedError(error) : error
       }
       try {
