@@ -1,7 +1,11 @@
 import type { AppState } from '../../store/types'
-import type { CopilotUsageSnapshot } from '../../../../shared/agent-usage/analytics/copilot-usage-types'
+import type {
+  CopilotUsageScanState,
+  CopilotUsageSnapshot
+} from '../../../../shared/agent-usage/analytics/copilot-usage-types'
 import type { MuseUsageSnapshot } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 import type { OpenCodeUsageSnapshot } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+import { copilotUsageHostUnsupportedState } from '../../store/slices/usage/copilot-usage-host-support'
 import { fixtureUsageDailyTokens, fixtureUsageScanState } from './usage-overview-pane-fixture-api'
 
 const openCodeDaily = fixtureUsageDailyTokens(1, 14, 180_000)
@@ -62,11 +66,14 @@ function museSnapshot(): MuseUsageSnapshot {
   }
 }
 
+function copilotBaselineScanState(): CopilotUsageScanState {
+  return copilotUsageHostUnsupportedState()
+}
+
 function copilotSnapshot(enabled: boolean): CopilotUsageSnapshot {
-  const scanState = fixtureUsageScanState({ enabled, hasData: enabled }, 'hasAnyCopilotData')
   if (!enabled) {
     return {
-      scanState,
+      scanState: copilotBaselineScanState(),
       summary: {
         scope: 'orca',
         range: '30d',
@@ -89,6 +96,7 @@ function copilotSnapshot(enabled: boolean): CopilotUsageSnapshot {
       recentSessions: []
     }
   }
+  const scanState = fixtureUsageScanState({ enabled: true, hasData: true }, 'hasAnyCopilotData')
   const totalTokens = copilotDaily.reduce((sum, row) => sum + row.totalTokens, 0)
   return {
     scanState,
@@ -167,6 +175,7 @@ export function usageOverviewCopilotFixturePack(copilotEnabled: boolean): {
     ...snapshotProviderStore('copilot', copilot)
   }
   if (!copilotEnabled) {
+    store.copilotUsageScanState = copilotBaselineScanState()
     store.copilotUsageSummary = null
     store.copilotUsageDaily = []
   }

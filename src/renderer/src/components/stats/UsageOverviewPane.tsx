@@ -336,7 +336,13 @@ export function UsageOverviewPane(): React.JSX.Element {
               </div>
             ) : overview.hasAnyData ? (
               <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-                <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
+                <DailyIntensityGrid
+                  days={recentDays}
+                  bestDay={overview.bestDay}
+                  includeCopilotInActivityLabel={overview.providers.some(
+                    (provider) => provider.id === 'copilot'
+                  )}
+                />
                 <TokenMixBar overview={overview} />
               </div>
             ) : null}
