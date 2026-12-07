@@ -35,9 +35,11 @@ function checkSleepOffer(worktreeId: string, terminalTabId: string): Promise<boo
   ]).finally(() => clearTimeout(timer))
 }
 
-// Tabs whose close is still being checked, so a repeated close cannot bring back a prompt the
-// user already answered.
-const pendingCloseTabIds = new Set<string>()
+type PendingClose = { onCloses: (() => void)[]; onCancels: (() => void)[] }
+
+// Closes still being checked, by tab. A repeated close joins the pending one, so one decision
+// answers every caller and a prompt the user already answered cannot come back.
+const pendingCloses = new Map<string, PendingClose>()
 
 /** Only interactive closes ask; lifecycle, bulk, CLI/RPC and confirmed re-entry skip this guard. */
 export function shouldConfirmRunningTerminalClose(
@@ -63,20 +65,38 @@ export function guardRunningTerminalClose(params: {
   onClose: () => void
   onCancel?: () => void
 }): void {
-  const { terminalTabId, worktreeId, consentedPtyId, onClose, onCancel } = params
+  const { terminalTabId, worktreeId, consentedPtyId } = params
   const state = useAppStore.getState()
   const settings = state.settings
   const ptyIds = collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
   // Opt-out and no-PTY closes stay synchronous.
   if (ptyIds.length === 0 || settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
-    onClose()
+    params.onClose()
     return
   }
-  if (pendingCloseTabIds.has(terminalTabId)) {
-    onCancel?.()
+  const joined = pendingCloses.get(terminalTabId)
+  if (joined) {
+    joined.onCloses.push(params.onClose)
+    if (params.onCancel) {
+      joined.onCancels.push(params.onCancel)
+    }
     return
   }
-  pendingCloseTabIds.add(terminalTabId)
+  const pending: PendingClose = {
+    onCloses: [params.onClose],
+    onCancels: params.onCancel ? [params.onCancel] : []
+  }
+  pendingCloses.set(terminalTabId, pending)
+  const onClose = (): void => {
+    for (const close of pending.onCloses) {
+      close()
+    }
+  }
+  const onCancel = (): void => {
+    for (const cancel of pending.onCancels) {
+      cancel()
+    }
+  }
 
   // Probe, timeout, and errors race; only the first decision may own the close.
   let decided = false
@@ -85,7 +105,7 @@ export function guardRunningTerminalClose(params: {
       return
     }
     decided = true
-    pendingCloseTabIds.delete(terminalTabId)
+    pendingCloses.delete(terminalTabId)
     onClose()
   }
   let checkingSleep = false
@@ -99,11 +119,11 @@ export function guardRunningTerminalClose(params: {
       ...(worktreeId ? { worktreeId } : {}),
       ...(canSleepInstead ? { canSleepInstead } : {}),
       onConfirm: onClose,
-      ...(onCancel ? { onCancel } : {})
+      onCancel
     })
     // Claim ownership only once the prompt opens so thrown lookups can still fall through.
     decided = true
-    pendingCloseTabIds.delete(terminalTabId)
+    pendingCloses.delete(terminalTabId)
   }
   const confirmClose = (busyPtyIds: readonly string[]): void => {
     if (decided || checkingSleep) {
@@ -133,10 +153,10 @@ export function guardRunningTerminalClose(params: {
           return
         }
         const latest = useAppStore.getState()
-        // The tab may have closed while the check ran; there is nothing left to ask about.
+        // The tab's terminals ended while the check ran: nothing is left to ask about, so finish
+        // the close as a close with no running work would.
         if (collectTabPtyIds(latest, terminalTabId).length === 0) {
-          decided = true
-          pendingCloseTabIds.delete(terminalTabId)
+          closeNow()
           return
         }
         // "Don't ask again" may have been chosen on another prompt while this one waited.

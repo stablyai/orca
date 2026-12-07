@@ -142,32 +142,50 @@ describe('guardRunningTerminalClose', () => {
     expect(closed).toBe(true)
   })
 
-  it('does not ask about a tab that closed while the check ran', async () => {
+  it('finishes the close without asking when the tab closed while the check ran', async () => {
     seedWorkspace()
     running.ptyIds.add('pty-agent')
     running.stall.workspace = true
+    let closes = 0
 
-    closeAgentTab()
+    closeAgentTab(() => {
+      closes += 1
+    })
     await vi.advanceTimersByTimeAsync(0)
     useAppStore.setState({ ptyIdsByTabId: { 'tab-dev': ['pty-dev'] } })
     await vi.runAllTimersAsync()
 
     expect(shownPrompt()).toBeNull()
+    expect(closes).toBe(1)
   })
 
-  it('does not bring back a prompt the user cancelled when the tab was closed twice', async () => {
+  it('answers both closes of a tab closed twice with the one prompt', async () => {
     seedWorkspace()
     running.ptyIds.add('pty-agent')
     running.stall.workspace = true
+    const settled: string[] = []
+    const close = (name: string): void =>
+      guardRunningTerminalClose({
+        terminalTabId: 'tab-agent',
+        worktreeId: WORKSPACE,
+        onClose: () => settled.push(`${name} closed`),
+        onCancel: () => settled.push(`${name} cancelled`)
+      })
 
-    closeAgentTab()
+    close('first')
     await vi.advanceTimersByTimeAsync(500)
-    closeAgentTab()
+    close('second')
     await vi.advanceTimersByTimeAsync(500)
-    expect(shownPrompt()).not.toBeNull()
     useRunningTerminalCloseConfirmStore.getState().dismissRunningTerminalClose()
     await vi.runAllTimersAsync()
 
     expect(shownPrompt()).toBeNull()
+    expect(settled).toEqual(['first cancelled', 'second cancelled'])
+
+    settled.length = 0
+    close('third')
+    await vi.runAllTimersAsync()
+    useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
+    expect(settled).toEqual(['third closed'])
   })
 })
