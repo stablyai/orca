@@ -33,11 +33,7 @@ export type BotPrWatchDeliveryCtx = {
   isWatchActive: (itemUid: string) => boolean
   flushIfPending: () => Promise<void> | null
   hasPendingItem: (uid: string) => boolean
-  snapshot: () => {
-    settings: pol.BotPrWatchSettings
-    eligible: ReadonlyMap<string, Bot>
-    hasExplicit: boolean
-  }
+  snapshot: () => { eligible: ReadonlyMap<string, Bot>; hasExplicit: boolean }
   fetchMeta: (
     pr: string,
     sha: string | null,
@@ -110,7 +106,7 @@ export async function admitBotPrWatchDelivery(
     return {
       watch: watch!,
       event: ev,
-      settings: snap.settings,
+      settings: deps.settings(),
       isSingleOwner: Boolean(bot && owner?.botId === botId),
       hasOtherOwner: Boolean(owner && owner.botId !== botId),
       owner,
