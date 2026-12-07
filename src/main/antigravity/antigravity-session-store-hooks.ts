@@ -20,6 +20,15 @@ import {
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
 
+// agy joins `--app-data-dir` beneath `--gemini-dir`, which otherwise follows the child's HOME
+// (an `agy` wrapper may change it), so the slot's base is always passed explicitly.
+const sessionSlotArgs = (geminiDir: string, appDataArg: string) => [
+  '--gemini-dir',
+  geminiDir,
+  '--app-data-dir',
+  appDataArg
+]
+
 function resolveAgyStoreContext(
   accountHome: AgentSessionAccountHome | undefined,
   env: Readonly<Record<string, string>>,
@@ -157,7 +166,7 @@ export async function prepareAntigravityCopySlot(input: {
     throw error
   }
   return {
-    args: ['--app-data-dir', appDataArg],
+    args: sessionSlotArgs(input.geminiDir, appDataArg),
     slotDir,
     finalize: async (copiedSessionId: string) => {
       if (input.targetSessionId) {
@@ -202,7 +211,11 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
       resumeNativeId,
       assertCurrent
     })
-    return { args: ['--app-data-dir', appDataArg], commitMigration, discardMigration }
+    return {
+      args: sessionSlotArgs(ctx.geminiDir, appDataArg),
+      commitMigration,
+      discardMigration
+    }
   },
   prepareCopyStore: ({ accountHome, env, antigravityChatAuth, ...rest }) =>
     prepareAntigravityCopySlot({
