@@ -2,8 +2,11 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { useAppStore } from '@/store/index'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
@@ -12,11 +15,11 @@ import {
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
-import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import type { AccountsPanePaused } from '../account-pause-button'
+
+export const AUTOMATIC_ACCOUNT_SWITCH_SECTION_ID = 'accounts-automatic-switch'
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
 
@@ -38,15 +41,30 @@ const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | un
   }
 }
 
+export function openAutomaticAccountSwitchSetting(hostScope: RuntimeClientTarget): void {
+  const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+  openSettingsTarget({
+    pane: 'accounts',
+    repoId: null,
+    hostScope,
+    sectionId: AUTOMATIC_ACCOUNT_SWITCH_SECTION_ID
+  })
+  openSettingsPage()
+}
+
 export function useAutomaticAccountSwitching({
   available,
   environmentId,
   settings,
+  localEnabled,
   updateSettingsOrThrow
 }: {
   available: boolean
   environmentId: string | null
-} & Pick<AccountsPaneSectionModel, 'settings' | 'updateSettingsOrThrow'>) {
+  settings?: Pick<GlobalSettings, 'automaticAccountSwitching' | 'pausedAccounts'> | null
+  localEnabled?: boolean
+  updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<unknown> | void
+}) {
   const t = useTranslate()
   const owner = available ? environmentId : null
   const updateFailedMessage = t(
@@ -71,12 +89,12 @@ export function useAutomaticAccountSwitching({
   }
   const enabled = owner
     ? setting.state === 'ready' && setting.value.enabled
-    : settings.automaticAccountSwitching === true
+    : (localEnabled ?? settings?.automaticAccountSwitching === true)
   const pausedValue = owner
     ? setting.state === 'ready'
       ? setting.value.pausedAccounts
       : undefined
-    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+    : (localPendingPaused ?? settings?.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
 
   const pausedAccounts: AccountsPanePaused | undefined =
     enabled && pausedValue !== undefined
@@ -114,7 +132,15 @@ export function useAutomaticAccountSwitching({
     save: async (on: boolean) => {
       const patch = { automaticAccountSwitching: on }
       try {
-        await (owner ? update(patch) : updateSettingsOrThrow(patch))
+        let failed = false
+        await (owner
+          ? update(patch, undefined, () => {
+              failed = true
+            })
+          : updateSettingsOrThrow(patch))
+        if (on && !failed) {
+          useAppStore.getState().dismissAutomaticAccountSwitchNotice()
+        }
       } catch {
         toast.error(updateFailedMessage)
       }
@@ -129,15 +155,13 @@ export function AutomaticAccountSwitchingSetting({
   label: string
   switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
 }): React.JSX.Element {
-  const t = useTranslate()
   const [saving, startTransition] = useTransition()
-  const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
   return (
-    <div id="accounts-automatic-switch" className="scroll-mt-6">
+    <div id={AUTOMATIC_ACCOUNT_SWITCH_SECTION_ID} className="scroll-mt-6">
       <SettingsGroup>
         <SearchableSetting title={label} forceVisible>
           <SettingsSwitchRow
-            label={<SettingsTitleWithBadge title={label} badge={badge} />}
+            label={label}
             ariaLabel={label}
             checked={enabled}
             disabled={saving}

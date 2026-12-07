@@ -133,6 +133,8 @@ export type UISliceContextual = {
   dismissUsagePercentageDisplayChangeNotice: () => void
   statusBarCompactChangeNoticeDismissed: boolean
   dismissStatusBarCompactChangeNotice: () => void
+  automaticAccountSwitchNoticeDismissed: boolean
+  dismissAutomaticAccountSwitchNotice: () => void
   usageEmptyStateDismissed: boolean
   dismissUsageEmptyState: () => void
   codexTerminalServerIsolationNoticeSeen: boolean

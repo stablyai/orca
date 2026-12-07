@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useId, useTransition } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -8,6 +8,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAutomaticAccountSwitching } from '@/components/settings/accounts/providers/AutomaticAccountSwitchingSetting'
+import { useAppStore } from '@/store/index'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -44,6 +46,10 @@ export function StatusBarUsageArea({
 }): React.JSX.Element {
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
+  const hasLocalSettings = useAppStore((s) => s.settings !== null)
+  const localAutoSwitchEnabled = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
+  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
+  const [savingAutoSwitch, startAutoSwitchTransition] = useTransition()
   const {
     anyFetching,
     anyVisible,
@@ -95,6 +101,12 @@ export function StatusBarUsageArea({
     .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
+  const automaticSwitch = useAutomaticAccountSwitching({
+    available: remoteOwner !== null ? remoteOwner.environmentId !== null : hasLocalSettings,
+    environmentId: remoteOwner?.environmentId ?? null,
+    localEnabled: localAutoSwitchEnabled,
+    updateSettingsOrThrow
+  })
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
   // every provider. Its form is chosen from widths measured off-layout (see useUsageRowWidths).
@@ -113,7 +125,11 @@ export function StatusBarUsageArea({
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
         ) : hasVisibleUsageMeters ? (
-          <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
+          <StatusBarUsageChangeNotices
+            hasVisibleUsageMeters={hasVisibleUsageMeters}
+            ownerUsage={ownerUsage}
+            automaticSwitch={automaticSwitch}
+          >
             <DropdownMenu
               open={usageMenuOpen}
               onOpenChange={handleUsageMenuOpenChange}
@@ -201,6 +217,19 @@ export function StatusBarUsageArea({
                   canSignIn={canSignInFromUsageRow}
                   onManageAccounts={handleManageAccounts}
                   onUsageDetails={handleUsageDetails}
+                  automaticSwitch={
+                    automaticSwitch
+                      ? {
+                          enabled: automaticSwitch.enabled,
+                          disabled: savingAutoSwitch,
+                          onToggle: () => {
+                            startAutoSwitchTransition(() =>
+                              automaticSwitch.save(!automaticSwitch.enabled)
+                            )
+                          }
+                        }
+                      : undefined
+                  }
                   renderRow={(p, rowNode, renderRowWithAction) => {
                     // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
                     if (isOwnerNotSetUpPlaceholder(p)) {

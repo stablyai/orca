@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, useTransition } from 'react'
 import type { ReactNode, Ref, RefObject } from 'react'
 import { Clock, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,14 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import {
+  openAutomaticAccountSwitchSetting,
+  useAutomaticAccountSwitching
+} from '@/components/settings/accounts/providers/AutomaticAccountSwitchingSetting'
+import { useSwitchableAccountEvidence } from '@/components/provider-accounts/use-switchable-account-evidence'
 import { useAppStore } from '@/store'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AutomaticAccountSwitchProvider } from '../../../../../shared/settings/host-owned-settings'
 import {
   openUsageLimitContinueSetting,
   turnOnUsageLimitAutoContinue,
@@ -252,6 +259,88 @@ export function UsageLimitAutoContinueTool({
       onClick={openUsageLimitContinueSetting}
     >
       <Clock className="size-3.5" />
+    </UsageLimitToolButton>
+  )
+}
+
+function AutoSwitchAccountIcon({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M2 21a8 8 0 0 1 10.434-7.62" />
+      <circle cx="10" cy="8" r="5" />
+      <g transform="translate(13.5 12.5) scale(.45)" strokeWidth={3.2}>
+        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+        <path d="M21 3v5h-5" />
+        <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+        <path d="M3 21v-5h5" />
+      </g>
+    </svg>
+  )
+}
+
+export function UsageLimitAutoSwitchTool({
+  provider,
+  target,
+  disabled = false
+}: {
+  provider: AutomaticAccountSwitchProvider
+  target: RuntimeClientTarget
+  disabled?: boolean
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const hasLocalSettings = useAppStore((state) => state.settings !== null)
+  const localAutoSwitchEnabled = useAppStore(
+    (state) => state.settings?.automaticAccountSwitching === true
+  )
+  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const [saving, startTransition] = useTransition()
+  const switching = useAutomaticAccountSwitching({
+    available: target.kind === 'environment' || hasLocalSettings,
+    environmentId: target.kind === 'environment' ? target.environmentId : null,
+    localEnabled: localAutoSwitchEnabled,
+    updateSettingsOrThrow
+  })
+  const hasSwitchableAccounts = useSwitchableAccountEvidence({
+    enabled: switching !== null,
+    target,
+    provider
+  })
+  if (!switching || !hasSwitchableAccounts) {
+    return null
+  }
+  const label = switching.enabled
+    ? t(
+        'components.native-chat.usageLimitActions.autoSwitchOn',
+        'Automatic account switching is on'
+      )
+    : t(
+        'components.native-chat.usageLimitActions.turnOnAutoSwitch',
+        'Turn on automatic account switching'
+      )
+  return (
+    <UsageLimitToolButton
+      label={label}
+      pressed={switching.enabled}
+      disabled={disabled || saving}
+      busy={saving}
+      onClick={() => {
+        if (switching.enabled) {
+          openAutomaticAccountSwitchSetting(target)
+          return
+        }
+        startTransition(() => switching.save(true))
+      }}
+    >
+      <AutoSwitchAccountIcon className="size-[15px]" />
     </UsageLimitToolButton>
   )
 }

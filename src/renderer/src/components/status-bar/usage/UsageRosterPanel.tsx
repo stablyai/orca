@@ -1,6 +1,7 @@
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { SwitchIndicator } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
@@ -200,6 +201,7 @@ export function UsageRosterPanel({
   canSignIn,
   onManageAccounts,
   onUsageDetails,
+  automaticSwitch,
   actionsAvailable = true,
   renderRow
 }: {
@@ -217,6 +219,11 @@ export function UsageRosterPanel({
   onManageAccounts: () => void
   actionsAvailable?: boolean
   onUsageDetails: () => void
+  automaticSwitch?: {
+    enabled: boolean
+    disabled?: boolean
+    onToggle: () => void
+  }
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (
     p: ProviderRateLimits,
@@ -379,6 +386,21 @@ export function UsageRosterPanel({
         {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
         <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuItem>
+      {automaticSwitch ? (
+        <DropdownMenuItem
+          role="menuitemcheckbox"
+          aria-checked={automaticSwitch.enabled}
+          disabled={!actionsAvailable || automaticSwitch.disabled}
+          onSelect={(event) => {
+            event.preventDefault()
+            automaticSwitch.onToggle()
+          }}
+          className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
+        >
+          {t('accounts.automaticSwitch.title', 'Switch accounts automatically')}
+          <SwitchIndicator checked={automaticSwitch.enabled} size="compact" />
+        </DropdownMenuItem>
+      ) : null}
     </div>
   )
 }

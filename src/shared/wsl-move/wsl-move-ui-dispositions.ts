@@ -160,6 +160,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'projectOrderManualDefaultNoticeDismissed',
   'usagePercentageDisplayChangeNoticeDismissed',
   'statusBarCompactChangeNoticeDismissed',
+  'automaticAccountSwitchNoticeDismissed',
   'usageEmptyStateDismissed',
   'pluginsAlphaNoticeDismissed',
   'codexTerminalServerIsolationNoticeSeen',

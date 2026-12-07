@@ -223,6 +223,7 @@ describe('floating workspace default cohort', () => {
     expect(store.getUI().worktreeCardsUpdateNoticeSeen).toBe(true)
     expect(store.getUI().statusBarCompactChangeNoticeDismissed).toBe(true)
     expect(store.getUI().usagePercentageDisplayChangeNoticeDismissed).toBe(true)
+    expect(store.getUI().automaticAccountSwitchNoticeDismissed).toBe(true)
     expect(store.getUI().projectOrderManualDefaultNoticeDismissed).toBe(true)
   })
 

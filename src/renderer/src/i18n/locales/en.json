@@ -7190,7 +7190,10 @@
           },
           "StatusBarUsageChangeNotices": {
             "compactTitle": "Usage display is now compact",
-            "compactBody": "One headline metric per provider. Choose <detailed>Detailed</detailed> in the Usage menu to show more limits."
+            "compactBody": "One headline metric per provider. Choose <detailed>Detailed</detailed> in the Usage menu to show more limits.",
+            "autoSwitchTitle": "Automatic account switching",
+            "autoSwitchBody": "When an agent hits its usage limit in a chat or terminal, Orca switches to your next saved account so you can continue.",
+            "autoSwitchAction": "Turn on"
           },
           "usageUnitLabel": {
             "used": "Used",
@@ -23607,6 +23610,8 @@
         "statusCanContinueNow": "{{agent}} can continue now.",
         "titleCanContinueNow": "{{agent}} can continue now",
         "turnOnAutoContinue": "Auto-continue on reset",
+        "turnOnAutoSwitch": "Turn on automatic account switching",
+        "autoSwitchOn": "Automatic account switching is on",
         "titleLimitHit": "{{agent}} limit hit",
         "titleIsBack": "{{agent}} is back",
         "backAt": "Back at {{time}}",

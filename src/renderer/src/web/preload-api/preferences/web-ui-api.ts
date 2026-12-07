@@ -27,7 +27,8 @@ import {
   mergeHostWebUIState,
   mergeOsc52ClipboardNoticePending,
   mergeWebUIState,
-  readLocalWebUIState
+  readLocalWebUIState,
+  setAutoSwitchNoticeDismissedForHost
 } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
@@ -72,10 +73,11 @@ export function createWebUiApi(): WebUiApi {
     zoomLevel = next.uiZoomLevel
   }
   const persistHostState = (hostUI: PairedUiState) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
+    const environmentId = requireActiveEnvironmentOrNull()?.id
+    const incoming = withClientReadMarkKeys(hostUI, environmentId)
     const local = readLocalWebUIState()
     const next = {
-      ...mergeHostWebUIState(local, incoming),
+      ...mergeHostWebUIState(local, incoming, environmentId),
       osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
       featureInteractions: mergeFeatureInteractionState(
         local.featureInteractions,
@@ -117,8 +119,13 @@ export function createWebUiApi(): WebUiApi {
       try {
         await callRuntimeResult('ui.set', hostUpdates, 15_000)
         explorerRoots.acknowledge(environmentId, hostUpdates)
+        if (hostUpdates.automaticAccountSwitchNoticeDismissed) {
+          setAutoSwitchNoticeDismissedForHost(environmentId, false)
+        }
       } catch {
-        // Why: unpaired/offline web clients still need local UI persistence.
+        if (hostUpdates.automaticAccountSwitchNoticeDismissed) {
+          setAutoSwitchNoticeDismissedForHost(environmentId, true)
+        }
       }
     },
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */

@@ -303,7 +303,8 @@ describe('existing-profile default cohorts', () => {
   const noFreshProfileNotices = {
     ...noCardNotices,
     statusBarCompactChangeNoticeDismissed: true,
-    usagePercentageDisplayChangeNoticeDismissed: true
+    usagePercentageDisplayChangeNoticeDismissed: true,
+    automaticAccountSwitchNoticeDismissed: true
   }
   const offlineLocation = () => ({
     dataFile: dataFile(),
@@ -523,7 +524,8 @@ describe('existing-profile default cohorts', () => {
         worktreeCardsIntroNoticeSeen: introSeen,
         worktreeCardsUpdateNoticeSeen: false,
         statusBarCompactChangeNoticeDismissed: compactDismissed,
-        usagePercentageDisplayChangeNoticeDismissed: !compactDismissed
+        usagePercentageDisplayChangeNoticeDismissed: !compactDismissed,
+        automaticAccountSwitchNoticeDismissed: compactDismissed
       }
       writeDataFile({
         ...legacyProfile({ experimentalNewWorktreeCardStyle: newCards }),
@@ -779,5 +781,24 @@ describe('existing-profile default cohorts', () => {
     )
     expect(readPersistedState().settings.showMobileButton).toBe(false)
     expect(createStore().getSettings().showMobileButton).toBe(false)
+  })
+
+  it('arms the automatic account switching notice for upgraded profiles, suppresses it on fresh profiles, and preserves dismissal', async () => {
+    expect(createStore().getUI().automaticAccountSwitchNoticeDismissed).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const upgraded = createStore()
+    expect(upgraded.getUI().automaticAccountSwitchNoticeDismissed).toBe(false)
+    upgraded.updateUI({ automaticAccountSwitchNoticeDismissed: true })
+    await upgraded.flushAsync()
+    await closeTestStores()
+
+    expect(createStore().getUI().automaticAccountSwitchNoticeDismissed).toBe(true)
+  })
+
+  it('suppresses the automatic account switching notice for fresh telemetry-only profiles', () => {
+    writeDataFile(telemetryOnlyProfile)
+    expect(createStore().getUI().automaticAccountSwitchNoticeDismissed).toBe(true)
   })
 })

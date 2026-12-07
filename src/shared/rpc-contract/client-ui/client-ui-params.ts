@@ -255,6 +255,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       projectOrderManualDefaultNoticeDismissed: z.boolean().optional(),
       usagePercentageDisplayChangeNoticeDismissed: z.boolean().optional(),
       statusBarCompactChangeNoticeDismissed: z.boolean().optional(),
+      automaticAccountSwitchNoticeDismissed: z.boolean().optional(),
       usageEmptyStateDismissed: z.boolean().optional(),
       pluginsAlphaNoticeDismissed: z.boolean().optional(),
       codexTerminalServerIsolationNoticeSeen: z.boolean().optional(),
