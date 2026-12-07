@@ -334,6 +334,18 @@ test.beforeAll(
         ) {
           throw new Error(`bots.create failed: ${JSON.stringify(response)}`)
         }
+        // Disable scheduled overnight background runs so CI runs during 03:00-08:00 UTC do not
+        // launch a nightly tidy-up mid-cycle and pollute the close2->close7 memory measurement.
+        const updated = await window.api.runtime.call({
+          method: 'bots.update',
+          params: {
+            botId: rawBot.id,
+            updates: { tidyUp: { on: false }, lookAround: { on: false } }
+          }
+        })
+        if (updated && typeof updated === 'object' && 'error' in updated && updated.error) {
+          throw new Error(`bots.update failed: ${JSON.stringify(updated)}`)
+        }
         return { id: rawBot.id, folderWorkspaceId: rawBot.folderWorkspaceId }
       })
       const botId = createdBot.id

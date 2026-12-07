@@ -15,6 +15,7 @@ import type {
   WorkspaceCleanupRunTrigger
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import {
   appendWorkspaceCleanupRun,
@@ -280,6 +281,7 @@ export class WorkspaceCleanupRunner {
       const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
       rows.push(...keptRows)
       pass.commit(keptIds)
+      await measureRemovalSizes(removals, this.abort.signal)
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
       const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
@@ -314,11 +316,9 @@ export class WorkspaceCleanupRunner {
     })
     const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
     if (persist) {
-      try {
-        await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)
-      } catch (error) {
+      await appendWorkspaceCleanupRun(this.deps.historyDirectory, run).catch((error) => {
         console.error('[workspace-cleanup] Could not save the run report', error)
-      }
+      })
     }
     // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
     const shouldNotify = persist || this.reportedRunning

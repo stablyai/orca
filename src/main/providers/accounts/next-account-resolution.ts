@@ -19,6 +19,7 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -31,6 +32,7 @@ export type AccountCandidateSettings = Partial<
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
+    | 'pausedAccounts'
     | 'managedAccountDisplayNames'
   >
 >
@@ -87,6 +89,7 @@ export async function selectNextHostAccount(input: {
   if (!candidates.length) {
     return undefined
   }
+  const paused = readPausedAccountIds(settings, provider)
   let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
   let currentHome: string | undefined
   const sourceKey = hostCooldownAccountKey(
@@ -102,6 +105,9 @@ export async function selectNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
+    if (paused.has(account.id)) {
+      continue
+    }
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const canReadLogin =
