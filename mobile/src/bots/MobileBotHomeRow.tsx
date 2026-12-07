@@ -149,10 +149,10 @@ export function MobileBotHomeRow({
               accessibilityRole="button"
               accessibilityLabel={
                 view.lineageCollapsed
-                  ? t('bots.workspaces.show', 'Show {{name}}’s workspaces', {
+                  ? t('bots.workspaces.show', 'Show {{name}}’s chats and workspaces', {
                       name: item.displayName
                     })
-                  : t('bots.workspaces.hide', 'Hide {{name}}’s workspaces', {
+                  : t('bots.workspaces.hide', 'Hide {{name}}’s chats and workspaces', {
                       name: item.displayName
                     })
               }

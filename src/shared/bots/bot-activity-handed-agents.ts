@@ -76,6 +76,7 @@ function handedAgentTitle(agent: BotHandedAgentObservation): string {
 
 /** A worktree id is `<repo>::<path>`; its folder is what the sidebar names it by default. */
 export function worktreeFolderName(worktreeId: string): string {
-  const path = worktreeId.slice(worktreeId.indexOf('::') + 2)
+  const marker = worktreeId.indexOf('::')
+  const path = marker === -1 ? worktreeId : worktreeId.slice(marker + 2)
   return path.split(/[\\/]/).findLast(Boolean) ?? worktreeId
 }

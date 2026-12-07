@@ -1,6 +1,6 @@
-// A bot's chats in the host list, from the model the desktop sidebar draws: each chat that replies,
-// waits on the owner or is unread, and Home Chat once it has workers (the bot's row opens Home
-// itself), then (while it is open) its workers' lines and their paging.
+// A bot's chats in the host list, from the model the desktop sidebar draws: Home Chat whenever
+// it is open, one that replies to, waits on or is unread by the owner, and any with workspaces,
+// then (while the chat is open) its workers' lines and their paging.
 import {
   botChatFoldKey,
   chatIsGoing,
