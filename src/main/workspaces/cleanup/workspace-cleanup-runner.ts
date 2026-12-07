@@ -164,12 +164,8 @@ export class WorkspaceCleanupRunner {
   }
 
   private retainedHistoryPass() {
-    return {
-      runtime: this.deps.runtime,
-      store: this.deps.store,
-      limitBytes: this.deps.retainedHistoryLimitBytes ?? 0,
-      signal: this.abort.signal
-    }
+    const { runtime, store, retainedHistoryLimitBytes = 0 } = this.deps
+    return { runtime, store, limitBytes: retainedHistoryLimitBytes, signal: this.abort.signal }
   }
 
   async report(): Promise<WorkspaceCleanupReport> {

@@ -206,7 +206,7 @@ export async function runWorkspaceCleanupRules(args: {
   ) => Promise<DecidedCleanupWorkspace[]>
   signal: AbortSignal
 }): Promise<{ rows: WorkspaceCleanupRunRow[]; error?: string }> {
-  const { runtime, store, globalRules, evidencePass, signal } = args
+  const { runtime, store, globalRules, signal } = args
   const rows: WorkspaceCleanupRunRow[] = []
   const automationIndex = createPassBotAutomationIndex(store, runtime)
   try {
