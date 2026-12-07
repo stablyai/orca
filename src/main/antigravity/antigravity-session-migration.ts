@@ -61,6 +61,47 @@ async function snapTree(dir: string, assertCurrent?: () => void): Promise<string
   return lines.join('\n')
 }
 
+async function collectChildBrainIds(brainRoot: string, convId: string): Promise<string[]> {
+  const childIds = new Set<string>()
+  const subs = await fs
+    .readdir(join(brainRoot, convId, '.system_generated', 'subagents'), { withFileTypes: true })
+    .catch(() => [])
+  for (const e of subs) {
+    if (e.isFile() && e.name.endsWith('.json')) {
+      childIds.add(e.name.slice(0, -5))
+    }
+  }
+  const swarm = await readSwarmMembersFile(
+    antigravitySwarmMembersPath(brainRoot, convId),
+    { mtimeMs: -1, size: -1 },
+    true
+  ).catch(() => null)
+  for (const m of swarm && 'members' in swarm ? swarm.members : []) {
+    childIds.add(m.id)
+  }
+  return [...childIds].filter((id) => id !== convId && isSafeAntigravityConversationId(id))
+}
+
+export async function removeStagedMigrationFiles(
+  slotDir: string,
+  convId: string,
+  brainIds: readonly string[]
+): Promise<void> {
+  const base = join(slotDir, 'conversations', `${convId}.db`)
+  await Promise.all([
+    ...DB_SFX.map((s) => fs.rm(`${base}${s}`, { force: true }).catch(() => undefined)),
+    fs.rm(`${base}.migrating`, { force: true }).catch(() => undefined),
+    ...brainIds.map((id) =>
+      fs.rm(join(slotDir, 'brain', id), { recursive: true, force: true }).catch(() => undefined)
+    )
+  ])
+}
+
+export type StagedAntigravityMigration = {
+  commit: () => Promise<void>
+  discard: () => Promise<void>
+}
+
 export async function stageAntigravitySessionMigration(
   srcDir: string,
   slotDir: string,
@@ -68,7 +109,7 @@ export async function stageAntigravitySessionMigration(
   move: boolean,
   plat: NodeJS.Platform,
   assertCurrent?: () => void
-): Promise<(() => Promise<void>) | undefined> {
+): Promise<StagedAntigravityMigration | undefined> {
   assertCurrent?.()
   const destDb = join(slotDir, 'conversations', `${convId}.db`)
   const marker = `${destDb}.migrating`
@@ -88,6 +129,7 @@ export async function stageAntigravitySessionMigration(
     return undefined
   }
   const brainSnaps: { path: string; snap: string }[] = []
+  let stagedOwnBrain = false
   const copyBrain = async (id: string) => {
     assertCurrent?.()
     const srcBrain = join(srcDir, 'brain', id)
@@ -119,29 +161,9 @@ export async function stageAntigravitySessionMigration(
     throw new Error(BUSY_ERR)
   }
   if (await copyBrain(convId)) {
-    const childIds = new Set<string>()
-    const subs = await fs
-      .readdir(join(srcDir, 'brain', convId, '.system_generated', 'subagents'), {
-        withFileTypes: true
-      })
-      .catch(() => [])
-    for (const e of subs) {
-      if (e.isFile() && e.name.endsWith('.json')) {
-        childIds.add(e.name.slice(0, -5))
-      }
-    }
-    const swarm = await readSwarmMembersFile(
-      antigravitySwarmMembersPath(join(srcDir, 'brain'), convId),
-      { mtimeMs: -1, size: -1 },
-      true
-    ).catch(() => null)
-    for (const m of swarm?.members ?? []) {
-      childIds.add(m.id)
-    }
-    for (const child of childIds) {
-      if (child !== convId && isSafeAntigravityConversationId(child)) {
-        await copyBrain(child)
-      }
+    stagedOwnBrain = true
+    for (const child of await collectChildBrainIds(join(srcDir, 'brain'), convId)) {
+      await copyBrain(child)
     }
   }
   const chmodPrivate = (p: string) => (plat === 'win32' ? Promise.resolve() : fs.chmod(p, 0o600))
@@ -217,42 +239,65 @@ export async function stageAntigravitySessionMigration(
     throw new Error(BUSY_ERR)
   }
   let done = false
-  return move
-    ? async () => {
-        assertCurrent?.()
-        if (done) {
-          return
+  if (!move) {
+    return undefined
+  }
+  return {
+    commit: async () => {
+      assertCurrent?.()
+      if (done || !dbResult) {
+        return
+      }
+      const brainsToRemove: { path: string; snap: string }[] = []
+      for (const b of brainSnaps) {
+        if ((await snapTree(b.path, assertCurrent)) === b.snap) {
+          brainsToRemove.push(b)
         }
-        const brainsToRemove: { path: string; snap: string }[] = []
-        for (const b of brainSnaps) {
-          if ((await snapTree(b.path, assertCurrent)) === b.snap) {
-            brainsToRemove.push(b)
+      }
+      assertCurrent?.()
+      done = true
+      const committedDb = dbResult
+      brainSnaps.length = 0
+      dbResult = null
+      // Clear marker first so an interrupted cleanup never overwrites the live slot on retry.
+      await fs.rm(marker, { force: true }).catch(() => undefined)
+      if ((await snapDb(srcDir, convId)) === committedDb.snap) {
+        const [mainDb, ...sidecars] = committedDb.files
+        let mainRemoved = false
+        if (mainDb) {
+          try {
+            await fs.rm(mainDb, { force: true })
+            mainRemoved = true
+          } catch {
+            mainRemoved = false
           }
         }
-        assertCurrent?.()
-        done = true
-        // Clear marker first so an interrupted cleanup never overwrites the live slot on retry.
-        await fs.rm(marker, { force: true }).catch(() => undefined)
-        if ((await snapDb(srcDir, convId)) === dbResult.snap) {
-          const [mainDb, ...sidecars] = dbResult.files
-          let mainRemoved = false
-          if (mainDb) {
-            try {
-              await fs.rm(mainDb, { force: true })
-              mainRemoved = true
-            } catch {
-              mainRemoved = false
-            }
-          }
-          if (mainRemoved) {
-            await Promise.all(sidecars.map((p) => fs.rm(p, { force: true }).catch(() => undefined)))
-            for (const b of brainsToRemove) {
-              if ((await snapTree(b.path)) === b.snap) {
-                await fs.rm(b.path, { recursive: true, force: true }).catch(() => undefined)
-              }
+        if (mainRemoved) {
+          await Promise.all(sidecars.map((p) => fs.rm(p, { force: true }).catch(() => undefined)))
+          for (const b of brainsToRemove) {
+            if ((await snapTree(b.path)) === b.snap) {
+              await fs.rm(b.path, { recursive: true, force: true }).catch(() => undefined)
             }
           }
         }
       }
-    : undefined
+    },
+    discard: async () => {
+      assertCurrent?.()
+      if (done) {
+        return
+      }
+      const [hasMark, hasSrc] = await Promise.all([
+        statSafe(fs.lstat(marker)),
+        statSafe(fs.lstat(srcDb))
+      ])
+      assertCurrent?.()
+      done = true
+      brainSnaps.length = 0
+      dbResult = null
+      if (hasMark?.isFile() && hasSrc?.isFile()) {
+        await removeStagedMigrationFiles(slotDir, convId, stagedOwnBrain ? [convId] : [])
+      }
+    }
+  }
 }

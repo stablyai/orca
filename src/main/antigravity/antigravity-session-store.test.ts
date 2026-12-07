@@ -234,4 +234,93 @@ describe('antigravity per-chat session store', () => {
     await staged3.commitMigration!()
     expect(await readFile(lateBrain, 'utf8')).toBe('late-artifact')
   })
+
+  it('discards uncommitted staged migrations on replacement and sweeps stale .migrating markers on next launch', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-discard-')
+    const convA = 'e1a656b3-6007-4ca0-8b42-e3223c31ac7b'
+    const subA = 'e2a656b3-6007-4ca0-8b42-e3223c31ac7b'
+    const convB = 'e3a656b3-6007-4ca0-8b42-e3223c31ac7b'
+    const convActive = 'e4a656b3-6007-4ca0-8b42-e3223c31ac7b'
+    await mkdir(join(canonical, 'conversations'), { recursive: true })
+    await mkdir(join(canonical, 'brain', convA, '.system_generated', 'subagents'), {
+      recursive: true
+    })
+    await mkdir(join(canonical, 'brain', subA), { recursive: true })
+    await writeFile(join(canonical, 'conversations', `${convA}.db`), 'canon-a')
+    await writeFile(join(canonical, 'conversations', `${convA}.db-wal`), 'wal-a')
+    await writeFile(
+      join(canonical, 'brain', convA, '.system_generated', 'subagents', `${subA}.json`),
+      '{}'
+    )
+    await writeFile(join(canonical, 'brain', subA, 'note.txt'), 'sub-a')
+
+    const base = {
+      dataDirectory: dataDir,
+      sessionId: 'chat-replaced',
+      geminiDir,
+      canonicalAppDataDir: canonical,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    }
+    let cancelled = false
+    const stagedA = await prepareAntigravitySessionStore({
+      ...base,
+      resumeNativeId: convA,
+      assertCurrent: () => {
+        if (cancelled) {
+          throw new Error('cancelled')
+        }
+      }
+    })
+    expect(await readFile(join(stagedA.slotDir, 'conversations', `${convA}.db`), 'utf8')).toBe(
+      'canon-a'
+    )
+    expect(
+      await lstat(join(stagedA.slotDir, 'conversations', `${convA}.db.migrating`))
+    ).toBeTruthy()
+    // Cancelled discard leaves staged files untouched.
+    cancelled = true
+    await expect(stagedA.discardMigration!()).rejects.toThrow('cancelled')
+    expect(await readFile(join(stagedA.slotDir, 'conversations', `${convA}.db`), 'utf8')).toBe(
+      'canon-a'
+    )
+    // Active discard removes only convA's own staged DB/marker/brain and preserves shared child brains.
+    cancelled = false
+    await stagedA.discardMigration!()
+    await expect(lstat(join(stagedA.slotDir, 'conversations', `${convA}.db`))).rejects.toThrow()
+    await expect(lstat(join(stagedA.slotDir, 'conversations', `${convA}.db-wal`))).rejects.toThrow()
+    await expect(
+      lstat(join(stagedA.slotDir, 'conversations', `${convA}.db.migrating`))
+    ).rejects.toThrow()
+    await expect(lstat(join(stagedA.slotDir, 'brain', convA))).rejects.toThrow()
+    expect(await readFile(join(stagedA.slotDir, 'brain', subA, 'note.txt'), 'utf8')).toBe('sub-a')
+    expect(await readFile(join(canonical, 'conversations', `${convA}.db`), 'utf8')).toBe('canon-a')
+
+    // Stale marker left by an earlier build (never committed/discarded) is swept when the slot
+    // next launches with a different native id, preserving the active DB and any shared child brains.
+    await mkdir(join(canonical, 'brain', convB, '.system_generated', 'subagents'), {
+      recursive: true
+    })
+    await writeFile(join(canonical, 'conversations', `${convB}.db`), 'canon-b')
+    await writeFile(join(canonical, 'brain', convB, 'note.txt'), 'brain-b')
+    await writeFile(
+      join(canonical, 'brain', convB, '.system_generated', 'subagents', `${subA}.json`),
+      '{}'
+    )
+    const leaked = await prepareAntigravitySessionStore({ ...base, resumeNativeId: convB })
+    await writeFile(join(leaked.slotDir, 'conversations', `${convActive}.db`), 'live-replacement')
+    await prepareAntigravitySessionStore({ ...base, resumeNativeId: convActive })
+    await expect(lstat(join(leaked.slotDir, 'conversations', `${convB}.db`))).rejects.toThrow()
+    await expect(
+      lstat(join(leaked.slotDir, 'conversations', `${convB}.db.migrating`))
+    ).rejects.toThrow()
+    await expect(lstat(join(leaked.slotDir, 'brain', convB))).rejects.toThrow()
+    expect(await readFile(join(leaked.slotDir, 'brain', subA, 'note.txt'), 'utf8')).toBe('sub-a')
+    expect(await readFile(join(leaked.slotDir, 'conversations', `${convActive}.db`), 'utf8')).toBe(
+      'live-replacement'
+    )
+    expect(await readFile(join(canonical, 'conversations', `${convB}.db`), 'utf8')).toBe('canon-b')
+  })
 })

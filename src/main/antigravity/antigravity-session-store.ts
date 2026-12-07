@@ -10,8 +10,12 @@ import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provi
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
+import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
-import { stageAntigravitySessionMigration } from './antigravity-session-migration'
+import {
+  removeStagedMigrationFiles,
+  stageAntigravitySessionMigration
+} from './antigravity-session-migration'
 
 const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
 const FB = ['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EACCES'] as const
@@ -127,6 +131,36 @@ export function resolveAntigravitySessionSlot(dataDir: string, sessionId: string
 export const antigravityCanonicalAppDataDir = (geminiDir: string, isOrcaOwnedHome: boolean) =>
   join(geminiDir, isOrcaOwnedHome ? ANTIGRAVITY_ACP_HOME : 'antigravity-cli')
 
+/** Removes uncommitted staged copies left by an earlier replaced or aborted migration. */
+async function sweepStaleAntigravityMigrations(
+  srcDir: string,
+  slotDir: string,
+  keepConvId?: string,
+  assertCurrent?: () => void
+): Promise<void> {
+  if (resolve(srcDir) === resolve(slotDir)) {
+    return
+  }
+  const entries = await fs
+    .readdir(join(slotDir, 'conversations'), { withFileTypes: true })
+    .catch(() => [])
+  for (const e of entries) {
+    if (!e.isFile() || !e.name.endsWith('.db.migrating')) {
+      continue
+    }
+    assertCurrent?.()
+    const id = e.name.slice(0, -'.db.migrating'.length)
+    if (!isSafeAntigravityConversationId(id) || id === keepConvId) {
+      continue
+    }
+    if (!(await statSafe(fs.lstat(join(srcDir, 'conversations', `${id}.db`))))?.isFile()) {
+      continue
+    }
+    assertCurrent?.()
+    await removeStagedMigrationFiles(slotDir, id, [id])
+  }
+}
+
 export function prepareAntigravitySessionStore(input: {
   dataDirectory: string
   sessionId: string
@@ -141,7 +175,11 @@ export function prepareAntigravitySessionStore(input: {
   moveSource?: boolean
   assertCurrent?: () => void
   platform?: NodeJS.Platform
-}): Promise<{ slotDir: string; commitMigration?: () => Promise<void> }> {
+}): Promise<{
+  slotDir: string
+  commitMigration?: () => Promise<void>
+  discardMigration?: () => Promise<void>
+}> {
   const plat = input.platform ?? process.platform
   const { slotDir } = resolveAntigravitySessionSlot(
     input.dataDirectory,
@@ -182,7 +220,15 @@ export function prepareAntigravitySessionStore(input: {
       await clearStaleAgyOverrideAuthStateAt(join(slotDir, 'cache', 'acp-auth-state.json'))
     }
     const [srcDir, move] = [input.sourceSlotDir ?? canon, input.moveSource ?? !input.sourceSlotDir]
-    const commitMigration = input.resumeNativeId
+    if (move) {
+      await sweepStaleAntigravityMigrations(
+        srcDir,
+        slotDir,
+        input.resumeNativeId,
+        input.assertCurrent
+      )
+    }
+    const migration = input.resumeNativeId
       ? await stageAntigravitySessionMigration(
           srcDir,
           slotDir,
@@ -192,7 +238,9 @@ export function prepareAntigravitySessionStore(input: {
           input.assertCurrent
         )
       : undefined
-    return commitMigration ? { slotDir, commitMigration } : { slotDir }
+    return migration
+      ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
+      : { slotDir }
   }
   const next = (slotTurns.get(slotDir) ?? Promise.resolve()).then(run, run)
   slotTurns.set(slotDir, next)
