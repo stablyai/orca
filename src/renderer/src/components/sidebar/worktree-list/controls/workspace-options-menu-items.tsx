@@ -17,7 +17,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
-import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
+import {
+  HidePoppedOutWorkspacesFilterRow,
+  WorkspaceFilterOptionRow
+} from './workspace-filter-option-row'
 import {
   getSidebarHostVisibilityLabel,
   shouldShowHostScopeControls,
@@ -283,8 +286,13 @@ export function WorkspaceOptionsMenuItems({
               </Fragment>
             )
           })}
-          {/* Desktop-only: bots live on this computer, so it stays out of the shared option list. */}
-          {section === 'filters' && <HideBotCreatedFilterRow />}
+          {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
+          {section === 'filters' && (
+            <>
+              <HidePoppedOutWorkspacesFilterRow />
+              <HideBotCreatedFilterRow />
+            </>
+          )}
         </Fragment>
       ))}
     </>

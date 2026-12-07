@@ -48,6 +48,7 @@ export function hydrateWorkspaceFilters(
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true,
     hideWorkspacesFromOtherDevices: ui.hideWorkspacesFromOtherDevices === true,
+    hidePoppedOutWorkspaces: ui.hidePoppedOutWorkspaces === true,
     // Why !== false: profiles written before #8873 have no key, and they are
     // precisely the ones showing the bug, so absence must mean "exempt".
     alwaysShowDefaultBranchWorkspace: ui.alwaysShowDefaultBranchWorkspace !== false,
