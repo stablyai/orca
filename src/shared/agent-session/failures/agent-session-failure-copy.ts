@@ -137,6 +137,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",
+  permissionCheckUnavailable:
+    "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
   modelNotSelected:
     '{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.',
   modelUnavailableUpdate:

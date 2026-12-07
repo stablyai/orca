@@ -6975,6 +6975,8 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "workingCount": "{{count}} çalışıyor"
       },
+      "closeThread": "İleti dizisini kapat",
+      "closedThreads": "Kapatılan ileti dizileri",
       "newThreadTab": "Yeni ileti dizisi",
       "newThreadHint": "sıfırdan başlar",
       "newThread": "{{name}} içinde yeni ileti dizisi",

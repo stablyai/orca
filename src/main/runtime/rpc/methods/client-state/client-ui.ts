@@ -205,9 +205,7 @@ export const CLIENT_UI_METHODS = [
       if (mutation.type === 'apply-picks' && mutation.picks.length === 0) {
         return { ok: true as const }
       }
-      if (!(await keepSessionPicksOnBot(runtime.bots, mutation))) {
-        runtime.updateClientNativeChatSessionOptions(mutation)
-      }
+      await keepSessionPicksOnBot(runtime.bots, mutation)
       return { ok: true as const }
     }
   }),
@@ -216,7 +214,11 @@ export const CLIENT_UI_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: (_params, context) => ({ ui: uiForCaller(context.runtime.getUIState(), context) })
+    // Why a reply field: a saved groupByHost outlives a downgrade, so only this says ui.set takes it.
+    handler: (_params, context) => ({
+      ui: uiForCaller(context.runtime.getUIState(), context),
+      acceptsGroupByHost: true
+    })
   }),
   defineMethod({
     name: 'ui.set',

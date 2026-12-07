@@ -52,6 +52,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     isOpen,
     setStep,
     preferredHostId: modalPaths.preferredHostId,
+    defaultHostId: hosted?.defaultHostId ?? null,
     openKey: modalPaths.entryRequest?.id ?? null
   })
   const selectedRuntimeEnvironmentId =

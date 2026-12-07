@@ -15,7 +15,6 @@ export function ConnectorSetupPill({
   connector,
   text,
   badge,
-  done = false,
   resumeLabel,
   stopLabel,
   onExpand,
@@ -25,8 +24,6 @@ export function ConnectorSetupPill({
   connector: React.ComponentProps<typeof BotAppBrandLogo>['app']
   text: React.ReactNode
   badge: 'done' | 'waiting' | null
-  /** Expand reads Review once the setup has something new to show. */
-  done?: boolean
   resumeLabel?: string
   /** Names the setup ✕ ends, e.g. "Stop adding Scout to Linear". */
   stopLabel: string
@@ -73,10 +70,7 @@ export function ConnectorSetupPill({
       </div>
       <div className={highlightResume ? 'ml-auto flex items-center gap-1.5' : 'contents'}>
         <Button size="sm" variant={highlightResume ? 'notice-primary' : 'ghost'} onClick={onExpand}>
-          {resumeLabel ??
-            (done
-              ? t('bots.github.pill.review', 'Review')
-              : t('bots.github.pill.expand', 'Expand'))}
+          {resumeLabel ?? t('bots.github.pill.expand', 'Expand')}
         </Button>
         <Tooltip>
           <TooltipTrigger asChild>
