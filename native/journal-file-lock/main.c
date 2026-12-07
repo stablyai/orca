@@ -102,7 +102,7 @@ int wmain(int argc, wchar_t **argv) {
   BY_HANDLE_FILE_INFORMATION info;
   wchar_t fs[32], volume[MAX_PATH], final[32768];
   DWORD final_length = GetFinalPathNameByHandleW(file, final, 32768, FILE_NAME_NORMALIZED);
-  if (!GetFileInformationByHandle(file, &info) || final_length == 0 || final_length >= 32768 ||
+  if (final_length == 0 || final_length >= 32768 || !GetFileInformationByHandle(file, &info) ||
       !GetVolumePathNameW(final, volume, MAX_PATH) ||
       !GetVolumeInformationByHandleW(file, NULL, 0, NULL, NULL, NULL, fs, 32)) {
     DWORD error = final_length >= 32768 ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
