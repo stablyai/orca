@@ -31,12 +31,18 @@ export function NativeChatTerminalQuestionCard({
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const hasQuestions = prompt.questions.length > 0
   return (
-    <div className="flex min-h-0 max-h-[60%] shrink flex-col bg-chat-pane">
+    <div className="flex min-h-0 max-h-[60%] shrink flex-col bg-chat-pane [[data-native-chat-dock-fit~=dock]_[data-native-chat-dock]_&]:shrink-0 [[data-native-chat-dock-fit~=transcript]_[data-native-chat-dock]_&]:max-h-none">
       <div className={cn(column, 'flex min-h-0 flex-col')}>
-        <div className="flex min-h-0 flex-col rounded-lg border border-input bg-card p-3 shadow-xs">
+        <div
+          data-native-chat-dock-clip
+          className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-input bg-card p-3 shadow-xs"
+        >
           {hasQuestions ? (
             /* Bounded by both pane height and viewport so the terminal action always stays in view. */
-            <div className="min-h-0 max-h-[40vh] flex-1 space-y-3 overflow-y-auto scrollbar-sleek">
+            <div
+              data-native-chat-dock-floor-lines={2}
+              className="min-h-0 max-h-[40vh] flex-1 space-y-3 overflow-y-auto text-sm scrollbar-sleek"
+            >
               {occurrenceEntries(prompt.questions, (q) => q.question).map(
                 ({ key, item: question }) => (
                   <div key={key} className="min-w-0">
@@ -84,7 +90,10 @@ export function NativeChatTerminalQuestionCard({
               )}
             </div>
           ) : null}
-          <div className={cn('shrink-0', hasQuestions && 'mt-3 border-t border-border pt-3')}>
+          <div
+            data-native-chat-dock-pinned
+            className={cn('shrink-0', hasQuestions && 'mt-3 border-t border-border pt-3')}
+          >
             <p className="text-sm text-foreground">
               {t(
                 'components.native-chat.question.terminalRequired',

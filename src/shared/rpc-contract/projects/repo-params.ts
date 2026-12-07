@@ -174,6 +174,12 @@ export const ProjectGroupImportNested = lazyZodSchema(() =>
       parentPath: requiredString('Missing parent path'),
       groupName: z.string().optional().default(''),
       projectPaths: z.array(z.string()),
+      mode: z.literal('project')
+    }),
+    z.object({
+      parentPath: requiredString('Missing parent path'),
+      groupName: z.string().optional().default(''),
+      projectPaths: z.array(z.string()),
       mode: z.literal('group')
     }),
     z.object({

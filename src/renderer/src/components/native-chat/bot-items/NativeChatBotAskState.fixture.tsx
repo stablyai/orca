@@ -3,26 +3,15 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { BotItemNoteEntry, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { NativeChatBotItemNoteRow } from './NativeChatBotItemNoteRow'
+import type { BotItemStatus, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
 
 const at = Date.parse('2026-11-14T15:14:00Z')
-const item = (number: number, title: string) => ({
-  uid: `item-${number}`,
-  number,
-  title,
-  status: 'needs_you' as const
-})
-
-function Rows({ notes }: { notes: BotItemNoteView[] }): React.JSX.Element {
-  return (
-    <div className="flex flex-col gap-3 bg-chat-pane p-4">
-      {notes.map((note) => (
-        <NativeChatBotItemNoteRow key={note.noteId} note={note} timestamp={at} />
-      ))}
-    </div>
-  )
+const owner = {
+  target: { kind: 'local' as const },
+  sessionId: 'chat-cos',
+  worktreeId: `folder:${fixtureCos.folderWorkspaceId}`
 }
 
 const askEvent = (id: string, prompts: string[]): BotItemEvent => ({
@@ -40,7 +29,7 @@ const answerEvent = (id: string, askId: string, text: string): BotItemEvent => (
   at
 })
 /** Each item's status and newest events, as `bots.items.owner.show` answers them. */
-const askReads: Record<string, { status: BotItemNoteEntry['status']; events: BotItemEvent[] }> = {
+const askReads: Record<string, { status: BotItemStatus; events: BotItemEvent[] }> = {
   'item-11': {
     status: 'working',
     events: [
@@ -61,20 +50,6 @@ const askReads: Record<string, { status: BotItemNoteEntry['status']; events: Bot
   },
   'item-14': { status: 'done', events: [] }
 }
-
-const askNote = (
-  noteId: string,
-  number: number,
-  title: string,
-  question: { id: string; text: string }
-): BotItemNoteView => ({
-  noteId,
-  by: 'bot',
-  entries: [
-    { ...item(number, title), event: 'commented', text: question.text, question },
-    { ...item(number, title), event: 'status', from: 'working', to: 'needs_you' }
-  ]
-})
 
 /** Past asks: answered, replaced by a later ask, partly answered and still open, and one whose
  *  replies are on an earlier page. */
@@ -108,17 +83,22 @@ export const pastAsks = defineFixture({
     })
   },
   render: () => (
-    <Rows
-      notes={[
-        askNote('q1', 11, 'Sample import', { id: 'e1', text: 'Use the sample file?' }),
-        askNote('q2', 12, 'Release checklist', { id: 'e3', text: 'Release on Friday?' }),
-        askNote('q3', 12, 'Release checklist', { id: 'e4', text: 'Release on Monday instead?' }),
-        askNote('q4', 13, 'Rollout plan', {
-          id: 'e5',
-          text: 'Which region first?\nNotify customers?'
-        }),
-        askNote('q5', 14, 'Old onboarding copy', { id: 'e7', text: 'Keep the old intro?' })
-      ]}
-    />
+    <NativeChatVisualOwnerContext.Provider value={owner}>
+      <div className="bg-chat-pane p-4">
+        <NativeChatBotNeedsYouCards
+          items={[
+            { uid: 'item-11', questionId: 'e1', question: 'Use the sample file?' },
+            { uid: 'item-12', questionId: 'e3', question: 'Release on Friday?' },
+            { uid: 'item-12', questionId: 'e4', question: 'Release on Monday instead?' },
+            {
+              uid: 'item-13',
+              questionId: 'e5',
+              question: 'Which region first?\nNotify customers?'
+            },
+            { uid: 'item-14', questionId: 'e7', question: 'Keep the old intro?' }
+          ]}
+        />
+      </div>
+    </NativeChatVisualOwnerContext.Provider>
   )
 })

@@ -72,6 +72,14 @@ export function providerRelayRunAskCurrent(chatKey: string, seq: number): boolea
   return ask !== undefined && seq > ask.floor
 }
 
+/** A newer refusal (`heldByOther` / `!usable`) fences older in-flight asks so they cannot republish a stale row. */
+export function fenceOlderProviderRelayRunPlacements(chatKey: string, seq: number): void {
+  const ask = asks.get(chatKey)
+  if (ask && seq > ask.floor) {
+    ask.fence = Math.max(ask.fence, seq - 1)
+  }
+}
+
 /** The chat isn't open and nothing asks about it now: its undecided run is forgotten; asks in flight stand. */
 export function forgetIdleProviderRelayRunVerdict(chatKey: string): void {
   if (!asks.has(chatKey)) {

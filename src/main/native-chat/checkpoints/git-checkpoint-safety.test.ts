@@ -10,6 +10,7 @@ import { resolveContainedHostTarget } from './git-checkpoint-file-identity'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { copyGitCheckpointRefIfUnchanged, restoreGitCheckpoint } from './git-checkpoint-restore'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 const execFileAsync = promisify(execFile)
 const cleanupDirs: string[] = []
@@ -107,6 +108,8 @@ async function installMockLfsFilter(repo: string): Promise<{
   await git(repo, ['config', 'filter.lfs.smudge', 'cat'])
   return { filterLogPath, lfsObjectsDir: path.join(repo, '.git', 'lfs', 'objects') }
 }
+
+installRealWorkerThreadChildProcesses()
 
 describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', () => {
   it('STA-23197: refuses restore before mutating workspace when a colliding directory contains ignored files', async () => {
@@ -633,6 +636,159 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
         'keep-mixed-wsl\n'
       )
       expect(await pathExists(path.join(repo, 'wsl-mixed', 'drop.txt'))).toBe(false)
+    }
+  )
+
+  it('STA-23280: preserves untracked LFS files protected only by live-index .gitattributes after unstaged deletion', async () => {
+    const repo = await createTempRepo()
+    const { filterLogPath } = await installMockLfsFilter(repo)
+    await writeFile(path.join(repo, '.gitattributes'), '*.dat filter=lfs\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), '', 'utf8')
+    await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
+    await writeFile(path.join(repo, 'collide'), 'orig-file\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    await writeFile(filterLogPath, '', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/sta23280/live-index'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    // Stage newer root, nested, deep, and macro LFS rules in live index, then delete on-disk .gitattributes (unstaged deletion)
+    await writeFile(
+      path.join(repo, '.gitattributes'),
+      '[attr]idx-lfs filter=lfs\n*.dat filter=lfs\n*.bin filter=lfs\n',
+      'utf8'
+    )
+    await mkdir(path.join(repo, 'sub'), { recursive: true })
+    await writeFile(path.join(repo, 'sub', '.gitattributes'), '*.mbin idx-lfs\n', 'utf8')
+    await mkdir(path.join(repo, 'a', 'b', 'c'), { recursive: true })
+    await writeFile(path.join(repo, 'a', 'b', 'c', '.gitattributes'), '*.deep filter=lfs\n', 'utf8')
+    await git(repo, ['add', '.gitattributes', 'sub/.gitattributes', 'a/b/c/.gitattributes'])
+    await rm(path.join(repo, '.gitattributes'))
+    await rm(path.join(repo, 'sub', '.gitattributes'))
+    await rm(path.join(repo, 'a', 'b', 'c', '.gitattributes'))
+
+    // First verify colliding-directory preflight refuses when only live-index .gitattributes protects an LFS file inside
+    await rm(path.join(repo, 'collide'))
+    await mkdir(path.join(repo, 'collide'))
+    await writeFile(path.join(repo, 'collide', 'precious.bin'), 'collide-live-index-lfs\n', 'utf8')
+    const collideBackup = await RawWorkspaceBackup.create(
+      path.join(repo, '.git'),
+      'sta23280-idx-collide'
+    )
+    await expect(
+      restoreGitCheckpoint({ cwd: repo }, ref, { backup: collideBackup })
+    ).rejects.toThrow(/LFS/i)
+    await collideBackup.cleanup()
+    expect(await readFile(path.join(repo, 'collide', 'precious.bin'), 'utf8')).toBe(
+      'collide-live-index-lfs\n'
+    )
+    await rm(path.join(repo, 'collide'), { recursive: true, force: true })
+    await writeFile(path.join(repo, 'collide'), 'orig-file\n', 'utf8')
+
+    // Now test root, mixed dir, hidden-by-gitignore, nested macro, and deep nested live-index LFS rules
+    await writeFile(path.join(repo, '.gitignore'), 'hidden.bin\n', 'utf8')
+    await writeFile(path.join(repo, 'payload.bin'), 'root-live-index-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'hidden.bin'), 'hidden-live-index-lfs\n', 'utf8')
+    await mkdir(path.join(repo, 'mixed'), { recursive: true })
+    await writeFile(path.join(repo, 'mixed', 'payload.bin'), 'mixed-live-index-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'mixed', 'extra.txt'), 'remove-mixed\n', 'utf8')
+    await writeFile(path.join(repo, 'sub', 'nested.mbin'), 'macro-live-index-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'sub', 'drop.txt'), 'remove-sub\n', 'utf8')
+    await writeFile(path.join(repo, 'a', 'b', 'c', 'deep.deep'), 'deep-live-index-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'a', 'b', 'c', 'drop.txt'), 'remove-deep\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-idx-live')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(repo, '.gitattributes'), 'utf8')).toBe('*.dat filter=lfs\n')
+    expect(await readFile(path.join(repo, 'payload.bin'), 'utf8')).toBe('root-live-index-lfs\n')
+    expect(await readFile(path.join(repo, 'hidden.bin'), 'utf8')).toBe('hidden-live-index-lfs\n')
+    expect(await readFile(path.join(repo, 'mixed', 'payload.bin'), 'utf8')).toBe(
+      'mixed-live-index-lfs\n'
+    )
+    expect(await pathExists(path.join(repo, 'mixed', 'extra.txt'))).toBe(false)
+    expect(await readFile(path.join(repo, 'sub', 'nested.mbin'), 'utf8')).toBe(
+      'macro-live-index-lfs\n'
+    )
+    expect(await pathExists(path.join(repo, 'sub', 'drop.txt'))).toBe(false)
+    expect(await readFile(path.join(repo, 'a', 'b', 'c', 'deep.deep'), 'utf8')).toBe(
+      'deep-live-index-lfs\n'
+    )
+    expect(await pathExists(path.join(repo, 'a', 'b', 'c', 'drop.txt'))).toBe(false)
+
+    // Worktree .gitattributes explicitly overriding live index (`*.bin -filter`) follows Git precedence
+    await writeFile(path.join(repo, '.gitattributes'), '*.bin -filter\n', 'utf8')
+    await writeFile(path.join(repo, 'overridden.bin'), 'drop-when-worktree-unsets\n', 'utf8')
+    const overrideBackup = await RawWorkspaceBackup.create(
+      path.join(repo, '.git'),
+      'sta23280-idx-override'
+    )
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup: overrideBackup })).toBe(true)
+    await overrideBackup.cleanup()
+    expect(await pathExists(path.join(repo, 'overridden.bin'))).toBe(false)
+
+    // Checkpoint with NO .gitattributes at all: newly staged then worktree-deleted .gitattributes still protects untracked LFS
+    const noAttrRepo = await createTempRepo()
+    await installMockLfsFilter(noAttrRepo)
+    await writeFile(path.join(noAttrRepo, 'code.ts'), 'v1\n', 'utf8')
+    await git(noAttrRepo, ['add', '.'])
+    await git(noAttrRepo, ['commit', '-m', 'init'])
+    const noAttrRef = 'refs/orca/checkpoints/sta23280/no-ckpt-attr'
+    await captureGitCheckpoint({ cwd: noAttrRepo }, noAttrRef)
+
+    await writeFile(path.join(noAttrRepo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
+    await git(noAttrRepo, ['add', '.gitattributes'])
+    await rm(path.join(noAttrRepo, '.gitattributes'))
+    await writeFile(path.join(noAttrRepo, 'solo.bin'), 'keep-without-ckpt-attr\n', 'utf8')
+    await writeFile(path.join(noAttrRepo, 'drop.txt'), 'drop-without-ckpt-attr\n', 'utf8')
+    const noAttrBackup = await RawWorkspaceBackup.create(
+      path.join(noAttrRepo, '.git'),
+      'sta23280-no-ckpt-attr'
+    )
+    expect(
+      await restoreGitCheckpoint({ cwd: noAttrRepo }, noAttrRef, { backup: noAttrBackup })
+    ).toBe(true)
+    await noAttrBackup.cleanup()
+    expect(await readFile(path.join(noAttrRepo, 'solo.bin'), 'utf8')).toBe(
+      'keep-without-ckpt-attr\n'
+    )
+    expect(await pathExists(path.join(noAttrRepo, 'drop.txt'))).toBe(false)
+    expect(await readFile(filterLogPath, 'utf8')).toBe('')
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'STA-23280: WSL preflight and clean preserve untracked LFS files under live-index-only .gitattributes',
+    async () => {
+      const repo = await createTempRepo()
+      await installMockLfsFilter(repo)
+      await writeFile(path.join(repo, '.gitattributes'), '', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'init'])
+
+      const ref = 'refs/orca/checkpoints/sta23280/wsl-live-index'
+      await captureGitCheckpoint({ cwd: repo }, ref)
+
+      await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
+      await git(repo, ['add', '.gitattributes'])
+      await rm(path.join(repo, '.gitattributes'))
+      await writeFile(path.join(repo, 'wsl-idx-payload.bin'), 'keep-wsl-idx\n', 'utf8')
+      await mkdir(path.join(repo, 'wsl-idx-mixed'), { recursive: true })
+      await writeFile(path.join(repo, 'wsl-idx-mixed', 'keep.bin'), 'keep-wsl-idx-mixed\n', 'utf8')
+      await writeFile(path.join(repo, 'wsl-idx-mixed', 'drop.txt'), 'drop-wsl-idx-mixed\n', 'utf8')
+
+      const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-wsl-idx')
+      expect(await restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref, { backup })).toBe(
+        true
+      )
+      await backup.cleanup()
+
+      expect(await readFile(path.join(repo, 'wsl-idx-payload.bin'), 'utf8')).toBe('keep-wsl-idx\n')
+      expect(await readFile(path.join(repo, 'wsl-idx-mixed', 'keep.bin'), 'utf8')).toBe(
+        'keep-wsl-idx-mixed\n'
+      )
+      expect(await pathExists(path.join(repo, 'wsl-idx-mixed', 'drop.txt'))).toBe(false)
     }
   )
 

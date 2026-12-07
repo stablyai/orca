@@ -10,11 +10,13 @@ import {
 } from '../../codex/configuration/toml/config-toml-line-scan'
 
 const isBlank = (line: string): boolean => line.trim() === ''
-const isCommentOrBlank = (line: string): boolean => isBlank(line) || line.trim().startsWith('#')
+const isComment = (line: string): boolean => line.trim().startsWith('#')
+const isCommentOrBlank = (line: string): boolean => isBlank(line) || isComment(line)
 
 /**
  * Removes the `<root>.<name>` servers' tables, dotted keys and inline entries as a text splice, so
- * every other byte (comments, order, CRLF) stays. Comments just above the next table stay with it.
+ * every other byte (comments, order, CRLF) stays. Comments above the next table stay, except a run
+ * directly above it (no blank line between) when both it and the table before it are removed.
  * Null when a server lives inside an inline `<root> = { … }` table, which no line splice can edit.
  */
 export function removeTomlMcpServers(
@@ -38,18 +40,19 @@ export function removeTomlMcpServers(
     }
     const header = getTomlTableHeader(line)
     if (header) {
+      table = parseTomlTableHeaderPath(header)?.segments ?? null
+      const nextTableRemoved = table?.[0] === root && names.has(table[1] ?? '')
       if (tableRemoved) {
-        // Comments and blanks right above the next table belong to it.
-        for (
-          let back = index - 1;
-          back >= 0 && removed[back] && isCommentOrBlank(bare[back]!);
+        // Trailing comments and blanks of a removed table stay unless attached to a removed header.
+        let back = index - 1
+        while (nextTableRemoved && back >= 0 && isComment(bare[back]!)) {
           back--
-        ) {
+        }
+        for (; back >= 0 && removed[back] && isCommentOrBlank(bare[back]!); back--) {
           removed[back] = false
         }
       }
-      table = parseTomlTableHeaderPath(header)?.segments ?? null
-      tableRemoved = table?.[0] === root && names.has(table[1] ?? '')
+      tableRemoved = nextTableRemoved
       removed[index] = tableRemoved
       state = updateTomlLineScanState(state, line)
       continue
