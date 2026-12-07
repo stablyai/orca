@@ -9,6 +9,7 @@ import type {
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { McpSkillVerificationError, record } from '../../../mcp-skills/mcp-skill-entries'
 import { mcpSkillsListings, readMcpSkillMarkdown } from '../../../mcp-skills/mcp-skills-listing'
+import { claudeVersionReaches } from '../../cli-capabilities/claude-hook-event-versions'
 import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
 import { manageClaudeMcp } from '../lifecycle/claude-structured-mcp'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -21,6 +22,33 @@ import {
 
 const SETTINGS_READ_TIMEOUT_MS = 15_000
 const DIRECT_INVOKE_REFRESH_BUDGET_MS = 3_000
+// Older CLIs ignore `client_composed` and expand `@path` references inside untrusted SKILL.md.
+const CLIENT_COMPOSED_FIRST_VERSION = '2.1.248'
+
+const versionOf = (source: unknown): string | null =>
+  typeof record(source)?.claude_code_version === 'string'
+    ? String(record(source)?.claude_code_version)
+    : null
+
+async function readClaudeInitMeta(
+  session: ClaudeSession
+): Promise<{ account: unknown; version: string | null }> {
+  const facts = session.initialization?.facts
+    ? await session.initialization.facts.catch(() => null)
+    : null
+  const init =
+    facts?.initialization ?? (await session.connection?.initializationResult?.().catch(() => null))
+  let proofMsg: unknown
+  try {
+    proofMsg = session.initialization?.proof?.seen()?.message
+  } catch {
+    proofMsg = null
+  }
+  return {
+    account: record(init)?.account ?? null,
+    version: versionOf(init) ?? versionOf(facts?.init?.message) ?? versionOf(proofMsg)
+  }
+}
 
 export function claudeSessionCommands(session: ClaudeSession | undefined) {
   return session?.mcpSkills
@@ -37,18 +65,17 @@ export async function refreshClaudeMcpSkills(
   if (!session || !connection || !mcp || connection.closed) {
     return
   }
+  const meta = await readClaudeInitMeta(session)
+  if (!claudeVersionReaches(meta.version, CLIENT_COMPOSED_FIRST_VERSION) || connection.closed) {
+    return
+  }
   session.mcpSkills ??= new ClaudeMcpSkills()
   try {
     const changed = await session.mcpSkills.refresh({
       status: mcp.status,
       settings: () =>
         connection.getSettings({ timeoutMs: SETTINGS_READ_TIMEOUT_MS }).catch(() => null),
-      account: async () => {
-        const init = session.initialization.facts
-          ? (await session.initialization.facts.catch(() => null))?.initialization
-          : await connection.initializationResult().catch(() => null)
-        return record(init)?.account ?? null
-      },
+      account: async () => meta.account,
       list,
       cwd: session.initialization.cwd
     })
@@ -122,6 +149,10 @@ export async function withClaudeMcpSkill(
       ? claudeMcpSkillInvocation(last.text)
       : null
   if (!invocation) {
+    return { content: [...content], clientComposed: false }
+  }
+  const { version } = await waitForPromiseWithSignal(readClaudeInitMeta(session), signal)
+  if (!claudeVersionReaches(version, CLIENT_COMPOSED_FIRST_VERSION)) {
     return { content: [...content], clientComposed: false }
   }
   // Support direct `/<server>:<skill>` sends even if the user never opened the `/` menu first.

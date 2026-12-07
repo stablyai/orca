@@ -14,7 +14,12 @@ export type ClaudeMcpSkillsSources = {
   cwd: string
 }
 
-const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const SERVER_SEGMENT = '[A-Za-z0-9][A-Za-z0-9._-]{0,63}'
+const SERVER_NAME = new RegExp(`^(?:plugin:${SERVER_SEGMENT}:)?${SERVER_SEGMENT}$`)
+const SKILL_INVOCATION = new RegExp(
+  `^\\/((?:plugin:${SERVER_SEGMENT}:)?${SERVER_SEGMENT}:\\S+)(?:\\s([\\s\\S]*))?$`
+)
+const PLAN_TYPE = /^(?:claude\s+)?(pro|max|team|enterprise)(?:\s|$)/i
 const CONNECTING = 'Connecting… its skills appear once it’s ready.'
 const NEEDS_SIGN_IN = 'Needs sign-in. Sign in from /mcp to use its skills.'
 const SIGN_IN_NOT_SHARED =
@@ -63,7 +68,7 @@ function mcpSkillsPolicy(settings: unknown, account: unknown): McpSkillsPolicy |
   }
   const plan =
     typeof accountRec.subscriptionType === 'string'
-      ? accountRec.subscriptionType.toLowerCase()
+      ? (PLAN_TYPE.exec(accountRec.subscriptionType.trim())?.[1]?.toLowerCase() ?? null)
       : null
   const managed = record(
     root.sources.map(record).find((entry) => entry?.source === 'policySettings')?.settings
@@ -80,13 +85,12 @@ function mcpSkillsPolicy(settings: unknown, account: unknown): McpSkillsPolicy |
   return { allowed: false, strictPluginOnly: false }
 }
 
+const MANAGED_SOURCES = new Set(['plugin', 'managed', 'enterprise'])
+
 function isManagedOrPluginServer(row: McpServerStatus): boolean {
   return (
-    row.source === 'plugin' ||
-    row.source === 'managed' ||
-    row.source === 'enterprise' ||
-    row.scope === 'managed' ||
-    row.scope === 'enterprise'
+    (typeof row.source === 'string' && MANAGED_SOURCES.has(row.source)) ||
+    (typeof row.scope === 'string' && MANAGED_SOURCES.has(row.scope))
   )
 }
 
@@ -143,7 +147,7 @@ export class ClaudeMcpSkills {
   private queuedSources: ClaudeMcpSkillsSources | undefined
   // Counts withdrawals so an in-flight refresh started before a toggle-off cannot resurrect rows.
   private withdrawals = 0
-  private readonly offeredNames = new Set<string>()
+  private readonly offeredServers = new Map<string, string>()
 
   withRows(base: AgentSessionSlashCommand[] | undefined): AgentSessionSlashCommand[] | undefined {
     const cached = this.merged
@@ -168,11 +172,9 @@ export class ClaudeMcpSkills {
     name: string,
     base: readonly AgentSessionSlashCommand[] | undefined
   ): string | undefined {
-    return this.offers.has(name) ||
-      !this.offeredNames.has(name) ||
-      base?.some((command) => command.name === name)
+    return this.offers.has(name) || base?.some((command) => command.name === name)
       ? undefined
-      : name.slice(0, name.indexOf(':'))
+      : this.offeredServers.get(name)
   }
 
   dropServer(server: string): boolean {
@@ -182,7 +184,9 @@ export class ClaudeMcpSkills {
         this.offers.delete(name)
       }
     }
-    const rows = this.rows.filter((row) => !row.name.startsWith(`${server}:`))
+    const rows = this.rows.filter(
+      (row) => row.name !== `${server}:` && this.offeredServers.get(row.name) !== server
+    )
     const changed = rows.length !== this.rows.length
     this.rows = rows
     return changed
@@ -264,8 +268,8 @@ export class ClaudeMcpSkills {
       return false
     }
     this.offers = offers
-    for (const name of offers.keys()) {
-      this.offeredNames.add(name)
+    for (const [name, offer] of offers) {
+      this.offeredServers.set(name, offer.server.name)
     }
     if (changed) {
       this.rows = rows
@@ -309,6 +313,6 @@ export function claudeMcpSkillPrompt(
 }
 
 export function claudeMcpSkillInvocation(prompt: string): { name: string; request: string } | null {
-  const match = /^\/([A-Za-z0-9][A-Za-z0-9._-]{0,63}:\S+)(?:\s([\s\S]*))?$/.exec(prompt)
+  const match = SKILL_INVOCATION.exec(prompt)
   return match ? { name: match[1], request: match[2] ?? '' } : null
 }
