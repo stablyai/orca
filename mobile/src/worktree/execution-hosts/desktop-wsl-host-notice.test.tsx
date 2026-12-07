@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { relayHostsListRead } from './server-workspace-operations'
 import { desktopWslHostNotice } from './desktop-wsl-host-notice'
 import { HostWorkspaceListStates } from './host-workspace-list-states'
@@ -19,16 +20,17 @@ vi.mock('lucide-react-native', () => ({
   WifiOff: 'WifiOff'
 }))
 vi.mock('../../components/feedback/MobileStateView', () => ({
-  MobileStateView: (props: object) => createElement('MobileStateView', props),
-  MobileNoMatchState: (props: object) => createElement('MobileNoMatchState', props)
+  MobileStateView: (props: Record<string, unknown>) => createElement('MobileStateView', props),
+  MobileNoMatchState: (props: Record<string, unknown>) => createElement('MobileNoMatchState', props)
 }))
 
 const t = (_key: string, fallback: string, options?: Record<string, unknown>): string =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name]))
 
 // What the desktop's mobileRelay.hosts.list answers, read the way the phone reads it.
-function relayedHosts(hosts: object[]): readonly MobileRelayHost[] {
-  const answer = relayHostsListRead.interpret({ id: 'rpc-1', ok: true, result: { hosts } } as never)
+function relayedHosts(hosts: Record<string, unknown>[]): readonly MobileRelayHost[] {
+  const reply: RpcResponse = { id: 'rpc-1', ok: true, result: { hosts }, _meta: { runtimeId: 'r' } }
+  const answer = relayHostsListRead.interpret(reply)
   if (!answer.accepted) {
     throw new Error('hosts list refused')
   }
@@ -88,7 +90,7 @@ describe('HostWorkspaceListStates empty desktop', () => {
       renderer = create(
         createElement(HostWorkspaceListStates, {
           connState: 'connected',
-          connectionVerdict: { kind: 'connected' } as never,
+          connectionVerdict: { kind: 'normal', label: 'Connected' },
           worktreesLoaded: true,
           displayCount: 0,
           sectionCount: 0,
@@ -107,7 +109,8 @@ describe('HostWorkspaceListStates empty desktop', () => {
         })
       )
     })
-    return renderer!.root.findByType('MobileStateView' as never).props.message
+    return renderer?.root.findAll((node) => String(node.type) === 'MobileStateView')[0]?.props
+      .message
   }
 
   it('says why the WSL projects are missing instead of a bare empty list', () => {
