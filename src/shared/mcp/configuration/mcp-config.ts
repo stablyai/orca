@@ -1,3 +1,4 @@
+import { parseJsonWithoutByteOrderMark } from '../../text/byte-order-mark'
 import {
   isMcpConfigInspectionNameWithinLimit,
   isMcpConfigInspectionTextWithinLimit,
@@ -126,7 +127,7 @@ export function inspectMcpConfigContent(
 
   let parsed: unknown
   try {
-    parsed = JSON.parse(content)
+    parsed = parseJsonWithoutByteOrderMark(content)
   } catch (error) {
     return {
       candidate,

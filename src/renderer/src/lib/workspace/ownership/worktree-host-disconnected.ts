@@ -3,7 +3,10 @@ import {
   runtimeHostConnectionStateForEntry
 } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from './worktree-runtime-owner'
 
@@ -17,7 +20,7 @@ export function isWorktreeHostDisconnected(
   return (
     host?.kind === 'runtime' &&
     isDisconnectedRuntimeHostState(
-      runtimeHostConnectionStateForEntry(statuses.get(host.environmentId))
+      runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(statuses, host.environmentId))
     )
   )
 }

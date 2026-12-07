@@ -16,6 +16,8 @@ import type {
   TabsProjectionCache,
   UnifiedTabsProjectionCache
 } from './types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export const NO_TRANSPORT_GRACE_MS = 10_000
 export const RUNTIME_GRAPH_SYNC_COALESCE_MS = 16
@@ -51,7 +53,9 @@ function noIdSetCache<TSource>(): IdSetCache<TSource> | null {
   return null
 }
 
-const NO_PUBLISHED_ACTIVE_GROUPS: Readonly<Record<string, string>> = {}
+function noWindowViewSources(): readonly unknown[] | null {
+  return null
+}
 
 export const graphState = {
   syncScheduled: false,
@@ -87,8 +91,10 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each workspace's active group as main last accepted it (layout-owner builds). */
-  publishedActiveGroups: NO_PUBLISHED_ACTIVE_GROUPS
+  /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
+  publishedWindowViews: new Map<string, string>(),
+  /** The store slices the last view report read; null forces the next one. */
+  windowViewSources: noWindowViewSources()
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {
@@ -118,12 +124,15 @@ export function getMobileSessionWorktreeIds(
   if (cached && cached.source.every((source, index) => source === sources[index])) {
     return cached.ids
   }
+  // A viewed teammate's workspace is theirs, never published as this window's.
   const ids = new Set<string>([
-    ...Object.keys(state.tabsByWorktree),
-    ...Object.keys(state.groupsByWorktree),
-    ...Object.keys(state.unifiedTabsByWorktree),
-    ...Object.keys(browserTabsByWorktree),
-    ...state.openFiles.map((file) => file.worktreeId)
+    ...ownWorkspaceKeys(state.tabsByWorktree),
+    ...ownWorkspaceKeys(state.groupsByWorktree),
+    ...ownWorkspaceKeys(state.unifiedTabsByWorktree),
+    ...ownWorkspaceKeys(browserTabsByWorktree),
+    ...state.openFiles
+      .map((file) => file.worktreeId)
+      .filter((worktreeId) => !isPersonWorkspaceKey(worktreeId))
   ])
   graphState.cachedMobileSessionWorktreeIds = { source: sources, ids }
   return ids

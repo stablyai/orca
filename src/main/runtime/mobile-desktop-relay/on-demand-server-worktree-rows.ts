@@ -1,9 +1,8 @@
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   SERVER_FETCH_TIMEOUT_MS,
-  SERVER_WORKTREE_LIMIT,
-  WorktreePsReplySchema,
-  stampServerWorktreeRows
+  fetchServerWorktreeRows,
+  type FetchedServerWorktreeRows
 } from './server-worktree-fetch'
 import type {
   MobileDesktopRelayHosts,
@@ -16,10 +15,7 @@ import {
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 
-type CachedServerWorktrees = {
-  fence: string
-  worktrees: MobileRelayServerWorktreeRow[]
-}
+type CachedServerWorktrees = FetchedServerWorktreeRows & { fence: string }
 
 /** Fetch only on phone requests; preserve last-known rows between them. */
 export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
@@ -60,22 +56,26 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
 
   rows(environmentId: string, fence: string): readonly MobileRelayServerWorktreeRow[] | null {
     const cached = this.cached.get(environmentId)
-    return cached && cached.fence === fence ? cached.worktrees : null
+    return cached && cached.fence === fence ? cached.rows : null
+  }
+
+  sentAt(environmentId: string, fence: string): number | null {
+    const cached = this.cached.get(environmentId)
+    return cached && cached.fence === fence ? cached.sentAt : null
   }
 
   private async fetchAsDesktop(
     host: DescribedRelayHost
   ): Promise<MobileDesktopRelayListing | undefined> {
     try {
-      const response = await this.hosts.call(
-        host,
-        'worktree.ps',
-        { limit: SERVER_WORKTREE_LIMIT, supportsWorktreeVisibilitySourceDefaults: true },
-        // Bound the transport too, so the next poll cannot join an indefinitely hung call.
-        { timeoutMs: SERVER_FETCH_TIMEOUT_MS, expected: host.identity }
+      const fetched = await fetchServerWorktreeRows(host.environmentId, (method, params) =>
+        this.hosts.call(host, method, params, {
+          // Bound the transport too, so the next poll cannot join an indefinitely hung call.
+          timeoutMs: SERVER_FETCH_TIMEOUT_MS,
+          expected: host.identity
+        })
       )
-      const reply = response.ok ? WorktreePsReplySchema.safeParse(response.result) : null
-      if (!reply?.success) {
+      if (!fetched) {
         return undefined
       }
       const postListing = await this.hosts.list()
@@ -92,7 +92,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
       this.cached.set(host.environmentId, {
         // Capture identity before dispatch; transport checks cannot see later re-pairing.
         fence: relayHostFence(host.identity),
-        worktrees: stampServerWorktreeRows(host.environmentId, reply.data.worktrees)
+        ...fetched
       })
       return postListing
     } catch {

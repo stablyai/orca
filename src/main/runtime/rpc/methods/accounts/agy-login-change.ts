@@ -17,7 +17,7 @@ import {
   antigravityHostCatalogFingerprints,
   forgetAntigravityHostAcpChecks
 } from '../../../../antigravity/antigravity-host-acp'
-import { sharedAgyLaunchHome } from './antigravity-chat-backend'
+import { sharedAgyLaunchHome, type AgyLaunchSettingsRuntime } from './antigravity-chat-backend'
 import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 
 function antigravityOrcaHomeCatalogFingerprints(): string[] {
@@ -33,7 +33,7 @@ function antigravityOrcaHomeCatalogFingerprints(): string[] {
 /** What agy's own login served: the model lists taken with it, the chats running on it, and the
  *  checks that vouched for it. The catalog of the HOME chats launch with goes once that is known. */
 export function forgetAgyLogin(
-  runtime: OrcaRuntimeService,
+  runtime: AgyLaunchSettingsRuntime,
   options?: { signedIn?: boolean }
 ): void {
   noteAgyLoginChanged()
@@ -79,7 +79,7 @@ export async function refreshAntigravityUsageAfterSignIn(
     .getUsageRateLimits?.()
     ?.refreshForAntigravityAccountChange(
       { runtime: 'host', wslDistro: null },
-      { outgoingAccountId }
+      outgoingAccountId ? { outgoingAccountId } : undefined
     )
     .catch(() => {})
 }

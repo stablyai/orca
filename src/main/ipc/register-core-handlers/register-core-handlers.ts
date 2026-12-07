@@ -149,10 +149,11 @@ export async function registerCoreHandlers(
       registerPluginHandlers(store, pluginService, marketplaceServices)
     }
     registerTelemetryHandlers(store)
-    if (!lifecycleOptions.orcaAccount) {
+    const orcaAccount = lifecycleOptions.orcaAccount
+    if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')
     }
-    registerOrcaProfileHandlers(store, lifecycleOptions.orcaAccount, {
+    registerOrcaProfileHandlers(store, orcaAccount, {
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
     })
     registerBrowserHandlers(store)
@@ -163,7 +164,11 @@ export async function registerCoreHandlers(
     registerFilesystemHandlers(store, commitMessageAgentEnv)
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
-    const hostsReady = registerRuntimeHostHandlers(store, lifecycleOptions.hostInitialization)
+    const hostsReady = registerRuntimeHostHandlers(
+      store,
+      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      lifecycleOptions.hostInitialization
+    )
     if (process.platform === 'win32' || canCreateWslHostService()) {
       const [{ registerWslMoveWiring }, { registerWslDriveProjectHandlers }] = await Promise.all([
         import('../wsl/wsl-move-driver-wiring'),

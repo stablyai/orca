@@ -19,14 +19,17 @@ import type { SavedAccountReorder } from './sortable-account-rows'
 export type AccountsPaneOrder = {
   value: ProviderAccountOrder
   saving?: boolean
-  save: (provider: OrderedAccountProvider, ids: string[]) => void
+  save?: (provider: OrderedAccountProvider, ids: string[]) => void
 }
 
 const EMPTY_ORDER: ProviderAccountOrder = {}
-const readAccountOrder = (settings: HostSettingsReply) => ({
-  enabled: readHostOwnedSetting(settings, 'experimentalAccountSwitching') === true,
-  order: readHostOwnedSetting(settings, 'providerAccountOrder')
-})
+// COMPAT: older hosts omit boolean automaticAccountSwitching and reject order/auto-switch when experiment is false.
+const readAccountOrder = (settings: HostSettingsReply) =>
+  typeof settings.automaticAccountSwitching !== 'boolean' &&
+  'experimentalAccountSwitching' in settings &&
+  settings.experimentalAccountSwitching === false
+    ? undefined
+    : readHostOwnedSetting(settings, 'providerAccountOrder')
 
 export function useAccountsPaneOrder(
   environmentId: string | null,
@@ -50,13 +53,9 @@ export function useAccountsPaneOrder(
   )
   const saved = environmentId
     ? setting.state === 'ready'
-      ? setting.value.enabled
-        ? setting.value.order
-        : undefined
+      ? setting.value
       : undefined
-    : settings.experimentalAccountSwitching === true
-      ? (settings.providerAccountOrder ?? EMPTY_ORDER)
-      : undefined
+    : (settings.providerAccountOrder ?? EMPTY_ORDER)
   const [saving, startTransition] = useTransition()
   const [value, showOrder] = useOptimistic(
     saved ?? EMPTY_ORDER,
@@ -100,12 +99,17 @@ export function orderedAccountList<
     return { accounts: visible }
   }
   const ids = ordering.value[provider]
+  const accounts = normalizeProviderAccountOrder(visible, ids)
+  const { save } = ordering
+  if (!save) {
+    return { accounts }
+  }
   return {
-    accounts: normalizeProviderAccountOrder(visible, ids),
+    accounts,
     reorder: {
       label: getManagedAccountPrimaryLabel,
       saving: disabled || ordering.saving,
-      move: (next) => ordering.save(provider, applyProviderAccountViewOrder(roster, ids, next))
+      move: (next) => save(provider, applyProviderAccountViewOrder(roster, ids, next))
     }
   }
 }

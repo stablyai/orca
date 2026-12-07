@@ -129,7 +129,7 @@ export function renderIntegrationsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
-  const { navigation, view } = context
+  const { model, navigation, view } = context
   return (
     <SettingsSection
       id="integrations"
@@ -140,7 +140,9 @@ export function renderIntegrationsSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('integrations')}
     >
-      {view.isSectionMounted('integrations') ? <IntegrationsPane /> : null}
+      {view.isSectionMounted('integrations') ? (
+        <IntegrationsPane hostScope={model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   )
 }
@@ -231,7 +233,9 @@ export function renderShareSkillsSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('share-skills')}
     >
-      {view.isSectionMounted('share-skills') ? <ShareSkillsSettingsPane /> : null}
+      {view.isSectionMounted('share-skills') ? (
+        <ShareSkillsSettingsPane hostScope={context.model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   )
 }

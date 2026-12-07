@@ -1,5 +1,6 @@
 // Shared workspaces mirror multiple runtimes; each frame can retire only its own rows (#31983).
 
+import { maybeSharedBotHost } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -11,18 +12,26 @@ import type { WebSessionTabsSyncState } from '../state'
 import { environmentIdsMirroringLocalTab } from './tracking-mappings'
 
 // Without a catalog, conservatively treat every runtime named by a row as live.
-export type MirrorRowOwnershipState = WebSessionTabsSyncState &
-  Partial<
-    Pick<
-      AppState,
-      'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
-    >
+export type RuntimeEnvironmentCatalogState = Partial<
+  Pick<
+    AppState,
+    'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
   >
+>
+export type MirrorRowOwnershipState = WebSessionTabsSyncState & RuntimeEnvironmentCatalogState
 
 /** A runtime that can still publish: not removed, and listed once the catalog has settled. */
-function isLiveEnvironment(state: MirrorRowOwnershipState, environmentId: string): boolean {
+export function isLiveEnvironment(
+  state: RuntimeEnvironmentCatalogState,
+  environmentId: string
+): boolean {
   if (state.removedRuntimeEnvironmentIds?.has(environmentId)) {
     return false
+  }
+  // A shared agent's host is on no paired-server list, yet live while the share lasts; until the
+  // shares are known, any host may be one.
+  if (maybeSharedBotHost(environmentId)) {
+    return true
   }
   if (state.runtimeEnvironmentCatalogSettled !== true || !state.runtimeEnvironments) {
     return true

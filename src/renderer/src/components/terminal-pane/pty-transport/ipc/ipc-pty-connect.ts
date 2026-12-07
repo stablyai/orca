@@ -17,7 +17,7 @@ import { markTerminalProviderSessionLive } from '../../../terminal/provider-snap
 import { waitAtTerminalPtyPreSpawnE2EBarrier } from './terminal-pty-pre-spawn-e2e-barrier'
 import type { IpcPtySessionHandlers } from './ipc-pty-session-handlers'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
-import { spawnIpcPty } from './ipc-pty-spawn-request'
+import { PaneAttachMissError, spawnIpcPty } from './ipc-pty-spawn-request'
 import { rememberLocalPtyEffectiveShell } from './local-pty-effective-shell'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
@@ -54,7 +54,11 @@ export async function connectIpcPty(
   if (context.isDestroyed()) {
     return
   }
-  if (options.sessionId && hasPreHandlerPtyExit(options.sessionId)) {
+  if (
+    options.sessionId &&
+    !options.verifyPreHandlerExitIncarnation &&
+    hasPreHandlerPtyExit(options.sessionId)
+  ) {
     context.bind(options.sessionId)
     handlers.registerData(options.sessionId)
     if (context.isDestroyed()) {
@@ -190,7 +194,8 @@ export async function connectIpcPty(
     return projectIpcPtyConnectResult(spawnResult)
   } catch (error) {
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, null)
-    if (context.isDestroyed()) {
+    // The caller already has main's answer for an attach that found nothing.
+    if (context.isDestroyed() || error instanceof PaneAttachMissError) {
       return
     }
     return handleConnectError(error, options, context)

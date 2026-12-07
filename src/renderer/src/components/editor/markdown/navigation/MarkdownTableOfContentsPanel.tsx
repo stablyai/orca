@@ -3,6 +3,7 @@ import { VirtualMarkdownTableOfContents } from './VirtualMarkdownTableOfContents
 import React, { useEffect, useState } from 'react'
 import { ListTree, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { animateListFold } from '@/components/ui/list-fold-transition'
 import type { MarkdownTocItem, MarkdownTocLevel } from './markdown-table-of-contents'
 import {
   collapseMarkdownTocToLevel,
@@ -63,7 +64,9 @@ export function MarkdownTableOfContentsPanel({
 
   useEffect(() => {
     const container = containerRef.current
-    const layout = container?.parentElement
+    const layout =
+      container?.closest('[data-slot="horizontal-collapse"]')?.parentElement ??
+      container?.parentElement
     if (!layout) {
       return
     }
@@ -79,11 +82,31 @@ export function MarkdownTableOfContentsPanel({
   }, [containerRef])
 
   const collapseToLevel = (level: MarkdownTocLevel): void => {
-    setCollapsedIds(collapseMarkdownTocToLevel(items, level))
+    const apply = (): void => {
+      setCollapsedIds(collapseMarkdownTocToLevel(items, level))
+    }
+    if (virtualized) {
+      animateListFold(
+        containerRef.current?.querySelector<HTMLElement>('[data-list-fold-viewport]'),
+        apply
+      )
+      return
+    }
+    apply()
   }
 
   const toggleCollapsed = (id: string): void => {
-    setCollapsedIds((current) => toggleMarkdownTocCollapsedId(current, id))
+    const apply = (): void => {
+      setCollapsedIds((current) => toggleMarkdownTocCollapsedId(current, id))
+    }
+    if (virtualized) {
+      animateListFold(
+        containerRef.current?.querySelector<HTMLElement>('[data-list-fold-viewport]'),
+        apply
+      )
+      return
+    }
+    apply()
   }
 
   return (

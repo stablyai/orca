@@ -91,6 +91,43 @@ describe('worktree catalog freshness', () => {
     })
   })
 
+  it('times failure reuse from scan completion so a timeout does not immediately retry', async () => {
+    const target = repoFor('timeout-failure')
+    let scans = 0
+    const pending: ((outcome: WorktreeCatalogOutcome) => void)[] = []
+    const plan = {
+      scan: () => {
+        scans += 1
+        // Resolve any unexpected retry immediately so a regression fails the assertion instead of hanging.
+        if (scans > 1) {
+          return Promise.resolve<WorktreeCatalogOutcome>({
+            kind: 'failed',
+            error: new Error('retry')
+          })
+        }
+        return new Promise<WorktreeCatalogOutcome>((resolve) => pending.push(resolve))
+      }
+    }
+    const requirement: WorktreeCatalogRequirement = {
+      kind: 'runtime',
+      maxAgeMs: 30_000,
+      reusesFailure: true
+    }
+
+    const first = readWorktreeCatalog(target, 'local:default', requirement, plan)
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+    // A 30 s timeout ends past maxAgeMs from startedAt, but is still fresh right after completion.
+    vi.setSystemTime(30_005)
+    pending.shift()!({ kind: 'failed', error: new Error('timed out') })
+    const failed = (await first).observation
+    expect(failed?.outcome.kind).toBe('failed')
+
+    vi.setSystemTime(30_050)
+    const reused = await readWorktreeCatalog(target, 'local:default', requirement, plan)
+    expect(reused.observation).toBe(failed)
+    expect(scans).toBe(1)
+  })
+
   it('never lets completion-timed reuse outlive the verifier ceiling measured from scan start', async () => {
     const scans = controlledScans()
     const target = repoFor('ceiling')

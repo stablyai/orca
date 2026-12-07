@@ -20,6 +20,16 @@ export async function createLocalFile(filePath: string): Promise<void> {
   }
 }
 
+export async function createLocalDir(dirPath: string): Promise<void> {
+  await assertWindowsUsableNewPath(dirPath)
+  await mkdir(dirname(dirPath), { recursive: true })
+  try {
+    await mkdir(dirPath)
+  } catch (error) {
+    throw createPathError(error, basename(dirPath))
+  }
+}
+
 /**
  * Creates `filePath` holding `sourcePath`'s bytes, refusing any existing entry (a link included).
  * The bytes go to a hidden file of our own beside it first, so the name only ever holds the whole
@@ -85,7 +95,7 @@ function createPathError(error: unknown, name: string): unknown {
   return error
 }
 
-/** Non-atomic existence check for directory creation. */
+/** Non-atomic existence check; the exclusive create that follows is what refuses a taken name. */
 export async function assertNotExists(targetPath: string): Promise<void> {
   try {
     await lstat(targetPath)
