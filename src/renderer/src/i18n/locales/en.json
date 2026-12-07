@@ -27528,7 +27528,10 @@
       "submitShelvedConfirm": "Submit the shelved files of changelist {{id}}? They are unshelved first and the shelf is deleted.",
       "submitChangelistConfirm": "Submit changelist {{id}}?",
       "submittedChangelist": "Submitted changelist {{id}}",
-      "unopenedScanFailed": "Could not scan for files changed but not opened. Only opened files are listed; refresh to try again."
+      "unopenedScanFailed": "Could not scan for files changed but not opened. Only opened files are listed; refresh to try again.",
+      "openedOutsideFolder": "Opened outside this folder: {{path}}",
+      "sparseStreamOpenedOnly": "Sparse stream: only opened files are listed. Open files for edit before changing them.",
+      "scanningUnopened": "Scanning for files changed but not opened…"
     },
     "settings": {
       "test-connection": {
@@ -27693,7 +27696,6 @@
       "blockCloningVerified": "Block cloning verified",
       "freeOnDrive": "{{size}} free",
       "copiesGoIn": "copies go in {{folder}}",
-      "createFrom": "Create from",
       "deleteTitle": "Delete Perforce copy “{{name}}”?",
       "deleteDescription": "This deletes the copy on this computer, its client on the Perforce server and its own stream if nothing was submitted to it. It cannot be undone.",
       "checkingCopy": "Checking the copy for checked-out files, changelists and shelves…",
@@ -27711,14 +27713,10 @@
       "andMore": "and {{more}} more",
       "deleted": "Deleted Perforce copy {{name}}",
       "manage": "Manage Perforce copies…",
-      "directlyOnStream": "{{stream}} directly (no new stream)",
-      "newStreamFrom": "New stream from {{stream}}",
       "searchStreams": "Search streams…",
       "noMatchingStream": "No matching stream.",
       "loadingStreams": "Loading streams…",
-      "newStreamFromHeading": "New stream from",
       "thisWorkspace": "this workspace",
-      "directlyHeading": "Work directly on",
       "minFreeSpace": "Minimum free space",
       "minFreeSpaceDescription": "Refuse to make a copy when the drive has less free space than this. A new copy takes about 1 GB, but opening it in Unity writes several GB more.",
       "skipPackageCache": "Leave out Unity's package cache",
