@@ -83,7 +83,7 @@ export class RuntimeBrowserProfiles {
       }
       const authority = this.host.getBrowserHostLeaseRegistry()
       const publish = (placement: RuntimeBrowserClientPlacement): void => {
-        this.host
+        const replaced = this.host
           .getRuntimeBrowserPageRegistry()
           .replaceClientPagePlacement(
             browserPageId,
@@ -92,7 +92,7 @@ export class RuntimeBrowserProfiles {
             undefined,
             profile.id
           )
-        this.host.notifyHeadlessBrowserSessionTabsChanged?.(clientPage.workspaceId)
+        this.host.notifyBrowserPageList(replaced)
       }
       // Deleted while the target resolved: the client would rebuild the page in a retired profile.
       requireBrowserProfile(profile.id)
@@ -255,7 +255,7 @@ export class RuntimeBrowserProfiles {
     const det = await import('../../../browser/cookies/sources/browser-cookie-detection')
     return {
       // Expose display metadata only; retain paths/keychain identifiers on the server.
-      browsers: det.detectInstalledBrowsers().map((browser) => ({
+      browsers: (await det.detectInstalledBrowsers()).map((browser) => ({
         family: browser.family,
         label: browser.label,
         profiles: browser.profiles,
@@ -285,14 +285,14 @@ export class RuntimeBrowserProfiles {
       import('../../../browser/cookies/sources/browser-cookie-detection'),
       import('../../../browser/cookies/browser-cookie-import')
     ])
-    const browsers = det.detectInstalledBrowsers()
+    const browsers = await det.detectInstalledBrowsers()
     let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
     if (!browser) {
       return browserCookieImportFailure('browserNotFound')
     }
 
     if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-      const reselected = det.selectBrowserProfile(browser, params.browserProfile)
+      const reselected = await det.selectBrowserProfile(browser, params.browserProfile)
       if (!reselected) {
         return browserCookieImportFailure('browserProfileDatabaseMissing', {
           profile: params.browserProfile

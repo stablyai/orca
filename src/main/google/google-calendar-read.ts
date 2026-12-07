@@ -213,13 +213,15 @@ export async function listCalendarEvents(
     const parsed = windowBound(value, timeZone, end)
     if (!parsed) {
       throw new GoogleToolError(
-        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time with its offset (2026-11-03T09:00:00-05:00).`
+        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time (2026-11-03T09:00 in the calendar's zone, or with an offset like 2026-11-03T09:00-05:00).`
       )
     }
     return parsed
   }
   const from = bound(args.from, false, zonedMidnight(today, timeZone))
-  const to = bound(args.to, true, zonedMidnight(addDays(today, 2), timeZone))
+  // A future start moves the default window; a past start still reads through tomorrow.
+  const endDay = zonedDate(Math.max(args.now, Date.parse(from)), timeZone)
+  const to = bound(args.to, true, zonedMidnight(addDays(endDay, 2), timeZone))
   const url = new URL(`${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events`)
   url.searchParams.set('timeMin', from)
   url.searchParams.set('timeMax', to)

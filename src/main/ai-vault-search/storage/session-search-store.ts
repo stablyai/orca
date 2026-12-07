@@ -8,7 +8,7 @@ import type {
 import type SyncDatabase from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import {
   fileIdentity,
@@ -25,6 +25,7 @@ import {
   SessionSearchOrphanCleanup
 } from './session-search-retention-delete'
 import { openSessionSearchDatabase } from './session-search-schema'
+import { SessionSearchFileRecords } from './session-search-file-records'
 import { seedSessionSearchDeletedRows } from './session-search-index-compaction'
 
 export class SessionSearchStore {
@@ -32,12 +33,14 @@ export class SessionSearchStore {
   private readonly writer: SessionSearchIndexWriter
   private readonly idleShrink = new SqliteIdleShrinkTimer()
   private closed = false
+  private dbClosed = false
   private retentionCutoffMs: number | null = null
   private readonly orphanCleanup: SessionSearchOrphanCleanup
   private coversTranscriptStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private resumableCursorStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private markFailedFileStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private updateFileStateStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private readonly records: SessionSearchFileRecords
 
   constructor(
     path: string,
@@ -46,7 +49,14 @@ export class SessionSearchStore {
         '[ai-vault-search] index write failed:',
         error instanceof Error ? error.name : 'IndexError'
       ),
-    private readonly onMessagesChanged: (delta: number) => void = () => undefined
+    private readonly onMessagesChanged: (delta: number) => void = () => undefined,
+    writerOptions?: {
+      commitChars?: number
+      scheduleDeferredCommit?: (
+        candidate: SessionFileCandidate,
+        run: () => Promise<boolean>
+      ) => void
+    }
   ) {
     this.db = openSessionSearchDatabase(path)
     ensureSessionSearchQuerySchema(this.db)
@@ -57,11 +67,13 @@ export class SessionSearchStore {
       onMessagesChanged,
       this.onError
     )
+    this.records = new SessionSearchFileRecords(this.db)
     this.writer = new SessionSearchIndexWriter(
       this.db,
-      SESSION_SEARCH_COMMIT_CHARS,
+      writerOptions?.commitChars ?? SESSION_SEARCH_COMMIT_CHARS,
       (sessionRowId) => this.orphanCleanup.request(sessionRowId),
-      onMessagesChanged
+      onMessagesChanged,
+      writerOptions?.scheduleDeferredCommit
     )
     this.orphanCleanup.request()
     this.scheduleIdleShrink()
@@ -70,6 +82,11 @@ export class SessionSearchStore {
   /** Keep reads synchronous: transactions or iterators held across awaits pin the WAL. */
   get connection(): SyncDatabase {
     this.scheduleIdleShrink()
+    return this.db
+  }
+
+  /** Read-only handle access for status polls and idle shrink without re-arming the shrink timer. */
+  get rawConnection(): SyncDatabase {
     return this.db
   }
 
@@ -99,7 +116,8 @@ export class SessionSearchStore {
   /** A cold list read must not rewrite a complete, unchanged search entry. */
   coversTranscript(candidate: SessionFileCandidate): boolean {
     const file = candidate.file
-    if (this.closed || typeof file.sizeBytes !== 'number') {
+    const stamp = fileVersionStamp(file)
+    if (this.closed || typeof stamp !== 'number') {
       return false
     }
     const identity = fileIdentity(file)
@@ -114,7 +132,7 @@ export class SessionSearchStore {
         this.coversTranscriptStmt.get(
           file.path,
           file.mtimeMs,
-          file.sizeBytes,
+          stamp,
           identity?.dev ?? null,
           identity?.dev ?? null,
           identity?.ino ?? null
@@ -191,31 +209,7 @@ export class SessionSearchStore {
   }
 
   files(): SessionSearchFileRow[] {
-    return (
-      this.db
-        .prepare(
-          // Numeric stat IDs may exceed SQLite's safe INTEGER-to-number read range.
-          `SELECT path, CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino,
-                  mtime_ms AS mtimeMs, size_bytes AS sizeBytes,
-                  state, fail_count AS failCount, failed_mtime_ms AS failedMtimeMs
-           FROM files`
-        )
-        .all() as (Omit<SessionSearchFileRow, 'identity'> & {
-        dev: number | null
-        ino: number | null
-      })[]
-    ).map((row) => ({
-      path: row.path,
-      identity:
-        typeof row.dev === 'number' && typeof row.ino === 'number'
-          ? { dev: row.dev, ino: row.ino }
-          : null,
-      mtimeMs: row.mtimeMs,
-      sizeBytes: row.sizeBytes,
-      state: row.state,
-      failCount: row.failCount,
-      failedMtimeMs: row.failedMtimeMs
-    }))
+    return this.records.files()
   }
 
   setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
@@ -242,39 +236,8 @@ export class SessionSearchStore {
     }
   }
 
-  stateCounts(): SessionSearchStateCounts {
-    const rows = this.db.prepare('SELECT state, count(*) AS n FROM files GROUP BY state').all() as {
-      state: SessionSearchFileState
-      n: number
-    }[]
-    const counts: SessionSearchStateCounts = {
-      current: 0,
-      due: 0,
-      failed: 0,
-      sessionsByAgent: this.sessionsByAgent(),
-      messages: 0
-    }
-    for (const row of rows) {
-      counts[row.state] = Number(row.n)
-    }
-    counts.messages = Number(
-      asRecord(this.db.prepare('SELECT count(*) AS n FROM messages').get())?.n ?? 0
-    )
-    return counts
-  }
-
-  // Count indexed sessions without scanning their messages on every status poll.
-  private sessionsByAgent(): Record<string, number> {
-    const rows = this.db.prepare('SELECT agent, count(*) AS n FROM sessions GROUP BY agent').all()
-    const counts: Record<string, number> = {}
-    for (const row of rows) {
-      const agent = asRecord(row)?.agent
-      const total = asRecord(row)?.n
-      if (typeof agent === 'string' && typeof total === 'number') {
-        counts[agent] = total
-      }
-    }
-    return counts
+  stateCounts(cachedMessages?: number): SessionSearchStateCounts {
+    return this.records.stateCounts(cachedMessages)
   }
 
   /** Only proven deletion permits removal; unreadable sources retain their indexed rows. */
@@ -285,6 +248,30 @@ export class SessionSearchStore {
       this.scheduleIdleShrink()
     } catch (error) {
       this.onError(error)
+    }
+  }
+
+  applySessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
+    if (this.closed || updates.length === 0) {
+      return []
+    }
+    const updated = this.records.updateSessionCwds(updates)
+    if (updated.length > 0) {
+      this.scheduleIdleShrink()
+    }
+    return updated
+  }
+
+  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean> {
+    if (this.closed) {
+      return Promise.resolve(false)
+    }
+    try {
+      this.applySessionCwds(updates)
+      return Promise.resolve(true)
+    } catch (error) {
+      this.onError(error)
+      return Promise.resolve(false)
     }
   }
 
@@ -307,19 +294,28 @@ export class SessionSearchStore {
     }
   }
 
-  close(): void {
-    // Repeated close calls throw ERR_INVALID_STATE in node:sqlite.
+  /** Fence writes and background cleanup immediately while an external maintenance step finishes. */
+  stopBackgroundWork(): void {
     if (this.closed) {
       return
     }
     this.closed = true
     this.idleShrink.clear()
-    this.coversTranscriptStmt = null
-    this.resumableCursorStmt = null
-    this.markFailedFileStmt = null
-    this.updateFileStateStmt = null
+    this.coversTranscriptStmt =
+      this.resumableCursorStmt =
+      this.markFailedFileStmt =
+      this.updateFileStateStmt =
+        null
     this.orphanCleanup.close()
+    this.records.close()
     this.writer.close()
-    this.db.close()
+  }
+
+  close(): void {
+    this.stopBackgroundWork()
+    if (!this.dbClosed) {
+      this.dbClosed = true
+      this.db.close()
+    }
   }
 }

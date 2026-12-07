@@ -52,7 +52,17 @@ export type WorktreeCardMetaBadgesProps = {
 }
 
 export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &
-  React.HTMLAttributes<HTMLDivElement>
+  React.HTMLAttributes<HTMLDivElement> & {
+    /** Wraps a lone Linear icon, e.g. in its details hover. */
+    wrapLinear?: (
+      badge: React.ReactElement<React.HTMLAttributes<HTMLElement>>,
+      item: WorkspaceAttachment | null
+    ) => React.ReactNode
+    /** Wraps a task reference stack (e.g. multiple Linear/Jira/GitHub issues) in its details hover. */
+    wrapTaskStack?: (
+      badge: React.ReactElement<React.HTMLAttributes<HTMLElement>>
+    ) => React.ReactNode
+  }
 
 export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   workspace?: Worktree
@@ -80,4 +90,6 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   onOpenAutomation?: (event: React.MouseEvent) => void
   onOpenAutomationRun?: (event: React.MouseEvent) => void
   hoverControl?: WorktreeCardDetailsHoverControl
+  /** False shows only the given review or task; 'reviews' or 'tasks' filters the linked-item list. */
+  linkedItems?: boolean | 'reviews' | 'tasks'
 }

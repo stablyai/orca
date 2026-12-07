@@ -187,6 +187,7 @@ describe('fleet gate combined-load', () => {
       name,
       elapsedMs: 15_000,
       main: {
+        chatStatusFrames: 300,
         outByChannel: {
           'pty:sideEffect': { n: 1_500 },
           'runtime:subscription:desktop-1': { n: 2_000 }
@@ -233,7 +234,13 @@ describe('fleet gate combined-load', () => {
           {
             name: 'composer',
             elapsedMs: 15_000,
-            main: { outByChannel: { 'pty:sideEffect': { n: 1_500 } } }
+            main: {
+              chatStatusFrames: 0,
+              outByChannel: {
+                'pty:sideEffect': { n: 1_500 },
+                'runtime:subscription:unrelated': { n: 225 }
+              }
+            }
           }
         ]
       })

@@ -1,21 +1,26 @@
 import { performance } from 'node:perf_hooks'
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
 import { enumerateHostProcesses, readExecutableNames } from '../../memory/host-process-index'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
-import { collectSubtree, type ProcIndex, type ProcRow } from '../../memory/process-index'
 import { claimPtyProcessTrees } from '../../memory/pty-process-trees'
 import {
   hasRegisteredPtyWithPid,
   listRegisteredPtys,
   type PtyRegistration
 } from '../../memory/pty-registry'
-import { SYSTEM_MEMORY_KEY_PREFIX } from './system-memory-details'
+import { getSystemMemoryDetails, SYSTEM_MEMORY_KEY_PREFIX } from './system-memory-details'
+import {
+  PTY_TREE_MEMORY_KEY_PREFIX,
+  renamePtyTreeMemoryDetails,
+  summarizePtyTreeMemory,
+  topByCommit,
+  type CrashReportDetails
+} from './pty-tree-memory-summary'
+
+export { renamePtyTreeMemoryDetails }
 
 // Why: app.getAppMetrics() cannot see PTY children (agents, shells), which can own the
 // commit an OOM exhausts. A host sweep spawns ps/PowerShell, so a pressure episode decides
 // when one is useful (its start, then new lows) and a global token bucket caps how often.
-
-type CrashReportDetails = Record<string, CrashReportDetailValue>
 
 export const PTY_TREE_MEMORY_MIN_SAMPLE_INTERVAL_MS = 30_000
 // At most 4 + 12 sweeps in any hour, 12/h sustained, failures included.
@@ -32,9 +37,7 @@ const PRESSURE_HEADROOM_MAX_MB = 4096
 const PRESSURE_HEADROOM_FRACTION = 0.2
 // Below this, spawning PowerShell could itself tip the host over; keep the earlier sample.
 const MIN_HEADROOM_TO_SAMPLE_MB = 256
-const TOP_PROCESS_COUNT = 3
-const BYTES_PER_MB = 1024 * 1024
-const KEY_PREFIX = 'ptyTreeMemoryPreGone'
+const SWEEP_OVERALL_TIMEOUT_MS = 10_000
 
 type PtyTreeMemorySample = {
   details: CrashReportDetails
@@ -63,8 +66,8 @@ const admission: {
 }
 
 let episode: PressureEpisode | null = null
-let inFlight = false
 let generation = 0
+let activeSweep: Promise<PtyTreeMemorySample | null> | null = null
 
 function hostDetail(details: CrashReportDetails, suffix: string): number | undefined {
   const value = details[`${SYSTEM_MEMORY_KEY_PREFIX}${suffix}`]
@@ -151,6 +154,55 @@ function admitSweep(nowMs: number): boolean {
   return true
 }
 
+function withSweepTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms)
+    timer.unref?.()
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(null)
+      }
+    )
+  })
+}
+
+function startSharedSweep(
+  ptys: readonly PtyRegistration[],
+  daemonPid: number | null,
+  nowMs: number,
+  onSuccess?: () => void
+): Promise<PtyTreeMemorySample | null> {
+  const startedGeneration = generation
+  // Skip CPU: it would reset the resource view's CPU baseline.
+  const pending = withSweepTimeout(collectPtyTreeMemory(ptys, daemonPid), SWEEP_OVERALL_TIMEOUT_MS)
+    .then((details) => {
+      if (startedGeneration !== generation) {
+        return null
+      }
+      if (!details) {
+        admission.consecutiveFailures += 1
+        return null
+      }
+      const next: PtyTreeMemorySample = { details, sampledAtMs: nowMs }
+      sample = next
+      admission.consecutiveFailures = 0
+      onSuccess?.()
+      return next
+    })
+    .finally(() => {
+      if (activeSweep === pending) {
+        activeSweep = null
+      }
+    })
+  activeSweep = pending
+  return pending
+}
+
 /** Called with each host sample; sweeps at an episode's start and new lows, within budget. */
 export function notePreGoneHostMemorySample(
   hostDetails: CrashReportDetails,
@@ -162,7 +214,7 @@ export function notePreGoneHostMemorySample(
   const headroomMB = trackEpisode(hostDetails, platform)
   const current = episode
   if (
-    inFlight ||
+    activeSweep ||
     headroomMB === null ||
     !current ||
     !sweepUseful(current, headroomMB) ||
@@ -174,40 +226,20 @@ export function notePreGoneHostMemorySample(
   // Capture what to attribute now: a PTY closing mid-sweep must not erase its evidence.
   const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
   const daemonPid = getKnownLocalDaemonPid()
-  inFlight = true
-  const startedGeneration = generation
-  // Skip CPU: it would reset the resource view's CPU baseline.
-  void collectPtyTreeMemory(ptys, daemonPid)
-    .then((details) => {
-      if (startedGeneration !== generation) {
-        return
-      }
-      if (!details) {
-        admission.consecutiveFailures += 1
-        return
-      }
-      sample = { details, sampledAtMs: nowMs }
-      current.sweptLowMB = headroomMB
-      admission.consecutiveFailures = 0
-    })
-    .catch(() => {
-      // Keep the earlier sample; a failed sweep proves nothing about the tree.
-      if (startedGeneration === generation) {
-        admission.consecutiveFailures += 1
-      }
-    })
-    .finally(() => {
-      if (startedGeneration === generation) {
-        inFlight = false
-      }
-    })
+  void startSharedSweep(ptys, daemonPid, nowMs, () => {
+    current.sweptLowMB = headroomMB
+  })
 }
 
 async function collectPtyTreeMemory(
   ptys: readonly PtyRegistration[],
   daemonPid: number | null
 ): Promise<CrashReportDetails | null> {
-  const index = await enumerateHostProcesses({ trackCpu: false, withNames: true })
+  const index = await enumerateHostProcesses({
+    trackCpu: false,
+    withNames: true,
+    withStartTimes: true
+  })
   if (index.byPid.size === 0) {
     return null
   }
@@ -217,99 +249,57 @@ async function collectPtyTreeMemory(
   return summarizePtyTreeMemory(index, ptys, daemonPid, rows, top)
 }
 
-const toMB = (bytes: number): number => Math.round(Math.max(0, bytes) / BYTES_PER_MB)
-
-function sumMemory(rows: readonly ProcRow[]): { memory: number; commit: number | null } {
-  let memory = 0
-  let commit: number | null = 0
-  for (const row of rows) {
-    memory += row.memory
-    // One unreadable counter makes the total unknown, not smaller.
-    commit = commit === null || row.privateMemory === undefined ? null : commit + row.privateMemory
+function formatIncidentSample(
+  entry: PtyTreeMemorySample | null,
+  nowMs: number
+): CrashReportDetails | null {
+  if (!entry) {
+    return null
   }
-  return { memory, commit }
-}
-
-function addMemoryDetails(
-  details: CrashReportDetails,
-  label: string,
-  total: { memory: number; commit: number | null }
-): void {
-  details[`${KEY_PREFIX}${label}MemoryMB`] = toMB(total.memory)
-  if (total.commit !== null) {
-    details[`${KEY_PREFIX}${label}CommitMB`] = toMB(total.commit)
+  return {
+    [`${PTY_TREE_MEMORY_KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - entry.sampledAtMs),
+    ...entry.details
   }
 }
 
-/** One linear pass keeping the largest few; no sort of the whole tree. */
-function topByCommit(rows: readonly ProcRow[]): ProcRow[] {
-  const rank = (row: ProcRow): number => row.privateMemory ?? row.memory
-  const top: ProcRow[] = []
-  for (const row of rows) {
-    let at = top.length
-    while (at > 0 && rank(top[at - 1]) < rank(row)) {
-      at -= 1
-    }
-    if (at < TOP_PROCESS_COUNT) {
-      top.splice(at, 0, row)
-      top.length = Math.min(top.length, TOP_PROCESS_COUNT)
-    }
+/** Share one bounded, headroom-gated sweep across pressure sampling and incident callers. */
+export function capturePtyTreeMemoryAtIncident({
+  allowCachedFallback = false,
+  nowMs = Date.now(),
+  monotonicMs = performance.now(),
+  platform = process.platform,
+  hostDetails
+}: {
+  allowCachedFallback?: boolean
+  nowMs?: number
+  monotonicMs?: number
+  platform?: NodeJS.Platform
+  hostDetails?: CrashReportDetails
+} = {}): Promise<CrashReportDetails | null> {
+  if (activeSweep) {
+    return activeSweep.then((captured) =>
+      formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
+    )
   }
-  return top
-}
-
-function summarizePtyTreeMemory(
-  index: ProcIndex,
-  ptys: readonly PtyRegistration[],
-  daemonPid: number | null,
-  rows: readonly ProcRow[],
-  top: readonly ProcRow[]
-): CrashReportDetails {
-  const details: CrashReportDetails = {
-    [`${KEY_PREFIX}PtyCount`]: ptys.length,
-    [`${KEY_PREFIX}ProcessCount`]: rows.length,
-    [`${KEY_PREFIX}MemoryMetric`]: index.memoryMetric
+  if (!hasRegisteredPtyWithPid()) {
+    return Promise.resolve(null)
   }
-  addMemoryDetails(details, '', sumMemory(rows))
-  // getAppMetrics omits the detached daemon. Its other descendants (console hosts, PTYs
-  // the registry could not attribute) are reported apart so they never read as daemon memory.
-  // The authenticated pid may be stale (restart, pid reuse): require it to parent a PTY root.
-  // Windows keeps a dead parent's pid, so there it must also provably predate that root.
-  const daemonStart = daemonPid === null ? undefined : index.byPid.get(daemonPid)?.startTicks
-  const parentsPtyRoot =
-    daemonPid !== null &&
-    ptys.some((pty) => {
-      const root = pty.pid == null ? undefined : index.byPid.get(pty.pid)
-      if (root?.ppid !== daemonPid) {
-        return false
-      }
-      if (process.platform !== 'win32') {
-        return true
-      }
-      return (
-        daemonStart !== undefined && root.startTicks !== undefined && daemonStart <= root.startTicks
-      )
-    })
-  if (daemonPid !== null && parentsPtyRoot) {
-    const daemonRow = index.byPid.get(daemonPid)
-    if (daemonRow) {
-      addMemoryDetails(details, 'Daemon', sumMemory([daemonRow]))
-      const claimed = new Set(rows.map((row) => row.pid))
-      const others = collectSubtree(index, daemonPid, claimed).flatMap((pid) =>
-        pid === daemonPid ? [] : (index.byPid.get(pid) ?? [])
-      )
-      addMemoryDetails(details, 'Unattributed', sumMemory(others))
-    }
+  const currentHost = hostDetails ?? getSystemMemoryDetails(platform)
+  const headroom = hostMemoryHeadroom(currentHost, platform)
+  if (
+    headroom === null ||
+    headroom.headroomMB < MIN_HEADROOM_TO_SAMPLE_MB ||
+    !admitSweep(monotonicMs)
+  ) {
+    return Promise.resolve(allowCachedFallback ? formatIncidentSample(sample, nowMs) : null)
   }
-  top.forEach((row, i) => {
-    const key = `${KEY_PREFIX}Top${i + 1}`
-    details[`${key}Name`] = row.name ?? 'unknown'
-    details[`${key}MemoryMB`] = toMB(row.memory)
-    if (row.privateMemory !== undefined) {
-      details[`${key}CommitMB`] = toMB(row.privateMemory)
-    }
-  })
-  return details
+  const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
+  if (ptys.length === 0) {
+    return Promise.resolve(null)
+  }
+  return startSharedSweep(ptys, getKnownLocalDaemonPid(), nowMs).then((captured) =>
+    formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
+  )
 }
 
 export function preGonePtyTreeMemoryDetails(nowMs: number): CrashReportDetails {
@@ -317,7 +307,7 @@ export function preGonePtyTreeMemoryDetails(nowMs: number): CrashReportDetails {
     return {}
   }
   return {
-    [`${KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - sample.sampledAtMs),
+    [`${PTY_TREE_MEMORY_KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - sample.sampledAtMs),
     ...sample.details
   }
 }

@@ -24,6 +24,7 @@ import {
   failedLooksInARow,
   LOOK_FAILURES_TO_TURN_OFF,
   lookFailureIsQuiet,
+  supersededLimitedLooks,
   usageLimitAlreadyNoted
 } from './bot-look-around-failures'
 import { lookAroundPrompt } from './bot-look-around-prompt'
@@ -129,13 +130,8 @@ export class BotLookAroundRunner {
           }
           continue
         }
-        const slot = lookAroundDueAt(
-          setting,
-          state,
-          now,
-          true,
-          this.deps.selectedAccount?.(bot.agent)
-        )
+        const selectedAccount = this.deps.selectedAccount?.(bot.agent)
+        const slot = lookAroundDueAt(setting, state, now, true, selectedAccount)
         const limited = state.runs.findLast((run) => run.endedAt !== undefined)
         // Only the slot the limited look took finishes in its chat; later slots are their own.
         if (
@@ -239,6 +235,10 @@ export class BotLookAroundRunner {
         void sessions.release(sessionId)
       }
     }
+    const superseded = supersededLimitedLooks(this.deps.store.get(bot.id).runs)
+    this.deps.closeSupersededLooks(superseded).catch((error: unknown) => {
+      console.warn('[bots] could not close a superseded look', error)
+    })
     if (failed && failedLooksInARow(this.deps.store.get(bot.id)) >= LOOK_FAILURES_TO_TURN_OFF) {
       await this.deps.turnOff(bot).catch((error: unknown) => {
         console.warn('[bots] could not turn off a failing Look around', error)

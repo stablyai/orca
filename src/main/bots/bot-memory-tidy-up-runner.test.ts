@@ -486,6 +486,7 @@ it('preserves Look around same-bot turn ownership when stopUntilIdle times out',
       turnRunning: deps.turnRunning,
       usageLimitOf: async () => null,
       usageLimitContinues: async () => false,
+      closeSupersededLooks: async () => {},
       turnOff: async () => {},
       power: { ...deps.power, awakeNow: () => awake },
       now: deps.now
@@ -585,6 +586,74 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
     expect(after.last?.learned).toHaveLength(1)
     expect(notes).toEqual([1])
     expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('runs stripExpiredAttachments after acquiring a slot and bounds it under the read timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    let activeStrip = 0
+    let peakStrip = 0
+    const promptsSent: string[] = []
+    const stripInputs: string[] = []
+    let stripCalls = 0
+    const memoryMarker = '- 2026-12-01 keep MEMORY.md verbatim: remember this'
+    const baseReadText = deps.fs.readText
+    deps.fs = {
+      ...deps.fs,
+      readText: async (path) =>
+        path.endsWith('/MEMORY.md') ? `${memoryMarker}\n` : baseReadText(path)
+    }
+    deps.stripExpiredAttachments = async (text) => {
+      stripCalls += 1
+      stripInputs.push(text)
+      activeStrip += 1
+      peakStrip = Math.max(peakStrip, activeStrip)
+      try {
+        // First two bots hang on attachment checks; third bot succeeds once a slot frees.
+        if (stripCalls <= TIDY_UP_CONCURRENCY) {
+          return await new Promise<string>(() => {})
+        }
+        return text.replace('remember this', 'remember sanitized')
+      } finally {
+        activeStrip -= 1
+      }
+    }
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      promptsSent.push(input.text)
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    // Only slot holders call stripExpiredAttachments; queued bot-2 has not started it yet.
+    expect(stripCalls).toBe(TIDY_UP_CONCURRENCY)
+    expect(peakStrip).toBe(TIDY_UP_CONCURRENCY)
+    expect(promptsSent).toEqual([])
+
+    // Timeout ends the hung attachment reads and frees slots so bot-2 runs with sanitized chats
+    // while MEMORY.md lines stay untouched.
+    awake = TIDY_UP_RUN_LIMIT_MS + 1
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.error).toBeDefined()
+    expect(tidyUpState(states.get('bot-1') ?? {}).runs[0]?.error).toBeDefined()
+    expect(promptsSent).toHaveLength(1)
+    expect(stripInputs.every((input) => !input.includes('keep MEMORY.md verbatim'))).toBe(true)
+    expect(promptsSent[0]).toContain(memoryMarker)
+    expect(promptsSent[0]).toContain('remember sanitized')
+
+    for (const [sessionId, end] of ends) {
+      ends.delete(sessionId)
+      end({ outcome: 'failure', message: '' })
+    }
+    await vi.advanceTimersByTimeAsync(0)
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     vi.useRealTimers()

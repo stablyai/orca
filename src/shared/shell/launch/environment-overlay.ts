@@ -1,3 +1,8 @@
+/** Reject empty names, `=`, and NUL, which cannot form valid POSIX/Windows `NAME=VALUE` entries. */
+export function isValidEnvironmentVariableName(name: string): boolean {
+  return name.length > 0 && !name.includes('=') && !name.includes('\0')
+}
+
 /** Windows children select the first sorted alias, so configured names must replace every alias. */
 export function overlayEnvironmentVariables<T extends string | undefined>(
   base: Readonly<Record<string, T>>,
@@ -19,4 +24,35 @@ export function overlayEnvironmentVariables<T extends string | undefined>(
     }
   }
   return { ...merged, ...normalized }
+}
+
+/** Apply launch-env overrides and clear their written keys from `envToDelete` so a later finalize step keeps them. */
+export function overlayLaunchEnvironment(
+  base: { env: Readonly<Record<string, string>>; envToDelete: readonly string[] },
+  platform: NodeJS.Platform,
+  ...overlays: readonly (Readonly<Record<string, string>> | undefined)[]
+): { env: Record<string, string>; envToDelete: string[] } {
+  let env: Record<string, string> = { ...base.env }
+  const writtenKeys = new Set<string>()
+  for (const overrides of overlays) {
+    if (!overrides) {
+      continue
+    }
+    const keys = Object.keys(overrides)
+    if (keys.length === 0) {
+      continue
+    }
+    env = overlayEnvironmentVariables(env, overrides, platform)
+    // Match exact written keys (uppercased on Windows) so differently-cased stale aliases stay in `envToDelete`.
+    for (const key of keys) {
+      writtenKeys.add(platform === 'win32' ? key.toUpperCase() : key)
+    }
+  }
+  return {
+    env,
+    envToDelete:
+      writtenKeys.size === 0
+        ? [...base.envToDelete]
+        : base.envToDelete.filter((key) => !writtenKeys.has(key))
+  }
 }

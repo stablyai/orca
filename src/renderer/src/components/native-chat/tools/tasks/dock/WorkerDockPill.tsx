@@ -20,7 +20,7 @@ const CHIP_ROOM = '--native-chat-worker-chip-room'
 const CHIP_FLOOR = '--native-chat-worker-chip-floor'
 // Raised over the transcript, opaque even when the chat's message-box surface is translucent.
 export const WORKER_DOCK_SURFACE_CLASS =
-  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] text-foreground'
+  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))] text-foreground'
 
 /** The chip's one dot: the worst state among the workers. Red needs you, the dot grid while
  *  work runs, yellow waiting, green done; false (nothing could be read) is a grey ring. */
@@ -51,8 +51,10 @@ function WorkerDockChipLabel({ label }: { label: string }) {
   return (
     <span data-worker-dock-pill-title="" className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
       <span className={rest.length ? 'shrink-0' : 'min-w-0 truncate'}>{lead}</span>
-      {/* A no-break space: a plain one would collapse at the item's edge. */}
-      {rest.length ? <span className="shrink-0">{`\u00a0· ${rest.join(' · ')}`}</span> : null}
+      {/* Each trailing segment wraps on its own, so a narrow pane drops the rightmost count first. */}
+      {rest.map((part, index) => (
+        <span key={index} className="shrink-0">{`\u00a0· ${part}`}</span>
+      ))}
     </span>
   )
 }

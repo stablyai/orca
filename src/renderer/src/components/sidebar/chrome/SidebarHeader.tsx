@@ -12,6 +12,7 @@ import { Bell } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { resolveWorkspaceGroupBy } from '../../../../../shared/workspace-view/workspace-view-options'
 
 const LazyAgentsSidebarIntroPopoverContent = lazyWithRetry(
   () =>
@@ -29,6 +30,8 @@ type SidebarHeaderProps = {
   activityTooltipTarget?: React.Ref<HTMLSpanElement>
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  /** Rail on: Activity portals its row count here, after the title. */
+  activityCountTarget?: React.Ref<HTMLSpanElement>
   /** Only with Bots present, so the sidebar never folds down to nothing. */
   collapsible?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
@@ -40,6 +43,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   activityTooltipTarget,
   onWorkspaceBoardMenuOpenChange,
   activityOptionsTarget,
+  activityCountTarget,
   collapsible = false,
   projectsCollapseTarget
 }: SidebarHeaderProps) {
@@ -47,7 +51,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   // Subscribe this memoized header to locale changes before using translate().
   useTranslation()
   const sidebarBody = useAppStore((s) => s.sidebarBody ?? 'workspaces')
-  const groupBy = useAppStore((s) => s.groupBy)
+  const groupBy = useAppStore(resolveWorkspaceGroupBy)
   const setSidebarBody = useAppStore((s) => s.setSidebarBody)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const agentsViewActive = sidebarBody === 'agents'
@@ -105,7 +109,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
           className="relative flex shrink-0 items-center empty:hidden"
         />
       }
-
+      summary={
+        inboxShowing ? (
+          <span ref={activityCountTarget} className="flex shrink-0 items-center empty:hidden" />
+        ) : undefined
+      }
       actions={
         <>
           {activityInbox ? null : (

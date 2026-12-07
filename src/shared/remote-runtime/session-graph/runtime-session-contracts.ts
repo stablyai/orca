@@ -3,6 +3,7 @@ import type {
   AgentSenderPublication,
   AgentSenderRevision
 } from '../../orchestration/mailbox/agent-sender-associations'
+import type { AgentSenderPublicationDelta } from '../../orchestration/mailbox/agent-sender-publication-delta'
 import type { MobileProjectSectionCatalog } from '../../sidebar-list/catalog/mobile-project-sections-contract'
 import type { AgentStatusOrchestrationContext } from '../../agent-status/contracts/agent-status-types'
 import type { RemoteServerUpdateSupport } from '../host-catalog/remote-server-update'
@@ -14,6 +15,7 @@ import type {
   RuntimeDegradation
 } from '../protocol/runtime-capability-degradation'
 import type { TabGroupLayoutNode } from '../../workspace-layout/tab-groups/tab-types'
+import type { WindowWorkspaceView } from '../../workspace-layout/workspace-layout-reported-view'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type {
   RuntimeMobileSessionClientTab,
@@ -186,8 +188,8 @@ export type RuntimeSyncWindowGraph = {
   terminalGroupGridSizes?: Record<string, { cols: number; rows: number }>
   /** The grid a workspace with a single tab group gets, for one the window is not showing. */
   singleGroupWorkspaceGridSize?: { cols: number; rows: number }
-  /** Merge changed workspace selections; absent leaves prior entries, null means none shown. Layout-owner builds only. */
-  activeGroupByWorkspace?: Record<string, string | null>
+  /** Layout-owner builds: each changed main-owned workspace's view, whole; absent ones keep the last. */
+  viewByWorkspace?: Record<string, WindowWorkspaceView>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
   /** The orchestration revision this window last applied; main omits an unchanged projection. */
@@ -208,6 +210,8 @@ export type RuntimeNativeChatLaunchDraftResolution = {
 
 export type RuntimeSyncWindowGraphResult = RuntimeStatus & {
   agentSenderAssociations?: AgentSenderPublication
+  /** Sent instead of the full publication when only a subset of rows changed from the window's base. */
+  agentSenderDelta?: AgentSenderPublicationDelta
   /** Sent instead of the publication when the window's base is still current. */
   agentSenderRevision?: AgentSenderRevision
   agentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>
@@ -238,6 +242,25 @@ export type RuntimeMobileSessionTabMove =
     })
 
 export type RuntimeMobileSessionTabMoveResult = { moved: true }
+
+/** `session.tabs.reopenClosed`: the newest user-closed tab came back as `tabId`, or none was left.
+ *  'client': it was the asking desktop's own browser tab, which that desktop makes again itself. */
+export type RuntimeSessionTabsReopenClosedResult =
+  | { reopened: true; tabId: string }
+  | { reopened: 'client'; browser: RuntimeReopenedClientBrowserTab }
+  | { reopened: false }
+
+export type RuntimeReopenedClientBrowserTab = {
+  /** The tab's old browser record id, which names it in that desktop's own reopen list. */
+  browserTabId: string
+  url: string
+  profileId?: string
+  groupId?: string
+  index?: number
+  customTitle?: string
+  color?: string
+  isPinned?: true
+}
 
 export type RuntimeMobileSessionTabCloseResult = {
   closed: true
@@ -294,6 +317,8 @@ export type RuntimeMobileSessionRetiredTerminalSurface = {
 
 export type RuntimeMobileSessionTabsResult = {
   agentSenderAssociations?: AgentSenderPublication
+  /** Set when mobile frame/reply budgeting drops a sender revision so clients reconcile via RPC or clear stale senders. */
+  agentSenderAssociationsOmitted?: AgentSenderRevision
   worktree: string
   /** Query-only truth about an executing launch that owns this workspace's first surface. */
   initialSurfaceLaunch?: { launchId: string; agent: TuiAgent }
@@ -307,6 +332,8 @@ export type RuntimeMobileSessionTabsResult = {
   tabGroupLayout?: TabGroupLayoutNode | null
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
   tabs: RuntimeMobileSessionClientTab[]
+  /** A teammate's own list: when it last gained or lost a tab. Absent from older hosts. */
+  tabListChangedAt?: number
   /** After restart, client-hosted browser rows may be unknown while terminals are authoritative. Preserve absent
    * client-hosted rows until reattachment; clear this flag on host attach or deadline so absent hosts cannot hold rows forever. */
   clientHostedPagesUnreconciled?: true

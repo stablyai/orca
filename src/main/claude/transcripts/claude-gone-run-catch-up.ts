@@ -18,13 +18,12 @@ import {
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { restoreJournalSqlFailure } from '../../native-chat/agent-session-journal/journal-sql-failure'
+import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
-import { isStructuredAgentSessionCommandTurnId } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 type Journal = StructuredAgentSessionGoneRun['journal']
 
@@ -80,7 +79,7 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
       claudeConfigDir: found.home,
       transcriptPath: found.filePath,
       ...(cwd ? { cwd } : {}),
-      sink: atRestHistorySink(journal, record.currentFence),
+      sink: createAtRestHistorySink(journal, record.currentFence),
       timeoutMs: IMPORT_MS,
       // A command turn (such as a compaction) ends by its own result, never by a reply's text.
       ...(runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
@@ -181,21 +180,22 @@ async function completeRunningTurn(
   itemId: string,
   end: ClaudeTranscriptTurnEnd
 ): Promise<void> {
-  const running = await journal.reads.runningTurn()
-  const turn = readAgentJournalTurn(running?.item.body)
-  if (!running || running.item.itemId !== itemId || turn?.state !== 'running') {
+  // Catch-up may have imported later turns after this one ended, so read the running turn by id.
+  const item = await journal.reads.item(itemId)
+  const turn = readAgentJournalTurn(item?.body)
+  if (!item || turn?.state !== 'running') {
     return
   }
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
   const completedAt = end.at === undefined ? undefined : Math.max(end.at, began)
   await journal.appendLifecycleBatch({
-    settlementId: `claude-transcript-turn-end:${running.item.itemId}`,
+    settlementId: `claude-transcript-turn-end:${item.itemId}`,
     fence,
     mutations: [
       {
         kind: 'item',
-        itemId: running.item.itemId,
+        itemId: item.itemId,
         body: agentJournalTurnBody({
           ...kept,
           state: 'completed',
@@ -207,40 +207,4 @@ async function completeRunningTurn(
       }
     ]
   })
-}
-
-/** Writes a catch-up's commits straight to a chat no agent holds; it never publishes. */
-function atRestHistorySink(journal: Journal, fence: number): StructuredAgentSessionEventSink {
-  let written: Promise<{ ok: true } | { ok: false; error: unknown }> = Promise.resolve({ ok: true })
-  return {
-    appendItem: () => {},
-    appendTombstone: () => {},
-    publish: () => {},
-    journalHistory: () => journal,
-    written: () => written,
-    tryAppendTransition: (transition) => {
-      const steps = transition.steps.flatMap((step) =>
-        step.kind === 'settlement' ? [{ ...step, fence, ownerFence: fence }] : []
-      )
-      if (steps.length !== transition.steps.length) {
-        return { accepted: false, reason: 'closed' }
-      }
-      written = written.then(async (previous) => {
-        if (!previous.ok) {
-          return previous
-        }
-        try {
-          const result = await journal.appendSteps(steps, transition.beforeRun)
-          transition.onResolved?.(result.outcomes, result)
-          if (result.failure) {
-            throw restoreJournalSqlFailure(result.failure)
-          }
-          return { ok: true as const }
-        } catch (error) {
-          return { ok: false as const, error }
-        }
-      })
-      return { accepted: true }
-    }
-  }
 }

@@ -156,6 +156,16 @@ export async function listWorktreeGraph(
   }
 }
 
+/** Coalesce strict visible graph reads without per-worktree sparse-checkout probes. */
+export async function listVisibleWorktreeGraphSharedStrict(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<GitWorktreeInfo[]> {
+  const worktrees = await readSharedRawWorktreeGraph(repoPath, options)
+  throwIfSignalAborted(options.signal)
+  return filterVisibleWorktrees(worktrees, options)
+}
+
 /** Coalesce strict reads separately so Git failures still reject. */
 export async function listWorktreesSharedStrict(
   repoPath: string,
@@ -166,13 +176,13 @@ export async function listWorktreesSharedStrict(
   return annotateSparseCheckoutStatus(repoPath, filterVisibleWorktrees(worktrees, options), options)
 }
 
-/** Isolate scans that reject failures but return [] for confirmed missing/non-repos. */
+/** Isolate graph-only scans that reject failures but return [] for confirmed missing/non-repos. */
 export async function listWorktreesSharedStrictAllowingTrueEmpty(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   try {
-    return await listWorktreesSharedStrict(repoPath, options)
+    return await listVisibleWorktreeGraphSharedStrict(repoPath, options)
   } catch (err) {
     if (options.signal?.aborted) {
       throw err

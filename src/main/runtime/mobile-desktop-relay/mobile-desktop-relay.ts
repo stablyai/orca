@@ -1,8 +1,6 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
-import { verifyRelayedGitHubAuthority } from './relay-github-authority'
-import { createRelayedBrowserTab } from './relayed-browser-tab-create'
-import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
+import { runRelayedRequestPreflight } from './relayed-request-preflight'
 import { randomUUID } from 'node:crypto'
 import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -15,11 +13,18 @@ import {
   type OpenedRelayLink,
   type RelayedPhone
 } from './mobile-desktop-relay-link'
+import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
+import { RuntimeClientHostWatch } from './runtime-client-host-watch'
+import type { RelayedRuntimeClients } from './relayed-runtime-clients'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
-import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
-import { RELAYED_STREAM_CARRIERS } from './relayed-stream-carriers'
+import {
+  relayedStatusRewriter,
+  type MobileDesktopRelayHost,
+  type MobileDesktopRelayHosts
+} from './mobile-desktop-relay-hosts'
+import { RelayedBinaryLanes } from './relayed-binary-lanes'
 import {
   declareRelayedPhoneCapabilities,
   rewriteRelayedPhoneRequest,
@@ -34,13 +39,16 @@ const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
  * Replies stay opaque except stream-id renumbering; replace every upstream desktop-token occurrence. */
 export class MobileDesktopRelay {
   private readonly links = new Map<string, RelayLink>()
+  readonly binaryLanes = new RelayedBinaryLanes((link, error) => this.endLink(link, error))
   private readonly grants: DelegatedPhoneGrantCache
   private readonly stopRetirementWatch: () => void
+  readonly runtimeHosts: RuntimeClientHostWatch
 
   constructor(
     private readonly options: RelayedDesktopDefaults & {
       hosts: MobileDesktopRelayHosts
       listPhones: ListRelayedPhones
+      runtimeClients?: RelayedRuntimeClients
       relayedPhoneServers: RelayedPhoneServers
       allocateStreamId: () => number
       prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
@@ -51,6 +59,9 @@ export class MobileDesktopRelay {
       options.listPhones,
       options.relayedPhoneServers
     )
+    this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
+      this.endLink(link, unavailable(why))
+    )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
     )
@@ -58,6 +69,7 @@ export class MobileDesktopRelay {
 
   dispose(): void {
     this.stopRetirementWatch()
+    this.runtimeHosts.dispose()
     for (const link of this.links.values()) {
       this.endLink(link, unavailable('The paired desktop stopped relaying.'))
     }
@@ -72,18 +84,12 @@ export class MobileDesktopRelay {
   async forward(
     phone: RelayedPhone,
     environmentId: string,
-    request: { id: string; method: string },
+    request: { id: string; method: string; binaryChannel?: unknown },
     frame: string
   ): Promise<void> {
-    if (RELAYED_STREAM_CARRIERS.get(request.method) === 'phone-binary-frames') {
-      phone.reply(
-        failure(
-          request.id,
-          'forbidden',
-          `Method '${request.method}' is driven by binary frames, which the desktop does not relay`
-        )
-      )
-      return
+    const refusal = this.binaryLanes.refusal(phone, request)
+    if (refusal) {
+      return phone.reply(refusal, request.method)
     }
     let link: RelayLink
     try {
@@ -93,22 +99,39 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      phone.reply(failure(request.id, refusal.code, refusal.message))
+      phone.reply(failure(request.id, refusal.code, refusal.message), request.method)
+      return
+    }
+    if (!this.binaryLanes.claim(link, request)) {
       return
     }
     link.replies.noteForwarded(request.id, {
+      method: request.method,
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
-          : undefined
+          : undefined,
+      rewriteStatusResult: relayedStatusRewriter(this.options.hosts, request.method)
+    })
+    const pendingGeneration = applyRelayedGenerationCancellation({
+      registry: link.pendingGenerations,
+      replies: link.replies,
+      request,
+      frame,
+      isCurrent: () => this.isCurrent(link),
+      replyPhone: (reply, method) => phone.reply(reply, method)
     })
     link.opened.then(
       async ({ socket, hostToken, host }) => {
         // An opening link may already have ended and answered; never send its request late.
-        if (!this.isCurrent(link)) {
+        if (!this.isCurrent(link) || pendingGeneration?.canceled) {
+          this.binaryLanes.release(link, request.id)
+          if (pendingGeneration) {
+            link.pendingGenerations.clear(pendingGeneration)
+          }
           return
         }
-        const outgoing = withRelayedDesktopDefaults(
+        let outgoing = withRelayedDesktopDefaults(
           rewriteRelayedPhoneRequest(frame, phone.deviceToken, hostToken),
           request.method,
           environmentId,
@@ -116,57 +139,26 @@ export class MobileDesktopRelay {
           this.options
         )
         try {
-          if (request.method === 'status.get') {
-            await this.options.prepareBrowserHost?.(host)
-          }
-          if (
-            request.method === 'browser.tabCreate' &&
-            (await createRelayedBrowserTab({
-              hosts: this.options.hosts,
-              prepareBrowserHost: this.options.prepareBrowserHost,
-              link,
-              frame: outgoing,
-              socket,
-              isCurrent: () => this.isCurrent(link),
-              timeoutMs: RELAY_CONNECT_TIMEOUT_MS
-            }))
-          ) {
-            return
-          }
-          const verification = verifyRelayedGitHubAuthority({
-            method: request.method,
-            frame: outgoing,
+          const preflightFrame = await runRelayedRequestPreflight({
+            hosts: this.options.hosts,
+            prepareBrowserHost: this.options.prepareBrowserHost,
+            link,
+            request,
+            outgoing,
             socket,
-            replies: link.replies,
+            host,
+            pendingGeneration,
             isCurrent: () => this.isCurrent(link),
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
           })
-          if (verification) {
-            await verification
+          if (preflightFrame === null || !this.isCurrent(link) || pendingGeneration?.canceled) {
+            return this.binaryLanes.release(link, request.id)
           }
-          if (!this.isCurrent(link)) {
-            return
+          outgoing = preflightFrame
+        } finally {
+          if (pendingGeneration) {
+            link.pendingGenerations.clear(pendingGeneration)
           }
-        } catch (error) {
-          if (this.isCurrent(link)) {
-            const reply = link.replies.text(
-              failure(
-                request.id,
-                request.method === 'browser.tabCreate' ||
-                  request.method === 'status.get' ||
-                  (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
-                  ? 'remote_runtime_unavailable'
-                  : 'runtime_source_mismatch',
-                error instanceof Error
-                  ? error.message
-                  : 'Unable to confirm the executing Orca server.'
-              )
-            )
-            if (reply) {
-              phone.reply(reply)
-            }
-          }
-          return
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
@@ -204,6 +196,8 @@ export class MobileDesktopRelay {
   }
 
   closePhoneConnection(connectionId: string): void {
+    this.binaryLanes.forgetSocket(connectionId)
+    this.runtimeHosts.connectionClosed(connectionId)
     for (const link of this.links.values()) {
       if (link.phone.connectionId === connectionId) {
         this.endLink(link, null)
@@ -264,29 +258,18 @@ export class MobileDesktopRelay {
   }
 
   private async open(link: RelayLink, openingMethod: string): Promise<OpenedRelayLink> {
-    const { phone } = link
     const host = await link.setup.within(link.prepare(this.options.hosts, openingMethod))
     if (!host) {
       throw unavailable('The server is not configured on this computer.')
     }
-    // One budget covers the whole open, so a phone's open still answers in time.
-    const grants = await link.setup.within(this.grants.get(host, phone.deviceId))
-    if (grants.kind === 'update-needed') {
-      throw unavailable('The server needs an Orca update to open its workspaces from a phone.')
-    }
-    // Sync can outlive phone departure or server retirement; never open a stale link.
-    if (!this.isCurrent(link)) {
-      throw unavailable('The relayed request was cancelled.')
-    }
-    const grant = grants.grants.get(phone.deviceId)
-    if (!grant || grants.refused.has(phone.deviceId)) {
-      throw unavailable('The server does not accept this phone.')
-    }
+    const { grant, refused } = await this.runtimeHosts.grantForOpen(link, host, () =>
+      this.isCurrent(link)
+    )
     return openRelayedPhoneSocket(
       link,
       host,
       grant,
-      grants,
+      { refused },
       () => this.isCurrent(link),
       (error) => this.endLink(link, error)
     )
@@ -301,6 +284,7 @@ export class MobileDesktopRelay {
       return
     }
     this.links.delete(linkKey(link.phone.connectionId, link.environmentId))
+    link.pendingGenerations.abortAll()
     link.abortController.abort()
     link.opened.then(
       ({ socket }) => socket.close(),

@@ -19,7 +19,13 @@ import { openMcpServersSettings } from '../navigation/open-mcp-servers-settings'
 import { useMcpServers, useStableMcpTarget } from '../mcp-servers/use-mcp-servers'
 import { mcpAgentLabel, mcpAgentProblemText, mcpServerTitle } from '../mcp-servers/mcp-server-words'
 
-function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
+function HostServerNames({
+  bot,
+  workspaceKey
+}: {
+  bot: Bot
+  workspaceKey: string | null
+}): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
   const { list } = useMcpServers(target)
@@ -48,21 +54,30 @@ function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
     return <span className="block truncate text-xs text-muted-foreground" />
   }
 
-  // Only servers enabled for this bot's agent AND enabled outside specific workspaces (later === true).
+  // Servers enabled for this bot's agent and effective workspace (bound project repo or bot home folder).
+  // When workspaceKey is absent (e.g. shared view or older host), avoid evaluating `later`-only eligibility.
   const agentAllowed = list.servers.filter((server) => !server.agentsOff.includes(agentId))
-  const names = agentAllowed
-    .filter((server) => isMcpServerOnInWorkspace(server.workspaces, null))
-    .map((server) => mcpServerTitle(server.name))
+  const names =
+    workspaceKey === null
+      ? null
+      : agentAllowed
+          .filter((server) => isMcpServerOnInWorkspace(server.workspaces, workspaceKey))
+          .map((server) => mcpServerTitle(server.name))
 
   let text: string
-  if (names.length > 0) {
-    text = names.join(', ')
-  } else if (list.servers.length === 0) {
+  if (list.servers.length === 0) {
     text = t('settings.bots.tools.hostMcpNone', 'None on this host yet')
   } else if (agentAllowed.length === 0) {
     text = t('settings.bots.tools.hostMcpOffForAgent', 'All host servers are off for {{agent}}', {
       agent: mcpAgentLabel(agentId)
     })
+  } else if (names === null) {
+    text = t(
+      'settings.bots.tools.hostMcpHostDefault',
+      'Uses this host’s MCP server workspace settings'
+    )
+  } else if (names.length > 0) {
+    text = names.join(', ')
   } else {
     text = t(
       'settings.bots.tools.hostMcpWorkspaceOnly',
@@ -79,10 +94,12 @@ function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
 
 export function BotHostMcpServersRow({
   bot,
-  enabled
+  enabled,
+  workspaceKey
 }: {
   bot: Bot
   enabled: boolean
+  workspaceKey: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
@@ -102,7 +119,7 @@ export function BotHostMcpServersRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
-        <HostServerNames bot={bot} />
+        <HostServerNames bot={bot} workspaceKey={workspaceKey} />
       </span>
       <Button
         type="button"

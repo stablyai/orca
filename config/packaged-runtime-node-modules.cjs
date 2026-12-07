@@ -44,6 +44,8 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@orca/process-host',
   '@parcel/watcher',
   'i18next',
+  'iconv-lite',
+  'jschardet',
   'jsonc-parser',
   'node-pty',
   'proper-lockfile',
@@ -482,7 +484,17 @@ function unixPtyAddonMatchesArch(addonPath, electronPlatformName, architecture) 
       if (header[0] !== 0x7f || header[1] !== 0x45 || header[2] !== 0x4c || header[3] !== 0x46) {
         return false
       }
-      const machine = header[5] === 2 ? header.readUInt16BE(18) : header.readUInt16LE(18)
+      // Require 64-bit ELF (ELFCLASS64) and a loadable object type (ET_DYN for .node, ET_EXEC/ET_DYN otherwise).
+      if (header[4] !== 2) {
+        return false
+      }
+      const isBigEndian = header[5] === 2
+      const type = isBigEndian ? header.readUInt16BE(16) : header.readUInt16LE(16)
+      const isValidType = addonPath.endsWith('.node') ? type === 3 : type === 2 || type === 3
+      if (!isValidType) {
+        return false
+      }
+      const machine = isBigEndian ? header.readUInt16BE(18) : header.readUInt16LE(18)
       return machine === expected
     } finally {
       closeSync(fd)
@@ -497,11 +509,25 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
     return
   }
   const architecture = normalizeElectronArchitecture(electronArch)
+  const hasVerifiedRelease =
+    electronPlatformName === 'win32'
+      ? conptyTargetsArch(nodePtyDir, architecture)
+      : unixPtyAddonMatchesArch(
+          join(nodePtyDir, 'build', 'Release', 'pty.node'),
+          electronPlatformName,
+          architecture
+        ) &&
+        (electronPlatformName !== 'darwin' ||
+          unixPtyAddonMatchesArch(
+            join(nodePtyDir, 'build', 'Release', 'spawn-helper'),
+            electronPlatformName,
+            architecture
+          ))
 
   // Remove only conpty.node/pdb fallbacks when PE machine proves source addon matches target, preventing silent fallback to unpatched teardown.
   // Keep other prebuilds: source builds omit console-list/winpty binaries, needed for membership probing and Windows <18309.
   // Host/target arch equality is insufficient: foreign or cross-built build/Release contents can differ from host architecture.
-  if (electronPlatformName === 'win32' && conptyTargetsArch(nodePtyDir, architecture)) {
+  if (electronPlatformName === 'win32' && hasVerifiedRelease) {
     const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${architecture}`)
     for (const staleFallback of ['conpty.node', 'conpty.pdb']) {
       rmSync(join(prebuildDir, staleFallback), { force: true })
@@ -529,30 +555,22 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
 
   if (electronPlatformName === 'win32') {
     ensurePackagedNodePtyConptyRuntime(nodePtyDir, electronArch)
-  } else if (
-    unixPtyAddonMatchesArch(
-      join(nodePtyDir, 'build', 'Release', 'pty.node'),
-      electronPlatformName,
-      architecture
-    ) &&
-    (electronPlatformName !== 'darwin' ||
-      unixPtyAddonMatchesArch(
-        join(nodePtyDir, 'build', 'Release', 'spawn-helper'),
-        electronPlatformName,
-        architecture
-      ))
-  ) {
+  } else if (hasVerifiedRelease) {
     // build/Release/pty.node matches the target slice and loads ahead of prebuilds/ and bin/ on Unix.
     rmSync(join(nodePtyDir, 'prebuilds'), { recursive: true, force: true })
     rmSync(join(nodePtyDir, 'bin'), { recursive: true, force: true })
   }
   const nodePtyBuildDir = join(nodePtyDir, 'build')
   if (existsSync(nodePtyBuildDir)) {
-    // Remove node-gyp intermediates (obj.target/*.o, .deps, Makefile, config.gypi, *.mk); only build/Release ships.
-    rmSync(join(nodePtyBuildDir, 'Release', 'obj.target'), { recursive: true, force: true })
-    rmSync(join(nodePtyBuildDir, 'Release', '.deps'), { recursive: true, force: true })
+    // Remove node-gyp intermediates (obj.target/*.o, .deps, Makefile, config.gypi, *.mk);
+    // only drop build/Debug once build/Release is verified for the target platform/arch.
+    const keepBuildDirs = hasVerifiedRelease ? new Set(['Release']) : new Set(['Release', 'Debug'])
+    for (const keepDir of keepBuildDirs) {
+      rmSync(join(nodePtyBuildDir, keepDir, 'obj.target'), { recursive: true, force: true })
+      rmSync(join(nodePtyBuildDir, keepDir, '.deps'), { recursive: true, force: true })
+    }
     for (const entry of readdirSync(nodePtyBuildDir)) {
-      if (entry !== 'Release') {
+      if (!keepBuildDirs.has(entry)) {
         rmSync(join(nodePtyBuildDir, entry), { recursive: true, force: true })
       }
     }

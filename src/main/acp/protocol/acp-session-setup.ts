@@ -18,8 +18,10 @@ import {
   AuthenticateResponseSchema,
   SessionModelStateSchema,
   type InitializeResponse,
+  type McpServer,
   type NewSessionRequest
 } from '../generated/acp-protocol.generated'
+import { isStdioMcpServer } from '../launch/acp-mcp-server'
 
 const newSessionSchema = lazyZodSchema(() =>
   NewSessionResponseSchema.extend({
@@ -113,21 +115,40 @@ async function authenticateAcpSession(
   }
 }
 
+// An absent field keeps every server, unlike the spec's stdio-only default:
+// Hermes and Droid omit it yet take http.
+function advertisedMcpServers(servers: McpServer[], initialized: InitializeResponse): McpServer[] {
+  const transports = initialized.agentCapabilities?.mcpCapabilities
+  if (!transports) {
+    return servers
+  }
+  return servers.filter((server) => {
+    if (isStdioMcpServer(server) || transports[server.type] === true) {
+      return true
+    }
+    console.warn(
+      `[acp] MCP server "${server.name}" left out: the agent doesn't advertise ${server.type} MCP servers`
+    )
+    return false
+  })
+}
+
 export async function setupAcpSession(
   initialized: InitializeResponse,
   options: AcpSessionStartOptions,
   request: Request,
   received?: (started: AcpSessionStarted) => void
 ): Promise<AcpSessionStarted> {
+  const {
+    sessionId,
+    resumePreference,
+    authMethodId: _auth,
+    authenticateBeforeSession: _before,
+    authMethodUnavailableMessage: _unavailable,
+    ...rest
+  } = options
+  const params = { ...rest, mcpServers: advertisedMcpServers(rest.mcpServers, initialized) }
   const setup = async (): Promise<AcpSessionStarted> => {
-    const {
-      sessionId,
-      resumePreference,
-      authMethodId: _auth,
-      authenticateBeforeSession: _before,
-      authMethodUnavailableMessage: _unavailable,
-      ...params
-    } = options
     if (sessionId === undefined) {
       const response = await request('session/new', params, newSessionSchema, (response) =>
         received?.({ kind: 'new', sessionId: response.sessionId, response })
@@ -191,7 +212,7 @@ export async function setupAcpSession(
  * another session than the one asked for.
  */
 export function keptAcpSessionStart(
-  kept: { method: string; result: unknown },
+  kept: { method: string; result: unknown; sessionId?: string },
   sessionId: string | undefined
 ): AcpSessionStarted | null {
   if (kept.method === 'session/new') {
@@ -203,7 +224,9 @@ export function keptAcpSessionStart(
       ? { kind: 'new', sessionId: parsed.data.sessionId, response: parsed.data }
       : { kind: 'resume', sessionId, response: parsed.data }
   }
-  if (sessionId === undefined) {
+  // A reopen of another session than the chat's (its session changed while the agent ran) can't
+  // carry the chat on.
+  if (sessionId === undefined || (kept.sessionId !== undefined && kept.sessionId !== sessionId)) {
     return null
   }
   const parsed = (
