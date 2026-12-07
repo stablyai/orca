@@ -15,6 +15,7 @@ export type AgentSessionIdleForget = {
   location: AgentSessionExecutionLocation
   idleBefore: number
   keepOpen?: boolean
+  retainedHistoryLimitBytes?: number
 }
 
 /**

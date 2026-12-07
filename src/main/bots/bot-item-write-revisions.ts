@@ -3,6 +3,7 @@
 // another bot's. Every BotItemsOp is classified exhaustively below so a new op fails typecheck until its reach over
 // `markFacts` rows is decided.
 import type { BotItemsOp } from './bot-items-ops'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { ProducerRevision } from '../runtime/sidebar-inputs/producer-revision'
 
 /** Which items' `markFacts` rows a call can change, told from its arguments before it is sent:
@@ -116,7 +117,18 @@ export type BotItemsRevision = {
 
 export class BotItemWriteRevisions extends ProducerRevision {
   private readonly slots = new Float64Array(SLOTS)
+  private readonly cleanupFences = new Map<string, Promise<void>>()
   private all = 0
+
+  /** Let an ordered item read and its journal commit finish before admitting new item writes. */
+  withCleanupFence<T>(operation: () => Promise<T>): Promise<T> {
+    return runKeyedSerializedOperation(this.cleanupFences, 'items', operation)
+  }
+
+  sendAfterCleanup<T>(send: () => Promise<T>): Promise<T> {
+    const fence = this.cleanupFences.get('items')
+    return fence ? fence.then(() => this.sendAfterCleanup(send)) : send()
+  }
 
   /** Every call, before it is sent: the worker answers calls in the order they were sent. Host-wide `bump` stays
    *  the caller's, for writes. */

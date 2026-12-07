@@ -98,6 +98,7 @@ export type WorkspaceCleanupPreview = {
   evaluatedAt: number
   rows: WorkspaceCleanupPreviewRow[]
   retainedChatHistory?: RetainedChatHistoryPreview
+  retainedChatHistoryError?: string
 }
 
 export type RetainedChatHistoryPreview = {

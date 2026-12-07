@@ -1,11 +1,15 @@
 import type Database from '../../sqlite/sync-database'
 import { journalChatBusy, readForgottenJournalChats } from './journal-forgotten-chats'
 
-export function readRetainedHistoryUsage(db: Database.Database, limitBytes: number) {
+export function readRetainedHistoryPageUsage(db: Database.Database) {
   const pageSize = Number(db.pragma('page_size', { simple: true }))
   const allocatedBytes = Number(db.pragma('page_count', { simple: true })) * pageSize
   const freeBytes = Number(db.pragma('freelist_count', { simple: true })) * pageSize
-  const usedBytes = allocatedBytes - freeBytes
+  return { allocatedBytes, usedBytes: allocatedBytes - freeBytes }
+}
+
+export function readRetainedHistoryUsage(db: Database.Database, limitBytes: number) {
+  const { allocatedBytes, usedBytes } = readRetainedHistoryPageUsage(db)
   // Every fresh journal epoch queues an epoch check. Only forgotten chats are known to free space.
   const reclaimPending = readForgottenJournalChats(db, null).length > 0
   const chats =

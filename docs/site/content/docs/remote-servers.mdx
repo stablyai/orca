@@ -239,7 +239,7 @@ Set `ORCA_RETAINED_CHAT_HISTORY_LIMIT_MIB` in the server process environment to 
 
 When the server's Orca journal exceeds that limit, its existing hourly cleanup can permanently delete the oldest closed Orca chats in idle retained Git worktrees, including pinned and main checkouts. Worktrees with live activity or open bot items are kept, as are bot Home chats, open chat tabs and `/clear` continuations. The server leaves provider transcripts and checkout files in place. Cleanup aims for 1% of the limit in spare space, up to 64 MiB. Protected history can keep the journal above the limit. Orca reclaims the freed journal pages in the background.
 
-Use `orca workspace cleanup preview --json` to read the candidates before the first hourly pass and `orca workspace cleanup report --json` to inspect the last result. Connect the CLI to the same server that owns the worktrees.
+Use `orca workspace cleanup preview --json` to review the candidates and `orca workspace cleanup report --json` to inspect the last result. On Linux, use `orca-ide workspace cleanup preview --json` and `orca-ide workspace cleanup report --json`. Connect the CLI to the server that owns the worktrees. The manual `workspace cleanup run` command also applies this history limit, even with checkout removal rules off.
 
 ### Limit terminal memory on a Linux server
 

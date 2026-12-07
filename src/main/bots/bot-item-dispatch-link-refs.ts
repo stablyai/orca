@@ -116,19 +116,23 @@ export function trackDispatchLinks(
     }
   }
 
-  const remote = open(async (op, run, args) => {
+  const remote = open((op, run, args) => {
     const behavior = OP_LINK_BEHAVIOR[op]
-    // Per item too, for Activity mark prunes: a write to one bot's items leaves a read of another's standing.
-    writes?.sent(op, args)
-    if (behavior !== 'neutral') {
+    if (behavior === 'neutral') {
+      return run()
+    }
+    const send = () => {
+      // Per item too, for Activity mark prunes: one bot's write leaves another's read standing.
+      writes?.sent(op, args)
       // Earlier writes precede a cleanup read in the worker queue. Later writes invalidate its reply.
       writes?.bump()
       if (behavior !== 'write') {
         // Record before awaiting so a concurrent flush sees the ref; a rejected write costs one indexed `linksTo`.
         recordDispatchRefs(extractAddedDispatchRefs(behavior, args))
       }
+      return run()
     }
-    return run()
+    return writes ? writes.sendAfterCleanup(send) : send()
   })
 
   return {

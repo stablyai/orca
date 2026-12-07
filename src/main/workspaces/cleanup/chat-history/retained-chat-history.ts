@@ -169,6 +169,7 @@ export async function sweepRetainedChatHistory(
     if (!record || pass.signal?.aborted || writableHost() !== host) {
       break
     }
+    const itemHost = pass.runtime.botItems
     const result = await forgetHostNativeChats(
       [record],
       async () => {
@@ -183,6 +184,7 @@ export async function sweepRetainedChatHistory(
           inventory.truncated ||
           !worktree ||
           writableHost() !== host ||
+          pass.runtime.botItems !== itemHost ||
           pass.signal?.aborted ||
           clearLineageIds(records()).has(record.sessionId)
         ) {
@@ -190,11 +192,18 @@ export async function sweepRetainedChatHistory(
         }
         return (
           (await canRetireWorkspaceHistory({ ...pass, records, worktree })) &&
+          pass.runtime.botItems === itemHost &&
+          !pass.signal?.aborted &&
           !botHomeSessionIds(pass.store).has(row.sessionId) &&
           !host.isSessionTabVisible(row.sessionId)
         )
       },
-      { keepOpen: true }
+      {
+        keepOpen: true,
+        limitBytes: pass.limitBytes,
+        guardCommit: (commit) =>
+          itemHost ? itemHost.itemWrites.withCleanupFence(commit) : commit()
+      }
     )
     deleted += result.deleted
     failed += result.failed

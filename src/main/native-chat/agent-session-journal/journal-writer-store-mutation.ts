@@ -1,5 +1,6 @@
 import { journalForkAttachmentHeld, journalForkStageHeld } from './journal-fork-stage-state'
 import { journalChatBusy } from './journal-forgotten-chats'
+import { readRetainedHistoryPageUsage } from './journal-retained-history'
 import { clearSuccessor } from '../../runtime/agent-session/records/agent-session-sender-identity-revision'
 import { pruneJournalWriterOperations } from './journal-writer-operation-expiry'
 import { copyAgentSessionStoreCache } from '../../runtime/agent-session/records/agent-session-store-cache'
@@ -192,7 +193,9 @@ export function resolveJournalWriterStoreMutation(
   const forgetRefused =
     mutation.kind === 'command' &&
     ((mutation.command.kind === 'forget-idle' &&
-      journalChatBusy(db, mutation.command.sessionId, mutation.command.idleBefore)) ||
+      ((mutation.command.retainedHistoryLimitBytes !== undefined &&
+        readRetainedHistoryPageUsage(db).usedBytes <= mutation.command.retainedHistoryLimitBytes) ||
+        journalChatBusy(db, mutation.command.sessionId, mutation.command.idleBefore))) ||
       (mutation.command.kind === 'forget-chat' &&
         // Only a fork reading it holds a stopped chat; its queued text goes with it.
         mutation.command.sessionIds.some(

@@ -6,6 +6,8 @@ import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-ses
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { AgentSessionRecordTabs } from './agent-session-tab-table'
 
+export type IdleChatForgetCommitGuard = (commit: () => Promise<boolean>) => Promise<boolean>
+
 /** Every deleted chat's tombstone, read once as the store opens. */
 export async function readDeletedChats(
   journalDatabase: JournalSqlDatabase
@@ -78,7 +80,8 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
    *  it meanwhile. */
   forgetIdleChat = async (
     forget: AgentSessionIdleForget,
-    stillWanted: () => Promise<boolean>
+    stillWanted: () => Promise<boolean>,
+    guardCommit?: IdleChatForgetCommitGuard
   ): Promise<boolean | 'uncopied'> => {
     // Cleanup never copies a chat an older Orca saved: it waits until idle conversion has copied it,
     // so nothing here waits for idle, holds a lane meanwhile, or writes during a low-disk backoff.
@@ -90,9 +93,8 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     if (copy.kind !== 'chat-copy-state' || copy.state === 'pending') {
       return 'uncopied'
     }
-    return this.journalDatabase.forgetChat(
-      forget.sessionId,
-      async () =>
+    return this.journalDatabase.forgetChat(forget.sessionId, () => {
+      const commit = async () =>
         (await stillWanted()) &&
         this.commitStoreCommand({
           kind: 'forget-idle',
@@ -100,7 +102,8 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
           legacyTabIds: this.transactions.legacySessionTabIds,
           tabless: !forget.keepOpen && this.holdsNoTab(forget.sessionId)
         })
-    )
+      return guardCommit ? guardCommit(commit) : commit()
+    })
   }
 
   /** A cleanup deletes thousands of tabless chats: none should load the whole tab index. */

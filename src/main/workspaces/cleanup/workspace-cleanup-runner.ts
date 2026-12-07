@@ -152,11 +152,15 @@ export class WorkspaceCleanupRunner {
   private async evaluatePreview(rules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> {
     const evaluatedAt = Date.now()
     const decided = await this.evaluate(rules, evaluatedAt)
-    const retainedChatHistory = await previewRetainedChatHistory(this.retainedHistoryPass())
-    return {
+    const preview: WorkspaceCleanupPreview = {
       evaluatedAt,
-      rows: decided.map(({ ref, evaluation }) => ({ ...ref, evaluation })),
-      ...(retainedChatHistory ? { retainedChatHistory } : {})
+      rows: decided.map(({ ref, evaluation }) => ({ ...ref, evaluation }))
+    }
+    try {
+      const retained = await previewRetainedChatHistory(this.retainedHistoryPass())
+      return retained ? { ...preview, retainedChatHistory: retained } : preview
+    } catch (cause) {
+      return { ...preview, retainedChatHistoryError: errorMessage(cause) }
     }
   }
 

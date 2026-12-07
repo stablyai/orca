@@ -25,7 +25,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       HOST_NOTE,
       'Each workspace is checked again right before it is removed, and nothing is forced. If a run is already going, this waits for it and prints its result.',
-      'With no rule on, nothing is removed.'
+      'A configured Orca chat history limit can retire eligible chats on this run, even with workspace removal rules off. Use preview to see the candidates first.'
     ],
     examples: ['orca workspace cleanup run', 'orca workspace cleanup run --json']
   },

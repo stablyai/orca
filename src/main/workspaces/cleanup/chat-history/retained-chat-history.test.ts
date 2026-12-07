@@ -6,6 +6,7 @@ import { expect, it } from 'vitest'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotItemsStore } from '../../../bots/bot-items-store'
+import { BotItemWriteRevisions } from '../../../bots/bot-item-write-revisions'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -113,11 +114,25 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
     const runtime = {
       getWorktreePs: async () => ({ worktrees, truncated: false }),
       getExistingOrchestrationDb: () => null,
-      botItems: { existingStore: async () => items, itemWrites: { value: 0 } }
+      botItems: { existingStore: async () => items, itemWrites: new BotItemWriteRevisions() }
     } as unknown as OrcaRuntimeService
     const before = await recordStore.retainedHistoryUsage(Number.MAX_SAFE_INTEGER)
     const limitBytes = before.usedBytes - (8 * 256 + 128) * 1024
     const pass = { runtime, store: runtimeStore, limitBytes }
+    const oldest = records.find(({ sessionId }) => sessionId === idleIds[0])!
+    expect(
+      await recordStore.forgetIdleChat(
+        {
+          sessionId: oldest.sessionId,
+          location: oldest.location,
+          idleBefore: oldest.createdAt + 1000,
+          keepOpen: true,
+          retainedHistoryLimitBytes: before.usedBytes
+        },
+        async () => true
+      )
+    ).toBe(false)
+    expect(recordStore.getRecord(oldest.sessionId)).toBeDefined()
 
     expect(await recordStore.retainedHistoryUsage(limitBytes)).toMatchObject({
       reclaimPending: false,

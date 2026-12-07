@@ -86,14 +86,19 @@ function formatRunRowWhy(row: WorkspaceCleanupRunRow): string {
 }
 
 export function formatWorkspaceCleanupPreview(preview: WorkspaceCleanupPreview): string {
+  const history = preview.retainedChatHistory
+    ? formatRetainedHistoryPreview(preview.retainedChatHistory)
+    : preview.retainedChatHistoryError
+      ? `Could not preview retained Orca chat history. ${terminalSafeLine(preview.retainedChatHistoryError)}`
+      : ''
   const watched = preview.rows.filter(
     (row) =>
       row.evaluation.action !== 'keep' ||
       !WORKSPACE_CLEANUP_UNWATCHED_CAUSES.has(row.evaluation.cause)
   )
   if (watched.length === 0) {
-    if (preview.retainedChatHistory) {
-      return formatRetainedHistoryPreview(preview.retainedChatHistory)
+    if (history) {
+      return history
     }
     return preview.rows.some(
       (row) => row.evaluation.action === 'keep' && row.evaluation.cause === 'rules-off'
@@ -106,10 +111,8 @@ export function formatWorkspaceCleanupPreview(preview: WorkspaceCleanupPreview):
     ['WORKSPACE', 'PROJECT', 'ACTION', 'WHY'],
     watched.map((row) => [...workspaceCells(row), row.evaluation.action, formatWhy(row.evaluation)])
   )
-  const history = preview.retainedChatHistory
-    ? `\n\n${formatRetainedHistoryPreview(preview.retainedChatHistory)}`
-    : ''
-  return `Would remove ${removing}, keep ${watched.length - removing}.\n\n${table}${history}`
+  const summary = `Would remove ${removing}, keep ${watched.length - removing}.\n\n${table}`
+  return history ? `${summary}\n\n${history}` : summary
 }
 
 function formatRetainedHistoryPreview(history: RetainedChatHistoryPreview): string {
