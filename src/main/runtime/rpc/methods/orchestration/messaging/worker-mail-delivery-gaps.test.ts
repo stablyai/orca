@@ -190,7 +190,8 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const s = harness.setup()
-    const to = `dispatch:${createRootDispatch(s.db, s.db.createTask({ spec: 'chat' }).id, CHAT_ASSIGNEE).id}`
+    const dispatch = createRootDispatch(s.db, s.db.createTask({ spec: 'chat' }).id, CHAT_ASSIGNEE)
+    const to = `dispatch:${dispatch.id}`
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')
     const status = () => rig!.host.readStatusSummary(HOST_TEST_SESSION)
@@ -202,15 +203,9 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       'busy'
     )
     expect(mailCount(s, to)).toBe(0)
-    expect(await send(s, to, 'Normal follow-up')).toMatchObject({
-      message: { id: expect.any(String) }
-    })
     await providerTurn(rig, working, 'completed', 'failure')
     await eventually(() => expect(status()?.turnOutcome).toBe('failure'))
-    expect(await send(s, to, 'Now idle', { delivery: 'immediate' })).toMatchObject({
-      message: { id: expect.any(String) }
-    })
-    expect(mailCount(s, to)).toBe(2)
+    queueMail(s, dispatch.id, 'After ordinary failure')
     const workSpy = vi.spyOn(rig.host, 'currentWorkAtRest')
     vi.useFakeTimers()
     armStrandedDispatchMailCheck(s.runtime, s.db, to)
@@ -218,6 +213,15 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(workSpy).not.toHaveBeenCalled()
     expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(0)
     disposeStrandedWorkerMailMonitor(s.runtime)
+    vi.useRealTimers()
+    expect(await send(s, to, 'Now idle', { delivery: 'immediate' })).toMatchObject({
+      message: { id: expect.any(String) }
+    })
+    await providerTurn(rig, 'queued-turn', 'running')
+    expect(await send(s, to, 'Normal follow-up')).toMatchObject({
+      message: { id: expect.any(String) }
+    })
+    expect(mailCount(s, to)).toBe(3)
   })
   it('Gap 3: refuses busy/settled terminal workers and invalid immediate parameter combinations', async () => {
     const s = harness.setup()
