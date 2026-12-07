@@ -146,6 +146,11 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   claude: { kind: 'bucket', layout: CLAUDE_CWD_BUCKET_LAYOUT },
   pi: { kind: 'bucket', layout: PI_CWD_BUCKET_LAYOUT },
   codebuddy: { kind: 'bucket', layout: CODEBUDDY_CWD_BUCKET_LAYOUT },
+  // Codex base instructions can enlarge the first record beyond the default read chunk.
+  codex: head(
+    (record) => (record.type === 'session_meta' ? asRecord(record.payload)?.cwd : undefined),
+    64 * 1024
+  ),
   qoder: head((record) => record.cwd),
   omp: SESSION_HEADER,
   'prime-agent': SESSION_HEADER,
@@ -184,7 +189,6 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
           )
   },
   // A cwd recorded mid-file, a sidecar join, a shared index, or a database row.
-  codex: PARSE,
   hermes: PARSE,
   antigravity: PARSE,
   copilot: PARSE,

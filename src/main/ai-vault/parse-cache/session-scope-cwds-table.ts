@@ -3,7 +3,7 @@ import { parsePersistedSidecar } from './session-sidecar-stat'
 import type { SessionScopeCwdLookup, SessionScopeCwdStamp } from './session-parse-cache-store'
 
 // Version cwd probes separately so reader fixes do not invalidate full parse rows.
-const SCOPE_CWDS_VERSION = '2'
+const SCOPE_CWDS_VERSION = '1'
 const SCOPE_CWDS_SQL = `
 CREATE TABLE IF NOT EXISTS scope_cwds(
   path TEXT PRIMARY KEY,

@@ -1,8 +1,14 @@
-import { appendFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
+import { checkCodexRolloutStillIdleInGoneFolder } from '../../../workspaces/cleanup/chat-history/codex-rollout-last-cwd'
+import {
+  goneFolderKey,
+  goneFolderOf
+} from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
 import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
 import {
   flushSessionParseCachePersist,
@@ -105,10 +111,17 @@ it('updates cached Codex cwd from a large appended settings snapshot', async () 
   )
 })
 
-it('finds a resumed Codex session in its new project outside the recency window', async () => {
+it('uses an already parsed resumed cwd for project scope outside the recency window', async () => {
   const { roots, file } = await fixture('/home/ada/before')
-  await scanAiVaultSessions({ ...roots, unlimited: true })
-  await appendFile(file, `${JSON.stringify(settingsRecord('/home/ada/after'))}\n`)
+  await appendFile(
+    file,
+    [
+      { type: 'event_msg', payload: { type: 'agent_message', message: 'a'.repeat(70 * 1024) } },
+      settingsRecord('/home/ada/after')
+    ]
+      .map((record) => `${JSON.stringify(record)}\n`)
+      .join('')
+  )
   await utimes(file, new Date('2026-05-02T00:00:00Z'), new Date('2026-05-02T00:00:00Z'))
   for (let index = 1; index <= 3; index++) {
     const sessionId = `019f0000-1111-7222-8333-44444444444${index}`
@@ -127,6 +140,17 @@ it('finds a resumed Codex session in its new project outside the recency window'
     ])
     await utimes(newerFile, new Date('2026-06-02T00:00:00Z'), new Date('2026-06-02T00:00:00Z'))
   }
+  expect(
+    (
+      await scanAiVaultSessions({
+        ...roots,
+        limit: 1,
+        scopeOnly: true,
+        scopePaths: ['/home/ada/after']
+      })
+    ).sessions
+  ).toEqual([])
+  await scanAiVaultSessions({ ...roots, unlimited: true })
   const scanned = await scanAiVaultSessions({
     ...roots,
     limit: 1,
@@ -136,9 +160,13 @@ it('finds a resumed Codex session in its new project outside the recency window'
   expect(
     scanned.sessions.map((session) => ({ sessionId: session.sessionId, cwd: session.cwd }))
   ).toEqual([{ sessionId: SESSION_ID, cwd: '/home/ada/after' }])
+  expect(
+    (await scanAiVaultSessions({ ...roots, scopeOnly: true, scopePaths: ['/home/ada/before'] }))
+      .sessions
+  ).toEqual([])
 })
 
-it('repairs persisted Codex cwd rows and opening-record probes on upgrade', async () => {
+it('repairs persisted Codex cwd rows while retaining provisional opening-record probes', async () => {
   const { root, roots, file } = await fixture('/home/ada/before')
   const otherAgentFile = join(roots.claudeProjectsDir, 'project', 'claude-session.jsonl')
   await writeJsonlFile(otherAgentFile, [
@@ -167,7 +195,6 @@ it('repairs persisted Codex cwd rows and opening-record probes on upgrade', asyn
       .prepare('UPDATE rows SET mtime_ms = ?, size_bytes = ? WHERE path = ?')
       .run(metadata.mtimeMs, metadata.size, file)
     oldCache.prepare("DELETE FROM meta WHERE key = 'codex_thread_settings_cwd_rows_version'").run()
-    oldCache.prepare("UPDATE meta SET value = '1' WHERE key = 'scope_cwds_version'").run()
     oldCache
       .prepare(`INSERT INTO scope_cwds
       (path, mtime_ms, size_bytes, platform, sidecar, cwd, seen_at)
@@ -179,7 +206,7 @@ it('repairs persisted Codex cwd rows and opening-record probes on upgrade', asyn
 
   const repaired = new SessionParseCacheDatabase(databasePath)
   try {
-    expect(repaired.readScopeCwds([file]).found.size).toBe(0)
+    expect(repaired.readScopeCwds([file]).found.get(file)?.read?.cwd).toBe('/home/ada/before')
     expect(repaired.read(otherAgentFile)?.session?.agent).toBe('claude')
   } finally {
     repaired.close()
@@ -189,4 +216,45 @@ it('repairs persisted Codex cwd rows and opening-record probes on upgrade', asyn
   expect(scanned.sessions.find((session) => session.sessionId === SESSION_ID)?.cwd).toBe(
     '/home/ada/after'
   )
+})
+
+it('keeps resumed display cwd separate from the last-turn deletion guard', async () => {
+  const { root, file } = await fixture('/initial')
+  const live = join(root, 'workspaces', 'A')
+  const gone = join(root, 'workspaces', 'B')
+  await mkdir(live, { recursive: true })
+  await appendFile(
+    file,
+    [{ type: 'turn_context', payload: { cwd: live } }, settingsRecord(gone)]
+      .map((record) => `${JSON.stringify(record)}\n`)
+      .join('')
+  )
+  const metadata = await stat(file)
+  const parsed = await parseCodexSessionFile({
+    path: file,
+    mtimeMs: metadata.mtimeMs,
+    sizeBytes: metadata.size
+  })
+  expect(parsed?.cwd).toBe(gone)
+  const folder = await goneFolderOf(gone)
+  expect(folder).not.toBeNull()
+  const key = goneFolderKey(folder!)
+  const archive = `${file}.zst`
+  const old = new Date('2026-01-01T00:00:00Z')
+  const now = Date.now()
+  for (const lastTurnInGoneFolder of [false, true]) {
+    if (lastTurnInGoneFolder) {
+      await appendFile(
+        file,
+        `${JSON.stringify({ type: 'turn_context', payload: { cwd: gone } })}\n`
+      )
+    }
+    await writeFile(archive, zstdCompressSync(await readFile(file)))
+    for (const path of [file, archive]) {
+      await utimes(path, old, old)
+      expect(await checkCodexRolloutStillIdleInGoneFolder(path, key, now)).toBe(
+        lastTurnInGoneFolder ? 'eligible' : 'resumedElsewhere'
+      )
+    }
+  }
 })
