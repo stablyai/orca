@@ -171,6 +171,8 @@ export function createMainWindow(
       preload: desktopPreloadPath(),
       sandbox: true,
       webviewTag: true,
+      // Keep zoom per window so full windows sharing the main session never couple via HostZoomMap.
+      zoomMode: 'isolated',
       // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
       additionalArguments: [
         formatBrowserClientHostIdArgument(getBrowserClientHostId()),

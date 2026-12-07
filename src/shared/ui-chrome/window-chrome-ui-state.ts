@@ -1,3 +1,4 @@
+import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
 import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-panel-width'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
@@ -23,6 +24,7 @@ export const PER_WINDOW_UI_KEYS = [
   'sidebarOpen',
   'sidebarWidth',
   'statusBarVisible',
+  'uiZoomLevel',
   'markdownTocPanelWidth',
   'combinedDiffFileTreeWidth'
 ] as const satisfies readonly (keyof PersistedUIState)[]
@@ -108,6 +110,9 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   }
   if (typeof raw.statusBarVisible === 'boolean') {
     out.statusBarVisible = raw.statusBarVisible
+  }
+  if (typeof raw.uiZoomLevel === 'number' && Number.isFinite(raw.uiZoomLevel)) {
+    out.uiZoomLevel = clampUIZoomLevel(raw.uiZoomLevel)
   }
   if (typeof raw.markdownTocPanelWidth === 'number' && Number.isFinite(raw.markdownTocPanelWidth)) {
     out.markdownTocPanelWidth = clampMarkdownTocPanelWidth(raw.markdownTocPanelWidth)

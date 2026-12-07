@@ -102,7 +102,7 @@ describe('companion window zoom chords', () => {
     }
   )
 
-  it('keeps deny-all session permissions and companion zoom off full windows', () => {
+  it('keeps deny-all session permissions off full windows and routes full zoom to renderer IPC', () => {
     const full = track(
       openAppWindow({
         kind: 'workspace',
@@ -115,7 +115,9 @@ describe('companion window zoom chords', () => {
     )
     expect(full.webContents.session.setPermissionRequestHandler).not.toHaveBeenCalled()
     expect(full.webContents.session.setPermissionCheckHandler).not.toHaveBeenCalled()
-    expect(pressKey(full, '=', 'Equal')).toBe(false)
+    expect(pressKey(full, '=', 'Equal')).toBe(true)
+    expect(full.webContents.send).toHaveBeenCalledWith('terminal:zoom', 'in')
+    expect(full.webContents.getZoomLevel()).toBe(0)
 
     const companion = track(createOrFocusDashboardPopout(null))
     expect(companion.webContents.session.setPermissionCheckHandler).toHaveBeenCalled()

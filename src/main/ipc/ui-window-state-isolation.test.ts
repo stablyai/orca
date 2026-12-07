@@ -236,6 +236,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'sidebarOpen', initialValue: true, nextValue: false },
     { key: 'sidebarWidth', initialValue: 280, nextValue: 340 },
     { key: 'statusBarVisible', initialValue: true, nextValue: false },
+    { key: 'uiZoomLevel', initialValue: 0, nextValue: 1.5 },
     { key: 'markdownTocPanelWidth', initialValue: 240, nextValue: 310 },
     { key: 'combinedDiffFileTreeWidth', initialValue: 256, nextValue: 330 }
   ]
@@ -256,7 +257,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'hideWorkspacesFromOtherDevices', nextValue: true }
   ]
 
-  it('isolates all 10 per-window chrome fields across secondary and main windows', async () => {
+  it('isolates all 11 per-window chrome fields across secondary and main windows', async () => {
     const store = createFakeStore()
     const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
     await coordinator.initialize(profileDir)
@@ -433,7 +434,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
       sidebarOpen: true,
       sidebarWidth: 260,
       activityBarPosition: 'top',
-      statusBarVisible: true
+      statusBarVisible: true,
+      uiZoomLevel: 0.5
     })
     invokeSetUI(projA1, {
       rightSidebarOpen: true,
@@ -443,6 +445,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       sidebarWidth: 360,
       activityBarPosition: 'side',
       statusBarVisible: false,
+      uiZoomLevel: 2,
       markdownTocPanelWidth: 300,
       combinedDiffFileTreeWidth: 340
     })
@@ -451,6 +454,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       rightSidebarWidth: 295,
       rightSidebarTab: 'checks',
       activityBarPosition: 'top',
+      uiZoomLevel: -1,
       markdownTocPanelWidth: 210
     })
 
@@ -493,6 +497,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(mainUI.sidebarWidth).toBe(260)
     expect(mainUI.activityBarPosition).toBe('top')
     expect(mainUI.statusBarVisible).toBe(true)
+    expect(mainUI.uiZoomLevel).toBe(0.5)
 
     expect(projAUI.rightSidebarOpen).toBe(true)
     expect(projAUI.rightSidebarWidth).toBe(480)
@@ -501,6 +506,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(projAUI.sidebarWidth).toBe(360)
     expect(projAUI.activityBarPosition).toBe('side')
     expect(projAUI.statusBarVisible).toBe(false)
+    expect(projAUI.uiZoomLevel).toBe(2)
     expect(projAUI.markdownTocPanelWidth).toBe(300)
     expect(projAUI.combinedDiffFileTreeWidth).toBe(340)
 
@@ -508,6 +514,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(wsBUI.rightSidebarWidth).toBe(295)
     expect(wsBUI.rightSidebarTab).toBe('checks')
     expect(wsBUI.activityBarPosition).toBe('top')
+    expect(wsBUI.uiZoomLevel).toBe(-1)
     expect(wsBUI.markdownTocPanelWidth).toBe(210)
 
     session2.dispose()

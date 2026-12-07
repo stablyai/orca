@@ -12,6 +12,10 @@ import { installPrivilegedWindowNavigationPolicy } from './security/privileged-w
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
+import {
+  installSecondaryFullWindowZoomRouting,
+  resolveMainWindowZoomLevel
+} from './secondary-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -32,7 +36,10 @@ import {
 import { windowMaterialOptions } from './presentation/window-material-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
-import { uiZoomFactorFromLevel } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import {
+  clampUIZoomLevel,
+  uiZoomFactorFromLevel
+} from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
 import {
   syncTrafficLightPosition,
@@ -61,7 +68,7 @@ export type OpenAppWindowOptions = {
   kind: AppWindowKind
   windowKey?: string
   html: string
-  // Companion windows get an isolated session so Chromium's per-origin zoom stays local; full windows share the main session.
+  // Companion windows get an isolated session; full windows share the main session with isolated zoomMode.
   partition?: string
   restore: AppWindowRestore
   title: () => string
@@ -71,6 +78,8 @@ export type OpenAppWindowOptions = {
   initialBounds?: WindowRect | null
   initialMaximized?: boolean
   initialFullScreen?: boolean
+  /** Initial zoom level applied on dom-ready; defaults to the main window's current zoom. */
+  getInitialZoomLevel?: () => number
   /** When false, caller controls reveal (e.g. O1c waits for transfer commit before raising). Defaults to true. */
   showOnReady?: boolean
   nativeSettings: NativeSettingsProjection | null
@@ -162,6 +171,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       sandbox: true,
       // Full windows share the main session (no partition) for storage, browser profiles, and permissions.
       ...(companion && options.partition ? { partition: options.partition } : {}),
+      // Isolate Chromium's zoom controller per window so full windows sharing the main session zoom independently.
+      zoomMode: 'isolated',
       webviewTag: !companion,
       additionalArguments: companion
         ? [
@@ -212,10 +223,12 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   }
   options.onOpened?.(window)
 
-  // Apply persisted app zoom or the window always opens at 100%.
+  // Apply this window's saved zoom (or main's current zoom for a newly opened window) on load/reload.
   window.webContents.on('dom-ready', () => {
     if (!window.isDestroyed()) {
-      const level = nativeSettings?.getUI().uiZoomLevel ?? 0
+      const level = clampUIZoomLevel(
+        options.getInitialZoomLevel?.() ?? resolveMainWindowZoomLevel(nativeSettings)
+      )
       window.webContents.setZoomLevel(level)
       if (!companion && process.platform === 'darwin') {
         syncTrafficLightPosition(window, uiZoomFactorFromLevel(level))
@@ -244,18 +257,6 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       }
     })
   }
-  // Compare against last app zoom, not live window zoom, so local changes persist until app-wide zoom actually changes.
-  let lastFollowedZoomLevel = nativeSettings?.getUI().uiZoomLevel ?? 0
-  const unsubscribeUIChanged = nativeSettings?.onUIChanged((ui) => {
-    const level = ui.uiZoomLevel ?? 0
-    if (level === lastFollowedZoomLevel) {
-      return
-    }
-    lastFollowedZoomLevel = level
-    if (!window.isDestroyed()) {
-      window.webContents.setZoomLevel(level)
-    }
-  })
 
   if (options.routeMacAppPaste) {
     // Registered before zoom so a zoom chord bound to Cmd+V still pastes.
@@ -266,9 +267,14 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       }
     })
   }
-  // Full windows keep the renderer's own shortcut routing for zoom.
+  let disposeZoomRouting: (() => void) | null = null
   if (companion) {
     installCompanionWindowZoom(window, options.getKeybindings)
+  } else {
+    disposeZoomRouting = installSecondaryFullWindowZoomRouting(window, {
+      nativeSettings,
+      getKeybindings: options.getKeybindings
+    })
   }
 
   if (options.showOnReady !== false) {
@@ -298,7 +304,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
 
   window.on('closed', () => {
     mainI18n.off('languageChanged', updateTitle)
-    unsubscribeUIChanged?.()
+    disposeZoomRouting?.()
     options.onClosed?.(window)
   })
 
