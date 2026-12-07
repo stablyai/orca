@@ -30,17 +30,27 @@ const HIGH_CONTRAST: ForcedColorsPalette = {
   highlightText: '#000000'
 }
 
+function pluginTheme(name: string) {
+  return { name, data: { base: 'vs-dark' as const, inherit: true, rules: [], colors: {} } }
+}
+
+const flushThemeLoad = (): Promise<void> =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+
 it('shows a plugin theme that finished loading while forced colors were on, once they turn off', async () => {
-  const name = 'plugin-theme-loaded-under-forced-colors'
-  useCodeEditorThemeStore.setState({
-    monaco: { name, data: { base: 'vs-dark', inherit: true, rules: [], colors: {} } }
-  })
+  // A theme that loads normally first, so this editor holds its own copy of the defined themes.
+  useCodeEditorThemeStore.setState({ monaco: pluginTheme('plugin-theme-loaded-first') })
   const { result, rerender } = renderHook(() => useMonacoTheme())
-  // Forced colors turn on while the theme is still loading.
+  await flushThemeLoad()
+  expect(result.current).toBe('plugin-theme-loaded-first')
+
+  const name = 'plugin-theme-loaded-under-forced-colors'
+  act(() => useCodeEditorThemeStore.setState({ monaco: pluginTheme(name) }))
+  // Forced colors turn on while that theme is still loading.
   forced.current = HIGH_CONTRAST
   rerender()
   expect(result.current).toBe('hc-black')
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  await flushThemeLoad()
   expect(defineTheme).toHaveBeenCalledWith(name, expect.anything())
   forced.current = null
   rerender()
