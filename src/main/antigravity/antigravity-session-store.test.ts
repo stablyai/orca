@@ -424,6 +424,23 @@ describe('antigravity per-chat session store', () => {
     await migFork.cleanup()
     await expect(lstat(migFork.slotDir)).rejects.toThrow()
 
+    // ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore forwards discardMigration alongside commitMigration.
+    const hooked = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
+      sessionId: 'chat-discard-hook',
+      dataDirectory: dataDir,
+      env: { HOME: userHome },
+      resumeNativeId: migConv,
+      assertCurrent: () => undefined
+    })
+    const hookSlot = antigravitySessionSlotDir(dataDir, 'chat-discard-hook')
+    expect(typeof hooked?.commitMigration).toBe('function')
+    expect(typeof hooked?.discardMigration).toBe('function')
+    await hooked!.discardMigration!()
+    await expect(lstat(join(hookSlot, 'conversations', `${migConv}.db`))).rejects.toThrow()
+    await expect(
+      lstat(join(hookSlot, 'conversations', `${migConv}.db.migrating`))
+    ).rejects.toThrow()
+
     // Aborted copy preparation leaves no leaked slot directory or credential copy.
     await writeFile(join(canonical, 'antigravity-oauth-token'), JSON.stringify({ access: 'tok' }))
     const beforeSlots = new Set(await readdir(join(dataDir, 'agy-sessions')))

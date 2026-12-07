@@ -195,14 +195,14 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   }) => {
     const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
-    const { commitMigration } = await prepareAntigravitySessionStore({
+    const { commitMigration, discardMigration } = await prepareAntigravitySessionStore({
       ...ctx,
       dataDirectory,
       sessionId,
       resumeNativeId,
       assertCurrent
     })
-    return { args: ['--app-data-dir', appDataArg], commitMigration }
+    return { args: ['--app-data-dir', appDataArg], commitMigration, discardMigration }
   },
   prepareCopyStore: ({ accountHome, env, antigravityChatAuth, ...rest }) =>
     prepareAntigravityCopySlot({
