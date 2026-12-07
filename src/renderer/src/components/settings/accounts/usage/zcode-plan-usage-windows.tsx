@@ -24,12 +24,12 @@ function windowLabel(kind: ZcodeUsageWindowKind, t: Translate = translate): stri
   return t('auto.components.settings.ZcodePlanAccountsSection.window.mcp', 'MCP monthly')
 }
 
-function formatWindowReset(window: RateLimitWindow, now: number): string | null {
+function formatWindowReset(window: RateLimitWindow, now: number, t: Translate): string | null {
   if (!window.resetsAt) {
     return null
   }
   const remaining = window.resetsAt - now
-  return remaining > 0 ? formatLocalizedCompactResetDuration(remaining) : null
+  return remaining > 0 ? formatLocalizedCompactResetDuration(remaining, t) : null
 }
 
 // Render only mapped windows; error/MCP-less snapshots must not invent missing windows.
@@ -55,7 +55,7 @@ export function ZcodeUsageWindowView({
   now: number
 }): React.JSX.Element {
   const t = useTranslate()
-  const resetLabel = formatWindowReset(row.window, now)
+  const resetLabel = formatWindowReset(row.window, now, t)
   return (
     <div className="flex items-center gap-2 text-xs">
       <Badge variant="secondary">

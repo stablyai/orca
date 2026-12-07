@@ -37,7 +37,7 @@ const durations = [
 
 describe('formatLocalizedCompactResetDuration', () => {
   it('follows the UI language, not the OS locale', async () => {
-    expect(durations.map(formatLocalizedCompactResetDuration)).toEqual([
+    expect(durations.map((ms) => formatLocalizedCompactResetDuration(ms))).toEqual([
       '3h 54m',
       '2d 9h',
       '6d 12h',
@@ -47,7 +47,7 @@ describe('formatLocalizedCompactResetDuration', () => {
       'now'
     ])
     await i18n.changeLanguage('fr')
-    expect(durations.map(formatLocalizedCompactResetDuration)).toEqual([
+    expect(durations.map((ms) => formatLocalizedCompactResetDuration(ms))).toEqual([
       '3h 54m',
       '2j 9h',
       '6j 12h',
