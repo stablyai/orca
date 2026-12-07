@@ -136,7 +136,7 @@ export class RuntimeAutomationController {
         botAutomationTarget,
         requireCreatableAutomationBot,
         assertThreadReplies,
-        resolveRuntimeAutomationTarget
+        resolveRuntimeAutomationTarget: resolveTarget
       },
       { assertAutomationRunContextMatchesTarget },
       { botAutomationCreateRules }
@@ -147,9 +147,7 @@ export class RuntimeAutomationController {
     ])
     const bot = requireCreatableAutomationBot(store, input, this.webhooks, pendingOfferBotId)
     assertThreadReplies(this.takesThreadReplies, input.bot)
-    const target = bot
-      ? botAutomationTarget(bot)
-      : await resolveRuntimeAutomationTarget(this.resolvers, input)
+    const target = bot ? botAutomationTarget(bot) : await resolveTarget(this.resolvers, input)
     beforeWrite?.()
     assertAutomationRunContextMatchesTarget(input.runContext, target.repo)
     if (input.reuseSession && target.workspaceMode !== 'existing') {
@@ -180,6 +178,7 @@ export class RuntimeAutomationController {
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
           reuseSession: input.reuseSession,
+          skipIfRunning: input.skipIfRunning,
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,

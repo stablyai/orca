@@ -8,6 +8,7 @@ import { getAutomationTargetAvailability } from '../hosts/automation-target-avai
 import { runAutomationNowForTarget } from '../hosts/automation-host-client'
 import { dispatchAutomationRunNow } from '../hosts/automation-row-action-dispatch'
 import { waitForAutomationRerunPendingVisibility } from './automation-run-view-state'
+import { automationRunRequestMessage } from './automation-run-error-copy'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 import type { AutomationRunNowPending } from '../automation-page-state'
@@ -124,9 +125,7 @@ export function createAutomationRunActions({
     invalidateRowHost(row.key, 'run')
     await pageRefresh.hydratePersistedUIState()
     await pageRefresh.refresh()
-    toast.message(
-      translate('auto.components.automations.AutomationsPage.a1bdb57008', 'Automation run queued.')
-    )
+    toast.message(automationRunRequestMessage(result.value))
   }
 
   const rerunAutomationRun = async (row: AutomationListRow, run: AutomationRun): Promise<void> => {
@@ -151,12 +150,7 @@ export function createAutomationRunActions({
       invalidateRowHost(row.key, 'run')
       await pageRefresh.hydratePersistedUIState()
       await pageRefresh.refresh()
-      toast.message(
-        translate(
-          'auto.components.automations.AutomationsPage.a1bdb57008',
-          'Automation run queued.'
-        )
-      )
+      toast.message(automationRunRequestMessage(result.value))
     } catch (error) {
       toast.error(
         error instanceof Error

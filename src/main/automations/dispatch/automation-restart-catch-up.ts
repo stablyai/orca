@@ -17,7 +17,11 @@ export function pickRestartCatchUpRuns(
   const newest = new Map<string, AutomationRun>()
   for (const run of runs) {
     // Slots skipped because this row was already queued do not supersede it.
-    if (run.trigger !== 'scheduled' || run.errorCode === 'earlierRunQueued') {
+    if (
+      run.trigger !== 'scheduled' ||
+      run.errorCode === 'earlierRunQueued' ||
+      run.errorCode === 'earlierRunActive'
+    ) {
       continue
     }
     const current = newest.get(run.automationId)
@@ -47,6 +51,7 @@ export function restartCatchUpDecision(input: {
   wakeGateDelayMs: number
   /** The occurrence a due pass at `now` would run. */
   latestOccurrence: number | null
+  latestOccurrenceSkippedForOverlap?: boolean
   /** The held run's spread after its occurrence, which is not lateness. */
   heldSpreadMs: number
 }): 'launch' | 'due' | 'strand' | 'settled' {
@@ -72,7 +77,7 @@ export function restartCatchUpDecision(input: {
   // never runs right before it. The same occurrence is the due pass's once its spread has passed.
   if (automation.nextRunAt <= input.now) {
     if (input.latestOccurrence !== run.scheduledFor) {
-      return 'strand'
+      return input.latestOccurrenceSkippedForOverlap ? 'launch' : 'strand'
     }
     return automation.nextRunAt + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
@@ -123,9 +128,10 @@ export async function settleRestartCatchUp(
   const alerted = new Set(catchUp?.stranded)
   for (const [automationId, heldRun] of catchUp?.held ?? []) {
     const listed = find(automationId)
-    const run = ctx.store.listAutomationRuns(automationId).find((entry) => entry.id === heldRun.id)
+    const runs = ctx.store.listAutomationRuns(automationId)
+    const run = runs.find((entry) => entry.id === heldRun.id)
     try {
-      const decision = heldRunDecision(listed, run, pass)
+      const decision = heldRunDecision(listed, run, runs, pass)
       if (decision === 'launch' && listed && run) {
         const automation = pass.captureTarget(listed)
         ctx.launch(automation, run, ctx.resolveTarget(automation))
@@ -153,17 +159,25 @@ export async function settleRestartCatchUp(
 function heldRunDecision(
   automation: Automation | undefined,
   run: AutomationRun | undefined,
+  runs: readonly AutomationRun[],
   pass: { ctx: AutomationTriggerRunContext; now: number }
 ): ReturnType<typeof restartCatchUpDecision> {
   try {
+    const latestOccurrence = automation
+      ? pass.ctx.store.getLatestAutomationOccurrence(automation, pass.now)
+      : null
     return restartCatchUpDecision({
       automation,
       run,
       now: pass.now,
       wakeGateDelayMs: pass.ctx.wakeGateDelayMs,
-      latestOccurrence: automation
-        ? pass.ctx.store.getLatestAutomationOccurrence(automation, pass.now)
-        : null,
+      latestOccurrence,
+      latestOccurrenceSkippedForOverlap: runs.some(
+        (entry) =>
+          entry.trigger === 'scheduled' &&
+          entry.errorCode === 'earlierRunActive' &&
+          (entry.scheduledFor === latestOccurrence || entry.lastOccurrenceAt === latestOccurrence)
+      ),
       heldSpreadMs:
         automation && run
           ? pass.ctx.store.getAutomationScheduleSpreadMs(automation, run.scheduledFor)

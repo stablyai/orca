@@ -1,6 +1,7 @@
 import {
   isFinalAutomationRunStatus,
-  type AutomationRun
+  type AutomationRun,
+  type AutomationRunTrigger
 } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
@@ -34,6 +35,55 @@ export function foldAutomationEvent(
       !isFinalAutomationRunStatus(run.status)
   )
   return active ? foldOccurrence(operations, active, event.occurredAt, event) : null
+}
+
+export function findRunOccurrence(
+  runs: readonly AutomationRun[],
+  scheduledFor: number,
+  trigger: AutomationRunTrigger,
+  event: AutomationRunEvent | undefined,
+  checkOverlap: boolean
+): AutomationRun | undefined {
+  return runs.find((run) => {
+    if (trigger === 'event') {
+      return run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
+    }
+    // Two explicit Run now clicks are separate attempts, even in the same millisecond.
+    if (checkOverlap) {
+      return (
+        trigger === 'scheduled' &&
+        run.trigger === 'scheduled' &&
+        (run.scheduledFor === scheduledFor ||
+          (run.errorCode === 'earlierRunActive' && run.lastOccurrenceAt === scheduledFor))
+      )
+    }
+    return run.trigger !== 'event' && run.scheduledFor === scheduledFor
+  })
+}
+
+/** With an event, folds only into an event row, which then carries that latest event. */
+export function recordRepeatedAutomationSkip(
+  operations: AutomationRunOperations,
+  automationId: string,
+  error: string,
+  scheduledFor: number,
+  event?: AutomationRunEvent
+): AutomationRun | null {
+  const latest = (operations.state.automationRuns ?? [])
+    .filter((run) => run.automationId === automationId)
+    .reduce<AutomationRun | null>(
+      (newest, run) => (!newest || run.createdAt > newest.createdAt ? run : newest),
+      null
+    )
+  if (
+    !latest ||
+    (latest.status !== 'skipped_unavailable' && latest.status !== 'skipped_missed') ||
+    latest.trigger !== (event ? 'event' : 'scheduled') ||
+    latest.error !== error
+  ) {
+    return null
+  }
+  return foldOccurrence(operations, latest, scheduledFor, event)
 }
 
 // A repeat is the same occurrence, or for events the same source event.

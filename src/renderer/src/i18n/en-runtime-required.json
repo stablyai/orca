@@ -1581,6 +1581,7 @@
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "destinationChanged": "The automation destination changed before this run could launch.",
+      "earlierRunActive": "An earlier run of this automation is still in progress, so Orca skipped this one.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",

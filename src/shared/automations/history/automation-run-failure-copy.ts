@@ -45,6 +45,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
   earlierRunQueued:
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
+  earlierRunActive:
+    'An earlier run of this automation is still in progress, so Orca skipped this one.',
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
   chatDidNotTakeRun: "The agent's chat did not take this run within {{seconds}} s.",

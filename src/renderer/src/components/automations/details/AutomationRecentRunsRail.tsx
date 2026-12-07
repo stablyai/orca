@@ -94,7 +94,7 @@ export function AutomationRecentRunsRail({
                               : 'text-muted-foreground'
                           )}
                         >
-                          {getAutomationRunStatusLabel(run.status, t)}
+                          {getAutomationRunStatusLabel(run.status, t, run.errorCode)}
                         </span>
                       ) : null}
                     </span>

@@ -17,13 +17,24 @@ export type AutomationUsageSummary = {
   estimatedCostUsd: number | null
   /** Newest retained run's status, so list filters never fetch run history. Optional: older projections omit it. */
   lastRunStatus?: AutomationRunStatus | null
+  lastRunErrorCode?: string
+  /** When the latest run was an overlap skip, keep the preceding run's status for attention. */
+  lastNonOverlapRunStatus?: AutomationRunStatus
   lastRunAt?: number | null
   /** The newest run's listed time (its scheduled slot); older projections omit it. */
   lastRunListedAt?: number | null
-  /** The newest run skipped setup because its branch's setup differs from the approved one. */
+  /** The newest non-overlap run skipped setup because its branch setup differs from the approved one. */
   lastRunSetupSkipped?: true
   /** That skipped content, when the host recorded it. */
   lastRunSetupSkippedContent?: SetupTrustMismatch
+}
+
+function isNewerRun(run: AutomationRun, previous: AutomationRun | null): boolean {
+  return (
+    previous === null ||
+    run.createdAt > previous.createdAt ||
+    (run.createdAt === previous.createdAt && (run.runNumber ?? 0) >= (previous.runNumber ?? 0))
+  )
 }
 
 /** Bounded aggregate over an authority's retained runs; never fetches history. */
@@ -40,10 +51,14 @@ export function summarizeAutomationRunUsage(
   let estimatedCostUsd = 0
   let hasKnownCost = false
   let latest: AutomationRun | null = null
+  let latestNonOverlap: AutomationRun | null = null
 
   for (const run of runs) {
-    if (!latest || run.createdAt > latest.createdAt) {
+    if (isNewerRun(run, latest)) {
       latest = run
+    }
+    if (run.errorCode !== 'earlierRunActive' && isNewerRun(run, latestNonOverlap)) {
+      latestNonOverlap = run
     }
     const usage = run.usage
     if (!usage || usage.status !== 'known') {
@@ -72,13 +87,17 @@ export function summarizeAutomationRunUsage(
     totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     lastRunStatus: latest?.status ?? null,
+    ...(latest?.errorCode ? { lastRunErrorCode: latest.errorCode } : {}),
+    ...(latest?.errorCode === 'earlierRunActive' && latestNonOverlap
+      ? { lastNonOverlapRunStatus: latestNonOverlap.status }
+      : {}),
     lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
     lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,
-    ...(latest?.setupSkippedReason === 'setup-changed'
+    ...(latestNonOverlap?.setupSkippedReason === 'setup-changed'
       ? {
           lastRunSetupSkipped: true,
-          ...(latest.setupSkippedContent
-            ? { lastRunSetupSkippedContent: latest.setupSkippedContent }
+          ...(latestNonOverlap.setupSkippedContent
+            ? { lastRunSetupSkippedContent: latestNonOverlap.setupSkippedContent }
             : {})
         }
       : {})

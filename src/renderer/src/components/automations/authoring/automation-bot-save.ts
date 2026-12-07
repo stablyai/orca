@@ -110,6 +110,9 @@ export async function saveBotAutomation(
       prompt: draft.prompt,
       // Unchanged, it is left out, so an automation whose bot was deleted can still be renamed.
       ...(isSameBotTarget(current?.bot, bot) ? {} : { bot }),
+      ...(draft.skipIfRunning !== local.draftAtOpen?.skipIfRunning
+        ? { skipIfRunning: draft.skipIfRunning }
+        : {}),
       missedRunGraceMinutes,
       ...botSchedulePatch(draft.eventsOnly === true, current, {
         rrule,
@@ -156,6 +159,7 @@ export async function saveBotAutomation(
     bot,
     projectId: '',
     workspaceMode: 'existing',
+    skipIfRunning: draft.skipIfRunning,
     timezone,
     rrule,
     dtstart: time.now,

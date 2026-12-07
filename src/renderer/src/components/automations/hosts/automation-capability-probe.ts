@@ -8,7 +8,8 @@ import {
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
-  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY
+  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+  AUTOMATION_SKIP_IF_RUNNING_RUNTIME_CAPABILITY
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
@@ -196,6 +197,17 @@ export async function prepareAutomationLaunchSetup<
   authority: AutomationAuthorityRef,
   input: T
 ): Promise<Omit<T, 'launchSetupPatch'> & Pick<AutomationCreateInput, 'launchSetupPatch'>> {
+  if (input.skipIfRunning === true) {
+    await assertAuthorityCapability(
+      authority,
+      AUTOMATION_SKIP_IF_RUNNING_RUNTIME_CAPABILITY,
+      translate(
+        'automations.overlap.hostUpdateRequired',
+        'Update Orca on the destination host to skip overlapping runs.'
+      ),
+      { cacheConfirmation: false }
+    )
+  }
   const { launchSetupPatch, ...legacy } = input
   if (launchSetupPatch === undefined) {
     await assertExtraAgentArgsSupported(authority, input.extraAgentArgs)

@@ -33,9 +33,12 @@ export function automationListItemNeedsAttention(
     return item.lastRun.tone === 'failed'
   }
   const { automation, usageSummary } = item.row
-  const lastRunStatus = usageSummary?.lastRunStatus
+  const attentionStatus =
+    usageSummary?.lastRunErrorCode === 'earlierRunActive'
+      ? usageSummary.lastNonOverlapRunStatus
+      : usageSummary?.lastRunStatus
   return (
-    (lastRunStatus != null && ATTENTION_RUN_STATUSES.has(lastRunStatus)) ||
+    (attentionStatus != null && ATTENTION_RUN_STATUSES.has(attentionStatus)) ||
     needsMigration(item) ||
     pendingAutomationSetupReviewFromSummary(automation, usageSummary) !== null
   )

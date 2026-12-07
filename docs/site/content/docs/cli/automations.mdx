@@ -153,6 +153,8 @@ After creating an automation, trigger it manually to check the prompt and target
 
 **Run now** in Orca and `orca automations run` intentionally bypass the precheck, so you can test the automation or override its scheduled condition.
 
+Turn on **Skip if already running** in the desktop automation editor to skip overlapping triggers, including **Run now** and `orca automations run`. Run history shows when a trigger was skipped because an earlier run was still in progress.
+
 ```bash
 orca automations run <automationId> --json
 orca automations runs --id <automationId> --json

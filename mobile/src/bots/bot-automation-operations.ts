@@ -10,7 +10,10 @@ export const automationRunNow = bindDeferredRpcOperation(
     method: 'automation.runNow',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('automation-run-started', z.unknown())
+    read: rpcResultVariant(
+      'automation-run-started',
+      z.object({ run: z.object({ errorCode: z.string().nullish() }).optional().catch(undefined) })
+    )
   })
 )
 

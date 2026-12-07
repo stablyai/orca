@@ -14,6 +14,7 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     | 'title'
     | 'scheduledFor'
     | 'status'
+    | 'errorCode'
     | 'trigger'
     | 'runNumber'
     | 'workspaceId'
@@ -36,6 +37,7 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     title: run.title,
     scheduledFor: run.scheduledFor,
     status: run.status,
+    errorCode: run.errorCode,
     trigger: run.trigger,
     runNumber: run.runNumber,
     workspaceId: run.workspaceId,

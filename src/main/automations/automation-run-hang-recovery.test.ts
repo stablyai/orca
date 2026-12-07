@@ -263,6 +263,72 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
+  it('skips simultaneous triggers while a prior run is starting and resumes after it finishes', async () => {
+    vi.setSystemTime(new Date('2026-11-30T09:59:00Z'))
+    const { store, automation, service, opens } = await botAutomationService()
+    store.updateAutomation(automation.id, {
+      skipIfRunning: true,
+      on: [{ id: 'issue-opened', source: 'github', event: 'issue_opened' }]
+    })
+    const slot = automation.nextRunAt
+    vi.setSystemTime(slot + store.getAutomationScheduleSpreadMs(automation, slot) - 1_000)
+    service.start()
+
+    try {
+      const [first, manual] = await Promise.all([
+        service.runNow(automation.id),
+        service.runNow(automation.id)
+      ])
+      expect(first.status).toBe('pending')
+      expect(manual).toMatchObject({ status: 'skipped_unavailable', errorCode: 'earlierRunActive' })
+      expect(manual.id).not.toBe(first.id)
+      await vi.waitFor(() => expect(opens).toHaveLength(1))
+
+      const event = {
+        triggerId: 'issue-opened',
+        source: 'github',
+        event: 'issue_opened',
+        key: 'open-17',
+        subject: 'owner/repo#17',
+        occurredAt: Date.now(),
+        text: 'Issue opened'
+      } as const
+      const fromEvent = await service.runForEvent(automation.id, event, {
+        reserve: () => {
+          throw new Error('A skipped trigger must never reserve a launch')
+        },
+        created: () => {}
+      })
+      expect(fromEvent).toMatchObject({
+        status: 'skipped_unavailable',
+        errorCode: 'earlierRunActive'
+      })
+      expect((await service.runForEvent(automation.id, event))?.id).toBe(fromEvent?.id)
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      const rows = () => store.listAutomationRuns(automation.id)
+      expect(rows().find((run) => run.trigger === 'scheduled')).toMatchObject({
+        status: 'skipped_unavailable',
+        errorCode: 'earlierRunActive'
+      })
+      expect(opens).toHaveLength(1)
+
+      opens[0]()
+      await vi.waitFor(() =>
+        expect(rows().find((run) => run.id === first.id)?.status).toBe('completed')
+      )
+      const next = await service.runNow(automation.id)
+      expect(next.status).toBe('pending')
+      await vi.waitFor(() => expect(opens).toHaveLength(2))
+      opens[1]()
+      await vi.waitFor(() =>
+        expect(rows().find((run) => run.id === next.id)?.status).toBe('completed')
+      )
+    } finally {
+      service.stop()
+    }
+  })
+
   it('keeps at most one scheduled run queued behind one still starting', async () => {
     vi.setSystemTime(new Date('2026-11-30T09:59:00Z'))
     const { store, automation } = await storeWithAutomation()

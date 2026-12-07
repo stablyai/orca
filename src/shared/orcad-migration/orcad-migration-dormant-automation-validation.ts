@@ -159,6 +159,12 @@ function isMigratedAutomation(value: unknown): value is Automation {
     throw new Error('orcad_migration_dormant_automation_setup_decision_invalid')
   }
   requiredBoolean(record.reuseSession, 'orcad_migration_dormant_automation_reuse_invalid')
+  if (record.skipIfRunning !== undefined) {
+    requiredBoolean(
+      record.skipIfRunning,
+      'orcad_migration_dormant_automation_skip_if_running_invalid'
+    )
+  }
   requiredString(record.timezone, 'orcad_migration_dormant_automation_timezone_invalid')
   requiredString(record.rrule, 'orcad_migration_dormant_automation_rrule_invalid')
   for (const field of [

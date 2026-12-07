@@ -81,10 +81,14 @@ export function useBotAutomations({
       }
       mark(id, true)
       try {
-        automationRunNow.interpret(
+        const { run } = automationRunNow.interpret(
           await automationRunNow.request(client, { id }, { failWhenDisconnected: true })
         )
-        showToast(t('bots.automations.runQueued', 'Automation run queued.'))
+        showToast(
+          run?.errorCode === 'earlierRunActive'
+            ? t('automations.mobile.skippedAlreadyRunning', 'Skipped · already running')
+            : t('bots.automations.runQueued', 'Automation run queued.')
+        )
       } catch (error) {
         showToast(
           error instanceof Error

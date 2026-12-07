@@ -62,14 +62,16 @@ export function AutomationRunIdentityCell({
 }
 
 export function AutomationRunResultCell({
-  status
+  status,
+  errorCode
 }: {
   status: AutomationRunStatus
+  errorCode?: string
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 justify-start">
       {/* Shrink so a long translation truncates instead of overflowing into Workspace. */}
-      <AutomationRunStatusLabel status={status} className="shrink" />
+      <AutomationRunStatusLabel status={status} errorCode={errorCode} className="shrink" />
     </div>
   )
 }

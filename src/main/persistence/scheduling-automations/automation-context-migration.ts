@@ -105,10 +105,11 @@ export function normalizeAutomationSessionReuse(automation: Automation): Automat
     automation.workspaceMode,
     automation.setupDecision
   )
-  const { extraAgentArgs, setupTrustHash, ...rest } = automation
+  const { extraAgentArgs, setupTrustHash, skipIfRunning, ...rest } = automation
   return {
     ...rest,
     ...(hasExtraAgentArgs(extraAgentArgs) ? { extraAgentArgs } : {}),
+    ...(typeof skipIfRunning === 'boolean' ? { skipIfRunning } : {}),
     precheck: normalizeAutomationPrecheck(automation.precheck),
     setupDecision,
     ...automationSetupTrustHash(setupDecision, setupTrustHash),

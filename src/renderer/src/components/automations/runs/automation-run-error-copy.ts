@@ -109,6 +109,8 @@ const COPY: Record<
   },
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  earlierRunActive: () =>
+    translate('automations.runFailures.earlierRunActive', EN.earlierRunActive),
   precheckDidNotExit: (params) =>
     withSeconds(params, (seconds) =>
       translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
@@ -208,4 +210,10 @@ export function automationRunErrorText(
     return blocked ? blockedAgentText(blocked[1], agentLabel) : run.error
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
+}
+
+export function automationRunRequestMessage(run: AutomationRun | null): string {
+  return run?.errorCode === 'earlierRunActive'
+    ? (COPY.earlierRunActive(run.errorParams) ?? EN.earlierRunActive)
+    : translate('auto.components.automations.AutomationsPage.a1bdb57008', 'Automation run queued.')
 }

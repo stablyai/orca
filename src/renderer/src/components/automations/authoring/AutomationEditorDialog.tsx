@@ -1,7 +1,11 @@
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import React from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { selectAgentLaunchRouteView } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  resolveHostCapabilities,
+  selectAgentLaunchRouteView
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { AUTOMATION_SKIP_IF_RUNNING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import {
   automationChatSupport,
@@ -23,7 +27,10 @@ import type {
   AutomationWorkspaceMode
 } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { AutomationEventTrigger } from '../../../../../shared/automation-event-triggers'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -68,6 +75,8 @@ export type AutomationDraft = {
   baseBranch: string
   setupDecision?: Extract<SetupDecision, 'run' | 'skip'>
   reuseSession: boolean
+  skipIfRunning?: boolean
+  isOneShot?: boolean
   precheckCommand: string
   precheckTimeoutSeconds: string
   preset: AutomationSchedulePreset
@@ -192,6 +201,21 @@ export function AutomationEditorDialog({
   const launchWorkspace = automationLaunchWorkspace(draft, destination?.resolution)
   useChatProgramFacts(launchWorkspace, open)
   const routeState = useAppStoreWithHostStatuses(selectAgentLaunchRouteView)
+  const automationHostId =
+    !isEditing && draft.bot
+      ? draft.botHostId
+      : launchAuthority?.kind === 'runtime'
+        ? toRuntimeExecutionHostId(launchAuthority.environmentId)
+        : launchAuthority?.kind === 'desktop'
+          ? 'local'
+          : undefined
+  const skipIfRunningSupported =
+    !draft.isOneShot &&
+    (automationHostId === 'local' ||
+      (automationHostId?.startsWith('runtime:') === true &&
+        resolveHostCapabilities(routeState, automationHostId)?.includes(
+          AUTOMATION_SKIP_IF_RUNNING_RUNTIME_CAPABILITY
+        ) === true))
   const chatSupported = automationChatSupport(routeState, draft, launchWorkspace)
   const surface = automationDraftSurface(draft, settings, chatSupported)
   const visibleAgents = React.useMemo(() => {
@@ -260,6 +284,7 @@ export function AutomationEditorDialog({
             destination={destination}
             surface={surface}
             chatSupported={chatSupported}
+            skipIfRunningSupported={skipIfRunningSupported}
             repos={repos}
             projectHostSetups={projectHostSetups}
             automationYamlHooksByRepoKey={automationYamlHooksByRepoKey}
