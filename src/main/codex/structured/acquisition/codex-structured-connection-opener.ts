@@ -3,7 +3,12 @@ import {
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
-import { reportCodexServerLaunch } from '../../app-server/codex-server-launch-telemetry'
+import {
+  reportCodexServerLaunch,
+  reportCodexSharedServerProblem,
+  type CodexServerFallbackReason
+} from '../../app-server/codex-server-launch-telemetry'
+import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
@@ -77,22 +82,38 @@ export function codexConnectionOpener(
     ...(appBound ? { only: 'reattach' as const } : {}),
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
-  const own: CodexConnectionOpen = async (connectionLaunch, handlers) => {
-    const connection = await launchOwn(connectionLaunch, handlers)
-    reportCodexServerLaunch(wantsShared ? 'fallback' : 'dedicated')
-    return connection
-  }
+  const own =
+    (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen =>
+    async (connectionLaunch, handlers) => {
+      const connection = await launchOwn(connectionLaunch, handlers)
+      reportCodexServerLaunch(
+        wantsShared ? 'fallback' : 'dedicated',
+        wantsShared ? fallbackReason : undefined
+      )
+      return connection
+    }
   // A run kept on a shared server is reattached there whatever the setting says now.
   const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
   // Windows never shares one (a shared server's Stop can't be attributed to one chat there), and
   // neither does a chat whose tools were given the daemon's front (a bot's): a shared server has
   // none, so its tools would end with this app.
-  const canShare = (): boolean =>
-    !launch.customCommand && platform !== 'win32' && !providerRelayFrontPinned(sessionId)
+  const ineligibleReason = (): CodexServerFallbackReason | undefined => {
+    if (platform === 'win32') {
+      return 'windows'
+    }
+    if (launch.customCommand) {
+      return 'custom_command'
+    }
+    if (providerRelayFrontPinned(sessionId)) {
+      return 'tool_front'
+    }
+    return undefined
+  }
+  const canShare = (): boolean => ineligibleReason() === undefined
   const pooled = wantsShared && canShare()
   if (!pooledRun && !pooled) {
-    return own
+    return own(ineligibleReason())
   }
   const systemDefaultHomeSelected = deps.systemDefaultHomeSelected
   // Only a sharing chat's fresh server may refuse a missing ~/.codex, and only while this start and
@@ -119,7 +140,7 @@ export function codexConnectionOpener(
       // No daemon to ask: the setting alone picks the path, and the last run's proof runs once in it.
       if (!pooled) {
         sharedOpeners.delete(open)
-        return own(connectionLaunch, handlers)
+        return own(ineligibleReason())(connectionLaunch, handlers)
       }
       await refuseUnprovenUnroutedRun(sessionId)
       return viaPool(connectionLaunch, handlers)
@@ -131,7 +152,7 @@ export function codexConnectionOpener(
       : await ownRunMayBeKept(sessionId)
     if (ownNext) {
       sharedOpeners.delete(open)
-      return own(connectionLaunch, handlers)
+      return own(pooledRun ? ineligibleReason() : 'own_run_kept')(connectionLaunch, handlers)
     }
     return viaPool(connectionLaunch, handlers)
   }
@@ -161,8 +182,15 @@ export function codexConnectionOpener(
           // The chat's own server from here: recovery may signal it.
           sharedOpeners.delete(open)
           const connection = await spawnCodexAppServerConnection(connectionLaunch, handlers)
-          reportCodexServerLaunch('fallback')
+          reportCodexServerLaunch('fallback', 'uncontained')
           return connection
+        }
+        if (!stopped) {
+          reportCodexSharedServerProblem(
+            isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
+              ? 'system_home_refused'
+              : 'join_failed'
+          )
         }
         throw error
       })

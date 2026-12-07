@@ -1,7 +1,11 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import { isCodexRelayReplay } from '../codex-app-server-relay'
-import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
+import {
+  providerRelayQuitting,
+  type KeptProviderRelay
+} from '../../../provider-relay/app-provider-relays'
+import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 import type { CodexSharedServer } from './codex-shared-server'
 import { codexFrameThreadId } from './codex-shared-server-frames'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -81,7 +85,19 @@ export async function startCodexSharedServer(
         lease.serverClosing(error)
       }
     },
-    onExit: (error) => server.exitedWith(error)
+    onExit: (error, exit) => {
+      if (
+        exit?.expected !== true &&
+        !server.exited &&
+        !providerRelayQuitting() &&
+        !server.keep.toDaemon &&
+        !server.keep.isHandedOff &&
+        server.physicalConnection?.relay?.handedOff?.() !== true
+      ) {
+        reportCodexSharedServerProblem('crashed')
+      }
+      server.exitedWith(error)
+    }
   }).catch((error: unknown) => {
     server.exitedWith(error instanceof Error ? error : new Error(String(error)))
     throw error

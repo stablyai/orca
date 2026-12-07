@@ -25,7 +25,8 @@ import { initTelemetry, track } from '../telemetry/client'
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
 import {
   setCodexServerLaunchTelemetry,
-  type CodexServerMode
+  setCodexSharedServerProblemTelemetry,
+  type CodexSharedServerProblemReason
 } from '../codex/app-server/codex-server-launch-telemetry'
 import { initObservability } from '../observability/index'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -129,10 +130,20 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
-  const codexModesTracked = new Set<CodexServerMode>()
-  setCodexServerLaunchTelemetry((mode) => {
-    if (!codexModesTracked.has(mode) && track('codex_server_launched', { mode })) {
-      codexModesTracked.add(mode)
+  const codexModesTracked = new Set<string>()
+  setCodexServerLaunchTelemetry((mode, reason) => {
+    const key = reason ? `${mode}:${reason}` : mode
+    if (
+      !codexModesTracked.has(key) &&
+      track('codex_server_launched', reason ? { mode, reason } : { mode })
+    ) {
+      codexModesTracked.add(key)
+    }
+  })
+  const codexProblemsTracked = new Set<CodexSharedServerProblemReason>()
+  setCodexSharedServerProblemTelemetry((reason) => {
+    if (!codexProblemsTracked.has(reason) && track('codex_shared_server_problem', { reason })) {
+      codexProblemsTracked.add(reason)
     }
   })
   const profileStateStartup = state.profileStateStartup
