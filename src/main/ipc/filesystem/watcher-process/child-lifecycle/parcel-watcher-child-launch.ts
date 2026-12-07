@@ -221,7 +221,8 @@ export function launchWatcherChild(
     finalizePhysicalExit()
   })
   child.on('exit', (code, signal) => {
-    const isPlannedCanaryRestart = signal === null && code === WATCHER_CANARY_STALL_RESTART_EXIT_CODE
+    const isPlannedCanaryRestart =
+      signal === null && code === WATCHER_CANARY_STALL_RESTART_EXIT_CODE
     // Any unexpected post-boot crash (not host-signalled teardown or planned canary stall restart)
     // falls back to Node on retry before the supervisor's 3-crash fuse can degrade watching to polling.
     if (

@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events'
-import type { ChildProcess } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { spawnMock, forkMock } = vi.hoisted(() => ({
@@ -68,7 +67,7 @@ describe('launchWatcherChild Rust sidecar fallback latch', () => {
 
     const onGone = vi.fn()
     const launched = launchWatcherChild('/fake/entry.js', '/tmp/canary', vi.fn(), onGone)
-    expect(launched?.child).toBe(firstChild as unknown as ChildProcess)
+    expect(launched?.child).toBe(firstChild)
     expect(spawnMock).toHaveBeenCalledTimes(1)
 
     firstChild.emit('exit', WATCHER_CANARY_STALL_RESTART_EXIT_CODE, null)
@@ -78,7 +77,7 @@ describe('launchWatcherChild Rust sidecar fallback latch', () => {
     expect(onGone).toHaveBeenCalledWith(firstChild, WATCHER_CANARY_STALL_RESTART_EXIT_CODE, null)
 
     const relaunched = launchWatcherChild('/fake/entry.js', '/tmp/canary', vi.fn(), vi.fn())
-    expect(relaunched?.child).toBe(secondChild as unknown as ChildProcess)
+    expect(relaunched?.child).toBe(secondChild)
     expect(spawnMock).toHaveBeenCalledTimes(2)
     expect(forkMock).not.toHaveBeenCalled()
 
@@ -102,7 +101,7 @@ describe('launchWatcherChild Rust sidecar fallback latch', () => {
     expect(onGone).toHaveBeenCalledWith(firstChild, 1, null)
 
     const relaunched = launchWatcherChild('/fake/entry.js', '/tmp/canary', vi.fn(), vi.fn())
-    expect(relaunched?.child).toBe(fallbackChild as unknown as ChildProcess)
+    expect(relaunched?.child).toBe(fallbackChild)
     expect(spawnMock).toHaveBeenCalledTimes(1)
     expect(forkMock).toHaveBeenCalledTimes(1)
 

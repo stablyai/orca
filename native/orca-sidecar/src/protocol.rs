@@ -908,9 +908,11 @@ mod tests {
         assert!(suppressed);
 
         // Explicit Overflow and DeliveryHealth frames skip serialization completely.
-        let ov_res = emitter.emit_inner_with(Some(gen1), &WatcherToHostMessage::Overflow { id: 1 }, |_| {
-            panic!("Overflow frame must not be serialized in enqueue path");
-        });
+        let ov_res = emitter.emit_inner_with(
+            Some(gen1),
+            &WatcherToHostMessage::Overflow { id: 1 },
+            |_| panic!("Overflow frame must not be serialized in enqueue path"),
+        );
         assert!(!ov_res);
         let health_res = emitter.emit_inner_with(
             None,
@@ -960,5 +962,57 @@ mod tests {
         let mut queues = lock.lock().expect("lock");
         assert!(queues.events.is_empty());
         assert_eq!(drain_frame_labels(&mut queues), vec!["overflow"]);
+    }
+
+    #[test]
+    fn generation_change_during_unlocked_serialization_drops_stale_batch() {
+        let emitter = NdjsonEmitter::new_for_test();
+        let gen1 = emitter.begin_subscription_generation(1);
+        let (lock, _) = &*emitter.inner;
+
+        let overflowed = emitter.emit_inner_with(
+            Some(gen1),
+            &WatcherToHostMessage::Events {
+                id: 1,
+                events: vec![],
+            },
+            |msg| {
+                // Resubscribe lands while unlocked: the old generation's batch must not leak.
+                emitter.begin_subscription_generation(1);
+                serialize_ndjson_line(msg)
+            },
+        );
+        assert!(!overflowed);
+        assert!(lock.lock().expect("lock").is_empty());
+    }
+
+    #[test]
+    fn queue_filling_during_unlocked_serialization_still_enforces_event_cap() {
+        let emitter = NdjsonEmitter::new_for_test();
+        let gen1 = emitter.begin_subscription_generation(1);
+        let gen2 = emitter.begin_subscription_generation(2);
+        let (lock, _) = &*emitter.inner;
+        let batch = |id| WatcherToHostMessage::Events { id, events: vec![] };
+
+        let overflowed = emitter.emit_inner_with(Some(gen2), &batch(2), |msg| {
+            // Another subscription fills the queue while this batch serializes unlocked.
+            for _ in 0..MAX_PENDING_EVENT_BATCHES {
+                assert!(!emitter.emit_for_gen(gen1, &batch(1)));
+            }
+            serialize_ndjson_line(msg)
+        });
+        assert!(overflowed);
+
+        let mut queues = lock.lock().expect("lock");
+        assert_eq!(queues.events.len(), MAX_PENDING_EVENT_BATCHES);
+        assert!(queues.queue_stalled);
+        assert_eq!(queues.pending_overflows, VecDeque::from([2]));
+        let labels = drain_frame_labels(&mut queues);
+        assert!(!queues.queue_stalled);
+        assert_eq!(labels.iter().filter(|l| *l == "overflow").count(), 1);
+        assert_eq!(
+            labels.iter().filter(|l| *l == "events").count(),
+            MAX_PENDING_EVENT_BATCHES
+        );
     }
 }
