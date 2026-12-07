@@ -145,9 +145,11 @@ export async function requestCodexBackendUsage(
   const weeklyBuckets = (
     Array.isArray(payload.additional_rate_limits) ? payload.additional_rate_limits : []
   ).flatMap((limit) => {
-    const name = limit?.limit_name || limit?.metered_feature
-    return typeof name === 'string' && name.trim()
-      ? mapCodexWeeklyBucket(name.trim(), {
+    const name = [limit?.limit_name, limit?.metered_feature]
+      .map((value) => (typeof value === 'string' ? value.trim() : ''))
+      .find(Boolean)
+    return name
+      ? mapCodexWeeklyBucket(name, {
           primary: backendWindowToSnapshot(limit.rate_limit?.primary_window),
           secondary: backendWindowToSnapshot(limit.rate_limit?.secondary_window)
         })
