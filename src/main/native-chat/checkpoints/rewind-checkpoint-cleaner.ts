@@ -1,4 +1,5 @@
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import { isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
 import { deleteGitCheckpointRefs } from './git-checkpoint-restore'
 import {
   checkpointScopeRefPrefix,
@@ -15,11 +16,17 @@ import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-chec
 const EMPTY_CHECKPOINT_ROWS: RewindCheckpointRow[] = []
 const RETRY_BACKOFF_MS = 60_000
 const MAX_RETRY_BACKOFF_ENTRIES = 1_024
+const NO_REPOSITORY_RECHECK_MS = 10 * 60_000
+const MAX_NO_REPOSITORY_WORKSPACES = 128
+
+type NoRepositoryWorkspace = { cwd: string; wslDistro: string | null; until: number }
 
 /** Coalesced, durable ref/metadata cleanup that keeps cleanup debt in SQLite whenever Git deletion fails. */
 export class RewindCheckpointCleaner {
   private readonly pendingPrunes = new Set<string>()
   private readonly retryAfter = new Map<string, number>()
+  // Folders with no repo keep their debt untouched; skipping them here avoids Git, logs and row rewrites.
+  private readonly noRepository = new Map<string, NoRepositoryWorkspace>()
   private drainingDeleting = false
 
   constructor(
@@ -52,6 +59,41 @@ export class RewindCheckpointCleaner {
       }
     }
     this.retryAfter.set(key, until)
+  }
+
+  private noRepositoryWorkspaces(): NoRepositoryWorkspace[] {
+    const now = this.now()
+    for (const [key, entry] of this.noRepository) {
+      if (now >= entry.until) {
+        this.noRepository.delete(key)
+      }
+    }
+    return [...this.noRepository.values()]
+  }
+
+  private noteNoRepository(key: string, cwd: string, wslDistro: string | null): void {
+    this.noRepository.delete(key)
+    if (this.noRepository.size >= MAX_NO_REPOSITORY_WORKSPACES) {
+      const oldest = this.noRepository.keys().next().value
+      if (oldest !== undefined) {
+        this.noRepository.delete(oldest)
+      }
+    }
+    this.noRepository.set(key, { cwd, wslDistro, until: this.now() + NO_REPOSITORY_RECHECK_MS })
+  }
+
+  /** `missing` rows were captured without a repo and never own a ref, so they need no Git cleanup. */
+  private async deleteReflessRows(
+    sessionId: string,
+    itemIds: readonly string[],
+    rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>
+  ): Promise<void> {
+    const refless = itemIds.filter((itemId) => rowsByItemId.get(itemId)?.status === 'missing')
+    if (refless.length > 0) {
+      await this.storage
+        .write({ kind: 'delete-exact', sessionId, itemIds: refless })
+        .catch(() => {})
+    }
   }
 
   scheduleExcessPrune(sessionId: string): void {
@@ -88,7 +130,7 @@ export class RewindCheckpointCleaner {
     this.drainingDeleting = true
     try {
       const pending = await this.storage
-        .read({ kind: 'list-deleting', limit: 64 })
+        .read({ kind: 'list-deleting', limit: 64, exclude: this.noRepositoryWorkspaces() })
         .catch(() => EMPTY_CHECKPOINT_ROWS)
       if (pending.length === 0) {
         return
@@ -148,6 +190,10 @@ export class RewindCheckpointCleaner {
     const rowsByItemId = new Map(rows.map((row) => [row.itemId, row]))
     for (const group of groupCheckpointRefsByWorkspace(rows)) {
       const wsKey = workspaceLockKey(group.cwd, group.wslDistro)
+      if ((this.noRepository.get(wsKey)?.until ?? 0) > this.now()) {
+        await this.deleteReflessRows(sessionId, group.itemIds, rowsByItemId)
+        continue
+      }
       if (this.isBackedOff(wsKey)) {
         await this.storage
           .write({
@@ -161,6 +207,7 @@ export class RewindCheckpointCleaner {
         continue
       }
       let cleaned = false
+      let noRepository = false
       let skippedBackoff = false
       let activeItemIds = group.itemIds
       const budget = combineCheckpointSignals(undefined, CLEANUP_TIMEOUT_MS)
@@ -188,6 +235,11 @@ export class RewindCheckpointCleaner {
                   Boolean(row && row.status !== 'missing')
                 )
                 .map((row) => row.checkpointRef)
+            }
+            // Ref ownership is unknown without a repo, so keep the rows instead of failing Git on every pass.
+            if (refsToDelete.length > 0 && (await isOutsideLocalGitRepository(group))) {
+              noRepository = true
+              return
             }
             if (refsToDelete.length > 0 || options.sweepScopePrefix) {
               await deleteGitCheckpointRefs(
@@ -218,6 +270,11 @@ export class RewindCheckpointCleaner {
         })
       } finally {
         budget.cleanup()
+      }
+      if (noRepository) {
+        this.noteNoRepository(wsKey, group.cwd, group.wslDistro)
+        await this.deleteReflessRows(sessionId, group.itemIds, rowsByItemId)
+        continue
       }
       if (cleaned) {
         this.retryAfter.delete(sessionId)
