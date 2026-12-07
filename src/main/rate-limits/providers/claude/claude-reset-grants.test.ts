@@ -342,6 +342,7 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
 
     const cases: [() => Response | Promise<Response>, string, boolean][] = [
       [() => Response.json({ result: 'unavailable', reason: 'not_next_grant' }), 'notNext', false],
+      [() => Response.json({ result: 'unavailable', reason: 'toString' }), 'unconfirmed', true],
       [() => Response.json({ result: 'new_server_status', reason: 'paused' }), 'unconfirmed', true],
       [() => new Response('Unauthorized', { status: 401 }), 'authError', false],
       [

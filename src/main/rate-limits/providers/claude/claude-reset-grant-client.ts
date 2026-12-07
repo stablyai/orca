@@ -61,7 +61,6 @@ export async function resolveClaudeOrganizationUuid(
     )?.organizationUuid?.trim() ?? null
   return orgUuid && CLAUDE_ORG_UUID_REGEX.test(orgUuid) ? orgUuid : null
 }
-
 function mapClaimResponseOutcome(raw: unknown): ClaudeRateLimitResetOutcome {
   if (
     !raw ||
@@ -74,11 +73,12 @@ function mapClaimResponseOutcome(raw: unknown): ClaudeRateLimitResetOutcome {
   }
   if (raw.result === 'unavailable') {
     const reason = 'reason' in raw && typeof raw.reason === 'string' ? raw.reason : null
-    return (reason && UNAVAILABLE_REASONS[reason]) || 'unconfirmed'
+    return reason && Object.hasOwn(UNAVAILABLE_REASONS, reason)
+      ? UNAVAILABLE_REASONS[reason]
+      : 'unconfirmed'
   }
   return Object.hasOwn(DIRECT_OUTCOMES, raw.result) ? DIRECT_OUTCOMES[raw.result] : 'unconfirmed'
 }
-
 export async function claimClaudeResetGrant(args: {
   token: string
   organizationUuid: string
@@ -138,7 +138,6 @@ export async function claimClaudeResetGrant(args: {
         : 'failed'
   }
 }
-
 export async function executeClaudeResetGrant(args: {
   grantId: string
   requestId: string

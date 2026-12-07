@@ -78,6 +78,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
             ? Promise.resolve()
             : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
         invalidateChargedAccountCache: () => {
+          this.inactiveClaudeAccountsGeneration += 1
           const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
           if (key) {
             this.inactiveClaudeCache.delete(key)
