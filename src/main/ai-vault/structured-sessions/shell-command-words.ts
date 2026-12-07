@@ -111,8 +111,16 @@ const LAUNCHERS = new Set([
   'wsl',
   'wsl.exe'
 ])
+const WSL_VALUE_FLAGS = new Set([
+  '-d',
+  '--distribution',
+  '--distribution-id',
+  '-u',
+  '--user',
+  '--cd',
+  '--shell-type'
+])
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
-const WSL_VALUE_FLAGS = new Set(['-d', '--distribution', '-u', '--user', '--cd', '--shell-type'])
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
   ['sudo', new Set(['-u', '-g', '--user', '--group'])],
