@@ -4,9 +4,7 @@ import type { MobileNativeChatImageSource } from '../../visual/mobile-native-cha
 
 export type MobileNativeChatViewedImage = { uri: string; label: string }
 
-export type MobileNativeChatRowActionsOptions = {
-  rewindable?: true
-}
+export type MobileNativeChatRowActionsOptions = { rewindable?: true }
 
 // Keep overlays above replaceable rows so echo/transcript swaps cannot close a selected image or actions sheet.
 export type MobileNativeChatRowOverlays = {

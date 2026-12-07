@@ -1,3 +1,4 @@
+import { translate } from '../../../../i18n/mobile-i18n'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import {
   returnMobileNativeChatMessageToComposer,
@@ -41,16 +42,28 @@ export async function seedMobileCreatedChatDraft(
   await flushMobileNativeChatDraftSave(scope).catch(() => {})
 }
 
-function seedDraft(scope: string | null, draft: MobileCreatedSessionMessageDraft): void {
+export const mobileCreatedChatDraftBlockedMessage = (): string =>
+  translate(
+    'chat.fork.draftNotAdded',
+    "The new chat already has input, so the message wasn't added."
+  )
+
+function seedDraft(
+  scope: string | null,
+  draft: MobileCreatedSessionMessageDraft
+): 'seeded' | 'blocked' | 'skipped' {
+  if (!scope) {
+    return 'skipped'
+  }
   if (
-    !scope ||
     readMobileNativeChatDraftText(scope) !== '' ||
     readMobileNativeChatDraftInputs(scope).images.length > 0
   ) {
-    return
+    return 'blocked'
   }
   returnMobileNativeChatMessageToComposer(scope, draft.attachmentIdPrefix, draft.blocks)
   void flushMobileNativeChatDraftSave(scope).catch(() => {})
+  return 'seeded'
 }
 
 export function attachMobileCreatedChatDraft(
@@ -59,12 +72,12 @@ export function attachMobileCreatedChatDraft(
   tabId: string | undefined,
   targetId: string,
   draft: MobileCreatedSessionMessageDraft
-): void {
+): 'seeded' | 'blocked' | 'skipped' | 'queued' {
   if (tabId) {
     return seedDraft(hostId ? mobileNativeChatScopeKey(hostId, worktreeId, tabId) : null, draft)
   }
   if (!hostId || !targetId) {
-    return
+    return 'skipped'
   }
   const key = `${hostId}\0${worktreeId}\0${targetId}`
   queuedSessionDrafts.delete(key)
@@ -72,6 +85,7 @@ export function attachMobileCreatedChatDraft(
   if (queuedSessionDrafts.size > 16) {
     queuedSessionDrafts.delete(queuedSessionDrafts.keys().next().value!)
   }
+  return 'queued'
 }
 
 export function applyQueuedMobileCreatedSessionDraft(
@@ -79,11 +93,15 @@ export function applyQueuedMobileCreatedSessionDraft(
   worktreeId: string,
   targetId: string | null | undefined,
   tabId: string | null | undefined
-): void {
+): 'seeded' | 'blocked' | 'skipped' {
   const key = hostId && targetId && tabId ? `${hostId}\0${worktreeId}\0${targetId}` : null
   const draft = key ? queuedSessionDrafts.get(key) : undefined
-  if (key && draft && hostId && tabId) {
+  const result =
+    key && draft && hostId && tabId
+      ? seedDraft(mobileNativeChatScopeKey(hostId, worktreeId, tabId), draft)
+      : 'skipped'
+  if (key && result !== 'skipped') {
     queuedSessionDrafts.delete(key)
-    seedDraft(mobileNativeChatScopeKey(hostId, worktreeId, tabId), draft)
   }
+  return result
 }

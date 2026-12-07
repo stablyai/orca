@@ -205,23 +205,23 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     ]
   )
   const { admitsSend, surface } = useAgentSessionRewind(input)
-  const rewindUnavailable = useMemo<MobileNativeChatRewindUnavailable | null>(() => {
-    if (surface) {
-      return null
-    }
-    if (!args.enabled || !connected) {
-      return { kind: 'notice', notice: 'unavailable' }
-    }
-    return args.hostSupport != null && !offered
-      ? { kind: 'host-update' }
-      : {
-          kind: 'notice',
-          notice:
-            rewindSupport?.support.supported === false
-              ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
-              : 'unavailable'
-        }
-  }, [args.enabled, args.hostSupport, connected, offered, rewindSupport, surface])
+  const rewindUnavailable = useMemo<MobileNativeChatRewindUnavailable | null>(
+    () =>
+      surface
+        ? null
+        : !args.enabled || !connected
+          ? { kind: 'notice', notice: 'unavailable' }
+          : args.hostSupport != null && !offered
+            ? { kind: 'host-update' }
+            : {
+                kind: 'notice',
+                notice:
+                  rewindSupport?.support.supported === false
+                    ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
+                    : 'unavailable'
+              },
+    [args.enabled, args.hostSupport, connected, offered, rewindSupport, surface]
+  )
   const { send } = args
   const sendWithOutcome = useCallback(
     (...sent: A): Promise<MobileNativeChatSendOutcome> =>

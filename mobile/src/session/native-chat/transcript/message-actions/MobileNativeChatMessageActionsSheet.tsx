@@ -63,11 +63,18 @@ export function MobileNativeChatMessageActionsSheet({
   const { openRewind } = useContext(MobileNativeChatRowOverlaysContext)
   const isOwnUserMessage = message.role === 'user' && !message.from
   // Whether Fork is listed is read once, so rows never move under the finger; its enabled state stays live.
-  const [initialForkOffer] = useState(() => fork?.offerFor(message) ?? 'hidden')
-  const forkListed = initialForkOffer === 'available' || initialForkOffer === 'disabled'
-  const sub = fork?.subscribe ?? NO_SUBSCRIBE
-  const forkOffer = useSyncExternalStore(sub, () => fork?.offerFor(message) ?? 'hidden')
-  const freshOffer = useSyncExternalStore(sub, () => fork?.freshChatOffer() ?? 'hidden')
+  const [forkListed] = useState(() => {
+    const offer = fork?.offerFor(message)
+    return offer === 'available' || offer === 'disabled'
+  })
+  const forkOffer = useSyncExternalStore(
+    fork?.subscribe ?? NO_SUBSCRIBE,
+    () => fork?.offerFor(message) ?? 'hidden'
+  )
+  const freshOffer = useSyncExternalStore(
+    fork?.subscribe ?? NO_SUBSCRIBE,
+    () => fork?.freshChatOffer() ?? 'hidden'
+  )
   const showEditAndResend = isOwnUserMessage && rewindable === true
   const rewindDisabledReason = !showEditAndResend
     ? null
@@ -76,21 +83,43 @@ export function MobileNativeChatMessageActionsSheet({
         ? sayMobileNativeChatRewindUnavailable('unsupported', t)
         : rewind.disabledReason
       : (rewindUnavailableMessage ?? sayMobileNativeChatRewindUnavailable('unsupported', t))
-  const [showFallbackNewChat] = useState(() => {
-    const fresh = fork?.freshChatOffer() ?? 'hidden'
-    return (
-      isOwnUserMessage &&
-      (!showEditAndResend || rewindDisabledReason !== null) &&
-      (initialForkOffer === 'hidden'
-        ? fresh !== 'hidden'
-        : initialForkOffer !== 'available' && fresh === 'available') &&
-      (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
-    )
-  })
+  const showFallbackNewChat =
+    isOwnUserMessage &&
+    (!showEditAndResend || rewindDisabledReason !== null) &&
+    (forkOffer === 'hidden'
+      ? freshOffer !== 'hidden'
+      : forkOffer !== 'available' && freshOffer === 'available') &&
+    (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
   const editAndResendLabel = t('chat.messageActionsSheet.editAndResend', 'Edit & resend')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
   const day = message.timestamp != null ? time.dayLabel(message.timestamp) : ''
+  const editAction: ActionSheetAction = {
+    id: 'editAndResend',
+    label: editAndResendLabel,
+    icon: Pencil,
+    disabled: rewindDisabledReason !== null,
+    hint: rewindDisabledReason ?? undefined,
+    hintLines: 4,
+    accessibilityLabel: rewindDisabledReason
+      ? `${editAndResendLabel}, ${rewindDisabledReason}`
+      : undefined,
+    onPress: () => void (afterCloseAction.current = 'rewind')
+  }
+  const fallbackAction: ActionSheetAction | null =
+    fork && showFallbackNewChat
+      ? {
+          id: 'copyAndStartNewChat',
+          label: t('chat.messageActionsSheet.copyAndStartNewChat', 'Copy & start new chat'),
+          icon: MessageSquarePlus,
+          disabled: freshOffer !== 'available',
+          onPress: () =>
+            fork.startNewChatWithMessage(
+              message,
+              (full) => void clipboard.writeText(full).catch(() => {})
+            )
+        }
+      : null
   const forkAction: ActionSheetAction | null =
     fork && forkListed
       ? {
@@ -130,45 +159,9 @@ export function MobileNativeChatMessageActionsSheet({
             : {})}
           onClose={closeSheet}
           actions={[
-            ...(showEditAndResend
-              ? [
-                  {
-                    id: 'editAndResend',
-                    label: editAndResendLabel,
-                    icon: Pencil,
-                    disabled: rewindDisabledReason !== null,
-                    ...(rewindDisabledReason !== null
-                      ? {
-                          hint: rewindDisabledReason,
-                          hintLines: 4,
-                          accessibilityLabel: `${editAndResendLabel}, ${rewindDisabledReason}`
-                        }
-                      : {}),
-                    onPress: () => {
-                      afterCloseAction.current = 'rewind'
-                    }
-                  }
-                ]
-              : []),
+            ...(showEditAndResend ? [editAction] : []),
             ...(isOwnUserMessage && forkAction ? [forkAction] : []),
-            ...(fork && showFallbackNewChat
-              ? [
-                  {
-                    id: 'copyAndStartNewChat',
-                    label: t(
-                      'chat.messageActionsSheet.copyAndStartNewChat',
-                      'Copy & start new chat'
-                    ),
-                    icon: MessageSquarePlus,
-                    disabled: freshOffer !== 'available',
-                    onPress: () =>
-                      fork.startNewChatWithMessage(
-                        message,
-                        (full) => void clipboard.writeText(full).catch(() => {})
-                      )
-                  }
-                ]
-              : []),
+            ...(fallbackAction ? [fallbackAction] : []),
             {
               id: 'copyMessage',
               label: t('chat.messageActionsSheet.copyMessage', 'Copy message'),

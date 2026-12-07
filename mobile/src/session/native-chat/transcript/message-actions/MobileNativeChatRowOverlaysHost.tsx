@@ -45,7 +45,6 @@ export function MobileNativeChatRowOverlaysHost({
   linkOpenMode: MobileLinkOpenMode
   /** The chat's "Rewind to here"; absent where it can't rewind. */
   rewind?: AgentSessionRewindSurface
-  /** Why Rewind is unavailable when `rewind` is absent. */
   rewindUnavailable?: MobileNativeChatRewindUnavailable | null
   children?: React.ReactNode
 }): React.JSX.Element {

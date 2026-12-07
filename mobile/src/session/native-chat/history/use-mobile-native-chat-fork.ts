@@ -24,21 +24,20 @@ import {
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useMobileRegisteredAgent } from '../agent-session/use-mobile-registered-agent'
 
-/** The fork a row offers: none, an empty held slot, drawn disabled, or pressable. */
+/** The fork a response offers: none, an empty held slot, drawn disabled, or pressable. */
 export type MobileNativeChatForkOffer = 'hidden' | 'reserved' | 'disabled' | 'available'
 
 /** What `/fork` did: opened a fork, waited on one already opening, or found no response to copy. */
 export type MobileNativeChatForkLatestOutcome = 'started' | 'pending' | 'working' | 'none'
+
+type CopyTextCallback = (text: string) => void
 
 export type MobileNativeChatFork = {
   subscribe: (listener: () => void) => () => void
   offerFor: (message: NativeChatMessage) => MobileNativeChatForkOffer
   fork: (message: NativeChatMessage) => void
   freshChatOffer: () => 'hidden' | 'disabled' | 'available'
-  startNewChatWithMessage: (
-    message: NativeChatMessage,
-    onResolvedCopyText?: (text: string) => void
-  ) => void
+  startNewChatWithMessage: (message: NativeChatMessage, onCopy?: CopyTextCallback) => void
   /** Whether `/fork` is Orca's here: the host and agent confirmed they can fork, as on desktop. */
   commandOffered: () => boolean
   /** `/fork`: copies through the newest response that offers a fork, as desktop's command does. */
@@ -77,7 +76,7 @@ export function useMobileNativeChatFork(input: {
   createFreshChat: (
     agent: TuiAgent,
     draftMessage: NativeChatMessage,
-    onResolvedCopyText?: (text: string) => void
+    onCopy?: CopyTextCallback
   ) => Promise<void>
 }): MobileNativeChatFork {
   const host: StructuredAgentSessionHostCapabilityState = !input.hostCapabilities
@@ -221,9 +220,9 @@ export function useMobileNativeChatFork(input: {
     [agent, createFork, createFreshChat, offerFor, runLaunch, sessionId, userTarget]
   )
   const startNewChatWithMessage = useCallback(
-    (message: NativeChatMessage, onResolvedCopyText?: (text: string) => void) => {
+    (message: NativeChatMessage, onCopy?: CopyTextCallback) => {
       if (!inFlight.current && client && agent && isTuiAgent(agent)) {
-        runLaunch(() => createFreshChat(agent, message, onResolvedCopyText))
+        runLaunch(() => createFreshChat(agent, message, onCopy))
       }
     },
     [agent, client, createFreshChat, runLaunch]
@@ -276,8 +275,7 @@ export function useMobileNativeChatFork(input: {
       offerFor: (message) => latest.current.offerFor(message),
       fork: (message) => latest.current.fork(message),
       freshChatOffer: () => latest.current.freshChatOffer(),
-      startNewChatWithMessage: (message, onResolvedCopyText) =>
-        latest.current.startNewChatWithMessage(message, onResolvedCopyText),
+      startNewChatWithMessage: (m, onCopy) => latest.current.startNewChatWithMessage(m, onCopy),
       commandOffered: () => latest.current.commandOffered(),
       forkLatest: () => latest.current.forkLatest()
     }),

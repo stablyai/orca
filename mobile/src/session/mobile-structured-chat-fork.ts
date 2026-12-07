@@ -18,6 +18,7 @@ import { readAgentLaunchSupport } from './agent-launch/agent-launch-request'
 import { reserveMobileAgentLaunch } from './agent-launch/mobile-agent-launch-reservation'
 import {
   attachMobileCreatedChatDraft,
+  mobileCreatedChatDraftBlockedMessage,
   type MobileCreatedSessionMessageDraft
 } from './native-chat/composer/drafts/mobile-created-chat-draft'
 import {
@@ -45,10 +46,11 @@ type ForkScope = Pick<
 > & {
   handleCreateTerminal?: (
     agent?: TuiAgent,
-    options?: MobileSessionTerminalCreateOptions,
-    nativeChatDefault?: boolean
+    options?: MobileSessionTerminalCreateOptions
   ) => Promise<unknown>
 }
+
+type PreparedDraft = { draft: MobileCreatedSessionMessageDraft; fallbackText: string }
 
 function reportForkError(scope: Pick<ForkScope, 'showToast'>, message: string): void {
   triggerError()
@@ -58,29 +60,34 @@ function reportForkError(scope: Pick<ForkScope, 'showToast'>, message: string): 
 function finishLaunchedSurface(
   scope: ForkScope,
   lock: string,
-  target: { kind: 'session'; sessionId: string } | { kind: 'terminal'; handle: string },
-  draft: MobileCreatedSessionMessageDraft | undefined,
+  target: { sessionId: string } | { handle: string },
+  draft?: MobileCreatedSessionMessageDraft,
   skipAttach = false
 ): void {
-  if (draft && !skipAttach) {
-    const tabId = scope.sessionTabsRef.current.find((tab) =>
-      target.kind === 'session'
-        ? tab.type === 'agent-session' && tab.sessionId === target.sessionId
-        : tab.type === 'terminal' && tab.terminal === target.handle
-    )?.id
-    const targetId = target.kind === 'session' ? target.sessionId : `terminal:${target.handle}`
-    attachMobileCreatedChatDraft(scope.hostId, scope.worktreeId, tabId, targetId, draft)
-  }
-  if (draft?.uncopyableImages) {
-    scope.showToast(
-      translate('chat.fork.imagesNotCopied', "Some images couldn't be copied to the new chat."),
-      3500
-    )
+  const isSession = 'sessionId' in target
+  const tabId = scope.sessionTabsRef.current.find((t) =>
+    isSession
+      ? t.type === 'agent-session' && t.sessionId === target.sessionId
+      : t.type === 'terminal' && t.terminal === target.handle
+  )?.id
+  const targetId = isSession ? target.sessionId : `terminal:${target.handle}`
+  const blocked =
+    draft &&
+    !skipAttach &&
+    attachMobileCreatedChatDraft(scope.hostId, scope.worktreeId, tabId, targetId, draft) ===
+      'blocked'
+  const toast = blocked
+    ? mobileCreatedChatDraftBlockedMessage()
+    : draft?.uncopyableImages
+      ? translate('chat.fork.imagesNotCopied', "Some images couldn't be copied to the new chat.")
+      : null
+  if (toast) {
+    scope.showToast(toast, 3500)
   }
   scope.pendingSelectionRef.current = withLaunchReply(
     scope.pendingSelectionRef.current,
     lock,
-    target.kind === 'session' ? { sessionId: target.sessionId } : { handle: target.handle }
+    target
   )
   void scope.fetchSessionTabs()
 }
@@ -106,7 +113,7 @@ export async function forkMobileStructuredChat(
   scope: ForkScope,
   agent: TuiAgent,
   forkFrom: StructuredAgentSessionForkSource,
-  draft?: MobileCreatedSessionMessageDraft
+  prepareDraft?: () => Promise<PreparedDraft | null>
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[agent]
   const report = (message: string): void => {
@@ -125,6 +132,10 @@ export async function forkMobileStructuredChat(
   // Arm before requesting so later user tab picks supersede the fork.
   scope.pendingSelectionRef.current = launchedSelection(lock, {}, null)
   try {
+    const prepared = prepareDraft ? await prepareDraft() : undefined
+    if (prepared === null) {
+      return
+    }
     const result = await forkMobileStructuredAgentSession(
       client,
       scope.worktreeId,
@@ -133,7 +144,7 @@ export async function forkMobileStructuredChat(
       tabPlacement
     )
     if (result.kind === 'created') {
-      finishLaunchedSurface(scope, lock, { kind: 'session', sessionId: result.sessionId }, draft)
+      finishLaunchedSurface(scope, lock, { sessionId: result.sessionId }, prepared?.draft)
     } else if (result.kind === 'unknown') {
       report(mobileChatForkCopy.unconfirmed(agentName))
     } else {
@@ -154,8 +165,8 @@ export async function forkMobileStructuredChat(
 export async function startMobileChatWithMessage(
   scope: ForkScope,
   agent: TuiAgent,
-  draft: MobileCreatedSessionMessageDraft,
-  fallbackText: string
+  prepareDraft: () => Promise<PreparedDraft | null>,
+  onResolvedCopyText?: (text: string) => void
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[agent]
   const { client, hostCapabilities, worktreeId } = scope
@@ -169,17 +180,24 @@ export async function startMobileChatWithMessage(
     : undefined
   const afterTabId = activeTab?.type === 'terminal' ? activeTab.parentTabId : activeTab?.id
   const launchSupport = readAgentLaunchSupport(hostCapabilities)
-  const hasAnyImages =
-    draft.blocks.some((b) => b.type === 'image-ref') || (draft.uncopyableImages ?? 0) > 0
-  const trimmedText = fallbackText.trim()
-  const sendDraftPrompt =
-    Boolean(launchSupport && launchSupport.supportsDraftPrompt && trimmedText) &&
-    !draft.blocks.some((b) => b.type === 'image-ref' && Boolean(b.path))
   scope.creatingTerminalRef.current = lock
   scope.setCreating(true)
   scope.pendingSelectionRef.current = launchedSelection(lock, reservation, null)
-  let fallbackToTerminal = false
+  let terminalFallback: { text: string; hasAnyImages: boolean } | null = null
   try {
+    const prepared = await prepareDraft()
+    if (!prepared) {
+      return
+    }
+    const { draft, fallbackText } = prepared
+    if (fallbackText) {
+      onResolvedCopyText?.(fallbackText)
+    }
+    const hasAnyImages =
+      draft.blocks.some((b) => b.type === 'image-ref') || (draft.uncopyableImages ?? 0) > 0
+    const sendDraftPrompt =
+      Boolean(launchSupport && launchSupport.supportsDraftPrompt && fallbackText.trim()) &&
+      !draft.blocks.some((b) => b.type === 'image-ref' && Boolean(b.path))
     const launched = await launchAgentInExistingWorkspace({
       client,
       hostCapabilities,
@@ -197,8 +215,8 @@ export async function startMobileChatWithMessage(
         scope,
         lock,
         outcome.kind === 'structured'
-          ? { kind: 'session', sessionId: outcome.sessionId }
-          : { kind: 'terminal', handle: outcome.handle },
+          ? { sessionId: outcome.sessionId }
+          : { handle: outcome.handle },
         draft,
         outcome.kind === 'terminal' && launched.promptDelivered === true
       )
@@ -207,9 +225,9 @@ export async function startMobileChatWithMessage(
     } else if (launched.kind === 'unsupported') {
       const created = await createMobileStructuredAgentSession(client, worktreeId, agent)
       if (created.kind === 'created') {
-        finishLaunchedSurface(scope, lock, { kind: 'session', sessionId: created.sessionId }, draft)
+        finishLaunchedSurface(scope, lock, { sessionId: created.sessionId }, draft)
       } else if (created.kind === 'unsupported') {
-        fallbackToTerminal = true
+        terminalFallback = { text: fallbackText, hasAnyImages }
       } else {
         reportForkError(scope, created.message)
       }
@@ -223,21 +241,21 @@ export async function startMobileChatWithMessage(
     )
     releaseTerminalCreateLock(scope, lock)
   }
-  if (fallbackToTerminal && scope.handleCreateTerminal) {
+  if (terminalFallback && scope.handleCreateTerminal) {
     const noImages = translate(
       'chat.fork.terminalImagesNotCopied',
       "Images couldn't be copied to the terminal."
     )
-    if (hasAnyImages && !trimmedText) {
+    const { text, hasAnyImages } = terminalFallback
+    if (hasAnyImages && !text.trim()) {
       return reportForkError(scope, noImages)
     }
     await scope.handleCreateTerminal(
       agent,
-      trimmedText ? { initialPrompt: fallbackText, enter: false } : undefined
+      text.trim()
+        ? { initialPrompt: text, enter: false, ...(hasAnyImages ? { successToast: noImages } : {}) }
+        : undefined
     )
-    if (hasAnyImages) {
-      scope.showToast(noImages, 3500)
-    }
   }
 }
 

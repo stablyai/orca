@@ -4186,6 +4186,7 @@
       "imageCopyFailed": "Couldn't copy this message's image.",
       "imagesNotCopied": "Some images couldn't be copied to the new chat.",
       "terminalImagesNotCopied": "Images couldn't be copied to the terminal.",
+      "draftNotAdded": "The new chat already has input, so the message wasn't added.",
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
       "accessibleName": "Fork: {{name}}"

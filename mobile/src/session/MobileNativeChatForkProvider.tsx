@@ -12,6 +12,7 @@ import { forkMobileStructuredChat, startMobileChatWithMessage } from './mobile-s
 import {
   applyQueuedMobileCreatedSessionDraft,
   MOBILE_DATA_IMAGE_URL_RE,
+  mobileCreatedChatDraftBlockedMessage,
   type MobileCreatedSessionMessageDraft
 } from './native-chat/composer/drafts/mobile-created-chat-draft'
 import { readMobileNativeChatItem } from './native-chat/transcript/projection/mobile-native-chat-item-read'
@@ -62,10 +63,12 @@ async function prepareMessageDraft(
       if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && controller.client) {
         try {
           connId ??= controller.getActiveWorktreeConnectionId()
-          const path = await saveMobileClipboardImageAsTempFile(controller.client, block.url, {
-            connectionId: await connId
-          })
-          return { ...block, path }
+          return {
+            ...block,
+            path: await saveMobileClipboardImageAsTempFile(controller.client, block.url, {
+              connectionId: await connId
+            })
+          }
         } catch {}
       }
       uncopyableImages += 1
@@ -77,12 +80,14 @@ async function prepareMessageDraft(
   if (uncopyableImages > 0 && !hasImage && !fallbackText.trim()) {
     return report(translate('chat.fork.imageCopyFailed', "Couldn't copy this message's image."))
   }
-  const draft: MobileCreatedSessionMessageDraft = {
-    attachmentIdPrefix: `forked-${message.id}`,
-    blocks,
-    ...(uncopyableImages > 0 ? { uncopyableImages } : {})
+  return {
+    draft: {
+      attachmentIdPrefix: `forked-${message.id}`,
+      blocks,
+      ...(uncopyableImages > 0 ? { uncopyableImages } : {})
+    },
+    fallbackText
   }
-  return { draft, fallbackText }
 }
 
 /** The chat's "Fork from this response" and the chat a "Forked from" divider opens. */
@@ -102,48 +107,35 @@ export function MobileNativeChatForkProvider({
       : tab?.type === 'terminal' && tab.terminal
         ? `terminal:${tab.terminal}`
         : null
-  useLayoutEffect(() => {
-    applyQueuedMobileCreatedSessionDraft(controller.hostId, worktreeId, draftTarget, tab?.id)
-  }, [controller.hostId, worktreeId, draftTarget, tab?.id])
   // The controller is rebuilt each render; a fork reads its session state at the press.
   const latestController = useRef(controller)
   useLayoutEffect(() => {
     latestController.current = controller
   })
+  useLayoutEffect(() => {
+    if (
+      applyQueuedMobileCreatedSessionDraft(controller.hostId, worktreeId, draftTarget, tab?.id) ===
+      'blocked'
+    ) {
+      latestController.current.showToast(mobileCreatedChatDraftBlockedMessage(), 3500)
+    }
+  }, [controller.hostId, worktreeId, draftTarget, tab?.id])
   const createFork = useCallback(
-    async (
-      agent: TuiAgent,
-      forkFrom: StructuredAgentSessionForkSource,
-      draftMessage?: NativeChatMessage
-    ) => {
-      const current = latestController.current
-      const prepared =
-        draftMessage && current.client && !current.creatingTerminalRef.current
-          ? await prepareMessageDraft(current, draftMessage)
-          : undefined
-      if (prepared !== null) {
-        await forkMobileStructuredChat(current, agent, forkFrom, prepared?.draft)
-      }
+    (agent: TuiAgent, from: StructuredAgentSessionForkSource, msg?: NativeChatMessage) => {
+      const c = latestController.current
+      return forkMobileStructuredChat(
+        c,
+        agent,
+        from,
+        msg ? () => prepareMessageDraft(c, msg) : undefined
+      )
     },
     []
   )
   const createFreshChat = useCallback(
-    async (
-      agent: TuiAgent,
-      draftMessage: NativeChatMessage,
-      onResolvedCopyText?: (text: string) => void
-    ) => {
-      const current = latestController.current
-      const prepared =
-        current.client && !current.creatingTerminalRef.current
-          ? await prepareMessageDraft(current, draftMessage)
-          : { draft: { attachmentIdPrefix: '', blocks: [] }, fallbackText: '' }
-      if (prepared) {
-        if (prepared.fallbackText) {
-          onResolvedCopyText?.(prepared.fallbackText)
-        }
-        await startMobileChatWithMessage(current, agent, prepared.draft, prepared.fallbackText)
-      }
+    (agent: TuiAgent, msg: NativeChatMessage, onCopy?: (text: string) => void) => {
+      const c = latestController.current
+      return startMobileChatWithMessage(c, agent, () => prepareMessageDraft(c, msg), onCopy)
     },
     []
   )
