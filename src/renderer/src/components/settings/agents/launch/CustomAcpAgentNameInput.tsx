@@ -3,20 +3,22 @@ import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Input } from '../../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 
 type Props = {
   settings: Pick<GlobalSettings, 'customAcpAgentName' | 'customAcpAgentReportedName'>
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 /** The Custom ACP agent's name; empty uses the name the agent reports. */
-export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): React.JSX.Element {
+export function CustomAcpAgentNameInput({ settings }: Props): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
   const saved = settings.customAcpAgentName ?? ''
   // Null until the user types, so a newer saved name shows and an untouched field never writes.
   const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
+  // Bumped by each edit or cancel, so a late failure never restores text over a newer one.
+  const edits = useRef(0)
   const commit = (): void => {
     const name = draft?.trim()
     setDraft(null)
@@ -24,16 +26,19 @@ export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): Re
       cancelled.current = false
       return
     }
+    const saving = edits.current
     if (name !== undefined && name !== saved) {
       // A failed save keeps the typed name in the field and says why.
-      void Promise.resolve(updateSettings({ customAcpAgentName: name || undefined })).catch(
-        (error: unknown) => {
+      // The rejecting writer, so a failed save reaches the toast below.
+      const save = useAppStore.getState().updateSettingsOrThrow
+      void save({ customAcpAgentName: name || undefined }).catch((error: unknown) => {
+        if (edits.current === saving) {
           setDraft(name)
-          toast.error(t('settings.agents.customAcpNameFailed', "Couldn't save the name"), {
-            description: error instanceof Error ? error.message : String(error)
-          })
         }
-      )
+        toast.error(t('settings.agents.customAcpNameFailed', "Couldn't save the name"), {
+          description: error instanceof Error ? error.message : String(error)
+        })
+      })
     }
   }
   return (
@@ -44,13 +49,17 @@ export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): Re
       <Input
         id={inputId}
         value={draft ?? saved}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          edits.current += 1
+          setDraft(e.target.value)
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.currentTarget.blur()
           }
           if (e.key === 'Escape') {
+            edits.current += 1
             cancelled.current = true
             e.currentTarget.blur()
           }

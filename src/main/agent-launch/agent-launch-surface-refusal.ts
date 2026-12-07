@@ -33,15 +33,10 @@ export function refuseChatOnlyTerminal<R extends { mode: string }>(
   if (!isChatOnlyTuiAgent(agent)) {
     return decide()
   }
-  try {
-    const receipt = decide()
-    if (receipt.mode !== 'terminal') {
-      return receipt
-    }
-  } catch (error) {
-    if (!(error instanceof AgentLaunchSurfaceUnavailableError)) {
-      throw error
-    }
+  // A refusal from `decide` already says why without suggesting a terminal (`chatSurfaceRefusal`).
+  const receipt = decide()
+  if (receipt.mode !== 'terminal') {
+    return receipt
   }
   throw chatOnlyLaunchRefusal(agent)
 }
