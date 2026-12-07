@@ -1,9 +1,11 @@
-import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
-import * as replay from '../turns/claude-replay-turn-resolution'
-import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
+import {
+  prepareClaudeReplayFrame,
+  settleClaudeOutputEcho,
+  withClaudeReplaySettlements
+} from '../turns/claude-replay-settlements'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
@@ -122,19 +124,8 @@ export async function acquireClaudeSession({
       }
     }
     // Publish the echoed turn before settling its send to avoid transient idle status.
-    const settlements: ClaudeLateDispatchOutcome[] = []
-    const turnOrigin = liveSession
-      ? replay.resolveClaudeReplayTurn(liveSession, message, (settlement) =>
-          settlements.push(settlement)
-        )
-      : null
-    const startsTurn = turnOrigin !== null
-    // Use host time for turn endpoints; provider timestamps may use a different clock.
-    const observedAt =
-      startsTurn || message.type === 'result' ? { observedAt: deps.now?.() ?? Date.now() } : {}
-    const requestedAt = turnOrigin?.requestedAt
-    const sendFacts = claudeFrameSendFacts(liveSession, message, startsTurn)
-    replay.withClaudeReplaySettlements(
+    const { settlements, facts } = prepareClaudeReplayFrame(liveSession, message, deps.now)
+    withClaudeReplaySettlements(
       liveSession,
       settlements,
       () =>
@@ -151,16 +142,14 @@ export async function acquireClaudeSession({
               }
             })
           }
+          const previousTurnId = liveSession?.translator?.currentTurnId ?? null
           callbacks.emit(liveSession, input.events, {
             type: 'message',
             sessionId,
             message,
-            ...(startsTurn ? { startsTurn: true } : {}),
-            ...(requestedAt === null || requestedAt === undefined ? {} : { requestedAt }),
-            ...(turnOrigin?.clientMessageId ? { clientMessageId: turnOrigin.clientMessageId } : {}),
-            ...sendFacts,
-            ...observedAt
+            ...facts
           })
+          settleClaudeOutputEcho(liveSession, message, previousTurnId)
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.
           recordTurnEnd(liveSession, message, leafAtFrame)
         }),

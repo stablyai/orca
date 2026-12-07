@@ -16,7 +16,7 @@ const lifecycle = (state: string): Record<string, unknown> => ({
 })
 
 // Frames Claude Code 2.1.330 sent for a prompt stopped while its UserPromptSubmit hook ran, trimmed to what is read.
-// The result precedes lifecycle `cancelled`; the reverse order would release the send in doubt instead.
+// The result arrives before lifecycle `cancelled`, but neither can negate `started`.
 const stopFrames: Record<string, unknown>[] = [
   lifecycle('queued'),
   lifecycle('started'),
@@ -40,27 +40,30 @@ const stopFrames: Record<string, unknown>[] = [
   lifecycle('cancelled')
 ]
 
-function stop() {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the uuid-correlated path reads only these fields; translator is optional.
-  const session = {
-    providerSessionId: SESSION,
-    dispatchSequence: 0,
-    dispatchWaiters: [],
-    retiredDispatchWaiters: []
-  } as unknown as ClaudeSession
-  const { promise } = waitForReplay(session, false, SENT, 'key', 'client-1', null)
-  const settled: ClaudeLateDispatchOutcome[] = []
-  for (const frame of stopFrames) {
-    resolveClaudeReplayTurn(session, frame, (outcome) => settled.push(outcome))
+it.each(['scalar plus list', 'list only'] as const)(
+  'releases a started prompt stopped during its submit hook in doubt with %s correlation',
+  async (correlation) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the uuid-correlated path reads only these fields; translator is optional.
+    const session = {
+      providerSessionId: SESSION,
+      dispatchSequence: 0,
+      dispatchWaiters: [],
+      retiredDispatchWaiters: []
+    } as unknown as ClaudeSession
+    const { promise } = waitForReplay(session, false, SENT, 'key', 'client-1', null)
+    const settled: ClaudeLateDispatchOutcome[] = []
+    for (const frame of stopFrames) {
+      const input = correlation === 'list only' ? { ...frame, user_message_uuid: undefined } : frame
+      resolveClaudeReplayTurn(session, input, (outcome) => settled.push(outcome))
+    }
+    expect(settled).toHaveLength(1)
+    expect(settled[0]).toMatchObject({
+      clientMessageId: 'client-1',
+      state: 'unknown',
+      reason: 'provider_ended_before_acknowledgement'
+    })
+    expect(JSON.stringify(settled)).not.toContain(RESULT)
+    expect(await promise).toBeNull()
+    expect(session.dispatchWaiters).toHaveLength(0)
   }
-  return { settled, promise, session }
-}
-
-it('settles a prompt Claude dropped on Stop as unrun, never under the result frame uuid', async () => {
-  const { settled, promise, session } = stop()
-  expect(settled).toHaveLength(1)
-  expect(settled[0]).toMatchObject({ clientMessageId: 'client-1', state: 'rejected', unrun: true })
-  expect(JSON.stringify(settled)).not.toContain(RESULT)
-  expect(await promise).toBeNull()
-  expect(session.dispatchWaiters).toHaveLength(0)
-})
+)

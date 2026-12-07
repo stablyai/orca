@@ -1,233 +1,442 @@
 import { describe, expect, it } from 'vitest'
-import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type {
-  AgentJournalItemBody,
-  AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { openStoredHarness } from './claude-turn-ownership.test-fixture'
 import { connectorReplyTurnOutcome } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import type {
-  ClaudeStreamJsonConnection,
-  ClaudeStreamJsonConnectionHandlers
-} from '../../claude-stream-json-connection'
-import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
-import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
-import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../launch/claude-structured-launch-resolution'
+import { keptClaudeTurn } from '../../relay/claude-kept-turn'
+import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
+import { readJournalDomainTurnAttribution } from '../../../native-chat/agent-session-journal/journal-domain-turn-attribution'
+import {
+  chatIdentity,
+  dispatch,
+  echo,
+  reply,
+  stop,
+  groupPrompt,
+  openHarness,
+  root,
+  sentUuid,
+  SESSION
+} from './claude-steer-handoff.test-fixture'
 
-const SESSION = '00000000-0000-4000-8000-00000000c1a1'
-
-const root = { session_id: SESSION, parent_tool_use_id: null }
-
-function sentUuid(message: Record<string, unknown> | undefined): string {
-  if (typeof message?.uuid !== 'string') {
-    throw new Error('expected dispatched Claude message to carry a string uuid')
-  }
-  return message.uuid
-}
-
-function openHarness(options?: { holdInterrupt?: boolean }) {
-  let handlers: ClaudeStreamJsonConnectionHandlers = {}
-  const sent: Record<string, unknown>[] = []
-  const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
-  const itemsById = new Map<string, AgentJournalItemBody>()
-  const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
-
-  const sink: StructuredAgentSessionEventSink = {
-    appendItem: (identity, body) => {
-      writes.push({ identity, body })
-      itemsById.set(agentJournalItemKey(identity), body)
-    },
-    appendTombstone: () => {},
-    publish: () => {}
-  }
-
-  let tick = 10_000
-  const adapter = new ClaudeStructuredSessionAdapter({
-    now: () => tick,
-    onDispatchSettledLate: (settlement) => {
-      lateSettlements.push(settlement)
-    },
-    resolveLaunch: async () => ({
-      pathToClaudeCodeExecutable: '/usr/local/bin/claude',
-      options: { ...CLAUDE_STRUCTURED_BASE_OPTIONS, sessionId: SESSION },
-      cwd: '/tmp/claude-steer-handoff',
-      claudeConfigDir: '/tmp/claude-steer-handoff-config',
-      providerSessionId: SESSION,
-      resumeLeafUuid: null,
-      resumesTranscript: false,
-      cliFlag: async () => 'supported',
-      continuesChain: false
-    }),
-    openConnection: async (_launch, connectionHandlers) => {
-      handlers = connectionHandlers ?? {}
-      const connection: ClaudeStreamJsonConnection = {
-        pid: 4242,
-        spawned: Promise.resolve(),
-        closed: false,
-        exitVerdict: { root: 'live', tree: 'live' },
-        send: async (message, beforeDispatch) => {
-          if (beforeDispatch) {
-            await beforeDispatch()
-          }
-          sent.push(message)
-        },
-        close: async () => true,
-        interrupt: () =>
-          options?.holdInterrupt ? new Promise(() => {}) : Promise.resolve(undefined),
-        cancelAsyncMessage: async () => false,
-        setModel: async () => {},
-        setPermissionMode: async () => {},
-        applyFlagSettings: async () => {},
-        stopTask: async () => {},
-        backgroundTask: async () => false,
-        supportedModels: async () => [],
-        mcpServerStatus: async () => [],
-        initializationResult: async () => ({
-          commands: [],
-          output_style: 'default',
-          available_output_styles: ['default'],
-          models: [],
-          account: {}
-        }),
-        getSettings: async () => ({}),
-        getContextUsage: async () => ({
-          categories: [],
-          totalTokens: 0,
-          maxTokens: 200_000,
-          rawMaxTokens: 200_000,
-          percentage: 0,
-          model: 'claude-haiku-4-5-20251001',
-          isAutoCompactEnabled: true,
-          memoryFiles: [],
-          mcpTools: [],
-          agents: []
-        }),
-        renameSession: async () => {}
+describe('Claude turn ownership across output and send echoes', () => {
+  it('owns both consecutive turns when a result is the first receipt', async () => {
+    const h = openHarness()
+    await h.startSession()
+    try {
+      for (const number of [1, 2]) {
+        const uuid = await dispatch(h, number)
+        h.emit(11_000 + number * 10, {
+          type: 'assistant',
+          uuid: `assistant-${number}`,
+          message: { role: 'assistant', content: [{ type: 'text', text: `Reply ${number}` }] }
+        })
+        h.emit(11_001 + number * 10, {
+          type: 'result',
+          subtype: 'success',
+          uuid: `result-${number}`,
+          ...(number === 1 ? { user_message_uuid: uuid } : { user_message_uuids: [uuid] })
+        })
       }
-      return connection
+      expect(h.lateSettlements).toMatchObject([
+        {
+          clientMessageId: 'group-post-1',
+          providerIdentity: { uuid: 'result-1' },
+          answeredInTurn: { via: 'start' }
+        },
+        {
+          clientMessageId: 'group-post-2',
+          providerIdentity: { uuid: sentUuid(h.sent[1]) },
+          answeredInTurn: { via: 'start' }
+        }
+      ])
+      expect(h.finalTurns()).toMatchObject([
+        { turnId: 'assistant-1', userItemId: 'orca:group-post-1', outcome: 'success' },
+        { turnId: 'assistant-2', userItemId: 'orca:group-post-2', outcome: 'success' }
+      ])
+    } finally {
+      await h.adapter.closeAll()
     }
   })
 
-  const emit = (at: number, message: Record<string, unknown>) => {
-    tick = at
-    handlers.onMessage?.({ ...root, ...message })
-  }
-
-  const startSession = async () => {
-    await adapter.acquire({
-      identity: {
-        sessionId: 'chat-1',
-        workspaceId: 'workspace-1',
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: null
-      },
-      fence: 1,
-      spawnToken: 'spawn-1',
-      events: sink
-    })
-  }
-
-  const openFirstTurn = async (): Promise<string> => {
-    await adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'client-1',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'merge it' }] },
-      fence: 1
-    })
-    const promptUuid = sentUuid(sent[0])
-    emit(10_747, {
-      type: 'system',
-      subtype: 'session_state_changed',
-      state: 'running',
-      uuid: 'st-1'
-    })
-    emit(10_750, {
-      type: 'command_lifecycle',
-      command_uuid: promptUuid,
-      state: 'queued',
-      uuid: 'lc-1'
-    })
-    emit(10_755, {
-      type: 'command_lifecycle',
-      command_uuid: promptUuid,
-      state: 'started',
-      uuid: 'lc-2'
-    })
-    emit(10_770, {
-      type: 'system',
-      subtype: 'init',
-      model: 'claude-haiku-4-5-20251001',
-      permissionMode: 'default',
-      uuid: 'init-1'
-    })
-    emit(10_787, { type: 'system', subtype: 'status', status: 'requesting', uuid: 'status-1' })
-    emit(11_872, {
-      type: 'user',
-      uuid: promptUuid,
-      isReplay: true,
-      message: { role: 'user', content: [{ type: 'text', text: 'merge it' }] }
-    })
-    emit(11_873, {
-      type: 'stream_event',
-      uuid: 'se-1',
-      event: {
-        type: 'message_start',
-        message: {
-          id: 'msg_1',
-          type: 'message',
-          role: 'assistant',
-          model: 'claude-haiku-4-5-20251001',
-          content: []
+  it.each([
+    { scenario: 'correlated output', correlated: true, foldedStarted: false, earlyVia: ['steer'] },
+    { scenario: 'uncorrelated output', correlated: false, foldedStarted: false, earlyVia: [] },
+    {
+      scenario: 'a started folded send',
+      correlated: true,
+      foldedStarted: true,
+      earlyVia: ['steer']
+    }
+  ])(
+    'a folded echo cannot steal the opener with $scenario',
+    async ({ correlated, foldedStarted, earlyVia }) => {
+      const h = openHarness()
+      await h.startSession()
+      try {
+        const a = await dispatch(h, 1)
+        const b = await dispatch(h, 2)
+        if (foldedStarted) {
+          h.emit(10_999, { type: 'command_lifecycle', command_uuid: b, state: 'started' })
         }
+        reply(h, 11_000, correlated ? a : undefined)
+        echo(h, 11_001, b)
+        expect(
+          h.lateSettlements.map(
+            (receipt) => 'providerIdentity' in receipt && receipt.answeredInTurn?.via
+          )
+        ).toEqual(earlyVia)
+        h.emit(11_002, {
+          type: 'result',
+          subtype: 'success',
+          uuid: 'folded-result',
+          user_message_uuid: a,
+          user_message_uuids: [a, b]
+        })
+        expect(h.lateSettlements).toMatchObject([
+          { clientMessageId: 'group-post-2', answeredInTurn: { via: 'steer' } },
+          { clientMessageId: 'group-post-1', answeredInTurn: { via: 'start' } }
+        ])
+        expect(h.finalTurns()).toMatchObject([
+          { turnId: 'assistant-a', userItemId: 'orca:group-post-1', outcome: 'success' }
+        ])
+      } finally {
+        await h.adapter.closeAll()
       }
-    })
-    emit(11_873, {
-      type: 'stream_event',
-      uuid: 'se-2',
-      event: {
-        type: 'content_block_start',
-        index: 0,
-        content_block: { type: 'thinking', thinking: '' }
+    }
+  )
+
+  it.each(['uncorrelated result', 'idle', 'connection close'] as const)(
+    'preserves both exact delivery receipts through %s without guessing the opener',
+    async (boundary) => {
+      const h = openHarness()
+      try {
+        await h.startSession()
+        const a = await dispatch(h, 1)
+        const b = await dispatch(h, 2)
+        reply(h, 11_000)
+        echo(h, 11_001, b)
+        echo(h, 11_002, a)
+        if (boundary === 'uncorrelated result') {
+          h.emit(11_003, { type: 'result', subtype: 'success', uuid: 'result' })
+        } else if (boundary === 'idle') {
+          h.emit(11_003, {
+            type: 'system',
+            subtype: 'session_state_changed',
+            state: 'idle',
+            uuid: 'idle'
+          })
+        } else {
+          await h.adapter.closeAll()
+        }
+        expect(h.lateSettlements).toHaveLength(2)
+        expect(h.lateSettlements).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              clientMessageId: 'group-post-1',
+              providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: a }
+            }),
+            expect.objectContaining({
+              clientMessageId: 'group-post-2',
+              providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: b }
+            })
+          ])
+        )
+        for (const receipt of h.lateSettlements) {
+          expect(receipt).not.toHaveProperty('answeredInTurn')
+        }
+      } finally {
+        await h.adapter.closeAll()
       }
-    })
-    return promptUuid
-  }
+    }
+  )
 
-  const turnWrites = (): AgentJournalTurnLifecycle[] =>
-    writes.flatMap((write) => {
-      const turn = readAgentJournalTurn(write.body)
-      return turn ? [turn] : []
-    })
+  it.each([11_001, 11_003])(
+    'only the named input owns output when B echoes first (A echo at %i)',
+    async (aAt) => {
+      const h = openHarness()
+      try {
+        await h.startSession()
+        const a = await dispatch(h, 1)
+        const b = await dispatch(h, 2)
+        echo(h, 11_000, b)
+        const frames = [() => echo(h, aAt, a), () => reply(h, 11_002, a)]
+        for (const emit of aAt < 11_002 ? frames : frames.toReversed()) {
+          emit()
+        }
+        h.emit(11_004, { type: 'result', subtype: 'success', uuid: 'result' })
+        expect(h.finalTurns()).toMatchObject([
+          { userItemId: 'orca:group-post-1', outcome: 'success' }
+        ])
+        expect(h.lateSettlements).toHaveLength(2)
+        const receipt = h.lateSettlements.find((r) => r.clientMessageId === 'group-post-1')
+        expect(receipt).toMatchObject({
+          providerIdentity: { uuid: a },
+          answeredInTurn: { via: 'start' }
+        })
+        expect(h.lateSettlements.find((r) => r.clientMessageId === 'group-post-2')).toEqual({
+          sessionId: chatIdentity.sessionId,
+          clientMessageId: 'group-post-2',
+          providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: b }
+        })
+      } finally {
+        await h.adapter.closeAll()
+      }
+    }
+  )
 
-  const finalTurns = (): AgentJournalTurnLifecycle[] =>
-    [...itemsById.values()].flatMap((body) => {
-      const turn = readAgentJournalTurn(body)
-      return turn ? [turn] : []
-    })
+  it('anchors a late-started send at its echo when the other send is queued', async () => {
+    const h = openHarness()
+    try {
+      await h.startSession()
+      const a = await dispatch(h, 1)
+      const b = await dispatch(h, 2)
+      reply(h, 11_000)
+      h.emit(11_001, { type: 'command_lifecycle', command_uuid: a, state: 'started' })
+      h.emit(11_002, { type: 'command_lifecycle', command_uuid: b, state: 'queued' })
+      echo(h, 11_003, a)
+      h.emit(11_004, { type: 'result', subtype: 'success', uuid: 'result' })
 
-  const failureKinds = (): (string | undefined)[] =>
-    [...itemsById.values()].flatMap((body) =>
-      body.kind === 'status' && body.tone === 'error'
-        ? [readAgentSessionFailureFact('failure' in body ? body.failure : undefined)?.kind]
-        : []
-    )
+      expect(h.finalTurns()).toMatchObject([
+        { turnId: 'assistant-a', userItemId: 'orca:group-post-1', outcome: 'success' }
+      ])
+      expect(h.lateSettlements).toMatchObject([
+        {
+          clientMessageId: 'group-post-1',
+          providerIdentity: { uuid: a },
+          answeredInTurn: { via: 'start' }
+        }
+      ])
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
 
-  return {
-    adapter,
-    sent,
-    emit,
-    startSession,
-    openFirstTurn,
-    turnWrites,
-    finalTurns,
-    failureKinds,
-    lateSettlements
-  }
-}
+  it('settles a slash command on Stop without claiming or joining the running turn', async () => {
+    const h = openHarness()
+    try {
+      await h.startSession()
+      const command = await dispatch(h, 1, {
+        ...groupPrompt(),
+        blocks: [{ type: 'text', text: '/status' }]
+      })
+      reply(h, 11_000)
+      await stop(h, 11_001, { user_message_uuid: command })
+
+      const userItemId =
+        'legacy:claude:00000000-0000-4000-8000-00000000c1a1:turn-lifecycle%3Aassistant-a'
+      expect(h.turnWrites()).toMatchObject([
+        { userItemId, state: 'running' },
+        { userItemId, state: 'interrupted', outcome: 'cancellation' }
+      ])
+      expect(h.lateSettlements).toEqual([
+        {
+          sessionId: chatIdentity.sessionId,
+          clientMessageId: 'group-post-1',
+          providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: 'stop-result' }
+        }
+      ])
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('reports a deferred echo as delivery only when Stop lists it alongside the opener', async () => {
+    const h = openHarness()
+    try {
+      await h.startSession()
+      const a = await dispatch(h, 1)
+      const b = await dispatch(h, 2)
+      echo(h, 11_000, b)
+      reply(h, 11_001, a)
+      echo(h, 11_002, a)
+      await stop(h, 11_003, { user_message_uuid: a, user_message_uuids: [a, b] })
+
+      expect(h.lateSettlements).toEqual([
+        expect.objectContaining({
+          clientMessageId: 'group-post-1',
+          answeredInTurn: expect.objectContaining({ via: 'start' })
+        }),
+        {
+          sessionId: chatIdentity.sessionId,
+          clientMessageId: 'group-post-2',
+          providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: b }
+        }
+      ])
+      expect(h.finalTurns()).toMatchObject([
+        { turnId: 'assistant-a', userItemId: 'orca:group-post-1', outcome: 'cancellation' }
+      ])
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('settles only the echoed input named by Stop, without assigning it an opener', async () => {
+    const h = openHarness()
+    try {
+      await h.startSession()
+      const a = await dispatch(h, 1)
+      await dispatch(h, 2)
+      reply(h, 11_000)
+      const opener = h.finalTurns()[0]?.userItemId
+      echo(h, 11_001, a)
+      await stop(h, 11_002, a)
+      expect(h.lateSettlements).toEqual([
+        {
+          sessionId: chatIdentity.sessionId,
+          clientMessageId: 'group-post-1',
+          providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: a }
+        }
+      ])
+      expect(h.turnWrites()).toMatchObject([
+        { turnId: 'assistant-a', state: 'running', userItemId: opener },
+        { turnId: 'assistant-a', state: 'interrupted', outcome: 'cancellation', userItemId: opener }
+      ])
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('preserves the confirmed opener even when Stop names a different echoed input', async () => {
+    const h = openHarness()
+    try {
+      await h.startSession()
+      const a = await dispatch(h, 1)
+      const b = await dispatch(h, 2)
+      echo(h, 11_000, b)
+      reply(h, 11_001, a)
+      echo(h, 11_002, a)
+      expect(h.finalTurns()).toMatchObject([{ state: 'running', userItemId: 'orca:group-post-1' }])
+      await stop(h, 11_003, b)
+      expect(h.lateSettlements).toMatchObject([
+        {
+          clientMessageId: 'group-post-1',
+          providerIdentity: { uuid: a },
+          answeredInTurn: { via: 'start' }
+        },
+        { clientMessageId: 'group-post-2', providerIdentity: { uuid: b } }
+      ])
+      expect(h.lateSettlements[1]).not.toHaveProperty('answeredInTurn')
+      expect(h.finalTurns()).toMatchObject([
+        {
+          turnId: 'assistant-a',
+          state: 'interrupted',
+          outcome: 'cancellation',
+          userItemId: 'orca:group-post-1'
+        }
+      ])
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('withdraws only the unechoed input whose send UUID Stop names', async () => {
+    const h = openHarness()
+    try {
+      await h.startSession()
+      const a = await dispatch(h, 1)
+      const b = await dispatch(h, 2)
+      await stop(h, 11_000, a)
+      expect(h.lateSettlements).toMatchObject([
+        {
+          clientMessageId: 'group-post-1',
+          state: 'rejected',
+          reason: 'provider_cancelled_before_start',
+          unrun: true
+        }
+      ])
+      expect(h.lateSettlements[0]).not.toHaveProperty('providerIdentity')
+      echo(h, 11_001, b)
+      expect(h.lateSettlements).toHaveLength(2)
+      expect(h.lateSettlements[1]).toMatchObject({
+        clientMessageId: 'group-post-2',
+        providerIdentity: { uuid: b }
+      })
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it.each(['before', 'after'] as const)(
+    'indexes the only started send with a queued contender and started %s its echo, through resume',
+    async (order) => {
+      const h = openStoredHarness()
+      h.admit('group-post-1')
+      try {
+        await h.startSession()
+        const uuid = await dispatch(h, 1)
+        const queued = await dispatch(h, 2)
+        const started = (at: number) =>
+          h.emit(at, { type: 'command_lifecycle', command_uuid: uuid, state: 'started' })
+        if (order === 'before') {
+          started(10_998)
+        }
+        h.emit(10_999, { type: 'command_lifecycle', command_uuid: queued, state: 'queued' })
+        if (order === 'after') {
+          echo(h, 10_999, uuid)
+          expect(h.lateSettlements).toEqual([])
+          h.emit(10_999, { type: 'command_lifecycle', command_uuid: uuid, state: 'cancelled' })
+          started(10_999)
+        }
+        h.emit(11_000, {
+          type: 'stream_event',
+          uuid: 'stream-1',
+          event: {
+            type: 'message_start',
+            message: { id: 'msg_1', role: 'assistant', content: [] }
+          }
+        })
+        expect(h.turn('stream-1')?.body).toMatchObject({
+          state: 'running',
+          userItemId: 'orca:group-post-1'
+        })
+        if (order === 'before') {
+          echo(h, 11_001, uuid)
+        }
+        expect(h.submission('group-post-1')).toMatchObject({
+          dispatchState: 'accepted',
+          answeredInTurn: { via: 'start' }
+        })
+        const running = h.turn('stream-1')
+        if (!running) {
+          throw new Error('missing saved turn')
+        }
+        const kept = keptClaudeTurn([running], SESSION)
+        if (kept?.kind !== 'turn') {
+          throw new Error('expected a kept running turn')
+        }
+        const resumed = createClaudeJournalTranslator({ sink: h.sink })
+        try {
+          resumed.adoptKept({
+            turn: kept.turn,
+            tools: [],
+            backgroundTasks: [],
+            subagentLaunches: new Map()
+          })
+          resumed.handle({
+            type: 'message',
+            sessionId: chatIdentity.sessionId,
+            observedAt: 11_002,
+            message: {
+              ...root,
+              type: 'result',
+              subtype: 'success',
+              uuid: 'resumed-result',
+              user_message_uuid: uuid
+            }
+          })
+          const ended = h.turn('stream-1')
+          expect(ended?.body).toMatchObject({ state: 'completed', outcome: 'success' })
+          const attribution = readJournalDomainTurnAttribution(h.scope, 'stream-1', ended!.sequence)
+          expect(attribution.opener?.itemId).toBe('orca:group-post-1')
+          expect(attribution.messages?.map((item) => item.itemId)).toEqual(['orca:group-post-1'])
+        } finally {
+          resumed.dispose()
+        }
+      } finally {
+        await h.close()
+      }
+    }
+  )
+})
 
 describe('Claude steer handoff when a steer aborts before assistant output', () => {
   it('replays Trial 1 frames as one steered turn instead of a cancelled stop', async () => {

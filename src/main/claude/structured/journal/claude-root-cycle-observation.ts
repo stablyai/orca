@@ -33,7 +33,7 @@ export function observeClaudeRootCycleFrame(
     event.message.type === 'assistant' ||
     event.message.type === 'stream_event'
   ) {
-    turn.observeProviderCycleWork()
+    turn.observeProviderCycleWork(event.startsTurn ? undefined : event.message)
     turn.inputChoiceWorkObserved ||=
       event.message.type !== 'assistant' ||
       event.message.is_api_error_message !== true ||

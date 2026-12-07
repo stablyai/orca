@@ -102,6 +102,7 @@ export type ClaudeSession = {
   acquisitionGeneration: string
   prompts: ClaudePromptRegistry
   dispatchWaiters: ClaudeDispatchWaiter[]
+  reportDeferredDispatch?: (outcome: ClaudeLateDispatchOutcome) => void
   /** Sends the frame being handled settled, until their settlements reach the host. */
   unreportedSettlements?: ReadonlySet<string>
   /** Bounded identities for dispatches settled without an echo; a late replay still accepts one. */

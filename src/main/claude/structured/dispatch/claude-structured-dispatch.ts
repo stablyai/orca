@@ -5,7 +5,9 @@ import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal
 import {
   forgetRetiredWaiter,
   forgetWaiter,
+  flushClaudeDispatchEchoes,
   retireWaiter,
+  settleClaudeDispatchWaiter,
   waitForReplay
 } from './claude-structured-dispatch-waiters'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -87,9 +89,13 @@ export function rejectClaudeDispatchWaiters(
     }
   }
   for (const waiter of activeWaiters) {
-    forgetWaiter(session, waiter)
-    waiter.resolve(null)
-    report(waiter)
+    if (waiter.echoUuid) {
+      settleClaudeDispatchWaiter(session, waiter, waiter.echoUuid, onSettledLate)
+    } else {
+      forgetWaiter(session, waiter)
+      waiter.resolve(null)
+      report(waiter)
+    }
   }
   for (const waiter of retiredWaiters) {
     forgetRetiredWaiter(session, waiter)
@@ -115,6 +121,7 @@ export function releaseClaudeDispatchWaitersInDoubt(
 
 /** Retain bounded waiter identities after exit so late replay can still settle delivery. */
 export function retireClaudeDispatchWaiters(session: ClaudeSession): void {
+  flushClaudeDispatchEchoes(session, session.reportDeferredDispatch)
   for (const waiter of session.dispatchWaiters.splice(0)) {
     retireWaiter(session, waiter)
     waiter.resolve(null)
@@ -242,6 +249,9 @@ export async function dispatchClaudeTurn(
       return { state: 'rejected', ...claudeWriteFailureRejection(error) }
     }
     const waiter = replay.waiter
+    if (waiter.echoUuid && !waiter.settledUuid) {
+      return { state: 'admitted' }
+    }
     if (waiter.settledUuid) {
       const uuid = await replay.promise
       if (uuid) {

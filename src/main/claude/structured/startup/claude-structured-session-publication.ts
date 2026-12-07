@@ -144,6 +144,15 @@ export function createClaudeSessionPublication(input: {
       acquisitionGeneration,
       prompts: input.prompts,
       dispatchWaiters: [],
+      ...(input.deps.onDispatchSettledLate
+        ? {
+            reportDeferredDispatch: (outcome) =>
+              input.deps.onDispatchSettledLate?.({
+                sessionId: input.request.identity.sessionId,
+                ...outcome
+              })
+          }
+        : {}),
       retiredDispatchWaiters: [],
       replayContentFallbackBlocked: false,
       backgroundTasks: new ClaudeBackgroundTaskTracker(),
