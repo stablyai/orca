@@ -214,6 +214,18 @@ export function TaskFolderUnifiedSourceControl({
     ? t('sourceControl.multiRepo.commitStaged', 'Commit staged')
     : t('sourceControl.multiRepo.stageAllAndCommit', 'Stage all & commit')
 
+  // A repo-backed Task Folder keeps its single-repo view when the unified read never worked here.
+  if (anchorContent && failure && (failure.kind === 'outdated-host' || snapshot === null)) {
+    return (
+      <>
+        {failure.kind === 'outdated-host' ? (
+          <TaskFolderStatusError route={route} failure={failure} inline />
+        ) : null}
+        {anchorContent}
+      </>
+    )
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <TaskFolderRepoFilterBar

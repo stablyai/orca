@@ -26454,7 +26454,7 @@
     },
     "multiRepo": {
       "heading": "Workspace repositories ({{count}})",
-      "updateHost": "Update Orca on {{host}} to see this Task Folder's repositories here",
+      "updateHost": "Update Orca on {{host}} (and on the computer it's reached through) to see all of this Task Folder's repositories here",
       "statusReadFailed": "Couldn't read this Task Folder's repositories. Commit and push are off until a refresh succeeds.",
       "clean": "Working tree clean",
       "emptyDiff": "No textual diff available",

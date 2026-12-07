@@ -22,14 +22,27 @@ export function taskFolderSourceControlTarget(
     : null
 }
 
-export type TaskFolderSourceControlRoute = { target: RuntimeClientTarget; worktreeId: string }
+export type TaskFolderSourceControlRoute = {
+  target: RuntimeClientTarget
+  worktreeId: string
+  /** The workspace's own host id, for naming it; routing reads only `target`. */
+  hostId: ExecutionHostId | null
+}
 
-/** Only an explicit unknown-method refusal proves the host's Orca predates these RPCs. */
+// An older relaying computer refuses methods it doesn't know with this `forbidden` shape.
+const UNSERVED_RELAY_METHOD =
+  /^Method '[^']+' is not served by this computer, so it is not relayed$/
+
+/** Only an explicit unknown-method refusal, by the host or the computer relaying to it, proves an older Orca. */
 export function isUnknownTaskFolderMethodError(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return false
   }
-  return error.code === 'method_not_found' || error.code === -32601
+  if (error.code === 'method_not_found' || error.code === -32601) {
+    return true
+  }
+  const message = 'message' in error && typeof error.message === 'string' ? error.message : ''
+  return error.code === 'forbidden' && UNSERVED_RELAY_METHOD.test(message)
 }
 
 export function getTaskFolderStatus(

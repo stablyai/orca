@@ -3,7 +3,6 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/runtime-task-folder-client'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
 import type { TaskFolderStatusFailure } from './use-task-folder-status'
@@ -11,20 +10,31 @@ import type { TaskFolderStatusFailure } from './use-task-folder-status'
 /** A failed read of the Task Folder's repositories: the host needs an update, or the host's reason. */
 export function TaskFolderStatusError({
   route,
-  failure
+  failure,
+  inline = false
 }: {
   route: TaskFolderSourceControlRoute
   failure: TaskFolderStatusFailure
+  /** A one-line hint above a view that still works, rather than a warning card. */
+  inline?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const environmentId = route.target.kind === 'environment' ? route.target.environmentId : null
+  const { hostId } = route
   const hostLabel = useAppStore((state) =>
-    environmentId === null
-      ? null
-      : selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(environmentId), { t })
+    route.target.kind === 'environment' && hostId
+      ? selectExecutionHostDisplayLabel(state, hostId, { t })
+      : null
+  )
+  const updateMessage = t(
+    'sourceControl.multiRepo.updateHost',
+    "Update Orca on {{host}} (and on the computer it's reached through) to see all of this Task Folder's repositories here",
+    { host: hostLabel ?? t('gitGraph.thisHost', 'this host') }
   )
   // A stopped distro's read error is not the workspace's; show the notice single-repo shows.
   const outage = useWslHostReadOutage(route.worktreeId)
+  if (inline) {
+    return <p className="px-3 pt-2 text-xs text-muted-foreground">{updateMessage}</p>
+  }
   if (outage) {
     return (
       <WslHostStoppedNotice
@@ -42,11 +52,7 @@ export function TaskFolderStatusError({
           <AlertTriangle className="mt-px size-4 shrink-0 text-status-warning" />
           <span className="min-w-0 flex-1 text-xs text-foreground">
             {failure.kind === 'outdated-host'
-              ? t(
-                  'sourceControl.multiRepo.updateHost',
-                  "Update Orca on {{host}} to see this Task Folder's repositories here",
-                  { host: hostLabel ?? t('gitGraph.thisHost', 'this host') }
-                )
+              ? updateMessage
               : t(
                   'sourceControl.multiRepo.statusReadFailed',
                   "Couldn't read this Task Folder's repositories. Commit and push are off until a refresh succeeds."

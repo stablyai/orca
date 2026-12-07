@@ -17,6 +17,6 @@ export function useTaskFolderSourceControlRoute(
   const hostId = taskFolder?.hostId
   return useMemo(() => {
     const target = worktreeId === null ? null : taskFolderSourceControlTarget(hostId)
-    return target && worktreeId !== null ? { target, worktreeId } : null
+    return target && worktreeId !== null ? { target, worktreeId, hostId: hostId ?? null } : null
   }, [hostId, worktreeId])
 }
