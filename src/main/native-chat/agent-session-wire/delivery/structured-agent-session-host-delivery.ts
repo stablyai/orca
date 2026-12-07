@@ -129,8 +129,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
     // Retire at rest; the next start refreshes login and permission mode.
-    stopOutgrownAgent: (sessionId, onlyIf) =>
-      input.stopAgent(sessionId, { cause: 'evict', resting: true, ...(onlyIf ? { onlyIf } : {}) })
+    stopOutgrownAgent: (sessionId, ending) => input.stopAgent(sessionId, ending)
   })
   const { commitPendingProviderSwitch, clearProviderHandoff } = createHostProviderSwitchHooks({
     ...input,

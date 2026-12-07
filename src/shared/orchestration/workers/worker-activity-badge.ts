@@ -25,7 +25,7 @@ export function workerActivityBadgeLabel(
 export function sessionWorkerActivityBadge(
   worker: Pick<
     OrchestrationSessionWorker,
-    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait' | 'agentAsleep'
   >
 ): WorkerActivityBadge | null {
   if (worker.state !== 'working') {

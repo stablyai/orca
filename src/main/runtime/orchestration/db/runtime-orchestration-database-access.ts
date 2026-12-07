@@ -23,6 +23,7 @@ import { structuredMailboxCustody } from '../mailbox/routing/structured-session-
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
+import { restedWorkerWakeEligible } from '../mailbox/structured-pointer/restored-mail-rested-wake'
 import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
@@ -158,6 +159,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     hasDb: () => this._orchestrationDb !== null,
     closedForQuit: () => this.orchestrationDbClosedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
+    restedWorker: (handle, sessionId) =>
+      restedWorkerWakeEligible(handle, sessionId, this._orchestrationDb),
     deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
   })
 

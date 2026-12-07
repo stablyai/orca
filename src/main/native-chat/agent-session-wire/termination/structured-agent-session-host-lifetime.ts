@@ -97,6 +97,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
       ...('failure' in ending && ending.failure ? { failure: ending.failure } : {}),
+      ...('restMark' in ending && ending.restMark ? { restMark: ending.restMark } : {}),
       recorded,
       requestedAt: session.journal.cursor()
     }
@@ -106,6 +107,10 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
     child.close.recorded = child.close.recorded.then((settle) =>
       settle ? session.journal.stopMarks.beginSettle() : null
     )
+  }
+  // A close another request joined is a rest only if that request was one too.
+  if (child.close.restMark && !('restMark' in ending && ending.restMark)) {
+    delete child.close.restMark
   }
   const { close } = child
   session.workChanged?.()

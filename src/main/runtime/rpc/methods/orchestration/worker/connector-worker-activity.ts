@@ -27,7 +27,7 @@ import { sessionWorkerState } from './session-worker-state'
 /** What a connector conversation's activity needs of each worker that may still run. */
 export type SessionWorkerActivityFacts = Pick<
   OrchestrationSessionWorker,
-  'state' | 'activity' | 'pendingQuestion'
+  'state' | 'activity' | 'pendingQuestion' | 'agentAsleep'
 >
 
 /**
@@ -81,14 +81,14 @@ export async function readConnectorWorkerActivity(
       )
     )
   }
-  for (const { fleet, chatStatusRows } of projections) {
+  for (const { fleet, chatStatusRows, statuses } of projections) {
     for (const projected of fleet.workers) {
       const durable = fleet.durable.get(projected.dispatchId)
       const facts = bySession.get(sessionOf.get(projected.dispatchId) ?? '')
       if (!durable || !facts) {
         continue
       }
-      const worker = await withStructuredLiveness(runtime, db, projected, durable)
+      const worker = await withStructuredLiveness(runtime, db, projected, durable, statuses)
       const state = sessionWorkerState(worker, durable)
       facts.push({
         state,
@@ -103,7 +103,11 @@ export async function readConnectorWorkerActivity(
                 chatStatusRows
               )
             : 'unknown',
-        pendingQuestion: hasPendingQuestion(worker)
+        pendingQuestion: hasPendingQuestion(worker),
+        // Asleep, no turn runs: without this its unknown activity would read as working.
+        ...(worker.liveness.verdict === 'live' && worker.liveness.agentAsleep
+          ? { agentAsleep: true as const }
+          : {})
       })
     }
   }

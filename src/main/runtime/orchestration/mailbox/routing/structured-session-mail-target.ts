@@ -131,6 +131,28 @@ export function structuredMailboxCustody(
     : workerMailCustody(dispatch.assignee_handle, db, dispatch.id)
 }
 
+/** Only a structured worker's own mail: its direct handle, or an open Dispatch assigned to a
+ *  structured worker. A Dispatch handed to a chat, a Run and a session address are `elsewhere`. */
+export function structuredWorkerMailboxCustody(
+  mailboxHandle: string,
+  db: OrchestrationDb | null | undefined
+): StructuredMailboxCustody {
+  if (!mailboxHandle.startsWith('dispatch:')) {
+    return mailboxHandle.startsWith('run:') || mailboxHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+      ? 'elsewhere'
+      : workerMailCustody(mailboxHandle, db)
+  }
+  const dispatch = db?.getDispatchContextById?.(mailboxHandle.slice('dispatch:'.length))
+  if (
+    !dispatch?.assignee_handle ||
+    dispatch.status !== 'dispatched' ||
+    chatAssigneeSessionId(dispatch.assignee_handle)
+  ) {
+    return 'elsewhere'
+  }
+  return workerMailCustody(dispatch.assignee_handle, db, dispatch.id)
+}
+
 /** Re-derive Run, direct and active-Dispatch mail on each idle edge, including root mail for /clear successors. */
 export function structuredSessionOwnedMailboxes(sessionId: string, db: OrchestrationDb): string[] {
   const party = isOrcaSessionId(sessionId) ? addressableSessionParty(sessionId, db) : null

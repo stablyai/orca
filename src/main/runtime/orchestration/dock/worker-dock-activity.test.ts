@@ -5,6 +5,7 @@ import { readWorkerDock } from './worker-dock-read'
 import { refreshWorkerDockActivity } from './worker-dock-activity'
 import type { FleetSessionObservation } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type * as SessionWorkerLiveness from '../workers/lifecycle/session-worker-liveness'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 
 // The host's verdict on each structured worker's session, as the session-record store would give it.
 const sessions = new Map<string, FleetSessionObservation>()
@@ -101,5 +102,50 @@ describe('worker dock activity verdict', () => {
     const current = readWorkerDock(db, { party, direction: 'around', currentOnly: true })
 
     expect(current.identities.map((row) => row.dispatchId)).toEqual([recent])
+  })
+})
+
+describe('a worker Orca put to sleep for inactivity', () => {
+  it('reads as sleeping, with its last state, never as stopped unexpectedly', () => {
+    const asleep = readyStructuredWorker('structworker_asleep', 'session-asleep')
+    sessions.set('structworker_asleep', { status: 'asleep' })
+
+    refreshWorkerDockActivity(db, party, runtime)
+    const rows = readWorkerDock(db, { party, direction: 'around', currentOnly: true }).rows
+
+    // No status row: idle, which "Sleeping" alone already says; Stop still settles its Dispatch.
+    expect(rows.find((row) => row.dispatchId === asleep)).toMatchObject({
+      state: 'idle',
+      agentAsleep: true,
+      stoppable: true
+    })
+  })
+
+  it.each([
+    ['waiting', 'coordinator'],
+    ['blocked', 'coordinator'],
+    ['working', 'idle'],
+    ['done', 'idle']
+  ] as const)('keeps a %s row as %s, then Sleeping', (rowState, state) => {
+    const asleep = readyStructuredWorker('structworker_asleep', 'session-asleep')
+    sessions.set('structworker_asleep', { status: 'asleep' })
+    const row: AgentStatusIpcPayload = {
+      paneKey: 'pane_session-asleep',
+      state: rowState,
+      prompt: 'Tidy the release notes',
+      connectionId: null,
+      receivedAt: 1,
+      stateStartedAt: 1
+    }
+    refreshWorkerDockActivity(db, party, {
+      ...runtime,
+      readAgentStatusOfPanes: (panes) => (panes.includes(row.paneKey) ? [row] : [])
+    })
+    const rows = readWorkerDock(db, { party, direction: 'around', currentOnly: true }).rows
+
+    expect(rows.find((entry) => entry.dispatchId === asleep)).toMatchObject({
+      state,
+      agentAsleep: true
+    })
   })
 })

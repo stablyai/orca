@@ -21,6 +21,8 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
+  /** Orca stopped this worker's agent for inactivity; `state` is what its last status row said. */
+  agentAsleep?: true
 }
 type WorkerDockActivityStore = {
   revision: number
@@ -185,8 +187,9 @@ export function deriveActivity(
     if (known) {
       panes?.add(chatPaneKey(known))
     }
+    const asleep = session?.status === 'asleep'
     const pane =
-      session?.status === 'live' && session.activity
+      (session?.status === 'live' || asleep) && session.activity
         ? session.activity.activity.paneKey
         : typeof row.assignee_pane_key === 'string'
           ? row.assignee_pane_key
@@ -219,21 +222,38 @@ export function deriveActivity(
           backgroundWait: agentBackgroundWait(status) ?? undefined
         })
       : null
-    const state = !fresh
-      ? session?.status === 'exited'
-        ? 'unexpected'
-        : 'unavailable'
-      : badge === 'working'
-        ? 'running'
-        : (badge ?? 'coordinator')
-    const episode = fresh
-      ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
-      : state
+    // Asleep: no agent runs, so a row left saying working, or no row, reads idle; any other row
+    // keeps the state the live path gives it (waiting on its coordinator stays so).
+    const sleeping = !asleep
+      ? null
+      : !status || status.state === 'working'
+        ? 'idle'
+        : (sessionWorkerActivityBadge({
+            state: 'working',
+            activity: status.state,
+            backgroundWait: agentBackgroundWait(status) ?? undefined
+          }) ?? 'coordinator')
+    const state = sleeping
+      ? sleeping === 'working'
+        ? 'idle'
+        : sleeping
+      : !fresh
+        ? session?.status === 'exited'
+          ? 'unexpected'
+          : 'unavailable'
+        : badge === 'working'
+          ? 'running'
+          : (badge ?? 'coordinator')
+    const episode = sleeping
+      ? JSON.stringify(['asleep', status?.stateStartedAt ?? null, state])
+      : fresh
+        ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
+        : state
     const kept = previous?.get(id)
     if (kept?.episode === episode) {
       next.set(id, kept)
     } else {
-      next.set(id, { episode, state, changedAt: now })
+      next.set(id, { episode, state, changedAt: now, ...(sleeping ? { agentAsleep: true } : {}) })
       changed = true
     }
   }

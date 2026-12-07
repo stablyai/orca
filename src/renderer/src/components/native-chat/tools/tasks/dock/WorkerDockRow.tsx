@@ -9,6 +9,7 @@ import { memo } from 'react'
 import { cn } from '@/lib/class-names'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { WorkerSleepingLabel, workerSleepingText } from './WorkerSleepingLabel'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -102,11 +103,15 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
   const activity = row ? workerDockActivityBadge(row) : null
-  const state = activity
+  const lastState = activity
     ? workerActivityBadgeLabel(activity, t)
     : row
       ? workerDockStateLabel(t, row.state)
       : ''
+  // Asleep: its last state, then Sleeping; a plain Idle is already what sleeping says.
+  const asleep = row?.kind === 'worker' && row.agentAsleep === true
+  const sleepingPrior = asleep && activity !== 'idle' ? lastState : ''
+  const state = asleep ? workerSleepingText(t, sleepingPrior) : lastState
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
   const remote =
     row?.kind === 'worker' && row.ownerActionsAvailable === false
@@ -198,7 +203,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
         }
         detail={
-          detail ? (
+          asleep ? (
+            <WorkerSleepingLabel prior={sleepingPrior} className="text-2xs text-muted-foreground" />
+          ) : detail ? (
             <span
               data-worker-dock-detail=""
               className="block truncate text-2xs text-muted-foreground"

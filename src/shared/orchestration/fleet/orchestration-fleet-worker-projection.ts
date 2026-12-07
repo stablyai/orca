@@ -83,6 +83,8 @@ export function projectLiveness(
     switch (session.status) {
       case 'live':
         return { verdict: 'live', observedAt: now, source: 'execution_host' }
+      case 'asleep':
+        return { verdict: 'live', observedAt: now, source: 'execution_host', agentAsleep: true }
       case 'exited':
         return { verdict: 'exited', source: 'execution_host' }
       case 'unverifiable':
@@ -119,11 +121,12 @@ export function projectLiveness(
   return { verdict: 'live', observedAt, source: 'agent_status' }
 }
 
-/** A live chat-mode session's own status row, whatever its age; age dates activity, not liveness. */
+/** A live or asleep chat-mode session's own status row, whatever its age; age dates activity, not liveness. */
 export function sessionActivityEvidence(
   session: FleetSessionObservation
 ): FleetAgentStatusEvidence | undefined {
-  const activity = session.status === 'live' ? session.activity : undefined
+  const activity =
+    session.status === 'live' || session.status === 'asleep' ? session.activity : undefined
   return activity && !activity.activity.restoredUnconfirmed ? activity : undefined
 }
 
@@ -190,13 +193,20 @@ export function projectOrchestrationFleetWorker(
   const liveness = projectLiveness(worker, hookEvidence, now, session)
   // A live session's own status row dates its last activity; its age never makes the worker stale.
   const evidence = session ? sessionActivityEvidence(session) : hookEvidence
+  // An asleep worker has no agent: its last row dates activity, but nothing of it is running now.
+  const asleep = liveness.verdict === 'live' && liveness.agentAsleep === true
   const fresh = liveness.verdict === 'live' && Boolean(evidence)
   const activity = evidence?.activity
-  const stageActivity = fresh && activity ? activity.state : 'unknown'
+  const stageActivity =
+    fresh && activity
+      ? asleep && activity.state === 'working'
+        ? 'unknown'
+        : activity.state
+      : 'unknown'
   // Only a working turn can be waiting on its model; keep checking even if terminal hook freshness
   // decayed to stale while the live watch still confirms the silence.
   const modelWait =
-    liveness.verdict !== 'exited' && activity?.state === 'working'
+    liveness.verdict !== 'exited' && !asleep && activity?.state === 'working'
       ? modelWaitFor?.(worker.dispatchId)
       : undefined
   const workspaceId =
@@ -230,7 +240,7 @@ export function projectOrchestrationFleetWorker(
       detail: worker.workerStage,
       activity: stageActivity,
       // A stale row still names the wait it last saw; an exit ends it.
-      ...(activity?.backgroundWait && liveness.verdict !== 'exited'
+      ...(activity?.backgroundWait && liveness.verdict !== 'exited' && !asleep
         ? { backgroundWait: activity.backgroundWait }
         : {}),
       // Only a working turn can be waiting on its model; any other state is newer than the stall.
@@ -241,7 +251,7 @@ export function projectOrchestrationFleetWorker(
     evidence: {
       durable: true,
       liveStatus: session
-        ? liveness.verdict === 'live'
+        ? liveness.verdict === 'live' && !asleep
           ? 'fresh'
           : 'unavailable'
         : !evidence

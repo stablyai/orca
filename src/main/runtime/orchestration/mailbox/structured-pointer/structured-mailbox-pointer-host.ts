@@ -277,10 +277,12 @@ export function createStructuredMailboxPointerHost(
             beforeRun: () => {
               const running =
                 host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
+              // Re-checked at this instant: a held worker asleep for inactivity is woken by its mail.
               if (
                 input.mailboxHandle &&
                 restoredMailNeedsRunningAgent(input.mailboxHandle) &&
-                !running
+                !running &&
+                !input.wakesRestedWorker?.()
               ) {
                 throw new StructuredMailNoRunningAgentError()
               }

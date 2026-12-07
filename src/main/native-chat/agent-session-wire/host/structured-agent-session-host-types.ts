@@ -108,6 +108,8 @@ export type StructuredAgentSessionChildClose = {
   readonly quit?: true
   readonly reason: string | null
   readonly failure?: SubmissionRejectionFact
+  /** Every request joined into this close stopped the agent for inactivity. */
+  restMark?: 'inactivity'
   stopOutcome?: AgentSessionStopOutcome
   /** Fold Stop before settling work; repeated unnamed personal closes reopen settlement. */
   recorded: Promise<JournalStopSettle | null>
@@ -157,6 +159,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
     observedAt?: number
     /** Order exit against acceptance; requested closes retain their original Stop boundary. */
     endedAt: AgentJournalCursor
+    /** Decided once at child end, so a retried lease release records the same rest. */
+    rested?: true
   }
 
 /** Conversation state outlives its provider children. */

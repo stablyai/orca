@@ -28,6 +28,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
+  rested?: true
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -52,7 +53,8 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     ...(input.deathEvidenceKind ? { deathEvidenceKind: input.deathEvidenceKind } : {}),
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
-    ...(canResumeByMail ? { resumeByMail: true } : {})
+    ...(canResumeByMail ? { resumeByMail: true } : {}),
+    ...(input.rested ? { rested: true } : {})
   })
 }
 
@@ -84,7 +86,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
   fence: number,
   exit: StructuredAgentSessionChildExit,
   observedAt: number,
-  resumableJournal?: AgentSessionJournal
+  resumableJournal?: AgentSessionJournal,
+  rested?: true
 ): Promise<boolean> {
   let released = false
   try {
@@ -96,7 +99,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
       exitObservedAt: observedAt,
       exitReason: exit.reason,
       ...(!exit.expected && resumableJournal ? { unexpectedExitJournal: resumableJournal } : {}),
-      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {})
+      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
+      ...(rested ? { rested } : {})
     })
     released = true
   } catch (error) {

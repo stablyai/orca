@@ -13,6 +13,8 @@ export type RuntimeReferenceEntry = WorkspaceAttachment & { key: string; selecte
 export type RuntimeReferenceAgent = {
   linked: boolean
   liveness: PtyLivenessVerdict['status']
+  /** Beside `liveness`: Orca stopped this reachable chat's agent for inactivity; mail wakes it. */
+  agentAsleep?: true
   terminal?: string
   mailbox?: string
   agent?: string
