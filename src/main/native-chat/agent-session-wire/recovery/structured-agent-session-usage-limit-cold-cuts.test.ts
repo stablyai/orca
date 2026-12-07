@@ -7,6 +7,12 @@ import { JournalSqlScope } from '../../agent-session-journal/journal-sql-scope'
 import { JournalSqlStatusContext } from '../../agent-session-journal/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../agent-session-journal/journal-sql-status-cuts'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+
+const noopLogger: StructuredAgentSessionLogger = {
+  warn: () => {},
+  error: () => {}
+}
 
 const databases: Database.Database[] = []
 afterEach(() => {
@@ -105,8 +111,8 @@ function readCandidates(db: Database.Database, sessionIds: readonly string[]): s
 function readCutFromDb(db: Database.Database, sessionId: string) {
   const row = db
     .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
-    .get(sessionId) as { epoch: string } | undefined
-  if (!row) {
+    .get(sessionId)
+  if (typeof row?.epoch !== 'string') {
     return null
   }
   return readJournalSqlUsageLimitCut(
@@ -137,7 +143,7 @@ it('skips point-reads for migrated chats without usage-limit rows while finding 
       unindexedReads.push(id)
       return readCutFromDb(upgradedDb, id)
     },
-    logger: { warn: () => {} } as never,
+    logger: noopLogger,
     switchReset: (_id, cut) => cut
   })
   await unindexedCold.readUnread(all)
@@ -162,7 +168,7 @@ it('skips point-reads for migrated chats without usage-limit rows while finding 
       pointReads.push(id)
       return readCutFromDb(freshDb, id)
     },
-    logger: { warn: () => {} } as never,
+    logger: noopLogger,
     switchReset: (_id, cut) => cut
   })
 
@@ -204,7 +210,7 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
       }
       return null
     },
-    logger: { warn: (msg: string) => warnings.push(msg) } as never,
+    logger: { warn: (msg: string) => warnings.push(msg), error: () => {} },
     switchReset: (_id, cut) => cut
   })
 
@@ -242,7 +248,7 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
       return []
     },
     readSavedCut: async () => null,
-    logger: { warn: () => {} } as never,
+    logger: noopLogger,
     switchReset: (_id, cut) => cut
   })
   const pending = coldRace.readUnread(['chat-race'])
@@ -263,7 +269,7 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
       await directGate
       return { turnItemId: 't-stale', resetsAt: RESET_AT, chain: 0 }
     },
-    logger: { warn: () => {} } as never,
+    logger: noopLogger,
     switchReset: (_id, cut) => cut
   })
   const directPending = coldDirect.read('chat-direct', true)
@@ -288,7 +294,7 @@ it('classifies positive candidates once across multi-pass draining instead of re
       pointReads.push(id)
       return null
     },
-    logger: { warn: () => {} } as never,
+    logger: noopLogger,
     switchReset: (_id, cut) => cut
   })
 
