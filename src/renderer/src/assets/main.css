@@ -343,7 +343,7 @@
   --chat-code-base: var(--chat-canvas);
   --chat-inline-code-mix: 4%;
   --chat-inline-code-base: var(--chat-canvas);
-  --chat-inline-code-border-mix: 9%;
+  --chat-inline-code-border-mix: 12%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
   --chat-composer-border-mix: 11%;
@@ -535,7 +535,7 @@
   --chat-code-base: transparent;
   --chat-inline-code-mix: 6%;
   --chat-inline-code-base: transparent;
-  --chat-inline-code-border-mix: 8%;
+  --chat-inline-code-border-mix: 10%;
   --chat-composer-mix: 4%;
   --chat-composer-base: transparent;
   --chat-composer-border-mix: 9%;
