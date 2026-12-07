@@ -104,6 +104,7 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
       }
       if (capped?.truncated) {
         payload = attachCodexCappedOutputMeta(payload, {
+          head: capped.head,
           byteLength: capped.byteLength,
           digest: capped.digest
         })

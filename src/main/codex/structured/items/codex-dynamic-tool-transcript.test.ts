@@ -190,6 +190,16 @@ it('preserves original byteLength, digest, and truncated: true for newly importe
       projected.output !== undefined &&
       isWholeOfCutOutput(whole, projected.output)
   ).toBe(true)
+  // Facts about the whole output never describe an output a later observation replaced.
+  const replaced = projectCodexHistoryItem(
+    { ...historySourceItem(raw)!, contentItems: [{ type: 'inputText', text: 'short' }] },
+    null
+  )
+  expect(replaced?.kind === 'tool-call' && replaced.output).toMatchObject({
+    head: 'short',
+    byteLength: 5,
+    truncated: false
+  })
 })
 
 it('qualifies unqualified dynamicToolCall names so they cannot collide with ask or built-in tool categories', () => {
@@ -289,6 +299,7 @@ it('re-selects settled turns with pre-upgrade dynamicToolCall status diagnostics
     turnScope: { kind: 'turn', turnItemId: turnKey },
     body: legacyStatus.body
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readCodexHistoryJournalView reads only these journal members.
   const journal = {
     readInOrder: <T>(fn: () => Promise<T>) => fn(),
     reads: {
@@ -328,13 +339,15 @@ it('re-selects settled turns with pre-upgrade dynamicToolCall status diagnostics
     {
       connection: {
         request: async () => ({
-          data: [{ id: turnId, status: 'completed', items: [{ id: 'call-1', type: 'dynamicToolCall' }] }],
+          data: [
+            { id: turnId, status: 'completed', items: [{ id: 'call-1', type: 'dynamicToolCall' }] }
+          ],
           nextCursor: null
         })
       },
       threadId,
       signal: new AbortController().signal,
-      deadline: Date.now() + 5_000,
+      deadline: Number.MAX_SAFE_INTEGER,
       check: () => {}
     },
     view

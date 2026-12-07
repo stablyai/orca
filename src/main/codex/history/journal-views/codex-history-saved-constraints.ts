@@ -240,7 +240,11 @@ function constrainDynamicToolIdentity(item: CodexThreadItem, savedName: string):
   if (item.tool === undefined && savedTool !== null) {
     item.tool = savedTool
   }
-  const projected = codexItemBody({ ...historyInvocationFields(item), type: item.type, id: item.id })
+  const projected = codexItemBody({
+    ...historyInvocationFields(item),
+    type: item.type,
+    id: item.id
+  })
   return (
     projected?.kind === 'tool-call' &&
     (projected.name === savedName ||

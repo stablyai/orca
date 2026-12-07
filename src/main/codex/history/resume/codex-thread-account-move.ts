@@ -13,10 +13,7 @@ import {
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 
-async function replaceStaleTarget(
-  targetPath: string,
-  install: () => Promise<void>
-): Promise<void> {
+async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
   const backup = join(
     dirname(targetPath),
     `.${basename(targetPath)}.replacing-${randomBytes(4).toString('hex')}`
@@ -74,11 +71,7 @@ export async function moveCodexThreadIntoAccountHome(args: {
       stat(inTarget, { bigint: true }),
       stat(transcriptPath, { bigint: true })
     ])
-    if (
-      sourceStats.size === 0n ||
-      plainWins(targetStats, sourceStats) ||
-      sourceStats.mtimeNs <= targetStats.mtimeNs
-    ) {
+    if (sourceStats.size === 0n || sourceStats.mtimeNs <= targetStats.mtimeNs) {
       return
     }
     const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
@@ -133,6 +126,9 @@ export async function moveCodexThreadIntoAccountHome(args: {
     await replaceStaleTarget(inTarget, install)
     // Remove any older stale plain twin so Codex does not prefer it over the newer `.zst`.
     await unlink(rolloutTwinPath(inTarget)).catch(() => undefined)
+  } else if (inTarget) {
+    // A plain twin the target's `.zst` already outdated would refuse the newer plain its name.
+    await installReplacingIfPresent(rolloutTwinPath(inTarget), install)
   } else {
     await install()
   }

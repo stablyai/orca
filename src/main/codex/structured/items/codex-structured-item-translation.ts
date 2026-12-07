@@ -156,7 +156,7 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
 
 function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const text = codexDynamicToolOutput(item)
-  const capped = text === null ? null : readCodexCappedOutputMeta(item)
+  const capped = text === null ? null : readCodexCappedOutputMeta(item, text)
   const output =
     text === null
       ? undefined

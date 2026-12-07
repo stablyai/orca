@@ -50,7 +50,7 @@ export function codexDynamicToolOutput(item: CodexThreadItem): string | null {
   return parts.length > 0 ? parts.join('\n') : null
 }
 
-export type CodexCappedOutputMeta = { byteLength: number; digest: string }
+export type CodexCappedOutputMeta = { head: string; byteLength: number; digest: string }
 
 const CODEX_CAPPED_OUTPUT_META = Symbol('codexCappedOutputMeta')
 
@@ -61,13 +61,18 @@ export function attachCodexCappedOutputMeta(
   return { ...payload, [CODEX_CAPPED_OUTPUT_META]: meta }
 }
 
-export function readCodexCappedOutputMeta(item: CodexThreadItem): CodexCappedOutputMeta | null {
-  const meta = (item as Record<PropertyKey, unknown>)[CODEX_CAPPED_OUTPUT_META]
-  return meta &&
-    typeof meta === 'object' &&
-    typeof (meta as CodexCappedOutputMeta).byteLength === 'number' &&
-    typeof (meta as CodexCappedOutputMeta).digest === 'string'
-    ? (meta as CodexCappedOutputMeta)
+/** The whole output's size and digest, only while `text` is still the cut copy they were taken with. */
+export function readCodexCappedOutputMeta(
+  item: CodexThreadItem,
+  text: string
+): CodexCappedOutputMeta | null {
+  if (!(CODEX_CAPPED_OUTPUT_META in item)) {
+    return null
+  }
+  const { head, byteLength, digest } = readRecord(item[CODEX_CAPPED_OUTPUT_META])
+  // A later observation merged over this item may have replaced the output the facts describe.
+  return head === text && typeof byteLength === 'number' && typeof digest === 'string'
+    ? { head: text, byteLength, digest }
     : null
 }
 
