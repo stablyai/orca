@@ -27,7 +27,12 @@ import { startWorker } from '../worker-start-method'
 import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
 import { codexStructuredPermissionPolicy } from '../../../../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { coordinatorJournal, WORKSPACE, type Input } from './worker-chat-permission.test-fixture'
+import {
+  coordinatorJournal,
+  OWNER_REQUEST,
+  WORKSPACE,
+  type Input
+} from './worker-chat-permission.test-fixture'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
@@ -189,6 +194,32 @@ it.each<Case>([
     global: 'full-access',
     input: { accepted: ['owner-typed'], refusedSteer: 'teammate-asked' },
     expected: 'full-access'
+  },
+  {
+    name: 'agent settings for another agent when a teammate steers in after the recheck cursor',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    input: { accepted: ['owner-typed'], steersAfterRecheckCursor: 'teammate-asked' },
+    expected: 'ask'
+  },
+  {
+    name: "agent settings for another agent in a turn the owner's bot request opened",
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    input: { accepted: ['owner-request'] },
+    expected: 'full-access'
+  },
+  {
+    name: "agent settings for another agent in an owner's bot request turn a teammate's run steered",
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    input: { accepted: ['owner-request', 'teammate-run'] },
+    expected: 'ask'
   },
   {
     name: 'agent settings for another agent when a teammate steers in during the read',
@@ -396,6 +427,15 @@ it.each<Case>([
   if (scenario.actsFor) {
     db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
   }
+  db.reserveBotRequest({
+    messageId: OWNER_REQUEST,
+    rootKey: OWNER_REQUEST,
+    fromBotId: 'bot',
+    toBotId: 'coordinator',
+    purpose: 'question',
+    depth: 1,
+    record: JSON.stringify({ askers: [{ kind: 'owner' }] })
+  })
   const currentWorkAtRest = journal.run(scenario.input)
   const agent = scenario.worker ?? 'antigravity'
   const record = {
@@ -565,11 +605,11 @@ it.each<Case>([
 
 it('takes no permission override on worker-start', () => {
   const parsed = WorkerStartParams.safeParse({
+    from: 'term_coord',
     spec: 'Do work',
     agent: 'codex',
-    retryOf: 'ctx_1',
-    task: 'task_1',
     permission: 'full-access'
   })
+  expect(parsed.success).toBe(true)
   expect(parsed.success && 'permission' in parsed.data).toBe(false)
 })

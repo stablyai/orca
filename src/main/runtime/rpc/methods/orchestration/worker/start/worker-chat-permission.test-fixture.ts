@@ -23,6 +23,8 @@ import { botMessageBody } from '../../../../../../bots/bot-run-message-body'
 import type { AutomationRunMessage } from '../../../../../../../shared/automations/automation-run-message'
 
 export const WORKSPACE = 'repo::worktree'
+/** Another bot's request this host recorded as acting for the owner. */
+export const OWNER_REQUEST = 'owner-request'
 
 /** A message the coordinator chat took: the owner typing at the host's window, a Slack person
  *  asking through the conversation, a teammate typing on their own device, an automation's run
@@ -34,6 +36,7 @@ type Message =
   | 'teammate-typed'
   | 'owner-run'
   | 'teammate-run'
+  | 'owner-request'
   | 'report'
 
 /** The coordinator's running turn in its real journal: the messages the provider accepted into
@@ -43,6 +46,8 @@ export type Input = {
   queued?: Message
   refusedSteer?: Message
   steersDuringRead?: Message
+  /** Committed after the start's recheck sampled its cursor, before it reads the turn again. */
+  steersAfterRecheckCursor?: Message
   turnChangesDuringRead?: true
   idle?: true
 }
@@ -104,6 +109,7 @@ function messageBody(id: string, message: Message): AgentJournalMessageItem {
         asker: slackAsker(message === 'owner-asked' ? 'owner' : 'member')
       }
     case 'report':
+    case 'owner-request':
       return {
         kind: 'message',
         role: 'user',
@@ -115,7 +121,11 @@ function messageBody(id: string, message: Message): AgentJournalMessageItem {
             message: 'mail-notice',
             mailbox: 'chat',
             dispatchId: null,
-            messages: [{ messageId: `report-${id}`, runId: 'run', from: 'worker' }]
+            messages: [
+              message === 'owner-request'
+                ? { messageId: OWNER_REQUEST, runId: 'run', from: 'bot' }
+                : { messageId: `report-${id}`, runId: 'run', from: 'worker' }
+            ]
           }
         }
       }
@@ -185,7 +195,9 @@ export function coordinatorJournal(directory: string) {
               ? { origin: 'host' as const }
               : {
                   origin: 'client' as const,
-                  source: { kind: message === 'report' ? 'agent' : 'user' }
+                  source: {
+                    kind: message === 'report' || message === 'owner-request' ? 'agent' : 'user'
+                  }
                 }),
             handoverRecorded: true
           }
@@ -286,8 +298,12 @@ export function coordinatorJournal(directory: string) {
         active = 'turn-2'
       }
       const turnId = active
+      const sequence = head()
+      if (workReads === 2 && input?.steersAfterRecheckCursor) {
+        send(input.steersAfterRecheckCursor, 'turn-1', 'steered')
+      }
       return {
-        cursor: { epoch: 'epoch', sequence: head() },
+        cursor: { epoch: 'epoch', sequence },
         activeTurn: () =>
           turnId ? { turnId, item: { itemId: agentJournalItemKey(turnIdentity(turnId)) } } : null
       }

@@ -137,12 +137,19 @@ export function readTurnWindow(
     const stamped = readings.flatMap((entry) =>
       entry.reading.kind === 'asker' ? [entry.reading.asker] : []
     )
+    // A teammate's automation run steered into it acts for them too; the owner's adds no one narrower.
+    const teammateRuns = readings.flatMap((entry) =>
+      entry.reading.kind === 'conversation' && entry.reading.run?.home
+        ? runActsFor(entry.reading.run, lookups.personName ?? noName)
+        : []
+    )
     return {
       rootItemId: first.item.itemId,
       askers: distinctAskers([
         ...lookups.conversationActsFor,
         ...fromRequests,
         ...stamped,
+        ...teammateRuns,
         ...carried
       ]),
       askedBy: requestTurnAskedBy(records, window, sends, typedByAnother),

@@ -118,7 +118,8 @@ async function acceptedInputActsForOwner(
     if (after?.activeTurn()?.item.itemId !== active.item.itemId) {
       return false
     }
-    const now = await accepted(after.cursor.sequence)
+    // At the journal's head, not `after`'s cursor: a steer committed since that read still counts.
+    const now = await accepted(Number.MAX_SAFE_INTEGER)
     return (
       now.length === messages.length &&
       now.every((item, index) => item.itemId === messages[index]?.itemId)
