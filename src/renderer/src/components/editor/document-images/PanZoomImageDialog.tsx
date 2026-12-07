@@ -48,7 +48,7 @@ type PanZoomImageDialogProps = Omit<
   stepStatus?: React.ReactNode
   /** Stays mounted while images change, e.g. a live region that announces each step. */
   liveContent?: React.ReactNode
-  /** Steps across a chat's images: the dialog shows its own focus and keeps room for the title. */
+  /** Steps across a chat's images: keeps room for the title and wraps toolbar controls on narrow windows. */
   gallery?: boolean
   /** The image failed to load or decode; it shows `fallback` from then on. */
   onImageError?: () => void
@@ -139,7 +139,7 @@ export function PanZoomImageDialog({
           }
         }}
         showCloseButton={false}
-        surface={gallery ? 'media-gallery' : 'media'}
+        surface="media"
         onOpenAutoFocus={(event) => {
           // Dialogs without triggers need an explicit opener for focus restoration.
           openerRef.current = document.activeElement
@@ -187,13 +187,6 @@ export function PanZoomImageDialog({
           onClose={() => onOpenChange(false)}
           closeOnBackdrop={!busy}
         />
-        {/* Above the image, so a zoomed picture of any color never hides where focus is. */}
-        {gallery ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 hidden shadow-[inset_0_0_0_2px_var(--background),inset_0_0_0_4px_var(--foreground)] group-focus-visible/media-gallery:block"
-          />
-        ) : null}
         {liveContent}
       </DialogContent>
     </Dialog>
