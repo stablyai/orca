@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -74,7 +75,8 @@ export async function addAssistant(
   const { agent, folderPath } = parsed.data
   const { folderWorkspace } = await runtime.createFolderWorkspace({
     projectGroupId: assistantsGroup(store).id,
-    name: agentHostName(agent),
+    // Named after the user's folder, which the chat's folder chip shows.
+    name: basename(folderPath) || agentHostName(agent),
     folderPath,
     createdWithAgent: agent,
     agentLaunchMode: 'structured',

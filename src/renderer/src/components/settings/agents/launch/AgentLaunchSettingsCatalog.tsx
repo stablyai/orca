@@ -5,6 +5,7 @@ import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpda
 import { AgentLaunchChoiceEditor } from '@/components/agent/launch-settings/AgentLaunchChoiceEditor'
 import {
   agentChatPermissionModes,
+  isNativeChatAgent,
   savedChatPermissionMode
 } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
@@ -63,6 +64,7 @@ import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/A
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from '@/components/agent/launch-settings/codex-session-source-home-control'
 import { CustomAcpAgentIdentityInputs } from './CustomAcpAgentIconInput'
+import { pinAssistant } from '@/components/assistants/assistant-actions'
 import { buildAgentOpensAs } from '@/lib/agent-session/launch/native-chat-provider-choice'
 import {
   AgentChatRuntimeArea,
@@ -299,6 +301,10 @@ export function AgentLaunchSettingsCatalog({
     sessionSourceHome:
       local && isDetected && agent.id === 'codex'
         ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
+        : undefined,
+    onPinAsAssistant:
+      local && isDetected && isNativeChatAgent(agent.id)
+        ? () => void pinAssistant(agent.id)
         : undefined,
     nameControl:
       local && agent.id === 'custom-acp' ? (
