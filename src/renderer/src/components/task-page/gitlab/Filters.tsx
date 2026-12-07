@@ -13,6 +13,9 @@ import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspac
 import { TaskPageListBands } from '../ListBands'
 import { TaskPageRepositoryScope } from '../RepositoryScope'
 
+// UTF-16 units of at most 3 UTF-8 bytes each, so a query never exceeds main's 2048-byte cap, which drops it.
+const GITLAB_SEARCH_MAX_LENGTH = 512
+
 function FilterChip({
   label,
   active,
@@ -155,6 +158,7 @@ export function TaskPageGitLabFilters({
           }}
           placeholder={t('auto.components.TaskPage.eec0c5c079', 'Search...')}
           aria-label={gitlabSearchLabel}
+          maxLength={GITLAB_SEARCH_MAX_LENGTH}
           density="compact"
           surface="background"
           inset="leadingIcon"
