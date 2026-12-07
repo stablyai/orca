@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { orderedAntigravityVault, reorderAntigravityVault } from './native-account-order'
+import { createVaultMutationLock, renameAntigravityVaultAccount } from './native-account-rename'
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -12,31 +12,14 @@ import type {
   AntigravityAccountVault,
   StoredAntigravityAccount
 } from './native-account-store'
-import {
-  AntigravityLoginReader,
-  antigravityAccountState,
-  antigravityLoginMatches,
-  refreshSavedAntigravityLogin,
-  type AntigravityLoginView,
-  type AntigravityQuietRead
-} from './native-account-login-view'
+import * as loginView from './native-account-login-view'
 import {
   prepareAntigravityLoginForLaunch,
   type AntigravityLaunchRestore
 } from './native-account-launch-restore'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
-import {
-  AntigravitySelectionSuperseded,
-  type AntigravityAccountLogin,
-  type AntigravityAccountSwitchedCallback,
-  commitAntigravityAccountSelection,
-  type AntigravityCredentialBackend,
-  reconcilePendingAntigravitySelection,
-  requireVerifiedLogin,
-  runBriefKeychainSelection,
-  writeAndVerifyAntigravitySelection,
-  type AntigravitySelectionGuard
-} from './native-account-selection-commit'
+import * as commit from './native-account-selection-commit'
+import type { AntigravityCredentialBackend } from './native-account-selection-commit'
 
 export type { AntigravityLaunchRestore, AntigravityCredentialBackend }
 
@@ -45,7 +28,11 @@ export class AntigravityAccountService {
   private pending = 0
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
-  private readonly logins: AntigravityLoginReader
+  private readonly logins: loginView.AntigravityLoginReader
+  private readonly withVaultWrite = createVaultMutationLock()
+  /** Sets or clears a saved account's display name atomically without prompting or waiting on a keychain dialog. */
+  readonly renameAccount = (id: string, displayName: string | null) =>
+    this.withVaultWrite(() => renameAntigravityVaultAccount(this.store, id, displayName))
   private readonly rewrittenLogins = new saved.AntigravityRewrittenLoginIdentity(
     () => this.lookupIdentity,
     () => this.now()
@@ -60,7 +47,7 @@ export class AntigravityAccountService {
     private readonly launchRestore?: AntigravityLaunchRestore,
     private readonly accountSwitchingEnabled = () => false
   ) {
-    this.logins = new AntigravityLoginReader(
+    this.logins = new loginView.AntigravityLoginReader(
       backend,
       store,
       (account, login) => this.matches(account, login),
@@ -138,6 +125,7 @@ export class AntigravityAccountService {
   private usageReadDeps(): AntigravityUsageReadDeps {
     return {
       store: this.store,
+      withVaultWrite: this.withVaultWrite,
       backend: this.backend,
       logins: this.logins,
       accountSwitchingEnabled: this.accountSwitchingEnabled,
@@ -157,36 +145,25 @@ export class AntigravityAccountService {
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
-      const existing = vault.accounts.find((entry) => this.matches(entry, current))
-      if (existing) {
-        if (await this.logins.savedAs(vault, existing.id, options?.replacing)) {
-          await this.store.write(vault)
-        }
-        return this.state({ vault, current })
-      }
-      const identity = await this.rewrittenLogins.identifyToSave(current, options)
-      if (!current.identity && (await this.backend.read())?.contents !== current.contents) {
-        throw new Error('The native Antigravity account changed. Save the current account again.')
-      }
-      const identified = { ...current, identity }
-      const latest = await this.store.read()
-      if (!latest.accounts.some((entry) => this.matches(entry, identified))) {
-        const timestamp = this.now()
-        latest.accounts.push({
-          id: randomUUID(),
-          email: identity?.email ?? null,
-          subject: identity?.subject ?? null,
-          authMethod: current.authMethod,
-          credentials: current.contents,
-          createdAt: timestamp,
-          updatedAt: timestamp
-        })
-      }
-      this.updateSnapshot(latest, identified)
-      const kept = latest.accounts.find((entry) => this.matches(entry, identified))
-      await this.logins.savedAs(latest, kept?.id, options?.replacing)
-      await this.store.write(latest)
-      return this.state({ vault: latest, current: identified })
+      return this.state(await this.saveCurrentLogin(vault, current, options))
+    })
+  }
+
+  private saveCurrentLogin(
+    vault: AntigravityAccountVault,
+    current: AntigravityNativeCredential,
+    options?: saved.AntigravityLoginSaveOptions
+  ) {
+    return saved.saveAntigravityLogin(vault, current, options, {
+      store: this.store,
+      withVaultWrite: this.withVaultWrite,
+      readNative: () => this.backend.read(),
+      now: this.now,
+      matches: (account, login) => this.matches(account, login),
+      identifyToSave: (login, saveOptions) =>
+        this.rewrittenLogins.identifyToSave(login, saveOptions),
+      updateSnapshot: (target, login) => this.updateSnapshot(target, login),
+      savedAs: (target, accountId, replacing) => this.logins.savedAs(target, accountId, replacing)
     })
   }
 
@@ -194,18 +171,18 @@ export class AntigravityAccountService {
    *  with the selection it replaced (read in this serialized step, so each sees its own). */
   selectAccount(
     id: string,
-    switched?: AntigravityAccountSwitchedCallback,
-    guard?: AntigravitySelectionGuard
+    switched?: commit.AntigravityAccountSwitchedCallback,
+    guard?: commit.AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
     if (guard && !this.automaticSelectionIdle()) {
-      return Promise.reject(new AntigravitySelectionSuperseded())
+      return Promise.reject(new commit.AntigravitySelectionSuperseded())
     }
-    const commit = async () => {
+    const runCommit = async () => {
       const login = guard
         ? { vault: await this.store.read(), current: await this.backend.read() }
         : await this.reconcile(id)
       return this.state(
-        await commitAntigravityAccountSelection(id, login, switched, guard, {
+        await commit.commitAntigravityAccountSelection(id, login, switched, guard, {
           ...this.usageReadDeps(),
           now: this.now,
           stillIdle: () => this.pending === 1,
@@ -215,7 +192,7 @@ export class AntigravityAccountService {
       )
     }
     return this.serialize(
-      () => (guard ? runBriefKeychainSelection(this.logins, commit) : commit()),
+      () => (guard ? commit.runBriefKeychainSelection(this.logins, runCommit) : runCommit()),
       !guard || process.platform === 'darwin'
     )
   }
@@ -249,7 +226,19 @@ export class AntigravityAccountService {
         launchRestore: this.launchRestore,
         isPrompting: () => this.prompting > 0,
         matches: (account, current) => this.matches(account, current),
-        reconcile: (id, quiet) => this.reconcile(id, quiet).then(requireVerifiedLogin),
+        reconcile: async (id, quiet) => {
+          const result = await this.reconcile(id, quiet)
+          commit.requireVerifiedLogin(result)
+          return result
+        },
+        identifyForLaunch: (current) => this.rewrittenLogins.identifyForLaunch(current),
+        readNative: () => this.backend.read(),
+        persistVerifiedLogin: (fingerprint) =>
+          this.withVaultWrite(async () => {
+            await this.logins.known(await this.store.read(), fingerprint, true)
+          }),
+        saveCurrentLogin: (vault, current, replacing) =>
+          this.saveCurrentLogin(vault, current, { replacing }),
         switchNative: (selected, current) => this.switchNative(selected, current),
         serialize: (operation, mayPrompt) => this.serialize(operation, mayPrompt)
       },
@@ -263,7 +252,7 @@ export class AntigravityAccountService {
     wrote?: () => void,
     beforeWrite?: () => void
   ) {
-    return writeAndVerifyAntigravitySelection(
+    return commit.writeAndVerifyAntigravitySelection(
       this.backend,
       selected,
       current,
@@ -275,20 +264,22 @@ export class AntigravityAccountService {
   }
 
   private matches(account: StoredAntigravityAccount, current: AntigravityNativeCredential) {
-    return antigravityLoginMatches(account, current, this.backend.parse)
+    return loginView.antigravityLoginMatches(account, current, this.backend.parse)
   }
 
   /** `quiet`: what the caller already read without a prompt, so it isn't read twice. */
-  private async reconcile(selectedId?: string, quiet?: AntigravityQuietRead) {
+  private async reconcile(selectedId?: string, quiet?: loginView.AntigravityQuietRead) {
     const native = await this.logins.read(quiet)
     let vault = await this.store.read()
     let current = native.current
+    let identifiedByLookup = false
     if (
       current &&
       !current.identity &&
       vault.accounts.some((account) => account.subject) &&
       !vault.accounts.some((account) => this.matches(account, current!))
     ) {
+      identifiedByLookup = true
       current = await this.rewrittenLogins.identify(current, vault.accounts, (account, login) =>
         this.matches(account, login)
       )
@@ -306,22 +297,35 @@ export class AntigravityAccountService {
     if (current && this.updateSnapshot(vault, current)) {
       await this.store.write(vault)
     }
-    return { vault, current }
+    return { vault, current, fingerprint: native.fingerprint, identifiedByLookup }
   }
 
   private updateSnapshot(vault: AntigravityAccountVault, current: AntigravityNativeCredential) {
     return vault.pendingAutomaticSelection
-      ? reconcilePendingAntigravitySelection(vault, current, this.usageReadDeps())
-      : refreshSavedAntigravityLogin(vault, current, (a) => this.matches(a, current), this.now())
+      ? commit.reconcilePendingAntigravitySelection(vault, current, this.usageReadDeps())
+      : loginView.refreshSavedAntigravityLogin(
+          vault,
+          current,
+          (a) => this.matches(a, current),
+          this.now()
+        )
   }
 
-  private state({ vault, current }: AntigravityAccountLogin): AntigravityAccountState {
+  private state({ vault, current }: commit.AntigravityAccountLogin): AntigravityAccountState {
     return this.summary(vault, current ? this.logins.view(vault, current) : null)
   }
 
-  private summary(vault: AntigravityAccountVault, login: AntigravityLoginView | 'unread' | null) {
+  private summary(
+    vault: AntigravityAccountVault,
+    login: loginView.AntigravityLoginView | 'unread' | null
+  ) {
     const ordered = orderedAntigravityVault(vault, this.accountSwitchingEnabled())
-    return antigravityAccountState(ordered, login, Boolean(this.launchRestore), this.now())
+    return loginView.antigravityAccountState(
+      ordered,
+      login,
+      Boolean(this.launchRestore),
+      this.now()
+    )
   }
 
   private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {

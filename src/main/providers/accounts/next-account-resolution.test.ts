@@ -244,3 +244,66 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
     }
   )
 })
+
+it('skips paused destinations, still switches away from a paused active account, returns undefined when none remain, and restores eligibility on resume', async () => {
+  await withClaudeAccounts(
+    ['a', 'b', 'c'],
+    ['a', 'b', 'c'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      const affected = [
+        {
+          record: agentSessionRecordFixture({
+            sessionId: 'cut-paused',
+            accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
+          }),
+          transcriptPath
+        }
+      ]
+      const pick = (paused?: string[]) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings: { ...settings, pausedAccounts: paused ? { claude: paused } : {} },
+          observations: undefined,
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: affected,
+          now: NOW
+        })
+
+      // Pausing the next destination c skips it and wraps to a.
+      await expect(pick(['c'])).resolves.toMatchObject({ id: 'a' })
+      // Pausing the active account b does not block switching away to c.
+      await expect(pick(['b'])).resolves.toMatchObject({ id: 'c' })
+      // Pausing every other destination leaves no automatic candidate.
+      await expect(pick(['a', 'c'])).resolves.toBeUndefined()
+      await expect(pick(['a', 'b', 'c'])).resolves.toBeUndefined()
+      // Resuming c restores it as the first destination after b.
+      await expect(pick([])).resolves.toMatchObject({ id: 'c' })
+    }
+  )
+
+  // Only one saved account (paused or not) has no destination.
+  await withClaudeAccounts(['only'], ['only'], async ({ homeOf, transcriptPath, settings }) => {
+    await expect(
+      selectNextHostAccount({
+        provider: 'claude',
+        settings: { ...settings, pausedAccounts: { claude: ['only'] } },
+        observations: undefined,
+        cooldowns: undefined,
+        launchEnv: {},
+        activeAccount: { id: 'only', home: homeOf('only') },
+        affectedChats: [
+          {
+            record: agentSessionRecordFixture({
+              sessionId: 'cut-only',
+              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('only') }
+            }),
+            transcriptPath
+          }
+        ],
+        now: NOW
+      })
+    ).resolves.toBeUndefined()
+  })
+})

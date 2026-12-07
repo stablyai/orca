@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
@@ -19,6 +19,7 @@ type Props = {
   worktreeId: string
   onCancel: () => void
   onLinked: () => void
+  onSubmittingChange?: (submitting: boolean) => void
 }
 
 // Desktop's parser accepts any GitHub host (GHES included); an issue URL is not a PR link.
@@ -31,21 +32,34 @@ function parsePrReference(input: string): number | null {
 }
 
 // The PR tab's Link sheet: one field and its commit, as every sheet's.
-export function MobileLinkPrForm({ client, worktreeId, onCancel, onLinked }: Props) {
+export function MobileLinkPrForm({
+  client,
+  worktreeId,
+  onCancel,
+  onLinked,
+  onSubmittingChange
+}: Props) {
   const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const [input, setInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const submittingRef = useRef(false)
+  const onSubmittingChangeRef = useRef(onSubmittingChange)
+  useLayoutEffect(() => {
+    onSubmittingChangeRef.current = onSubmittingChange
+  })
 
   const parsed = parsePrReference(input)
 
   const submit = useCallback(async () => {
-    if (!client || submitting || parsed === null) {
+    if (!client || submittingRef.current || parsed === null) {
       return
     }
+    submittingRef.current = true
     triggerSelection()
     setSubmitting(true)
+    onSubmittingChangeRef.current?.(true)
     setError(null)
     try {
       const outcome = await linkMobilePr(client, worktreeId, parsed)
@@ -56,15 +70,25 @@ export function MobileLinkPrForm({ client, worktreeId, onCancel, onLinked }: Pro
         setError(outcome.error)
       }
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
+      onSubmittingChangeRef.current?.(false)
     }
-  }, [client, onLinked, parsed, submitting, worktreeId])
+  }, [client, onLinked, parsed, worktreeId])
 
   return (
     <View>
       <SheetHeader
         title={t('pullRequest.linkPrForm.title', 'Link existing pull request')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: onCancel, disabled: submitting }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          onPress: () => {
+            if (!submittingRef.current) {
+              onCancel()
+            }
+          },
+          disabled: submitting
+        }}
       />
       <View style={sheetStyles.body}>
         <TextField

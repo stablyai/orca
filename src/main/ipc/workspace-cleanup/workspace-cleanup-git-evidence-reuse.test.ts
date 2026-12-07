@@ -155,12 +155,25 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   await runPass({ now: NOW + 24 * 60 * 60 * 1000 })
   expect(reads()).toEqual([6, 7])
 
+  // Any remote ref can change a `--not --remotes` answer; a dirty row never asked it.
+  const addRemoteRef = (name: string) =>
+    git(repoPath, ['update-ref', `refs/remotes/origin/${name}`, 'HEAD'])
+  addRemoteRef('other')
+  await runPass()
+  expect(reads()).toEqual([6, 8])
+  readLocal.mockResolvedValue({ ...local, clean: false })
+  await runPass({ reuse: false })
+  addRemoteRef('another')
+  await runPass()
+  expect(reads()).toEqual([7, 9])
+  readLocal.mockResolvedValue(local)
+
   // A landed HEAD stays landed as the base moves.
   refs = { merge: { headInDefaultBranch: true, aheadOfDefault: 0 }, unpushed: null }
   await runPass({ reuse: false })
   moveBase('later.txt')
   await runPass()
-  expect(reads()).toEqual([7, 8])
+  expect(reads()).toEqual([8, 10])
 })
 
 it('reads a row fresh when its index never answers, and stops asking for the rest of the repo', async () => {

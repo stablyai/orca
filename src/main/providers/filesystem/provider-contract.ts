@@ -18,6 +18,8 @@ export type FileStat = {
   mtimeMs?: number
   /** Local only: SSH hosts do not report it. */
   ctimeMs?: number
+  /** Permission bits (`mode & 0o777`). */
+  mode?: number
   dev?: number
   ino?: number
   nlink?: number
