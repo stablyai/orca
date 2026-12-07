@@ -147,7 +147,6 @@ export type RuntimeStore = {
     agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
-    experimentalRustTerminalHost?: GlobalSettings['experimentalRustTerminalHost']
     experimentalJujutsu?: GlobalSettings['experimentalJujutsu']
     providerAccountOrder?: GlobalSettings['providerAccountOrder']
     automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']

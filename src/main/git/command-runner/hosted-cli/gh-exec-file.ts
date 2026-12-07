@@ -121,7 +121,7 @@ export async function ghExecFileWithScopeAsync(
     options = { ...options, host: options.ghAccount.host.trim().toLowerCase() }
   }
   args = applyGhHostToArgs(args, options.host)
-  let resolved = resolveCommand('gh', args, options.cwd, options.wslDistro)
+  let resolved = resolveCommand('gh', args, options.cwd, options.wslDistro, { env: options.env })
   // Skip blocked API buckets; exempt reset probes and local token reads, and isolate host/runtime quotas.
   const rateLimitBucket = classifyGhRateLimitBucket(args)
   const rateLimitExempt = isGhRateLimitProbe(args) || isGhLocalOnlyCommand(args)

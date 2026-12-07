@@ -5,6 +5,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routing'
 import { prepareSessionRecipient } from '../messaging/session-recipient'
 import { refuseLegacyAttachedRecipient } from '../messaging/legacy-attachment-recipient-refusal'
+import { admitQueuedTerminalDelivery } from '../messaging/send-delivery-admission'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 
@@ -76,8 +77,12 @@ export async function storePeerMailForAgent<R>(
     'Nothing was delivered.',
     byRetainedHandle
   )
-  // Before storing, as a local send does: a waiter the arrival resolves is gone by the time the receipt reads.
-  const takenByWaiter = runtime.hasMessageWaiterFor(recipient.to, params.type ?? 'status')
+  // Relayed replies coming home must not stall peer-mail-relay backoff on an unreadable terminal;
+  // direct peerMailDeliver calls still refuse permanently unreadable terminals before insert.
+  const messageType = params.type ?? 'status'
+  const takenByWaiter = params.keepLegacyAttachedRouting
+    ? runtime.hasMessageWaiterFor(recipient.to, messageType)
+    : admitQueuedTerminalDelivery(runtime, db, recipient.to, messageType, false)
   const stored = db.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,

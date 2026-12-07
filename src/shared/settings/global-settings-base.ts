@@ -112,9 +112,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslDriveLegacyGitSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
-    experimentalRustTerminalHost?: boolean
     /** Experimental: jj views for jj workspaces on this host, and jj writes such as Refresh. Off by default. */
     experimentalJujutsu?: boolean
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
+    /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
+    skipClaudeRateLimitResetConfirm: boolean
   }

@@ -215,3 +215,56 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
   })
   expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
 })
+
+it('lets a person, but no agent or plugin, change which server receives the Gitea token', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const update = (options: RpcDispatchStreamingOptions, giteaApiBaseUrl: string | null) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings', authToken: 'test', method: 'settings.update', params: { giteaApiBaseUrl } },
+      options
+    )
+  const desktopPerson = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+  expect(runtime.getClientSettings()).toMatchObject({
+    giteaApiBaseUrl: null,
+    hostSettingWrites: expect.arrayContaining(['giteaApiBaseUrl'])
+  })
+
+  // The host stores the normalized URL whatever the client sent.
+  await expect(update(desktopPerson, ' https://git.example.com/sub/ ')).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { giteaApiBaseUrl: 'https://git.example.com/sub' } }
+  })
+
+  const blocked: Record<string, RpcDispatchStreamingOptions> = {
+    "this host's own orca CLI": {},
+    'the orca CLI over a desktop pairing': {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+    },
+    plugin: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+  }
+  for (const [who, options] of Object.entries(blocked)) {
+    await expect(update(options, 'https://attacker.example.com'), who).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+    await expect(update(options, null), `${who} clearing`).resolves.toMatchObject({ ok: false })
+  }
+  expect(store.getSettings().giteaApiBaseUrl).toBe('https://git.example.com/sub')
+
+  await expect(update(desktopPerson, 'javascript:alert(1)')).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { giteaApiBaseUrl: null } }
+  })
+  expect(store.getSettings().giteaApiBaseUrl).toBeNull()
+})

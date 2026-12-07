@@ -1,3 +1,4 @@
+import { getDefaultSetupDecision } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { ComposerModel } from '../composer-model'
 
 export function composerSetupCardProps(state: ComposerModel) {
@@ -7,6 +8,11 @@ export function composerSetupCardProps(state: ComposerModel) {
       ? state.groupSetup.requiresExplicitSetupChoice
       : state.requiresExplicitSetupChoice,
     setupDecision: state.isProjectGroupTarget ? state.groupSetup.decision : state.setupDecision,
+    defaultSetupDecision: state.isProjectGroupTarget
+      ? null
+      : state.shouldWaitForSetupCheck
+        ? null
+        : getDefaultSetupDecision(Boolean(state.setupConfig), state.setupPolicy),
     onSetupDecisionChange: state.isProjectGroupTarget
       ? state.groupSetup.setDecision
       : state.setSetupDecision,

@@ -3301,7 +3301,7 @@
         "hideDetails": "Ocultar detalhes",
         "showDetails": "Mostrar detalhes",
         "hide": "Ocultar",
-        "details": "Detalhes",
+        "details": "Info",
         "copyDetails": "Copiar detalhes",
         "copied": "Copiado",
         "copyFailed": "Não foi possível copiar os detalhes.",
@@ -3327,7 +3327,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está definido. Insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que o Orca envie seu token apenas ao seu host do Gitea.",
-        "configureServerUrlMessage": "Os repositórios públicos são detectados pelo remoto Git. Para repositórios privados, defina <tokenEnv>{{tokenEnv}}</tokenEnv> e insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Os repositórios públicos são detectados pelo remoto Git. Para repositórios privados, defina <tokenEnv>{{tokenEnv}}</tokenEnv> e insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Insira uma URL válida de servidor Gitea com http:// ou https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL do servidor Gitea",
+        "saveServerUrl": "Salvar",
+        "saveFailed": "Falha ao salvar a URL do servidor Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> está definida neste ambiente e substitui a URL salva em Configurações.",
+        "remoteHostUnsupported": "Atualize o Orca neste host ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para configurar a URL do servidor Gitea.",
+        "loadFailed": "Não foi possível carregar a URL do servidor Gitea salva para este host.",
+        "retryLoad": "Tentar novamente"
       }
     }
   },
@@ -6847,47 +6856,22 @@
           "removeProjectAllHosts": "Remove este projeto do Orca em todos os hosts configurados.",
           "ee5a290616": "Aberto como pasta. Os recursos do Git não estão disponíveis para este espaço de trabalho.",
           "323debba71": "Tipo:",
-          "hostSetupStateReady": "Pronto",
-          "hostSetupStateNotSetUp": "Não configurado",
-          "hostSetupStateSettingUp": "Configurando",
-          "hostSetupStateError": "Erro",
-          "hostSetupStateUnsupported": "Não suportado",
-          "removeSetup": "Remover",
           "hostSetupBlockedVersion": "A versão do servidor Orca é incompatível",
           "hostSetupMissingCapability": "Atualize o Orca neste host para configurar projetos",
-          "hostSetupConnectionRequired": "Conecte este host antes de importar ou clonar o projeto",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "URL do Repositório",
           "cloneDestinationPlaceholder": "/destination/on/host",
           "setupKindGit": "Repositório Git",
           "setupKindFolder": "Pasta",
           "settingUpHost": "Importando...",
-          "addingProject": "Adicionando...",
-          "setupHost": "Adicionar projeto",
           "cloningHost": "Clonando...",
           "cloneHost": "Clonar",
-          "creatingPendingSetup": "Adicionando...",
           "499a437335": "Identidade",
           "hostSetupCheckingCapability": "Verificando capacidades do host",
-          "addProjectHost": "Adicionar projeto ao host",
-          "addProjectHostHelp": "Escolha onde este projeto também deve estar disponível.",
-          "closeHostSetup": "Fechar",
-          "setupHostLabel": "Host",
-          "browseFolder": "Procurar pasta",
-          "browseFolderHelp": "Use um checkout ou pasta existente neste host.",
-          "otherWaysToAdd": "Outras formas de adicionar",
           "cloneFromUrl": "Clonar a partir de URL",
-          "cloneFromUrlHelp": "Clone este repositório no host selecionado.",
-          "addPlannedHost": "Adicionar reserva de host",
-          "addPlannedHostHelp": "Lembre-se deste host e conclua a adição do projeto depois.",
           "existingFolder": "Pasta existente",
-          "addPlannedHostToHost": "Adicionar {{host}}",
-          "addPlannedHostConfirm": "Isso apenas registra que o projeto deve estar disponível neste host. Você pode adicionar a pasta ou clonar depois.",
           "projectRuntimeDescription": "Escolha se este projeto é executado no Windows ou no WSL.",
-          "hostStateDisconnected": "Desconectado",
-          "hostStateUnknown": "Desconhecido",
           "nestedHostLabel": "{{value0}} via {{value1}}",
-          "hostStateWorkspaceWindowClosed": "Janela do espaço de trabalho fechada",
           "externalWorktrees": "Worktrees externas",
           "externalWorktreesDescription": "Substitui se as worktrees criadas fora do Orca aparecem para este projeto.",
           "externalWorktreesInherited": "Usando global: {{value0}}",
@@ -11687,6 +11671,9 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente do host “{{host}}”. Salve uma chave abaixo para usá-la no lugar da chave do ambiente."
         }
       },
       "right": {
@@ -22792,6 +22779,7 @@
         "toggleDetails": "Alternar detalhes do turno",
         "stopping": "Parando…",
         "waitingFor": "Aguardando {{agent}}…",
+        "sendingTo": "Enviando para {{agent}}…",
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
@@ -23206,7 +23194,6 @@
         "thenSendAgain": "Depois, envie sua mensagem novamente.",
         "runCommandWhenDone": "Execute /{{command}} quando terminar.",
         "commandAfterAnswer": "Responda à pergunta ou ao pedido de aprovação do agente e execute /{{command}}.",
-        "conversationOpenElsewhere": "O Codex ainda está mantendo esta conversa aberta. Tente novamente em instantes ou feche outros terminais do Codex.",
         "conversationOpenInTerminal": "{{agent}} já está executando esta conversa em outro terminal. Saia do {{agent}} lá ou feche esse terminal para continuar aqui.",
         "modelUnavailableUpdate": "{{agent}} não conseguiu usar {{detail}}. Atualize o {{agent}} para {{minimumVersion}} ou posterior para mantê-lo após reiniciar, ou selecione outro modelo e envie novamente.",
         "modelNotSelected": "{{agent}} não tem nenhum modelo selecionado. Verifique a seleção de modelo e o login do {{agent}} e envie novamente.",
@@ -24498,9 +24485,7 @@
         "stepBlocked": "Feche ou limpe as notas para trocar de imagem",
         "title": "Notas",
         "undo": "Desfazer",
-        "zoom": "Zoom",
         "zoomIn": "Aumentar zoom",
-        "zoomOut": "Diminuir zoom",
         "annotateTooLarge": "Esta imagem é grande demais para desenhar notas (mais de 33 megapixels).",
         "imageNotReady": "A imagem não está pronta.",
         "closeNoMessageBox": "Sem caixa de mensagem.",
@@ -26853,16 +26838,6 @@
       "linkedCount_other": "{{count}} vinculados",
       "linkedCount_many": "{{count}} vinculados",
       "labels": "Rótulos: {{labels}}",
-      "peek": {
-        "closed": "fechado",
-        "open": "aberto",
-        "merged": "com merge",
-        "draft": "rascunho",
-        "failing": "falhando",
-        "running": "pendente",
-        "cancelled": "cancelado",
-        "passing": "com sucesso"
-      },
       "addEmoji": "Adicionar emoji",
       "addEmojiTooltip": "Adicione emoji (ou digite :)",
       "noEmojiFound": "Nenhum emoji encontrado"
@@ -26941,6 +26916,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Ainda sem atualização"
+    },
     "installOnQuit": {
       "title": "Atualização pronta para instalar",
       "summary": "Saia do Orca. Reabra após a instalação.",
@@ -28823,9 +28801,7 @@
       "howToAsk": "Mencione <code>{{mention}} {{handle}} …</code> em uma issue ou um pull request.",
       "pill": {
         "expand": "Expandir",
-        "review": "Revisar",
         "stopTip": "Parar",
-        "on": "<name/> está no GitHub",
         "saved": "O GitHub salvou suas alterações",
         "addedRepositories_one": "{{count}} repositório adicionado",
         "addedRepositories_other": "{{count}} repositórios adicionados",
@@ -30428,8 +30404,6 @@
         "note": "Funciona uma vez. Entre no Slack com a sua própria conta lá; o Orca Cloud repassa a aprovação para {{host}}.",
         "noteUntilHere": "Funciona uma vez, até {{time}}. Entre no Slack com a sua própria conta lá.",
         "noteHere": "Funciona uma vez. Entre no Slack com a sua própria conta lá.",
-        "openOn": "Abrir o Slack em {{host}}",
-        "otherDevice": "Aprovar em outro dispositivo",
         "linkLabel": "Link de aprovação do Slack",
         "copied": "Copiado"
       },

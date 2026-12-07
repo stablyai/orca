@@ -215,7 +215,6 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalAgentDashboardPopout',
   'experimentalAgentHibernation',
   'experimentalEphemeralVms',
-  'experimentalRustTerminalHost',
   'experimentalJujutsu',
   'botsEnabled',
   'geminiCliOAuthEnabled'

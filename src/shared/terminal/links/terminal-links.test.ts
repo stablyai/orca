@@ -144,6 +144,77 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line from .NET stack frames and Maven compiler errors', () => {
+    expect(readingsAt('   at App.Main() in C:\\src\\App\\Program.cs:line 12', 30)).toEqual([
+      { pathText: 'C:\\src\\App\\Program.cs', line: 12, column: null },
+      { pathText: 'C:\\src\\App\\Program.cs:line 12', line: null, column: null }
+    ])
+    // Why: spaced-path growth swallows `:line`, so that reading must drop it to name the file.
+    expect(readingsAt('   at App.Main() in /home/u/my app/Program.cs:line 12', 22)).toContainEqual({
+      pathText: '/home/u/my app/Program.cs',
+      line: 12,
+      column: null
+    })
+    expect(readingsAt('[ERROR] /home/u/app/Foo.java:[12,5] cannot find symbol', 20)).toEqual([
+      { pathText: '/home/u/app/Foo.java', line: 12, column: 5 }
+    ])
+  })
+
+  it('reads the line and column printed after a quoted path', () => {
+    // Why every reading: a click keeps the first reading of a path, so none may drop the line.
+    const spaced = readingsAt('"src/my file.ts":12:4', 3)
+    expect(spaced).toContainEqual({ pathText: 'src/my file.ts', line: 12, column: 4 })
+    expect(spaced).not.toContainEqual({ pathText: 'src/my file.ts', line: null, column: null })
+    const windows = readingsAt("error at 'C:\\My Docs\\a.ts':7", 15)
+    expect(windows).toContainEqual({ pathText: 'C:\\My Docs\\a.ts', line: 7, column: null })
+    expect(windows).not.toContainEqual(
+      expect.objectContaining({ pathText: 'C:\\My Docs\\a.ts', line: null })
+    )
+    expect(readingsAt('"src/a.ts":12', 3)).toEqual([
+      { pathText: 'src/a.ts', line: 12, column: null }
+    ])
+    // Compact JSON values are not line numbers.
+    expect(readingsAt('{"src/a.ts":95,"dist/b.js":40213}', 3)).toEqual([
+      { pathText: 'src/a.ts', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":95,"dist/b.js":40213}', 18)).toEqual([
+      { pathText: 'dist/b.js', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":87.5,"src/b.ts":12e3}', 3)).toEqual([
+      { pathText: 'src/a.ts', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":87.5,"src/b.ts":12e3}', 19)).toEqual([
+      { pathText: 'src/b.ts', line: null, column: null }
+    ])
+    // Spaced JSON values are not line numbers either.
+    expect(readingsAt('{"src/a.ts":95, "dist/b.js":4}', 3)).toEqual([
+      { pathText: 'src/a.ts', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":95, "dist/b.js":4}', 19)).toEqual([
+      { pathText: 'dist/b.js', line: null, column: null }
+    ])
+    expect(readingsAt('["src/a.ts":12:4]', 3)).toEqual([
+      { pathText: 'src/a.ts', line: 12, column: 4 }
+    ])
+    expect(readingsAt('"src/a.ts":12:4, then', 3)).toEqual([
+      { pathText: 'src/a.ts', line: 12, column: 4 }
+    ])
+  })
+
+  it('reads a quoted path whose first word has a space', () => {
+    expect(pathTexts("print(b'my dir/a.txt')")).toContain('my dir/a.txt')
+    expect(pathTexts("open 'my dir/a.txt'")).toContain('my dir/a.txt')
+    expect(pathTexts("other/'my dir/a.txt'")).not.toContain('my dir/a.txt')
+    expect(pathTexts("'my file.txt'  'other file.md'")).toEqual(
+      expect.arrayContaining(['my file.txt', 'other file.md'])
+    )
+    expect(pathTexts("can't open 'my dir/a.txt'")).toContain('my dir/a.txt')
+    expect(pathTexts("see 'https://x.com/a b'")).toEqual([])
+    expect(pathTexts('say "hello world" twice')).toEqual([])
+    // Growth already reads it, so the quotes add no second copy.
+    expect(pathTexts('File "/my dir/a.py", line 42')).toEqual(['/my', 'dir/a.py', '/my dir/a.py'])
+  })
+
   describe('extractTerminalFileLinks local path tokens', () => {
     it('keeps Unicode path segments in the detected range', () => {
       expect(extractTerminalFileLinks('/tmp/报告.html').map((link) => link.displayText)).toEqual([

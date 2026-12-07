@@ -280,8 +280,11 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
         (worktreeId) => readRuntimeWorktreeMetadata(store, repo, worktreeId) !== undefined
       )
     }
-    const listing =
-      scan.ok && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    const local = getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    // Last-good or stored rows from a failed scan can name a checkout still being created, too.
+    const listing: RuntimeWorktreeScanResult = !local
+      ? scan
+      : scan.ok
         ? {
             ok: true,
             worktrees: await withUnregisteredRemovalCheckouts(
@@ -289,7 +292,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
               withoutInFlightWorktreeCreates(repo.id, scan.worktrees)
             )
           }
-        : scan
+        : { ...scan, worktrees: withoutInFlightWorktreeCreates(repo.id, scan.worktrees) }
     rememberRuntimeWorktreeListing(cached, listing)
     return listing
   }
@@ -306,7 +309,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     )
     // Why: this process serves no SSH git, so an SSH repo answers from its stored rows.
     if (sshConnectionId) {
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     return await this.readRepoWorktreeCatalog(
       repo,
