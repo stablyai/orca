@@ -321,19 +321,20 @@ describe('ProjectSecretResolver', () => {
         }
       }
     })
-    const argsFor = (reference: string) => ({
-      projectId: 'proj_op',
-      declarations: [{ name: 'TOKEN', required: true }],
-      bindings: [
-        {
-          projectId: 'proj_op',
-          hostId: 'local',
-          name: 'TOKEN',
-          value: { kind: 'onepassword' as const, reference },
-          updatedAt: 1
-        }
-      ]
-    })
+    const argsFor = (reference: string) => {
+      const binding: HostProjectSecretBinding = {
+        projectId: 'proj_op',
+        hostId: 'local',
+        name: 'TOKEN',
+        value: { kind: 'onepassword', reference },
+        updatedAt: 1
+      }
+      return {
+        projectId: 'proj_op',
+        declarations: [{ name: 'TOKEN', required: true }],
+        bindings: [binding]
+      }
+    }
 
     const oldArgs = argsFor('op://Eng/api/old')
     const newArgs = argsFor('op://Eng/api/new')
