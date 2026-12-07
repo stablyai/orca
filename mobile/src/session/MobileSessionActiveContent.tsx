@@ -184,7 +184,7 @@ export function MobileSessionActiveContent(props: {
           onCopy={(text) => void copyMarkdownText(text)}
           onDiscard={() => discardMarkdownLocalContent(activeMarkdownTab)}
           onOpenLink={openUrlInOrca}
-          onOpenFileFailed={showToast}
+          onOpenFileFailed={controller.showToast}
           keyboardLift={keyboardLift}
         />
         {toast}
