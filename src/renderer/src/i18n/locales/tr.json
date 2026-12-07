@@ -30616,8 +30616,6 @@
         "note": "Yalnızca bir kez çalışır. Orada Slack’e kendi hesabınızla giriş yapın; Orca Cloud onayı {{host}} sunucusuna iletir.",
         "noteUntilHere": "{{time}} saatine kadar, yalnızca bir kez çalışır. Orada Slack’e kendi hesabınızla giriş yapın.",
         "noteHere": "Yalnızca bir kez çalışır. Orada Slack’e kendi hesabınızla giriş yapın.",
-        "openOn": "Slack’i {{host}} üzerinde aç",
-        "otherDevice": "Başka bir cihazda onayla",
         "linkLabel": "Slack onay bağlantısı",
         "copied": "Kopyalandı"
       }
