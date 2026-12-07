@@ -1,6 +1,6 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import type { CheckpointGitTarget } from './git-checkpoint-env'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
 import {
   isGitCheckpointRepository,
   resolveCheckpointGitCommonDir
@@ -71,6 +71,10 @@ export async function executeRewindCheckpointCapture(input: {
     return
   }
   baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
+  if (!baseRow.gitCommonDir && !checkpointWslDistro(cwd, wslDistro)) {
+    // Cleanup treats a local row without a common dir as ref-free, so never publish one.
+    throw new Error('could not resolve the repository for a rewind checkpoint')
+  }
   // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
     return

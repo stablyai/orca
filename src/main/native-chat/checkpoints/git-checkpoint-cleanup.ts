@@ -132,9 +132,12 @@ async function statIfPresent(filePath: string): Promise<Stats | null> {
   })
 }
 
-type LocalGitRepoProbe = { kind: 'repo'; commonDir: string } | { kind: 'none' | 'unusable' }
+type LocalGitRepoProbe =
+  | { kind: 'repo'; commonDir: string }
+  | { kind: 'pruned'; gitDir: string }
+  | { kind: 'none' | 'unusable' }
 
-/** Find the repo Git would use at `cwd`; `none` means no `.git` exists above it, `unusable` means it points nowhere. */
+/** Find the repo Git would use at `cwd`; `none` means no `.git` above it, `pruned` a `.git` file whose gitdir is gone. */
 async function probeLocalGitRepo(cwd: string): Promise<LocalGitRepoProbe> {
   let current = path.resolve(cwd)
   for (let depth = 0; depth < 64; depth++) {
@@ -148,9 +151,9 @@ async function probeLocalGitRepo(cwd: string): Promise<LocalGitRepoProbe> {
           return { kind: 'unusable' }
         }
         gitDir = path.resolve(current, match[1].trim())
-      }
-      if (!(await statIfPresent(gitDir))) {
-        return { kind: 'unusable' }
+        if (!(await statIfPresent(gitDir))) {
+          return { kind: 'pruned', gitDir }
+        }
       }
       const commonDir = await readFile(path.join(gitDir, 'commondir'), 'utf8').then(
         (content) => (content.trim() ? path.resolve(gitDir, content.trim()) : gitDir),
@@ -200,7 +203,13 @@ export async function deleteGitCheckpointRefs(
       const local = await probeLocalGitRepo(target.cwd)
       if (local.kind === 'repo') {
         resolvedCommonDir ??= local.commonDir
-      } else if (resolvedCommonDir && (await statIfPresent(resolvedCommonDir))) {
+      } else if (
+        local.kind === 'pruned' &&
+        resolvedCommonDir &&
+        path.dirname(local.gitDir) === path.join(path.resolve(resolvedCommonDir), 'worktrees') &&
+        (await statIfPresent(resolvedCommonDir))
+      ) {
+        // A pruned linked worktree's submodule gitdirs went with it, so its refs remain only in the common dir.
         gitTarget = { ...target, cwd: resolvedCommonDir }
         gitDirArgs = ['--git-dir', resolvedCommonDir]
       } else if (local.kind === 'none' && !resolvedCommonDir) {
