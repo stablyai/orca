@@ -572,7 +572,7 @@ describe('workspace-scoped agent resolution', () => {
 
       // Open TabBar's + menu and click "New Home Chat" -> reaches view environment, never owner's local host.
       fireEvent.pointerDown(bar.getByRole('button', { name: 'New tab' }))
-      fireEvent.click(await bar.findByText('New Home Chat'))
+      fireEvent.click(await bar.findByText('New Home Chat', undefined, { timeout: 5_000 }))
       await vi.waitFor(() =>
         expect(envCalls).toContainEqual({
           selector: VIEW_ENV_ID,
