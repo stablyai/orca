@@ -23087,7 +23087,7 @@
         "inlineVisualsToggleLabel": "인라인 시각 자료 전환",
         "behaviorTitle": "동작",
         "contextWarningTitle": "컨텍스트 사용량 경고",
-        "contextWarningCopy": "컨텍스트 표시기에 40% 지점을 표시하고, 초과 사용량은 주황색으로 표시합니다.",
+        "contextWarningCopy": "컨텍스트 표시기에 40% 지점을 표시합니다. 40%부터 90%까지는 주황색, 90%를 초과한 부분은 빨간색으로 표시합니다.",
         "resumeSearchUpdate": "업데이트",
         "resumeSearchRelaunch": "다시 시작",
         "queueSearchQueue": "대기열",

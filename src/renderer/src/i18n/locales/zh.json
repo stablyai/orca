@@ -22876,7 +22876,7 @@
         "inlineVisualsToggleLabel": "切换内嵌可视化",
         "behaviorTitle": "行为",
         "contextWarningTitle": "上下文用量警告",
-        "contextWarningCopy": "在上下文指示器上标记 40% 的位置，并用橙色突出显示超过此阈值的用量。",
+        "contextWarningCopy": "在上下文指示器上标记 40% 的位置。40% 至 90% 的用量显示为橙色，超过 90% 的部分显示为红色。",
         "resumeSearchUpdate": "更新",
         "resumeSearchRelaunch": "重新启动",
         "queueSearchQueue": "队列",

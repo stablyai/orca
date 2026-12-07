@@ -24870,7 +24870,7 @@
         "followUpBehaviorCopy": "Messages sent while the agent works wait as cards until the turn ends, instead of going into the running turn. Cmd/Ctrl+Enter does the opposite for one message, and with nothing typed steers the first waiting card into the running turn. Messages with images wait as cards too.",
         "behaviorTitle": "Behavior",
         "contextWarningTitle": "Context usage warning",
-        "contextWarningCopy": "Mark 40% on the context indicators and highlight usage beyond it in orange.",
+        "contextWarningCopy": "Mark 40% on the context indicators. Usage from 40% to 90% is orange, and usage above 90% is red.",
         "resumeSearchUpdate": "update",
         "resumeSearchRelaunch": "relaunch",
         "queueSearchQueue": "queue",

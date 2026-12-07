@@ -23542,7 +23542,7 @@
         "followUpBehaviorCopy": "代理程式執行時傳送的訊息會以卡片形式等待至回合結束，而不會進入目前的回合。Cmd/Ctrl+Enter 可針對單則訊息反轉此行為；輸入框為空時，會將第一張等待中的卡片引入目前回合。含圖片的訊息也會以卡片形式等待。",
         "behaviorTitle": "行為",
         "contextWarningTitle": "上下文用量警告",
-        "contextWarningCopy": "在上下文指示器上標示 40% 的位置，並以橙色突顯超過此門檻的用量。",
+        "contextWarningCopy": "在上下文指示器上標示 40% 的位置。40% 至 90% 的用量以橙色顯示，超過 90% 的部分以紅色顯示。",
         "resumeSearchUpdate": "更新",
         "resumeSearchRelaunch": "重新啟動",
         "queueSearchQueue": "佇列",

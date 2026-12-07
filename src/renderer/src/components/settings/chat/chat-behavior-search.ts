@@ -15,7 +15,7 @@ export function getChatContextWarningEntry(t: Translate = translate) {
     title: t('components.settings.nativeChat.contextWarningTitle', 'Context usage warning'),
     description: t(
       'components.settings.nativeChat.contextWarningCopy',
-      'Mark 40% on the context indicators and highlight usage beyond it in orange.'
+      'Mark 40% on the context indicators. Usage from 40% to 90% is orange, and usage above 90% is red.'
     )
   } satisfies SettingsSearchEntry
 }

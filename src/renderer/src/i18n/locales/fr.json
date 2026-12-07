@@ -23878,7 +23878,7 @@
         "inlineVisualsToggleLabel": "Activer/désactiver les visuels intégrés",
         "behaviorTitle": "Comportement",
         "contextWarningTitle": "Alerte d’utilisation du contexte",
-        "contextWarningCopy": "Marque le seuil de 40 % sur les indicateurs de contexte et affiche en orange la part utilisée au-delà de ce seuil.",
+        "contextWarningCopy": "Marque le seuil de 40 % sur les indicateurs de contexte. La part utilisée entre 40 % et 90 % s’affiche en orange, puis en rouge au-delà de 90 %.",
         "resumeSearchUpdate": "mise à jour",
         "resumeSearchRelaunch": "relancer",
         "queueSearchQueue": "file d'attente",

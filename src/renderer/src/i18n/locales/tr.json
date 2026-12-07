@@ -23880,7 +23880,7 @@
         "followUpBehaviorCopy": "Ajan çalışırken gönderilen mesajlar, çalışan tura girmek yerine tur bitene kadar kart olarak bekler. Cmd/Ctrl+Enter tek bir mesaj için bunun tersini yapar; hiçbir şey yazılmadığında ise bekleyen ilk kartı çalışan tura yönlendirir. Görsel içeren mesajlar da kart olarak bekler.",
         "behaviorTitle": "Davranış",
         "contextWarningTitle": "Bağlam kullanımı uyarısı",
-        "contextWarningCopy": "Bağlam göstergelerinde %40 noktasını işaretler ve bu eşiği aşan kullanımı turuncu renkle vurgular.",
+        "contextWarningCopy": "Bağlam göstergelerinde %40 noktasını işaretler. %40 ile %90 arasındaki kullanım turuncu, %90’ı aşan kullanım kırmızı gösterilir.",
         "resumeSearchUpdate": "güncelle",
         "resumeSearchRelaunch": "yeniden başlat",
         "queueSearchQueue": "sıra",

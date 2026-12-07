@@ -23870,7 +23870,7 @@
         "followUpBehaviorCopy": "Nachrichten, die während der Arbeit des Agenten gesendet werden, warten als Karten bis zum Ende des Durchgangs, statt in den laufenden Durchgang zu gehen. Cmd/Strg+Enter bewirkt für eine Nachricht das Gegenteil; ohne Eingabe wird die erste wartende Karte in den laufenden Durchgang gelenkt. Nachrichten mit Bildern warten ebenfalls als Karten.",
         "behaviorTitle": "Verhalten",
         "contextWarningTitle": "Warnung zur Kontextauslastung",
-        "contextWarningCopy": "Markiert 40 % auf den Kontextanzeigen und hebt die Nutzung oberhalb dieser Schwelle orange hervor.",
+        "contextWarningCopy": "Markiert 40 % auf den Kontextanzeigen. Die Nutzung von 40 bis 90 % wird orange angezeigt, die Nutzung darüber rot.",
         "resumeSearchUpdate": "Aktualisieren",
         "resumeSearchRelaunch": "Neu starten",
         "queueSearchQueue": "Warteschlange",

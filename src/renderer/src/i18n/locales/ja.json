@@ -22804,7 +22804,7 @@
         "inlineVisualsToggleLabel": "インライン表示を切り替え",
         "behaviorTitle": "動作",
         "contextWarningTitle": "コンテキスト使用率の警告",
-        "contextWarningCopy": "コンテキストのインジケーターに40%の目印を表示し、それを超えた使用分をオレンジ色で示します。",
+        "contextWarningCopy": "コンテキストのインジケーターに40%の目印を表示します。40%から90%まではオレンジ色、90%を超えた部分は赤色で示します。",
         "resumeSearchUpdate": "更新",
         "resumeSearchRelaunch": "再起動",
         "queueSearchQueue": "キュー",

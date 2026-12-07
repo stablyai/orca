@@ -23298,7 +23298,7 @@
         "inlineVisualsToggleLabel": "Alternar elementos visuales inline",
         "behaviorTitle": "Comportamiento",
         "contextWarningTitle": "Aviso de uso del contexto",
-        "contextWarningCopy": "Marca el 40 % en los indicadores de contexto y resalta en naranja el uso por encima de ese umbral.",
+        "contextWarningCopy": "Marca el 40 % en los indicadores de contexto. El uso del 40 % al 90 % se muestra en naranja y, por encima del 90 %, en rojo.",
         "resumeSearchUpdate": "actualizar",
         "resumeSearchRelaunch": "relanzar",
         "queueSearchQueue": "cola",

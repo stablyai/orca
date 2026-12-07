@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import {
+  CONTEXT_USAGE_CRITICAL_PERCENTAGE,
   contextUsageRingReadout,
   formatContextTokenCount,
   keyContextUsageRows,
@@ -102,7 +103,11 @@ export function NativeChatContextUsageRing({
   const t = useTranslate()
   const warningEnabled = useAppStore((state) => state.settings?.nativeChatContextWarning !== false)
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
-  const warningFill = warningEnabled ? Math.max(filled - CONTEXT_WARNING_PERCENT, 0) : 0
+  const baseFill = warningEnabled ? Math.min(filled, CONTEXT_WARNING_PERCENT) : filled
+  const warningFill = warningEnabled
+    ? Math.max(Math.min(filled, CONTEXT_USAGE_CRITICAL_PERCENTAGE) - CONTEXT_WARNING_PERCENT, 0)
+    : 0
+  const criticalFill = warningEnabled ? Math.max(filled - CONTEXT_USAGE_CRITICAL_PERCENTAGE, 0) : 0
   const warning =
     warningEnabled && filled >= CONTEXT_WARNING_PERCENT
       ? t('components.native-chat.contextUsage.warning', 'Context usage has reached 40%')
@@ -147,7 +152,7 @@ export function NativeChatContextUsageRing({
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
             className={cn(
               'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
-              critical && 'text-destructive'
+              !warningEnabled && critical && 'text-destructive'
             )}
             // A read-only readout: clicking it must not pull focus out of the composer.
             onMouseDown={(event) => event.preventDefault()}
@@ -183,7 +188,7 @@ export function NativeChatContextUsageRing({
                 pathLength={100}
                 strokeLinecap={warningFill > 0 ? 'butt' : 'round'}
                 strokeDasharray={100}
-                strokeDashoffset={100 - (filled - warningFill)}
+                strokeDashoffset={100 - baseFill}
               />
               {warningFill > 0 ? (
                 <circle
@@ -197,6 +202,20 @@ export function NativeChatContextUsageRing({
                   strokeDasharray={`${warningFill} 100`}
                   strokeDashoffset={-CONTEXT_WARNING_PERCENT}
                   className="text-context-warning-fill"
+                />
+              ) : null}
+              {criticalFill > 0 ? (
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  pathLength={100}
+                  strokeDasharray={`${criticalFill} 100`}
+                  strokeDashoffset={-CONTEXT_USAGE_CRITICAL_PERCENTAGE}
+                  className="text-destructive"
                 />
               ) : null}
               {warningEnabled ? (
@@ -243,7 +262,7 @@ export function NativeChatContextUsageRing({
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 rounded-full transition-[clip-path] duration-300 ease-out motion-reduce:transition-none"
                     style={{
-                      background: `linear-gradient(to right, transparent ${CONTEXT_WARNING_PERCENT}%, var(--context-warning-fill) ${CONTEXT_WARNING_PERCENT}%)`,
+                      background: `linear-gradient(to right, transparent 0 ${CONTEXT_WARNING_PERCENT}%, var(--context-warning-fill) ${CONTEXT_WARNING_PERCENT}% ${CONTEXT_USAGE_CRITICAL_PERCENTAGE}%, var(--destructive) ${CONTEXT_USAGE_CRITICAL_PERCENTAGE}% 100%)`,
                       clipPath: `inset(0 ${100 - filled}% 0 0)`
                     }}
                   />
@@ -258,7 +277,14 @@ export function NativeChatContextUsageRing({
                 </>
               ) : null}
             </div>
-            {warning ? <p className="mt-2 text-xs text-context-warning">{warning}</p> : null}
+            {warningEnabled ? (
+              <p
+                aria-live="polite"
+                className={cn('text-xs text-context-warning', warning && 'mt-2')}
+              >
+                {warning}
+              </p>
+            ) : null}
             {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
             {deferred.length > 0 ? (
               <div className="mt-3 border-t border-border pt-3">

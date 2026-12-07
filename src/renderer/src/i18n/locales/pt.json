@@ -25025,7 +25025,7 @@
         "followUpBehaviorCopy": "Mensagens enviadas enquanto o agente trabalha aguardam como cartões até o turno terminar, em vez de entrar no turno em andamento. Cmd/Ctrl+Enter faz o contrário para uma mensagem e, quando nada está digitado, encaminha o primeiro cartão em espera para o turno em andamento. Mensagens com imagens também aguardam como cartões.",
         "behaviorTitle": "Comportamento",
         "contextWarningTitle": "Aviso de uso do contexto",
-        "contextWarningCopy": "Marca 40% nos indicadores de contexto e destaca em laranja o uso acima desse limite.",
+        "contextWarningCopy": "Marca 40% nos indicadores de contexto. O uso de 40% a 90% aparece em laranja, e o uso acima de 90% aparece em vermelho.",
         "resumeSearchUpdate": "atualizar",
         "resumeSearchRelaunch": "reiniciar",
         "queueSearchQueue": "fila",
