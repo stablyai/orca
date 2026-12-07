@@ -515,6 +515,7 @@
       "autoReviewDenied": "{{agent}} 的自动审查已拒绝：{{action}}",
       "truncatedResponse": "提供方响应已截断（原始大小：{{bytes}} 字节）",
       "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
+      "antigravityNativeAccountChanged": "本机 Antigravity 账户已更改。请在“账户”中重新选择账户，再启动 agy。",
       "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
       "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
       "signIn": "登录",
@@ -579,7 +580,8 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息"
+      "resumeSending": "继续发送排队的消息",
+      "sendAll": "全部发送"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -645,6 +647,7 @@
       "speed": "速度",
       "standard": "标准",
       "thinking": "思考",
+      "noEffortLevels": "没有可用的推理强度选项",
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "xhigh": "Extra high",
@@ -788,6 +791,7 @@
       "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
       "interruptedAfter": "{{value0}} 后中断",
       "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+      "waitingFor": "正在等待 {{agent}}…",
       "queueAfterStop": "将消息加入队列，在停止后运行",
       "responding": "智能体正在回复",
       "seconds_one": "{{count}} 秒",
@@ -799,7 +803,15 @@
       "workedFor": "工作了 {{value0}}",
       "working": "处理中…",
       "workingFor": "已工作 {{value0}}",
-      "compacting": "正在压缩上下文…"
+      "compacting": "正在压缩上下文…",
+      "rateLimitedRetryingInAttempts": "已达到速率限制 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "已达到速率限制 · {{duration}}后重试",
+      "rateLimitedRetryingAttempts": "已达到速率限制 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "已达到速率限制 · 正在重试",
+      "serverBusyRetryingInAttempts": "服务器繁忙 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
+      "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "服务器繁忙 · 正在重试"
     },
     "usageLimit": {
       "reached": "{{agent}} 已达到使用上限",
@@ -2398,7 +2410,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "返回文件列表",
-      "chooseWorkspaceFile": "请选择此工作区内的文件",
       "discard": "放弃",
       "discardMessage": "未保存的更改将丢失",
       "discardMessageSaving": "正在进行的保存可能无法完成。未保存的编辑将会丢失",
@@ -8899,5 +8910,19 @@
     "hostUnavailable": "无法连接到那台电脑",
     "cloneAccessFailed": "找不到此仓库，或它是私有的。请在 {{host}} 上登录 {{service}} 后重试。",
     "cloneFailedLine": "无法克隆 {{name}}。"
+  },
+  "queueBatch": {
+    "changed": "队列已更改。请查看最新消息后重试",
+    "command": "队列中的斜杠命令必须单独发送",
+    "editing": "请先编辑完队列中的消息，再发送",
+    "held": "队列中有一条暂停发送的消息，必须单独发送",
+    "incomplete": "必须加载完整队列，才能发送所有消息",
+    "limits": "队列中的消息超出了单条消息的限制",
+    "prompt": "请先回复待处理的请求，再发送队列中的消息",
+    "separate": "队列中有一条消息必须单独投递",
+    "settings": "队列中的消息使用不同的设置",
+    "stopping": "请等待智能体停止，再发送队列中的消息",
+    "unavailable": "请等待对话就绪，再发送队列中的消息",
+    "working": "请等待智能体完成任务，再发送队列中的消息"
   }
 }

@@ -1,6 +1,6 @@
-export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText() {
+export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
     try {
-      var selection = window.getSelection ? window.getSelection() : null;
+      var selection = doc.getSelection();
       if (!selection || selection.rangeCount === 0) return '';
       var acc = createTextAccumulator();
       var inspected = 0;
@@ -11,7 +11,7 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText() {
       ) {
         var range = selection.getRangeAt(i);
         var walkerRoot = range.commonAncestorContainer;
-        var walker = document.createTreeWalker(
+        var walker = doc.createTreeWalker(
           walkerRoot,
           NodeFilter.SHOW_TEXT,
           {
@@ -131,8 +131,9 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText() {
     } else if (ariaLabelledBy) {
       var parts = getAriaLabelledByIds(ariaLabelledBy);
       var names = [];
+      var doc = pickerFrameDom.ownerDocument(el) || document;
       for (var i = 0; i < parts.length; i++) {
-        var ref = document.getElementById(parts[i]);
+        var ref = doc.getElementById(parts[i]);
         if (ref) names.push(getBoundedText(ref, 100));
       }
       if (names.length) accessibleName = names.join(' ');
