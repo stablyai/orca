@@ -12,10 +12,26 @@ import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 type TerminalLayouts = AppState['terminalLayoutsByTabId']
 
 function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
-  const ptyIds = layout.tabs.flatMap((tab) =>
-    (tab.terminal?.panes ?? []).flatMap((pane) => (pane.ptyId ? [pane.ptyId] : []))
-  )
-  return new Set(ptyIds).size !== ptyIds.length
+  let seen: Set<string> | null = null
+  for (const tab of layout.tabs) {
+    const panes = tab.terminal?.panes
+    if (!panes) {
+      continue
+    }
+    for (const pane of panes) {
+      if (!pane.ptyId) {
+        continue
+      }
+      if (!seen) {
+        seen = new Set([pane.ptyId])
+      } else if (seen.has(pane.ptyId)) {
+        return true
+      } else {
+        seen.add(pane.ptyId)
+      }
+    }
+  }
+  return false
 }
 
 /** Keep held tabs and return original layouts on no-op. Return null for missing/different pane trees or duplicate terminal bindings that require restore to release one. */
@@ -39,27 +55,58 @@ export function terminalLayoutsWithFrameBindings(
       continue
     }
     const current = layouts[tab.entityId]
-    const bound = current?.ptyIdsByLeafId ?? {}
+    if (!current?.root) {
+      return null
+    }
+    const bound = current.ptyIdsByLeafId ?? {}
+    let expectedBoundCount = 0
     // A layout whose last binding cleared has no map; the full build writes an empty one.
-    if (current?.ptyIdsByLeafId && panes.every((pane) => bound[pane.leafId] === pane.ptyId)) {
-      continue
+    let bindingsMatch = current.ptyIdsByLeafId !== undefined
+    for (const pane of panes) {
+      if (!layoutContainsLeafId(current.root, pane.leafId)) {
+        return null
+      }
+      if (pane.ptyId) {
+        expectedBoundCount += 1
+      }
+      if (bound[pane.leafId] !== pane.ptyId) {
+        bindingsMatch = false
+      }
+    }
+    const boundKeys = Object.keys(bound)
+    const exactBindings = bindingsMatch && boundKeys.length === expectedBoundCount
+    if (exactBindings) {
+      const activeLeafId = resolvePtyBoundActiveLeafId({
+        root: current.root,
+        activeLeafId: current.activeLeafId,
+        ptyIdsByLeafId: bound
+      })
+      if (
+        activeLeafId === current.activeLeafId &&
+        (!current.expandedLeafId || layoutContainsLeafId(current.root, current.expandedLeafId))
+      ) {
+        continue
+      }
     }
     const leafIds = new Set(panes.map((pane) => pane.leafId))
     if (
-      !current?.root ||
-      panes.some((pane) => !layoutContainsLeafId(current.root, pane.leafId)) ||
-      Object.keys(bound).some((leafId) => !leafIds.has(leafId))
+      boundKeys.some((leafId) => !leafIds.has(leafId)) ||
+      (current.expandedLeafId && !leafIds.has(current.expandedLeafId))
     ) {
       return null
     }
-    const ptyIdsByLeafId = Object.fromEntries(
-      panes.flatMap((pane) => (pane.ptyId ? [[pane.leafId, pane.ptyId]] : []))
-    )
+    const ptyIdsByLeafId = exactBindings
+      ? current.ptyIdsByLeafId!
+      : Object.fromEntries(panes.flatMap((pane) => (pane.ptyId ? [[pane.leafId, pane.ptyId]] : [])))
     const activeLeafId = resolvePtyBoundActiveLeafId({
       root: current.root,
       activeLeafId: current.activeLeafId,
       ptyIdsByLeafId
     })
+    // Selection changes with no bindings drop empty ptyIdsByLeafId during normalization; let a build handle it.
+    if (activeLeafId !== current.activeLeafId && expectedBoundCount === 0) {
+      return null
+    }
     next.set(tab.entityId, { ...current, ptyIdsByLeafId, activeLeafId })
   }
   return next.finish()
