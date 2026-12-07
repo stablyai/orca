@@ -14,7 +14,6 @@ const MACOS_LSOF_TIMEOUT_MS = 1_000
 const MACOS_LSOF_MAX_OUTPUT_BYTES = 1024 * 1024
 const MAX_MATCHES_TO_COLLECT = 6
 const MAX_SHOWN_PROCESSES = 3
-const MAX_PROCESS_NAME_LENGTH = 64
 const PID_ENTRY_RE = /^[1-9]\d*$/
 
 const normalizePrefix = (path: string): string | null => path.replace(/\/+$/, '') || null
@@ -22,7 +21,7 @@ const sanitizeName = (raw: string): string =>
   raw
     .replace(/[\r\n\t\0]+/g, ' ')
     .trim()
-    .slice(0, MAX_PROCESS_NAME_LENGTH) || 'process'
+    .slice(0, 64) || 'process'
 
 function isCwdInsidePrefixes(rawCwd: string, prefixes: readonly string[]): boolean {
   const normalized = normalizePrefix(rawCwd.replace(/ \(deleted\)$/, ''))

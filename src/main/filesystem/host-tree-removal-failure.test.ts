@@ -90,10 +90,10 @@ describe('blocking-directory-processes and markerless ENOTEMPTY reporting', () =
             })
           : null
       try {
-        const error = await removeUnregisteredHostCheckout(leftover, undefined, {
-          forbidAnyMarker: true,
-          requireMarker: true
-        }).catch((err: unknown) => err)
+        const opts = { forbidAnyMarker: true, requireMarker: true }
+        const error = await removeUnregisteredHostCheckout(leftover, undefined, opts).catch(
+          (err: unknown) => err
+        )
         expect(error).toBeInstanceOf(Error)
         expect(error).not.toBeInstanceOf(CheckoutIdentityRefusal)
         const message = error instanceof Error ? error.message : ''
@@ -106,11 +106,7 @@ describe('blocking-directory-processes and markerless ENOTEMPTY reporting', () =
         }
         expect(existsSync(join(leftover, 'sub', 'vite.tmp'))).toBe(true)
         await expect(
-          removeUnregisteredHostCheckout(leftover, undefined, {
-            forbidAnyMarker: true,
-            requireMarker: true,
-            expectedRoot: '0:0'
-          })
+          removeUnregisteredHostCheckout(leftover, undefined, { ...opts, expectedRoot: '0:0' })
         ).rejects.toBeInstanceOf(CheckoutIdentityRefusal)
       } finally {
         holder?.kill('SIGKILL')

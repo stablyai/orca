@@ -108,10 +108,6 @@ export async function registeredRemovalCheckout(
   )
 }
 
-/**
- * Allow retry admission for a verified original partial-removal registration while refusing
- * replacement checkouts and keeping branch deletion blocked until markerless files are gone.
- */
 export async function assertRetryableRegisteredCheckout(
   record: WorktreeRemovalRecord,
   options: GitWorktreeExecOptions = {}
@@ -124,30 +120,21 @@ export async function assertRetryableRegisteredCheckout(
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   await assertCheckoutNotReplaced(record)
-  if (record.gitdir) {
-    const hash = record.gitdir.lastIndexOf('#')
-    const recordedAdmin = hash > 0 ? record.gitdir.slice(0, hash) : record.gitdir
-    const { adminDir } = await resolveLinkedWorktreeAdminDir(
-      record.repoPath,
-      record.worktreePath,
-      options
-    )
-    if (
-      !adminDir ||
-      !areWorktreePathsEqual(adminDir, resolve(record.worktreePath, recordedAdmin))
-    ) {
-      throw differentCheckoutAtPathError(record.worktreePath)
-    }
-    if ((await readCheckoutMarkerState(record.worktreePath)).kind === 'absent') {
-      const dirState = await tryRemoveEmptyHostDirectory(record.worktreePath, options)
-      if (dirState !== 'absent' && dirState !== 'removed') {
-        throw await describeNonEmptyLeftoverFailure(
-          record.worktreePath,
-          new Error('ENOTEMPTY'),
-          options.signal
-        )
-      }
-    }
+  if (!record.gitdir) {
+    return
+  }
+  const hash = record.gitdir.lastIndexOf('#')
+  const recordedAdmin = hash > 0 ? record.gitdir.slice(0, hash) : record.gitdir
+  const { adminDir } = await resolveLinkedWorktreeAdminDir(
+    record.repoPath,
+    record.worktreePath,
+    options
+  )
+  if (!adminDir || !areWorktreePathsEqual(adminDir, resolve(record.worktreePath, recordedAdmin))) {
+    throw differentCheckoutAtPathError(record.worktreePath)
+  }
+  if ((await readCheckoutMarkerState(record.worktreePath)).kind === 'absent') {
+    await assertUnregisteredCheckoutMarkerAbsent(record, options)
   }
 }
 
@@ -192,15 +179,21 @@ function isRealDirectory(entry: unknown): boolean {
   )
 }
 
-/** Remove an empty markerless folder if present and verify no `.git` checkout appeared before finishing unregistered cleanup. */
+/** Remove an empty markerless folder if present, verify no `.git` checkout appeared, and refuse non-empty leftovers of a live worktree removal. */
 export async function assertUnregisteredCheckoutMarkerAbsent(
-  worktreePath: string,
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir'>,
   options: LocalWorktreeFilesystemOptions & { signal?: AbortSignal } = {}
 ): Promise<void> {
-  await tryRemoveEmptyHostDirectory(worktreePath, options)
-  const marker = await readCheckoutMarkerState(worktreePath, options)
-  if (marker.kind !== 'absent') {
-    throw differentCheckoutAtPathError(worktreePath)
+  const dirState = await tryRemoveEmptyHostDirectory(record.worktreePath, options)
+  if ((await readCheckoutMarkerState(record.worktreePath, options)).kind !== 'absent') {
+    throw differentCheckoutAtPathError(record.worktreePath)
+  }
+  if (record.gitdir && (dirState === 'remains' || dirState === 'not-directory')) {
+    throw await describeNonEmptyLeftoverFailure(
+      record.worktreePath,
+      new Error('ENOTEMPTY'),
+      options.signal
+    )
   }
 }
 

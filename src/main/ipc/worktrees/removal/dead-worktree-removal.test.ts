@@ -633,6 +633,13 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(true)
     expect(await branchList()).toContain('feature/branch-choice')
 
+    // Even after Git prunes the registration, retrying a live partial failure with files still on disk stays blocked.
+    await git(['worktree', 'prune'], repoPath)
+    await expect(
+      retryFailedWorktreeRemoval(worktreeId, undefined, makeJob, true, true)
+    ).rejects.toThrow('is no longer a Git worktree and files remain')
+    expect(await branchList()).toContain('feature/branch-choice')
+
     await removeTree(worktreePath)
     const afterRm = await tryRetry(false)
     expect(afterRm.ok).toBe(true)
