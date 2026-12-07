@@ -1,4 +1,12 @@
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -115,7 +123,7 @@ describe('main-cjs-entry-shim compile cache banner', () => {
     expect(calls).toEqual([])
   })
 
-  it('enables portable cache on matching runtime tag and adds eager in generation mode', () => {
+  it('enables portable cache in generation mode and on launch with a matching runtime tag', () => {
     const { mainDir, cacheDir } = makeTempAppTree()
     const calls: unknown[] = []
     const enableCompileCache = (opts: unknown) => calls.push(opts)
@@ -127,7 +135,7 @@ describe('main-cjs-entry-shim compile cache banner', () => {
       env: { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1' },
       enableCompileCache
     })
-    expect(calls).toEqual([{ directory: cacheDir, portable: true, eager: true }])
+    expect(calls).toEqual([{ directory: cacheDir, portable: true }])
 
     // Normal launch refuses a writable cache dir on POSIX (protects signed bundles from mutation)
     // and enables once both cacheDir and the matching tag dir are read-only.
@@ -180,7 +188,10 @@ describe('generateMainCompileCache', () => {
       mainDir,
       api: {
         getCompileCacheDir: () => activeDir,
-        flushCompileCache: () => events.push('flush')
+        flushCompileCache: () => {
+          events.push('flush')
+          writeFileSync(join(activeDir, '1234abcd'), 'cache data')
+        }
       },
       prepareLazyLoad: () => events.push('v8-flags'),
       loadChunk: (filePath) => events.push(`load:${filePath}`)
@@ -194,6 +205,23 @@ describe('generateMainCompileCache', () => {
       'flush'
     ])
     expect(readFileSync(join(cacheDir, MAIN_COMPILE_CACHE_READY_MARKER), 'utf8')).toBe('')
+  })
+
+  it('rejects without writing .ready when the active cache directory stays empty', async () => {
+    const { mainDir, cacheDir } = makeTempAppTree()
+    const activeDir = join(cacheDir, `${process.version}-${process.arch}-540de6a9`)
+    mkdirSync(activeDir, { recursive: true })
+    writeFileSync(join(mainDir, 'chunks', 'main-lazy-alpha.js'), '')
+
+    await expect(
+      generateMainCompileCache({
+        mainDir,
+        api: { getCompileCacheDir: () => activeDir, flushCompileCache: () => {} },
+        prepareLazyLoad: () => {},
+        loadChunk: () => {}
+      })
+    ).rejects.toThrow('Compile cache flush produced no cache files')
+    expect(existsSync(join(cacheDir, MAIN_COMPILE_CACHE_READY_MARKER))).toBe(false)
   })
 
   it('rejects when compile cache is inactive or pointed outside the packaged cache dir', async () => {
