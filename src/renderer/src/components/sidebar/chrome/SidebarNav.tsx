@@ -1,5 +1,5 @@
 import React from 'react'
-import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
+import { BookOpen, Brain, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
@@ -42,6 +42,12 @@ export function shouldShowSkillsButton(
   return settings?.showSkillsButton === true
 }
 
+export function shouldShowAiMemoryButton(
+  settings: Partial<Pick<GlobalSettings, 'showAiMemoryButton'>> | null | undefined
+): boolean {
+  return settings?.showAiMemoryButton !== false
+}
+
 export function shouldShowAgentDashboardButton(
   settings: Partial<Pick<GlobalSettings, 'experimentalAgentDashboardPopout'>> | null | undefined
 ): boolean {
@@ -69,6 +75,7 @@ const SidebarNav = React.memo(function SidebarNav() {
   const openMobilePage = useAppStore((s) => s.openMobilePage)
   const openArtifactsPage = useAppStore((s) => s.openArtifactsPage)
   const openSkillsPage = useAppStore((s) => s.openSkillsPage)
+  const openAiMemoryPage = useAppStore((s) => s.openAiMemoryPage)
   const openModal = useAppStore((s) => s.openModal)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const activeView = useAppStore((s) => s.activeView)
@@ -77,12 +84,14 @@ const SidebarNav = React.memo(function SidebarNav() {
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
   const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
+  const showAiMemoryButton = useAppStore((s) => shouldShowAiMemoryButton(s.settings))
   const automationsActive = activeView === 'automations'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
   const mobileActive = activeView === 'mobile'
   const artifactsActive = activeView === 'artifacts'
   const skillsActive = activeView === 'skills'
+  const aiMemoryActive = activeView === 'ai-memory'
   // The badge's paired-device lookup runs only while the list shows the Mobile row.
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(showMobileButton && !appRailVisible)
   const hideAutomationsButton = React.useCallback(() => {
@@ -96,6 +105,9 @@ const SidebarNav = React.memo(function SidebarNav() {
   }, [updateSettings])
   const hideSkillsButton = React.useCallback(() => {
     void updateSettings({ showSkillsButton: false })
+  }, [updateSettings])
+  const hideAiMemoryButton = React.useCallback(() => {
+    void updateSettings({ showAiMemoryButton: false })
   }, [updateSettings])
 
   return (
@@ -198,6 +210,33 @@ const SidebarNav = React.memo(function SidebarNav() {
             </button>
           </ContextMenuTrigger>
           <HideSidebarMenu onHide={hideSkillsButton} />
+        </ContextMenu>
+      ) : null}
+      {showAiMemoryButton && !appRailVisible ? (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <button
+              type="button"
+              onClick={openAiMemoryPage}
+              aria-current={aiMemoryActive ? 'page' : undefined}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
+                aiMemoryActive
+                  ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
+                  : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8'
+              )}
+            >
+              <Brain
+                className={cn(
+                  'size-4 shrink-0',
+                  !aiMemoryActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME
+                )}
+                strokeWidth={aiMemoryActive ? 2.25 : 1.75}
+              />
+              <span className="flex-1">{t('aiMemory.sidebarNav.label', 'AI Memory')}</span>
+            </button>
+          </ContextMenuTrigger>
+          <HideSidebarMenu onHide={hideAiMemoryButton} />
         </ContextMenu>
       ) : null}
       {showAutomationsButton && !appRailVisible ? (

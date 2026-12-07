@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import {
+  shouldShowAiMemoryButton,
   shouldShowArtifactsButton,
   shouldShowAutomationsButton,
   shouldShowMobileButton,
@@ -21,6 +22,7 @@ const DESTINATION_VISIBLE: Record<
   automations: shouldShowAutomationsButton,
   artifacts: shouldShowArtifactsButton,
   skills: shouldShowSkillsButton,
+  'ai-memory': shouldShowAiMemoryButton,
   plugins: shouldShowPluginsRailPage,
   mobile: shouldShowMobileButton
 }
@@ -32,6 +34,7 @@ const DESTINATION_SETTING: Record<
   | 'showAutomationsButton'
   | 'showArtifactsButton'
   | 'showSkillsButton'
+  | 'showAiMemoryButton'
   | 'showPluginsButton'
   | 'showMobileButton'
 > = {
@@ -39,6 +42,7 @@ const DESTINATION_SETTING: Record<
   automations: 'showAutomationsButton',
   artifacts: 'showArtifactsButton',
   skills: 'showSkillsButton',
+  'ai-memory': 'showAiMemoryButton',
   plugins: 'showPluginsButton',
   mobile: 'showMobileButton'
 }
@@ -53,6 +57,7 @@ const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> 
   automations: (state) => state.openAutomationsPage(),
   artifacts: (state) => state.openArtifactsPage(),
   skills: (state) => state.openSkillsPage(),
+  'ai-memory': (state) => state.openAiMemoryPage(),
   plugins: (state) => state.openPluginsPage(),
   mobile: (state) => state.openMobilePage()
 }

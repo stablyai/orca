@@ -6,6 +6,7 @@ import { getGeneralPaneSearchEntries } from '@/components/settings/general/gener
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations/integrations-search'
 import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/skills/linear/linear-agent-skill-search'
 import { getMcpServersPaneSearchEntries } from '@/components/settings/mcp-servers/mcp-servers-search'
+import { getAiMemoryPaneSearchEntries } from '@/components/settings/ai-memory/ai-memory-settings-search'
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile/mobile-settings-search'
 import { getOrcaAccountSettingsSearchEntries } from '@/components/settings/accounts/orca/orca-account-settings-search'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
@@ -18,6 +19,7 @@ import type { SettingsNavSection } from '@/components/settings/navigation/settin
 import {
   Blocks,
   Bot,
+  Brain,
   BrushCleaning,
   CircleUserRound,
   Mic,
@@ -57,6 +59,17 @@ export function buildCapabilitySettingsSections(
         includeDeleteAgentHistory: !isWebClient,
         includeCodexTerminalServerIsolation: !isWebClient
       }),
+      group: 'capabilities'
+    },
+    {
+      id: 'ai-memory',
+      title: t('settings.aiMemory.title', 'AI Memory'),
+      description: t(
+        'settings.aiMemory.description',
+        'Configure persistent AI memory providers and link projects.'
+      ),
+      icon: Brain,
+      searchEntries: getAiMemoryPaneSearchEntries(t),
       group: 'capabilities'
     },
     ...(mcpServersAvailable

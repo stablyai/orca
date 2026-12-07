@@ -13,6 +13,7 @@ import { PickedSettingsHostProvider } from '../host-scope/setting-scope-label'
 import {
   renderAccountsSettingsSection,
   renderAgentsSettingsSection,
+  renderAiMemorySettingsSection,
   renderDesktopCapabilitySettingsSections,
   renderLinearSettingsSection,
   renderMcpServersSettingsSection,
@@ -199,6 +200,7 @@ export function renderSettingsPage(
                     value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
                   >
                     {renderAgentsSettingsSection(context, t)}
+                    {renderAiMemorySettingsSection(context, t)}
                     {renderMcpServersSettingsSection(context, t)}
                     {renderAccountsSettingsSection(context, t)}
                     {renderOrchestrationSettingsSection(context, t)}

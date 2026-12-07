@@ -1,3 +1,4 @@
+import type { AiMemoryGlobalSettings } from '../ai-memory/ai-memory-types'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -93,6 +94,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   DesktopWindowSettings &
   EditorSaveSettings &
   BotsGlobalSettings &
+  AiMemoryGlobalSettings &
   BrowserPasswordsGlobalSettings &
   BrowserMemorySaverGlobalSettings &
   BrowserUseGlobalSettings &

@@ -14,6 +14,7 @@ const APP_RAIL_ITEM_IDS = [
   'automations',
   'artifacts',
   'skills',
+  'ai-memory',
   'plugins',
   'mobile',
   'customize',

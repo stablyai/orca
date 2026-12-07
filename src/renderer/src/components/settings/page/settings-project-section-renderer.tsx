@@ -10,6 +10,7 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { Project } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { RepositoryPane } from '../repository/RepositoryPane'
+import { RepositoryAiMemorySection } from '../repository/ai-memory/RepositoryAiMemorySection'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import {
   getSettingsEntryHostSelection,
@@ -140,32 +141,37 @@ export function renderProjectSettingsSections(
               />
             ) : null}
             {view.isSectionMounted(repoSectionId) ? (
-              // Re-key by host so same-ID hosts cannot inherit drafts/effects.
-              <RepositoryPane
-                key={repoHostIdentity}
-                repo={repo}
-                yamlHooks={repoHooksState?.hooks ?? null}
-                hasHooksFile={repoHooksState?.hasHooks ?? false}
-                hooksInspectionReady={Boolean(repoHooksState)}
-                mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
-                updateRepo={model.updateRepo}
-                removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
-                project={project}
-                removalSetups={settingsProject.setups}
-                isLocalWindowsProject={
-                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                  terminal.isWindowsTerminalHost
-                }
-                wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-                wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-                wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-                updateProject={(projectId, updates) =>
-                  model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
-                }
-                writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
-                subPage={model.projectSubPage}
-                onSubPageChange={model.setProjectSubPage}
-              />
+              <div className="space-y-8">
+                {/* Re-key by host so same-ID hosts cannot inherit drafts/effects. */}
+                <RepositoryPane
+                  key={repoHostIdentity}
+                  repo={repo}
+                  yamlHooks={repoHooksState?.hooks ?? null}
+                  hasHooksFile={repoHooksState?.hasHooks ?? false}
+                  hooksInspectionReady={Boolean(repoHooksState)}
+                  mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
+                  updateRepo={model.updateRepo}
+                  removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
+                  project={project}
+                  removalSetups={settingsProject.setups}
+                  isLocalWindowsProject={
+                    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+                    terminal.isWindowsTerminalHost
+                  }
+                  wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
+                  wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
+                  wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+                  updateProject={(projectId, updates) =>
+                    model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
+                  }
+                  writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
+                  subPage={model.projectSubPage}
+                  onSubPageChange={model.setProjectSubPage}
+                />
+                {!model.projectSubPage ? (
+                  <RepositoryAiMemorySection key={`ai-memory:${repoHostIdentity}`} repo={repo} />
+                ) : null}
+              </div>
             ) : null}
           </SettingsSection>
         )

@@ -1,5 +1,6 @@
 import {
   Activity,
+  Brain,
   Files,
   GitBranch,
   House,
@@ -142,6 +143,13 @@ export function getDefaultRightSidebarActivityItems({
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
       shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
       remoteHostOnly: true
+    },
+    {
+      id: 'ai-memory',
+      icon: Brain,
+      title: t('aiMemory.rightSidebar.tabTitle', 'AI Memory'),
+      shortcut: '',
+      aiMemoryOnly: true
     }
   ]
 }
