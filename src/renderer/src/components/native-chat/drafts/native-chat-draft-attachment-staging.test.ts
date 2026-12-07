@@ -66,7 +66,7 @@ describe('native-chat staged remote uploads', () => {
     uploadMocks.upload.mockReset()
     uploadMocks.abort.mockReset()
     progressListener = null
-    ;(globalThis as unknown as { window?: unknown }).window = {
+    vi.stubGlobal('window', {
       api: {
         fs: {
           stat: vi.fn().mockResolvedValue({ isDirectory: false }),
@@ -78,7 +78,7 @@ describe('native-chat staged remote uploads', () => {
           }
         }
       }
-    }
+    })
   })
 
   afterEach(() => {
@@ -91,7 +91,7 @@ describe('native-chat staged remote uploads', () => {
     stageNativeChatDraftFile(scope, '/tmp/clip.mov')
     await startNativeChatStagedUploads(scope, OWNER, ['/tmp/clip.mov'])
     expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
-    const requestId = uploadMocks.upload.mock.calls[0]![2] as string
+    const requestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
     expect(getNativeChatStagedUploadState('/tmp/clip.mov')).toEqual({
       status: 'uploading',
       sentBytes: 0,
@@ -145,7 +145,7 @@ describe('native-chat staged remote uploads', () => {
     uploadMocks.upload.mockReturnValueOnce(pending.promise)
     stageNativeChatDraftFile(scope, '/tmp/drop.mov')
     await startNativeChatStagedUploads(scope, OWNER, ['/tmp/drop.mov'])
-    const requestId = uploadMocks.upload.mock.calls[0]![2] as string
+    const requestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
 
     reconcileNativeChatStagedDraft(scope, { text: '', images: [] })
     await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(requestId))

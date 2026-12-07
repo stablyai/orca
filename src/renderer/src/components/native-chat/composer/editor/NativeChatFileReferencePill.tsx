@@ -92,13 +92,7 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               ? `${label} (${uploadProgress}%)`
               : path || undefined
       }
-      className={
-        uploadFailed
-          ? 'border-destructive/60'
-          : uploadProgress !== undefined
-            ? 'relative overflow-hidden'
-            : undefined
-      }
+      className={uploadProgress !== undefined ? 'relative overflow-hidden' : undefined}
       trailing={
         uploadProgress !== undefined ? (
           <NativeChatUploadProgressBar
