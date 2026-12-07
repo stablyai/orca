@@ -160,24 +160,34 @@ describe('automations watch-pr', () => {
           id: 'watch-match',
           bot: { botId: 'bot-1' },
           dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+          once: { by: NOW + 60_000 },
           on: [{ source: 'github', event: 'ci_finished', subject: PR }]
+        },
+        {
+          id: 'recurring-not-watch-pr',
+          bot: { botId: 'bot-1' },
+          dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+          on: [{ source: 'github', event: 'pr_merged', subject: PR }]
         },
         {
           id: 'watch-other-pr',
           bot: { botId: 'bot-1' },
           dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+          once: { by: NOW + 60_000 },
           on: [{ source: 'github', event: 'ci_finished', subject: 'stablyai/orca#999' }]
         },
         {
           id: 'watch-other-bot',
           bot: { botId: 'bot-2' },
           dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+          once: { by: NOW + 60_000 },
           on: [{ source: 'github', event: 'ci_finished', subject: PR }]
         },
         {
           id: 'scheduled-not-watch',
           bot: { botId: 'bot-1' },
           dtstart: NOW,
+          once: { by: NOW + 60_000 },
           on: [{ source: 'github', event: 'ci_finished', subject: PR }]
         }
       ]
@@ -225,7 +235,7 @@ describe('automations watch-pr', () => {
       `https://github.com/stablyai/orca/pull/482`,
       '--bot',
       'ranger',
-      '--stop'
+      '--stop=true'
     ])
     expect(stopped.calls.filter(([m]) => m === 'automation.delete')).toEqual([
       ['automation.delete', { id: 'watch-match' }]
@@ -243,7 +253,8 @@ describe('automations watch-pr', () => {
     const olderHost = await runStop([PR, '--bot', 'ranger', '--stop'], { stopMethodMissing: true })
     expect(JSON.parse(olderHost.out).result).toMatchObject({
       removedAutomations: ['watch-match'],
-      stoppedPersistentWatch: false
+      stoppedPersistentWatch: false,
+      persistentWatchStopUnsupported: true
     })
   })
 })

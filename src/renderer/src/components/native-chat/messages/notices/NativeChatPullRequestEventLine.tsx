@@ -21,7 +21,10 @@ import {
   shouldShowPrWatchUpgradeTip
 } from '../../../../../../shared/settings/pr-watch-settings'
 import { NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-ci-result-lines-setting-target'
-import { PrWatchUpgradeTip } from '../../../settings/chat/ChatTurnActivitySetting'
+import {
+  PrWatchUpgradeTip,
+  queuePrWatchUpdate
+} from '../../../settings/chat/ChatTurnActivitySetting'
 import { NativeChatCardHideButton } from '../disclosure/NativeChatCardHideButton'
 import { hideNativeChatCardKind } from '../disclosure/native-chat-card-kind-hidden-toast'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
@@ -89,13 +92,11 @@ export function NativeChatPullRequestEventLine({
     "Orca won't show CI result lines anymore"
   )
   const saveHide = (mode: 'show' | 'off', message: string): void => {
-    void hideNativeChatCardKind(
-      buildPrWatchSettingsPatch(useAppStore.getState().settings?.prWatch, {
-        mode,
-        upgradeTipDismissed: true
-      }),
-      NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
-      message
+    queuePrWatchUpdate(
+      useAppStore.getState().settings?.prWatch,
+      { mode, upgradeTipDismissed: true },
+      (next) =>
+        hideNativeChatCardKind(next, NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID, message)
     )
   }
   const action = isPrWatchWakeEnabled({ prWatch }) ? (
@@ -161,9 +162,7 @@ export function NativeChatPullRequestEventLine({
         onTurnOff={() => saveHide('off', hiddenMessage)}
         onDismiss={() => {
           const { settings, updateSettings } = useAppStore.getState()
-          void updateSettings(
-            buildPrWatchSettingsPatch(settings?.prWatch, { upgradeTipDismissed: true })
-          )
+          queuePrWatchUpdate(settings?.prWatch, { upgradeTipDismissed: true }, updateSettings)
         }}
       />
     </>

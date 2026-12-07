@@ -97,7 +97,8 @@ export function preDraftRejection(i: {
     // pr_closed falls through so authoritative prIsDraft overrides stale cached draft state.
     return null
   }
-  if (modeOff) {
+  // Keep pr_pushed tracking active in show/off so awaitingPush clears and human pushes still pause (pr_pushed never wakes).
+  if (modeOff && e.event !== 'pr_pushed') {
     return { kind: 'drop', reason: 'mode_not_wake' }
   }
   if (w.pausedReason || !isSingleOwner) {

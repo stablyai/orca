@@ -479,6 +479,20 @@ describe('bot-pr-watch policy and trigger routing', () => {
         now: NOW
       })
     ).toEqual({ kind: 'drop', reason: 'mode_not_wake', markTerminal: 'merged' })
+    // pr_pushed while in show mode still clears awaitingPush so a later human push after wake resumes pauses with human_takeover.
+    const botPushInShow = evaluateBotPrWatchEvent({
+      watch: watch({ awaitingPush: true, headSha: 'aaa111' }),
+      event: { event: 'pr_pushed', prHeadSha: 'bbb222', occurredAt: NOW },
+      prIsDraft: false,
+      settings: showSettings,
+      isSingleOwner: true,
+      now: NOW
+    })
+    expect(botPushInShow).toMatchObject({
+      kind: 'drop',
+      reason: 'bot_push_recorded',
+      patch: { headSha: 'bbb222', awaitingPush: false }
+    })
 
     const customEvents = {
       prWatch: {

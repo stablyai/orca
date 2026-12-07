@@ -131,14 +131,15 @@ export type WatchPrStopResult = {
   botName: string
   removedAutomations: string[]
   stoppedPersistentWatch: boolean
+  persistentWatchStopUnsupported?: boolean
 }
 
 export function isMatchingWatchPrAutomation(
-  a: Pick<Automation, 'bot' | 'on' | 'dtstart'>,
+  a: Pick<Automation, 'bot' | 'on' | 'dtstart' | 'once'>,
   botId: string,
   pr: string
 ): boolean {
-  if (a.bot?.botId !== botId || hasAutomationSchedule(a) || !a.on?.length) {
+  if (a.bot?.botId !== botId || hasAutomationSchedule(a) || !a.once || !a.on?.length) {
     return false
   }
   const target = pr.toLowerCase()
@@ -156,6 +157,12 @@ const formatWatchPrStopped = (r: WatchPrStopResult): string => {
       : '',
     r.stoppedPersistentWatch ? 'paused persistent PR watch' : ''
   ].filter(Boolean)
+  if (r.persistentWatchStopUnsupported) {
+    const suffix = 'Host does not support stopping persistent PR watches; update host to stop it.'
+    return parts.length
+      ? `Stopped explicit waits on ${r.pr} for ${r.botName} (${parts.join(', ')}). ${suffix}`
+      : `Could not confirm persistent PR watch on ${r.pr} for ${r.botName}. ${suffix}`
+  }
   return parts.length
     ? `Stopped watching ${r.pr} for ${r.botName} (${parts.join(', ')}).`
     : `No active watch on ${r.pr} for ${r.botName}.`
@@ -169,7 +176,12 @@ export async function runWatchPrCommand(
   if (!selector) {
     throw new RuntimeClientError('invalid_argument', 'watch-pr needs --bot <name>')
   }
-  if (context.flags.get('stop') !== true) {
+  const rawStop = context.flags.get('stop')
+  const isStop = rawStop === true || rawStop === 'true'
+  if (!isStop && rawStop !== undefined && rawStop !== false && rawStop !== 'false') {
+    throw new RuntimeClientError('invalid_argument', '--stop takes no value')
+  }
+  if (!isStop) {
     const { githubCiFinished } = await findBot(context.client, selector)
     return createHandler({
       ...context,
@@ -201,11 +213,13 @@ export async function runWatchPrCommand(
       removedAutomations.push(a.id)
     }
   }
+  let persistentWatchStopUnsupported = false
   const stoppedPersistentWatch = await context.client
     .call<{ stopped: boolean }>('bots.prWatch.stop', { botId: bot.id, pr })
     .then((res) => res.result.stopped === true)
     .catch((error: unknown) => {
       if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        persistentWatchStopUnsupported = true
         return false
       }
       throw error
@@ -213,7 +227,14 @@ export async function runWatchPrCommand(
   printResult(
     {
       ...listed,
-      result: { pr, botId: bot.id, botName: bot.name, removedAutomations, stoppedPersistentWatch }
+      result: {
+        pr,
+        botId: bot.id,
+        botName: bot.name,
+        removedAutomations,
+        stoppedPersistentWatch,
+        ...(persistentWatchStopUnsupported ? { persistentWatchStopUnsupported: true } : {})
+      }
     },
     context.json,
     formatWatchPrStopped

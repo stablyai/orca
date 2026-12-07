@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -69,6 +69,39 @@ export function PrWatchUpgradeTip({
   )
 }
 
+let prWatchCount = 0
+let prWatchDraft: PrWatchSettings | undefined
+let prWatchChain = Promise.resolve()
+const prWatchListeners = new Set<() => void>()
+const notifyPrWatchQueue = (): void => prWatchListeners.forEach((fn) => fn())
+const subscribePrWatchQueue = (fn: () => void): (() => void) => {
+  prWatchListeners.add(fn)
+  return () => prWatchListeners.delete(fn)
+}
+
+/** Chains PR-watch updates onto the latest in-flight draft across Settings and Chat remounts. */
+export function queuePrWatchUpdate(
+  current: PrWatchSettings | undefined,
+  patch: PrWatchSettingsPatch,
+  persist: (next: ReturnType<typeof buildPrWatchSettingsPatch>) => void | Promise<void>
+): PrWatchSettings {
+  const next = buildPrWatchSettingsPatch(prWatchCount > 0 ? prWatchDraft : current, patch)
+  prWatchCount += 1
+  prWatchDraft = next.prWatch
+  notifyPrWatchQueue()
+  prWatchChain = prWatchChain
+    .catch(() => undefined)
+    .then(() => persist(next))
+    .finally(() => {
+      if ((prWatchCount -= 1) <= 0) {
+        prWatchCount = 0
+        prWatchDraft = undefined
+        notifyPrWatchQueue()
+      }
+    })
+  return next.prWatch
+}
+
 /** 3-mode PR & CI updates setting (Wake agent / Show only / Off) with nested per-event switches. */
 function ChatPrWatchSetting({
   settings,
@@ -82,38 +115,12 @@ function ChatPrWatchSetting({
   forceVisible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // Chain rapid clicks onto the latest in-flight draft and serialize writes so earlier toggles aren't overwritten.
-  const pending = useRef<{
-    count: number
-    draft: PrWatchSettings | undefined
-    chain: Promise<void>
-  }>({
-    count: 0,
-    draft: undefined,
-    chain: Promise.resolve()
-  })
-  const [optimistic, setOptimistic] = useState<PrWatchSettings | undefined>(undefined)
+  const optimistic = useSyncExternalStore(subscribePrWatchQueue, () => prWatchDraft)
   const effective = optimistic ?? settings.prWatch
   const mode = prWatchModeOf({ prWatch: effective })
   const events = effective?.events ?? DEFAULT_PR_WATCH_EVENTS
   const save = (patch: PrWatchSettingsPatch): void => {
-    const next = buildPrWatchSettingsPatch(
-      pending.current.count > 0 ? pending.current.draft : settings.prWatch,
-      patch
-    )
-    pending.current.count += 1
-    pending.current.draft = next.prWatch
-    setOptimistic(next.prWatch)
-    pending.current.chain = pending.current.chain
-      .catch(() => undefined)
-      .then(() => updateSettings(next))
-      .finally(() => {
-        if ((pending.current.count -= 1) <= 0) {
-          pending.current.count = 0
-          pending.current.draft = undefined
-          setOptimistic(undefined)
-        }
-      })
+    queuePrWatchUpdate(settings.prWatch, patch, updateSettings)
   }
   const desc =
     mode === 'wake'
