@@ -102,18 +102,22 @@ describe.skipIf(process.platform === 'win32')('local Git object quarantine', () 
     async (platform, kept) => {
       fixture = await createPartialCloneFixture()
       const objects = join(fixture.server, '.git', 'objects')
+      const treeGone = Promise.resolve()
+      // Cleanup is scheduled as a continuation of the reported termination; capture it to await it.
+      const continuations = vi.spyOn(treeGone, 'then')
 
       await expect(
         createLocalGitObjectQuarantine(fixture.server, {}, platform).run(
           async (_env, observeTermination) => {
-            observeTermination(Promise.resolve())
+            observeTermination(treeGone)
             throw new Error('git timed out.')
           }
         )
       ).rejects.toThrow('timed out')
+      await Promise.all(continuations.mock.results.map((result) => result.value))
 
       // Windows and WSL report termination on root-only evidence, so their store is never removed early.
-      await vi.waitFor(async () => expect(await scratchDirs(objects)).toHaveLength(kept))
+      expect(await scratchDirs(objects)).toHaveLength(kept)
     }
   )
 
