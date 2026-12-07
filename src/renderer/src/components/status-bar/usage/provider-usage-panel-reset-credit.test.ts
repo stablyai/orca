@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatResetCreditExpiry } from './provider-usage-panel'
 
+const NOW = 1_765_000_000_000
+
 describe('formatResetCreditExpiry', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('describes a future expiry', () => {
-    expect(formatResetCreditExpiry(Date.now() + 2 * 60 * 60_000 + 30_000, 1)).toBe('Expires in 2h')
+    expect(formatResetCreditExpiry(NOW + 2 * 60 * 60_000 + 30_000, 1)).toBe('Expires in 2h')
   })
 
   it.each([null, undefined, 0])('reports no expiry for %s', (expiresAt) => {
