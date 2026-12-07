@@ -1,6 +1,7 @@
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Bookmark } from 'lucide-react-native'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
@@ -23,6 +24,8 @@ type Props = {
   /** What a tap does: resume, or hand the session off while History picks one. */
   primaryAction?: 'resume' | 'handoff'
   onLongPress?: (session: AiVaultSession) => void
+  /** A small filled mark beside the time; bookmarking itself lives in the long-press sheet. */
+  bookmarked?: boolean
 }
 
 // One session as a list row: the agent, its title, the last thing said and when; a tap resumes or picks it.
@@ -33,7 +36,8 @@ export function AgentHistorySessionRow({
   resumeActionState,
   onResume,
   primaryAction = 'resume',
-  onLongPress
+  onLongPress,
+  bookmarked = false
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -76,7 +80,10 @@ export function AgentHistorySessionRow({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled, busy }}
-      accessibilityLabel={card.forked ? mobileForkAccessibleName(card.title, t) : card.title}
+      accessibilityLabel={
+        (card.forked ? mobileForkAccessibleName(card.title, t) : card.title) +
+        (bookmarked ? `, ${t('agentHistory.bookmarks.bookmarked', 'Bookmarked')}` : '')
+      }
       accessibilityHint={action}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
@@ -88,6 +95,9 @@ export function AgentHistorySessionRow({
           <Text style={styles.title} numberOfLines={1}>
             {card.forked ? <MobileForkMarkedName name={card.title} /> : card.title}
           </Text>
+          {bookmarked ? (
+            <Bookmark size={12} color={colors.textMuted} fill={colors.textMuted} />
+          ) : null}
           {busy ? (
             <ActivityIndicator size="small" color={colors.textSecondary} />
           ) : card.timeAgo ? (

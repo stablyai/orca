@@ -2,6 +2,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/r
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { connectionHostStatusRead } from '../query/host-status-query'
 import {
+  agentHistoryBookmarksSchema,
   agentHistoryHostStatusSchema,
   agentHistoryProjectSetupsSchema,
   agentHistorySessionScanSchema,
@@ -101,5 +102,26 @@ export const aiVaultSessionHandoffPromptRead = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('session-handoff-prompt', aiVaultSessionHandoffPromptSchema)
+  })
+)
+
+// Bookmarks live on the paired desktop; a desktop without the method refuses, which hides bookmarking.
+export const agentHistoryBookmarksRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'ui.agent-history-bookmarks',
+    method: 'ui.getAiVaultBookmarks',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('agent-history-bookmarks', agentHistoryBookmarksSchema)
+  })
+)
+
+export const agentHistoryBookmarkMutation = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'ui.agent-history-bookmark-mutation',
+    method: 'ui.mutateAiVaultBookmarks',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('agent-history-bookmarks', agentHistoryBookmarksSchema)
   })
 )
