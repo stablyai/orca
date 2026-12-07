@@ -22,7 +22,10 @@ import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
 } from './native-chat-bot-update-line'
-import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
+import {
+  useNativeChatCalmFoldHead,
+  type NativeChatBotFoldMark
+} from './use-native-chat-calm-fold-head'
 
 type FoldMember = { key: string; message: NativeChatMessage; focusable: true }
 const membersByMessage = new WeakMap<NativeChatMessage, FoldMember>()
@@ -38,12 +41,10 @@ function memberOf(message: NativeChatMessage): FoldMember {
 
 const MAX_FOLD_MARKS = 3
 
-type FoldMarkEntry = { kind: NativeChatBotUpdateMark; message: NativeChatMessage }
-
 /** Up to 3 most recent distinct update kinds, ordered oldest-to-newest so the newest sits on top. */
-function foldMarks(updates: readonly NativeChatMessage[], t: Translate): FoldMarkEntry[] {
+function foldMarks(updates: readonly NativeChatMessage[], t: Translate): NativeChatBotFoldMark[] {
   const seen = new Set<NativeChatBotUpdateMark>()
-  const picked: FoldMarkEntry[] = []
+  const picked: NativeChatBotFoldMark[] = []
   for (let index = updates.length - 1; index >= 0; index -= 1) {
     const message = updates[index]!
     const kind = nativeChatBotUpdateLine(message, t).mark
@@ -103,7 +104,8 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const { open: disclosed, setOpen } = useNativeChatDisclosure(disclosureKey, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
-  const head = useNativeChatCalmFoldHead(count, updates.at(-1)!)
+  const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
+  const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
     revealedMember || shownMember
@@ -140,14 +142,14 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
-  const stackItems = useMemo(() => {
-    const headIndex = updates.findLastIndex((message) => message.id === head.newest.id)
-    const shown = headIndex !== -1 ? updates.slice(0, headIndex + 1) : updates
-    return foldMarks(shown, t).map((entry) => ({
-      key: entry.kind,
-      icon: <UpdateMark message={entry.message} kind={entry.kind} />
-    }))
-  }, [updates, head.newest.id, t])
+  const stackItems = useMemo(
+    () =>
+      head.marks.map((entry) => ({
+        key: entry.kind,
+        icon: <UpdateMark message={entry.message} kind={entry.kind} />
+      })),
+    [head.marks]
+  )
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div

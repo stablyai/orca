@@ -224,3 +224,39 @@ it('keeps fixed-px slots and bg-chat-pane on FoldedMailIconStack while scaling v
   )
   scaledView.unmount()
 })
+
+it('holds the icon stack steady during the calm window even if the displayed row id is replaced', () => {
+  vi.useFakeTimers()
+  const toolAdded: NativeChatMessage = {
+    id: 't1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 4,
+    blocks: [],
+    toolAdded: {
+      botId: 'b1',
+      tool: { name: 'metrics-probe', detail: 'Queue lag', remote: false },
+      addedAt: 4
+    }
+  }
+  const { container, update } = renderFold([mail('s1'), mail('start-row')])
+  const stack = () => container.querySelector('[data-native-chat-bot-fold-toggle] + span > span')
+  expect(stack()?.children.length).toBe(1)
+
+  // Worker mail replaces the worker-start row and a new tool update arrives before the calm deadline.
+  update([mail('s1'), mail('merged-mail'), toolAdded])
+  act(() => vi.advanceTimersByTime(500))
+  expect(container.querySelector('[data-native-chat-bot-fold-count]')?.textContent).toBe(
+    '2 updates'
+  )
+  expect(stack()?.children.length).toBe(1)
+
+  act(() => vi.advanceTimersByTime(1000))
+  expect(container.querySelector('[data-native-chat-bot-fold-count]')?.textContent).toBe(
+    '3 updates'
+  )
+  expect(container.querySelector('[data-native-chat-bot-fold-line]')?.textContent).toBe(
+    'Tool added'
+  )
+  expect(stack()?.children.length).toBe(2)
+})
