@@ -22652,10 +22652,7 @@
         "botChats": "Chats",
         "botChatsCount": "Chats de {{name}}, {{chatCount}}",
         "changeChat": "Trocar chat",
-        "chooseChat": "Escolher chat",
-        "findInMessage": "Localizar na mensagem",
-        "replaceInMessage": "Substituir na mensagem",
-        "findChipReadOnly": "Uma ocorrência dentro de um chip não pode ser substituída."
+        "chooseChat": "Escolher chat"
       },
       "tool": {
         "exitCode": "saída {{value0}}",

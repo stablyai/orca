@@ -20941,10 +20941,7 @@
         "loadingBotChats": "{{name}}의 채팅 불러오는 중…",
         "noMatchingChats": "일치하는 채팅 없음",
         "noOtherChats": "다른 채팅 없음",
-        "retryChats": "다시 시도",
-        "findInMessage": "메시지에서 찾기",
-        "replaceInMessage": "메시지에서 바꾸기",
-        "findChipReadOnly": "칩 안의 일치 항목은 바꿀 수 없습니다."
+        "retryChats": "다시 시도"
       },
       "tool": {
         "result": "결과",

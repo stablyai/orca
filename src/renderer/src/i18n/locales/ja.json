@@ -20728,10 +20728,7 @@
         "loadingBotChats": "{{name}} のチャットを読み込み中…",
         "noMatchingChats": "一致するチャットがありません",
         "noOtherChats": "ほかのチャットはありません",
-        "retryChats": "再試行",
-        "findInMessage": "メッセージ内を検索",
-        "replaceInMessage": "メッセージ内で置換",
-        "findChipReadOnly": "チップ内の一致は置換できません。"
+        "retryChats": "再試行"
       },
       "tool": {
         "result": "結果",

@@ -23,7 +23,8 @@ type RichMarkdownSearchBarProps = {
   matchCount: number
   query: string
   replaceQuery: string
-  replaceDisabled: boolean
+  replaceCurrentDisabled: boolean
+  replaceAllDisabled: boolean
   searchInputRef: React.RefObject<HTMLInputElement | null>
   wholeWord: boolean
   onClose: () => void
@@ -45,7 +46,8 @@ export function RichMarkdownSearchBar({
   matchCount,
   query,
   replaceQuery,
-  replaceDisabled,
+  replaceCurrentDisabled,
+  replaceAllDisabled,
   searchInputRef,
   wholeWord,
   onClose,
@@ -255,7 +257,7 @@ export function RichMarkdownSearchBar({
                   'auto.components.editor.RichMarkdownSearchBar.44682b4159',
                   'Replace in rich markdown editor'
                 )}
-                aria-describedby={replaceDisabled ? readOnlyExplanationId : undefined}
+                aria-describedby={replaceCurrentDisabled ? readOnlyExplanationId : undefined}
               />
             </div>
             <Button
@@ -264,9 +266,9 @@ export function RichMarkdownSearchBar({
               size="icon-xs"
               onMouseDown={keepSearchFocus}
               onClick={onReplaceCurrent}
-              disabled={noMatches || replaceDisabled}
+              disabled={noMatches || replaceCurrentDisabled}
               title={
-                replaceDisabled
+                replaceCurrentDisabled
                   ? readOnlyReplaceExplanation
                   : t('auto.components.editor.RichMarkdownSearchBar.fd97c7e585', 'Replace')
               }
@@ -281,9 +283,9 @@ export function RichMarkdownSearchBar({
               size="icon-xs"
               onMouseDown={keepSearchFocus}
               onClick={onReplaceAll}
-              disabled={noMatches || replaceDisabled}
+              disabled={noMatches || replaceAllDisabled}
               title={
-                replaceDisabled
+                replaceAllDisabled
                   ? readOnlyReplaceExplanation
                   : t('auto.components.editor.RichMarkdownSearchBar.c2884f5e95', 'Replace all')
               }
@@ -295,7 +297,7 @@ export function RichMarkdownSearchBar({
             >
               <ReplaceAll size={14} />
             </Button>
-            {replaceDisabled ? (
+            {replaceCurrentDisabled ? (
               <span id={readOnlyExplanationId} className="sr-only" role="status">
                 {readOnlyReplaceExplanation}
               </span>

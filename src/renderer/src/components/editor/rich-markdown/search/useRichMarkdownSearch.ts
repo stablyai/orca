@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '../../../../../../shared/text-search/text-match-ranges'
 import {
   createRichMarkdownSearchPlugin,
+  liveActiveMatchIndex,
   findRichMarkdownSearchMatches,
   richMarkdownSearchPluginKey
 } from './rich-markdown-search'
@@ -44,13 +45,24 @@ export function useRichMarkdownSearch({
   const [, setSearchRevision] = useState(0)
   // Debounce full-document match scans to keep typing from freezing large documents.
   const [debouncedQuery, setDebouncedQuery] = useState('')
+  // Set when a query edit leaves a stepped match: select the first match once the new query's
+  // matches land, so the selection does not stop on the old query's first match on the way.
+  const selectFirstMatchOnCommitRef = useRef(false)
 
   useEffect(() => {
     if (!searchQuery) {
+      selectFirstMatchOnCommitRef.current = false
       setDebouncedQuery('')
       return
     }
-    const timer = setTimeout(() => setDebouncedQuery(searchQuery), 150)
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery)
+      // Also covers an edit undone within the debounce, which commits an unchanged query.
+      if (selectFirstMatchOnCommitRef.current) {
+        selectFirstMatchOnCommitRef.current = false
+        setNavigationRequest((request) => ({ revision: request.revision + 1, selectMatch: true }))
+      }
+    }, 150)
     return () => clearTimeout(timer)
   }, [searchQuery])
   const searchRequestQuery = isMarkdownPreviewSearchQueryTooLarge(debouncedQuery)
@@ -87,10 +99,6 @@ export function useRichMarkdownSearch({
     })
   }, [editor, findMatches, isSearchOpen, matchCase, searchQuery, wholeWord])
 
-  // Hidden replace controls must not bypass the find debounce with a live scan.
-  const replaceDisabled =
-    isReplaceMode && getLiveMatches().some((match) => match.touchesReadOnlyAtom)
-
   const activeMatchIndex =
     !isSearchOpen || matchCount === 0
       ? -1
@@ -99,6 +107,24 @@ export function useRichMarkdownSearch({
         : matchCount > 0
           ? 0
           : -1
+
+  // Hidden replace controls must not bypass the find debounce with a live scan. Keyed on the
+  // document, not getLiveMatches, so an edit re-checks which matches are read-only.
+  const liveReplaceMatches = useMemo(
+    () =>
+      // An empty or too-large query finds nothing.
+      isReplaceMode && isSearchOpen && searchDocument
+        ? findMatches(searchDocument, searchQuery, { matchCase, wholeWord })
+        : [],
+    [findMatches, isReplaceMode, isSearchOpen, matchCase, searchDocument, searchQuery, wholeWord]
+  )
+  // A match touching read-only content can't be replaced; the other matches still can.
+  const replaceCurrentDisabled = Boolean(
+    liveReplaceMatches[liveActiveMatchIndex(activeMatchIndex, liveReplaceMatches.length)]
+      ?.touchesReadOnlyAtom
+  )
+  const replaceAllDisabled =
+    liveReplaceMatches.length > 0 && liveReplaceMatches.every((match) => match.touchesReadOnlyAtom)
 
   const openSearch = useCallback(() => {
     if (isSearchOpen) {
@@ -131,16 +157,17 @@ export function useRichMarkdownSearch({
     setReplaceQuery('')
     setDebouncedQuery('')
     setRawActiveMatchIndex(-1)
+    selectFirstMatchOnCommitRef.current = false
   }, [editor])
 
   // A new query starts again from its first match, not the old query's position. Leaving a
-  // stepped match moves the selection too: an edit undone within the debounce changes no query.
+  // stepped match moves the selection too, once the new query's matches are in.
   const changeSearchQuery = useCallback(
     (query: string) => {
       setSearchQuery(query)
       if (rawActiveMatchIndex > 0) {
         setRawActiveMatchIndex(-1)
-        setNavigationRequest((request) => ({ revision: request.revision + 1, selectMatch: true }))
+        selectFirstMatchOnCommitRef.current = true
       }
     },
     [rawActiveMatchIndex]
@@ -169,15 +196,11 @@ export function useRichMarkdownSearch({
 
   const replaceCurrentMatch = useCallback(() => {
     const liveMatches = getLiveMatches()
-    if (liveMatches.length === 0) {
+    const match = liveMatches[liveActiveMatchIndex(activeMatchIndex, liveMatches.length)]
+    if (!match || match.touchesReadOnlyAtom) {
       return
     }
-    const liveActiveMatchIndex =
-      activeMatchIndex >= 0 && activeMatchIndex < liveMatches.length ? activeMatchIndex : 0
-    const match = liveMatches[liveActiveMatchIndex]
-    if (!match || liveMatches.some((candidate) => candidate.touchesReadOnlyAtom)) {
-      return
-    }
+    selectFirstMatchOnCommitRef.current = false
     replaceRange(match.from, match.to)
     // Skip matches inside the replacement, including when it still contains the query.
     const replacementEnd = match.from + replaceQuery.length
@@ -191,17 +214,15 @@ export function useRichMarkdownSearch({
     if (!editor) {
       return
     }
-    const liveMatches = getLiveMatches()
-    if (
-      liveMatches.length === 0 ||
-      liveMatches.some((candidate) => candidate.touchesReadOnlyAtom)
-    ) {
+    const editableMatches = getLiveMatches().filter((match) => !match.touchesReadOnlyAtom)
+    if (editableMatches.length === 0) {
       return
     }
+    selectFirstMatchOnCommitRef.current = false
     const tr = editor.state.tr
     // Replace from the end to preserve remaining offsets and keep all edits in one undo step.
-    for (let index = liveMatches.length - 1; index >= 0; index -= 1) {
-      const match = liveMatches[index]
+    for (let index = editableMatches.length - 1; index >= 0; index -= 1) {
+      const match = editableMatches[index]
       if (replaceQuery) {
         tr.insertText(replaceQuery, match.from, match.to)
       } else {
@@ -220,6 +241,7 @@ export function useRichMarkdownSearch({
         return
       }
 
+      selectFirstMatchOnCommitRef.current = false
       setRawActiveMatchIndex((currentIndex) => {
         const baseIndex = currentIndex >= 0 && currentIndex < liveMatchCount ? currentIndex : 0
         return (baseIndex + direction + liveMatchCount) % liveMatchCount
@@ -300,7 +322,8 @@ export function useRichMarkdownSearch({
       matchCase,
       matchCount,
       replaceQuery,
-      replaceDisabled,
+      replaceCurrentDisabled,
+      replaceAllDisabled,
       searchQuery,
       searchInputRef,
       wholeWord

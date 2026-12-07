@@ -21537,10 +21537,7 @@
         "loadingBotChats": "Chargement des chats du bot {{name}}…",
         "noMatchingChats": "Aucun chat correspondant",
         "noOtherChats": "Aucun autre chat",
-        "retryChats": "Réessayer",
-        "findInMessage": "Rechercher dans le message",
-        "replaceInMessage": "Remplacer dans le message",
-        "findChipReadOnly": "Une occurrence dans une puce ne peut pas être remplacée."
+        "retryChats": "Réessayer"
       },
       "tool": {
         "result": "Résultat",

@@ -29,6 +29,16 @@ export const NativeChatComposerFind = Extension.create({
 })
 
 const FIND_ROOT_SELECTOR = '[data-native-chat-composer-find]'
+
+/** Text or a chip: a draft of only spaces and line breaks leaves Mod+F to Find in chat. */
+function draftHasContent(editor: Editor): boolean {
+  const { doc } = editor.state
+  return (
+    doc
+      .textBetween(0, doc.content.size, '\n', (leaf) => (leaf.type.spec.atom ? '\uFFFC' : ''))
+      .trim() !== ''
+  )
+}
 const findClaims = new WeakMap<Element, () => boolean>()
 
 /** Whether Mod+F from this target searches the message being written rather than the chat:
@@ -68,7 +78,7 @@ export function NativeChatComposerFindScope({
   })
   const { isSearchOpen } = searchState
   const { closeSearch } = searchActions
-  const claimsFind = useLatestHandler(() => isSearchOpen || !editor.isEmpty)
+  const claimsFind = useLatestHandler(() => isSearchOpen || draftHasContent(editor))
 
   useLayoutEffect(() => {
     const root = rootRef.current
@@ -129,7 +139,8 @@ export function NativeChatComposerFindScope({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [claimsFind, closeSearch, isSearchOpen, openReplace, openSearch])
 
-  const { searchQuery, matchCount, activeMatchIndex, isReplaceMode, replaceDisabled } = searchState
+  const { searchQuery, matchCount, activeMatchIndex, isReplaceMode } = searchState
+  const { replaceCurrentDisabled, replaceAllDisabled } = searchState
   const status =
     searchQuery && matchCount === 0
       ? t('components.native-chat.find.noResults', 'No results')
@@ -147,15 +158,25 @@ export function NativeChatComposerFindScope({
     'components.native-chat.composer.findChipReadOnly',
     "A match inside a chip can't be replaced."
   )
-  const cannotReplace = matchCount === 0 || replaceDisabled || disabled
+  const cannotReplaceCurrent = matchCount === 0 || replaceCurrentDisabled || disabled
+  const cannotReplaceAll = matchCount === 0 || replaceAllDisabled || disabled
   // setEditable lands after render, so a replace checks the editor as it is now. Each replace
-  // is its own undo step: deletions next to each other would otherwise merge into one.
-  const replaceIfEditable = (replace: () => void): void => {
-    if (editor.isEditable) {
+  // is its own undo step: next to another edit, a deletion would otherwise merge into it.
+  const replaceAsUndoStep = (replace: () => void, blocked: boolean): void => {
+    if (blocked || !editor.isEditable) {
+      return
+    }
+    const before = editor.state.doc
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    replace()
+    if (editor.state.doc !== before) {
       editor.view.dispatch(closeHistory(editor.state.tr))
-      replace()
     }
   }
+  const replaceCurrent = (): void =>
+    replaceAsUndoStep(searchActions.replaceCurrentMatch, cannotReplaceCurrent)
+  const replaceAll = (): void =>
+    replaceAsUndoStep(searchActions.replaceAllMatches, cannotReplaceAll)
 
   return (
     <div ref={rootRef} data-native-chat-composer-find="" className="contents">
@@ -188,7 +209,7 @@ export function NativeChatComposerFindScope({
             }
             below={
               isReplaceMode ? (
-                <div className="flex items-center gap-1 border-t border-border pt-1">
+                <div className="flex items-center gap-1">
                   <ImeInput
                     type="text"
                     value={searchState.replaceQuery}
@@ -200,7 +221,7 @@ export function NativeChatComposerFindScope({
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                         event.preventDefault()
-                        replaceIfEditable(searchActions.replaceCurrentMatch)
+                        replaceCurrent()
                       }
                     }}
                     placeholder={replaceLabel}
@@ -214,22 +235,24 @@ export function NativeChatComposerFindScope({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => replaceIfEditable(searchActions.replaceCurrentMatch)}
-                    disabled={cannotReplace}
+                    onClick={replaceCurrent}
+                    disabled={cannotReplaceCurrent}
                     className="shrink-0"
-                    title={replaceDisabled ? chipReadOnly : replaceLabel}
+                    title={replaceCurrentDisabled ? chipReadOnly : replaceLabel}
                     aria-label={replaceLabel}
                   >
                     <Replace size={14} />
                   </Button>
+                  {/* The find row's divider before Close, unpainted, so the icons line up. */}
+                  <div aria-hidden className="mx-0.5 w-px shrink-0" />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => replaceIfEditable(searchActions.replaceAllMatches)}
-                    disabled={cannotReplace}
+                    onClick={replaceAll}
+                    disabled={cannotReplaceAll}
                     className="shrink-0"
-                    title={replaceDisabled ? chipReadOnly : replaceAllLabel}
+                    title={replaceAllDisabled ? chipReadOnly : replaceAllLabel}
                     aria-label={replaceAllLabel}
                   >
                     <ReplaceAll size={14} />

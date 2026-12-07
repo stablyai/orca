@@ -21802,10 +21802,7 @@
         "loadingBotChats": "Chats von {{name}} werden geladen…",
         "noMatchingChats": "Keine passenden Chats",
         "noOtherChats": "Keine anderen Chats",
-        "retryChats": "Erneut versuchen",
-        "findInMessage": "In der Nachricht suchen",
-        "replaceInMessage": "In der Nachricht ersetzen",
-        "findChipReadOnly": "Ein Treffer in einem Chip kann nicht ersetzt werden."
+        "retryChats": "Erneut versuchen"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",
