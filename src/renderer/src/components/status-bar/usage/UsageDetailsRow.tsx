@@ -8,7 +8,62 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatTimeAgo } from './provider-usage-panel'
 import { UsageBar } from './usage-meter'
-import { formatRunOutTimestamp, type UsageDetailsAccountRow } from './usage-details-model'
+import {
+  formatRunOutTimestamp,
+  type UsageDetailsAccountRow,
+  type UsageDetailsWindowPool
+} from './usage-details-model'
+
+export function RunOutCaption({
+  wp,
+  anyLoading,
+  now
+}: {
+  wp: UsageDetailsWindowPool
+  anyLoading: boolean
+  now: number
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  if (anyLoading) {
+    return (
+      <span className="mt-0.5 inline-block h-[9px] w-[92px] animate-pulse rounded bg-foreground/10 motion-reduce:animate-none" />
+    )
+  }
+  const { estimate } = wp
+  if (estimate.kind === 'out') {
+    return (
+      <span className="text-yellow-600 dark:text-yellow-500">
+        {t('auto.components.status.bar.UsageDetails.runsOut', 'Runs out {{when}}', {
+          when: formatRunOutTimestamp(estimate.at, now, intlLocale)
+        })}
+      </span>
+    )
+  }
+  if (estimate.kind === 'limit') {
+    return (
+      <>
+        <span className="text-red-500">
+          {t('auto.components.status.bar.UsageDetails.limitReached', 'Limit reached')}
+        </span>
+        {estimate.resetsAt !== null ? (
+          <span className="text-muted-foreground">
+            {t('auto.components.status.bar.UsageDetails.resetsAt', 'Resets {{when}}', {
+              when: formatRunOutTimestamp(estimate.resetsAt, now, intlLocale)
+            })}
+          </span>
+        ) : null}
+      </>
+    )
+  }
+  const copy =
+    estimate.kind === 'early'
+      ? t('auto.components.status.bar.UsageDetails.tooEarly', 'Too early to estimate')
+      : estimate.kind === 'lasts'
+        ? t('auto.components.status.bar.UsageDetails.lastsUntilReset', 'Lasts until reset')
+        : t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
+  return <span className="text-muted-foreground">{copy}</span>
+}
 
 export function RowFactsTooltipContent({
   account,
