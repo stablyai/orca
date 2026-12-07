@@ -122,9 +122,19 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
       pause: (): void => videoRef.current?.pause(),
       togglePlay: (): void => {
         const video = videoRef.current
-        if (video) {
-          void (video.paused ? video.play().catch(() => undefined) : Promise.resolve(video.pause()))
+        if (!video) {
+          return
         }
+        if (!video.paused) {
+          video.pause()
+          return
+        }
+        // Playing an ended video starts it over from 0: a seek like the transport's, fenced the
+        // same way so no picture from the end is taken for one after it.
+        if (video.ended) {
+          moveNativeChatVideo(video, 0)
+        }
+        void video.play().catch(() => undefined)
       },
       seek: (time: number): void => {
         const video = videoRef.current

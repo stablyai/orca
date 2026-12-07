@@ -411,6 +411,26 @@ it('after a fast reload, keeps the first picture presented before the emptied ev
   expect(await drawnFrom(hook, 0)).toBe(0)
 })
 
+it('after a reload, takes no picture presented at the very instant the load began', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { video, hook, presentLate } = setup()
+  video.currentTime = 2
+  // A picture of the last load presented at the load's start: one callback comes before the
+  // emptied event, one after it.
+  const emptied = new Event('emptied')
+  presentLate(2, emptied.timeStamp)
+  video.dispatchEvent(emptied)
+  presentLate(2, emptied.timeStamp)
+  let result: NativeChatVideoCapture | undefined
+  void hook.result.current.ensure(2).then((settled) => (result = settled))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000)
+  })
+  expect(result).toEqual({ result: 'unreadable' })
+  vi.useRealTimers()
+  await expect(hook.result.current.frame(2)).rejects.toThrow('not held')
+})
+
 it('keeps no capture when the video moved, played, emptied or changed file while it was read', async () => {
   const { video, hook, play, pause, swapSource } = setup()
   const readThen = (change: () => void): void => {

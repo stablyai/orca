@@ -24,9 +24,9 @@ export class NativeChatVideoPictures {
   private picture: NativeChatVideoPicture | null = null
   /** Seeks begun, by their `seeking` events. */
   private begun = 0
-  /** When the element was last moved, or last began a load: a picture presented before that is not
-   *  one it shows now, however late its callback comes. */
-  private staleBefore = Number.NEGATIVE_INFINITY
+  /** When the element was last moved, or last began a load: a picture presented then or before is
+   *  not one it shows now, however late its callback comes. */
+  private staleUntil = Number.NEGATIVE_INFINITY
   private handle: number | null = null
   private disposed = false
   private readonly waiting = new Set<() => void>()
@@ -59,7 +59,7 @@ export class NativeChatVideoPictures {
   moveTo(time: number): void {
     if (time !== this.video.currentTime || this.video.seeking) {
       this.picture = null
-      this.staleBefore = performance.now()
+      this.staleUntil = performance.now()
     }
     this.video.currentTime = time
   }
@@ -109,12 +109,12 @@ export class NativeChatVideoPictures {
     this.begun += 1
   }
 
-  /** A load, even of the same URL, shows none of the pictures presented before it. The cutoff is
-   *  the load's start, when the event was made: a fast load's first picture can come before the
-   *  event does, and stays. */
+  /** A load, even of the same URL, shows none of the pictures presented up to its start. The cutoff
+   *  is that start, when the event was made: a fast load's first picture, presented after it, can
+   *  come before the event does, and stays. */
   private readonly emptied = (event: Event): void => {
-    this.staleBefore = Math.max(this.staleBefore, event.timeStamp)
-    if (this.picture && this.picture.presentedAt < this.staleBefore) {
+    this.staleUntil = Math.max(this.staleUntil, event.timeStamp)
+    if (this.picture && this.picture.presentedAt <= this.staleUntil) {
       this.picture = null
     }
   }
@@ -130,9 +130,9 @@ export class NativeChatVideoPictures {
 
   private readonly presented: VideoFrameRequestCallback = (_now, metadata) => {
     this.handle = this.video.requestVideoFrameCallback(this.presented)
-    // Presented mid-seek, or before this follower's last move or the last reload: not the picture
+    // Presented mid-seek, or at or before the last move or the last load's start: not the picture
     // on screen.
-    if (!this.video.seeking && metadata.presentationTime >= this.staleBefore) {
+    if (!this.video.seeking && metadata.presentationTime > this.staleUntil) {
       this.picture = {
         src: this.video.currentSrc,
         time: metadata.mediaTime,
