@@ -29,6 +29,7 @@ import {
   type PhoneMcpServer,
   type PhoneMcpServerList
 } from './mcp-server-operations'
+import { mcpBotHomesQuery } from './mcp-bot-homes-query'
 
 const mcpServersQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, PhoneMcpServerList>({
   family: 'mcpServers.list',
@@ -109,6 +110,7 @@ export function useMcpServersData(
   const agents = useHostQuery(agentsQuery, host, target, NO_HOST_LIST_INPUT, queryOptions)
   const repos = useHostQuery(hostRepoCatalogQuery, host, target, NO_HOST_LIST_INPUT, queryOptions)
   const folders = useHostQuery(foldersQuery, host, target, NO_HOST_LIST_INPUT, queryOptions)
+  const botHomes = useHostQuery(mcpBotHomesQuery, host, target, NO_HOST_LIST_INPUT, queryOptions)
   const [problemsRefresh, setProblemsRefresh] = useState(0)
 
   const { refetch: refetchList } = list
@@ -239,20 +241,27 @@ export function useMcpServersData(
     const local = (repos.data?.catalog ?? []).filter(
       (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     )
+    const homes = new Set(botHomes.data)
     return [
       ...local.map((repo) => ({ key: repo.id, name: repo.displayName, folder: false })),
       ...(folders.data ?? [])
-        .filter((folder) => !folder.connectionId && !folder.executionHostId && !folder.isArchived)
+        .filter(
+          (folder) =>
+            !folder.connectionId &&
+            !folder.executionHostId &&
+            !folder.isArchived &&
+            !homes.has(folder.id)
+        )
         .map((folder) => ({
           key: `folder:${folder.id}`,
           name: folder.name || getRuntimePathBasename(folder.folderPath),
           folder: true
         }))
     ]
-  }, [repos.data, folders.data])
+  }, [repos.data, folders.data, botHomes.data])
 
   // Both catalogs must succeed before "Workspaces added later" or subtitle filtering treats the list as complete.
-  const workspacesLoaded = repos.isSuccess && folders.isSuccess
+  const workspacesLoaded = repos.isSuccess && folders.isSuccess && botHomes.isSuccess
   const problems = useMcpServerProblems(client, list.data?.servers ?? null, online, problemsRefresh)
 
   return {

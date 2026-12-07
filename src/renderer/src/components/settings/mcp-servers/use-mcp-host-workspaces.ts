@@ -15,6 +15,8 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isHostIdentityContinued } from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
+import { useBots } from '@/lib/bot-catalog'
+import { isHome } from '../../../../../shared/bots/bot-homes'
 
 export type McpHostWorkspace = { key: string; name: string; kind: 'repo' | 'folder' }
 
@@ -45,6 +47,7 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
   const hostId = getRuntimeTargetHostId(target)
   const repos = useUserManagedRepos()
   const folders = useAppStore(selectFolderWorkspaces)
+  const bots = useBots()
   return useMemo(
     () => [
       ...repos
@@ -56,14 +59,18 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
           kind: isFolderRepo(repo) ? 'folder' : 'repo'
         })),
       ...folders
-        .filter((folder) => !folder.isArchived && getRepoExecutionHostId(folder) === hostId)
+        // A bot's sessions read only "later" (session-mcp-launch.ts), so its home row would do nothing.
+        .filter(
+          (folder) =>
+            !folder.isArchived && getRepoExecutionHostId(folder) === hostId && !isHome(folder, bots)
+        )
         .map((folder): McpHostWorkspace => ({
           key: folderWorkspaceKey(folder.id),
           name: folder.name,
           kind: 'folder'
         }))
     ],
-    [repos, folders, hostId]
+    [repos, folders, hostId, bots]
   )
 }
 
