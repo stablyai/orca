@@ -140,6 +140,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     format: '--format               Also render the returned rows as local text'
   },
   'orchestration worker-start': {
+    readonly:
+      '--readonly             Restrict the worker to read-only tools/commands and verify no workspace changes on worker_done',
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },

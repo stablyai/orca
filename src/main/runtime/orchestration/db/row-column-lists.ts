@@ -169,6 +169,8 @@ export const REMOTE_DISPATCH_ATTACHMENT_COLUMNS = [
   'to_worker_imported_sequence',
   'depth',
   'consumer_generation',
+  'readonly',
+  'readonly_baseline',
   'last_error',
   'created_at',
   'updated_at'

@@ -37,6 +37,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
+      readonly: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
        *  start and kept on the Dispatch; opaque to orchestration. */
       origin: OptionalString,

@@ -186,14 +186,16 @@ export function sendPointToPointMessage(args: {
           runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
+      const settled = reconciled.action === 'completed' || reconciled.action === 'failed'
       const receipt = withReportWarnings(
         msg.type === 'worker_done'
           ? {
               message: exposeMessage(msg),
               lifecycle: reconciled,
-              ...(reconciled.action === 'completed' || reconciled.action === 'failed'
-                ? { next: WORKER_DONE_RECORDED_NEXT }
-                : {})
+              ...(settled && reconciled.readonlyVerification
+                ? { readonlyVerification: reconciled.readonlyVerification }
+                : {}),
+              ...(settled ? { next: WORKER_DONE_RECORDED_NEXT } : {})
             }
           : { message: exposeMessage(msg) }
       )

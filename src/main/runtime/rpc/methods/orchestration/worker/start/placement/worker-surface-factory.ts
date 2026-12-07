@@ -24,6 +24,7 @@ type WorkerSurfaceFactoryArgs = {
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
+  params?: { readonly?: boolean }
 }
 
 /** Create worker-specific background chat/redrive/mailbox or worker-task terminal without moving the sidebar. */
@@ -54,6 +55,7 @@ export function workerSurfaceFactory(
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.params?.readonly ? { readonly: true } : {}),
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })

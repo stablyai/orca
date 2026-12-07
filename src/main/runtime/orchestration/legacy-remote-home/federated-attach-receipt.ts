@@ -1,4 +1,5 @@
 import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import type { WorkerReadOnlyStartReceipt } from '../../../../shared/orchestration/workers/worker-readonly-contract'
 
 export type RemoteFederatedWorkerStartReceipt = {
   dispatchId: string
@@ -8,6 +9,8 @@ export type RemoteFederatedWorkerStartReceipt = {
   terminalHandle?: string
   setup?: { state: string }
   launch?: OrchestrationWorkerLaunchReceipt
+  readonly?: WorkerReadOnlyStartReceipt
+  warning?: string
   effects?: unknown[]
   residualResources?: unknown[]
   failedStage?: string

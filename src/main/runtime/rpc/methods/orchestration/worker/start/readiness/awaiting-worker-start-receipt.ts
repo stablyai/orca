@@ -10,6 +10,7 @@ import {
 } from './worker-start-background-readiness'
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import type { WorkerReadOnlyStartReceipt } from '../../../../../../../../shared/orchestration/workers/worker-readonly-contract'
 
 /** Leaves the start waiting on its agent in the background and returns the caller's receipt: the
  *  Dispatch is live, so a retry would duplicate it. */
@@ -19,6 +20,7 @@ export async function continueWorkerStartInBackground(
     taskId: string
     launch: OrchestrationWorkerLaunchReceipt
     mode: WorkerStartModeReceipt
+    readonly?: WorkerReadOnlyStartReceipt
     timeoutMs: number
     effects: WorkerEffect[]
     warning?: string
@@ -49,6 +51,7 @@ export async function continueWorkerStartInBackground(
     setup: args.setup,
     launch: args.launch,
     mode: args.mode,
+    ...(args.readonly ? { readonly: args.readonly } : {}),
     timeoutMs: args.timeoutMs,
     effects: args.effects,
     ...(screen ? { screen } : {}),

@@ -36,6 +36,8 @@ export type PreambleParams = {
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
   unreadMail?: boolean
+  // Started with `--readonly`: verified by Orca at runtime and/or via git snapshot on worker_done.
+  readonly?: boolean
 }
 
 /** A session address names a chat worker; any other handle is a terminal. */
@@ -155,17 +157,20 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
 
 ${postDoneInstructions}`
 
+  const readonlyNotice = params.readonly ? buildReadOnlySection(cli) : ''
+
   // Show real drift even below refusal threshold so workers notice stale artifacts early.
   const drift =
     params.baseDrift && params.baseDrift.behind > 0 ? buildDriftSection(params.baseDrift) : ''
 
-  const subDispatch = params.canDispatchSubWorkers
-    ? params.subWorkersInOwnRun
-      ? buildOwnRunSubDispatchSection(cli)
-      : buildSubDispatchSection(cli, params.workerHandle)
-    : ''
+  const subDispatch =
+    !params.readonly && params.canDispatchSubWorkers
+      ? params.subWorkersInOwnRun
+        ? buildOwnRunSubDispatchSection(cli)
+        : buildSubDispatchSection(cli, params.workerHandle)
+      : ''
 
-  return `${header}${drift}${subDispatch}
+  return `${header}${readonlyNotice}${drift}${subDispatch}
 
 === TASK ===
 ${params.taskSpec}`
@@ -266,6 +271,23 @@ abandon) before reporting your own, and name any that failed. Nesting is
 capped; your sub-workers may not be able to dispatch further.
 
 ---`
+}
+
+function buildReadOnlySection(cli: string): string {
+  return `
+
+=== READ-ONLY MODE ===
+This worker was started with \`--readonly\`, verified by Orca. Do NOT create,
+modify, or delete any files, stage changes, or alter Git state (HEAD, index, or
+working tree).
+
+Allowed operations are read-only file/search tools, read-only \`git\` commands
+(\`status\`, \`diff\`, \`log\`, \`show\`, \`rev-parse\`, \`ls-files\`, \`branch\` listing),
+and \`${cli} orchestration\` reporting commands (\`send\`, \`ask\`, \`task-update\`,
+\`check\`, \`reply\`). Avoid shell pipes, redirects, and variable expansion in
+commands. On \`worker_done\`, Orca checks dedicated Git worktrees against the
+start baseline and reports any changes as a \`readonlyViolation\` to your
+coordinator.`
 }
 
 function buildDriftSection(drift: NonNullable<PreambleParams['baseDrift']>): string {

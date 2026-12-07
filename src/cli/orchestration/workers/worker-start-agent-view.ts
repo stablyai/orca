@@ -62,6 +62,7 @@ type WorkerStartFields = {
   effort?: string
   mode?: string
   modeDetail?: string
+  readonly?: string
   terminal?: string
   workspace?: string
   failedStage?: string
@@ -97,6 +98,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         effort: effective?.effort ?? requested?.effort ?? undefined,
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,
+        readonly: value.readonly?.enforcement,
         // Derived from effects so older runtimes show the handle a reuse needs.
         terminal: findEffectId(value.effects, 'terminal', 'agent'),
         workspace: findEffectId(value.effects, 'worktree'),

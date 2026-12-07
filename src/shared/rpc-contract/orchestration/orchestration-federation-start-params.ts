@@ -29,6 +29,7 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     effort: OptionalWorkerLaunchPreference,
     timeoutMs: OptionalFiniteNumber,
     devMode: z.boolean().optional(),
+    readonly: z.boolean().optional(),
     /** The coordinator's workspace, for `--on <server> --worktree new-child`; sent only to servers
      * advertising worktree.lineage.crossMachine. The new worktree nests under it. */
     crossStoreParent: CrossStoreParentRefSchema.optional(),

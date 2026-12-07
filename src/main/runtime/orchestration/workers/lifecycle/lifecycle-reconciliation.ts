@@ -4,6 +4,9 @@ import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { workerDoneRejectionReason } from './worker-done-resend'
+import { parseReadOnlyVerificationFromPayload } from '../readonly/worker-readonly-git-snapshot'
+import type { WorkerReadOnlyVerification } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
+import { reconcileHeartbeatMessage } from './heartbeat-reconciliation'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -47,8 +50,20 @@ export type LifecycleReconciliationResult =
   // Suppressed mail is already read and must not wake waiters; ignored mail still needs delivery.
   | { action: 'suppressed' }
   | LifecycleRejectionResult
-  | { action: 'completed'; taskId: string; dispatchId: string; autoReleaseAt?: string }
-  | { action: 'failed'; taskId: string; dispatchId: string; autoReleaseAt?: string }
+  | {
+      action: 'completed'
+      taskId: string
+      dispatchId: string
+      autoReleaseAt?: string
+      readonlyVerification?: WorkerReadOnlyVerification
+    }
+  | {
+      action: 'failed'
+      taskId: string
+      dispatchId: string
+      autoReleaseAt?: string
+      readonlyVerification?: WorkerReadOnlyVerification
+    }
   | { action: 'heartbeat_recorded'; dispatchId: string }
 
 export type LifecycleRejectionCode =
@@ -120,7 +135,15 @@ export function reconcileLifecycleMessage(
     case 'worker_done':
       return reconcileWorkerDoneMessage(db, msg, onLog)
     case 'heartbeat':
-      return reconcileHeartbeatMessage(db, msg, onLog)
+      return reconcileHeartbeatMessage({
+        db,
+        msg,
+        onLog,
+        parseObjectPayload,
+        getPersistedLifecycleRejection,
+        hasLifecycleAuthority,
+        buildAuthorityRejectionReason: buildLifecycleAuthorityRejectionReason
+      })
     case 'status':
     case 'dispatch':
     case 'merge_ready':
@@ -130,51 +153,6 @@ export function reconcileLifecycleMessage(
     case 'question':
       return { action: 'ignored' }
   }
-}
-
-function reconcileHeartbeatMessage(
-  db: OrchestrationDb,
-  msg: MessageRow,
-  onLog: LogFn
-): LifecycleReconciliationResult {
-  if (!msg.payload) {
-    onLog(`Heartbeat from ${msg.from_handle} missing payload; ignored`)
-    return { action: 'ignored' }
-  }
-
-  const payload = parseObjectPayload(msg, () => {
-    onLog(`Heartbeat from ${msg.from_handle} has invalid JSON payload; ignored`)
-  })
-  const persistedRejection = getPersistedLifecycleRejection(payload)
-  if (persistedRejection) {
-    // Send-path reconciliation has no logger, so reread must surface the rejection.
-    onLog(`Heartbeat rejected: ${persistedRejection.reason}`)
-    return persistedRejection
-  }
-  const dispatchId = payload.dispatchId
-  if (typeof dispatchId !== 'string' || dispatchId.length === 0) {
-    onLog(`Heartbeat from ${msg.from_handle} missing dispatchId; ignored`)
-    return { action: 'ignored' }
-  }
-
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch || dispatch.status !== 'dispatched') {
-    // Late heartbeats remain auditable but must not advertise obsolete liveness.
-    onLog(`Heartbeat for inactive dispatch ${dispatchId} suppressed`)
-    return { action: 'suppressed' }
-  }
-
-  if (!hasLifecycleAuthority(dispatch, msg)) {
-    // A wrong-pane timer must not mask the actual assignee's stall.
-    const reason = buildLifecycleAuthorityRejectionReason(dispatchId, dispatch, msg)
-    onLog(`Heartbeat rejected: ${reason}`)
-    db.convertLifecycleMessageToRejection(msg.id, 'sender_not_assignee', reason)
-    return { action: 'rejected', code: 'sender_not_assignee', reason }
-  }
-
-  // Update only this Dispatch so old heartbeats cannot mask a hung retry.
-  db.recordHeartbeat(dispatchId, msg.created_at)
-  return { action: 'heartbeat_recorded', dispatchId }
 }
 
 function reconcileWorkerDoneMessage(
@@ -279,6 +257,8 @@ function reconcileWorkerDoneMessage(
       ? payload.filesModified
       : []
 
+  const readonlyVerification = parseReadOnlyVerificationFromPayload(payload)
+
   const result = JSON.stringify({
     provenance: 'worker_report',
     outcome,
@@ -289,6 +269,7 @@ function reconcileWorkerDoneMessage(
     completedBy: msg.from_handle,
     filesModified,
     reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null,
+    ...(readonlyVerification ? { readonlyVerification } : {}),
     completedAt: new Date().toISOString()
   })
   const settlement = db.settleWorkerReport({
@@ -305,10 +286,22 @@ function reconcileWorkerDoneMessage(
 
   if (outcome === 'failed') {
     onLog(`Task ${taskId} failed by worker report`)
-    return { action: 'failed', taskId, dispatchId, autoReleaseAt }
+    return {
+      action: 'failed',
+      taskId,
+      dispatchId,
+      autoReleaseAt,
+      ...(readonlyVerification ? { readonlyVerification } : {})
+    }
   }
   onLog(`Task ${taskId} completed by worker report`)
-  return { action: 'completed', taskId, dispatchId, autoReleaseAt }
+  return {
+    action: 'completed',
+    taskId,
+    dispatchId,
+    autoReleaseAt,
+    ...(readonlyVerification ? { readonlyVerification } : {})
+  }
 }
 
 function rejectLifecycleMessage(

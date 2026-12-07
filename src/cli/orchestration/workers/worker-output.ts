@@ -1,5 +1,6 @@
 import type { RuntimeTerminalRead } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrchestrationWorkerReadResult } from '../../../shared/orchestration/workers/orchestration-worker-output'
+import type { WorkerReadOnlyStartReceipt } from '../../../shared/orchestration/workers/worker-readonly-contract'
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
 
 export type LegacyWorkerReadResult = {
@@ -21,6 +22,8 @@ export type WorkerStartReceipt = {
   nextCommands?: string[]
   /** `--item`: the item the worker was linked to. */
   linkedItem?: LinkedItem
+  /** `--readonly`: active guarantee level and verification configuration. */
+  readonly?: WorkerReadOnlyStartReceipt
 }
 
 type LinkedItem = { number: number; title: string; chatTitle: string | null }
@@ -44,6 +47,9 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   // Show the mode that actually ran so a fallback from the user's default is visible.
   if (value.mode) {
     lines.push(value.mode.detail)
+  }
+  if (value.readonly) {
+    lines.push(`Read-only: ${value.readonly.enforcement}`)
   }
   const workspace = createdWorkspaceName(value.effects)
   if (workspace) {

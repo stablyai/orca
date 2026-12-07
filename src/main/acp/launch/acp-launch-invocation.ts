@@ -8,7 +8,20 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
-import type { AcpStructuredLaunchPartDeps } from './acp-structured-launch-resolution'
+import type {
+  AcpStructuredLaunch,
+  AcpStructuredLaunchPartDeps
+} from './acp-structured-launch-resolution'
+import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
+
+/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
+export function acpProcessEnvironment(
+  launch: Pick<AcpStructuredLaunch, 'spec' | 'env' | 'envToDelete'>
+): { env: Record<string, string>; envToDelete: string[] } {
+  return launch.spec.sharedToolProcess
+    ? withoutCallerIdentity(launch.env, launch.envToDelete)
+    : { env: launch.env, envToDelete: launch.envToDelete }
+}
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
   Partial<Pick<GlobalSettings, 'antigravityChatAuth'>>

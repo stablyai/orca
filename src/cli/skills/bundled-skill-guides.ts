@@ -4781,6 +4781,7 @@ const ORCHESTRATION_MARKDOWN = [
   "  `references/placement-and-remote.md` (\"Which machine\"). Otherwise your",
   "  current workspace's project runs where you are, with no host check.",
   "- Add `--model` only if the user named one.",
+  "- Add `--readonly` for review, audit, or research workers that must not edit files: Orca enforces a read-only session policy on supported structured agents (Claude, Codex) and verifies dedicated Git worktrees against their start baseline on `worker_done` (attaching `readonlyVerification` and `readonlyViolation` if files or `HEAD` changed without rejecting `worker_done`). Terminal mode, other agents, shared worktrees (`--worktree current`), and non-Git folders degrade with the active guarantee reported in the receipt.",
   "- If `worker-start` fails, do not rerun it; read `failedStage` and load",
   "  `references/recovery-and-cleanup.md`.",
   "- To talk to a worker, use",

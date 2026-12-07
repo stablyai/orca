@@ -59,6 +59,7 @@ import { attachTaskStatusTransition } from './tasks/task-status-transition'
 import { attachWorkerDispatchAbandon } from './worker-dispatch/worker-dispatch-abandon'
 import { attachWorkerDispatchAuthority } from './worker-dispatch/worker-dispatch-authority'
 import { attachWorkerDispatchOutcome } from './worker-dispatch/worker-dispatch-outcome'
+import { attachWorkerDispatchReadOnly } from './worker-dispatch/worker-dispatch-readonly'
 import { attachWorkerDispatchStage } from './worker-dispatch/worker-dispatch-stage'
 import { attachWorkerDispatchStart } from './worker-dispatch/worker-dispatch-start'
 import { attachWorkerDispatchStop } from './worker-dispatch/worker-dispatch-stop'
@@ -117,6 +118,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachWorkerDispatchStage(ctor)
   attachWorkerDispatchAuthority(ctor)
   attachWorkerDispatchOutcome(ctor)
+  attachWorkerDispatchReadOnly(ctor)
   attachWorkerTerminalRecovery(ctor)
   attachWorkerDispatchStop(ctor)
   attachWorkerDispatchAbandon(ctor)

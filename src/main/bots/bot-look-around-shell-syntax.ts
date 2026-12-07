@@ -8,6 +8,18 @@ export type LookAroundShell = 'bash' | 'powershell'
 
 /** A shell can read nothing else into these: no globs, braces, tildes, history or expansion. */
 const PLAIN_WORD = /^[A-Za-z0-9._/:=@,+-]+$/
+/** Worker-readonly also allows non-leading `~` (e.g. `HEAD~1`) when not preceded by `=` or `:`. */
+const WORKER_READONLY_PLAIN_WORD = /^[A-Za-z0-9._/:=@,+-][A-Za-z0-9._/:=@,+~-]*$/
+
+function isAllowedPlainWord(word: string, options: WordsOptions): boolean {
+  if (word.startsWith('=')) {
+    return false
+  }
+  if (!options.allowSafeDoubleQuotes) {
+    return PLAIN_WORD.test(word)
+  }
+  return WORKER_READONLY_PLAIN_WORD.test(word) && !/[=:]~/.test(word)
+}
 
 /** PowerShell reads curly quotes as quotes and these dashes as `-`, so a quoted value could close
  *  early; refused in both shells, since a command string may reach either. */
@@ -34,21 +46,37 @@ export function trimBlanks(text: string): string {
 
 type Word = { text: string; quoted: boolean }
 
+export type WordsOptions = {
+  /** Allow literal double-quoted strings with no `$`, `` ` ``, `\`, `!` or newlines (used by worker-readonly). */
+  allowSafeDoubleQuotes?: boolean
+}
+
 /**
- * Splits a command into words: plain words, or single-quoted text with no quote inside. Null for
- * anything else, so no shell syntax (piping, redirection, expansion, globs) reaches the checks.
+ * Splits a command into words: plain words, single-quoted text, and optionally safe double-quoted
+ * literal text with no expansion or escape characters. Null for anything else, so no shell syntax
+ * (piping, redirection, expansion, globs) reaches the checks.
  */
-export function words(command: string): Word[] | null {
+export function words(command: string, options: WordsOptions = {}): Word[] | null {
+  const pattern = options.allowSafeDoubleQuotes
+    ? /(?<=^|[ \t])(?:'([^'\n\r]*)'|"([^"\\$`!\n\r]*)"|([^\s'"]+))(?=[ \t]|$)/g
+    : /(?<=^|[ \t])(?:'([^'\n\r]*)'|([^\s']+))(?=[ \t]|$)/g
   const out: Word[] = []
   let consumed = ''
-  for (const match of command.matchAll(/(?<=^|[ \t])(?:'([^'\n\r]*)'|([^\s']+))(?=[ \t]|$)/g)) {
-    const [whole, quoted, plain] = match
-    if (plain !== undefined && (!PLAIN_WORD.test(plain) || plain.startsWith('='))) {
+  for (const match of command.matchAll(pattern)) {
+    const whole = match[0]
+    const single = match[1]
+    const double = options.allowSafeDoubleQuotes ? match[2] : undefined
+    const plain = options.allowSafeDoubleQuotes ? match[3] : match[2]
+    if (plain !== undefined && !isAllowedPlainWord(plain, options)) {
       return null
     }
-    out.push(
-      quoted === undefined ? { text: plain ?? '', quoted: false } : { text: quoted, quoted: true }
-    )
+    if (single !== undefined) {
+      out.push({ text: single, quoted: true })
+    } else if (double !== undefined) {
+      out.push({ text: double, quoted: true })
+    } else {
+      out.push({ text: plain ?? '', quoted: false })
+    }
     consumed += whole
   }
   // Anything a word didn't take (a stray quote, a newline) is syntax this check can't read.
@@ -57,18 +85,22 @@ export function words(command: string): Word[] | null {
 }
 
 /**
- * Splits a command at `;`, `&&` and `||` outside single quotes. Where this misreads the shell's
+ * Splits a command at `;`, `&&` and `||` outside quotes. Where this misreads the shell's
  * quoting, a part keeps a stray quote and `words` refuses it.
  */
-export function chainParts(command: string): string[] {
+export function chainParts(command: string, options: WordsOptions = {}): string[] {
   const parts: string[] = []
   let start = 0
-  let quoted = false
+  let quote: "'" | '"' | null = null
   for (let index = 0; index < command.length; index++) {
     const char = command[index]
-    if (char === "'") {
-      quoted = !quoted
-    } else if (!quoted && (char === ';' || ('&|'.includes(char) && command[index + 1] === char))) {
+    if (quote !== null) {
+      if (char === quote) {
+        quote = null
+      }
+    } else if (char === "'" || (options.allowSafeDoubleQuotes && char === '"')) {
+      quote = char
+    } else if (char === ';' || ('&|'.includes(char) && command[index + 1] === char)) {
       parts.push(trimBlanks(command.slice(start, index)))
       index += char === ';' ? 0 : 1
       start = index + 1
@@ -145,8 +177,10 @@ function syntaxRefusal(what: string): string {
 }
 
 /** Names the shell syntax that kept `command` from splitting into plain words. */
-export function shellSyntaxRefusal(command: string): string {
-  const unquoted = command.replace(/'[^'\n\r]*'/g, "''")
+export function shellSyntaxRefusal(command: string, options: WordsOptions = {}): string {
+  const unquoted = options.allowSafeDoubleQuotes
+    ? command.replace(/'[^'\n\r]*'|"[^"\\$`!\n\r]*"/g, "''")
+    : command.replace(/'[^'\n\r]*'/g, "''")
   for (const [pattern, name, show] of SHELL_SYNTAX) {
     const match = pattern.exec(unquoted)
     if (match) {

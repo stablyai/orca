@@ -269,21 +269,19 @@ export function resolveFederatedWorkerLaunchReceipt(
     : requested
 }
 
+const RecordedLaunchRequested = lazyZodSchema(() =>
+  z.looseObject({
+    agent: z.string().nullish(),
+    model: z.string().nullish(),
+    effort: z.string().nullish()
+  })
+)
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
     agent: z.string().nullish(),
     resolvedWorktreeId: z.string().nullish(),
-    launch: z
-      .looseObject({
-        requested: z
-          .looseObject({
-            agent: z.string().nullish(),
-            model: z.string().nullish(),
-            effort: z.string().nullish()
-          })
-          .nullish()
-      })
-      .nullish()
+    readonly: z.boolean().nullish(),
+    launch: z.looseObject({ requested: RecordedLaunchRequested.nullish() }).nullish()
   })
 )
 
@@ -293,6 +291,7 @@ export type RecordedWorkerLaunchOptions = {
   model?: string
   effort?: string
   resolvedWorktreeId?: string
+  readonly?: boolean
 }
 
 const nonEmptyOption = (value: string | null | undefined): string | undefined =>
@@ -316,6 +315,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     requestedAgent,
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
-    resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
+    resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId),
+    ...(parsed.data.readonly === true ? { readonly: true } : {})
   }
 }

@@ -12,14 +12,53 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import { acpStructuredPermissionHandler } from '../requests/acp-structured-permission-handler'
 import type { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { denyAcpTextTaskPermission } from '../text-task/acp-text-task-policy'
+import {
+  codexCommandShells,
+  workerReadOnlyShellDecision,
+  type ReadOnlySessionMode
+} from '../../bots/bot-look-around-policy'
+import type {
+  RequestPermissionRequest,
+  RequestPermissionResponse
+} from '../generated/acp-protocol.generated'
 import type { AcpStructuredChild } from './children/acp-structured-child'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
-type ToolFreeLaunch = { spec: AcpLaunchSpec; toolFree?: { cwd: string } }
+type ToolFreeLaunch = {
+  spec: AcpLaunchSpec
+  toolFree?: { cwd: string }
+  readOnly?: ReadOnlySessionMode
+}
 type RunRequests = Required<Pick<AcpSessionRuntimeOptions, 'onPermission' | 'onRequest'>>
+
+const ACP_READONLY_ALLOWED_TOOL_KINDS = new Set(['read', 'search', 'think'])
+
+function acpWorkerReadOnlyPermission(request: RequestPermissionRequest): RequestPermissionResponse {
+  const kind = request.toolCall.kind
+  const allowOnce = () => {
+    const allow = request.options.find((option) => option.kind === 'allow_once')
+    return allow
+      ? ({ outcome: { outcome: 'selected', optionId: allow.optionId } } as const)
+      : denyAcpTextTaskPermission(request)
+  }
+  if (kind && ACP_READONLY_ALLOWED_TOOL_KINDS.has(kind)) {
+    return allowOnce()
+  }
+  if (kind === 'execute') {
+    const rawInput = request.toolCall.rawInput
+    const command =
+      typeof rawInput === 'object' && rawInput !== null && 'command' in rawInput
+        ? rawInput.command
+        : undefined
+    if (workerReadOnlyShellDecision(command, codexCommandShells()).decision === 'allow') {
+      return allowOnce()
+    }
+  }
+  return denyAcpTextTaskPermission(request)
+}
 
 /** The agent started tool work: a tool call, or an update to one. */
 export function isAcpToolWork(update: { sessionUpdate: string }): boolean {
@@ -78,17 +117,26 @@ export function acpRunRequests(
   session: () => AcpStructuredChild | null,
   prompts: AcpStructuredPrompts
 ): RunRequests {
-  return launch.toolFree
-    ? {
-        onPermission: (request) => denyAcpTextTaskPermission(request),
-        onRequest: (method) => {
-          throw new AcpRpcError(-32601, `${method} is unavailable in a run without tools`)
-        }
+  if (launch.toolFree) {
+    return {
+      onPermission: (request) => denyAcpTextTaskPermission(request),
+      onRequest: (method) => {
+        throw new AcpRpcError(-32601, `${method} is unavailable in a run without tools`)
       }
-    : {
-        onPermission: acpStructuredPermissionHandler(session, launch.spec, prompts),
-        onRequest: (method, params, context) => prompts.handle(method, params, context)
+    }
+  }
+  if (launch.readOnly === 'worker-readonly') {
+    return {
+      onPermission: (request) => acpWorkerReadOnlyPermission(request),
+      onRequest: (method) => {
+        throw new AcpRpcError(-32601, `${method} is unavailable in a --readonly worker`)
       }
+    }
+  }
+  return {
+    onPermission: acpStructuredPermissionHandler(session, launch.spec, prompts),
+    onRequest: (method, params, context) => prompts.handle(method, params, context)
+  }
 }
 
 /** Stops a tool-free run at its first tool call. */

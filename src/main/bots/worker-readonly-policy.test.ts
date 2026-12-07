@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { workerReadOnlyToolDecision, workerReadOnlyCommandRefusal } from './bot-look-around-policy'
+import { claudeReadOnlyOptions } from '../claude/claude-structured-read-only-options'
+import { disposeCodexServerRequest } from '../codex/structured/prompts/codex-server-request-disposition'
+import {
+  CODEX_COMMAND_APPROVAL_METHOD,
+  CODEX_FILE_CHANGE_APPROVAL_METHOD,
+  CodexPromptRegistry
+} from '../codex/structured/prompts/codex-prompt-registry'
+import { acpRunRequests } from '../acp/session/acp-tool-free-run'
+import { piToolLimit } from '../pi/rpc/launch/rpc-launch'
+
+const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+const onPlatform = (value: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value })
+
+describe('worker-readonly session policy', () => {
+  beforeEach(() => onPlatform('linux'))
+  afterEach(() => hostPlatform && Object.defineProperty(process, 'platform', hostPlatform))
+
+  it.each([
+    'orca orchestration send --from orca_session_id:abc --type worker_done --subject "Audit complete" --body "Checked auth module. Found 0 issues. Nothing left." --task-id task_1 --dispatch-id ctx_1 --outcome succeeded',
+    "orca-dev orchestration send --from orca_session_id:abc --type worker_done --subject 'Done' --body 'Summary here' --task-id task_1 --dispatch-id ctx_1 --outcome succeeded",
+    'orca-ide orchestration ask --from orca_session_id:abc --question "Which branch should I inspect?"',
+    '"${ORCA_CLI_COMMAND:-orca}" orchestration task-update --from orca_session_id:abc --note "Scanning files"',
+    'orca orchestration check --terminal term_1',
+    'orca orchestration reply --from orca_session_id:abc --id msg_1 --body "Confirmed"',
+    'git status',
+    'git status --short',
+    'git diff HEAD~1',
+    'git log -n 5 --oneline',
+    'git show HEAD:package.json',
+    'git rev-parse HEAD',
+    'git ls-files src/',
+    'git branch',
+    'git branch -a',
+    'git branch --show-current',
+    'rg "worker-readonly" src/',
+    'cat package.json',
+    'head -n 20 src/main/bots/bot-look-around-policy.ts',
+    'git status && git diff --stat',
+    '/bin/zsh -lc \'git status && orca orchestration task-update --from orca_session_id:abc --note "ok"\''
+  ])('allows read-only and orchestration reporting command: %s', (command) => {
+    expect(workerReadOnlyToolDecision('Bash', { command })).toEqual({ decision: 'allow' })
+  })
+
+  it.each([
+    'rm -rf src',
+    'touch stray.txt',
+    'mkdir tmp-dir',
+    'git commit -m "sneaky"',
+    'git add .',
+    'git checkout -b evil',
+    'git reset --hard HEAD~1',
+    'git push origin main',
+    'git branch -D main',
+    'git branch new-branch',
+    'git log --output=/tmp/out',
+    'git -c core.editor=sh status',
+    'pnpm test',
+    'npm run build',
+    'vitest run',
+    'oxlint src/',
+    "node -e \"require('fs').writeFileSync('a','b')\"",
+    'sed -i "s/a/b/" file.ts',
+    'git status > out.txt',
+    'git status | tee out.txt',
+    'orca orchestration send --from x --type worker_done --body "$(rm -rf /)"',
+    'orca orchestration send --from x --type worker_done --body "`id`"',
+    'orca orchestration send --from x --type worker_done --body "$SECRET"',
+    'orca orchestration send --from x --type worker_done; rm -rf /',
+    'orca orchestration worker-start --spec "spawn" --worktree current --agent claude',
+    'orca worktree create --name evil',
+    'orca orchestration send --from x --type worker_done --pairing-code orca://pair?token=secret',
+    'orca orchestration send --from x --type worker_done --environment other',
+    'rg --pre=sh pattern src/'
+  ])('denies mutating, test/linter, or escaping command: %s', (command) => {
+    expect(workerReadOnlyToolDecision('Bash', { command }).decision).toBe('deny')
+  })
+
+  it('allows read-only Claude tools and denies write/network/subagent tools', () => {
+    for (const tool of ['Read', 'Grep', 'Glob', 'LS', 'TodoWrite', 'ToolSearch']) {
+      expect(workerReadOnlyToolDecision(tool, {})).toEqual({ decision: 'allow' })
+    }
+    for (const tool of [
+      'Write',
+      'Edit',
+      'MultiEdit',
+      'NotebookEdit',
+      'WebFetch',
+      'Agent',
+      'Task'
+    ]) {
+      expect(workerReadOnlyToolDecision(tool, {}).decision).toBe('deny')
+    }
+    const claudeOpts = claudeReadOnlyOptions('worker-readonly')
+    expect(claudeOpts.disallowedTools).toContain('Write')
+    expect(claudeOpts.disallowedTools).toContain('Edit')
+    expect(claudeOpts.tools).toBeUndefined()
+  })
+
+  it('applies worker-readonly rules in Codex, ACP, and Pi adapters', () => {
+    const registry = new CodexPromptRegistry()
+    const respond = vi.fn()
+    const connection = { respond, respondWithError: vi.fn() }
+    disposeCodexServerRequest(
+      registry,
+      connection,
+      {
+        id: 1,
+        method: CODEX_COMMAND_APPROVAL_METHOD,
+        params: {
+          threadId: 't1',
+          turnId: 'u1',
+          itemId: 'i1',
+          command:
+            '/bin/zsh -lc \'orca orchestration send --from orca_session_id:1 --type worker_done --subject "ok" --body "done" --task-id t1 --dispatch-id d1 --outcome succeeded\''
+        }
+      },
+      'worker-readonly'
+    )
+    expect(respond).toHaveBeenLastCalledWith(1, { decision: 'accept' })
+
+    disposeCodexServerRequest(
+      registry,
+      connection,
+      {
+        id: 2,
+        method: CODEX_COMMAND_APPROVAL_METHOD,
+        params: { threadId: 't1', turnId: 'u1', itemId: 'i2', command: "/bin/zsh -lc 'pnpm test'" }
+      },
+      'worker-readonly'
+    )
+    expect(respond).toHaveBeenLastCalledWith(2, { decision: 'decline' })
+
+    disposeCodexServerRequest(
+      registry,
+      connection,
+      {
+        id: 3,
+        method: CODEX_FILE_CHANGE_APPROVAL_METHOD,
+        params: { threadId: 't1', turnId: 'u1', itemId: 'i3' }
+      },
+      'worker-readonly'
+    )
+    expect(respond).toHaveBeenLastCalledWith(3, { decision: 'decline' })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker-readonly ACP routing reads only readOnly, never spec.
+    const emptySpec = {} as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker-readonly ACP routing ignores prompts.
+    const emptyPrompts = {} as never
+    const acp = acpRunRequests(
+      { spec: emptySpec, readOnly: 'worker-readonly' },
+      () => null,
+      emptyPrompts
+    )
+    const options = [
+      { optionId: 'allow', kind: 'allow_once' as const, name: 'Allow' },
+      { optionId: 'deny', kind: 'reject_once' as const, name: 'Deny' }
+    ]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker-readonly ACP permission handler ignores context.
+    const emptyCtx = {} as never
+    expect(
+      acp.onPermission(
+        {
+          sessionId: 's1',
+          toolCall: { toolCallId: 'c1', kind: 'edit', rawInput: { path: 'a.ts' } },
+          options
+        },
+        emptyCtx
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } })
+    expect(
+      acp.onPermission(
+        {
+          sessionId: 's1',
+          toolCall: {
+            toolCallId: 'c2',
+            kind: 'execute',
+            rawInput: { command: 'git status' }
+          },
+          options
+        },
+        emptyCtx
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+    expect(
+      acp.onPermission(
+        {
+          sessionId: 's1',
+          toolCall: {
+            toolCallId: 'c3',
+            kind: 'execute',
+            rawInput: { command: 'rm -rf a.ts' }
+          },
+          options
+        },
+        emptyCtx
+      )
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } })
+
+    expect(piToolLimit('worker-readonly', { status: 'ready', version: '1.2.0' })).toBe(
+      'worker-readonly'
+    )
+    expect(piToolLimit('worker-readonly', { status: 'ready', version: '0.99.0' })).toBeNull()
+  })
+
+  it('refuses cmd.exe metacharacters inside quoted worker-readonly arguments on Windows', () => {
+    onPlatform('win32')
+    expect(
+      workerReadOnlyCommandRefusal(
+        'orca orchestration send --subject "a&calc" --body "ok"',
+        'powershell'
+      )
+    ).toContain('cmd.exe')
+    expect(
+      workerReadOnlyCommandRefusal(
+        'orca orchestration send --subject "Clean report" --body "Done"',
+        'powershell'
+      )
+    ).toBeNull()
+  })
+})

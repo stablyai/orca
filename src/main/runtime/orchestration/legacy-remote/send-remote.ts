@@ -12,6 +12,11 @@ import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-
 import { rejectFederatedExplicitTarget } from '../../rpc/methods/orchestration/routing'
 import { WORKER_DONE_RECORDED_NEXT } from '../../rpc/methods/orchestration/receipt-next'
 import { assertWorkerCanReport } from '../workers/reports/worker-report-admission'
+import {
+  parseRemoteAttachmentReadOnlyBaseline,
+  verifyWorktreeReadOnlyOnDone,
+  withWorkerDoneReadOnlyVerification
+} from '../workers/readonly/worker-readonly-git-snapshot'
 
 type SendParamsInput = z.infer<typeof SendParams>
 
@@ -20,6 +25,9 @@ type RemoteAttachment = {
   home_run_id: string
   state: WorkerDispatchState
   protocol_version: number
+  worktree_id?: string | null
+  readonly?: number
+  readonly_baseline?: string | null
 }
 
 export async function sendRemoteMessage(args: {
@@ -69,6 +77,20 @@ export async function sendRemoteMessage(args: {
     )
   }
 
+  const readonlyVerification =
+    type === 'worker_done' && remoteAttachment.readonly === 1
+      ? await verifyWorktreeReadOnlyOnDone({
+          runtime,
+          worktreeId: remoteAttachment.worktree_id,
+          baseline: parseRemoteAttachmentReadOnlyBaseline(remoteAttachment.readonly_baseline),
+          sessionPolicy: 'unavailable'
+        })
+      : undefined
+  const verifiedPayload =
+    type === 'worker_done'
+      ? withWorkerDoneReadOnlyVerification(params.payload, readonlyVerification)
+      : params.payload
+
   const supportsLifecycleSettlement =
     remoteAttachment.protocol_version >=
     ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
@@ -84,7 +106,7 @@ export async function sendRemoteMessage(args: {
       priority: params.priority ?? 'normal',
       threadId: params.threadId ?? null,
       ...(args.replyTo ? { replyTo: args.replyTo } : {}),
-      payload: bindCoordinatorMutationPayload(type, params.payload, remoteAttachment.dispatch_id)
+      payload: bindCoordinatorMutationPayload(type, verifiedPayload, remoteAttachment.dispatch_id)
     }),
     ...(!supportsLifecycleSettlement && outcome ? { settleRemoteOutcome: outcome } : {})
   })
@@ -115,6 +137,7 @@ export async function sendRemoteMessage(args: {
       accepted: true
     },
     ...(lifecycle ? { lifecycle } : {}),
+    ...(readonlyVerification ? { readonlyVerification } : {}),
     ...(lifecycle && lifecycle.action !== 'rejected' ? { next: WORKER_DONE_RECORDED_NEXT } : {})
   }
 }

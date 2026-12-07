@@ -19,6 +19,7 @@ import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-pr
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { replaceDispatchCapabilities } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import { redactString } from '../../../../../../../shared/observability/redactor'
+import type { WorkerReadOnlyStartReceipt } from '../../../../../../../shared/orchestration/workers/worker-readonly-contract'
 
 type WorkerStartFailureArgs = {
   runtime: OrcaRuntimeService
@@ -32,6 +33,7 @@ type WorkerStartFailureArgs = {
   setup: WorkerSetupReceipt
   launch: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
+  readonly?: WorkerReadOnlyStartReceipt
   warning?: string
 }
 
@@ -60,6 +62,7 @@ function settledWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     setup: args.setup,
     launch: args.launch,
     mode: args.mode,
+    ...(args.readonly ? { readonly: args.readonly } : {}),
     effects: JSON.parse(worker.effects),
     residualResources: [],
     ...(args.warning ? { warning: args.warning } : {})
@@ -136,6 +139,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     setup: args.setup,
     launch: args.launch,
     mode: args.mode,
+    ...(args.readonly ? { readonly: args.readonly } : {}),
     effects: JSON.parse(worker.effects) as unknown[],
     residualResources: JSON.parse(worker.residual_resources) as unknown[],
     ...(args.warning ? { warning: args.warning } : {}),

@@ -57,6 +57,7 @@ import type { TaskStatusTransitionMethods } from './tasks/task-status-transition
 import type { WorkerDispatchAbandonMethods } from './worker-dispatch/worker-dispatch-abandon'
 import type { WorkerDispatchAuthorityMethods } from './worker-dispatch/worker-dispatch-authority'
 import type { WorkerDispatchOutcomeMethods } from './worker-dispatch/worker-dispatch-outcome'
+import type { WorkerDispatchReadOnlyMethods } from './worker-dispatch/worker-dispatch-readonly'
 import type { WorkerDispatchStageMethods } from './worker-dispatch/worker-dispatch-stage'
 import type { WorkerDispatchStartMethods } from './worker-dispatch/worker-dispatch-start'
 import type { WorkerDispatchStopMethods } from './worker-dispatch/worker-dispatch-stop'
@@ -114,6 +115,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   WorkerDispatchStageMethods &
   WorkerDispatchAuthorityMethods &
   WorkerDispatchOutcomeMethods &
+  WorkerDispatchReadOnlyMethods &
   WorkerTerminalRecoveryMethods &
   WorkerDispatchStopMethods &
   WorkerDispatchAbandonMethods &

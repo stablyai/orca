@@ -33,6 +33,7 @@ import {
 import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { firstStartFellBackToAsk } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
+import type { WorkerReadOnlyStartReceipt } from '../../../../../../../../shared/orchestration/workers/worker-readonly-contract'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -59,6 +60,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
+  readonly?: boolean
+  readonlyReceipt?: WorkerReadOnlyStartReceipt
   /** The caller's timeout, as the receipt reports it. */
   timeoutMs: number
   /** When the caller's timeout runs out; a structured preamble waits on its agent until then. */
@@ -92,7 +95,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
-        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
+        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now()),
+        readonly: args.readonly
       })
   const warning = joinWorkerStartWarnings(
     args.terminalRevealWarning,
@@ -155,6 +159,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       setup: args.setupReceipt,
       launch: args.launchReceipt,
       mode: args.mode,
+      ...(args.readonlyReceipt ? { readonly: args.readonlyReceipt } : {}),
       timeoutMs: args.timeoutMs,
       effects,
       residualResources: [],
@@ -200,6 +205,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       setup: args.setupReceipt,
       launch: args.launchReceipt,
       mode: args.mode,
+      ...(args.readonlyReceipt ? { readonly: args.readonlyReceipt } : {}),
       timeoutMs: args.timeoutMs,
       effects,
       ...(deliveredPrompt ? { prompt: deliveredPrompt } : {}),

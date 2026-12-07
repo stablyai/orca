@@ -2,7 +2,7 @@
 import type { HookCallback, Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import {
   LOOK_AROUND_DISALLOWED_TOOLS,
-  lookAroundToolDecision,
+  readOnlyToolDecision,
   type ReadOnlySessionMode,
   REPLY_ONLY_REFUSAL
 } from '../bots/bot-look-around-policy'
@@ -10,11 +10,17 @@ import {
 const READ_ONLY_ASK_REFUSAL =
   'This call needs a confirmation that no one can give in this run. Carry on without it, and do not retry it outside the sandbox.'
 
+const WORKER_READONLY_ASK_REFUSAL =
+  'This worker is running in --readonly mode and cannot prompt for confirmation. Carry on with read-only tools and report with worker_done.'
+
 /** Claude still asks past the hook's allow (an unsandboxed retry, a safety check on a network
  *  path). A read-only run has no one to answer, and the model controls what raises those asks
  *  (`dangerouslyDisableSandbox`, the paths it reads), so every ask is refused, never approved. */
 export function claudeReadOnlyAskRefusal(mode: ReadOnlySessionMode): string {
-  return mode === 'look-around' ? READ_ONLY_ASK_REFUSAL : REPLY_ONLY_REFUSAL
+  if (mode === 'look-around') {
+    return READ_ONLY_ASK_REFUSAL
+  }
+  return mode === 'worker-readonly' ? WORKER_READONLY_ASK_REFUSAL : REPLY_ONLY_REFUSAL
 }
 
 /** An SDK hook beats the user's allow rules and full access, and covers MCP tools. */
@@ -23,10 +29,7 @@ function preToolUse(mode: ReadOnlySessionMode): HookCallback {
     if (input.hook_event_name !== 'PreToolUse') {
       return {}
     }
-    const answer =
-      mode === 'look-around'
-        ? lookAroundToolDecision(input.tool_name, input.tool_input)
-        : { decision: 'deny' as const, reason: REPLY_ONLY_REFUSAL }
+    const answer = readOnlyToolDecision(mode, input.tool_name, input.tool_input)
     return {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -53,7 +56,7 @@ export function claudeReadOnlyOptions(
     hooks: { PreToolUse: [{ hooks: [preToolUse(mode)] }] },
     disallowedTools: [...LOOK_AROUND_DISALLOWED_TOOLS]
   }
-  return mode === 'look-around'
+  return mode === 'look-around' || mode === 'worker-readonly'
     ? guarded
     : {
         ...guarded,

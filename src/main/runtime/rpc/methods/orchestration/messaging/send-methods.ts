@@ -16,7 +16,7 @@ import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
-import { sendPointToPointMessage } from './send-point-to-point'
+import { deliverPointToPointMessage } from './send-point-to-point-delivery'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -30,8 +30,7 @@ import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
-import { relayedDeliveryUnknownWarning, withDeliveryHoldWarning } from './send-delivery-hold'
-import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
+import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 
@@ -259,9 +258,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           },
           withSendWarnings
         )
-        // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
-        const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
-        const { receipt: sent, finishPublication } = sendPointToPointMessage({
+        return deliverPointToPointMessage({
           params,
           runtime,
           db,
@@ -275,23 +272,12 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
-          takenByWaiter,
-          sentSessionRequest: federatedTarget ? null : sentSessionRequest,
+          sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
+          federatedTarget,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendReceipt(sent)) ?? withSendReceipt(sent)
         })
-        followThroughWorkerReport(
-          runtime,
-          db,
-          params.type === 'worker_done' ? settledDispatchId(sent) : undefined
-        )
-        // Read only once the mail is stored: an await before it could let the worker settle and miss it.
-        const deliveryReceipt =
-          federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
-            ? sent
-            : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
-        return finishPublication ? finishPublication(deliveryReceipt) : deliveryReceipt
       }
       return sendGroupMessage({
         params,

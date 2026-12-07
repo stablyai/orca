@@ -46,6 +46,10 @@ import {
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import {
+  forgetReadOnlyWorkerSession,
+  registerReadOnlyWorkerSession
+} from './worker-readonly-session-registry'
 
 // The worker's handle, keyed by its root session: a reused worker outlives the Dispatch that created it.
 // Its mail waits on journal edges only while mail is parked, through that mail's own watch.
@@ -59,6 +63,7 @@ export function releaseStructuredWorkerSession(
   if (!workerSessionId) {
     return
   }
+  forgetReadOnlyWorkerSession(workerSessionId)
   const handle = handlesBySessionId.get(workerSessionId)
   if (handle) {
     handlesBySessionId.delete(workerSessionId)
@@ -139,6 +144,7 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  readonly?: boolean
   person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
@@ -149,6 +155,7 @@ export async function createStructuredWorkerSession(args: {
   options?: Readonly<Record<string, string>>
 }> {
   const sessionId = randomUUID()
+  registerReadOnlyWorkerSession(sessionId, args.readonly)
   // Register before attach builds child env or missing ORCA_TERMINAL_HANDLE can misroute orchestration to the coordinator.
   // Assert the provisional local scope against the created record; discard non-local sessions.
   const identity = structuredWorkerIdentities.register({
@@ -207,6 +214,7 @@ export async function createStructuredWorkerSession(args: {
     return { identity, host, fence: created.value.fence, options }
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
+    forgetReadOnlyWorkerSession(sessionId)
     structuredWorkerIdentities.forget(identity.handle)
     if (structuredCreateMayHaveCommitted(created)) {
       await discardStructuredWorkerSession(sessionId, args.runtime)

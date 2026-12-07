@@ -1,0 +1,179 @@
+import { ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type {
+  WorkerReadOnlyBaseline,
+  WorkerReadOnlyStartReceipt
+} from '../../../../../shared/orchestration/workers/worker-readonly-contract'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import { OrchestrationError } from '../../orchestration-error'
+import {
+  captureWorktreeReadOnlyBaseline,
+  verifyWorktreeReadOnlyOnDone,
+  type WorktreePathRuntime
+} from './worker-readonly-git-capture'
+import { resolveWorkerReadOnlyGuarantee } from './worker-readonly-git-snapshot'
+import {
+  parseWorkerReadOnlyStartOptions,
+  withWorkerDoneReadOnlyVerification
+} from './worker-readonly-options'
+
+export function assertServerSupportsWorkerReadOnly(
+  serverName: string,
+  supported: boolean | undefined
+): void {
+  if (!supported) {
+    throw new OrchestrationError(
+      'incompatible_runtime',
+      `Connected server ${serverName} does not support --readonly workers. Update Orca on ${serverName} and try again.`,
+      { effectsApplied: false }
+    )
+  }
+}
+
+export function serverHasWorkerReadOnlyCapability(capabilities?: readonly string[]): boolean {
+  return Boolean(capabilities?.includes(ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY))
+}
+
+export async function captureLocalPreLaunchReadOnlyBaseline(args: {
+  runtime: WorktreePathRuntime
+  db: OrchestrationDb
+  readonly: boolean | undefined
+  createsWorktree: boolean
+  requestedWorktree: string
+  coordinatorWorktreeId: string
+  worktreeId: string | undefined
+  dispatchId: string
+}): Promise<WorkerReadOnlyBaseline | undefined> {
+  if (!args.readonly || args.createsWorktree || !args.worktreeId) {
+    return undefined
+  }
+  const sharedWorktree =
+    args.requestedWorktree === 'current' ||
+    args.worktreeId === args.coordinatorWorktreeId ||
+    args.db.hasOtherActiveWorkerInWorktree(args.worktreeId, args.dispatchId)
+  return captureWorktreeReadOnlyBaseline(args.runtime, args.worktreeId, sharedWorktree)
+}
+
+export async function finalizeLocalWorkerReadOnlyStart(args: {
+  runtime: WorktreePathRuntime
+  db: OrchestrationDb
+  readonly: boolean | undefined
+  createsWorktree: boolean
+  requestedWorktree: string
+  coordinatorWorktreeId: string
+  worktreeId: string
+  dispatchId: string
+  mode: 'structured' | 'terminal'
+  agent: string | null | undefined
+  reusesTerminal: boolean
+  preLaunchBaseline: WorkerReadOnlyBaseline | undefined
+}): Promise<WorkerReadOnlyStartReceipt | undefined> {
+  if (!args.readonly) {
+    return undefined
+  }
+  const sharedWorktree =
+    !args.createsWorktree &&
+    (args.requestedWorktree === 'current' ||
+      args.worktreeId === args.coordinatorWorktreeId ||
+      args.db.hasOtherActiveWorkerInWorktree(args.worktreeId, args.dispatchId))
+  const baseline =
+    args.preLaunchBaseline ??
+    (await captureWorktreeReadOnlyBaseline(args.runtime, args.worktreeId, sharedWorktree))
+  const receipt = resolveWorkerReadOnlyGuarantee({
+    mode: args.mode,
+    agent: args.agent ?? null,
+    reusesTerminal: args.reusesTerminal,
+    baseline
+  })
+  args.db.recordWorkerReadOnlyState(args.dispatchId, {
+    baseline,
+    sessionPolicy: receipt.sessionPolicy
+  })
+  return receipt
+}
+
+export function createLocalReadOnlyTracker(args: {
+  runtime: WorktreePathRuntime
+  db: OrchestrationDb
+  readonly: boolean | undefined
+  createsWorktree: boolean
+  requestedWorktree: string
+  coordinatorWorktreeId: string
+  dispatchId: string
+}) {
+  let preLaunchBaseline: WorkerReadOnlyBaseline | undefined
+  return {
+    captureBeforeLaunch: async (worktreeId: string | undefined): Promise<void> => {
+      preLaunchBaseline = await captureLocalPreLaunchReadOnlyBaseline({ ...args, worktreeId })
+    },
+    finalize: (
+      worktreeId: string,
+      mode: 'structured' | 'terminal',
+      agent: string | null | undefined,
+      reusesTerminal: boolean
+    ): Promise<WorkerReadOnlyStartReceipt | undefined> =>
+      finalizeLocalWorkerReadOnlyStart({
+        ...args,
+        worktreeId,
+        mode,
+        agent,
+        reusesTerminal,
+        preLaunchBaseline
+      })
+  }
+}
+
+export async function captureFederatedAttachmentReadOnly(args: {
+  runtime: WorktreePathRuntime
+  db: OrchestrationDb
+  readonly: boolean | undefined
+  createsWorktree: boolean
+  worktreeId: string
+  dispatchId: string
+  agent: string | null | undefined
+  reusesTerminal: boolean
+}): Promise<WorkerReadOnlyStartReceipt | undefined> {
+  if (!args.readonly) {
+    return undefined
+  }
+  const sharedWorktree =
+    !args.createsWorktree &&
+    args.db.hasOtherActiveWorkerInWorktree(args.worktreeId, args.dispatchId)
+  const baseline = await captureWorktreeReadOnlyBaseline(
+    args.runtime,
+    args.worktreeId,
+    sharedWorktree
+  )
+  args.db.recordRemoteAttachmentReadOnlyBaseline(args.dispatchId, baseline)
+  return resolveWorkerReadOnlyGuarantee({
+    mode: 'terminal',
+    agent: args.agent ?? null,
+    reusesTerminal: args.reusesTerminal,
+    baseline
+  })
+}
+
+export async function applyWorkerDoneReadOnlyVerification<
+  T extends { type?: string; payload?: string }
+>(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string | undefined,
+  params: T
+): Promise<T> {
+  if (params.type !== 'worker_done') {
+    return params
+  }
+  const workerDispatch = dispatchId ? db.getWorkerDispatch(dispatchId) : undefined
+  const readOnlyOptions = parseWorkerReadOnlyStartOptions(workerDispatch?.start_options)
+  const verification = readOnlyOptions.readonly
+    ? await verifyWorktreeReadOnlyOnDone({
+        runtime,
+        worktreeId: workerDispatch?.worktree_id,
+        baseline: readOnlyOptions.baseline,
+        sessionPolicy: readOnlyOptions.sessionPolicy
+      })
+    : undefined
+  const nextPayload = withWorkerDoneReadOnlyVerification(params.payload, verification)
+  return nextPayload !== params.payload ? { ...params, payload: nextPayload } : params
+}

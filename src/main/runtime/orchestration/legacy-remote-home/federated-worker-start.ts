@@ -1,15 +1,18 @@
-import type { FederatedWorkerStartRequest } from './federated-worker-start-request'
+import {
+  assertFederatedWorkerServerCapabilities,
+  buildFederatedAttachStartParams,
+  buildFederatedReadyReceiptPayload,
+  buildFederatedStartOptions,
+  type FederatedWorkerStartRequest
+} from './federated-worker-start-request'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION,
   ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION,
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../orchestration-error'
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
@@ -35,7 +38,7 @@ import {
 import { releaseRetriedWorkerTerminal } from '../../rpc/methods/orchestration/worker/release/retried-worker-terminal-release'
 import { withWorkerStartNext } from '../../rpc/methods/orchestration/receipt-next'
 import { recordReadyFederatedDispatch } from './federated-worker-ready-record'
-import { federatedAttachParent, resolveFederatedChildParent } from './federated-worker-child-parent'
+import { resolveFederatedChildParent } from './federated-worker-child-parent'
 import { reportFailedWorkerStart } from '../workers/turn-stops/failed-worker-start-report'
 import { dispatchWorkerStarted, prepareWorkerStartCard } from '../workers/launch/worker-start-card'
 import {
@@ -80,19 +83,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     undefined,
     pairingFence
   )) as RuntimeStatus
-  if (!status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
-    throw new OrchestrationError(
-      'orchestration_migration_required',
-      `Connected server ${server.name} does not support the current orchestration contract. No effects were applied.`,
-      orchestrationMigrationData('runtime_capability_missing')
-    )
-  }
-  if (!status.capabilities?.includes(ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY)) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      `Connected server ${server.name} does not support orchestration federation.`
-    )
-  }
+  assertFederatedWorkerServerCapabilities(server.name, status.capabilities, params.readonly)
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
@@ -134,20 +125,16 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     taskParentId: params.parent,
     taskRunId: runId,
     retryOf: params.retryOf,
-    startOptions: {
-      on: server.environmentId,
-      serverName: server.name,
+    startOptions: buildFederatedStartOptions({
+      server,
       worktree,
-      name: params.name ?? null,
-      repo: params.repo ?? null,
-      baseBranch: params.baseBranch ?? null,
-      terminal: params.terminal ?? null,
-      agent: params.agent ?? null,
-      launch: requestedLaunch,
-      timeoutMs: budgets.readinessTimeoutMs,
-      setup: setupDecision,
-      setupSource: createsWorktree ? creationSetupSource : 'existing_worktree'
-    },
+      params,
+      requestedLaunch,
+      readinessTimeoutMs: budgets.readinessTimeoutMs,
+      createsWorktree,
+      setupDecision,
+      creationSetupSource
+    }),
     runtimeEpoch: runtime.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     federation: {
@@ -188,32 +175,22 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         runtime.callOrchestrationWorkerServer(
           server.environmentId,
           'orchestration.federationAttachStart',
-          {
+          buildFederatedAttachStartParams({
             runId,
             dispatchId: started.dispatch.id,
             taskId: taskForRemote.id,
             taskSpec: taskForRemote.spec,
-            // Carry home dispatch depth so remote workers cannot re-enter as roots when nesting.
             depth: started.dispatch.depth,
             protocolVersion: federationProtocolVersion,
-            // A server creates new-child as top-level plus this parent, so older servers parse it too.
-            worktree: createsWorktree ? 'new-top-level' : worktree,
-            ...federatedAttachParent(childParent),
-            name: params.name,
-            repo: params.repo,
-            baseBranch: params.baseBranch,
-            displayName: params.displayName,
-            ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
-            comment: params.comment,
-            setup: createsWorktree ? params.setup : undefined,
-            setupSource: createsWorktree ? creationSetupSource : undefined,
-            terminal: params.terminal,
-            agent: params.agent,
+            createsWorktree,
+            worktree,
+            childParent,
+            creationSetupSource,
+            params,
             model,
             effort,
-            timeoutMs: budgets.readinessTimeoutMs,
-            devMode: params.devMode
-          },
+            readinessTimeoutMs: budgets.readinessTimeoutMs
+          }),
           budgets.attachDeadlineMs,
           { orchestrationRequestId: orchestrationMutation.requestId },
           { contractVerified: true, ...pairingFence }
@@ -236,33 +213,33 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
       const readyWorker = db.markWorkerDispatchReady(started.dispatch.id)
       runtime.ensureOrchestrationFederationRelay(runId)
-      const reportsTurnStops = status.capabilities?.includes(
+      const turnStopFallback = status.capabilities?.includes(
         ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
       )
+        ? undefined
+        : {
+            name: server.name,
+            dispatchId: started.dispatch.id,
+            cli: params.from
+              ? runtime.getTerminalOrchestrationCliTarget(params.from).cliCommand
+              : 'orca'
+          }
       readyResult = withWorkerStartNext(
-        {
+        buildFederatedReadyReceiptPayload({
           runId,
           taskId: taskForRemote.id,
           dispatchId: started.dispatch.id,
-          state: 'ready',
           stage: readyWorker.stage,
-          server: { environmentId: server.environmentId, name: server.name },
+          server,
           setup: remote.setup,
           launch,
+          readonly: remote.readonly,
           timeoutMs: budgets.readinessTimeoutMs,
-          effects: remote.effects ?? [],
-          residualResources: remote.residualResources ?? [],
-          ...(warning ? { warning } : {})
-        },
-        reportsTurnStops
-          ? undefined
-          : {
-              name: server.name,
-              dispatchId: started.dispatch.id,
-              cli: params.from
-                ? runtime.getTerminalOrchestrationCliTarget(params.from).cliCommand
-                : 'orca'
-            }
+          effects: remote.effects,
+          residualResources: remote.residualResources,
+          warning: joinWorkerStartWarnings(warning, remote.warning)
+        }),
+        turnStopFallback
       )
     } else if (remote.state === 'outcome_unknown') {
       const worker = db.markWorkerStartUnknown(

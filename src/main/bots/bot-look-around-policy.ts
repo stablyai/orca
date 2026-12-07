@@ -16,14 +16,17 @@ import {
   words
 } from './bot-look-around-shell-syntax'
 
+import { workerReadOnlyShellDecision, workerReadOnlyToolDecision } from './worker-readonly-policy'
+export * from './worker-readonly-policy'
 export type { LookAroundShell } from './bot-look-around-shell-syntax'
 
 export const LOOK_AROUND_REFUSAL =
   'Looking around can only read. Suggest this as a next step instead.'
 
 /** How a read-only session is held: a look reads through the allow-list below; a reply-only run
- *  (a tidy-up, whose inputs are all in its prompt) gets no tools, hooks or Orca commands at all. */
-export type ReadOnlySessionMode = 'look-around' | 'reply-only'
+ *  (a tidy-up, whose inputs are all in its prompt) gets no tools, hooks or Orca commands at all;
+ *  a worker-readonly run allows read-only tools/git plus orchestration reporting commands. */
+export type ReadOnlySessionMode = 'look-around' | 'reply-only' | 'worker-readonly'
 
 /** A reply-only run needs no tools at all, so every agent runs it tool-free: launches that can't
  *  turn tools off refuse every request and are stopped at their first tool call. */
@@ -112,7 +115,13 @@ function ghStaysOnGitHub(args: readonly string[]): boolean {
 }
 
 /** `git branch` only lists: with these, or none. */
-const GIT_BRANCH_LISTING: ReadonlySet<string> = new Set(['-a', '-r', '--all', '--remotes'])
+const GIT_BRANCH_LISTING: ReadonlySet<string> = new Set([
+  '-a',
+  '-r',
+  '--all',
+  '--remotes',
+  '--show-current'
+])
 
 function notARead(what: string): string {
   return `Looking around can only read: ${what}. Suggest this as a next step instead.`
@@ -261,6 +270,19 @@ export function lookAroundShellDecision(
   return { decision: 'allow' }
 }
 
+/** Shell policy dispatch for any read-only session mode. */
+export function readOnlyShellDecision(
+  mode: ReadOnlySessionMode,
+  command: unknown,
+  shells: readonly LookAroundShell[]
+): LookAroundToolDecision {
+  return mode === 'reply-only'
+    ? { decision: 'deny', reason: REPLY_ONLY_REFUSAL }
+    : mode === 'worker-readonly'
+      ? workerReadOnlyShellDecision(command, shells)
+      : lookAroundShellDecision(command, shells)
+}
+
 /** Claude's PreToolUse answer: an explicit allow, so a read never waits on a prompt nobody sees;
  *  a refusal names what was refused, so the model doesn't retry variants of it. */
 export function lookAroundToolDecision(toolName: string, input: unknown): LookAroundToolDecision {
@@ -276,6 +298,19 @@ export function lookAroundToolDecision(toolName: string, input: unknown): LookAr
     decision: 'deny',
     reason: `Looking around can only read: the ${toolName} tool isn't allowed. Reads run through Read, Grep, Glob, Bash or PowerShell; suggest anything else as a next step instead.`
   }
+}
+
+/** Claude tool policy dispatch for any read-only session mode. */
+export function readOnlyToolDecision(
+  mode: ReadOnlySessionMode,
+  toolName: string,
+  input: unknown
+): LookAroundToolDecision {
+  return mode === 'reply-only'
+    ? { decision: 'deny', reason: REPLY_ONLY_REFUSAL }
+    : mode === 'worker-readonly'
+      ? workerReadOnlyToolDecision(toolName, input)
+      : lookAroundToolDecision(toolName, input)
 }
 
 /** A second guard for Claude: tools the CLI never offers this run. */

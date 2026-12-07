@@ -78,6 +78,9 @@ export function piRpcSessionlessEnvironment(env: Readonly<Record<string, string>
 }
 
 const PI_READ_TOOLS = ['read', 'grep', 'find', 'ls'] as const
+// Keep bash so a --readonly worker can still run `orca orchestration send --type worker_done`;
+// write/edit tools and MCP stay off, and the start receipt warns that git snapshot enforces writes.
+const PI_WORKER_READONLY_TOOLS = ['read', 'grep', 'find', 'ls', 'bash'] as const
 // A limited run is refused any other tool selection, which could widen it.
 const PI_TOOL_SELECTION_FLAGS = [
   '--tools',
@@ -91,22 +94,31 @@ const PI_TOOL_SELECTION_FLAGS = [
   '--no-mcp'
 ]
 
-export type PiToolLimit = 'read' | 'none'
+export type PiToolLimit = 'read' | 'worker-readonly' | 'none'
 
 // A run limited to some tools also turns MCP off, which --no-mcp does from Pi 1.0.4.
 const PI_LIMITED_TOOLS_MINIMUM_VERSION = '1.0.4'
 
-/** A look reads only; a reply-only run has no tools. Null runs every tool Pi has. */
+/** A look reads only; a reply-only run has no tools; a read-only worker strips write/edit tools and MCP. Null runs every tool Pi has. */
 export function piToolLimit(
   readOnly: ReadOnlySessionMode | null,
   launchVersion: AgentCliVersionCheck
 ): PiToolLimit | null {
-  const tools = toolFreeSession(readOnly) ? 'none' : readOnly ? 'read' : null
+  const tools: PiToolLimit | null = toolFreeSession(readOnly)
+    ? 'none'
+    : readOnly === 'worker-readonly'
+      ? 'worker-readonly'
+      : readOnly
+        ? 'read'
+        : null
   if (
     tools &&
     launchVersion.status === 'ready' &&
     compareAppVersions(launchVersion.version, PI_LIMITED_TOOLS_MINIMUM_VERSION) < 0
   ) {
+    if (tools === 'worker-readonly') {
+      return null
+    }
     throw AgentCliInstallationError.tooOld('pi', {
       version: launchVersion.version,
       minimumVersion: PI_LIMITED_TOOLS_MINIMUM_VERSION
@@ -185,6 +197,9 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       ...(options.skillDirs ?? []).flatMap((dir) => ['--skill', dir]),
       // Plain names replace the whole selection, a resumed session's included, and leave MCP tools undeclared.
       ...(options.tools === 'read' ? ['--tools', PI_READ_TOOLS.join(','), '--no-mcp'] : []),
+      ...(options.tools === 'worker-readonly'
+        ? ['--tools', PI_WORKER_READONLY_TOOLS.join(','), '--no-mcp']
+        : []),
       ...(options.tools === 'none' ? ['--no-tools', '--no-mcp'] : []),
       ...(options.backgroundWork ? ['--extension', options.backgroundWork.extension] : []),
       ...(options.botTools ? ['--extension', options.botTools.extension] : []),
