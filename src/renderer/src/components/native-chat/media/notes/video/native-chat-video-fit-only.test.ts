@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-wheel'
+import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { nativeChatFitOnlyPanZoom } from '../native-chat-media-viewport-keys'
 
 it('an annotated video neither zooms nor takes canvas clicks, and still fits', () => {
@@ -20,11 +20,7 @@ it('an annotated video neither zooms nor takes canvas clicks, and still fits', (
     canZoomOut: true,
     zoomBy,
     fit,
-    showActualSize,
-    content: { width: 640, height: 360 },
-    viewport: { width: 800, height: 600 },
-    fitScale: 1,
-    contain: true
+    showActualSize
   }
   const still = nativeChatFitOnlyPanZoom(full)
   // A click that reaches the canvas while a frame is captured (no marks layer) can't zoom it.

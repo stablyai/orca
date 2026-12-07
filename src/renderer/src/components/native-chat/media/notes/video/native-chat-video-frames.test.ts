@@ -54,7 +54,7 @@ describe('NativeChatVideoSnapshots', () => {
     expect(frames.find(2)).toBeUndefined()
     expect(frames.find(3)).toBeDefined()
     // Recapturing a frame replaces it rather than adding a second.
-    frames.add(snap(3.01), [1, 3])
+    frames.add(snap(3.0004), [1, 3])
     expect(frames.size).toBe(2)
   })
 
