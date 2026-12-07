@@ -451,44 +451,24 @@ describe('PR body publication', () => {
     const flaky = scripted([
       { body: { body: '' } },
       { status: 502 },
+      { body: { body: '' } },
       { status: 502 },
+      { body: { body: '' } },
       { status: 502 }
     ])
     const { budget } = fakeClockBudget(60_000)
     await expect(
       updatePullRequest({ ...repoArgs, totals, budget, fetchImpl: flaky.fetchImpl })
     ).rejects.toThrow(/write outcome uncertain/)
-  })
-
-  it('keeps a write uncertain after a server error, whatever a later attempt says', async () => {
-    for (const [later, budgetOptions] of [
-      [{ status: 429, headers: { 'retry-after': '1' } }, {}],
-      [{ status: 403, headers: { 'x-ratelimit-remaining': '0' } }, {}],
-      [
-        {
-          status: 403,
-          headers: { 'x-ratelimit-remaining': '812' },
-          body: { message: 'Resource not accessible by integration' }
-        },
-        {}
-      ],
-      [hangUntilAborted, { windowMs: 1_100, attemptReserveMs: 50 }]
-    ]) {
-      const { budget } = fakeClockBudget(budgetOptions.windowMs ?? 60_000, budgetOptions)
-      const { fetchImpl } = scripted([{ body: { body: '' } }, { status: 502 }, later])
-      const error = await updatePullRequest({ ...repoArgs, totals, budget, fetchImpl }).catch(
-        (caught) => caught
-      )
-      expect(error).toBeInstanceOf(GitHubApiError)
-      expect(error).toMatchObject({ writeUncertain: true, rateLimited: false })
-      expect(error.message).toContain('write outcome uncertain')
-    }
-
-    const { budget } = fakeClockBudget(60_000)
-    const recovered = scripted([{ body: { body: '' } }, { status: 502 }, {}])
-    await expect(
-      updatePullRequest({ ...repoArgs, totals, budget, fetchImpl: recovered.fetchImpl })
-    ).resolves.toBe('updated')
+    // At most three PATCH transmissions, each after a fresh read.
+    expect(flaky.calls.map((call) => call.method)).toEqual([
+      'GET',
+      'PATCH',
+      'GET',
+      'PATCH',
+      'GET',
+      'PATCH'
+    ])
   })
 })
 

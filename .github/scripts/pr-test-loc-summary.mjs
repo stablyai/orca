@@ -256,15 +256,29 @@ function isOurTimeout(error, signal) {
   return signal.aborted && (error?.name === 'TimeoutError' || error?.name === 'AbortError')
 }
 
-// mutation: once a write may have applied, no later failure can turn into a throttle skip or a clean denial.
-async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = false }) {
+// mutation: never replayed (a replay would write a body computed before the wait); once it may have applied,
+// no later failure can turn into a throttle skip or a clean denial.
+// recovery: a request made to recover from an earlier failure, so even its first attempt spends the shared window.
+async function requestGitHub(
+  url,
+  init,
+  { action, fetchImpl, budget, mutation = false, recovery = false }
+) {
   let writeMayHaveApplied = false
   let previous
   for (let attempt = 1; ; attempt += 1) {
-    const isRetry = attempt > 1
+    const isRetry = attempt > 1 || recovery
     let signal
     if (isRetry) {
       if (!budget.canStart()) {
+        if (previous == null) {
+          throw new GitHubApiError(
+            `${action}: retry not started: the shared retry window ran out`,
+            {
+              status: undefined
+            }
+          )
+        }
         previous.message += ' (retry not started: the shared retry window ran out while waiting)'
         throw previous
       }
@@ -310,7 +324,7 @@ async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = 
     if (failure.rateLimited) {
       // Never replay a full PR body after a throttle wait: it would clobber edits made meanwhile.
       waitMs = mutation ? undefined : failure.waitMs
-    } else if (serverError) {
+    } else if (serverError && !mutation) {
       waitMs = 1000 * 2 ** (attempt - 1)
     }
     if (waitMs == null || attempt >= MAX_ATTEMPTS || !budget.fits(waitMs)) {
@@ -377,7 +391,22 @@ function isWriteDenied(error) {
   )
 }
 
+// After a write that may have applied, every later failure reports it as uncertain, never a throttle or a denial.
+function stillUncertain(error, action) {
+  // Our own messages are already bounded; anything else is untrusted text bound for the log.
+  const detail =
+    error instanceof GitHubApiError
+      ? error.message
+      : `${action}: ${boundedLogText(error?.message ?? error)}`
+  return new GitHubApiError(
+    detail.includes(UNCERTAIN_WRITE_NOTE) ? detail : `${detail}${UNCERTAIN_WRITE_NOTE}`,
+    { status: error?.status, writeUncertain: true }
+  )
+}
+
 // Resolves to 'updated', 'current' or 'write-denied' (PATCH only); read failures, throttles and uncertain writes throw.
+// A PATCH that fails with a server error is never replayed: the body is read again and the block merged into what is
+// there now, so an edit made meanwhile survives. Only the read-to-write gap of each attempt remains (no If-Match).
 export async function updatePullRequest({
   owner,
   repo,
@@ -389,41 +418,72 @@ export async function updatePullRequest({
 }) {
   const headers = githubHeaders(token)
   const url = `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}`
-
-  const response = await requestGitHub(
-    url,
-    { headers },
-    { action: `Failed to read PR #${pullNumber}`, fetchImpl, budget }
-  )
-  const pull = await response.json()
-  const nextBody = mergeLocBlock(pull.body, totals)
-  if (nextBody === (pull.body ?? '')) {
-    console.log(`PR #${pullNumber} LoC header already current.`)
-    return 'current'
-  }
-
-  try {
-    await requestGitHub(
+  const readAction = `Failed to read PR #${pullNumber}`
+  const writeAction = `Failed to update PR #${pullNumber}`
+  const readBody = async (recovery) => {
+    const response = await requestGitHub(
       url,
-      {
-        method: 'PATCH',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: nextBody })
-      },
-      { action: `Failed to update PR #${pullNumber}`, fetchImpl, budget, mutation: true }
+      { headers },
+      { action: readAction, fetchImpl, budget, recovery }
     )
-  } catch (error) {
-    if (isWriteDenied(error)) {
-      console.log(
-        `Skipping PR body update: token cannot write (likely a fork PR). ${error.message}`
-      )
-      return 'write-denied'
-    }
-    throw error
+    return (await response.json()).body
   }
 
-  console.log(`Updated LoC header on PR #${pullNumber}.`)
-  return 'updated'
+  let body = await readBody(false)
+  let uncertain = null
+  for (let attempt = 1; ; attempt += 1) {
+    const nextBody = mergeLocBlock(body, totals)
+    if (nextBody === (body ?? '')) {
+      if (uncertain != null) {
+        console.log(`Updated LoC header on PR #${pullNumber} (confirmed by reading it back).`)
+        return 'updated'
+      }
+      console.log(`PR #${pullNumber} LoC header already current.`)
+      return 'current'
+    }
+    try {
+      await requestGitHub(
+        url,
+        {
+          method: 'PATCH',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body: nextBody })
+        },
+        { action: writeAction, fetchImpl, budget, mutation: true, recovery: attempt > 1 }
+      )
+      console.log(`Updated LoC header on PR #${pullNumber}.`)
+      return 'updated'
+    } catch (error) {
+      // A server error: the write may have applied, so read the body again before any other write.
+      const mayHaveApplied = error instanceof GitHubApiError && error.writeUncertain
+      if (!mayHaveApplied && uncertain != null) {
+        throw stillUncertain(error, writeAction)
+      }
+      if (!mayHaveApplied && isWriteDenied(error)) {
+        console.log(
+          `Skipping PR body update: token cannot write (likely a fork PR). ${error.message}`
+        )
+        return 'write-denied'
+      }
+      if (!mayHaveApplied) {
+        throw error
+      }
+      uncertain = error
+    }
+    const waitMs = 1000 * 2 ** (attempt - 1)
+    if (attempt >= MAX_ATTEMPTS || !budget.fits(waitMs)) {
+      throw uncertain
+    }
+    console.error(
+      `${uncertain.message}; reading the PR body again in ${Math.ceil(waitMs / 1000)}s.`
+    )
+    await budget.sleep(waitMs)
+    try {
+      body = await readBody(true)
+    } catch (error) {
+      throw stillUncertain(error, readAction)
+    }
+  }
 }
 
 function escapeAnnotationData(text) {
