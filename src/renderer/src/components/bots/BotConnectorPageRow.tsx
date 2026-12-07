@@ -120,6 +120,7 @@ export function BotConnectorPageRow({
                   <RowFixOrStatus
                     props={props.status?.listOnly ? { ...props, status: null } : props}
                     onOpen={open}
+                    wrap
                   />
                   {props.trailing}
                   {actions ? (

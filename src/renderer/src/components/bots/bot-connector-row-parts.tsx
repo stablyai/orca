@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { botConnectorTitleSeparator, type BotConnectorTitle } from './bot-connector-titles'
 
 /** A connector's one next step when it needs the owner, shown in place of its status. */
@@ -51,12 +52,19 @@ export function ConnectorStatus(props: {
   label: string
   tone: BotConnectorStatusTone
   checking: boolean
+  /** A page header's: the label may break onto more lines rather than run past the panel. */
+  wrap?: boolean
 }): React.JSX.Element {
   if (props.checking) {
     return <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
   }
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+    <span
+      className={cn(
+        'flex items-center gap-1.5 text-xs text-muted-foreground',
+        props.wrap ? 'min-w-0 wrap-anywhere' : 'shrink-0 whitespace-nowrap'
+      )}
+    >
       <span className={STATUS_DOT_CLASSES[props.tone]} aria-hidden />
       {props.label}
     </span>
@@ -265,18 +273,26 @@ export function RowName({ name }: { name: string | BotConnectorTitle }): React.R
 /** The fix when the row needs the owner, else its status, if any. */
 export function RowFixOrStatus({
   props,
-  onOpen
+  onOpen,
+  wrap = false
 }: {
   props: BotConnectorRowFrameProps
   onOpen: () => void
+  /** A page header's: the fix keeps to its line, its label wrapping (e.g. Reconnect with a long email). */
+  wrap?: boolean
 }): React.JSX.Element | null {
   const { fix, actions } = props
   if (fix && !fix.listOnly) {
     return (
-      <span className="relative shrink-0">
+      <span className={wrap ? 'relative max-w-full min-w-0' : 'relative shrink-0'}>
         <Button
           variant={actions ? 'outline' : 'link'}
           size="xs"
+          className={
+            wrap
+              ? 'h-auto min-h-6 max-w-full shrink text-start whitespace-normal wrap-anywhere'
+              : undefined
+          }
           disabled={fix.disabled}
           onClick={() => {
             if (fix.opensRow) {
@@ -285,7 +301,8 @@ export function RowFixOrStatus({
             fix.onClick()
           }}
         >
-          {fix.label}
+          {/* The wrapped label's own inset, so its lines clear the button's border. */}
+          {wrap ? <span className="py-0.5">{fix.label}</span> : fix.label}
         </Button>
       </span>
     )
@@ -295,6 +312,7 @@ export function RowFixOrStatus({
       label={props.status?.label ?? ''}
       tone={props.status?.tone ?? 'neutral'}
       checking={props.checking === true}
+      wrap={wrap}
     />
   ) : null
 }

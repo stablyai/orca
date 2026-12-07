@@ -12,7 +12,7 @@ import { BotToolLogo } from './apps/BotToolAppRow'
 import { BotConnectorPageRow } from './BotConnectorPageRow'
 import { openBotConnectorPage } from './bot-connector-page'
 import { ConnectorStatus } from './bot-connector-row-parts'
-import { base, Panel, settle, stub } from './bot-connectors-host-fixture'
+import { base, insidePanel, Panel, settle, stub } from './bot-connectors-host-fixture'
 
 // A tool whose saved sign-in or key is gone while its server can't say which it needs: the host
 // names the reason and each window words it. German UI, with a pseudo-expanded stand-in for a long
@@ -136,7 +136,7 @@ async function openRow(frame: HTMLElement): Promise<void> {
 
 /** The page header's fix (Check again), before its ⋯ menu. */
 function headerFix(frame: HTMLElement): HTMLButtonElement {
-  const fix = frame.querySelector<HTMLButtonElement>('span.relative.shrink-0 > button')
+  const fix = frame.querySelector<HTMLButtonElement>('span.relative.min-w-0 > button')
   if (!fix) {
     throw new Error('No Check again')
   }
@@ -303,13 +303,7 @@ function keyMissingPage(language: 'de' | 'en') {
       if (!panel) {
         throw new Error('No panel')
       }
-      // Inside the panel's own px-2 padding.
-      const edge = panel.getBoundingClientRect().right - 8
-      for (const element of panel.querySelectorAll('h2, button, span')) {
-        if (element.getBoundingClientRect().right > edge + 1) {
-          throw new Error(`“${element.textContent}” runs past the panel`)
-        }
-      }
+      insidePanel(panel, panel)
       readable(panel.querySelector('h2'), 120, 'page title')
     }
   })
