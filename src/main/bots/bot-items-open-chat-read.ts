@@ -1,0 +1,79 @@
+// Indexed open-item reads by chat so handover never scans closed history or unrelated chats.
+import type SyncDatabase from '../sqlite/sync-database'
+import { itemRecordOf } from './bot-items-rows'
+import type { BotItemRecord } from './bot-items-schema'
+
+const COLS = 'owner_bot_id, chat_id, last_activity_at, number, uid'
+const TRIGGERS_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_open_chat_items_uid ON open_chat_items(uid);
+  CREATE TRIGGER IF NOT EXISTS trg_open_chat_items_ins AFTER INSERT ON items WHEN NEW.status NOT IN ('done', 'canceled')
+  BEGIN INSERT OR IGNORE INTO open_chat_items(${COLS}) VALUES (NEW.owner_bot_id, NEW.chat_id, NEW.last_activity_at, NEW.number, NEW.uid); END;
+  CREATE TRIGGER IF NOT EXISTS trg_open_chat_items_del AFTER DELETE ON items
+  BEGIN DELETE FROM open_chat_items WHERE uid = OLD.uid; END;
+  CREATE TRIGGER IF NOT EXISTS trg_open_chat_items_upd AFTER UPDATE OF owner_bot_id, chat_id, last_activity_at, number, status ON items
+  BEGIN
+    DELETE FROM open_chat_items WHERE uid = OLD.uid;
+    INSERT OR IGNORE INTO open_chat_items(${COLS}) SELECT NEW.owner_bot_id, NEW.chat_id, NEW.last_activity_at, NEW.number, NEW.uid WHERE NEW.status NOT IN ('done', 'canceled');
+  END;
+`
+const state = new WeakMap<SyncDatabase, 'ready' | 'missing'>()
+
+function ensureOpenChatItems(db: SyncDatabase, readOnly: boolean): boolean {
+  const cached = state.get(db)
+  if (cached !== undefined) {
+    return cached === 'ready'
+  }
+  const exists = Boolean(
+    db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'open_chat_items'")
+      .get()
+  )
+  if (!exists) {
+    if (readOnly) {
+      state.set(db, 'missing')
+      return false
+    }
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS open_chat_items (owner_bot_id TEXT NOT NULL, chat_id TEXT NOT NULL, last_activity_at INTEGER NOT NULL, number INTEGER NOT NULL, uid TEXT NOT NULL, PRIMARY KEY (owner_bot_id, chat_id, last_activity_at DESC, number DESC, uid)) WITHOUT ROWID;
+        WITH RECURSIVE owners(owner_bot_id) AS (SELECT MIN(owner_bot_id) FROM items UNION ALL SELECT (SELECT MIN(owner_bot_id) FROM items WHERE owner_bot_id > owners.owner_bot_id) FROM owners WHERE owners.owner_bot_id IS NOT NULL)
+        INSERT OR IGNORE INTO open_chat_items(${COLS}) SELECT i.owner_bot_id, i.chat_id, i.last_activity_at, i.number, i.uid FROM owners AS o JOIN items AS i ON i.owner_bot_id = o.owner_bot_id AND i.status IN ('planned', 'working', 'waiting', 'needs_you') WHERE o.owner_bot_id IS NOT NULL;
+        ${TRIGGERS_SQL}
+      `)
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  } else if (!readOnly) {
+    db.exec(TRIGGERS_SQL)
+  }
+  state.set(db, 'ready')
+  return true
+}
+
+export function readOpenChatBotItems(
+  db: SyncDatabase,
+  readOnly: boolean,
+  botId: string,
+  chatIds: readonly string[],
+  limit: number
+): { items: BotItemRecord[]; total: number } {
+  if (chatIds.length === 0) {
+    return { items: [], total: 0 }
+  }
+  const cj = JSON.stringify(chatIds)
+  const indexed = ensureOpenChatItems(db, readOnly)
+  const countSql = indexed
+    ? `SELECT COUNT(*) AS total FROM open_chat_items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))`
+    : `SELECT COUNT(*) AS total FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled')`
+  const total = Number(db.prepare(countSql).get(botId, cj)?.total ?? 0)
+  if (total === 0 || limit <= 0) {
+    return { items: [], total }
+  }
+  const pageSql = indexed
+    ? `SELECT i.* FROM open_chat_items AS o JOIN items AS i ON i.uid = o.uid WHERE o.owner_bot_id = ? AND o.chat_id IN (SELECT value FROM json_each(?)) ORDER BY o.last_activity_at DESC, o.number DESC LIMIT ?`
+    : `SELECT * FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled') ORDER BY last_activity_at DESC, number DESC LIMIT ?`
+  return { items: db.prepare(pageSql).all(botId, cj, limit).map(itemRecordOf), total }
+}

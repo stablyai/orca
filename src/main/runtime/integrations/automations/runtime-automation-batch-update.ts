@@ -29,15 +29,22 @@ export async function updateRuntimeAutomations(
     return []
   }
   const hasClearBotChat = entries.some((entry) => entry.updates.clearBotChat)
+  let botsDisabledError: unknown = null
   if (hasClearBotChat) {
-    assertHostBotsEnabled(store.getSettings())
+    try {
+      assertHostBotsEnabled(store.getSettings())
+    } catch (error) {
+      botsDisabledError = error
+    }
   }
-  const autosById = hasClearBotChat
-    ? new Map((store.listAutomations?.() ?? []).map((entry) => [entry.id, entry]))
-    : null
-  const botsById = hasClearBotChat
-    ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
-    : null
+  const autosById =
+    hasClearBotChat && !botsDisabledError
+      ? new Map((store.listAutomations?.() ?? []).map((entry) => [entry.id, entry]))
+      : null
+  const botsById =
+    hasClearBotChat && !botsDisabledError
+      ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
+      : null
   const valid: AutomationBatchUpdate[] = []
   const slots: ({ kind: 'error'; result: AutomationBatchUpdateResult } | { kind: 'ok' })[] = []
   for (const { id, updates } of entries) {
@@ -46,6 +53,10 @@ export async function updateRuntimeAutomations(
       ...(updates.createdBy !== undefined ? { createdBy: updates.createdBy } : {})
     }
     if (updates.clearBotChat) {
+      if (botsDisabledError) {
+        slots.push({ kind: 'error', result: { id, error: botsDisabledError } })
+        continue
+      }
       const current = autosById?.get(id)
       if (!current) {
         slots.push({ kind: 'error', result: { id, error: new Error('Automation not found.') } })

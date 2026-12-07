@@ -31,6 +31,7 @@ import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-cre
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
+import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
 class OrchestrationDbCore {
@@ -210,6 +211,7 @@ class OrchestrationDbCore {
         ON worker_terminal_resources(owner_dispatch_id, worktree_id);
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
+    installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
