@@ -1,4 +1,8 @@
 import type { ReactNode } from 'react'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   NativeChatVisualOwnerContext,
@@ -19,6 +23,7 @@ export type NativeChatTranscriptScopeValue = {
   visualOwner: NativeChatVisualOwner | null
   image: NativeChatMarkdownImageOwner
   existence: NativeChatFileLinkExistence | null
+  hostId?: ExecutionHostId
 }
 
 /** Every context a transcript's rows read. Tab chats and bot group rooms both mount this one set. */
@@ -35,6 +40,7 @@ export function NativeChatTranscriptScope({
         <NativeChatMarkdownImageOwnerContext.Provider value={value.image}>
           <NativeChatLinkPeekProvider
             fileLinkContext={value.image.fileLinkContext}
+            hostId={value.hostId}
             isVisible={value.image.isVisible}
           >
             {children}
@@ -62,8 +68,10 @@ export function NativeChatTabTranscriptScope({
   const visualOwner = useNativeChatTabVisualOwner(target ?? null, sessionId, tabId)
   const existence = useNativeChatTabFileLinkExistence(tabId)
   const image = useNativeChatTabMarkdownImageOwner(tabId, isVisible, sessionId)
+  const hostId =
+    target?.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : undefined
   return (
-    <NativeChatTranscriptScope value={{ visualOwner, image, existence }}>
+    <NativeChatTranscriptScope value={{ visualOwner, image, existence, hostId }}>
       {children}
     </NativeChatTranscriptScope>
   )

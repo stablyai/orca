@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
 import {
   resolveMobileClientFocusTarget,
+  resolveMobileClientFocusTargets,
   resolveMobileTerminalEnvironmentTargets
 } from './mobile-terminal-link-target'
 
@@ -144,5 +145,114 @@ describe('mobile terminal links and --on-client target resolution', () => {
         relayedHosts
       )
     ).toBeNull()
+  })
+
+  it('keeps relay environment selectors resolving to the direct pairing when superseded', () => {
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'env-build-relayed', handle: 'term_1' },
+        { hostId: 'host-laptop' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [{ hostId: 'host-build' }]
+    })
+
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'runtime:env-build-relayed', handle: 'term_1' },
+        { hostId: 'host-laptop' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [{ hostId: 'host-build' }]
+    })
+  })
+
+  it('merges relayed twin entries sharing an installationId while keeping distinct same-name servers ambiguous', () => {
+    const dualDesktopRelays = [
+      {
+        pairedHostId: 'desktop-a',
+        executionHost: 'runtime:env-dev-a' as const,
+        name: 'Dev Box',
+        installationId: 'inst-dev'
+      },
+      {
+        pairedHostId: 'desktop-b',
+        executionHost: 'runtime:env-dev-b' as const,
+        name: 'Dev Box',
+        installationId: 'inst-dev'
+      }
+    ]
+
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'Dev Box', handle: 'term_1' },
+        { hostId: 'desktop-a' },
+        [],
+        dualDesktopRelays
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [
+        { hostId: 'desktop-a', executionHost: 'runtime:env-dev-a' },
+        { hostId: 'desktop-b', executionHost: 'runtime:env-dev-b' }
+      ]
+    })
+
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'inst-dev', handle: 'term_1' },
+        { hostId: 'desktop-a' },
+        [],
+        dualDesktopRelays
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [
+        { hostId: 'desktop-a', executionHost: 'runtime:env-dev-a' },
+        { hostId: 'desktop-b', executionHost: 'runtime:env-dev-b' }
+      ]
+    })
+
+    expect(
+      resolveMobileClientFocusTargets(
+        'desktop-a',
+        { environmentName: 'Dev Box' },
+        [],
+        dualDesktopRelays
+      )
+    ).toEqual([
+      { hostId: 'desktop-a', executionHost: 'runtime:env-dev-a' },
+      { hostId: 'desktop-b', executionHost: 'runtime:env-dev-b' }
+    ])
+
+    const distinctSameNameRelays = [
+      {
+        pairedHostId: 'desktop-a',
+        executionHost: 'runtime:env-dev-1' as const,
+        name: 'Dev Box',
+        installationId: 'inst-dev-1'
+      },
+      {
+        pairedHostId: 'desktop-b',
+        executionHost: 'runtime:env-dev-2' as const,
+        name: 'Dev Box',
+        installationId: 'inst-dev-2'
+      }
+    ]
+
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'Dev Box', handle: 'term_1' },
+        { hostId: 'desktop-a' },
+        [],
+        distinctSameNameRelays
+      )
+    ).toEqual({ kind: 'ambiguous' })
   })
 })

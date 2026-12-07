@@ -258,6 +258,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   return (
     <BotGroupTranscriptOwner
       context={files}
+      hostId={hostId}
       sessionId={turn.sessionId}
       tabId={tabId}
       isVisible={isVisible}

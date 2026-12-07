@@ -74,7 +74,10 @@ export async function revealPairedTerminalOnClient(
     )
   }
   const targetRuntimeId =
-    remoteStatus?.result.runtime.runtimeId ?? environment.runtimeId ?? undefined
+    showResponse._meta?.runtimeId ||
+    remoteStatus?.result.runtime.runtimeId ||
+    environment.runtimeId ||
+    undefined
   const revealed = await local.call<{ reveal: RuntimeTerminalReveal }>(
     'terminal.reveal',
     {

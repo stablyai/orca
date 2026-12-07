@@ -50,8 +50,13 @@ export function NativeChatLinkPeekProvider({
   )
   const parsedHost = parseExecutionHostId(hostId)
   const runtimeEnvironmentId =
-    fileLinkContext?.runtimeEnvironmentId ??
-    (parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null)
+    fileLinkContext !== null
+      ? fileLinkContext.runtimeEnvironmentId
+      : parsedHost?.kind === 'runtime'
+        ? parsedHost.environmentId
+        : parsedHost?.kind === 'local'
+          ? null
+          : undefined
   const githubRoutingAuthorityKey = useAppStore((state) => {
     const match = fileLinkContext
       ? resolveOwnerOrLocal(state, { workspaceId: fileLinkContext.worktreeId, hostId })
@@ -62,7 +67,9 @@ export function NativeChatLinkPeekProvider({
     () => ({
       githubRepo,
       githubRoutingAuthorityKey,
-      webPreviews: webPreviewsEnabled ? { runtimeEnvironmentId } : null,
+      webPreviews: webPreviewsEnabled
+        ? { runtimeEnvironmentId: runtimeEnvironmentId ?? null }
+        : null,
       runtimeEnvironmentId
     }),
     [githubRepo, githubRoutingAuthorityKey, runtimeEnvironmentId, webPreviewsEnabled]

@@ -26,7 +26,8 @@ export type TerminalClientFocusRuntime = Partial<ClientAskListenerOwner> & {
 
 type PendingFocusAnswer = {
   pairedDeviceId: string
-  resolve: (navigated: boolean) => void
+  onAnswer: (navigated: boolean) => boolean
+  onDisconnect: () => void
 }
 
 export type TerminalClientFocusOutcome = {
@@ -73,7 +74,7 @@ export class TerminalClientFocusRegistry {
       this.subscribersByDevice.delete(subscriber.pairedDeviceId)
       for (const answer of this.pending.values()) {
         if (answer.pairedDeviceId === subscriber.pairedDeviceId) {
-          answer.resolve(false)
+          answer.onDisconnect()
         }
       }
     }
@@ -85,8 +86,7 @@ export class TerminalClientFocusRegistry {
     if (!answer || answer.pairedDeviceId !== caller.pairedDeviceId) {
       return false
     }
-    answer.resolve(result.navigated)
-    return true
+    return answer.onAnswer(result.navigated)
   }
 
   /** Resolves `--on-client <selector>` to one connected paired device by deviceId, installationId, or name. */
@@ -161,23 +161,51 @@ export class TerminalClientFocusRegistry {
     const { pairedDeviceId, clientName } = this.resolveDevice(runtime, selector)
     const requestId = randomUUID()
     const navigated = await new Promise<boolean>((resolve) => {
+      let settled = false
+      let dispatching = true
+      let deliveredCount = 0
+      let falseAnswers = 0
       const timer = setTimeout(() => finish(false), timeoutMs)
       const finish = (value: boolean): void => {
+        if (settled) {
+          return
+        }
+        settled = true
         clearTimeout(timer)
         this.pending.delete(requestId)
         resolve(value)
       }
-      this.pending.set(requestId, { pairedDeviceId, resolve: finish })
-      let delivered = false
+      this.pending.set(requestId, {
+        pairedDeviceId,
+        onAnswer: (value) => {
+          if (settled) {
+            return false
+          }
+          if (value) {
+            finish(true)
+            return true
+          }
+          falseAnswers += 1
+          if (!dispatching && falseAnswers >= deliveredCount) {
+            finish(false)
+          }
+          return true
+        },
+        onDisconnect: () => finish(false)
+      })
       for (const subscriber of this.subscribersByDevice.get(pairedDeviceId) ?? []) {
+        if (settled) {
+          break
+        }
         try {
           subscriber.emit({ type: 'terminalFocusRequested', requestId, target })
-          delivered = true
+          deliveredCount += 1
         } catch {
           // That socket is gone; its cleanup unregisters it.
         }
       }
-      if (!delivered) {
+      dispatching = false
+      if (deliveredCount === 0 || falseAnswers >= deliveredCount) {
         finish(false)
       }
     })

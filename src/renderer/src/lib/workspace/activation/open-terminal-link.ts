@@ -1,8 +1,11 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { findTerminalHandleTarget } from '@/components/terminal-pane/links/handles/terminal-handle-links'
+import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import {
   isLocalTerminalEnvironment,
   resolveTerminalEnvironmentMatch,
@@ -10,7 +13,8 @@ import {
 } from '../../../../../shared/bots/bot-terminal-references'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type {
   RuntimeTerminalFocus,
@@ -20,7 +24,8 @@ import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { revealTerminalPane } from './reveal-terminal-pane'
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { activateAndRevealWorkspace } from './worktree-activation'
 
 export type DesktopTerminalEnvironmentCandidate = {
   id: string
@@ -28,10 +33,69 @@ export type DesktopTerminalEnvironmentCandidate = {
   runtimeId?: string | null
 }
 
+export type LocalDesktopHostIdentity = {
+  runtimeId?: string | null
+  machineName?: string | null
+  installationId?: string | null
+}
+
 export type DesktopTerminalTargetResolution =
   | { kind: 'targets'; environmentIds: (string | null)[] }
   | { kind: 'ambiguous' }
   | { kind: 'missing' }
+
+/** True only when `selector` explicitly identifies this computer (runtimeId, installationId, or machineName). */
+export function matchesLocalDesktopHostIdentity(
+  selector: string | null | undefined,
+  identity: LocalDesktopHostIdentity | null | undefined
+): boolean {
+  const trimmed = selector?.trim()
+  if (!trimmed || !identity) {
+    return false
+  }
+  const bare = trimmed.startsWith('runtime:') ? trimmed.slice('runtime:'.length) : trimmed
+  if (identity.runtimeId && (trimmed === identity.runtimeId || bare === identity.runtimeId)) {
+    return true
+  }
+  if (
+    identity.installationId &&
+    (trimmed === identity.installationId || bare === identity.installationId)
+  ) {
+    return true
+  }
+  const machineName = identity.machineName?.trim()
+  if (machineName && trimmed.toLowerCase() === machineName.toLowerCase()) {
+    return true
+  }
+  return false
+}
+
+/** Checks whether `tabId` is locally mirrored under `worktreeId` and (when given) still contains `leafId`. */
+export function checkLocalDesktopTerminalTarget(
+  state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
+  worktreeId: string,
+  tabId: string,
+  leafId: string | null
+): 'matched' | 'leaf-missing' | 'tab-missing' {
+  const tabs = state.tabsByWorktree?.[worktreeId] ?? []
+  if (!tabs.some((tab) => tab.id === tabId)) {
+    return 'tab-missing'
+  }
+  if (leafId === null) {
+    return 'matched'
+  }
+  const layout = state.terminalLayoutsByTabId?.[tabId]
+  if (!layout) {
+    return 'leaf-missing'
+  }
+  if (
+    collectLeafIds(layout.root).includes(leafId) ||
+    Boolean(layout.ptyIdsByLeafId && Object.hasOwn(layout.ptyIdsByLeafId, leafId))
+  ) {
+    return 'matched'
+  }
+  return 'leaf-missing'
+}
 
 /** Resolves a `terminal:` link's environment selector to candidate desktop runtime environment IDs (`null` = local). */
 export function resolveDesktopTerminalEnvironmentTargets(
@@ -62,6 +126,50 @@ export function toDesktopWindowTabId(tabId: string, environmentId: string | null
     : tabId
 }
 
+async function tryRevealTerminalOnDesktopHost(args: {
+  environmentId: string | null
+  worktreeId: string
+  tabId: string
+  leafId: string | null
+  executionHostId: ExecutionHostId
+  allowOwnerActivationFallback: boolean
+}): Promise<boolean> {
+  const activated = activateAndRevealWorkspace(args.worktreeId, {
+    executionHostId: args.executionHostId
+  })
+  if (activated === false) {
+    return false
+  }
+  const windowTabId = toDesktopWindowTabId(args.tabId, args.environmentId)
+  const localCheck = checkLocalDesktopTerminalTarget(
+    useAppStore.getState(),
+    args.worktreeId,
+    windowTabId,
+    args.leafId
+  )
+  if (localCheck === 'matched') {
+    activateTabAndFocusPane(windowTabId, args.leafId, { flashFocusedPane: true })
+    void activateTerminalTabOnOwner(args.worktreeId, windowTabId, args.leafId, args.environmentId)
+    return true
+  }
+  if (localCheck === 'leaf-missing') {
+    return false
+  }
+  if (!args.allowOwnerActivationFallback || !args.environmentId) {
+    return false
+  }
+  const ownerActivation = activateTerminalTabOnOwner(
+    args.worktreeId,
+    windowTabId,
+    args.leafId,
+    args.environmentId
+  )
+  if (!ownerActivation) {
+    return false
+  }
+  return await ownerActivation
+}
+
 /** Reveals a terminal pane on the local host or a paired server, loading the server's catalog once if needed. */
 export async function revealTerminalOnDesktopHost(args: {
   environmentId: string | null
@@ -72,14 +180,13 @@ export async function revealTerminalOnDesktopHost(args: {
   const executionHostId = args.environmentId
     ? toRuntimeExecutionHostId(args.environmentId)
     : LOCAL_EXECUTION_HOST_ID
-  const reveal = (): boolean =>
-    revealTerminalPane({
-      worktreeId: args.worktreeId,
-      tabId: toDesktopWindowTabId(args.tabId, args.environmentId),
-      leafId: args.leafId,
-      executionHostId
+  if (
+    await tryRevealTerminalOnDesktopHost({
+      ...args,
+      executionHostId,
+      allowOwnerActivationFallback: false
     })
-  if (reveal()) {
+  ) {
     return true
   }
   if (!args.environmentId) {
@@ -87,7 +194,11 @@ export async function revealTerminalOnDesktopHost(args: {
   }
   try {
     await useAppStore.getState().fetchRuntimeEnvironmentRepos(args.environmentId)
-    return reveal()
+    return await tryRevealTerminalOnDesktopHost({
+      ...args,
+      executionHostId,
+      allowOwnerActivationFallback: true
+    })
   } catch {
     return false
   }
@@ -161,9 +272,23 @@ export async function openDesktopTerminalLink(
     return false
   }
   if (resolution.kind === 'missing') {
-    // Allow a link naming this computer's own hostname to resolve locally if the terminal is here.
-    if (await openHandleOnDesktopEnvironment(reference.handle, null)) {
-      return true
+    const localStatus = await window.api.runtime?.getStatus?.().catch(() => null)
+    const matchesLocal = matchesLocalDesktopHostIdentity(reference.environment, {
+      runtimeId: localStatus?.runtimeId,
+      machineName: localStatus?.machineName,
+      installationId: localStatus?.hostDescriptor?.installationId
+    })
+    if (matchesLocal) {
+      if (await openHandleOnDesktopEnvironment(reference.handle, null)) {
+        return true
+      }
+      toast.info(
+        translate(
+          'bots.terminalLink.unavailable',
+          'Terminal is no longer running or its host is unreachable.'
+        )
+      )
+      return false
     }
     toast.info(
       translate(

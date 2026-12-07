@@ -300,6 +300,7 @@ export function BotGroupChat({
             >
               <BotGroupTranscriptOwner
                 context={roomContext}
+                hostId={group?.hostId}
                 sessionId={null}
                 tabId={tabId}
                 isVisible={isVisible}

@@ -18,8 +18,14 @@ export type PendingMobileTerminalLink = {
   origin: MobileTerminalLinkOrigin | null
 }
 
+export type MobileTerminalLinkBridgeForwarder = (
+  reference: BotTerminalReference,
+  origin: MobileTerminalLinkOrigin | null
+) => void
+
 let nextId = 0
 let pending: PendingMobileTerminalLink | null = null
+let bridgeForwarder: MobileTerminalLinkBridgeForwarder | null = null
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -28,10 +34,21 @@ function emit(): void {
   }
 }
 
+/** Installs a WebView-to-native forwarder on page builds; null restores the native store path. */
+export function publishMobileTerminalLinkBridge(
+  forwarder: MobileTerminalLinkBridgeForwarder | null
+): void {
+  bridgeForwarder = forwarder
+}
+
 export function requestMobileTerminalLink(
   reference: BotTerminalReference,
   origin: MobileTerminalLinkOrigin | null
 ): void {
+  if (bridgeForwarder) {
+    bridgeForwarder(reference, origin)
+    return
+  }
   pending = { id: ++nextId, reference, origin }
   emit()
 }

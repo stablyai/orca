@@ -23,6 +23,7 @@ import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/
 import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
 import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
+import { getPublishedHostDescriptor } from '../runtime/hosts/platform-probe/host-descriptor'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
@@ -109,7 +110,11 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
       ensureBundledMobileWebBundleCheckedAsync()
     ])
-    return runtime.getStatus()
+    const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
+    return {
+      ...runtime.getStatus(),
+      ...(hostDescriptor ? { hostDescriptor } : {})
+    }
   })
 
   // Registry build walks every method; do it once, not per IPC call.

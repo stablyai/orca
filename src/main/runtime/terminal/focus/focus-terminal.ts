@@ -201,11 +201,17 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
       }
       const recorded = this.paneOfPty(pty.pty)
       const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
+      const tabId = recorded.tabId ?? pty.record.tabId
+      const leafId =
+        parsedPaneKey?.leafId ??
+        (recorded.tabId === null || recorded.tabId === pty.record.tabId
+          ? (pty.record.leafId ?? null)
+          : null)
       return {
         handle,
         worktreeId: pty.pty.worktreeId,
-        tabId: recorded.tabId ?? pty.record.tabId,
-        leafId: parsedPaneKey?.leafId ?? pty.record.leafId ?? null
+        tabId,
+        leafId
       }
     }
     this.assertGraphReady()

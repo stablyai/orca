@@ -80,4 +80,43 @@ describe('TerminalClientFocusRegistry', () => {
       code: 'invalid_argument'
     })
   })
+
+  it('waits for another stream when one of two streams on a device answers false first', async () => {
+    const registry = new TerminalClientFocusRegistry({ timeoutMs: 2_000 })
+    const firstEvents: TerminalClientFocusRequestEvent[] = []
+    const secondEvents: TerminalClientFocusRequestEvent[] = []
+    registry.register({
+      pairedDeviceId: 'mac-1',
+      pairedDeviceName: 'Studio Mac',
+      clientKind: 'runtime',
+      emit: (event) => firstEvents.push(event)
+    })
+    registry.register({
+      pairedDeviceId: 'mac-1',
+      pairedDeviceName: 'Studio Mac',
+      clientKind: 'runtime',
+      emit: (event) => secondEvents.push(event)
+    })
+
+    const pending = registry.requestFocus(runtime, 'mac-1', TARGET)
+    expect(firstEvents).toHaveLength(1)
+    expect(secondEvents).toHaveLength(1)
+    const { requestId } = firstEvents[0]!
+    expect(secondEvents[0]!.requestId).toBe(requestId)
+
+    expect(registry.settle({ pairedDeviceId: 'mac-1' }, { requestId, navigated: false })).toBe(true)
+    expect(registry.settle({ pairedDeviceId: 'mac-1' }, { requestId, navigated: true })).toBe(true)
+
+    await expect(pending).resolves.toEqual({ navigated: true, client: 'Studio Mac' })
+
+    const allFalsePending = registry.requestFocus(runtime, 'mac-1', TARGET)
+    const secondRequestId = firstEvents[1]!.requestId
+    expect(
+      registry.settle({ pairedDeviceId: 'mac-1' }, { requestId: secondRequestId, navigated: false })
+    ).toBe(true)
+    expect(
+      registry.settle({ pairedDeviceId: 'mac-1' }, { requestId: secondRequestId, navigated: false })
+    ).toBe(true)
+    await expect(allFalsePending).resolves.toEqual({ navigated: false, client: 'Studio Mac' })
+  })
 })

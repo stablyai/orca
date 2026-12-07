@@ -66,6 +66,8 @@ import {
   webKitRunsThePage
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-ios-too-old'
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
+import { publishMobileTerminalLinkBridge } from '../src/components/markdown/links/markdown-terminal-link-handler'
+import { BRIDGE_TERMINAL_OPEN_VERB } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-terminal-open-verb'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
@@ -233,6 +235,26 @@ bootstrapShellPage({
           }
         : (url) => client.notifyExternalLink(url),
       bridgeExternalLinkMaxChars((grant) => session.grants.native.includes(grant))
+    )
+    publishMobileTerminalLinkBridge(
+      session.grants.native.includes(BRIDGE_TERMINAL_OPEN_VERB)
+        ? (reference, origin) => {
+            void client
+              .callNativeVerb(BRIDGE_TERMINAL_OPEN_VERB, {
+                handle: reference.handle,
+                environment: reference.environment,
+                origin: origin
+                  ? {
+                      hostId: origin.hostId,
+                      ...(origin.executionHost ? { executionHost: origin.executionHost } : {})
+                    }
+                  : session.host?.id
+                    ? { hostId: session.host.id }
+                    : null
+              })
+              .catch(() => {})
+          }
+        : null
     )
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
     const canReturnConnectorLinks = session.grants.native.includes(BRIDGE_CONNECTOR_RETURN_GRANT)

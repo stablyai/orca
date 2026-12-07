@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Alert } from 'react-native'
-import * as z from 'zod'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { TerminalClientFocusTarget } from '../../../../src/shared/terminal/client-focus/terminal-client-focus-protocol'
 import {
@@ -17,19 +16,21 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { openMobileAgentMessageTerminal } from '../../session/tabs/mobile-agent-message-terminal'
-import { sessionTabsListRead } from '../../session/tabs/mobile-session-tab-read-operations'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import {
-  relaysToServers,
-  scopeRpcClientToExecutionHost
-} from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { relaysToServers } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { sessionTerminalClientFocusResult } from '../session/mobile-session-terminal-operations'
 import {
-  resolveMobileClientFocusTarget,
+  acquireConnectedHostClient,
+  executeMobileClientFocusRequest,
+  scopedClientForPlace,
+  sortPlacesConnectedFirst,
+  type CollectedMobileHostCandidates
+} from './mobile-terminal-focus-execution'
+import {
   resolveMobileTerminalEnvironmentTargets,
   type MobileTerminalDirectHostCandidate,
   type MobileTerminalHostPlace,
@@ -38,31 +39,9 @@ import {
 
 const TERMINAL_LINK_OPEN_TIMEOUT_MS = 10_000
 
-const tabsSchema = z.object({
-  tabs: z.array(
-    z.object({
-      type: z.string(),
-      id: z.string().min(1),
-      terminal: z.string().nullable().optional(),
-      parentTabId: z.string().optional(),
-      leafId: z.string().optional()
-    })
-  )
-})
-
-function scopedClientForPlace(pairedClient: RpcClient, place: MobileTerminalHostPlace): RpcClient {
-  return place.executionHost && place.executionHost !== LOCAL_EXECUTION_HOST_ID
-    ? scopeRpcClientToExecutionHost(pairedClient, place.executionHost)
-    : pairedClient
-}
-
 async function collectMobileHostCandidates(
   allClients: readonly { hostId: string; client: RpcClient }[]
-): Promise<{
-  directHosts: MobileTerminalDirectHostCandidate[]
-  relayedHosts: MobileTerminalRelayedHostCandidate[]
-  clientsByHostId: Map<string, RpcClient>
-}> {
+): Promise<CollectedMobileHostCandidates> {
   const clientsByHostId = new Map(allClients.map((entry) => [entry.hostId, entry.client]))
   const catalog = await loadHostCatalog().catch(() => [])
   const profiles = sortHostsByLastConnected(selectConnectableHostProfiles(catalog))
@@ -104,7 +83,7 @@ async function collectMobileHostCandidates(
         return
       }
       const feed = relayHostsFeed(client)
-      const hosts = feed.getAllSnapshot() ?? (await feed.readAll().catch(() => null))
+      const hosts = await feed.readAll().catch(() => null)
       if (!hosts) {
         return
       }
@@ -120,44 +99,6 @@ async function collectMobileHostCandidates(
   )
 
   return { directHosts, relayedHosts, clientsByHostId }
-}
-
-async function resolvePaneKeyForFocusTarget(
-  client: RpcClient,
-  target: TerminalClientFocusTarget
-): Promise<string | undefined> {
-  if (target.leafId) {
-    return `${target.tabId}:${target.leafId}`
-  }
-  if (client.getState() !== 'connected') {
-    return undefined
-  }
-  try {
-    const response = await sessionTabsListRead.request(
-      client,
-      { worktree: `id:${target.worktreeId}` },
-      { timeoutMs: 4000, failWhenDisconnected: true }
-    )
-    if (!response.ok) {
-      return undefined
-    }
-    const parsed = tabsSchema.safeParse(response.result)
-    if (!parsed.success) {
-      return undefined
-    }
-    const match = parsed.data.tabs.find(
-      (tab) =>
-        tab.type === 'terminal' &&
-        ((target.handle && tab.terminal === target.handle) ||
-          (tab.parentTabId ?? tab.id) === target.tabId)
-    )
-    if (!match?.leafId) {
-      return undefined
-    }
-    return `${match.parentTabId ?? match.id}:${match.leafId}`
-  } catch {
-    return undefined
-  }
 }
 
 /** Handles both tapped `terminal:` markdown links and incoming `orca terminal switch --on-client` focus requests. */
@@ -225,24 +166,39 @@ export function MobileTerminalFocusRouter(): null {
           return
         }
         const deadline = Date.now() + TERMINAL_LINK_OPEN_TIMEOUT_MS
-        for (const place of resolution.targets) {
-          const pairedClient = clientsByHostId.get(place.hostId)
-          if (!pairedClient || pairedClient.getState() !== 'connected') {
-            continue
-          }
-          const scopedClient = scopedClientForPlace(pairedClient, place)
-          const opened = await openMobileAgentMessageTerminal(
-            scopedClient,
-            link.reference.handle,
+        const orderedTargets = sortPlacesConnectedFirst(resolution.targets, clientsByHostId)
+        for (const place of orderedTargets) {
+          const acquired = await acquireConnectedHostClient(
+            rpcClients,
+            place.hostId,
             isCurrent,
-            deadline
+            deadline,
+            clientsByHostId.get(place.hostId)
           )
           if (!isCurrent()) {
+            acquired?.release()
             return
           }
-          if (!('failure' in opened)) {
-            navigateToPlace(place, opened.worktreeId, opened.paneKey)
-            return
+          if (!acquired) {
+            continue
+          }
+          try {
+            const scopedClient = scopedClientForPlace(acquired.client, place)
+            const opened = await openMobileAgentMessageTerminal(
+              scopedClient,
+              link.reference.handle,
+              isCurrent,
+              deadline
+            )
+            if (!isCurrent()) {
+              return
+            }
+            if (!('failure' in opened)) {
+              navigateToPlace(place, opened.worktreeId, opened.paneKey)
+              return
+            }
+          } finally {
+            acquired.release()
           }
         }
         if (isCurrent()) {
@@ -277,26 +233,14 @@ export function MobileTerminalFocusRouter(): null {
     ) => {
       let navigated = false
       try {
-        const { directHosts, relayedHosts, clientsByHostId } = await collectMobileHostCandidates(
-          rpcClients.getAllClients()
-        )
-        const place = resolveMobileClientFocusTarget(
+        navigated = await executeMobileClientFocusRequest({
           originHostId,
+          originClient,
           target,
-          directHosts,
-          relayedHosts
-        )
-        if (place) {
-          const pairedClient = clientsByHostId.get(place.hostId)
-          const scopedClient = pairedClient ? scopedClientForPlace(pairedClient, place) : null
-          const paneKey = scopedClient
-            ? await resolvePaneKeyForFocusTarget(scopedClient, target)
-            : target.leafId
-              ? `${target.tabId}:${target.leafId}`
-              : undefined
-          navigateToPlace(place, target.worktreeId, paneKey)
-          navigated = true
-        }
+          rpcClients,
+          collectCandidates: collectMobileHostCandidates,
+          navigateToPlace
+        })
       } catch {
         navigated = false
       }

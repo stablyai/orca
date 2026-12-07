@@ -81,8 +81,11 @@ export function botTerminalReference(
     .replace(/\s+/g, ' ')
     .trim()
   const env = environment?.trim()
-  const destination = env
-    ? `${TERMINAL_LINK_PREFIX}${encodeURIComponent(env)}:${handle}`
+  const encodedEnv = env
+    ? encodeURIComponent(env).replace(/[()]/g, (char) => (char === '(' ? '%28' : '%29'))
+    : null
+  const destination = encodedEnv
+    ? `${TERMINAL_LINK_PREFIX}${encodedEnv}:${handle}`
     : `${TERMINAL_LINK_PREFIX}${handle}`
   return `[${words || handle}](${destination})`
 }

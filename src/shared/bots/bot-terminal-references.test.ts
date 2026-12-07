@@ -55,6 +55,25 @@ describe('bot terminal references', () => {
     expect(isLocalTerminalEnvironment('build-server')).toBe(false)
   })
 
+  it('percent-encodes parentheses in environment names so Markdown destinations stay intact', () => {
+    for (const envName of ['Build)Server', 'Build(Server', 'Build Server (staging)']) {
+      const formatted = botTerminalReference('Build Log', 'term_paren_1', envName)
+      expect(formatted).not.toMatch(/\]\([^)]*\([^)]*\)/)
+      const match = /^\[Build Log\]\(([^()]+)\)$/.exec(formatted)
+      expect(match?.[1]).toBeTruthy()
+      expect(parseBotTerminalReference(match?.[1])).toEqual({
+        environment: envName,
+        handle: 'term_paren_1'
+      })
+    }
+    expect(botTerminalReference('Build Log', 'term_paren_1', 'Build)Server')).toBe(
+      '[Build Log](terminal:Build%29Server:term_paren_1)'
+    )
+    expect(botTerminalReference('Build Log', 'term_paren_1', 'Build(Server')).toBe(
+      '[Build Log](terminal:Build%28Server:term_paren_1)'
+    )
+  })
+
   it('resolves environment selectors by id, runtime:<id>, runtimeId, or case-insensitive name', () => {
     const hosts = [
       { id: 'env-build', name: 'Build Server', runtimeId: 'rt-build' },

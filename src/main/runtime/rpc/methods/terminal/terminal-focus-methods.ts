@@ -1,5 +1,8 @@
 import { defineMethod, notShared } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   navigationTargetsHost,
   resolveRuntimeNavigationTarget
@@ -19,11 +22,17 @@ export const TERMINAL_FOCUS_METHODS = [
     name: 'terminal.focus',
     ...notShared('workspace'),
     params: TerminalFocus,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (params, { runtime, clientKind, callerScope }) => {
       if (params.onClient) {
         if (clientKind === 'mobile') {
           throw Object.assign(
             new Error('terminal.focus with onClient is not available to mobile callers.'),
+            { code: 'forbidden' }
+          )
+        }
+        if (callerScope?.kind === 'bot-share') {
+          throw Object.assign(
+            new Error('terminal.focus with onClient is not available to shared bot callers.'),
             { code: 'forbidden' }
           )
         }
@@ -82,6 +91,32 @@ export const TERMINAL_FOCUS_METHODS = [
         )
       }
       if (params.onClient) {
+        const parsedExecutionHost = params.executionHostId
+          ? parseExecutionHostId(params.executionHostId)
+          : null
+        let environmentId = params.environmentId
+        let environmentName = params.environmentName
+        let targetRuntimeId = params.targetRuntimeId
+        if (!environmentId && parsedExecutionHost && parsedExecutionHost.kind !== 'local') {
+          environmentId =
+            parsedExecutionHost.kind === 'runtime'
+              ? parsedExecutionHost.environmentId
+              : parsedExecutionHost.id
+        }
+        if (parsedExecutionHost?.kind === 'runtime' && (!targetRuntimeId || !environmentName)) {
+          try {
+            const environments = await listEnvironments(getAppEnvironment().getPath('userData'))
+            const matched = environments.find(
+              (environment) => environment.id === parsedExecutionHost.environmentId
+            )
+            if (matched) {
+              targetRuntimeId ??= matched.runtimeId ?? undefined
+              environmentName ??= matched.name
+            }
+          } catch {
+            // Fall back to carrying environmentId alone when the environment store is unavailable.
+          }
+        }
         const outcome = await getTerminalClientFocusRegistry(runtime).requestFocus(
           runtime,
           params.onClient,
@@ -90,9 +125,9 @@ export const TERMINAL_FOCUS_METHODS = [
             worktreeId: params.worktreeId,
             tabId: params.tabId,
             leafId: params.leafId ?? null,
-            ...(params.targetRuntimeId ? { targetRuntimeId: params.targetRuntimeId } : {}),
-            ...(params.environmentName ? { environmentName: params.environmentName } : {}),
-            ...(params.environmentId ? { environmentId: params.environmentId } : {})
+            ...(targetRuntimeId ? { targetRuntimeId } : {}),
+            ...(environmentName ? { environmentName } : {}),
+            ...(environmentId ? { environmentId } : {})
           }
         )
         return {
