@@ -95,6 +95,21 @@ export function MobileNativeChatMessageActionsSheet({
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
   const day = message.timestamp != null ? time.dayLabel(message.timestamp) : ''
+  const copyText = (value: string) => {
+    // Copy is silent; only a failure buzzes.
+    void clipboard.writeText(value).catch((error: unknown) => {
+      triggerError()
+      Alert.alert(
+        translate('chat.messageActionsSheet.copyFailed', 'Copy failed'),
+        error instanceof Error
+          ? error.message
+          : translate(
+              'chat.messageActionsSheet.clipboardRejected',
+              'The clipboard rejected the text.'
+            )
+      )
+    })
+  }
   const editAction: ActionSheetAction = {
     id: 'editAndResend',
     label: editAndResendLabel,
@@ -114,11 +129,7 @@ export function MobileNativeChatMessageActionsSheet({
           label: t('chat.messageActionsSheet.copyAndStartNewChat', 'Copy & start new chat'),
           icon: MessageSquarePlus,
           disabled: newChatOffer !== 'available',
-          onPress: () =>
-            fork.startNewChatWithMessage(
-              message,
-              (full) => void clipboard.writeText(full).catch(() => {})
-            )
+          onPress: () => fork.startNewChatWithMessage(message, copyText)
         }
       : null
 
@@ -155,21 +166,7 @@ export function MobileNativeChatMessageActionsSheet({
               label: t('chat.messageActionsSheet.copyMessage', 'Copy message'),
               icon: Copy,
               disabled: text.length === 0,
-              onPress: () => {
-                // Copy is silent; only a failure buzzes.
-                void clipboard.writeText(text).catch((error: unknown) => {
-                  triggerError()
-                  Alert.alert(
-                    translate('chat.messageActionsSheet.copyFailed', 'Copy failed'),
-                    error instanceof Error
-                      ? error.message
-                      : translate(
-                          'chat.messageActionsSheet.clipboardRejected',
-                          'The clipboard rejected the text.'
-                        )
-                  )
-                })
-              }
+              onPress: () => copyText(text)
             },
             {
               id: 'selectText',
