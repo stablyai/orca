@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppWindow, GitBranch, Moon, Pause, Users } from 'lucide-react'
+import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -160,7 +160,7 @@ export function BotSidebarOptionsMenu({
       />
       {showHidePoppedOut ? (
         <FilterToggleRow
-          icon={<AppWindow className="size-3.5" />}
+          icon={<SquareArrowOutUpRight className="size-3.5" />}
           label={t('bots.options.hidePoppedOut', 'Hide popped-out bots')}
           checked={view.hidePoppedOutBots}
           onChange={(hidePoppedOutBots) => setView({ hidePoppedOutBots })}

@@ -1,11 +1,11 @@
 import type React from 'react'
 import {
-  AppWindow,
   CalendarClock,
   GitBranch,
   GitCommitHorizontal,
   MonitorSmartphone,
   Moon,
+  SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -151,7 +151,7 @@ export function HidePoppedOutWorkspacesFilterRow(): React.JSX.Element | null {
   }
   return (
     <FilterToggleRow
-      icon={<AppWindow className="size-3.5" />}
+      icon={<SquareArrowOutUpRight className="size-3.5" />}
       label={t(
         'auto.components.sidebar.SidebarWorkspaceFilterSection.poppedOut',
         'Hide popped-out workspaces'

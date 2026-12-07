@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import {
-  AppWindow,
   CalendarClock,
   Check,
   FolderPlus,
@@ -9,6 +8,7 @@ import {
   ListFilter,
   Moon,
   Server,
+  SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -233,7 +233,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
         />
         {showHidePoppedOut && (
           <FilterToggleRow
-            icon={<AppWindow className="size-3.5" />}
+            icon={<SquareArrowOutUpRight className="size-3.5" />}
             label={t(
               'auto.components.sidebar.SidebarFilter.poppedOut',
               'Hide popped-out workspaces'
