@@ -23,24 +23,13 @@ import {
 } from './host-section-header-path'
 import { getProjectGroupExecutionHostIdForRows, getVisibleSidebarHostIds } from './host-filtering'
 import { countWorkspaceRows } from './host-section-workspace-count'
+import { buildGroupByHostSectionRows } from './host-section-occurrences'
 import { localizeProjectHeader, localizeRowsToHost } from './project-header-localization'
 
-export type HostHeaderRow = {
+export type HostHeaderRow = Omit<HostSectionOption, 'id'> & {
   type: 'host-header'
   key: string
   hostId: ExecutionHostId
-  kind: ExecutionHostKind
-  label: string
-  isDefaultLocalLabel?: boolean
-  detail: string
-  health: ExecutionHostHealth
-  // Keep skew direction to deep-link the appropriate client/server update guidance.
-  compatibility?: RuntimeCompatVerdict
-  // Why: a revoked pairing needs "Re-pair", not the update guidance a version block gets.
-  blockedReason?: RuntimeHostBlockedReason
-  // A VM-backed host's lifecycle explains suspended/waking/resume-failed without a transport fault.
-  vmState?: ExecutionHostVmState
-  connectionStatus?: SshConnectionStatus
   collapsed: boolean
   count: number
 }
@@ -105,7 +94,14 @@ export function addHostSectionRows(args: {
   preferProjectGrouping?: boolean
   /** Places a project group with no rows of its own in its projects' host sections. */
   getProjectGroupHostIds?: (groupId: string) => readonly ExecutionHostId[]
+  /** Group by Host: rows planned flat; wrapped in host sections regardless of the Hosts filter. */
+  groupByHost?: boolean
+  /** Each host's workspace count from the plan, which builds no rows for a collapsed host. */
+  hostWorkspaceCounts?: ReadonlyMap<ExecutionHostId, number>
 }): HostSectionRow[] {
+  if (args.groupByHost) {
+    return buildGroupByHostSectionRows(args, getRowHostId, getFallbackHost)
+  }
   const visibleHostIds = getVisibleSidebarHostIds(
     args.visibleWorkspaceHostIds,
     args.workspaceHostScope
