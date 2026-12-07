@@ -76,10 +76,15 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(52)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(55)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'starter_person')).toBe(true)
+      expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'brief_context')).toBe(true)
       expect(TAKE_COLUMNS.filter(([table, column]) => !db.hasColumn(table, column))).toEqual([])
       expect(db.hasColumn('dispatch_contexts', 'creator_turn_source')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'origin_ref')).toBe(true)
@@ -142,6 +147,29 @@ describe('v47-v48 bot dispatch migrations', () => {
     raw.close()
 
     expectCurrentSchema(path, taskId)
+  })
+
+  it('reads a chat’s acts-for record written before list holders as it was written', () => {
+    const path = dbPath()
+    new OrchestrationDb(path).close()
+    const raw = new Database(path)
+    raw.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN list_holder')
+    raw
+      .prepare('INSERT INTO bot_conversation_acts_for (session_id, acts_for) VALUES (?, ?)')
+      .run('chat-before', JSON.stringify([{ kind: 'owner' }]))
+    raw.close()
+
+    const db = new OrchestrationDb(path)
+    try {
+      expect(db.getBotConversationActsFor('chat-before')).toEqual({ actsFor: [{ kind: 'owner' }] })
+      db.recordBotConversationActsFor('chat-after', {
+        actsFor: [{ kind: 'owner' }],
+        listHolder: 'teammate:a:b'
+      })
+      expect(db.getBotConversationActsFor('chat-after')?.listHolder).toBe('teammate:a:b')
+    } finally {
+      db.close()
+    }
   })
 
   it('adds the pending-notice table to a current-version database a build before it wrote', () => {

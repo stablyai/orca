@@ -1,3 +1,4 @@
+import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useCallback } from 'react'
 import type React from 'react'
 import type { RefObject } from 'react'
@@ -12,8 +13,6 @@ import {
 } from '../navigation/file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
-import { useAppStore } from '@/store'
-import { findLocalMacOpenEditFileAlias } from '@/store/slices/editor/file-ids/editor-file-ids'
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
@@ -26,6 +25,7 @@ type UseFileExplorerHandlersParams = {
       language: string
       mode: 'edit'
       runtimeEnvironmentId?: string | null
+      readOnly?: boolean
     },
     options?: {
       preview?: boolean
@@ -138,6 +138,7 @@ export async function activateFileExplorerNode(args: {
       relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
       worktreeId: activeWorktreeId,
       runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
+      ...(fileExplorerOwnerReadOnly(node.operationOwner) ? { readOnly: true } : {}),
       language: detectLanguage(node.name),
       mode: 'edit'
     },
@@ -197,12 +198,7 @@ export function useFileExplorerHandlers({
       if (!activeWorktreeId || node.isDirectory) {
         return
       }
-      const state = useAppStore.getState()
-      const alias =
-        node.operationOwner?.kind === 'local'
-          ? findLocalMacOpenEditFileAlias(state, activeWorktreeId, node.path, { preferExact: true })
-          : undefined
-      makePreviewFilePermanent(alias?.id ?? node.path)
+      makePreviewFilePermanent(node.path)
     },
     [activeWorktreeId, makePreviewFilePermanent]
   )

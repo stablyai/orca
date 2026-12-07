@@ -11,6 +11,7 @@ import type { AgentSessionProviderHandle } from '../../../shared/agent-session/l
 import type { AcpDispatchSettlement } from '../turns/acp-turn-dispatch-contract'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { ConnectAcpAgent } from '../process/acp-structured-connection'
+import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
@@ -36,11 +37,16 @@ export type AcpStructuredSessionAdapterDeps = {
   /** Protected by this host's instance lock. */
   dataDirectory: string
   connect: ConnectAcpAgent
+  /** Optional shared server pool override (tests); production creates one when `spec.sharedServer`. */
+  sharedServerPool?: AcpSharedServerPool
   /** The chat's running turn and its latest unanswered send, for a kept agent to carry on, and
    *  when the prompt it owes was sent. */
-  keptWork?: (
-    sessionId: string
-  ) => Promise<{ turnId: string | null; unansweredSendId: string | null; sentAt?: number | null }>
+  keptWork?: (sessionId: string) => Promise<{
+    turnId: string | null
+    unansweredSendId: string | null
+    unansweredSendIds?: readonly string[]
+    sentAt?: number | null
+  }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   /** `producer` is the reporting child's sink for durable changes. */

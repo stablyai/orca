@@ -27,6 +27,21 @@ export type RemoteServerUpdateInstallOptions = {
   expectedVersion?: string
 }
 
+/** The pinned-install check every host applies: a supplied version must be both the offered and the staged one. */
+export function assertExpectedRemoteUpdateVersion(
+  expectedVersion: string | undefined,
+  targetVersion: string | undefined,
+  pendingVersion: string | null | undefined
+): void {
+  if (expectedVersion === undefined) {
+    return
+  }
+  const expected = expectedVersion.trim()
+  if (!expected || targetVersion !== expected || pendingVersion !== expected) {
+    throw new Error('remote_update_version_mismatch')
+  }
+}
+
 export type RemoteServerUpdaterSnapshot = {
   appVersion: string
   runtimeId: string

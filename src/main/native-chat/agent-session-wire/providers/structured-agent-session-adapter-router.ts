@@ -73,6 +73,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (sessionId) =>
     this.liveOwnerOrNull(sessionId)?.runningPermissionMode?.(sessionId)
 
+  permissionModeRefusedByPolicy: NonNullable<Adapter['permissionModeRefusedByPolicy']> = (id, m) =>
+    this.liveOwnerOrNull(id)?.permissionModeRefusedByPolicy?.(id, m)
+
   settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ??
     Promise.resolve(true)
@@ -80,10 +83,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
     const owner = this.capabilityOwner(sessionId, agent)
-    if (!owner?.definition.capabilities.rewind) {
-      return { supported: false, reason: 'unsupported' }
-    }
-    return owner.adapter.rewindSupport?.(sessionId) ?? { supported: true }
+    return !owner?.definition.capabilities.rewind
+      ? { supported: false, reason: 'unsupported' }
+      : owner.definition.capabilities.portableRewind
+        ? { supported: true, portable: true }
+        : (owner.adapter.rewindSupport?.(sessionId) ?? { supported: true })
   }
 
   prepareRewind: NonNullable<Adapter['prepareRewind']> = (input) =>
@@ -160,6 +164,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(id)?.relayOpenWork?.(id, rootTurnRunning) ?? null
 
   liveTurnId = (id: string) => this.liveOwnerOrNull(id)?.liveTurnId?.(id)
+
+  promptCacheClock = (id: string) => this.liveOwnerOrNull(id)?.promptCacheClock?.(id) ?? null
 
   keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
     this.liveOwnerOrNull(id)?.keptLaunchOutgrown?.(id, toolsOutdated, owesWork)
@@ -303,9 +309,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     )
   }
 
-  stoppedAcquisition = (
-    sessionId: string
-  ): StructuredAgentSessionAcquisitionReceipt | undefined => {
+  stoppedAcquisition = (sessionId: string) => {
     const route = this.routes.get(sessionId)
     return route?.state === 'stopped' || route?.state === 'kill-delivered'
       ? route.acquisition

@@ -94,23 +94,20 @@ export function slackMarkupSegments(text: string): SlackMarkupSegment[] {
 }
 
 function linkMarkdown(url: string, text: string): string {
-  // `&` too, so markdown's own entity pass can't decode the URL a second time.
-  const destination = url.replace(/[\s<>\\&]/g, (char) => encodeURIComponent(char))
+  // `&` as an entity, not `%26`: markdown decodes it back to the URL's own `&` once, so a query
+  // keeps its separators and an entity name in the URL is never decoded a second time.
+  const destination = url.replace(/[\s<>\\&]/g, (char) =>
+    char === '&' ? '&amp;' : encodeURIComponent(char)
+  )
   return `[${escapeMarkdown(text)}](<${destination}>)`
 }
 
 /** A Slack message as plain words for a title or a quoted line: a mention as `@Name`, a channel as
- *  `#name`, a link as its text. The same text back when it holds no token. */
+ *  `#name`, a link as its text, and Slack's `&amp;`, `&lt;` and `&gt;` as the characters typed. */
 export function slackMarkupPlainText(text: string): string {
-  if (!text.includes('<')) {
-    return text
-  }
-  const segments = slackMarkupSegments(text)
-  return segments.every((segment) => segment.kind === 'text')
-    ? text
-    : segments
-        .map((segment) => (segment.kind === 'text' ? decodeEntities(segment.text) : segment.text))
-        .join('')
+  return slackMarkupSegments(text)
+    .map((segment) => (segment.kind === 'text' ? decodeEntities(segment.text) : segment.text))
+    .join('')
 }
 
 // A person, channel or ping written exactly as Slack writes one, ids and all.

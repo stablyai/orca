@@ -97,7 +97,7 @@ export function prepareWorkerStartCard(
     callerSession && isBotGroupMemberSession(callerSession.sessionId)
       ? {
           groups: runtimeBotGroups(runtime),
-          operation: runtimeBotGroups(runtime).captureWorkerOperation(callerSession.sessionId)
+          operation: runtimeBotGroups(runtime).captureLiveOperation(callerSession.sessionId)
         }
       : null
   const botWork = prepareBotWorkerStart(

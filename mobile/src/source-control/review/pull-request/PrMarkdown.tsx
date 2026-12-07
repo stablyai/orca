@@ -21,13 +21,18 @@ export function PrMarkdown({
   const owner = match?.[1]
   const repo = match?.[2]
   const links = useMemo(
-    () => ({ fileLinks: null, githubRepo: owner && repo ? { owner, repo } : null }),
+    () => ({
+      fileLinks: null,
+      githubRepo: owner && repo ? { owner, repo } : null,
+      openItem: null
+    }),
     [owner, repo]
   )
   return (
     <MobileMarkdownLinksContext.Provider value={links}>
       <MobileMarkdown
         content={content}
+        autoLoadRemoteImages
         textScale={document ? MOBILE_MARKDOWN_DOCUMENT_SCALE : undefined}
       />
     </MobileMarkdownLinksContext.Provider>

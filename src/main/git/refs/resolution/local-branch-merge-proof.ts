@@ -4,15 +4,23 @@ import {
   getBranchCleanupTargetRefs,
   type GitBranchCleanupExecOptions
 } from '../../../../shared/git/branches/git-branch-cleanup'
+import {
+  createUnlandedProofMemo,
+  UnlandedBranchProofs
+} from '../../../../shared/git/branches/git-branch-unlanded-memo'
+import { readCommitPairScope } from '../../source-control/comparisons/commit-pair-cache'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { createLocalGitObjectQuarantine } from '../../objects/local-git-object-quarantine'
+import { withRepositoryGitCause } from '../../repository-git-cause'
 import {
   gitExecOptions,
   type GitWorktreeExecOptions
 } from '../../worktrees/worktree-operation-options'
+
+const unlandedProofs = new UnlandedBranchProofs()
 
 /** Git's proof that a local branch adds no changes to a target, squash and rebase merges included. */
 export async function localBranchHasNoUnmergedChanges(args: {
@@ -39,17 +47,52 @@ export async function localBranchHasNoUnmergedChanges(args: {
     }
     return execOptions?.discardWrittenObjects ? quarantine.run(run) : run(undefined)
   }
-  const targetRefs = args.targetRefs ?? (await getBranchCleanupTargetRefs(runGit, branchName))
-  return withLocalGitCapabilityCacheForExecution(
-    { cwd, wslDistro: options.wslDistro, signal: options.signal },
-    (capabilities) =>
-      refreshRemoteTargets
-        ? branchHasNoUnmergedChangesWithLazyTargetRefresh(
-            runGit,
-            branchName,
-            targetRefs,
-            capabilities
-          )
-        : branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, targetRefs, capabilities)
+  // Per worktree: its config and attributes can steer merge-tree and diff.
+  const readScope = async (): Promise<string | null> => {
+    const scope = await readCommitPairScope(cwd, { wslDistro: options.wslDistro })
+    return scope === null ? null : JSON.stringify([options.wslDistro ?? null, cwd, scope])
+  }
+  return withRepositoryGitCause(
+    cwd,
+    options,
+    { family: 'refs', reason: 'branch-merged-check', cache: 'uncached' },
+    async () => {
+      const [targetRefs, scope] = await Promise.all([
+        args.targetRefs
+          ? Promise.resolve(args.targetRefs)
+          : getBranchCleanupTargetRefs(runGit, branchName),
+        readScope()
+      ])
+      return withLocalGitCapabilityCacheForExecution(
+        { cwd, wslDistro: options.wslDistro, signal: options.signal },
+        (capabilities) => {
+          const memo =
+            scope === null
+              ? undefined
+              : createUnlandedProofMemo({
+                  proofs: unlandedProofs,
+                  scope,
+                  rereadScope: readScope,
+                  runGit,
+                  capabilities
+                })
+          return refreshRemoteTargets
+            ? branchHasNoUnmergedChangesWithLazyTargetRefresh(
+                runGit,
+                branchName,
+                targetRefs,
+                capabilities,
+                memo
+              )
+            : branchHasNoUnmergedChangesOnAnyTarget(
+                runGit,
+                branchName,
+                targetRefs,
+                capabilities,
+                memo
+              )
+        }
+      )
+    }
   )
 }

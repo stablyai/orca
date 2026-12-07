@@ -112,6 +112,7 @@ export function resolveAgentMessageSenderName(facts: {
   botName?: string | null
   customLabel?: string | null
   conversationName?: string | null
+  conversationNameSource?: 'user'
   snapshotName?: string | null
   tabLabel?: string | null
   /** The installed plugin's name, for mail a plugin sent. */
@@ -119,9 +120,12 @@ export function resolveAgentMessageSenderName(facts: {
   /** The sender's mail address, which names it when nothing else does. */
   address: string
 }): string | null {
+  const userConversationName =
+    facts.conversationNameSource === 'user' ? nonBlank(facts.conversationName) : null
   return (
     (facts.localChat &&
       (nonBlank(facts.botName) ||
+        userConversationName ||
         nonBlank(facts.customLabel?.trim()) ||
         nonBlank(facts.conversationName))) ||
     nonBlank(facts.snapshotName) ||

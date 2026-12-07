@@ -15,7 +15,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 import { createRepoUpdateSchema } from './repo-update-params'
-import { RepoSelector, RepoShow } from '../github/github-repo-target-params'
+import { RepoSelector, RepoWithHost } from '../github/github-repo-target-params'
 
 export const RepoPath = lazyZodSchema(() =>
   z.object({
@@ -48,7 +48,8 @@ export const RepoCloneCancellable = lazyZodSchema(() => RepoClone.extend(RepoClo
 export const RepoSetBaseRef = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector'),
-    ref: requiredString('Missing base ref')
+    // A padded ref never resolves, so create would silently fall back to the default branch.
+    ref: requiredString('Missing base ref').pipe(z.string().trim().min(1, 'Missing base ref'))
   })
 )
 
@@ -56,7 +57,7 @@ export const RepoUpdate = createRepoUpdateSchema(RepoSelector.shape)
 
 /** `repo.setHidden`: sidebar-only; `repoHostId` picks one host's copy of a repo id set up on several. */
 export const RepoSetHidden = lazyZodSchema(() =>
-  RepoShow.extend({
+  RepoWithHost.extend({
     hidden: z.boolean()
   })
 )
@@ -169,6 +170,12 @@ export const ProjectGroupScanNested = lazyZodSchema(() =>
 
 export const ProjectGroupImportNested = lazyZodSchema(() =>
   z.discriminatedUnion('mode', [
+    z.object({
+      parentPath: requiredString('Missing parent path'),
+      groupName: z.string().optional().default(''),
+      projectPaths: z.array(z.string()),
+      mode: z.literal('project')
+    }),
     z.object({
       parentPath: requiredString('Missing parent path'),
       groupName: z.string().optional().default(''),

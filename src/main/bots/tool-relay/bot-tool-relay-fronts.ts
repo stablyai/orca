@@ -20,6 +20,7 @@ import {
   keptRunningProviderRelayPid
 } from '../../provider-relay/provider-relay-launch-inventory'
 import { daemonMayRelayIn } from '../../provider-relay/provider-relay-spawn-request'
+import { isNewerDaemonRelayClient } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 
 const CONNECT_TIMEOUT_MS = 1_000
 const TOKEN_READ_MS = 5_000
@@ -30,8 +31,9 @@ const SERVE_RETRY_MAX_MS = 60_000
 /** A launch's front: its loopback origin and the daemon start holding it. */
 export type ToolRelayFront = { origin: string; daemonInstance: string }
 
-/** A chat's launch whose agent the terminal daemon will run in `cwd`, so it may outlive the app. */
-export type ToolRelayKeep = { chatKey: string; cwd: string }
+/** A chat's launch whose agent the terminal daemon will run in `cwd`, so it may outlive the app.
+ * `spawnToken` names the launch attempt, so overlapping launches of one chat keep their own grants. */
+export type ToolRelayKeep = { chatKey: string; cwd: string; spawnToken?: string }
 
 type Watched = {
   stop: () => void
@@ -124,7 +126,9 @@ export class ToolRelayFronts {
     if (!route || this.closed) {
       return
     }
-    for (const client of await route.all().catch(() => [])) {
+    for (const client of (await route.all().catch(() => [])).filter(
+      (c) => !isNewerDaemonRelayClient(c)
+    )) {
       this.watch(client)
       if (await connected(client)) {
         await this.serveOnce(client).catch(() => {})
@@ -360,11 +364,8 @@ export class ToolRelayFronts {
   }
 }
 
-async function connected(client: DaemonClient): Promise<boolean> {
-  try {
-    await client.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
-    return true
-  } catch {
-    return false
-  }
-}
+const connected = (client: DaemonClient): Promise<boolean> =>
+  client.ensureConnectedWithin(CONNECT_TIMEOUT_MS).then(
+    () => true,
+    () => false
+  )

@@ -1,15 +1,12 @@
-import {
-  normalizeMobileSessionTabSelection,
-  resolveMobileSessionActiveTab
-} from './mobile-session-tab-selection'
-// Use main's rows/order/groups, augmented by window-only rows and live view facts (selection, dirty state, titles, theme/status and editor drafts).
+// session.tabs rows for a workspace main owns: main's projection (its layout under the winning client
+// view), plus the live facts main holds (its pages) or the reporting window's view names.
 
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { orderIdOf, placeInMainGroups, withStrayIn } from './main-session-tab-group-placement'
-import type {
-  RuntimeMobileSessionTabGroup,
-  RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { WindowWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
+import { placeInMainGroups, withStrayIn } from './main-session-tab-group-placement'
+import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 
 /** Main's projection of the rows (projectSessionTabs): the snapshot minus the runtime's stamps. */
 export type MainSessionTabRows = Omit<
@@ -17,211 +14,149 @@ export type MainSessionTabRows = Omit<
   'publicationEpoch' | 'snapshotVersion' | 'worktreeInstanceId' | 'retiredTerminalSurfaces'
 >
 
-/** Merge window facts into terminal/edit rows; keep window browser/chat/diff/preview rows whole while listed, including diff-draft dirty state. */
-function isMainRow(row: RuntimeMobileSessionSnapshotTab): boolean {
-  return (
-    row.type === 'terminal' ||
-    (row.type === 'file' && row.mode !== 'diff') ||
-    (row.type === 'markdown' && row.mode === 'edit')
+type TerminalRow = Extract<RuntimeMobileSessionSnapshotTab, { type: 'terminal' }>
+
+export type MainRowFacts = {
+  /** The reporting window's view, when the rows follow the host window. */
+  windowView: WindowWorkspaceView | null
+  /** The rows the runtime holds for the workspace now. */
+  held: RuntimeMobileSessionTabsSnapshot | undefined
+  /** Whether a held browser row is a page the runtime runs (client-hosted or offscreen). */
+  keepsRuntimePage: (row: BrowserRow) => boolean
+  /** Pages the runtime runs (client-hosted, offscreen, or saved and not started): held rows have their live state. */
+  runtimePageIds: () => ReadonlySet<string>
+  /** A browser tab's live fields from the guests main holds for its pages. */
+  livePage: (row: BrowserRow) => BrowserTabLiveRowFields
+}
+
+/** The sole pane of a tab: tab-wide title and launch facts are its own. */
+export function isTabWide(row: TerminalRow): boolean {
+  const root = row.parentLayout?.root
+  return root?.type === 'leaf' && root.leafId === row.leafId
+}
+
+function withTerminalFacts(row: TerminalRow, facts: MainRowFacts): TerminalRow {
+  const tabWide = isTabWide(row)
+  const launchDraft = facts.windowView?.launchDrafts?.[makePaneKey(row.parentTabId, row.leafId)]
+  return {
+    ...row,
+    // The window's title sync owns a shown tab's session name; null tells paired desktops it has none.
+    ...(tabWide && facts.windowView
+      ? { aiVaultTitle: row.aiVaultTitle ?? null, resolvesSessionTitle: true as const }
+      : {}),
+    ...(launchDraft
+      ? { launchDraft: launchDraft.text, launchDraftCreatedAt: launchDraft.createdAt }
+      : {})
+  }
+}
+
+type BrowserRow = Extract<RuntimeMobileSessionSnapshotTab, { type: 'browser' }>
+
+/** A runtime page's held row over main's row; main keeps the tab's id, place, color and pin. */
+function withRuntimePage(row: BrowserRow, live: BrowserRow): BrowserRow {
+  const { color, isPinned, ...page } = live
+  return {
+    ...page,
+    id: row.id,
+    browserWorkspaceId: row.browserWorkspaceId,
+    ...(row.color !== undefined ? { color: row.color } : color !== undefined ? { color } : {}),
+    ...(row.isPinned !== undefined
+      ? { isPinned: row.isPinned }
+      : isPinned !== undefined
+        ? { isPinned }
+        : {}),
+    isActive: row.isActive
+  }
+}
+
+/** Main's row with its own page's live fields; only a page with no live guest keeps the saved icon. */
+function withOwnPage(row: BrowserRow, live: BrowserTabLiveRowFields): BrowserRow {
+  return {
+    ...row,
+    ...live,
+    faviconUrl: 'faviconUrl' in live ? live.faviconUrl : (row.faviconUrl ?? null)
+  }
+}
+
+/** A browser row's ids: a desktop-saved tab names its page apart from itself, a runtime row by the page. */
+function browserIds(row: BrowserRow): string[] {
+  return row.browserPageId ? [row.browserWorkspaceId, row.browserPageId] : [row.browserWorkspaceId]
+}
+
+/** Main's rows with the live facts it adds. A browser row the runtime runs (client-hosted or
+ *  offscreen) takes its held row's live state, any other its pages' live fields; a runtime page
+ *  main's layout never lists keeps its row. */
+export function withMainRowFacts(
+  projected: MainSessionTabRows,
+  facts: MainRowFacts
+): MainSessionTabRows {
+  const heldPages = new Map(
+    (facts.held?.tabs ?? []).flatMap((row) =>
+      row.type === 'browser' ? browserIds(row).map((id) => [id, row] as const) : []
+    )
   )
-}
-
-/** A terminal row with a manual name: its tab's custom title or its pane's own title. */
-function isNamed(row: Extract<RuntimeMobileSessionSnapshotTab, { type: 'terminal' }>): boolean {
-  return !!row.customTitle || !!row.parentLayout?.titlesByLeafId?.[row.leafId]?.trim()
-}
-
-type MergeRules = {
-  exited: (ptyId: string) => boolean
-  /** Whether a terminal runs now; given, a running window terminal outranks a binding that runs nowhere. */
-  live?: (ptyId: string) => boolean
-  /** Keeps every window row main does not list, terminals too, where they stood in the window. */
-  keepUnlisted?: boolean
-}
-
-/** Whether the window's terminal id stands over main's binding (see withWindowFacts). */
-function keepsWindowPtyId(
-  main: string | null | undefined,
-  window: string | null | undefined,
-  { exited, live }: MergeRules
-): boolean {
-  if (!window || window === main) {
-    return false
+  let runtimePages: ReadonlySet<string> | undefined
+  const runtimeRuns = (row: BrowserRow): boolean => {
+    runtimePages ??= facts.runtimePageIds()
+    return browserIds(row).some((id) => runtimePages!.has(id))
   }
-  if (!main) {
-    return !exited(window)
-  }
-  // Main's binding names a terminal the host saw exit; the window's has not.
-  if (exited(main)) {
-    return !exited(window)
-  }
-  // A start whose bind write is still in flight: main's binding is the terminal it replaced.
-  return !!live && live(window) && !live(main)
-}
-
-/** Use window-only fields and pending terminal bindings until main catches up; main's certified exit overrides the window's old terminal id. */
-function withWindowFacts(
-  row: RuntimeMobileSessionSnapshotTab,
-  windowRow: RuntimeMobileSessionSnapshotTab | undefined,
-  rules: MergeRules
-): RuntimeMobileSessionSnapshotTab {
-  if (row.type === 'terminal' && windowRow?.type === 'terminal') {
-    return {
-      ...row,
-      // The live title (shell or agent) unless either side has a manual name.
-      ...(!isNamed(row) && !isNamed(windowRow) ? { title: windowRow.title } : {}),
-      ...(windowRow.terminalTheme ? { terminalTheme: windowRow.terminalTheme } : {}),
-      ...(windowRow.agentStatus !== undefined ? { agentStatus: windowRow.agentStatus } : {}),
-      ...(windowRow.statusSuppressionTitle !== undefined
-        ? { statusSuppressionTitle: windowRow.statusSuppressionTitle }
-        : {}),
-      ...(keepsWindowPtyId(row.ptyId, windowRow.ptyId, rules) ? { ptyId: windowRow.ptyId } : {}),
-      ...(windowRow.launchDraft !== undefined ? { launchDraft: windowRow.launchDraft } : {}),
-      // Main's row holds the saved name; only the window resolves it.
-      ...(windowRow.resolvesSessionTitle
-        ? { aiVaultTitle: windowRow.aiVaultTitle ?? null, resolvesSessionTitle: true as const }
-        : {}),
-      ...(windowRow.launchDraftCreatedAt !== undefined
-        ? { launchDraftCreatedAt: windowRow.launchDraftCreatedAt }
-        : {})
+  const tabs = projected.tabs.map((row): RuntimeMobileSessionSnapshotTab => {
+    if (row.type === 'terminal') {
+      return withTerminalFacts(row, facts)
     }
-  }
-  if (row.type === 'markdown' && windowRow?.type === 'markdown') {
-    return {
-      ...row,
-      isDirty: windowRow.isDirty,
-      mode: windowRow.mode,
-      sourceFileId: windowRow.sourceFileId,
-      documentVersion: windowRow.documentVersion,
-      // The saved session never records untitled; a phone save must not make its file.
-      ...(windowRow.isUntitled ? { isUntitled: true as const } : {})
+    if (row.type !== 'browser') {
+      return row
     }
-  }
-  if (row.type === 'file' && windowRow?.type === 'file') {
-    return { ...row, isDirty: windowRow.isDirty }
-  }
-  return row
+    const held = browserIds(row)
+      .map((id) => heldPages.get(id))
+      .find((entry) => entry !== undefined)
+    return held && runtimeRuns(row)
+      ? withRuntimePage(row, held)
+      : withOwnPage(row, facts.livePage(row))
+  })
+  const listed = new Set(
+    tabs.flatMap((row) => (row.type === 'browser' ? [row.id, ...browserIds(row)] : [row.id]))
+  )
+  const kept = (facts.held?.tabs ?? []).filter(
+    (row): row is BrowserRow =>
+      row.type === 'browser' &&
+      ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
+      facts.keepsRuntimePage(row)
+  )
+  const inventory = facts.windowView?.browserPageInventory
+  const rows = { ...projected, tabs, ...(inventory ? { browserPageInventory: inventory } : {}) }
+  return kept.length > 0 && facts.held ? withRuntimePages(rows, facts.held, kept) : rows
 }
 
-/** Main's rows in main's order, each window-only row after the row it follows in the window's. */
-function withWindowOnlyRows(
-  rows: RuntimeMobileSessionSnapshotTab[],
-  windowRows: readonly RuntimeMobileSessionSnapshotTab[],
-  windowOnly: ReadonlySet<string>
-): RuntimeMobileSessionSnapshotTab[] {
-  const merged = [...rows]
-  windowRows.forEach((row, index) => {
-    if (!windowOnly.has(row.id)) {
+/** Runtime pages after the row they followed in the held rows (first when none), as placeInMainGroups places them, in the group they stood in (else the active one). */
+function withRuntimePages(
+  rows: MainSessionTabRows,
+  held: RuntimeMobileSessionTabsSnapshot,
+  kept: readonly BrowserRow[]
+): MainSessionTabRows {
+  const keptIds = new Set(kept.map((row) => row.id))
+  const tabs = [...rows.tabs]
+  held.tabs.forEach((row, index) => {
+    if (!keptIds.has(row.id)) {
       return
     }
-    const after = windowRows
+    const after = held.tabs
       .slice(0, index)
       .toReversed()
-      .find((previous) => merged.some((entry) => entry.id === previous.id))
-    const at = after ? merged.findIndex((entry) => entry.id === after.id) + 1 : 0
-    merged.splice(at, 0, row)
+      .find((previous) => tabs.some((entry) => entry.id === previous.id))
+    tabs.splice(after ? tabs.findIndex((entry) => entry.id === after.id) + 1 : 0, 0, {
+      ...row,
+      isActive: false
+    })
   })
-  return merged
-}
-
-/** Project main layout into window snapshots while retaining window publication stamps and any selection main still lists. */
-export function withMainSessionTabRows(
-  published: RuntimeMobileSessionTabsSnapshot,
-  projected: MainSessionTabRows,
-  exited: (ptyId: string) => boolean,
-  opts: Omit<MergeRules, 'exited'> = {}
-): RuntimeMobileSessionTabsSnapshot {
-  const rules = { ...opts, exited }
-  const windowRows = new Map(published.tabs.map((row) => [row.id, row]))
-  const projectedIds = new Set(projected.tabs.map((row) => row.id))
-  const windowOnly = published.tabs.filter(
-    (row) => !projectedIds.has(row.id) && (rules.keepUnlisted || !isMainRow(row))
-  )
-  // A main-held row is main's; a browser or chat row stays the window's while both list it.
-  const rows = projected.tabs.map((row) =>
-    isMainRow(row)
-      ? withWindowFacts(row, windowRows.get(row.id), rules)
-      : (windowRows.get(row.id) ?? row)
-  )
-  const windowOnlyIds = new Set(windowOnly.map((row) => row.id))
-  const merged = withWindowOnlyRows(rows, published.tabs, windowOnlyIds)
-  const windowSelected = published.tabs.find((row) => row.id === published.activeTabId)
-  const mainRetiredSelection =
-    windowSelected &&
-    isMainRow(windowSelected) &&
-    !merged.some((row) => row.id === windowSelected.id)
-  const navigation = mainRetiredSelection ? projected : published
-  const windowActive = mainRetiredSelection
-    ? undefined
-    : (resolveMobileSessionActiveTab(published, merged) ?? undefined)
-  const windowGroups = new Map((published.tabGroups ?? []).map((group) => [group.id, group]))
-  // Groups list a terminal under its tab (orderIdOf), so a kept pane keeps its tab's place.
-  const windowOnlyOrder = new Set(windowOnly.map(orderIdOf))
-  const placement = placeInMainGroups(
-    projected.tabGroups ?? [],
-    published.tabGroups ?? [],
-    windowOnlyOrder
-  )
-  // Keep each window selection if main still lists it in that group; otherwise retain main's groups/selection.
-  let tabGroups: RuntimeMobileSessionTabGroup[] = placement.groups.map((group) => {
-    const shown = !mainRetiredSelection ? windowGroups.get(group.id)?.activeTabId : undefined
-    return shown !== undefined ? { ...group, activeTabId: shown } : group
-  })
-  const activeGroupIndex = (activeRow: RuntimeMobileSessionSnapshotTab | undefined): number => {
-    const byRow = activeRow
-      ? tabGroups.findIndex((group) => group.tabOrder.includes(orderIdOf(activeRow)))
-      : -1
-    if (byRow !== -1) {
-      return byRow
-    }
-    const byWindow = tabGroups.findIndex((group) => group.id === navigation.activeGroupId)
-    return byWindow !== -1
-      ? byWindow
-      : tabGroups.findIndex((group) => group.id === projected.activeGroupId)
+  const groups = rows.tabGroups ?? []
+  if (groups.length === 0) {
+    return { ...rows, tabs }
   }
-  // Window-only rows from unknown groups join main's active group; never expose groups the layout lacks.
-  const { stray } = placement
-  if (tabGroups.length > 0) {
-    tabGroups = withStrayIn(tabGroups, stray, Math.max(activeGroupIndex(windowActive), 0))
-  } else if (stray.length > 0) {
-    // Main lists no group: the window's groups hold the rows only it knows.
-    for (const group of published.tabGroups ?? []) {
-      const own = group.tabOrder.filter((id) => windowOnlyOrder.has(id))
-      if (own.length > 0) {
-        tabGroups.push({ ...group, tabOrder: own })
-      }
-    }
-  }
-  // Preserve user selection unless main lacks its row (not yet drawn or already closed).
-  const index = activeGroupIndex(windowActive)
-  const activeGroup = index === -1 ? undefined : tabGroups[index]
-  if (windowActive && activeGroup) {
-    tabGroups[index] = { ...activeGroup, activeTabId: orderIdOf(windowActive) }
-  }
-  const selection = windowActive
-    ? {
-        activeGroupId: activeGroup?.id ?? projected.activeGroupId,
-        activeTabId: windowActive.id,
-        activeTabType: windowActive.type
-      }
-    : {
-        activeGroupId: navigation.activeGroupId,
-        activeTabId: navigation.activeTabId,
-        activeTabType: navigation.activeTabType
-      }
-  const activeId = selection.activeTabId
-  const { tabGroups: _windowGroups, tabGroupLayout: _windowLayout, ...stamps } = published
-  return normalizeMobileSessionTabSelection({
-    ...stamps,
-    ...selection,
-    ...(tabGroups.length > 0 || published.tabGroups !== undefined ? { tabGroups } : {}),
-    ...(projected.tabGroupLayout
-      ? { tabGroupLayout: projected.tabGroupLayout }
-      : tabGroups.length > 0 && published.tabGroupLayout
-        ? { tabGroupLayout: published.tabGroupLayout }
-        : {}),
-    tabs: merged.map((row) =>
-      row.isActive === (row.id === activeId) ? row : { ...row, isActive: row.id === activeId }
-    )
-  })
+  const placement = placeInMainGroups(groups, held.tabGroups ?? [], keptIds)
+  const active = Math.max(
+    placement.groups.findIndex((group) => group.id === rows.activeGroupId),
+    0
+  )
+  return { ...rows, tabs, tabGroups: withStrayIn(placement.groups, placement.stray, active) }
 }

@@ -1,47 +1,68 @@
 import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-types'
 
-/** A bot's final message ending with this has nothing worth reporting, so nobody is told. */
+/** A bot's whole final reply can be this marker to stay silent. */
 export const BOT_QUIET_MARKER = 'NO_REPLY'
 
-// The marker as the message's last word, however the model dressed it: `NO_REPLY`, **NO_REPLY**,
-// NO_REPLY., **NO_REPLY.** A word that only contains it (XNO_REPLY) doesn't count.
-const QUIET_ENDING = new RegExp(`(?:^|\\s)[\`*_]*${BOT_QUIET_MARKER}[\`*_.!]*\\s*$`)
+/** Markdown dressing, or the few stray characters some models fuse onto the marker (`NO_REPLYgm`,
+ *  `NO_REPLY志`): one short glued token is still the marker, but a following word makes it prose and
+ *  a leading `_` an identifier like `NO_REPLY_TOKEN`. */
+const MARKER_TAIL = '(?:[`*_.!]*|[^\\s_]\\S{0,15})'
+const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}$`, 'u')
 
+/** A standalone marker, including the model's usual Markdown dressing. */
 export function isQuietBotResult(message: string): boolean {
-  return QUIET_ENDING.test(message)
-}
-
-/** What a quiet message said before its marker; empty when it was only the marker. */
-export function quietBotResultText(message: string): string {
-  return message.replace(QUIET_ENDING, '').trimEnd()
-}
-
-const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}[\`*_.!]*$`)
-
-/** A quiet message that said nothing before its marker. Anchored, so long prose fails at once. */
-export function isOnlyQuietBotMarker(message: string): boolean {
   return ONLY_MARKER.test(message.trim())
 }
 
-// The trailing marker and its opening dressing, once QUIET_ENDING says the message ends with it.
-const TRAILING_MARKER = new RegExp(`([\`*_]*)${BOT_QUIET_MARKER}[\`*_.!]*\\s*$`)
-const HAS_WORD = /[\p{L}\p{N}]/u
+const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
+const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
+const LEADING_MARKER_LINES = new RegExp(
+  `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
+  'u'
+)
 
-/** What a bot's quiet message says to someone who addressed it, or null when it says nothing. Each
- *  trailing marker goes (`Answer NO_REPLY NO_REPLY` says "Answer"), but not a quoted mention after
- *  words on its line (Use \`NO_REPLY\`), which is part of the answer. A rest with no letter or digit
- *  (`> NO_REPLY`, `- NO_REPLY`) was only the marker's dressing, so the message stays quiet. */
-export function addressedBotWords(message: string): string | null {
-  let words = message.trimEnd()
-  while (isQuietBotResult(words)) {
-    const match = TRAILING_MARKER.exec(words)
-    const rest = match ? words.slice(0, match.index) : ''
-    if (match?.[1]?.includes('`') && HAS_WORD.test(rest.slice(rest.lastIndexOf('\n') + 1))) {
-      break
+function withoutLeadingMarker(message: string): string {
+  const start = message.trimStart()
+  const prefix = LEADING_MARKER_LINES.exec(start) ?? INLINE_MARKER_START.exec(start)
+  return prefix ? start.slice(prefix[0].length) : message
+}
+
+function withoutTrailingMarker(message: string, matches: (text: string) => boolean): string {
+  let end = message.trimEnd().length
+  const lastLineMatches = message.includes('\n', end) ? isQuietBotResult : matches
+  let skippedMarker = false
+  while (end > 0) {
+    const start = message.lastIndexOf('\n', end - 1) + 1
+    const line = message.slice(start, end).trimEnd()
+    const words = line.trimStart()
+    // A partial marker is only possible on the line the model is still writing.
+    const matchesMarker = skippedMarker ? isQuietBotResult : lastLineMatches
+    if (matchesMarker(words) || (skippedMarker && !words)) {
+      skippedMarker = true
+      end = start - 1
+      continue
     }
-    words = rest.trimEnd()
+    const inline = INLINE_MARKER_END.exec(line)
+    if (inline && matchesMarker(inline[1]!)) {
+      return message.slice(0, start + inline.index + 1)
+    }
+    return skippedMarker ? message.slice(0, start + line.length) : message
   }
-  return HAS_WORD.test(words) ? words : null
+  return skippedMarker ? '' : message
+}
+
+/** Clean mixed replies from older bot contexts after the original reply's silence is decided. */
+export function stripQuietBotMarker(message: string): string {
+  if (!message.includes(BOT_QUIET_MARKER)) {
+    return message
+  }
+  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), isQuietBotResult)
+  return cleaned.trim() && !isQuietBotResult(cleaned) ? cleaned : message
+}
+
+/** The words a bot can deliver from its reply. */
+export function quietBotResultText(message: string): string {
+  return isQuietBotResult(message) ? '' : stripQuietBotMarker(message)
 }
 
 export type QuietBotAnswerRow = {
@@ -56,21 +77,11 @@ export type QuietBotAnswerRow = {
 }
 
 const MARKER_DRESSING = /^[`*_]*/
-const MARKER_TRAILING_DRESSING = /^[`*_.!]*$/
 
-/** Words without a last word that is, or may still grow into, the marker: `NO_R`, **NO_REPLY*. */
-function withoutGrowingMarker(words: string): string {
-  const trimmed = words.trimEnd()
-  const wordStart =
-    Math.max(trimmed.lastIndexOf(' '), trimmed.lastIndexOf('\n'), trimmed.lastIndexOf('\t')) + 1
-  const word = trimmed.slice(wordStart)
-  const bare = word.replace(MARKER_DRESSING, '')
-  const growing =
-    bare.length > 0 &&
-    (BOT_QUIET_MARKER.startsWith(bare) ||
-      (bare.startsWith(BOT_QUIET_MARKER) &&
-        MARKER_TRAILING_DRESSING.test(bare.slice(BOT_QUIET_MARKER.length))))
-  return growing ? trimmed.slice(0, wordStart).trimEnd() : words
+/** A possible whole marker while it is still arriving. */
+function isGrowingMarker(words: string): boolean {
+  const bare = words.replace(MARKER_DRESSING, '')
+  return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(bare))
 }
 
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
@@ -93,39 +104,83 @@ export function quietBotAnswer(
   if (row.streaming) {
     return {
       quiet: false,
-      words: withoutGrowingMarker(words),
+      words: withoutTrailingMarker(withoutLeadingMarker(words), isGrowingMarker),
       nothingToReport: false
     }
   }
   if (!isQuietBotResult(words)) {
-    return { quiet: false, words, nothingToReport: false }
+    return { quiet: false, words: stripQuietBotMarker(words), nothingToReport: false }
   }
-  const text = quietBotResultText(words)
   return {
     quiet: true,
-    words: text,
-    nothingToReport: !text && quietBotSaysNothingToReport(row)
+    words: '',
+    nothingToReport: quietBotSaysNothingToReport(row)
   }
 }
 
-/** `quietBotAnswer` for a row drawn block by block: the marker ends its last text block. */
+/** A text block with words that are not the quiet marker. */
+export function isBotProseBlock(block: NativeChatBlock): boolean {
+  return isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
+}
+
+/** Keep block order and identity for mobile's paced prose and attachments. */
 export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
-  const last = blocks.findLastIndex(isTextBlock)
-  const block = blocks[last]
-  const answer = block && isTextBlock(block) ? quietBotAnswer(block.text, row) : null
-  if (!answer || !isTextBlock(block) || answer.words === block.text) {
+  if (!row.botAnswer) {
     return { blocks, nothingToReport: false }
   }
-  const text = answer.words
-  const shown = blocks.flatMap((each, index) =>
-    index !== last ? [each] : text && isTextBlock(each) ? [{ ...each, text }] : []
-  )
+  const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
+  const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)
+  const firstText = blocks.findIndex(hasText)
+  if (firstText === -1) {
+    return { blocks, nothingToReport: false }
+  }
+  const lastText = blocks.findLastIndex(hasText)
+  const multiple = firstText !== lastText
+  const first =
+    multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(isBotProseBlock) : firstText
+  if (first === -1) {
+    return {
+      blocks: blocks.filter((block) => !hasText(block)),
+      nothingToReport: !row.streaming && quietBotSaysNothingToReport(row)
+    }
+  }
+  const last =
+    multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(isBotProseBlock) : lastText
+  const firstBlock = blocks[first]!
+  const lastBlock = blocks[last]!
+  if (!isTextBlock(firstBlock) || !isTextBlock(lastBlock)) {
+    return { blocks, nothingToReport: false }
+  }
+  const leading = first === last ? firstBlock.text : withoutLeadingMarker(firstBlock.text)
+  const answer = quietBotAnswer(lastBlock.text, row)
+  if (
+    first === firstText &&
+    last === lastText &&
+    answer.words === lastBlock.text &&
+    leading === firstBlock.text
+  ) {
+    return { blocks, nothingToReport: false }
+  }
+  const shown = blocks.flatMap((block, index) => {
+    if ((index < first || index > last) && hasText(block)) {
+      return []
+    }
+    const text = index === last ? answer.words : index === first ? leading : undefined
+    return text === undefined || !isTextBlock(block) || text === block.text
+      ? [block]
+      : text
+        ? [{ ...block, text }]
+        : []
+  })
+  const hasWords = shown.some((each) => isTextBlock(each) && each.text.trim())
+  if (multiple && !row.streaming && !hasWords) {
+    return { blocks, nothingToReport: false }
+  }
   return {
     blocks: shown,
-    nothingToReport:
-      answer.nothingToReport && !shown.some((each) => isTextBlock(each) && each.text.trim())
+    nothingToReport: answer.nothingToReport && !hasWords
   }
 }

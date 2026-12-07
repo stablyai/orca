@@ -17,7 +17,7 @@ import {
   structuredChatTabBySessionId,
   structuredChatWorkspacesBySessionId
 } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import { useStructuredConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { useStructuredChatNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionOwnerInputs,
@@ -202,7 +202,7 @@ export function useAgentMessageSenderName(
 ): string | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
   const bot = useBotForWorkspace(chat.worktreeId)
-  const conversationName = useStructuredConversationName(chat.host, chat.sessionId)
+  const chatNaming = useStructuredChatNaming(chat.host, chat.sessionId)
   const plugin = usePluginMessageSender(sender?.party.address)
   if (!sender) {
     return null
@@ -214,7 +214,8 @@ export function useAgentMessageSenderName(
       agentMessageSavedName(bot ?? undefined) ??
       (sender.bot ? agentMessageSavedName(sender) : null),
     customLabel: chat.tab?.customLabel,
-    conversationName,
+    conversationName: chatNaming.name,
+    conversationNameSource: chatNaming.userNamed ? 'user' : undefined,
     snapshotName: sender.name,
     tabLabel: chat.tab?.label,
     pluginName: plugin?.name,

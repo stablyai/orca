@@ -25,13 +25,16 @@ function recordStatusBarToggleInteraction(
   } else if (
     id === 'claude' ||
     id === 'codex' ||
+    id === 'gemini' ||
     id === 'antigravity' ||
     id === 'opencode-go' ||
     id === 'kimi' ||
     id === 'minimax' ||
     id === 'grok' ||
     id === 'cursor' ||
-    id === 'muse'
+    id === 'zcode' ||
+    id === 'muse' ||
+    id === 'deepseek'
   ) {
     recordFeatureInteraction('usage-tracking')
   }

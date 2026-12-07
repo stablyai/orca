@@ -4,7 +4,10 @@ import {
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 
 export function elementSelectionKey(payload: BrowserGrabPayload): string {
-  return `${payload.page.sanitizedUrl}\n${payload.target.selector}`
+  const fullPath = payload.target.fullPath
+  const frameSeparator = fullPath ? fullPath.lastIndexOf(' → ') : -1
+  const framePrefix = frameSeparator > 0 ? `${fullPath!.slice(0, frameSeparator)}\n` : ''
+  return `${payload.page.sanitizedUrl}\n${framePrefix}${payload.target.selector}`
 }
 
 export function toggleSelectedPayload(

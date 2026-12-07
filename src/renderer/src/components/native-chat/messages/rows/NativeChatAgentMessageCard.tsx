@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
-import { ListTodo, SquareTerminal } from 'lucide-react'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { useContext, useMemo } from 'react'
+import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
+import { ListTodo } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -17,7 +17,6 @@ import {
   agentMessageCanCopy,
   agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
-  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import {
@@ -38,8 +37,7 @@ import {
   useAgentMessageSenderName
 } from '../agent-senders/native-chat-agent-message-sender-label'
 import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
-import { usePluginMessageSender } from '../agent-senders/native-chat-plugin-message-sender'
-import { PluginContributionIcon } from '@/components/plugins/PluginContributionIcon'
+import { NativeChatAgentMessageSenderMark } from '../agent-senders/NativeChatAgentMessageSenderMark'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
@@ -97,9 +95,10 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
   const target = owner?.target ?? runtimeContext?.target
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const folded = useMemo(
-    () => foldedMailCard(message.blocks, from, message.shortened),
-    [message.blocks, from, message.shortened]
+    () => (unfoldedForFind ? null : foldedMailCard(message.blocks, from, message.shortened)),
+    [message.blocks, from, message.shortened, unfoldedForFind]
   )
   if (folded) {
     return (
@@ -142,6 +141,7 @@ function SingleAgentMessageCard({
   // Mail from several senders resolves each by its own address, as the sender names do.
   const senderDispatchId = shown.length > 1 ? undefined : dispatchId
   const canCopy = agentMessageCanCopy(text)
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const merged = message.mergedEvents ?? []
   const hasImages = message.blocks.some((block) => block.type === 'image-ref')
   const expandable = canCopy || merged.length > 0 || hasImages
@@ -260,6 +260,7 @@ function SingleAgentMessageCard({
       }
       preview={preview.line}
       more={
+        (unfoldedForFind && canCopy) ||
         preview.more ||
         merged.length > 0 ||
         hasImages ||
@@ -292,6 +293,7 @@ function SingleAgentMessageCard({
             <NativeChatTextAttachments
               content={textAttachmentContent ?? text}
               structured={textAttachmentContent !== undefined}
+              hideTokens={false}
               runtimeContext={runtimeContext}
               renderText={() => (
                 <NativeChatMarkdown
@@ -359,6 +361,31 @@ function MergedAgentMessage({
 
 const BOT_TILE = 'size-3.5 rounded-sm border-0 text-3xs'
 
+/** The mark an agent's message row draws for its sender, on its own: a bot fold row's newest sender. */
+export function NativeChatAgentMessageMark({
+  message,
+  from
+}: {
+  message: NativeChatMessage
+  from: AgentMessageSource
+}): React.JSX.Element {
+  const owner = useNativeChatVisualOwner()
+  const worktreeId = owner?.worktreeId ?? null
+  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
+  const sender = agentMessagePrimarySender(from)
+  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const view = useAgentMessageSenderView(sender, worktreeId, owner?.target, dispatchId)
+  return (
+    <AgentMessageAvatar
+      sender={sender}
+      dispatchId={dispatchId}
+      agentType={worker?.agent ?? view.agentType}
+      worktreeId={worktreeId}
+      target={owner?.target}
+    />
+  )
+}
+
 function AgentMessageAvatar({
   dispatchId,
   sender,
@@ -373,7 +400,6 @@ function AgentMessageAvatar({
   target?: RuntimeClientTarget
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
-  const plugin = usePluginMessageSender(sender?.party.address)
   return bot ? (
     <BotAvatar bot={bot} className={BOT_TILE} />
   ) : sender?.bot && sender.host ? (
@@ -383,13 +409,7 @@ function AgentMessageAvatar({
       avatar={sender.botAvatar ?? null}
       className={BOT_TILE}
     />
-  ) : !agentType && !plugin && agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal className="size-3.5 text-muted-foreground" aria-hidden />
   ) : (
-    <PluginContributionIcon
-      url={plugin?.iconUrl}
-      className="size-3.5 rounded-sm"
-      fallback={<AgentTypeIcon agentType={agentType} size={14} />}
-    />
+    <NativeChatAgentMessageSenderMark sender={sender} agentType={agentType} />
   )
 }

@@ -30,6 +30,13 @@ function formatShortPoolWindowName(bucket: RateLimitBucket, t: Translate = trans
   )
 }
 
+export function formatSummaryPoolGroupLabel(
+  p: ProviderRateLimits,
+  window: RateLimitWindow
+): string | null {
+  return isGroupedUsagePool(window) ? formatPoolGroupLabel(window.group, p.buckets ?? []) : null
+}
+
 export function formatPoolRosterLabel(
   bucket: GroupedUsagePool,
   context: PoolGroupLabelContext,

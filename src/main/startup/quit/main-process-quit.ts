@@ -81,6 +81,7 @@ function retireBrowsers(): NamedQuitTeardown[] {
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
   browserManager.setBrowserGuestStateChangedListener(null)
+  browserManager.setWindowPageRowChangedListener(null)
   browserManager.setOffscreenTabOpener(null)
   browserManager.setServerPagePopupPresenter(null)
   return [
@@ -103,6 +104,9 @@ function installWillQuitHandler(): void {
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
+      .catch(() => {})
+    void import('../../git/source-control/diffs/git-cat-file-batch-pool')
+      .then(({ shutdownGitCatFileBatchPool }) => shutdownGitCatFileBatchPool())
       .catch(() => {})
     const updateQuitInProgress = isQuittingForUpdate()
     void (async () => {

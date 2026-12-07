@@ -1,11 +1,17 @@
-import type { ReactNode, Ref } from 'react'
+import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import {
+  agentPickerSearchPattern,
+  type AgentPickerSetup
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
@@ -19,7 +25,7 @@ export type AgentPickerChoice = {
   onSetDefault?: () => void
   /** The form holds it now; the row shows a check. */
   checked?: boolean
-  /** First in a form's dropdown, over the agent tabs, rather than under the card. */
+  /** First in a form's dropdown, over the agent rail, rather than under the card. */
   leading?: boolean
   onSelect: () => void
 }
@@ -35,10 +41,25 @@ export type AgentLaunchSetupSearch = {
   onPick: (setup: AgentPickerSetup, close: boolean) => void
   /** An agent named by the search, picked as it is. */
   onPickAgent: (entry: AgentPickerEntry, close: boolean) => void
+  /** Lists only models; a typed agent name finds that agent's models. */
+  modelsOnly?: boolean
   /** Rows under the card, which a search also lists. */
   choices?: readonly AgentPickerChoice[]
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
+  /** The agents the results list, for the rail to mark. */
+  onMatches?: (agents: readonly string[]) => void
+}
+
+/** Tells the rail which agents the search lists, once per change of that set. */
+export function useReportAgentSearchMatches(
+  results: readonly AgentPickerSetup[],
+  agentResults: readonly AgentPickerEntry[],
+  onMatches: ((agents: readonly string[]) => void) | undefined
+) {
+  const agents = [...results.map((setup) => setup.entry), ...agentResults].map((e) => e.agent)
+  const key = [...new Set(agents)].join(' ')
+  useEffect(() => onMatches?.(key ? key.split(' ') : []), [key, onMatches])
 }
 
 export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
@@ -63,6 +84,8 @@ export function AgentPickerSearchResults({
   choices,
   current,
   disabled,
+  query,
+  showLegacyTag = false,
   onPick,
   onPickAgent
 }: {
@@ -71,9 +94,17 @@ export function AgentPickerSearchResults({
   choices: readonly AgentPickerChoice[]
   current?: AgentLaunchSetupSearch['current']
   disabled?: boolean
+  query: string
+  showLegacyTag?: boolean
   onPick: (setup: AgentPickerSetup) => void
   onPickAgent: (entry: AgentPickerEntry) => void
 }) {
+  const t = useTranslate()
+  const pattern = agentPickerSearchPattern(query)
+  const highlight = (text: string) => (
+    <HighlightedText text={text} matchRanges={matchRanges(text, pattern)} />
+  )
+  const details = duplicateResultDetails(results)
   return (
     <>
       {agents.map((candidate) => (
@@ -84,7 +115,7 @@ export function AgentPickerSearchResults({
           disabled={disabled}
           onSelect={() => onPickAgent(candidate)}
         >
-          <AgentVariantIcon agent={candidate.agent} size={14} />
+          <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
           {candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
             <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
@@ -108,13 +139,24 @@ export function AgentPickerSearchResults({
             data-current={checked}
             onSelect={() => onPick(setup)}
           >
-            <AgentVariantIcon agent={setup.entry.agent} size={14} />
+            <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate">
-              {[setup.model.label, effort?.label].filter(Boolean).join(' · ')}
+              {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
+              {details.has(setup) ? (
+                <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
+              ) : null}
             </span>
-            {setup.entry.defaultSurface === 'chat' && entrySetupLabel(setup.entry) ? (
-              <span className="text-xs text-muted-foreground">{entrySetupLabel(setup.entry)}</span>
+            {showLegacyTag && setup.model.isLegacy ? (
+              <span
+                data-legacy-tag=""
+                className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
+              >
+                {t('agentPicker.legacyTag', 'Legacy')}
+              </span>
             ) : null}
+            <span className="max-w-[110px] shrink-0 truncate text-[11.5px] leading-4 text-muted-foreground">
+              {highlight(setup.entry.label)}
+            </span>
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}
             </span>
@@ -135,6 +177,31 @@ export function AgentPickerSearchResults({
         </CommandItem>
       ))}
     </>
+  )
+}
+
+const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>
+  pattern
+    ? [...text.matchAll(pattern)].map((match) => ({
+        start: match.index,
+        end: match.index + match[0].length
+      }))
+    : []
+
+/** One agent's results that share a visible name (one model from two providers) show their source. */
+function duplicateResultDetails(
+  results: readonly AgentPickerSetup[]
+): ReadonlyMap<AgentPickerSetup, string> {
+  const key = (setup: AgentPickerSetup) =>
+    `${setup.entry.agent}\u0000${setup.model.label}\u0000${setup.choices.options?.effort ?? ''}`
+  const counts = new Map<string, number>()
+  for (const setup of results) {
+    counts.set(key(setup), (counts.get(key(setup)) ?? 0) + 1)
+  }
+  return new Map(
+    results
+      .filter((setup) => (counts.get(key(setup)) ?? 0) > 1)
+      .map((setup) => [setup, setup.model.description?.trim() || setup.model.id])
   )
 }
 

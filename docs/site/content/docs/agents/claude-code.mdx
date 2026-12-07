@@ -1,5 +1,6 @@
 ---
 title: Claude Code in Orca
+description: Run Anthropic's Claude Code in Orca with automatic ~/.claude setup, live usage tracking, one-click account hot-swapping, and subagent transcript navigation.
 ---
 
 Claude Code is Anthropic's agentic CLI. Orca runs it as a first-class terminal agent, with account-aware session start, usage tracking, and account hot-swapping.
@@ -20,11 +21,11 @@ Orca fetches your Claude usage from Anthropic with your existing Claude Code log
 
 ## Account hot-swap
 
-Orca supports multiple Claude accounts and can swap between them in one click, matching the Codex flow. Switching accounts works even with live Claude sessions running — Orca holds the in-progress switch behind a guard so you don't trigger overlapping auth refreshes. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap) — the Claude flow is identical in shape.
+Orca supports multiple Claude accounts and can swap between them in one click, matching the Codex flow. Switching accounts works even with live Claude sessions running — Orca holds the in-progress switch behind a guard so you don't trigger overlapping auth refreshes. A swap keeps your shared MCP server sign-ins, so you don't have to re-authenticate MCP servers after switching. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap) — the Claude flow is identical in shape.
 
 ## Subagents and teams
 
-Background subagents and Agent Teams teammates can show as expandable child rows under the lead agent in the worktree agent list and [Agent Dashboard](/docs/model/agents-sessions#agent-dashboard). Selecting a child focuses the lead terminal.
+Background subagents and Agent Teams teammates can show as expandable child rows under the lead agent in the worktree agent list and [Agent Dashboard](/docs/model/agents-sessions#agent-dashboard). Select a child to view its transcript in the lead terminal, then select the parent to return; an eye marks the transcript currently shown. This navigation is on by default when Claude status hooks are available. Turn it off under **Settings → Agents → Claude subagent navigation** if you prefer the lead terminal to stay in view. Start a fresh Claude session after changing this setting.
 
 ## Hooks & memory
 
