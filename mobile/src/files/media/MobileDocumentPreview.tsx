@@ -7,10 +7,10 @@ import { useDocumentOpener } from '../../platform/document-viewing/document-open
 import {
   DocumentHostOutdatedError,
   DocumentOpenRefusedError,
-  type DocumentKind
+  type DocumentKind,
+  type DocumentOpenFile
 } from '../../platform/document-viewing/document-opener-contract'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import type { MobileWorktreeFileMedia } from './mobile-file-media'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { MobileLoadErrorState, MobileStateButton } from '../../components/feedback/MobileStateView'
 import { translate } from '../../i18n/mobile-i18n'
@@ -63,8 +63,7 @@ export function MobileDocumentPreview({
   media,
   kind
 }: {
-  /** A workspace file, or a chat attachment in the host's attachment store. */
-  media: Pick<MobileWorktreeFileMedia, 'worktreeId' | 'relativePath'> | { attachmentPath: string }
+  media: DocumentOpenFile
   kind: DocumentKind
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
@@ -93,22 +92,22 @@ export function MobileDocumentPreview({
       settle({ status: 'idle' })
     }
     setState({ status: 'opening' })
-    opener
-      .open(
-        'attachmentPath' in media
-          ? { attachmentPath: media.attachmentPath }
+    const file =
+      'attachmentPath' in media
+        ? { attachmentPath: media.attachmentPath }
+        : 'artifact' in media
+          ? { artifact: media.artifact }
           : { worktreeId: media.worktreeId, relativePath: media.relativePath }
-      )
-      .then(
-        () => settle({ status: 'idle' }),
-        (error: unknown) =>
-          settle({
-            status: 'failed',
-            message: error instanceof Error ? error.message : openFailedCopy(kind),
-            retryable: !(error instanceof DocumentOpenRefusedError),
-            hostOutdated: error instanceof DocumentHostOutdatedError
-          })
-      )
+    opener.open(file).then(
+      () => settle({ status: 'idle' }),
+      (error: unknown) =>
+        settle({
+          status: 'failed',
+          message: error instanceof Error ? error.message : openFailedCopy(kind),
+          retryable: !(error instanceof DocumentOpenRefusedError),
+          hostOutdated: error instanceof DocumentHostOutdatedError
+        })
+    )
   }
   // Hidden stack screens stay mounted, so blur, unmount and app backgrounding stop an open still downloading.
   useFocusEffect(useCallback(() => () => stopPending.current?.(), []))

@@ -53,13 +53,11 @@ type Props = {
 export function MobileFileMediaPreview(props: Props) {
   const { media } = props
   const key = mobileFileMediaIdentityKey(media)
-  if (media.source !== 'terminalArtifact') {
-    if (media.mimeType === PDF_MIME_TYPE) {
-      return <MobileDocumentPreview key={key} media={media} kind="pdf" />
-    }
-    if (isOfficeDocumentMime(media.mimeType)) {
-      return <MobileDocumentPreview key={key} media={media} kind="office" />
-    }
+  if (media.mimeType === PDF_MIME_TYPE) {
+    return <MobileDocumentPreview key={key} media={media} kind="pdf" />
+  }
+  if (media.source !== 'terminalArtifact' && isOfficeDocumentMime(media.mimeType)) {
+    return <MobileDocumentPreview key={key} media={media} kind="office" />
   }
   return <MediaDownload key={key} {...props} />
 }

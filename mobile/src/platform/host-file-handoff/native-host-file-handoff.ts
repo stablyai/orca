@@ -18,6 +18,10 @@ import {
   type MobileMediaStat
 } from '../../files/media/mobile-file-media-download'
 import {
+  refreshTerminalArtifactSourceAfterGrantFailure,
+  type MobileTerminalArtifactPreviewSource
+} from '../../files/terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import {
   BridgeNativeVerbRefusedError,
   type BridgeNativeRefusalCode
 } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
@@ -36,10 +40,13 @@ import {
 export type HostFileRequest =
   | { worktreeId: string; relativePath: string; executionHost?: `runtime:${string}` }
   | { attachmentPath: string; executionHost?: `runtime:${string}` }
+  | { artifact: MobileTerminalArtifactPreviewSource; executionHost?: `runtime:${string}` }
 
-/** The host-side name of the requested file: its workspace path or its attachment store path. */
 export function hostFileRequestPath(request: HostFileRequest): string {
-  return 'attachmentPath' in request ? request.attachmentPath : request.relativePath
+  if ('attachmentPath' in request) {
+    return request.attachmentPath
+  }
+  return 'artifact' in request ? request.artifact.absolutePath : request.relativePath
 }
 
 // A chat attachment lives in the host's attachment store, read by range like the page's preview.
@@ -107,7 +114,7 @@ function cacheFileSink(file: FsFile): MobileMediaSink {
 }
 
 /**
- * Downloads one workspace file into the phone's cache, named as on the host, and hands it to a system
+ * Downloads one host file into the phone's cache, named as on the host, and hands it to a system
  * viewer or sheet. One at a time: a newer open or a cancel abandons the older download. Reopening or
  * sharing an unchanged file reuses the verified cached copy after confirming stat on the host.
  */
@@ -169,13 +176,24 @@ export function createNativeHostFileHandoff(options: {
         await options.present(uri, file)
         return
       }
-      const { worktreeId, relativePath } = request
-      const key = JSON.stringify([worktreeId, relativePath, executionHost ?? ''])
+      const target =
+        'artifact' in request
+          ? { source: 'terminalArtifact' as const, artifact: request.artifact }
+          : request
+      const key =
+        'artifact' in target
+          ? JSON.stringify([
+              'terminalArtifact',
+              target.artifact.worktreeId,
+              target.artifact.absolutePath,
+              executionHost ?? ''
+            ])
+          : JSON.stringify([target.worktreeId, target.relativePath, executionHost ?? ''])
       let stagedFile: FsFile | null = null
       let newlyStagedStat: MobileMediaStat | null = null
       const uri = await downloadMobileFileMedia(
         scoped,
-        { worktreeId, relativePath },
+        target,
         () => {
           clearCachedHandoff(options.folder)
           stagedFile = new FsFile(freshCacheFolder(options.folder), basename)
@@ -185,6 +203,10 @@ export function createNativeHostFileHandoff(options: {
         () => {},
         {
           allowEmpty: options.allowEmpty,
+          refreshTerminalArtifactSource: (source, refusal) =>
+            refreshTerminalArtifactSourceAfterGrantFailure(scoped, source, refusal, {
+              isCurrent: () => !controller.signal.aborted && options.isFocused()
+            }),
           reuseCached: async (stat) => {
             const hit = findReusableCacheEntry(options.folder, token, generation, key, stat)
             if (!hit) {

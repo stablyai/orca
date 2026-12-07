@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TerminalArtifactFileChunk } from '../../../../src/shared/rpc-contract/filesystem/files-terminal-artifact-params'
 
 const fsState = vi.hoisted(() => {
   let runSeq = 0
@@ -106,6 +107,7 @@ import {
   readBridgeNativeVerbCall
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
+import { loadMobileFilePreview } from '../../files/preview/mobile-file-preview-request'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
@@ -203,6 +205,74 @@ describe('document bridge verb schema boundary', () => {
 describe('createNativeHostFileHandoff cache reuse, invalidation and failure handling', () => {
   beforeEach(() => {
     fsState.reset()
+  })
+
+  it('stages every byte of a granted PDF artifact for the native viewer', async () => {
+    const artifact = {
+      source: 'terminalArtifact' as const,
+      worktreeId: 'wt-1',
+      absolutePath: '/handoffs/report.pdf',
+      grantId: 'pdf-grant'
+    }
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Count 4 /Kids [3 0 R 4 0 R 5 0 R 6 0 R] >>',
+      ...Array<string>(4).fill('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>')
+    ]
+    let document = '%PDF-1.7\n' + `%.${' '.repeat(100)}\n`.repeat(4_000)
+    const entries = ['0000000000 65535 f \n']
+    for (const [index, object] of objects.entries()) {
+      entries.push(`${String(document.length).padStart(10, '0')} 00000 n \n`)
+      document += `${index + 1} 0 obj\n${object}\nendobj\n`
+    }
+    const xref = document.length
+    document += `xref\n0 7\n${entries.join('')}trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+    const pdf = Buffer.from(document)
+    const client = makeFakeRpcClient(async (method, params) => {
+      expect(params).toMatchObject({
+        worktree: 'id:wt-1',
+        absolutePath: '/handoffs/report.pdf',
+        grantId: 'pdf-grant'
+      })
+      if (method === 'files.statTerminalArtifact') {
+        return { id: 'stat', ok: true, result: { size: pdf.length, isDirectory: false, mtime: 1 } }
+      }
+      expect(method).toBe('files.readTerminalArtifactChunk')
+      const { offset, length } = TerminalArtifactFileChunk.parse(params)
+      const chunk = pdf.subarray(offset, offset + length)
+      return {
+        id: 'chunk',
+        ok: true,
+        result: {
+          contentBase64: chunk.toString('base64'),
+          bytesRead: chunk.length,
+          eof: offset + chunk.length === pdf.length
+        }
+      }
+    })
+    const preview = await loadMobileFilePreview(client, artifact)
+    expect(preview).toEqual({
+      status: 'ready',
+      kind: 'media',
+      media: { source: 'terminalArtifact', artifact, mimeType: 'application/pdf' }
+    })
+    const request = pdfViewParamsSchema.parse({ action: 'open', artifact })
+    if (request.action !== 'open') {
+      throw new Error('Expected a PDF open request')
+    }
+    let staged: Buffer | undefined
+    await createNativeHostFileHandoff({
+      folder: 'orca-pdf',
+      noun: 'PDF',
+      outdatedHostCode: 'native_pdf_host_outdated',
+      allowEmpty: false,
+      readClient: () => client,
+      isFocused: () => true,
+      present: async (uri) => {
+        staged = Buffer.concat(fsState.files.get(uri) ?? [])
+      }
+    }).open(request)
+    expect(staged?.equals(pdf)).toBe(true)
   })
 
   it('reuses cached files across page sessions and share, invalidates on same-size mtime change, and keeps file across transient presenter error', async () => {

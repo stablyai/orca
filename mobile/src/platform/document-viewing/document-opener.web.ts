@@ -41,7 +41,12 @@ const VIEWERS: Record<
   },
   office: {
     granted: (verbs) => verbs.canOpenDocuments,
-    open: (verbs, params) => verbs.openDocument(params),
+    open: async (verbs, params) => {
+      if ('artifact' in params) {
+        throw new Error('Office previews only support workspace files and chat attachments')
+      }
+      await verbs.openDocument(params)
+    },
     cancel: (verbs) => verbs.cancelDocument(),
     noViewer: 'native_document_no_viewer',
     hostOutdated: 'native_file_host_outdated',
@@ -67,18 +72,20 @@ export function useDocumentOpener(kind: DocumentKind): DocumentOpener | null {
         try {
           await viewer.open(verbs, { ...file, ...(executionHost ? { executionHost } : {}) })
         } catch (error) {
-          // A shell from before chat attachments refuses their params; only an app update helps.
-          if (
-            'attachmentPath' in file &&
-            error instanceof NativeVerbError &&
-            error.reason === 'native_verb_params'
-          ) {
-            throw new DocumentOpenRefusedError(
-              translate(
-                'files.documentPreview.attachmentNeedsUpdate',
-                'Update Orca Mobile to open chat attachments in another app.'
+          if (error instanceof NativeVerbError && error.reason === 'native_verb_params') {
+            if ('attachmentPath' in file) {
+              throw new DocumentOpenRefusedError(
+                translate(
+                  'files.documentPreview.attachmentNeedsUpdate',
+                  'Update Orca Mobile to open chat attachments in another app.'
+                )
               )
-            )
+            }
+            if ('artifact' in file) {
+              throw new DocumentOpenRefusedError(
+                translate('files.pdfPreview.updateRequired', 'Update Orca Mobile to open PDFs')
+              )
+            }
           }
           if (error instanceof NativeVerbError && error.reason === viewer.noViewer) {
             throw new DocumentOpenRefusedError(viewer.noViewerMessage())

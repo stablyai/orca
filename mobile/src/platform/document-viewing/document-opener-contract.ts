@@ -1,12 +1,16 @@
+import type { MobileTerminalArtifactPreviewSource } from '../../files/terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+
 /** PDFs go through native.pdf.view; Office files through native.document.view, which only newer shells grant. */
 export type DocumentKind = 'pdf' | 'office'
 
+export type DocumentOpenFile =
+  | { worktreeId: string; relativePath: string }
+  | { attachmentPath: string }
+  | { artifact: MobileTerminalArtifactPreviewSource }
+
 // cancel stops a download the user walked away from, so no viewer opens over the next screen.
 export type DocumentOpener = {
-  /** A workspace file, or a chat attachment in the host's attachment store. */
-  open: (
-    file: { worktreeId: string; relativePath: string } | { attachmentPath: string }
-  ) => Promise<void>
+  open: (file: DocumentOpenFile) => Promise<void>
   cancel: () => void
 }
 

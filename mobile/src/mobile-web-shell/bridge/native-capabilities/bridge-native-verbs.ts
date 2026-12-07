@@ -21,6 +21,7 @@ import {
   mediaSkippedResultSchema
 } from './bridge-media-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
+import { pdfArtifactOpenSchema } from './bridge-pdf-artifact-open'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import {
@@ -131,11 +132,11 @@ export const pdfViewParamsSchema = z.union([
     executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
   }),
   chatAttachmentOpenSchema((path) => mobileFileMediaMime(path) === PDF_MIME_TYPE),
+  pdfArtifactOpenSchema,
   z.strictObject({ action: z.literal('cancel') })
 ])
 export const pdfViewResultSchema = z.strictObject({})
 
-// Distributes over the workspace and chat-attachment forms of an open.
 type OpenParams<T> = T extends { action: 'open' } ? Omit<T, 'action'> : never
 
 export type BridgePdfOpenParams = OpenParams<z.infer<typeof pdfViewParamsSchema>>
