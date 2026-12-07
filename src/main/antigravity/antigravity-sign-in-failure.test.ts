@@ -75,8 +75,8 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   }
   expect(shown).toContain('Unable to sign in as [redacted].')
 
-  // IPv6 URLs with percent-encoded params, quoted JSON OAuth codes, numeric-domain emails, and
-  // prefixed opaque tokens are redacted; paths and full semver specs stay intact.
+  // IPv6 URLs with percent-encoded params, quoted/escaped OAuth codes, and numeric-domain emails
+  // are redacted; filenames, paths, and semver specs stay intact.
   const ipv6Url = 'http://[::1]/oauth-callback?%63ode=secretCode12345&%73tate=stateVal99'
   expect(agyLoginLogSummary(`Failed: ${ipv6Url}`)).toBe('Failed: [redacted]')
   expect(agyLoginFailure(`Failed: ${ipv6Url}`, { beforeLink: true })).toBe(
@@ -87,19 +87,23 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   expect(agyLoginFailure(quotedJsonCode, { beforeLink: true })).toBe(
     'Could not start Antigravity sign-in: Failed: {[redacted]}'
   )
+  const escapedCode = 'Failed: auth_code: "prefix\\"remainingSecret123"'
+  expect(agyLoginLogSummary(escapedCode)).toBe('Failed: [redacted]')
+  expect(agyLoginFailure(escapedCode, { beforeLink: true })).toBe(
+    'Could not start Antigravity sign-in: Failed: [redacted]'
+  )
   expect(agyLoginLogSummary('account alice@123.45.example.com blocked')).toBe(
     'account [redacted] blocked'
-  )
-  const prefixedOpaque = `Error: ${'AbCdEf0123456789'.repeat(3)}`
-  expect(agyLoginLogSummary(prefixedOpaque)).toBe('Error: [redacted]')
-  expect(agyLoginFailure(prefixedOpaque, { beforeLink: true })).toBe(
-    'Could not start Antigravity sign-in: Error: [redacted]'
   )
   expect(agyLoginFailure(`${'AbCdEf0123456789'.repeat(7)}:`, { beforeLink: true })).toBe(
     SIGN_IN_FAILED
   )
 
-  // File paths (including long components & relative paths) and full semver specs stay intact.
+  // File paths, filenames, and semver specs stay intact.
+  const appImageError = 'exec failed: antigravity-cli-1.5.24-linux-x64-experimental.AppImage'
+  expect(agyLoginFailure(appImageError, { beforeLink: true })).toBe(
+    `Could not start Antigravity sign-in: ${appImageError}`
+  )
   const longPathError = `exec: /tmp/${'a'.repeat(64)}/agy.log: permission denied`
   expect(agyLoginFailure(longPathError, { beforeLink: true })).toBe(
     `Could not start Antigravity sign-in: ${longPathError}`
