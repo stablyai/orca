@@ -163,6 +163,9 @@ const BOT_ITEMS_INDEX_SQL = `
     WHERE status = 'needs_you';
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
+  CREATE INDEX IF NOT EXISTS idx_items_owner_chat_open
+    ON items(owner_bot_id, chat_id, last_activity_at DESC, number DESC)
+    WHERE status NOT IN ('done', 'canceled');
   CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed
     ON item_events(item_uid) WHERE mail = 'owed';
 `

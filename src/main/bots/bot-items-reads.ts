@@ -169,6 +169,39 @@ export class BotItemsReads extends BotItemsTables {
     return { items, counts }
   }
 
+  /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
+  openInChats(
+    botId: string,
+    chatIds: readonly string[],
+    limit: number
+  ): { items: BotItemRecord[]; total: number } {
+    if (chatIds.length === 0) {
+      return { items: [], total: 0 }
+    }
+    const cj = JSON.stringify(chatIds)
+    const countRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM items
+         WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))
+           AND status NOT IN ('done', 'canceled')`
+      )
+      .get(botId, cj)
+    const total = Number(countRow?.total ?? 0)
+    if (total === 0 || limit <= 0) {
+      return { items: [], total }
+    }
+    const items = this.db
+      .prepare(
+        `SELECT * FROM items
+         WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))
+           AND status NOT IN ('done', 'canceled')
+         ORDER BY last_activity_at DESC, number DESC LIMIT ?`
+      )
+      .all(botId, cj, limit)
+      .map(itemRecordOf)
+    return { items, total }
+  }
+
   /** Every Needs you item's bot, last activity, snooze and newest event by anyone but the owner, so the
    *  bot list counts what needs the owner and says whether any of it is new to them. */
   needsYou(): {

@@ -1,12 +1,17 @@
 import type { AutomationUpdateInput } from '../../../../shared/automations/automation-definition'
-import type { AutomationBatchUpdateResult } from '../../../persistence/scheduling-automations/automation-definition-update'
+import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
+import type {
+  AutomationBatchUpdate,
+  AutomationBatchUpdateResult
+} from '../../../persistence/scheduling-automations/automation-definition-update'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { botAutomationAgent, botAutomationTarget } from './runtime-automation-target'
 
 /** Why only these fields: target, run-context and session changes need the checks only a single
- *  `update` performs, so the batch path cannot carry them. */
+ *  `update` performs, so the batch path cannot carry them (except stripping a gone `bot.chat`). */
 export type RuntimeAutomationBatchUpdate = {
   id: string
-  updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy'>
+  updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy'> & { clearBotChat?: true }
 }
 
 /**
@@ -23,17 +28,58 @@ export async function updateRuntimeAutomations(
   if (entries.length === 0) {
     return []
   }
-  const results = store.updateAutomations(
-    entries.map(({ id, updates }) => ({
-      id,
-      updates: {
-        ...(updates.enabled !== undefined ? { enabled: updates.enabled } : {}),
-        ...(updates.createdBy !== undefined ? { createdBy: updates.createdBy } : {})
+  const hasClearBotChat = entries.some((entry) => entry.updates.clearBotChat)
+  if (hasClearBotChat) {
+    assertHostBotsEnabled(store.getSettings())
+  }
+  const autosById = hasClearBotChat
+    ? new Map((store.listAutomations?.() ?? []).map((entry) => [entry.id, entry]))
+    : null
+  const botsById = hasClearBotChat
+    ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
+    : null
+  const valid: AutomationBatchUpdate[] = []
+  const slots: ({ kind: 'error'; result: AutomationBatchUpdateResult } | { kind: 'ok' })[] = []
+  for (const { id, updates } of entries) {
+    const patch: AutomationUpdateInput = {
+      ...(updates.enabled !== undefined ? { enabled: updates.enabled } : {}),
+      ...(updates.createdBy !== undefined ? { createdBy: updates.createdBy } : {})
+    }
+    if (updates.clearBotChat) {
+      const current = autosById?.get(id)
+      if (!current) {
+        slots.push({ kind: 'error', result: { id, error: new Error('Automation not found.') } })
+        continue
       }
-    }))
-  )
-  if (results.some((result) => 'automation' in result)) {
+      if (!current.bot) {
+        slots.push({
+          kind: 'error',
+          result: { id, error: new Error('An automation cannot move between a bot and a project.') }
+        })
+        continue
+      }
+      const bot = botsById?.get(current.bot.botId)
+      if (!bot) {
+        slots.push({ kind: 'error', result: { id, error: new Error('bot_not_found') } })
+        continue
+      }
+      try {
+        const { chat: _drop, ...nextBot } = current.bot
+        patch.bot = nextBot
+        patch.agentId = botAutomationAgent(nextBot, bot)
+        patch.workspaceId = botAutomationTarget(bot).workspaceId
+      } catch (error) {
+        slots.push({ kind: 'error', result: { id, error } })
+        continue
+      }
+    }
+    valid.push({ id, updates: patch })
+    slots.push({ kind: 'ok' })
+  }
+  const written = valid.length > 0 ? store.updateAutomations(valid) : []
+  if (written.some((result) => 'automation' in result)) {
     await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
   }
-  return results
+  let cursor = 0
+  return slots.map((slot) => (slot.kind === 'error' ? slot.result : written[cursor++]))
 }
