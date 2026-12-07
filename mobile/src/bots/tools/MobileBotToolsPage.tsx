@@ -10,7 +10,6 @@ import {
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
@@ -203,9 +202,7 @@ export function MobileBotToolsPage(props: {
     }
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
-    const hostMcpWorkspaceKey =
-      page.tools?.hostMcpWorkspaceKey ??
-      (props.bot.folderWorkspaceId ? folderWorkspaceKey(props.bot.folderWorkspaceId) : null)
+    const hostMcpWorkspaceKey = page.tools?.hostMcpWorkspaceKey ?? null
     const showHostMcp = hostMcp !== undefined && mcpServersRelayed
     return (
       <>

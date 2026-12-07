@@ -6,12 +6,7 @@ import { botToolTitle } from '../../../../src/shared/bots/bot-tool-labels'
 import type { BotToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import type { Translate } from '../../i18n/mobile-i18n'
 
-export type ToolsBot = {
-  id: string
-  name: string
-  agent: AgentType
-  folderWorkspaceId?: string
-}
+export type ToolsBot = { id: string; name: string; agent: AgentType }
 
 /** The tool's name as Add to <bot> lists it, else from its name on the bot. */
 export const botToolAppName = (name: string): string =>

@@ -1,72 +1,34 @@
 // Bot settings › Tools: whether the bot's sessions also take its host's MCP servers (Settings › MCP
 // servers), above the tools only it has. Shown only by a host that serves them.
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Plug } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import { changed } from '@/components/bots/bot-tools-revision'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import {
   isMcpServerOnInWorkspace,
   normalizeMcpAgentId
 } from '../../../../../shared/mcp-servers/mcp-servers'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { openMcpServersSettings } from '../navigation/open-mcp-servers-settings'
 import { useMcpServers, useStableMcpTarget } from '../mcp-servers/use-mcp-servers'
 import { mcpAgentLabel, mcpAgentProblemText, mcpServerTitle } from '../mcp-servers/mcp-server-words'
 
-function useBotMcpWorkspaceKey(bot: Bot): string {
-  const projects = useAppStore((state) => state.projects)
-  const repos = useAppStore((state) => state.repos)
-  const projectHostSetups = useAppStore((state) => state.projectHostSetups)
-
-  return useMemo(() => {
-    const fallback = folderWorkspaceKey(bot.folderWorkspaceId)
-    if (!bot.projectId) {
-      return fallback
-    }
-    const project = projects.find((entry) => entry.id === bot.projectId)
-    if (!project) {
-      return fallback
-    }
-    const hostId = bot.hostId ?? LOCAL_EXECUTION_HOST_ID
-    const candidates = [
-      ...(project.members
-        ?.map((member) => member.repoId)
-        .filter((id): id is string => Boolean(id)) ?? []),
-      ...project.sourceRepoIds,
-      ...projectHostSetups
-        .filter((setup) => setup.projectId === project.id)
-        .map((setup) => setup.repoId)
-    ]
-    for (const repoId of candidates) {
-      const repo = repos.find(
-        (entry) =>
-          entry.id === repoId && getRepoExecutionHostId(entry) === hostId && !entry.connectionId
-      )
-      if (repo) {
-        return repo.id
-      }
-    }
-    return project.sourceRepoIds[0] ?? fallback
-  }, [bot.folderWorkspaceId, bot.hostId, bot.projectId, projectHostSetups, projects, repos])
-}
-
-function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
+function HostServerNames({
+  bot,
+  workspaceKey
+}: {
+  bot: Bot
+  workspaceKey: string | null
+}): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
   const { list } = useMcpServers(target)
-  const workspaceKey = useBotMcpWorkspaceKey(bot)
   const agentId = normalizeMcpAgentId(bot.agent)
   const agentProblem = list?.agentProblems?.[agentId] ?? list?.agentProblems?.[bot.agent]
 
@@ -123,10 +85,12 @@ function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
 
 export function BotHostMcpServersRow({
   bot,
-  enabled
+  enabled,
+  workspaceKey
 }: {
   bot: Bot
   enabled: boolean
+  workspaceKey: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
@@ -146,7 +110,7 @@ export function BotHostMcpServersRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
-        <HostServerNames bot={bot} />
+        <HostServerNames bot={bot} workspaceKey={workspaceKey} />
       </span>
       <Button
         type="button"

@@ -66,13 +66,10 @@ export function getBotPrimaryProjectRepoId(
   if (!project) {
     return null
   }
-  return collectProjectLocalRepos(project, store)[0]?.id ?? project.sourceRepoIds[0] ?? null
+  return collectProjectLocalRepos(project, store)[0]?.id ?? null
 }
 
-/**
- * Effective host-list MCP workspace key for a bot: its bound project's primary repo ID when bound
- * to a project with a repo, otherwise its own home folder key (`folder:<id>`).
- */
+/** Effective host-list MCP workspace key for a bot: its bound project's primary local repo ID, else `folder:<id>`. */
 export function getBotMcpWorkspaceKey(
   bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
   store: BotProjectRuntimeEnvStore | undefined

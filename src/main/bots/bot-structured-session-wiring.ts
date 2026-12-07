@@ -1,5 +1,6 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -114,12 +115,10 @@ export function botStructuredSessionWiring(deps: {
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
-  /** Bot ID per launched bot session so host MCP diffing tracks project rebinding dynamically. */
-  const launchedBotIds = new Map<string, string>()
-  const botKey = (sessionId: string): string | null | undefined => {
-    const botId = launchedBotIds.get(sessionId)
-    const bot = botId ? botById(botId) : undefined
-    return botId ? (bot ? getBotMcpWorkspaceKey(bot, deps.store()) : null) : undefined
+  const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
+  const botKey = (id: string): string | undefined => {
+    const bot = botById(launchedBotIds.get(id) ?? '')
+    return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
