@@ -193,7 +193,6 @@ export class StructuredAgentSessionTurnCompletionFeed {
     const raised = state.pendingPromptIds.filter((id) => !baseline.prompts.has(id))
     baseline.prompts = prompts
     baseline.asksOnlyQuestions = asksOnlyQuestions
-    raised.forEach((id) => baseline.holding.add(id))
     const settled = this.settledCompletion(sessionId, session, state, baseline)
     if (settled) {
       const { completion, held, heard } = settled
@@ -205,11 +204,13 @@ export class StructuredAgentSessionTurnCompletionFeed {
       if (!held && !restatesPrompt) {
         return
       }
-      // Prompt-aware subscribers take this end from a prompt edge; owe it while every one is held.
-      const allHeld = state.pendingPromptIds.every((id) => baseline.holding.has(id))
-      if (!held && baseline.settled && allHeld) {
-        baseline.owed = { mark: baseline.settled, completion, heard }
-      }
+    }
+    // Only ids a timer below releases; prompt-aware subscribers take a settled end from a prompt edge.
+    const holding = baseline.holding
+    raised.forEach((id) => holding.add(id))
+    const allHeld = state.pendingPromptIds.every((id) => holding.has(id))
+    if (settled && !settled.held && baseline.settled && allHeld) {
+      baseline.owed = { ...settled, mark: baseline.settled }
     }
     if (raised.length === 0) {
       return
@@ -222,16 +223,17 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     // Only a prompt still pending after the hold is news; one withdrawn or answered by then never alerts.
     setTimeout(() => {
-      raised.forEach((id) => baseline.holding.delete(id))
-      if (this.baselines.get(sessionId) !== baseline || baseline.epoch !== cursor.epoch) {
+      // Every rewind replaces `holding`, so a callback from before one stays silent.
+      if (this.baselines.get(sessionId) !== baseline || baseline.holding !== holding) {
         return
       }
+      raised.forEach((id) => holding.delete(id))
       const promptId = raised.find((id) => baseline.prompts.has(id))
       if (promptId !== undefined) {
         baseline.owed = null
         const news = { ...prompt, promptId, ...onlyQuestions(baseline.asksOnlyQuestions) }
         this.broadcast({ type: 'prompt', prompt: news }, 'prompt-aware')
-      } else if (baseline.holding.size === 0) {
+      } else if (holding.size === 0) {
         this.deliverOwed(baseline)
       }
     }, PROMPT_ATTENTION_HOLD_MS).unref?.()
@@ -248,11 +250,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
         baseline.prompts.size > 0
           ? { awaitingUser: true as const, ...onlyQuestions(baseline.asksOnlyQuestions) }
           : {}
-      this.broadcast(
-        { type: 'completion', completion: { ...completion, ...now } },
-        'prompt-aware',
-        owed.heard
-      )
+      const edge = { type: 'completion' as const, completion: { ...completion, ...now } }
+      this.broadcast(edge, 'prompt-aware', owed.heard)
     }
   }
 
@@ -283,6 +282,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       return null
     }
     if (state.owesWork) {
+      baseline.owed = null
       return null
     }
     if (
