@@ -1,0 +1,68 @@
+import { expect, it } from 'vitest'
+import { normalizeBrowserNavigationUrl, resolveBrowserNavigationTarget } from './browser-url'
+
+it('searches spaced unknown-scheme prose only when search is enabled and keeps URL-shaped schemes out of search', () => {
+  const pastedError = 'TypeError: Cannot read properties of undefined'
+
+  expect(resolveBrowserNavigationTarget(pastedError, 'google')).toEqual({
+    url: 'https://www.google.com/search?q=TypeError%3A%20Cannot%20read%20properties%20of%20undefined',
+    isSearch: true
+  })
+  expect(normalizeBrowserNavigationUrl('error: listen EADDRINUSE', 'google')).toBe(
+    'https://www.google.com/search?q=error%3A%20listen%20EADDRINUSE'
+  )
+  expect(normalizeBrowserNavigationUrl('site:github.com orca', 'google')).toBe(
+    'https://www.google.com/search?q=site%3Agithub.com%20orca'
+  )
+  expect(normalizeBrowserNavigationUrl('define: idempotent', 'google')).toBe(
+    'https://www.google.com/search?q=define%3A%20idempotent'
+  )
+  expect(normalizeBrowserNavigationUrl('error:404 not found', 'google')).toBe(
+    'https://www.google.com/search?q=error%3A404%20not%20found'
+  )
+  expect(normalizeBrowserNavigationUrl('JavaScript: The Good Parts', 'google')).toBe(
+    'https://www.google.com/search?q=JavaScript%3A%20The%20Good%20Parts'
+  )
+
+  // Validation callers (no search engine) continue rejecting non-web schemes.
+  expect(normalizeBrowserNavigationUrl(pastedError)).toBe(null)
+  expect(normalizeBrowserNavigationUrl('javascript: alert(1)')).toBe(null)
+
+  // Spaced valid web/local URLs stay navigation targets rather than searches.
+  expect(resolveBrowserNavigationTarget('https://example.com/foo bar', 'google')).toEqual({
+    url: 'https://example.com/foo%20bar',
+    isSearch: false
+  })
+  expect(resolveBrowserNavigationTarget('localhost:3000/foo bar', 'google')).toEqual({
+    url: 'http://localhost:3000/foo%20bar',
+    isSearch: false
+  })
+
+  // Single-label host:port, hierarchical schemes, data/mailto URIs, and spaceless schemes never leak to search.
+  const rejectedWithSearch = [
+    'devbox:3000',
+    'devbox:3000/foo bar',
+    'intranet:8080/docs page',
+    'intranet:8080?q=a b',
+    'intranet:8080#top section',
+    'devbox:3000\\foo bar',
+    'intranet:8080/docs page\nmore text',
+    'intranet:80\t80/docs page',
+    'intranet:8080 /private report',
+    'intranet:8080 ?q=a b',
+    'intranet:8080\u00a0/private report',
+    'ssh://user:pass@devbox/my repo',
+    'postgres://admin:secret@db.internal/my table',
+    'ftp://intranet/my file',
+    'ftp:intranet/my file',
+    'ws://devbox:3000/my path',
+    'custom:///my file',
+    'data:text/html, <h1>secret</h1>',
+    'mailto:alice@corp.internal?subject=hi there',
+    'javascript:alert(1)',
+    'mailto:a@b.com'
+  ]
+  expect(
+    rejectedWithSearch.filter((input) => normalizeBrowserNavigationUrl(input, 'google') !== null)
+  ).toEqual([])
+})
