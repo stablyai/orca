@@ -21,6 +21,7 @@ import {
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
+import { useProjectViewFocusRefetch } from './use-project-view-focus-refetch'
 import {
   getNextVisibleProjectTableCache,
   getSelectedRepoFingerprint,
@@ -51,10 +52,14 @@ export function useProjectViewTable(
   const [appliedQueryByView, setAppliedQueryByView] = useState<Record<string, string>>({})
   const parentDroppedToastedRef = useRef<Set<string>>(new Set())
   const fetchRunIdRef = useRef(0)
+  const fetchInFlightRef = useRef(false)
+  const lastFetchAttemptAtRef = useRef<number | null>(null)
 
   const doFetch = useCallback(
     async (selection: ResolvedProjectSelection, force = false, queryOverride?: string) => {
       const runId = ++fetchRunIdRef.current
+      fetchInFlightRef.current = true
+      lastFetchAttemptAtRef.current = Date.now()
       setLoading(true)
       setError(null)
       try {
@@ -77,8 +82,11 @@ export function useProjectViewTable(
           setError({ error: result.error, totalCount: result.totalCount })
         }
       } finally {
-        if (mountedRef.current && fetchRunIdRef.current === runId) {
-          setLoading(false)
+        if (fetchRunIdRef.current === runId) {
+          fetchInFlightRef.current = false
+          if (mountedRef.current) {
+            setLoading(false)
+          }
         }
       }
     },
@@ -238,6 +246,17 @@ export function useProjectViewTable(
     },
     [activeProject, doFetch, viewId]
   )
+
+  useProjectViewFocusRefetch({
+    activeProject,
+    viewId,
+    sourceScope,
+    currentCacheKey,
+    currentAppliedOverride,
+    doFetch,
+    fetchInFlightRef,
+    lastFetchAttemptAtRef
+  })
 
   return {
     sourceTarget,
