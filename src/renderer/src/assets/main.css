@@ -2469,6 +2469,20 @@ html.native-shell .app-layout {
   opacity: 0;
 }
 
+/* Keyboard focus on a resize handle (role=separator) shows a 2px line in the focus-ring color on the seam, sidebar
+   edges included, so the focused handle stands out from a hover tint in both themes. */
+.panel-drag-handle:focus-visible,
+.tab-group-split-resize-handle:focus-visible {
+  outline: none;
+}
+
+.panel-drag-handle:is(.is-vertical, .is-horizontal, .is-edge-left):focus-visible
+  > .panel-drag-handle-band::before,
+.tab-group-split-resize-handle:not(.is-gutter):focus-visible::after {
+  background-color: var(--ring);
+  opacity: 1;
+}
+
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
 .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band,
 .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before {

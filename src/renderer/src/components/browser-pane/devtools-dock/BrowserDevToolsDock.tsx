@@ -74,6 +74,7 @@ export function BrowserDevToolsDock({
     <>
       <ResizeHandle
         direction={layout.side === 'bottom' ? 'vertical' : 'horizontal'}
+        ratio={1 - browserDevToolsDockFraction(layout)}
         onResizeStart={onResizeStart}
         onResizeEnd={onResizeEnd}
         onRatioChange={onRatioChange}

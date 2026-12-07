@@ -24799,6 +24799,10 @@
         "sentNotesStillListed": "Notlar gönderildi ama hâlâ listede.",
         "removeSentNotes": "Kaldır"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Bölmeyi yeniden boyutlandır",
+      "resizeSidebar": "Kenar çubuğunu yeniden boyutlandır"
     }
   },
   "dashboardPopout": {

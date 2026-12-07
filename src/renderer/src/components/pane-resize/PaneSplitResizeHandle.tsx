@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getDraggedSplitRatio,
+  MAX_SPLIT_RATIO,
   measureSplitRatio,
   MIN_SPLIT_RATIO,
   readSplitRatio
@@ -17,6 +19,9 @@ const TAB_ROW_SELECTOR = '[data-tab-group-strip-id]'
 // Matches --divider-grab-reach in main.css, for when the variable can't be read.
 const DEFAULT_GRAB_REACH_PX = 7
 const WHOLE_SEAM: React.CSSProperties[] = [{}]
+// Keyboard steps as a share of the split: Arrow moves 2%, Shift+Arrow 10%.
+const KEY_STEP = 0.02
+const KEY_BIG_STEP = 0.1
 
 /**
  * Keeps a vertical 1px seam's grab segments off the tab rows rendered at its right edge. Reads real
@@ -101,6 +106,7 @@ export function PanelDragHandleBand(): React.JSX.Element {
 
 export function ResizeHandle({
   direction,
+  ratio,
   gutter = false,
   avoidTabRows = false,
   secondPaneMinWidth,
@@ -110,6 +116,8 @@ export function ResizeHandle({
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
+  /** The first pane's share of the split, as rendered; read out to assistive tech. */
+  ratio: number
   /** A tab-group seam: a 1px line whose invisible grab area reaches past it (main.css .is-gutter). */
   gutter?: boolean
   /** Vertical seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
@@ -122,6 +130,7 @@ export function ResizeHandle({
   onResizeEnd?: () => void
   onRatioChange: (ratio: number) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const isHorizontal = direction === 'horizontal'
   const [dragging, setDragging] = useState(false)
   const handleRef = useRef<HTMLDivElement>(null)
@@ -287,6 +296,47 @@ export function ResizeHandle({
     [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
   )
 
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      const handle = event.currentTarget
+      const firstPane = handle.previousElementSibling as HTMLElement | null
+      const secondPane = handle.nextElementSibling as HTMLElement | null
+      if (!firstPane || !secondPane || activeResizeCleanupRef.current) {
+        return
+      }
+      const current =
+        readSplitRatio(firstPane, secondPane) ??
+        measureSplitRatio(firstPane, secondPane, isHorizontal)
+      const step = event.shiftKey ? KEY_BIG_STEP : KEY_STEP
+      const [decrease, increase] = isHorizontal
+        ? ['ArrowLeft', 'ArrowRight']
+        : ['ArrowUp', 'ArrowDown']
+      // Like a drag, a restored ratio outside the clamp can only move back inward.
+      const min = Math.min(MIN_SPLIT_RATIO, current)
+      const max = Math.max(MAX_SPLIT_RATIO, current)
+      const target =
+        event.key === decrease
+          ? current - step
+          : event.key === increase
+            ? current + step
+            : event.key === 'Home'
+              ? min
+              : event.key === 'End'
+                ? max
+                : null
+      if (target === null) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      const next = Math.min(max, Math.max(min, target))
+      if (next !== current) {
+        onRatioChange(next)
+      }
+    },
+    [isHorizontal, onRatioChange]
+  )
+
   const tabRowSegments = useTabRowGrabSegments(
     handleRef,
     gutter && isHorizontal && avoidTabRows,
@@ -301,7 +351,17 @@ export function ResizeHandle({
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
       }${gutter ? ' is-gutter panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
+      role="separator"
+      tabIndex={0}
+      // Side-by-side panes are split by a vertical line.
+      aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
+      aria-label={t('components.paneResize.resizeSplit', 'Resize split')}
+      aria-valuemin={Math.round(MIN_SPLIT_RATIO * 100)}
+      aria-valuemax={Math.round(MAX_SPLIT_RATIO * 100)}
+      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuetext={`${Math.round(ratio * 100)}%`}
       onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
     >
       {grabSegments?.map((style, index) => (
         <div key={index} className="tab-group-split-grab" style={style} />

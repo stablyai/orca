@@ -30,6 +30,7 @@ import {
   RIGHT_SIDEBAR_SIDE_ACTIVITY_BAR_WIDTH as ACTIVITY_BAR_SIDE_WIDTH
 } from './layout/right-sidebar-width'
 import { useTranslate } from '@/i18n/use-translate'
+import { rightSidebarKeyboardWidth } from './layout/right-sidebar-resize-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { RightSidebarPanelContent } from './right-sidebar-panel-content'
 import { useCancelVaultSearchFocusOnPress } from './ai-vault/use-cancel-vault-search-focus-on-press'
@@ -372,7 +373,33 @@ function RightSidebarInner(): React.JSX.Element {
               'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize',
               isResizing && 'is-dragging'
             )}
+            // Why no-drag: the handle's top runs through the titlebar's drag region, which would take the press.
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label={t('components.paneResize.resizeSidebar', 'Resize sidebar')}
+            aria-valuemin={RIGHT_SIDEBAR_MIN_WIDTH}
+            aria-valuemax={maxWidth}
+            aria-valuenow={Math.round(renderedRightSidebarWidth)}
+            aria-valuetext={`${Math.round(renderedRightSidebarWidth)}px`}
             onMouseDown={onResizeStart}
+            onKeyDown={(event) => {
+              const next = rightSidebarKeyboardWidth(
+                event,
+                renderedRightSidebarWidth,
+                RIGHT_SIDEBAR_MIN_WIDTH,
+                maxWidth
+              )
+              if (next === null) {
+                return
+              }
+              event.preventDefault()
+              event.stopPropagation()
+              if (next !== renderedRightSidebarWidth) {
+                setRightSidebarWidth(next)
+              }
+            }}
           >
             <PanelDragHandleBand />
           </div>
