@@ -35,11 +35,12 @@ type RenameOutcome =
   | 'alias-changed'
   | 'missing-target'
   | 'rename-unsupported'
+  | 'fallback-failed'
   | 'capability-unknown'
   | 'rpc-error'
   | 'empty-name'
 
-const isUserStopped = (outcome: RenameOutcome | null): boolean =>
+const isUserStopped = (outcome: RenameOutcome | null): outcome is 'superseded' | 'tab-closed' =>
   outcome === 'superseded' || outcome === 'tab-closed'
 
 const isExpectedOutcome = (outcome: RenameOutcome): boolean =>
@@ -49,19 +50,19 @@ const isExpectedOutcome = (outcome: RenameOutcome): boolean =>
   outcome === 'missing-target' ||
   outcome === 'empty-name'
 
-const toldOlderHosts = new WeakMap<() => AppState, Set<string>>()
+const toldUnsupportedHosts = new WeakMap<() => AppState, Set<string>>()
 
 /**
  * Names a chat on the host that owns it: the one name Session History, tabs, sidebars and phones
- * read, so it outlives the tab. A host too old to store it keeps the name on this window's tab, as
- * before names were saved there.
+ * read, so it outlives the tab. A host that cannot save it (or runs an incompatible version) keeps
+ * the name on this window's tab, as before names were saved there.
  */
 export async function renameStructuredChatTab(
   get: () => AppState,
   tab: Tab,
   title: string | null,
   opts: { recordInteraction?: boolean } | undefined,
-  keepOnTab: () => void,
+  keepOnTab: () => boolean | Promise<boolean>,
   action = captureStructuredChatRename(get, tab)
 ): Promise<void> {
   let outcome: RenameOutcome
@@ -106,7 +107,7 @@ async function submitRename(
   tab: Tab,
   title: string | null,
   opts: { recordInteraction?: boolean } | undefined,
-  keepOnTab: () => void,
+  keepOnTab: () => boolean | Promise<boolean>,
   action: ReturnType<typeof captureStructuredChatRename>
 ): Promise<RenameOutcome> {
   const loaded = action.stopped()
@@ -127,7 +128,17 @@ async function submitRename(
     if (!action.aliasCurrent()) {
       return 'alias-changed'
     }
-    keepOnTab()
+    let kept: boolean
+    try {
+      kept = await keepOnTab()
+    } catch (error) {
+      console.warn('[structured-chat-rename] fallback rename failed', error)
+      kept = false
+    }
+    if (!kept) {
+      const stopped = action.stopped()
+      return isUserStopped(stopped) ? stopped : 'fallback-failed'
+    }
     return target ? 'rename-unsupported' : 'missing-target'
   }
   const name = normalizeAgentSessionConversationName(title)
@@ -176,7 +187,7 @@ function tellRenameOutcome(
   outcome: RenameOutcome,
   owner: string | undefined
 ): void {
-  if (outcome === 'stale-action' || outcome === 'alias-changed') {
+  if (outcome === 'stale-action' || outcome === 'alias-changed' || outcome === 'fallback-failed') {
     toast.error(translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat"))
   } else if (outcome === 'capability-unknown') {
     toast.error(translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat"), {
@@ -186,11 +197,11 @@ function tellRenameOutcome(
       )
     })
   } else if (outcome === 'rename-unsupported' && owner) {
-    // Notify once per older host per window so repeated window-local renames stay quiet.
-    let told = toldOlderHosts.get(get)
+    // Notify once per unsupported or incompatible host per window so repeated window-local renames stay quiet.
+    let told = toldUnsupportedHosts.get(get)
     if (!told) {
       told = new Set()
-      toldOlderHosts.set(get, told)
+      toldUnsupportedHosts.set(get, told)
     }
     if (!told.has(owner)) {
       told.add(owner)
@@ -198,8 +209,8 @@ function tellRenameOutcome(
         translate('components.tab.bar.chatRename.windowOnly', 'Renamed in this window only'),
         {
           description: translate(
-            'components.tab.bar.chatRename.windowOnlyOlderHost',
-            "This chat's host runs an Orca version that can't save chat names, so other windows and devices keep the old name."
+            'components.tab.bar.chatRename.windowOnlyUnavailable',
+            "Saving chat names isn't available on this host or the Orca versions are incompatible, so other windows and devices keep the old name."
           )
         }
       )

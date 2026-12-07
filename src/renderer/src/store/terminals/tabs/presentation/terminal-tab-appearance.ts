@@ -61,7 +61,10 @@ export function createTerminalTabAppearanceActions(
               item,
               title,
               opts,
-              () => get().setTabCustomLabel(item.id, title, opts),
+              () => {
+                get().setTabCustomLabel(item.id, title, opts)
+                return true
+              },
               action
             )
           )
