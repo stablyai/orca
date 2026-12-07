@@ -69,7 +69,12 @@ export function claudeHeldTurnEnd(
           unclassifiedTurnCompletedAt: Date.now(),
           ...(heldTurnAnnounced ? { heldTurnAnnounced: true } : {})
         }
-      : { turnCompletedAt: Date.now(), heldTurnAnnounced: true }
+      : {
+          turnCompletedAt: Date.now(),
+          ...(resolvedStatus.workingMode === 'monitoring' || heldTurnAnnounced
+            ? { heldTurnAnnounced: true }
+            : {})
+        }
   }
   if (outcome !== 'failure' && !unclassified && selfStarted && heldTurnAnnounced) {
     return { unannouncedTurnEnd: true }

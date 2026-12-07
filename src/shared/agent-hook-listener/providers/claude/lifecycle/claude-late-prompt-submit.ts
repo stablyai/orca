@@ -40,6 +40,9 @@ export function settleLateClaudePromptSubmit(
           own.unannouncedTurnEnd = undefined
         } else if (own.heldTurnAnnounced) {
           own.unannouncedTurnEnd = true
+        } else if (heldEnd !== undefined) {
+          own.turnCompletedAt = heldEnd
+          own.unannouncedTurnEnd = undefined
         }
         own.heldTurnAnnounced = undefined
       } else if (!own.heldTurnAnnounced && heldEnd !== undefined) {
