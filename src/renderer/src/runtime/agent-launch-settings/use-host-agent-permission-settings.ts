@@ -12,6 +12,8 @@ import {
 type HostPermission = {
   value: AgentPermissionSettings | null
   read: number
+  /** Cancels the read in flight when a newer one starts or the last view closes. */
+  abort: AbortController | null
   listeners: Set<() => void>
   stop: () => void
 }
@@ -20,13 +22,16 @@ const hosts = new Map<string, HostPermission>()
 
 function read(key: string, owner: AgentLaunchSettingsOwner, host: HostPermission): void {
   const current = ++host.read
+  host.abort?.abort()
+  const abort = new AbortController()
+  host.abort = abort
   const settle = (value: AgentPermissionSettings | null): void => {
     if (host.read === current && hosts.get(key) === host) {
       host.value = value
       host.listeners.forEach((listener) => listener())
     }
   }
-  readHostAgentLaunchSettings(owner).then(
+  readHostAgentLaunchSettings(owner, abort.signal).then(
     (settings) => {
       const permission = settings?.agentPermission
       settle(
@@ -49,7 +54,13 @@ function subscribeHost(
 ): () => void {
   let host = hosts.get(key)
   if (!host) {
-    const created: HostPermission = { value: null, read: 0, listeners: new Set(), stop: () => {} }
+    const created: HostPermission = {
+      value: null,
+      read: 0,
+      abort: null,
+      listeners: new Set(),
+      stop: () => {}
+    }
     const refresh = (): void => read(key, owner, created)
     const unsubscribe = subscribeHostAgentLaunchSettings((changed) => {
       if (
@@ -63,6 +74,7 @@ function subscribeHost(
     created.stop = () => {
       unsubscribe()
       disconnect()
+      created.abort?.abort()
     }
     hosts.set(key, created)
     host = created
