@@ -20685,8 +20685,7 @@
         "workspaceSection": "Espaço de Trabalho",
         "noWorkspaceYet": "Nenhum ainda",
         "issueDescriptionLabel": "Descrição da issue",
-        "namedUserUpdatedIssue": "{{name}} atualizou a issue · {{time}}",
-        "someoneUpdatedIssue": "Alguém atualizou a issue · {{time}}"
+        "issueUpdated": "Atualizado {{time}}"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Mover",

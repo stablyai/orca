@@ -4661,8 +4661,7 @@
         "workspaceSection": "Workspace",
         "noWorkspaceYet": "None yet",
         "issueDescriptionLabel": "Issue description",
-        "namedUserUpdatedIssue": "{{name}} updated the issue · {{time}}",
-        "someoneUpdatedIssue": "Someone updated the issue · {{time}}"
+        "issueUpdated": "Updated {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Start workspace",

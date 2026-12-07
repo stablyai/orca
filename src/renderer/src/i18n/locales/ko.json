@@ -3359,8 +3359,7 @@
         "workspaceSection": "워크스페이스",
         "noWorkspaceYet": "아직 없음",
         "issueDescriptionLabel": "이슈 설명",
-        "namedUserUpdatedIssue": "{{name}}님이 이슈를 업데이트함 · {{time}}",
-        "someoneUpdatedIssue": "누군가 이슈를 업데이트함 · {{time}}"
+        "issueUpdated": "{{time}} 업데이트됨"
       },
       "LinearItemDrawer": {
         "04008e6c46": "워크스페이스 시작",

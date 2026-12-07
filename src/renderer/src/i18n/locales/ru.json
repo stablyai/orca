@@ -4607,8 +4607,7 @@
         "workspaceSection": "Рабочее пространство",
         "noWorkspaceYet": "Пока нет",
         "issueDescriptionLabel": "Описание задачи",
-        "namedUserUpdatedIssue": "{{name}} обновил(а) задачу · {{time}}",
-        "someoneUpdatedIssue": "Кто-то обновил задачу · {{time}}"
+        "issueUpdated": "Обновлено {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Открыть рабочее пространство",
