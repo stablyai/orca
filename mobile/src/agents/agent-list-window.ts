@@ -47,10 +47,17 @@ export type AgentListWindow = Readonly<{
   groupsRemaining: number
 }>
 
-export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey: string): string {
-  return sectionKey === 'idle'
-    ? `agents:idle:${groupBy}`
-    : `agents:section:${groupBy}:${sectionKey}`
+/**
+ * A header that starts open records its closing, one that starts closed its opening, under separate keys:
+ * a group entering or leaving the latched three stays as the user left it instead of flipping.
+ */
+export function agentSectionDisclosureKey(
+  groupBy: AgentListGroupBy,
+  sectionKey: string,
+  defaultOpen = false
+): string {
+  const key = sectionKey === 'idle' ? `idle:${groupBy}` : `section:${groupBy}:${sectionKey}`
+  return `agents:${key}${defaultOpen ? ':closed' : ''}`
 }
 
 export const agentWorkersDisclosureKey = (rowKey: string): string => `agents:workers:${rowKey}`
@@ -90,7 +97,7 @@ function windowSection(
   const toggleKey =
     section.kind === 'search' || section.rows.length === 0
       ? undefined
-      : agentSectionDisclosureKey(state.groupBy, section.key)
+      : agentSectionDisclosureKey(state.groupBy, section.key, defaultOpen)
   const open = toggleKey === undefined || defaultOpen !== state.toggled(toggleKey)
   const total = section.rows.length
   const count = open ? Math.min(total, state.shown[section.key] ?? first) : 0
