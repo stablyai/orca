@@ -1,6 +1,7 @@
 // When a session is already open in a paired/share twin of the target folder workspace,
 // switch to that row and focus its existing tab rather than opening a duplicate tab id.
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { useAppStore } from '@/store'
 import { rawFolderWorkspaceIdOf } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -13,7 +14,12 @@ export function focusOpenSessionInTwinRow(targetWorkspaceId: string, sessionId: 
   }
   const targetRawId = rawFolderWorkspaceIdOf(targetScope.folderWorkspaceId)
   const state = useAppStore.getState()
-  for (const [worktreeId, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  const findSession = (tabs: (typeof state.unifiedTabsByWorktree)[string] | undefined) =>
+    tabs?.find((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)
+  if (findSession(state.unifiedTabsByWorktree[targetWorkspaceId])) {
+    return false
+  }
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     if (worktreeId === targetWorkspaceId) {
       continue
     }
@@ -24,9 +30,7 @@ export function focusOpenSessionInTwinRow(targetWorkspaceId: string, sessionId: 
     ) {
       continue
     }
-    const existing = tabs.find(
-      (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
-    )
+    const existing = findSession(tabs)
     if (!existing) {
       continue
     }

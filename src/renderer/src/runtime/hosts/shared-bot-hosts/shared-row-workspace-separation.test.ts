@@ -4,7 +4,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
 import {
   folderWorkspaceKey,
@@ -24,8 +25,6 @@ import { findBotHomeTab } from '@/components/tab-bar/model/pinned-home-tab'
 import { hasPendingBotItemOpenRequest, openBotItem } from '@/components/bots/items/bot-item-open'
 import { openBotChatTab } from '@/components/bots/bot-session-open'
 import { readKeptBotHostList, retainKeptBotHostLists } from '@/lib/bot-host-kept-lists'
-import { fetchWorkspaceSessionWithRuntimeHostOwners } from '@/lib/workspace/persistence/workspace-session-host-hydration'
-import { normalizeSessionSliceForSharedHostSeparation } from '@/lib/workspace/persistence/shared-host-session-migration'
 import { applyWebSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/snapshots/snapshot-api'
 import { isAgentSessionTabOfAnotherHost } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import {
@@ -111,17 +110,6 @@ function makeTabsSnapshot(
   }
 }
 
-function emptySession(overrides: Partial<WorkspaceSessionState> = {}): WorkspaceSessionState {
-  return {
-    activeRepoId: null,
-    activeWorktreeId: null,
-    activeTabId: null,
-    tabsByWorktree: {},
-    terminalLayoutsByTabId: {},
-    ...overrides
-  }
-}
-
 let stopSharedCatalog: (() => void) | null = null
 const remoteRpcCalls: { selector: string; method: string; params: unknown }[] = []
 
@@ -146,15 +134,48 @@ beforeEach(() => {
               accepting: false,
               holds: true,
               held: []
+            },
+            {
+              shareId: 'share_team_2',
+              environmentId: 'shared-bot-share_team_2',
+              botId: BOT_ID,
+              botName: 'Release Helper',
+              ownerName: 'Second Host',
+              link: 'live',
+              accepting: false,
+              holds: true,
+              held: []
             }
           ],
           requests: []
         })
       },
       runtimeEnvironments: {
+        getStatus: async () => ({
+          id: 'status.get',
+          ok: true,
+          result: {
+            runtimeId: 'rt-1',
+            rendererGraphEpoch: 1,
+            graphStatus: 'ready',
+            authoritativeWindowId: null,
+            liveTabCount: 0,
+            liveLeafCount: 0,
+            protocolVersion: RUNTIME_PROTOCOL_VERSION,
+            deviceScope: 'runtime',
+            capabilities: []
+          },
+          _meta: { runtimeId: 'rt-1' }
+        }),
         call: async (args: { selector: string; method: string; params?: unknown }) => {
           remoteRpcCalls.push({ selector: args.selector, method: args.method, params: args.params })
-          return { id: args.method, ok: true, result: {}, _meta: { runtimeId: 'rt-1' } }
+          return {
+            id: args.method,
+            ok: true,
+            result:
+              args.method === 'status.get' ? { protocolVersion: RUNTIME_PROTOCOL_VERSION } : {},
+            _meta: { runtimeId: 'rt-1' }
+          }
         }
       }
     }
@@ -179,6 +200,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  clearRuntimeCompatibilityCache()
   stopSharedCatalog?.()
   stopSharedCatalog = null
   setBotHostListing({ hosts: [], updateNeeded: [] })
@@ -318,10 +340,16 @@ describe('paired + share workspace identity separation', () => {
     expect(hasPendingBotItemOpenRequest(shareBot)).toBe(true)
     expect(hasPendingBotItemOpenRequest(pairedBot)).toBe(false)
 
-    // Home routing: raw paired folder never falls back to the share host (even when share isn't listed yet).
+    // Home routing: scoped share keys match strictly by shareId; raw paired folders stay on paired even with an unlisted share.
+    const secondShareKey = folderWorkspaceKey(sharedFolderWorkspaceId('share_team_2', RAW_HOME_ID))
     expect(agentHomeHostId(SHARE_KEY)).toBe(SHARE_HOST)
+    expect(agentHomeHostId(secondShareKey, { botId: BOT_ID })).toBe(
+      'runtime:shared-bot-share_team_2'
+    )
     expect(agentHomeOwnerHostId(SHARE_KEY, { rows: [pairedFolder, shareFolder] })).toBe(SHARE_HOST)
-    expect(agentHomeHostId(PAIRED_KEY, { botId: BOT_ID })).toBeNull()
+    expect(
+      agentHomeHostId(PAIRED_KEY, { rows: [pairedFolder, shareFolder], botId: BOT_ID })
+    ).toBeNull()
     expect(
       agentHomeOwnerHostId(PAIRED_KEY, { rows: [pairedFolder, shareFolder], botId: BOT_ID })
     ).toBe(PAIRED_HOST)
@@ -402,6 +430,41 @@ describe('paired + share workspace identity separation', () => {
     ).toBe(false)
     expect(remoteRpcCalls).toEqual([])
     expect(shareBot.folderWorkspaceId).toBe(SCOPED_HOME_ID)
+
+    // When the clicked row already holds the session (e.g. mirrored into both rows), stay in the clicked row.
+    useAppStore.setState((s) =>
+      applyWebSessionTabsSnapshot(
+        s,
+        makeTabsSnapshot({
+          worktree: PAIRED_KEY,
+          activeTabId: 'host-paired-side',
+          activeTabType: 'agent-session',
+          tabs: [
+            {
+              id: 'host-owner-home',
+              type: 'agent-session',
+              sessionId: 'sess-owner-home',
+              agent: 'claude',
+              title: 'Home',
+              isActive: false
+            },
+            {
+              id: 'host-paired-side',
+              type: 'agent-session',
+              sessionId: 'sess-teammate-home',
+              agent: 'claude',
+              title: 'Side Chat',
+              isActive: true
+            }
+          ]
+        }),
+        PAIRED_ENV
+      )
+    )
+    useAppStore.getState().setActiveWorktree(SHARE_KEY, SHARE_HOST)
+    await openBotChatTab(shareBot, 'sess-teammate-home')
+    expect(useAppStore.getState().activeWorktreeId).toBe(SHARE_KEY)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(SHARE_HOST)
   })
 
   it('prefers inline row.workspaceLineage so both paired and share rows keep their folded workers', () => {
@@ -465,127 +528,11 @@ describe('paired + share workspace identity separation', () => {
     expect(parents.get(composeWorktreeHostIdentity(SHARE_HOST, shareWorker.id))?.id).toBe(SHARE_KEY)
   })
 
-  it('upgrades a seeded old profile with mixed tabs idempotently and sends zero remote closes', async () => {
+  it('cleans up legacy shared-host tabs and kept lists on read and sends zero remote closes on upgrade', async () => {
     stopSharedCatalog = installSharedBotHostCatalog()
     await Promise.resolve()
 
-    const legacyPairedSlice = emptySession({
-      activeWorktreeId: PAIRED_KEY,
-      activeTabId: 'agent-session:sess-teammate-home',
-      unifiedTabs: {
-        [PAIRED_KEY]: [
-          {
-            id: 'agent-session:sess-owner-home',
-            entityId: 'sess-owner-home',
-            groupId: 'g-1',
-            worktreeId: PAIRED_KEY,
-            executionHostId: PAIRED_HOST,
-            contentType: 'agent-session',
-            label: 'Owner Home',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          },
-          {
-            id: 'agent-session:sess-teammate-home',
-            entityId: 'sess-teammate-home',
-            groupId: 'g-1',
-            worktreeId: PAIRED_KEY,
-            executionHostId: SHARE_HOST,
-            contentType: 'agent-session',
-            label: 'Stray Share Home',
-            customLabel: null,
-            color: null,
-            sortOrder: 1,
-            createdAt: 2
-          }
-        ]
-      },
-      tabGroups: {
-        [PAIRED_KEY]: [
-          {
-            id: 'g-1',
-            worktreeId: PAIRED_KEY,
-            tabOrder: ['agent-session:sess-owner-home', 'agent-session:sess-teammate-home'],
-            activeTabId: 'agent-session:sess-teammate-home'
-          }
-        ]
-      },
-      activeTabIdByWorktree: { [PAIRED_KEY]: 'agent-session:sess-teammate-home' }
-    })
-
-    const legacyShareSlice = emptySession({
-      activeWorktreeId: PAIRED_KEY,
-      activeWorkspaceKey: PAIRED_KEY,
-      unifiedTabs: {
-        [PAIRED_KEY]: [
-          {
-            id: 'agent-session:sess-teammate-home',
-            entityId: 'sess-teammate-home',
-            groupId: 'g-share',
-            worktreeId: PAIRED_KEY,
-            executionHostId: SHARE_HOST,
-            contentType: 'agent-session',
-            label: 'Teammate Home',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      },
-      tabGroups: {
-        [PAIRED_KEY]: [
-          {
-            id: 'g-share',
-            worktreeId: PAIRED_KEY,
-            tabOrder: ['agent-session:sess-teammate-home'],
-            activeTabId: 'agent-session:sess-teammate-home'
-          }
-        ]
-      }
-    })
-
-    const hydrated = await fetchWorkspaceSessionWithRuntimeHostOwners(
-      {
-        get: async (hostId) =>
-          hostId === PAIRED_HOST
-            ? legacyPairedSlice
-            : hostId === SHARE_HOST
-              ? legacyShareSlice
-              : emptySession()
-      },
-      [],
-      [PAIRED_HOST, SHARE_HOST]
-    )
-
-    // Paired bucket scrubbed of stray share tab; share partition migrated to scoped key without contention.
-    expect(hydrated.session.unifiedTabs?.[PAIRED_KEY]?.map((t) => t.entityId)).toEqual([
-      'sess-owner-home'
-    ])
-    expect(hydrated.session.unifiedTabs?.[SHARE_KEY]?.map((t) => t.entityId)).toEqual([
-      'sess-teammate-home'
-    ])
-    expect(hydrated.session.unifiedTabs?.[SHARE_KEY]?.[0]?.worktreeId).toBe(SHARE_KEY)
-    expect(hydrated.contestedHostWorkspaceSessions).toEqual({})
-
-    // Idempotence: a second pass produces the exact same reference; conflict rule keeps scoped over raw.
-    const migratedShare = normalizeSessionSliceForSharedHostSeparation(SHARE_HOST, legacyShareSlice)
-    expect(normalizeSessionSliceForSharedHostSeparation(SHARE_HOST, migratedShare)).toBe(
-      migratedShare
-    )
-    const conflictSlice = emptySession({
-      activeTabIdByWorktree: {
-        [PAIRED_KEY]: 'legacy-raw-tab',
-        [SHARE_KEY]: 'newer-scoped-tab'
-      }
-    })
-    expect(
-      normalizeSessionSliceForSharedHostSeparation(SHARE_HOST, conflictSlice).activeTabIdByWorktree
-    ).toEqual({ [SHARE_KEY]: 'newer-scoped-tab' })
-
-    // Live mirror ownership rule also refuses to retain a share-stamped tab in a raw folder bucket.
+    // Live mirror ownership rule drops any share-stamped tab from an un-scoped raw folder bucket on paired sync.
     expect(
       isAgentSessionTabOfAnotherHost(
         useAppStore.getState(),
@@ -594,7 +541,7 @@ describe('paired + share workspace identity separation', () => {
       )
     ).toBe(false)
 
-    // Legacy localStorage kept bot list normalizes on read (idempotent).
+    // Legacy localStorage kept list normalizes on read (idempotent, local profile only).
     localStorage.setItem(
       `orca.bots.pairedHostList.v2:${SHARE_HOST}`,
       JSON.stringify({
@@ -609,6 +556,7 @@ describe('paired + share workspace identity separation', () => {
     const kept = readKeptBotHostList(SHARE_HOST)
     expect(kept?.bots[0]?.folderWorkspaceId).toBe(SCOPED_HOME_ID)
     expect(kept?.homes[0]?.id).toBe(SCOPED_HOME_ID)
+    expect(readKeptBotHostList(SHARE_HOST)).toEqual(kept)
 
     // Switching share folder row from `<raw>` to `shared~...` retires local stamp only and sends ZERO remote closes.
     const oldShareFolder = makeFolder({ id: RAW_HOME_ID, executionHostId: SHARE_HOST })

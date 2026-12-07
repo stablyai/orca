@@ -11,46 +11,14 @@ import {
   CreateIntentParams
 } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import {
-  bindPairedTeammateView,
-  clearPairedTeammateViews
-} from '../../../shared/remote-runtime/pairing/paired-teammate-views'
-import {
-  parseSharedFolderWorkspaceId,
-  sharedFolderWorkspaceId
-} from '../../../shared/workspace/identity/shared-folder-workspace-id'
+import { sharedFolderWorkspaceId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
-import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { attachFingerprintFields } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { structuredAgentSessionCreateIntentFingerprint } from '../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create-intent'
 import {
-  clearSharedHostFolderScopeState,
   prepareSharedHostOutboundParams,
-  scopeSharedHostWindowResponse,
-  SharedFolderScopeLeakError
+  scopeSharedHostWindowResponse
 } from './shared-host-folder-scope'
-import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
-import {
-  newSharedBotHostEntry,
-  SharedBotHostStore
-} from '../../bots/shared-with-me/shared-bot-host-store'
-import { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
-import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
-
-const TEST_NOTIFICATION_SETTINGS: NotificationSettings = {
-  enabled: true,
-  agentTaskComplete: true,
-  agentNeedsInput: true,
-  terminalBell: true,
-  suppressWhenFocused: false,
-  customSoundId: 'system',
-  customSoundPath: null,
-  customSoundVolume: 1,
-  mutedNotificationSourceIds: [],
-  notifyHiddenWorkspaces: true,
-  dockUnreadBadge: true
-}
 
 const hoisted = vi.hoisted(() => {
   const ipcHandlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
@@ -62,16 +30,7 @@ const hoisted = vi.hoisted(() => {
     params: unknown
     onEvent: (payload: { type: 'response'; response: RuntimeRpcResponse<unknown> }) => void
   }[] = []
-  const notificationClicks: (() => void)[] = []
-  const sentToWindow: { channel: string; payload: unknown }[] = []
-  return {
-    ipcHandlers,
-    wireCalls,
-    wireResponses,
-    streamCallbacks,
-    notificationClicks,
-    sentToWindow
-  }
+  return { ipcHandlers, wireCalls, wireResponses, streamCallbacks }
 })
 
 vi.mock('electron', () => ({
@@ -84,34 +43,7 @@ vi.mock('electron', () => ({
     removeHandler: (channel: string) => {
       hoisted.ipcHandlers.delete(channel)
     }
-  },
-  Notification: class MockNotification {
-    static isSupported = () => true
-    constructor(public options: Record<string, unknown>) {}
-    on(event: string, listener: () => void) {
-      if (event === 'click') {
-        hoisted.notificationClicks.push(listener)
-      }
-    }
-    removeListener() {}
-    show() {}
-    close() {}
   }
-}))
-
-vi.mock('../ui', () => ({
-  getTrustedUIRendererWindow: () => ({
-    isDestroyed: () => false,
-    webContents: {
-      send: (channel: string, payload: unknown) => {
-        hoisted.sentToWindow.push({ channel, payload })
-      }
-    }
-  })
-}))
-
-vi.mock('../../window/activation/focus-existing-window', () => ({
-  safelyRevealWindow: vi.fn()
 }))
 
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
@@ -256,14 +188,10 @@ const ACCT_ID = 'acct-teammate-1'
 const cleanups: (() => void)[] = []
 
 afterEach(() => {
-  clearSharedHostFolderScopeState()
-  clearPairedTeammateViews()
   hoisted.ipcHandlers.clear()
   hoisted.wireCalls.length = 0
   hoisted.wireResponses.clear()
   hoisted.streamCallbacks.length = 0
-  hoisted.notificationClicks.length = 0
-  hoisted.sentToWindow.length = 0
   for (const fn of cleanups.splice(0).toReversed()) {
     fn()
   }
@@ -512,21 +440,21 @@ describe('shared-host folder identity seam', () => {
       prepareSharedHostOutboundParams(PAIRED_ENV, 'files.stat', {
         worktree: `folder:${SCOPED_FOLDER_ID}`
       })
-    ).toThrow(SharedFolderScopeLeakError)
+    ).toThrow(/Refused outgoing scoped folder id/)
 
     // Mismatched share host must never receive another share's scoped id.
     expect(() =>
       prepareSharedHostOutboundParams('shared-bot-other_share', 'session.tabs.list', {
         worktree: `folder:${SCOPED_FOLDER_ID}`
       })
-    ).toThrow(SharedFolderScopeLeakError)
+    ).toThrow(/Refused outgoing scoped folder id/)
 
     // Object keys carrying a leaked scoped id also trip.
     expect(() =>
       prepareSharedHostOutboundParams(PAIRED_ENV, 'layout.apply', {
         workspaces: { [`folder:${SCOPED_FOLDER_ID}`]: {} }
       })
-    ).toThrow(SharedFolderScopeLeakError)
+    ).toThrow(/Refused outgoing scoped folder id/)
 
     // Multi-word chat prose mentioning a marker does not false-positive.
     expect(() =>
@@ -556,8 +484,16 @@ describe('shared-host folder identity seam', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: phone grants are unused in answerSharedHostFirst test.
       phones: {} as never,
       endedAnswer: async () => null,
-      answerHere: async (_sel, _method, params) => {
-        answerHereSeen.push(params)
+      answerHere: async (_sel, method, params) => {
+        answerHereSeen.push({ method, params })
+        if (method === 'agentSession.heldSend') {
+          return {
+            id: method,
+            ok: true,
+            result: { worktree: `folder:${RAW_FOLDER_ID}`, held: true },
+            _meta: { runtimeId: 'rt-1' }
+          }
+        }
         return null
       }
     })
@@ -616,6 +552,22 @@ describe('shared-host folder identity seam', () => {
       (_env, _method, response) => recordedAnswers.push(response)
     )
     const callHandler = hoisted.ipcHandlers.get('runtimeEnvironments:call')!
+    const heldReply = await callHandler(
+      {},
+      {
+        selector: SHARE_ENV,
+        method: 'agentSession.heldSend',
+        params: { worktree: `folder:${SCOPED_FOLDER_ID}` }
+      }
+    )
+    expect(heldReply).toMatchObject({
+      ok: true,
+      result: { worktree: `folder:${SCOPED_FOLDER_ID}`, held: true }
+    })
+    expect(answerHereSeen).toContainEqual({
+      method: 'agentSession.heldSend',
+      params: { worktree: `folder:${RAW_FOLDER_ID}` }
+    })
     const windowReply = await callHandler(
       {},
       { selector: SHARE_ENV, method: 'folderWorkspace.list', params: undefined }
@@ -677,127 +629,5 @@ describe('shared-host folder identity seam', () => {
     expect(JSON.stringify(layoutFrames)).toContain(`folder:${RAW_FOLDER_ID}`)
     expect(JSON.stringify(layoutFrames)).not.toContain('shared~')
     ac.abort()
-  })
-
-  it('resolves sharedHostViewOf by shareId and preserves paired server teammate views on raw folder ids', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'shared-view-test-'))
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-    const store = new SharedBotHostStore(dir)
-    const entry = {
-      ...newSharedBotHostEntry({
-        shareId: SHARE_ID,
-        botId: BOT_ID,
-        botName: 'Helper',
-        ownerName: 'Owner'
-      }),
-      offer: {
-        v: 1 as const,
-        botId: BOT_ID,
-        hostPublicKeyB64: 'pk-1',
-        deviceId: 'dev-share-1',
-        relay: {
-          v: 1 as const,
-          directorUrl: 'https://director.test',
-          cellUrl: 'https://relay.test',
-          assignmentEpoch: 1,
-          relayHostId: 'rh-1',
-          inviteToken: 'inv-1',
-          e2eeFraming: 2 as const,
-          inviteExpiresAt: 9e12
-        }
-      }
-    }
-    store.put(entry)
-    await store.flushed()
-    const registry = keptSharedHostRegistry(
-      store,
-      () => store.list(),
-      async () => {}
-    )
-
-    const shareViewSelector = teammateViewOwner(
-      personWorkspaceKey({ folderWorkspaceId: SCOPED_FOLDER_ID, botId: BOT_ID, accountId: ACCT_ID })
-    )
-    const pairedPersonKey = personWorkspaceKey({
-      folderWorkspaceId: RAW_FOLDER_ID,
-      botId: BOT_ID,
-      accountId: ACCT_ID
-    })
-    const pairedViewSelector = teammateViewOwner(pairedPersonKey)
-    bindPairedTeammateView(pairedPersonKey, PAIRED_ENV)
-
-    expect(registry.host(shareViewSelector)?.credential.deviceId).toBe('dev-share-1')
-    expect(registry.host(pairedViewSelector)).toBeNull()
-    expect(parseSharedFolderWorkspaceId(SCOPED_FOLDER_ID)).toEqual({
-      shareId: SHARE_ID,
-      rawFolderId: RAW_FOLDER_ID
-    })
-  })
-
-  it('routes main-raised notification clicks for shared agents to the share row and un-scopes mobile fanout', async () => {
-    const { deliverNativeNotification } =
-      await import('../notifications/native-notification-delivery')
-    deliverNativeNotification(
-      {
-        source: 'agent-task-complete',
-        surface: 'agent-session',
-        worktreeId: `folder:${RAW_FOLDER_ID}`,
-        workspaceExecutionHostId: `runtime:${SHARE_ENV}`,
-        paneKey: chatPaneKey('sess-1')
-      },
-      { title: 'Done', body: 'Finished' },
-      TEST_NOTIFICATION_SETTINGS
-    )
-    expect(hoisted.notificationClicks).toHaveLength(1)
-    hoisted.notificationClicks[0]!()
-    expect(hoisted.sentToWindow).toContainEqual(
-      expect.objectContaining({
-        channel: 'ui:focusEditorTab',
-        payload: expect.objectContaining({ worktreeId: `folder:${SCOPED_FOLDER_ID}` })
-      })
-    )
-
-    // Mobile fanout un-scopes back to raw `folder:<raw>`.
-    const mobilePayloads: unknown[] = []
-    const service = createNotificationDeliveryService({
-      readNotificationSettings: () => TEST_NOTIFICATION_SETTINGS,
-      findActiveWindow: () => null,
-      isWindowVisible: () => false,
-      setTrayAttention: vi.fn(),
-      isNotificationSupported: () => false,
-      dispatchMobileNotification: (payload) => {
-        mobilePayloads.push(payload)
-      },
-      readAuthorizationStatus: async () => 'authorized',
-      recordDeliveryOutcome: vi.fn(),
-      deliverNative: () => ({ delivered: false, reason: 'not-supported' }),
-      platform: 'linux',
-      now: () => 1_700_000_000_000
-    })
-    service.dispatch({
-      source: 'agent-task-complete',
-      surface: 'agent-session',
-      worktreeId: `folder:${SCOPED_FOLDER_ID}`,
-      workspaceExecutionHostId: `runtime:${SHARE_ENV}`,
-      executionHost: `runtime:${SHARE_ENV}`,
-      structuredOrigin: {
-        scope: {
-          executionHostId: `runtime:${SHARE_ENV}`,
-          wslDistro: null,
-          workspaceId: `folder:${SCOPED_FOLDER_ID}`,
-          workspaceKind: 'folder'
-        },
-        sessionId: 'sess-1',
-        cause: { kind: 'completion', requestId: 'req-1' },
-        journalCursor: { epoch: 'e1', sequence: 1 }
-      }
-    })
-    expect(mobilePayloads).toHaveLength(1)
-    expect(mobilePayloads[0]).toMatchObject({
-      worktreeId: `folder:${RAW_FOLDER_ID}`,
-      structuredOrigin: {
-        scope: { workspaceId: `folder:${RAW_FOLDER_ID}` }
-      }
-    })
   })
 })

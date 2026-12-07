@@ -1,8 +1,9 @@
 // Value-driven shared-host folder identity seam:
 // - Outbound (transport seam, all callers): strips `shared~<shareId>~`, re-signs agentSession
 //   create/ensure/attach fingerprints, and trips if any scoped id remains.
-// - Inbound (window delivery only): rewrites known raw folder ids by value; main observers stay raw.
+// - Inbound (window delivery only): learns raw folder ids by value and rewrites them for windows.
 import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   parsePersonWorkspaceKey,
@@ -14,7 +15,6 @@ import {
   shareIdOfSharedSelector
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
-import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { resignSwappedAgentSessionFingerprint } from './teammate-view/teammate-view-call-fingerprint'
 
 const SCOPED_LEAK_PATTERN = /(?:^|[:/|])shared~[A-Za-z0-9_-]{1,128}~[^\s]/
@@ -22,28 +22,11 @@ const PERSON_PREFIXES = ['teammate-view:', 'owner-view:', 'id:', ''] as const
 const FOLDER_PREFIXES = ['id:folder:', 'folder:', ''] as const
 const knownRawFolderIdsByShare = new Map<string, Set<string>>()
 
-export class SharedFolderScopeLeakError extends Error {
-  constructor(
-    readonly selector: string,
-    readonly method: string,
-    readonly leakedValue: string
-  ) {
-    super(
-      `[shared-host-folder-scope] Refused outgoing scoped folder id on ${method} (${selector}): ${leakedValue}`
-    )
-    this.name = 'SharedFolderScopeLeakError'
-  }
-}
-
-const isStrictLeakTripwire = (): boolean =>
-  process.env.VITEST === 'true' ||
-  process.env.NODE_ENV === 'test' ||
-  process.env.NODE_ENV === 'development' ||
-  process.env.ELECTRON_RENDERER_URL !== undefined ||
-  process.defaultApp === true
-
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype
+
+const isScopedLeak = (value: string): boolean =>
+  value.includes('shared~') && !/\s/.test(value) && SCOPED_LEAK_PATTERN.test(value)
 
 function rememberRaw(shareId: string, raw: unknown): void {
   if (typeof raw !== 'string' || !raw || /\s/.test(raw) || parseSharedFolderWorkspaceId(raw)) {
@@ -54,70 +37,16 @@ function rememberRaw(shareId: string, raw: unknown): void {
   knownRawFolderIdsByShare.set(shareId, known)
 }
 
-function rememberSelector(shareId: string, selector: string): void {
-  const key = teammateViewKeyOf(selector)
-  const ref = key ? parsePersonWorkspaceKey(key) : null
-  const scoped = ref ? parseSharedFolderWorkspaceId(ref.folderWorkspaceId) : null
-  if (scoped?.shareId === shareId) {
-    rememberRaw(shareId, scoped.rawFolderId)
-  }
-}
-
-function rememberFolderKey(shareId: string, value: unknown): void {
-  if (typeof value !== 'string' || !value || /\s/.test(value)) {
-    return
-  }
-  const bar = value.indexOf('|')
-  const part = bar > 0 && parseExecutionHostId(value.slice(0, bar)) ? value.slice(bar + 1) : value
-  rememberRaw(shareId, folderIdOfSelector(part))
-}
-
-function seedInboundRawIds(
-  shareId: string,
-  selector: string,
-  method: string,
-  result: unknown
-): void {
-  rememberSelector(shareId, selector)
-  if (!isPlainObject(result)) {
-    return
-  }
-  const eachObj = (list: unknown, fn: (item: Record<string, unknown>) => void): void => {
-    if (Array.isArray(list)) {
-      list.filter(isPlainObject).forEach(fn)
-    }
-  }
-  if (method === 'bots.list') {
-    eachObj(result.bots, (bot) => rememberRaw(shareId, bot.folderWorkspaceId))
-  }
-  eachObj(result.folderWorkspaces, (folder) => rememberRaw(shareId, folder.id))
-  eachObj([result.bot], (bot) => rememberRaw(shareId, bot.folderWorkspaceId))
-  eachObj([result.folderWorkspace], (folder) => rememberRaw(shareId, folder.id))
-  eachObj([result, result.layout, result.set], (obj) => {
-    for (const f of ['worktree', 'worktreeId', 'workspaceId', 'key', 'id'] as const) {
-      rememberFolderKey(shareId, obj[f])
-    }
-  })
-  for (const list of [result.snapshots, result.workspaces, result.records, result.worktrees]) {
-    eachObj(list, (entry) => {
-      rememberFolderKey(shareId, entry.worktree)
-      rememberFolderKey(shareId, entry.key)
-      rememberFolderKey(shareId, entry.parentWorkspaceKey)
-      eachObj([entry.layout, entry.workspaceLineage], (sub) => {
-        rememberFolderKey(shareId, sub.worktreeId)
-        rememberFolderKey(shareId, sub.parentWorkspaceKey)
-      })
-    })
-  }
-}
-
-function rewriteStructuredToken(value: string, rewriteId: (id: string) => string | null): string {
+function rewriteStructuredToken(
+  value: string,
+  rewriteId: (id: string, prefixed: boolean) => string | null
+): string {
   if (!value || /\s/.test(value)) {
     return value
   }
   for (const prefix of FOLDER_PREFIXES) {
     const body = !prefix ? value : value.startsWith(prefix) ? value.slice(prefix.length) : null
-    const next = body !== null ? rewriteId(body) : null
+    const next = body !== null ? rewriteId(body, prefix.length > 0) : null
     if (next !== null) {
       return `${prefix}${next}`
     }
@@ -125,7 +54,7 @@ function rewriteStructuredToken(value: string, rewriteId: (id: string) => string
   for (const prefix of PERSON_PREFIXES) {
     const rest = !prefix ? value : value.startsWith(prefix) ? value.slice(prefix.length) : null
     const ref = rest?.startsWith('person:') ? parsePersonWorkspaceKey(rest) : null
-    const next = ref ? rewriteId(ref.folderWorkspaceId) : null
+    const next = ref ? rewriteId(ref.folderWorkspaceId, true) : null
     if (ref && next !== null) {
       return `${prefix}${personWorkspaceKey({ ...ref, folderWorkspaceId: next })}`
     }
@@ -133,7 +62,7 @@ function rewriteStructuredToken(value: string, rewriteId: (id: string) => string
   if (value.startsWith('peer-view:')) {
     const slash = value.indexOf('/')
     const ref = slash > 10 ? parsePersonWorkspaceKey(value.slice(slash + 1)) : null
-    const next = ref ? rewriteId(ref.folderWorkspaceId) : null
+    const next = ref ? rewriteId(ref.folderWorkspaceId, true) : null
     if (ref && next !== null) {
       return `${value.slice(0, slash + 1)}${personWorkspaceKey({ ...ref, folderWorkspaceId: next })}`
     }
@@ -150,17 +79,6 @@ function rewriteStructuredToken(value: string, rewriteId: (id: string) => string
 function unscopeStringForShare(shareId: string, value: string): string {
   if (!value.includes('shared~') || /\s/.test(value)) {
     return value
-  }
-  const rewritten = rewriteStructuredToken(value, (id) => {
-    const parsed = parseSharedFolderWorkspaceId(id)
-    if (parsed?.shareId !== shareId) {
-      return null
-    }
-    rememberRaw(shareId, parsed.rawFolderId)
-    return parsed.rawFolderId
-  })
-  if (rewritten !== value) {
-    return rewritten
   }
   const escaped = `shared~${shareId}~`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return value.replace(
@@ -194,31 +112,45 @@ function mapStringsAndKeys(value: unknown, rewrite: (text: string) => string): u
   return changed ? next : value
 }
 
-function findScopedFolderIdLeak(value: unknown): string | null {
-  if (typeof value === 'string') {
-    return value.includes('shared~') && !/\s/.test(value) && SCOPED_LEAK_PATTERN.test(value)
-      ? value
-      : null
+function learnInboundRawIds(
+  shareId: string,
+  selector: string,
+  method: string,
+  result: unknown
+): void {
+  const viewKey = teammateViewKeyOf(selector)
+  const scoped = viewKey
+    ? parseSharedFolderWorkspaceId(parsePersonWorkspaceKey(viewKey)?.folderWorkspaceId)
+    : null
+  if (scoped?.shareId === shareId) {
+    rememberRaw(shareId, scoped.rawFolderId)
   }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findScopedFolderIdLeak(item)
-      if (found !== null) {
-        return found
+  if (method.startsWith('files.')) {
+    return
+  }
+  if (isPlainObject(result)) {
+    for (const bot of Array.isArray(result.bots) ? result.bots : [result.bot]) {
+      if (isPlainObject(bot)) {
+        rememberRaw(shareId, bot.folderWorkspaceId)
       }
     }
-    return null
-  }
-  if (!isPlainObject(value)) {
-    return null
-  }
-  for (const [key, item] of Object.entries(value)) {
-    const leak = findScopedFolderIdLeak(key) ?? findScopedFolderIdLeak(item)
-    if (leak !== null) {
-      return leak
+    for (const folder of Array.isArray(result.folderWorkspaces)
+      ? result.folderWorkspaces
+      : [result.folderWorkspace]) {
+      if (isPlainObject(folder)) {
+        rememberRaw(shareId, folder.id)
+      }
     }
   }
-  return null
+  mapStringsAndKeys(result, (text) => {
+    rewriteStructuredToken(text, (id, prefixed) => {
+      if (prefixed) {
+        rememberRaw(shareId, id)
+      }
+      return null
+    })
+    return text
+  })
 }
 
 /** Strips `shared~<shareId>~`, re-signs agentSession fingerprints, and trips on any leaked scoped id. */
@@ -228,23 +160,65 @@ export function prepareSharedHostOutboundParams(
   params: unknown
 ): unknown {
   const shareId = shareIdOfSharedSelector(selector)
-  let outbound = params
-  if (shareId) {
-    rememberSelector(shareId, selector)
-    if (params !== undefined) {
-      const unscoped = mapStringsAndKeys(params, (text) => unscopeStringForShare(shareId, text))
-      outbound = resignSwappedAgentSessionFingerprint(method, params, unscoped)
-    }
-  }
-  const leaked = findScopedFolderIdLeak(outbound)
-  if (leaked !== null) {
-    const error = new SharedFolderScopeLeakError(selector, method, leaked)
-    if (isStrictLeakTripwire()) {
+  let leaked = ''
+  const unscoped =
+    params === undefined
+      ? undefined
+      : mapStringsAndKeys(params, (text) => {
+          const next = shareId ? unscopeStringForShare(shareId, text) : text
+          if (!leaked && isScopedLeak(next)) {
+            leaked = next
+          }
+          return next
+        })
+  const outbound = shareId
+    ? resignSwappedAgentSessionFingerprint(method, params, unscoped)
+    : unscoped
+  if (leaked) {
+    const error = new Error(
+      `[shared-host-folder-scope] Refused outgoing scoped folder id on ${method} (${selector}): ${leaked}`
+    )
+    if (
+      process.env.VITEST ||
+      process.env.NODE_ENV === 'test' ||
+      process.env.NODE_ENV === 'development' ||
+      process.defaultApp
+    ) {
       throw error
     }
     console.error(error.message)
   }
   return outbound
+}
+
+/** Subscribes on the raw transport after un-scoping params, guarding any follow-up `sendRequest` calls. */
+export async function subscribePreparedRemoteRuntimeTransport<TResult>(
+  selector: string,
+  ...[connection, method, params, timeoutMs, callbacks, options]: Parameters<
+    typeof subscribeRemoteRuntimeTransport<TResult>
+  >
+): ReturnType<typeof subscribeRemoteRuntimeTransport<TResult>> {
+  const rawParams = prepareSharedHostOutboundParams(selector, method, params)
+  const sub = await subscribeRemoteRuntimeTransport(
+    connection,
+    method,
+    rawParams,
+    timeoutMs,
+    callbacks,
+    options
+  )
+  const send = sub.sendRequest
+  return send
+    ? {
+        ...sub,
+        sendRequest: (reqMethod, reqParams, reqTimeoutMs) =>
+          send(
+            reqMethod,
+            prepareSharedHostOutboundParams(selector, reqMethod, reqParams),
+            reqTimeoutMs
+          )
+      }
+    : sub
 }
 
 /** Scopes a shared host's inbound response or stream frame for window delivery only. */
@@ -257,7 +231,7 @@ export function scopeSharedHostWindowResponse<T>(
   if (!response.ok || !shareId) {
     return response
   }
-  seedInboundRawIds(shareId, selector, method, response.result)
+  learnInboundRawIds(shareId, selector, method, response.result)
   const known = knownRawFolderIdsByShare.get(shareId)
   if (!known?.size) {
     return response
@@ -269,12 +243,4 @@ export function scopeSharedHostWindowResponse<T>(
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: value-preserving string/key rewrite retains T's shape.
   return scoped === response.result ? response : { ...response, result: scoped as T }
-}
-
-export function clearSharedHostFolderScopeState(shareId?: string): void {
-  if (shareId === undefined) {
-    knownRawFolderIdsByShare.clear()
-  } else {
-    knownRawFolderIdsByShare.delete(shareId)
-  }
 }

@@ -28,7 +28,6 @@ import {
   workspacesHeldByManagedServers
 } from './workspace-session-ssh-partition-attribution'
 import { noteUnreadSessionHost } from './desktop-relay-writes'
-import { normalizeSessionSliceForSharedHostSeparation } from './shared-host-session-migration'
 
 type SessionReadApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
@@ -171,10 +170,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     }
   }
   const slices: HostSessionSlices = {
-    [LOCAL_EXECUTION_HOST_ID]: normalizeSessionSliceForSharedHostSeparation(
-      LOCAL_EXECUTION_HOST_ID,
-      await api.get()
-    )
+    [LOCAL_EXECUTION_HOST_ID]: await api.get()
   }
   // Read saved runtime session hosts before their repo catalogs hydrate.
   const runtimeHostIds = new Set<ExecutionHostId>([
@@ -190,7 +186,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       [...runtimeHostIds].map(async (hostId) => {
         const slice = await readPartition(hostId)
         if (slice) {
-          slices[hostId] = normalizeSessionSliceForSharedHostSeparation(hostId, slice)
+          slices[hostId] = slice
         }
       })
     ),
