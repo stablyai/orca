@@ -113,12 +113,7 @@ export function createNativeMediaVerbServer(
           for (const item of staged) {
             discardQuietly(item.uri)
           }
-          for (let rest = index + 1; rest < assets.length; rest += 1) {
-            const unvisited = assets[rest]!
-            if (deps.ownsStagedUri(unvisited.uri)) {
-              discardQuietly(unvisited.uri)
-            }
-          }
+          discardOwnedAssets(assets.slice(index + 1))
           throw error
         }
         // Keep the first refusal so an all-invalid multi-select still reports a typed reason.
@@ -174,6 +169,14 @@ export function createNativeMediaVerbServer(
     }
   }
 
+  function discardOwnedAssets(assets: readonly PickedAsset[]): void {
+    for (const asset of assets) {
+      if (deps.ownsStagedUri(asset.uri)) {
+        discardQuietly(asset.uri)
+      }
+    }
+  }
+
   function discardQuietly(uri: string): void {
     try {
       deps.discard(uri)
@@ -219,11 +222,7 @@ export function createNativeMediaVerbServer(
     // DocumentPicker ignores room; enforce count before staging any bytes.
     function withinRoom(assets: readonly PickedAsset[]): readonly PickedAsset[] {
       if (assets.length > room) {
-        for (const asset of assets) {
-          if (deps.ownsStagedUri(asset.uri)) {
-            discardQuietly(asset.uri)
-          }
-        }
+        discardOwnedAssets(assets)
         throw new BridgeNativeVerbRefusedError(
           'native_media_handle_cap',
           `that pick answered ${assets.length} items and this page has room for ${room}`
@@ -239,11 +238,7 @@ export function createNativeMediaVerbServer(
         : deps.launchFiles({ multiple, limit: room }))
     )
     if (!isCurrent()) {
-      for (const asset of assets) {
-        if (deps.ownsStagedUri(asset.uri)) {
-          discardQuietly(asset.uri)
-        }
-      }
+      discardOwnedAssets(assets)
       return { staged: [], skipped: NO_SKIPPED }
     }
     return stage(withinRoom(assets), multiple)
@@ -276,10 +271,16 @@ export function createNativeMediaVerbServer(
       const generation = deps.registry.generation
       const isCurrent = (): boolean => deps.registry.generation === generation
       const tracksSkipped = multiple && source !== 'clipboard'
-      if (tracksSkipped) {
-        lastPickSkipped = { generation, skipped: NO_SKIPPED }
+      let outcome: StageOutcome
+      try {
+        outcome = await pickFrom(source, multiple, isCurrent)
+      } catch (error) {
+        if (tracksSkipped) {
+          lastPickSkipped = { generation, skipped: NO_SKIPPED }
+        }
+        throw error
       }
-      const { staged, skipped } = await pickFrom(source, multiple, isCurrent)
+      const { staged, skipped } = outcome
       if (!isCurrent()) {
         for (const item of staged) {
           discardQuietly(item.uri)
