@@ -248,8 +248,8 @@ function AgentMenu({
           aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
             agent: label
           })}
-          // px-1 sets the glyph at the text's 10px side inset.
-          className="gap-0.5 has-[>svg]:px-1"
+          // Pulled left so the glyph keeps the text's 10px side inset.
+          className="-ml-0.5"
         >
           <AgentIcon agent={agent} size={14} />
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
