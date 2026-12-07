@@ -28,7 +28,6 @@ export class JournalSqlWriterStallReport {
   private window: Window
   private flushing: ReturnType<typeof setTimeout> | undefined
   private watching: ReturnType<typeof setTimeout> | undefined
-  private pendingWrites = 0
   private lastStalledAt = -Infinity
   private lastTiming: JournalSqlTiming | undefined
 
@@ -39,52 +38,47 @@ export class JournalSqlWriterStallReport {
     this.window = this.open()
   }
 
-  posted(command: JournalSqlRequest['command'], postedAt: number): string | undefined {
+  posted(command: JournalSqlRequest['command']): string | undefined {
     const op =
       command.type === 'close' ||
       (command.type === 'maintenance' && command.operation.kind === 'projection-state')
         ? undefined
         : journalSqlTimingOp(command)
-    if (op !== undefined && this.pendingWrites++ === 0) {
-      this.watch(postedAt)
+    if (op !== undefined) {
+      this.watch()
     }
     return op
   }
 
-  settled(write: JournalSqlPostedWrite | undefined): void {
-    if (write?.op !== undefined && --this.pendingWrites === 0) {
-      this.stopWatching()
+  private watch(): void {
+    if (this.watching) {
+      return
     }
-  }
-
-  private watch(postedAt: number): void {
-    const dueAt = Math.max(postedAt + STALLED_MS, this.lastStalledAt + WINDOW_MS)
-    this.watching = setTimeout(
-      () => {
-        this.watching = undefined
-        const oldest = this.pending.values().find((write) => write.op !== undefined)
-        if (!oldest) {
-          return
-        }
-        const now = performance.now()
-        const age = now - oldest.postedAt
-        if (age >= STALLED_MS && now - this.lastStalledAt >= WINDOW_MS) {
-          this.lastStalledAt = now
-          startSpan('agentSession.journal-writer-stalled', {
-            attributes: {
-              kind: 'agent-session',
-              'journal_writer.age_ms': Math.round(age),
-              'journal_writer.op': oldest.op,
-              'journal_writer.pending': this.pendingWrites,
-              'journal_writer.wal_frames': this.lastTiming?.walFrames ?? 0,
-              'journal_writer.wal_pinned': this.lastTiming?.walPinned ?? false
-            }
-          }).end()
-        }
-        this.watch(oldest.postedAt)
-      },
-      Math.max(1, Math.ceil(dueAt - performance.now()))
-    )
+    this.watching = setTimeout(() => {
+      this.watching = undefined
+      const oldest = this.pending.values().find((write) => write.op !== undefined)
+      if (!oldest) {
+        return
+      }
+      const now = performance.now()
+      const age = now - oldest.postedAt
+      if (age >= STALLED_MS && now - this.lastStalledAt >= WINDOW_MS) {
+        this.lastStalledAt = now
+        startSpan('agentSession.journal-writer-stalled', {
+          attributes: {
+            kind: 'agent-session',
+            'journal_writer.age_ms': Math.round(age),
+            'journal_writer.op': oldest.op,
+            'journal_writer.pending': this.pending.size,
+            ...(this.lastTiming && {
+              'journal_writer.last_ack_wal_frames': this.lastTiming.walFrames,
+              'journal_writer.last_ack_wal_pinned': this.lastTiming.walPinned
+            })
+          }
+        }).end()
+      }
+      this.watch()
+    }, STALLED_MS)
     this.watching.unref()
   }
 

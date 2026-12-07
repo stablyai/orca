@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
@@ -17,7 +17,7 @@ afterEach(async () => {
   }
 })
 
-it('saves past the WAL ceiling with a pinned reader and restores the bound when it leaves', async () => {
+function openPinnedJournal(pinnedFrames?: number) {
   const root = mkdtempSync(join(tmpdir(), 'journal-pinned-reader-'))
   cleanup.push(() => rmSync(root, { recursive: true }))
   const filename = join(root, 'chat.db')
@@ -28,6 +28,7 @@ it('saves past the WAL ceiling with a pinned reader and restores the bound when 
     INSERT INTO writes VALUES(0, 'seed');`)
   const owner = new JournalCheckpointOwner(writer, filename, {
     pinnedMs: 300,
+    pinnedFrames,
     relief: journalWalWriterRelief(writer, filename),
     factory: () =>
       new Worker(journalCheckpointWorkerSource, {
@@ -41,13 +42,20 @@ it('saves past the WAL ceiling with a pinned reader and restores the bound when 
   const reader = new Database(filename, { readonly: true })
   cleanup.push(() => reader.close())
   reader.exec('BEGIN; SELECT COUNT(*) FROM writes;')
-  await batch.run([1], (id) =>
-    writer.prepare('INSERT INTO writes VALUES(?, zeroblob(18874368))').run(id)
-  )
-  expect(owner.log).toBeGreaterThanOrEqual(JOURNAL_WAL_BACKPRESSURE_FRAMES)
-
+  const pad = (bytes: number) =>
+    batch.run([bytes], (size) =>
+      writer.prepare('INSERT INTO writes(body) VALUES(zeroblob(?))').run(size)
+    )
   const save = () =>
     batch.run(['saved'], (body) => writer.prepare('INSERT INTO writes(body) VALUES(?)').run(body))
+  return { owner, writer, reader, filename, pad, save }
+}
+
+it('saves with a pinned reader and shrinks the WAL when it leaves without another write', async () => {
+  const { owner, writer, reader, filename, pad, save } = openPinnedJournal()
+  await pad(18 * 1024 * 1024)
+  expect(owner.log).toBeGreaterThanOrEqual(JOURNAL_WAL_BACKPRESSURE_FRAMES)
+
   const bulk = save()
   try {
     await vi.waitFor(
@@ -64,10 +72,34 @@ it('saves past the WAL ceiling with a pinned reader and restores the bound when 
   }
 
   await vi.waitFor(
-    async () => {
-      await save()
-      expect(owner.log).toBeLessThan(JOURNAL_WAL_BACKPRESSURE_FRAMES)
+    () => {
+      expect(statSync(`${filename}-wal`).size).toBeLessThan(
+        32 + JOURNAL_WAL_BACKPRESSURE_FRAMES * (512 + 24)
+      )
     },
     { timeout: 2_000 }
   )
+})
+
+it('parks bulk saves when a pinned reader consumes the extra WAL room', async () => {
+  const { owner, writer, reader, pad, save } = openPinnedJournal(4096)
+  await pad(17 * 1024 * 1024)
+  expect(owner.log).toBeGreaterThanOrEqual(32_768)
+  expect(owner.log).toBeLessThan(36_864)
+
+  await pad(2 * 1024 * 1024)
+  expect(owner.pinned).toBe(true)
+  expect(owner.log).toBeGreaterThanOrEqual(36_864)
+  expect(owner.admits(false)).toBe(false)
+  expect(owner.admits(true)).toBe(true)
+
+  const bulk = save()
+  try {
+    await Promise.resolve()
+    expect(writer.prepare('SELECT body FROM writes WHERE id = 3').get()).toBeUndefined()
+  } finally {
+    reader.exec('COMMIT')
+    await bulk
+  }
+  expect(writer.prepare('SELECT body FROM writes WHERE id = 3').get()).toEqual({ body: 'saved' })
 })

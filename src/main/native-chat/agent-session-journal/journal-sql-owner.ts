@@ -235,13 +235,12 @@ export class JournalSqlOwner {
     const id = ++this.nextId
     return new Promise((resolve, reject) => {
       const postedAt = performance.now()
-      const pending = { resolve, reject, postedAt, op: this.stalls.posted(command, postedAt) }
+      const pending = { resolve, reject, postedAt, op: this.stalls.posted(command) }
       this.pending.set(id, pending)
       try {
         this.worker.postMessage(prepareJournalSqlRequest(id, command))
       } catch (error) {
         this.pending.delete(id)
-        this.stalls.settled(pending)
         reject(error)
       }
     })
@@ -249,7 +248,6 @@ export class JournalSqlOwner {
 
   private async finishClose(): Promise<void> {
     this.closing = true
-    this.stalls.stopWatching()
     this.writeVolume?.flush()
     if (this.failure && !this.didExit) {
       try {
@@ -282,7 +280,6 @@ export class JournalSqlOwner {
     if (response.id !== undefined) {
       this.pending.delete(response.id)
     }
-    this.stalls.settled(pending)
     if (pending && 'timing' in response) {
       const roundTripMs = performance.now() - pending.postedAt
       this.stalls.record(roundTripMs, response.timing)

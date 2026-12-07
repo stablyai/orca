@@ -6,6 +6,7 @@ export type JournalWalState = {
   stopped: boolean
   unknown: boolean
   log: number
+  extra: number
 }
 
 /** Bulk writes wait on WAL pressure; urgent ones wait only for an unknown WAL or the ceiling. */
@@ -16,7 +17,8 @@ export function journalWalGated(state: JournalWalState, urgent: boolean): boolea
   if (state.unknown) {
     return true
   }
-  return state.log >= (urgent ? JOURNAL_WAL_URGENT_FRAMES : JOURNAL_WAL_BACKPRESSURE_FRAMES)
+  const ceiling = urgent ? JOURNAL_WAL_URGENT_FRAMES : JOURNAL_WAL_BACKPRESSURE_FRAMES
+  return state.log >= ceiling + state.extra
 }
 
 /** Writers parked on WAL admission, each resumed once its own class is admitted or released. */

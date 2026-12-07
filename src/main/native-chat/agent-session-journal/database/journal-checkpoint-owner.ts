@@ -35,6 +35,7 @@ export class JournalCheckpointOwner {
   private progressAt = 0
   private parkedAt: number | undefined
   private walPinned = false
+  private pinnedFrames = 0
   private unknown = true
   private frames: ReturnType<Database.Database['prepare']> | undefined
   private readonly waiters = new JournalWalWaiters()
@@ -49,6 +50,7 @@ export class JournalCheckpointOwner {
       restartDelayMs?: number
       stallMs?: number
       pinnedMs?: number
+      pinnedFrames?: number
       writerFallbackStallMs?: number
       idleTeardownMs?: number
       /** The SQL writer thread's own checkpoints while a write waits; without it the owner only measures. */
@@ -75,8 +77,11 @@ export class JournalCheckpointOwner {
         // An answering worker checkpoints for the writer again.
         this.checkpointFailed = false
         this.syncWriterCheckpoints()
-        // Let a parked write in as soon as the copy it waited on lands, not at the next recheck.
-        if (this.waiters.size > 0) {
+        // The retry after a reader leaves can reclaim the WAL even without another save.
+        if (
+          this.waiters.size > 0 ||
+          (this.options.relief && this.log >= JOURNAL_WAL_BACKPRESSURE_FRAMES)
+        ) {
           this.resetIfCopied()
           this.wake()
         }
@@ -175,15 +180,22 @@ export class JournalCheckpointOwner {
         (this.options.pinnedMs ?? PINNED_MS)
     ) {
       this.walPinned = true
+      this.pinnedFrames = Math.min(
+        this.options.pinnedFrames ?? Infinity,
+        this.options.relief?.pinnedFrames() ?? 0
+      )
     }
     const stopped = this.stopped || this.degraded()
-    return journalWalGated({ stopped, unknown: this.unknown, log: this.log }, urgent)
+    return journalWalGated(
+      { stopped, unknown: this.unknown, log: this.log, extra: this.pinnedFrames },
+      urgent
+    )
   }
 
-  /** Admission opens when checkpointing fails or stops making progress. */
+  /** Admission opens when the worker stalls or a checkpoint step fails. */
   private degraded(): boolean {
     const failed = this.checkpointFailed || this.truncateFailed || this.unknown
-    return this.walPinned || this.workers.stalled() || failed
+    return this.workers.stalled() || failed
   }
 
   /** The writer checkpoints its own commits only when off-thread checkpointing is unavailable or long-hung. */
@@ -230,6 +242,7 @@ export class JournalCheckpointOwner {
       if (checkpointed > this.checkpointed || log < this.log) {
         this.progressAt = performance.now()
         this.walPinned = false
+        this.pinnedFrames = 0
       }
       this.log = log
       this.checkpointed = checkpointed

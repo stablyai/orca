@@ -137,7 +137,7 @@ port.on('message', (request: JournalSqlRequest) => {
           closing ||
           scheduled ||
           queue.size > 0 ||
-          (parking !== undefined && !checkpoint!.admits(false)),
+          (checkpoint !== undefined && (!checkpoint.admits(false) || checkpoint.pinned)),
         () => {
           checkpoint?.afterCommit()
           scheduleIdleShrink()
