@@ -195,12 +195,20 @@ it('still deletes when the switch stays on, and on a run the person started', as
   const scheduled = await runPass('hourly', [workspace], { optedIn: true, switchOff: 'never' })
   expect(scheduled.deleted).toEqual([`id:${workspace.ref.worktreeId}`])
   expect(scheduled.run.counts).toEqual({ removed: 1, archived: 0, kept: 0, failed: 0 })
+  // A person-started run ignores the switch: off from the start, or turned off right before removal.
   for (const trigger of ['run-now', 'cli'] as const) {
-    const started = await runPass(trigger, [workspace], {
-      optedIn: false,
-      switchOff: 'before-first-removal'
-    })
-    expect(started.deleted, trigger).toEqual([`id:${workspace.ref.worktreeId}`])
-    expect(started.run.counts, trigger).toEqual({ removed: 1, archived: 0, kept: 0, failed: 0 })
+    for (const optedIn of [false, true]) {
+      const started = await runPass(trigger, [workspace], {
+        optedIn,
+        switchOff: optedIn ? 'before-first-removal' : 'never'
+      })
+      expect(started.deleted, `${trigger} ${optedIn}`).toEqual([`id:${workspace.ref.worktreeId}`])
+      expect(started.run.counts, `${trigger} ${optedIn}`).toEqual({
+        removed: 1,
+        archived: 0,
+        kept: 0,
+        failed: 0
+      })
+    }
   }
 })
