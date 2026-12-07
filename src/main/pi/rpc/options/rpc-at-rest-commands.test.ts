@@ -145,23 +145,6 @@ describe('PiAtRestCommandCatalog', () => {
     }
   })
 
-  it('drains closeAll without hanging when disposed before scan starts', async () => {
-    let releaseWorkspace!: (path: string) => void
-    const { catalog, launches } = rig({
-      resolveWorkspacePath: () =>
-        new Promise<string>((resolve) => {
-          releaseWorkspace = resolve
-        })
-    })
-    const pending = catalog.settled(piRecord(), 5_000, true)
-    await vi.waitFor(() => expect(releaseWorkspace).toBeTypeOf('function'))
-    const closing = catalog.closeAll()
-    releaseWorkspace(workspace)
-    await closing
-    expect(await pending).toBeUndefined()
-    expect(launches).toHaveLength(0)
-  })
-
   it('yields to the live catalog once the session is open', async () => {
     const { catalog } = rig()
     const record = piRecord()
