@@ -104,7 +104,17 @@ describe('passesBrowserExtensionEventFilter RE2 syntax and bounds', () => {
   })
 
   it('never matches a pattern RE2 rejects, for both conditions', () => {
-    const rejected = ['(a)\\1', '(?=https)https', '(?<!x)https', 'a**', 'a*+', '\\Z', '\\C', 'a)']
+    const rejected = [
+      '(a)\\1',
+      '(?=https)https',
+      '(?<!x)https',
+      'a**',
+      'a*+',
+      '\\Z',
+      '\\C',
+      '\\E',
+      'a)'
+    ]
     rejected.push('a{1001}', 'a'.repeat(MAX_PATTERN_LENGTH + 1))
     for (const pattern of rejected) {
       expect(passes('https://example.com/aa', { urlMatches: `${pattern}|https` })).toBe(false)
@@ -112,6 +122,14 @@ describe('passesBrowserExtensionEventFilter RE2 syntax and bounds', () => {
         false
       )
     }
+  })
+
+  it('bounds compile work on nested repeats of empty groups and folds negated POSIX classes', () => {
+    expect(
+      passes('https://example.com/', { urlMatches: '(?:(?:(?:(?:){1000}){1000}){1000}){1000}' })
+    ).toBe(true)
+    expect(passes('https://example.com/a', { urlMatches: '(?i)/[[:^lower:]]$' })).toBe(false)
+    expect(passes('https://example.com/1', { urlMatches: '(?i)/[[:^lower:]]$' })).toBe(true)
   })
 
   it('matches without backtracking, so nested and adjacent repeats stay linear', () => {

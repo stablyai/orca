@@ -7,6 +7,7 @@ import type { CharTest } from './browser-extension-filter-regex-classes'
 import type { FilterRegexAssertion, FilterRegexNode } from './browser-extension-filter-regex-ast'
 
 export const MAX_PROGRAM_SIZE = 8192
+const MAX_COMPILE_STEPS = MAX_PROGRAM_SIZE * 4
 // Why: bounds one match to a few milliseconds even at the largest program and a very long URL.
 export const MAX_MATCH_STEPS = 1_000_000
 
@@ -36,6 +37,7 @@ export type FilterRegexProgram = {
 
 export const compileFilterRegex = (root: FilterRegexNode): FilterRegexProgram => {
   const program: FilterRegexProgram = { ops: [], args: [], nexts: [], tests: [], start: 0 }
+  let compileSteps = 0
   const emit = (op: number, arg: number, next: number, test?: CharTest): number => {
     if (program.ops.length >= MAX_PROGRAM_SIZE) {
       throw new RangeError('Filter regex too large')
@@ -47,6 +49,9 @@ export const compileFilterRegex = (root: FilterRegexNode): FilterRegexProgram =>
   }
   /** Emits `node` so that it continues at `next`; returns its entry instruction. */
   const compile = (node: FilterRegexNode, next: number): number => {
+    if (++compileSteps > MAX_COMPILE_STEPS) {
+      throw new RangeError('Filter regex too large')
+    }
     switch (node.kind) {
       case 'empty':
         return next
@@ -73,7 +78,12 @@ export const compileFilterRegex = (root: FilterRegexNode): FilterRegexProgram =>
           }
         }
         for (let required = 0; required < node.min; required++) {
+          const prev = entry
           entry = compile(node.node, entry)
+          // An empty body emits no instructions; repeating it cannot change the program.
+          if (entry === prev) {
+            break
+          }
         }
         return entry
       }

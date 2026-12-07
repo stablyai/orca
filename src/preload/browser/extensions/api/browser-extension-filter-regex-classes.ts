@@ -114,13 +114,20 @@ export const perlClassRanges = (letter: string): CodePointRange[] | null => {
 }
 
 /** `[:alpha:]`, `[:^alpha:]`: the name between the colons. */
-export const posixClassRanges = (name: string): CodePointRange[] | null => {
+export const posixClassRanges = (name: string, fold = false): CodePointRange[] | null => {
   const negated = name.startsWith('^')
-  const ranges = POSIX_CLASSES.get(negated ? name.slice(1) : name)
+  const base = negated ? name.slice(1) : name
+  const ranges = POSIX_CLASSES.get(base)
   if (!ranges) {
     return null
   }
-  return negated ? complement(ranges) : ranges
+  if (!negated) {
+    return ranges
+  }
+  // Why: under (?i), [:^lower:] / [:^upper:] must exclude both cases before complementing.
+  const effective =
+    fold && (base === 'lower' || base === 'upper') ? (POSIX_CLASSES.get('alpha') ?? ranges) : ranges
+  return complement(effective)
 }
 
 /** `\pL`, `\p{Greek}`, `\p{^Lu}`: RE2 names a general category or a script. */

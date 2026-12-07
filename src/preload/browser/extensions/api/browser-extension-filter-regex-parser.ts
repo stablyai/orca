@@ -111,7 +111,7 @@ export const parseFilterRegex = (pattern: string): FilterRegexNode => {
       }
       const posixEnd = pattern.startsWith('[:', pos) ? pattern.indexOf(':]', pos + 2) : -1
       if (posixEnd !== -1) {
-        ranges.push(...(posixClassRanges(pattern.slice(pos + 2, posixEnd)) ?? fail()))
+        ranges.push(...(posixClassRanges(pattern.slice(pos + 2, posixEnd), flags.fold) ?? fail()))
         pos = posixEnd + 2
         continue
       }
@@ -232,9 +232,9 @@ export const parseFilterRegex = (pattern: string): FilterRegexNode => {
     pos++
     const escaped = pattern[pos] ?? fail()
     const assertion = ESCAPED_ASSERTIONS.get(escaped)
-    if (assertion || escaped === 'E') {
+    if (assertion) {
       pos++
-      return assertion ? { kind: 'assert', assertion } : EMPTY
+      return { kind: 'assert', assertion }
     }
     const classEscape = parseClassEscape()
     return classEscape
