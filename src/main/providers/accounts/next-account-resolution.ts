@@ -65,14 +65,16 @@ function latestAccountReading(
   )
 }
 
-/** The UI's "Signed out" rule; it holds until the account signs in again, however old. */
+/** A confirmed sign-out holds until the account signs in again, however old. A `stale-token` 401
+ *  may be a lapsed access token the CLI renews on its next run, so it vetoes only while fresh. */
 function readingNeedsSignIn(
   provider: OrderedAccountProvider,
   reading: ProviderRateLimits
 ): boolean {
+  const failure = reading.usageMetadata?.failureKind
   return provider === 'claude'
-    ? reading.usageMetadata?.failureKind === 'missing-credentials'
-    : reading.status === 'error' && isCodexUsageSignInRequired(reading)
+    ? failure === 'missing-credentials'
+    : reading.status === 'error' && failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
 }
 
 const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =>
