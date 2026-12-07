@@ -143,9 +143,7 @@ export async function handleMarkdownPreviewLinkClick({
   }
   const absolutePath = classified.absolutePath
   const lineTarget =
-    classified.line !== undefined
-      ? { line: classified.line, column: classified.column }
-      : null
+    classified.line !== undefined ? { line: classified.line, column: classified.column } : null
   const anchor = target.hash ? target.hash.slice(1) : null
 
   // Why: same-file anchors need no ownership resolution.

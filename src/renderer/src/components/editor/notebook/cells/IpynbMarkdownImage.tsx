@@ -48,8 +48,35 @@ function IpynbAttachmentImage({
   return <img {...props} src={dataUri} alt={alt ?? ''} />
 }
 
-function IpynbViewportLocalImage(props: ImageProps): React.JSX.Element {
+type ImageBox = { width: number; height: number }
+
+function renderedImageBox(image: HTMLImageElement): ImageBox | undefined {
+  const { offsetWidth: width, offsetHeight: height } = image
+  const shown = image.hasAttribute('src') && image.complete && width > 0 && height > 0
+  return shown ? { width, height } : undefined
+}
+
+// Why: a source-less <img> with alt text lays out as inline text and ignores its size. An
+// inline-block with clipped overflow sits on the line exactly as the loaded image did.
+function reservedImageBoxStyle(box: ImageBox): React.CSSProperties {
+  return {
+    display: 'inline-block',
+    overflow: 'hidden',
+    width: box.width,
+    aspectRatio: `${box.width} / ${box.height}`
+  }
+}
+
+function IpynbViewportLocalImage({
+  style,
+  onLoad,
+  onError,
+  ...props
+}: ImageProps): React.JSX.Element {
   const [inViewport, setInViewport] = useState(() => typeof IntersectionObserver !== 'function')
+  // Why: an unloaded image has no size, so the cells after it would jump as it scrolls out and
+  // back. Its last box is held from unload until the source has loaded again.
+  const [reservedBox, setReservedBox] = useState<ImageBox | undefined>(undefined)
   const imgRef = useRef<HTMLImageElement | null>(null)
 
   useEffect(() => {
@@ -57,10 +84,31 @@ function IpynbViewportLocalImage(props: ImageProps): React.JSX.Element {
     if (!node) {
       return
     }
-    return observeIpynbImageVisibility(node, setInViewport)
+    return observeIpynbImageVisibility(node, (isVisible) => {
+      const box = isVisible ? undefined : renderedImageBox(node)
+      if (box) {
+        setReservedBox(box)
+      }
+      setInViewport(isVisible)
+    })
   }, [])
 
-  return <MarkdownPreviewImage {...props} ref={imgRef} src={inViewport ? props.src : undefined} />
+  return (
+    <MarkdownPreviewImage
+      {...props}
+      ref={imgRef}
+      src={inViewport ? props.src : undefined}
+      style={reservedBox ? { ...style, ...reservedImageBoxStyle(reservedBox) } : style}
+      onLoad={(event) => {
+        setReservedBox(undefined)
+        onLoad?.(event)
+      }}
+      onError={(event) => {
+        setReservedBox(undefined)
+        onError?.(event)
+      }}
+    />
+  )
 }
 
 // Why: react-markdown passes its hast `node`; dropping it keeps it off the DOM <img>.

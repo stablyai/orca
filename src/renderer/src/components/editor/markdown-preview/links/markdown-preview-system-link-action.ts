@@ -88,10 +88,7 @@ export function handleMarkdownPreviewSystemLinkClick({
     showLocalPathOpenBlockedToast()
     return true
   }
-  if (
-    classified?.kind === 'markdown' ||
-    (classified?.kind === 'file' && classified.line !== undefined)
-  ) {
+  if (classified.kind === 'markdown' || classified.line !== undefined) {
     const cleanUri = absolutePathToFileUri(classified.absolutePath)
     // A click is a user act: it may start the link's stopped WSL distro.
     void window.api.shell

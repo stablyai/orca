@@ -7,8 +7,9 @@ function attachmentPayloadText(value: unknown): string | null {
   if (typeof value === 'string') {
     return value
   }
-  if (Array.isArray(value)) {
-    return value.filter((item): item is string => typeof item === 'string').join('')
+  // Why: a multiline payload missing a non-string line is corrupt; skip it for the next image/*.
+  if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+    return value.join('')
   }
   return null
 }

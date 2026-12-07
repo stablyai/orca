@@ -39,10 +39,9 @@ function createContext(
     sourceRoutingWorktreeId: 'wt-1',
     resolvedSourceRuntimeEnvironmentId: null,
     worktreeRoot: '/repo',
-    worktreesByRepo: {
-      repo1: [{ id: 'wt-1', path: '/repo' } as never]
-    },
-    sourceWorktree: { id: 'wt-1', path: '/repo' } as never,
+    // No known worktree matches, so an accepted file link would reach activateMarkdownLink.
+    worktreesByRepo: {},
+    sourceWorktree: null,
     activateMarkdownLink: vi.fn(),
     openFile: vi.fn(),
     openMarkdownPreview: vi.fn(),
@@ -55,13 +54,15 @@ function createContext(
 function createClickEvent(
   overrides: Partial<Pick<React.MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>> = {}
 ): React.MouseEvent {
-  return {
+  const event: Pick<React.MouseEvent, 'preventDefault' | 'metaKey' | 'ctrlKey' | 'shiftKey'> = {
     preventDefault: vi.fn(),
     metaKey: false,
     ctrlKey: false,
     shiftKey: false,
     ...overrides
-  } as unknown as React.MouseEvent
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only preventDefault and the modifier keys.
+  return event as React.MouseEvent
 }
 
 describe('markdown preview link refusal for empty-basename :line links', () => {
@@ -87,6 +88,18 @@ describe('markdown preview link refusal for empty-basename :line links', () => {
       expect(openMarkdownFileLinkWithSystemDefaultMock).not.toHaveBeenCalled()
     }
   )
+
+  it('plain click still activates a :line link that names a file', async () => {
+    const context = createContext()
+    await handleMarkdownPreviewLinkClick({
+      event: createClickEvent(),
+      href: 'docs/a.ts:30',
+      filePath: '/repo/README.md',
+      context
+    })
+
+    expect(context.activateMarkdownLink).toHaveBeenCalledTimes(1)
+  })
 
   it.each([':30#L5', ':30', 'docs/:30#L5', 'docs/:30'])(
     'Cmd+Shift click refuses %s without OS handoff',

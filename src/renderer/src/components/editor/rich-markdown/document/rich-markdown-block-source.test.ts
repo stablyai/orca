@@ -132,8 +132,24 @@ it.each([
 })
 
 it('parses and round-trips list-nested tilde code fences like backtick fences', () => {
-  const backtickSource = ['- item', '', '    ```ts', '    const a = 1', '      const b = 2', '    ```', ''].join('\n')
-  const tildeSource = ['- item', '', '    ~~~ts', '    const a = 1', '      const b = 2', '    ~~~', ''].join('\n')
+  const backtickSource = [
+    '- item',
+    '',
+    '    ```ts',
+    '    const a = 1',
+    '      const b = 2',
+    '    ```',
+    ''
+  ].join('\n')
+  const tildeSource = [
+    '- item',
+    '',
+    '    ~~~ts',
+    '    const a = 1',
+    '      const b = 2',
+    '    ~~~',
+    ''
+  ].join('\n')
 
   const backtickEditor = createEditor(backtickSource)
   const tildeEditor = createEditor(tildeSource)

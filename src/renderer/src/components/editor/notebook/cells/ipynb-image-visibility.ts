@@ -19,6 +19,11 @@ function getOrCreateRootObserver(root: Element | null): RootObserver {
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
+        // Why: a pane hidden with display:none reports every image as offscreen. Unloading them
+        // would collapse the notebook and lose its scroll position when the pane is shown again.
+        if (!entry.isIntersecting && entry.target.getClientRects().length === 0) {
+          continue
+        }
         listeners.get(entry.target)?.(entry.isIntersecting)
       }
     },

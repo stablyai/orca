@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import IpynbViewer from './IpynbViewer'
@@ -173,7 +173,8 @@ it('falls back to a subsequent valid attachment image/* entry and ignores non-st
         'pic.png': {
           'image/png': '',
           'image/gif': { nested: { object: true } },
-          'image/jpeg': '/9j/4AAQ='
+          'image/webp': ['UklG', 1],
+          'image/jpeg': ['/9j/', '4AAQ=']
         }
       }
     }
@@ -193,12 +194,17 @@ it('treats reordered attachment MIME keys as a change in sameIpynbAttachments', 
   expect(sameIpynbAttachments(first, reordered)).toBe(false)
 })
 
-it('defers offscreen notebook local image loads until they intersect the viewport', async () => {
-  let ioCallback: IntersectionObserverCallback | null = null
+type StubIntersectionEntry = { target: Element; isIntersecting: boolean }
+
+function stubIntersectionObserver(): {
+  observed: Element[]
+  report: (entries: StubIntersectionEntry[]) => Promise<void>
+} {
   const observed: Element[] = []
+  const callbacks: ((entries: StubIntersectionEntry[]) => void)[] = []
   class StubIntersectionObserver {
-    constructor(callback: IntersectionObserverCallback) {
-      ioCallback = callback
+    constructor(callback: (entries: StubIntersectionEntry[]) => void) {
+      callbacks.push(callback)
     }
     observe(target: Element): void {
       observed.push(target)
@@ -207,33 +213,106 @@ it('defers offscreen notebook local image loads until they intersect the viewpor
     disconnect(): void {}
   }
   vi.stubGlobal('IntersectionObserver', StubIntersectionObserver)
-  try {
-    vi.mocked(readLocalImagePreview).mockResolvedValue({
-      content: 'iVBORw0KGgo=',
-      isBinary: true,
-      mimeType: 'image/png'
-    })
-    const images = await renderNotebook([
-      { id: 'a', cell_type: 'markdown', metadata: {}, source: '![a](../assets/a.png)' },
-      { id: 'b', cell_type: 'markdown', metadata: {}, source: '![b](../assets/b.png)' }
-    ])
-
-    expect(observed).toHaveLength(2)
-    expect(readLocalImagePreview).not.toHaveBeenCalled()
-    expect(images.map((image) => image.getAttribute('src'))).toEqual([null, null])
-
-    await act(async () => {
-      ioCallback?.(
-        [{ target: observed[0], isIntersecting: true } as IntersectionObserverEntry],
-        {} as IntersectionObserver
-      )
-    })
-
-    expect(readLocalImagePreview).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(readLocalImagePreview).mock.calls[0]?.[0]).toBe('/project/assets/a.png')
-    expect(images[0]?.getAttribute('src')?.startsWith('blob:')).toBe(true)
-    expect(images[1]?.getAttribute('src')).toBeNull()
-  } finally {
-    vi.unstubAllGlobals()
+  return {
+    observed,
+    report: (entries) =>
+      act(async () => {
+        for (const callback of callbacks) {
+          callback(entries)
+        }
+      })
   }
+}
+
+function stubClientRects(element: Element, count: number): void {
+  vi.spyOn(element, 'getClientRects').mockImplementation(() => {
+    const rects = document.createElement('div').getClientRects()
+    Object.defineProperty(rects, 'length', { value: count })
+    return rects
+  })
+}
+
+it('defers offscreen notebook local image loads until they intersect the viewport', async () => {
+  const io = stubIntersectionObserver()
+  vi.mocked(readLocalImagePreview).mockResolvedValue({
+    content: 'iVBORw0KGgo=',
+    isBinary: true,
+    mimeType: 'image/png'
+  })
+  const images = await renderNotebook([
+    { id: 'a', cell_type: 'markdown', metadata: {}, source: '![a](../assets/a.png)' },
+    { id: 'b', cell_type: 'markdown', metadata: {}, source: '![b](../assets/b.png)' }
+  ])
+
+  expect(io.observed).toHaveLength(2)
+  expect(readLocalImagePreview).not.toHaveBeenCalled()
+  expect(images.map((image) => image.getAttribute('src'))).toEqual([null, null])
+
+  await io.report([{ target: io.observed[0], isIntersecting: true }])
+
+  expect(readLocalImagePreview).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(readLocalImagePreview).mock.calls[0]?.[0]).toBe('/project/assets/a.png')
+  expect(images[0]?.getAttribute('src')?.startsWith('blob:')).toBe(true)
+  expect(images[1]?.getAttribute('src')).toBeNull()
+})
+
+it('unloads a notebook image scrolled offscreen but keeps it while its pane is hidden', async () => {
+  const io = stubIntersectionObserver()
+  vi.mocked(readLocalImagePreview).mockResolvedValue({
+    content: 'iVBORw0KGgo=',
+    isBinary: true,
+    mimeType: 'image/png'
+  })
+  const [image] = await renderNotebook([
+    { id: 'a', cell_type: 'markdown', metadata: {}, source: '![a](../assets/a.png)' }
+  ])
+  const target = io.observed[0]
+  await io.report([{ target, isIntersecting: true }])
+  expect(image?.getAttribute('src')?.startsWith('blob:')).toBe(true)
+
+  // A display:none pane has no layout box, so its "offscreen" report must not collapse the image.
+  stubClientRects(target, 0)
+  await io.report([{ target, isIntersecting: false }])
+  expect(image?.getAttribute('src')?.startsWith('blob:')).toBe(true)
+
+  stubClientRects(target, 1)
+  await io.report([{ target, isIntersecting: false }])
+  expect(image?.getAttribute('src')).toBeNull()
+})
+
+it('holds the box of an unloaded notebook image until its source loads again', async () => {
+  const io = stubIntersectionObserver()
+  vi.mocked(readLocalImagePreview).mockResolvedValue({
+    content: 'iVBORw0KGgo=',
+    isBinary: true,
+    mimeType: 'image/png'
+  })
+  const [image] = await renderNotebook([
+    { id: 'a', cell_type: 'markdown', metadata: {}, source: '![a](../assets/a.png)' }
+  ])
+  if (!image) {
+    throw new Error('expected the notebook image to render')
+  }
+  const target = io.observed[0]
+  await io.report([{ target, isIntersecting: true }])
+  stubClientRects(target, 1)
+  vi.spyOn(image, 'complete', 'get').mockReturnValue(true)
+  vi.spyOn(image, 'offsetWidth', 'get').mockReturnValue(320)
+  vi.spyOn(image, 'offsetHeight', 'get').mockReturnValue(200)
+
+  await io.report([{ target, isIntersecting: false }])
+  expect(image.getAttribute('src')).toBeNull()
+  expect(image.style.width).toBe('320px')
+  expect(image.style.aspectRatio).toBe('320 / 200')
+  expect(image.style.display).toBe('inline-block')
+
+  await io.report([{ target, isIntersecting: true }])
+  expect(image.getAttribute('src')?.startsWith('blob:')).toBe(true)
+  expect(image.style.width).toBe('320px')
+
+  await act(async () => {
+    fireEvent.load(image)
+  })
+  expect(image.style.width).toBe('')
+  expect(image.style.display).toBe('')
 })

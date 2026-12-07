@@ -8,10 +8,17 @@ function isIpynbJsonMime(mime: string): boolean {
   return /^application\/(.*\+)?json$/.test(mime)
 }
 
-function prettyJsonIndentFits(value: object): boolean {
+/** A parsed notebook JSON array or object: the values pretty-printing indents. */
+type IpynbJsonContainer = unknown[] | Record<string, unknown>
+
+function isIpynbJsonContainer(value: unknown): value is IpynbJsonContainer {
+  return typeof value === 'object' && value !== null
+}
+
+function prettyJsonIndentFits(value: IpynbJsonContainer): boolean {
   let added = 0
   // Why: a work list, not recursion, so untrusted deep nesting cannot overflow the stack.
-  const pending: [object, number][] = [[value, 1]]
+  const pending: [IpynbJsonContainer, number][] = [[value, 1]]
   for (
     let next = pending.pop();
     next && added <= MAX_PRETTY_JSON_INDENT_CHARS;
@@ -22,7 +29,7 @@ function prettyJsonIndentFits(value: object): boolean {
     // Each child, and the closing bracket, starts a new indented line; object keys add a space after the colon.
     added += (children.length + 1) * (1 + 2 * depth) + (Array.isArray(item) ? 0 : children.length)
     for (const child of children) {
-      if (typeof child === 'object' && child !== null) {
+      if (isIpynbJsonContainer(child)) {
         pending.push([child, depth + 1])
       }
     }
@@ -36,8 +43,8 @@ function ipynbJsonText(value: unknown): string {
     return value
   }
   try {
-    const indent =
-      typeof value === 'object' && value !== null && !prettyJsonIndentFits(value) ? undefined : 2
+    // Why: objects are sized too; deep object nesting grows pretty JSON as fast as deep arrays do.
+    const indent = isIpynbJsonContainer(value) && !prettyJsonIndentFits(value) ? undefined : 2
     return JSON.stringify(value, null, indent)
   } catch {
     // Why: notebook JSON is untrusted; a value nested past the serializer's stack throws RangeError.
