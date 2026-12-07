@@ -321,39 +321,61 @@ describe('RewindCheckpointService', () => {
     const realRef = turnCheckpointRef('sess-real', 'orca:send:r1')
     await git(repo, ['update-ref', realRef, 'HEAD'])
     await seed('sess-real', 'orca:send:r1', repo, 'deleting', 100)
-    const listSession = (sessionId: string) => storage.read({ kind: 'list-session', sessionId })
+    // Sorted by item: requeued rows share a timestamp, so the query's order among them is arbitrary.
+    const listSession = async (sessionId: string) =>
+      (await storage.read({ kind: 'list-session', sessionId })).sort((a, b) =>
+        a.itemId.localeCompare(b.itemId)
+      )
     const nonGitRows = await listSession('sess-ng')
 
     await service.drainDeletingCheckpoints()
     await service.drainDeletingCheckpoints()
     await service.deleteSessionCheckpoints('sess-ng')
 
-    // Rows that may own a ref are kept, marked `deleting` once; ref-less `missing` rows go.
+    // Rows that may own a ref are kept as `deleting` and requeued behind newer debt; ref-less `missing` rows go.
     const keptRows = await listSession('sess-ng')
     expect(keptRows).toEqual(
       nonGitRows
         .filter((row) => row.status !== 'missing')
-        .map((row) =>
-          row.status === 'error' ? { ...row, status: 'deleting', capturedAt: now } : row
-        )
+        .map((row) => ({ ...row, status: 'deleting', capturedAt: now }))
     )
     expect(warnings).toEqual([])
     expect(await hasGitCheckpointRef({ cwd: repo }, realRef)).toBe(false)
     expect(await listSession('sess-real')).toEqual([])
 
-    // Later passes neither run Git nor rewrite the kept rows.
+    // Later passes neither run Git nor rewrite the kept rows, and newer real debt is not starved.
     now += 60_000
+    const laterRef = turnCheckpointRef('sess-real', 'orca:send:r2')
+    await git(repo, ['update-ref', laterRef, 'HEAD'])
+    await seed('sess-real', 'orca:send:r2', repo, 'deleting', now)
     await service.drainDeletingCheckpoints()
     await service.deleteSessionCheckpoints('sess-ng')
     expect(await listSession('sess-ng')).toEqual(keptRows)
+    expect(await hasGitCheckpointRef({ cwd: repo }, laterRef)).toBe(false)
+    expect(warnings).toEqual([])
+
+    // Another spelling of the same folder is skipped too once seen, so it cannot hold the window either.
+    for (let index = 0; index < 64; index++) {
+      await seed('sess-slash', `orca:send:s${index}`, `${folder}${path.sep}`, 'deleting', index)
+    }
+    const slashRows = await listSession('sess-slash')
+    const slashRef = turnCheckpointRef('sess-real', 'orca:send:r3')
+    await git(repo, ['update-ref', slashRef, 'HEAD'])
+    await seed('sess-real', 'orca:send:r3', repo, 'deleting', 100)
+    await service.drainDeletingCheckpoints()
+    await service.drainDeletingCheckpoints()
+    expect(await listSession('sess-slash')).toEqual(slashRows)
+    expect(await hasGitCheckpointRef({ cwd: repo }, slashRef)).toBe(false)
     expect(warnings).toEqual([])
 
     // Once the folder is a repository, the drain alone finishes the cleanup.
     await git(folder, ['init', '-b', 'main'])
     now += 11 * 60_000
-    await service.drainDeletingCheckpoints()
-    await service.drainDeletingCheckpoints()
+    for (let pass = 0; pass < 3; pass++) {
+      await service.drainDeletingCheckpoints()
+    }
     expect(await listSession('sess-ng')).toEqual([])
+    expect(await listSession('sess-slash')).toEqual([])
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

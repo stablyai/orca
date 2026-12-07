@@ -11,22 +11,17 @@ import {
   workspaceLockKey,
   type WorkspaceLockMap
 } from './rewind-checkpoint-budget'
+import { NoRepositoryWorkspaceCache } from './rewind-checkpoint-no-repository-cache'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
 const EMPTY_CHECKPOINT_ROWS: RewindCheckpointRow[] = []
 const RETRY_BACKOFF_MS = 60_000
 const MAX_RETRY_BACKOFF_ENTRIES = 1_024
-const NO_REPOSITORY_RECHECK_MS = 10 * 60_000
-const MAX_NO_REPOSITORY_WORKSPACES = 128
-
-type NoRepositoryWorkspace = { cwd: string; wslDistro: string | null; until: number }
-
 /** Coalesced, durable ref/metadata cleanup that keeps cleanup debt in SQLite whenever Git deletion fails. */
 export class RewindCheckpointCleaner {
   private readonly pendingPrunes = new Set<string>()
   private readonly retryAfter = new Map<string, number>()
-  // Folders with no repo keep their debt untouched; skipping them here avoids Git, logs and row rewrites.
-  private readonly noRepository = new Map<string, NoRepositoryWorkspace>()
+  private readonly noRepository: NoRepositoryWorkspaceCache
   private drainingDeleting = false
 
   constructor(
@@ -34,7 +29,9 @@ export class RewindCheckpointCleaner {
     private readonly workspaceLocks: WorkspaceLockMap,
     private readonly logger: StructuredAgentSessionLogger,
     private readonly now: () => number = () => Date.now()
-  ) {}
+  ) {
+    this.noRepository = new NoRepositoryWorkspaceCache(now)
+  }
 
   private isBackedOff(key: string): boolean {
     const until = this.retryAfter.get(key)
@@ -61,47 +58,38 @@ export class RewindCheckpointCleaner {
     this.retryAfter.set(key, until)
   }
 
-  private noRepositoryWorkspaces(): NoRepositoryWorkspace[] {
-    const now = this.now()
-    for (const [key, entry] of this.noRepository) {
-      if (now >= entry.until) {
-        this.noRepository.delete(key)
-      }
-    }
-    return [...this.noRepository.values()]
-  }
-
-  private noteNoRepository(key: string, cwd: string, wslDistro: string | null): void {
-    this.noRepository.delete(key)
-    if (this.noRepository.size >= MAX_NO_REPOSITORY_WORKSPACES) {
-      const oldest = this.noRepository.keys().next().value
-      if (oldest !== undefined) {
-        this.noRepository.delete(oldest)
-      }
-    }
-    this.noRepository.set(key, { cwd, wslDistro, until: this.now() + NO_REPOSITORY_RECHECK_MS })
-  }
-
-  /** Without a repo, delete ref-less `missing` rows and mark the rest `deleting` once so a later drain retries them. */
+  /**
+   * Without a repo, delete ref-less `missing` rows and keep the rest as `deleting` debt. After a fresh probe
+   * (`requeue`), kept rows also move behind newer debt, so the drain still advances if the skip cache evicts them.
+   */
   private async retainWithoutRepository(
     sessionId: string,
     itemIds: readonly string[],
-    rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>
+    rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>,
+    requeue: { onlyDeleting: boolean } | null
   ): Promise<void> {
     const statusOf = (itemId: string) => rowsByItemId.get(itemId)?.status
     const refless = itemIds.filter((itemId) => statusOf(itemId) === 'missing')
-    const unmarked = itemIds.filter((itemId) => {
+    const kept = itemIds.filter((itemId) => {
       const status = statusOf(itemId)
-      return status !== undefined && status !== 'missing' && status !== 'deleting'
+      return (
+        status !== undefined && status !== 'missing' && (requeue !== null || status !== 'deleting')
+      )
     })
     if (refless.length > 0) {
       await this.storage
         .write({ kind: 'delete-exact', sessionId, itemIds: refless })
         .catch(() => {})
     }
-    if (unmarked.length > 0) {
+    if (kept.length > 0) {
       await this.storage
-        .write({ kind: 'mark-deleting', sessionId, itemIds: unmarked, capturedAt: this.now() })
+        .write({
+          kind: 'mark-deleting',
+          sessionId,
+          itemIds: kept,
+          capturedAt: this.now(),
+          ...(requeue?.onlyDeleting ? { onlyDeleting: true } : {})
+        })
         .catch(() => {})
     }
   }
@@ -140,7 +128,7 @@ export class RewindCheckpointCleaner {
     this.drainingDeleting = true
     try {
       const pending = await this.storage
-        .read({ kind: 'list-deleting', limit: 64, exclude: this.noRepositoryWorkspaces() })
+        .read({ kind: 'list-deleting', limit: 64, exclude: this.noRepository.exclusions() })
         .catch(() => EMPTY_CHECKPOINT_ROWS)
       if (pending.length === 0) {
         return
@@ -200,8 +188,9 @@ export class RewindCheckpointCleaner {
     const rowsByItemId = new Map(rows.map((row) => [row.itemId, row]))
     for (const group of groupCheckpointRefsByWorkspace(rows)) {
       const wsKey = workspaceLockKey(group.cwd, group.wslDistro)
-      if ((this.noRepository.get(wsKey)?.until ?? 0) > this.now()) {
-        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId)
+      const groupCwds = group.itemIds.flatMap((itemId) => rowsByItemId.get(itemId)?.cwd ?? [])
+      if (this.noRepository.matches(wsKey, groupCwds)) {
+        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId, null)
         continue
       }
       if (this.isBackedOff(wsKey)) {
@@ -282,8 +271,10 @@ export class RewindCheckpointCleaner {
         budget.cleanup()
       }
       if (noRepository) {
-        this.noteNoRepository(wsKey, group.cwd, group.wslDistro)
-        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId)
+        this.noRepository.note(wsKey, group.wslDistro, groupCwds)
+        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId, {
+          onlyDeleting: options.onlyDeleting === true
+        })
         continue
       }
       if (cleaned) {
