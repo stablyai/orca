@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   hasEnabledWorkspaceCleanupRule,
@@ -41,6 +41,7 @@ import { useWorkspaceCleanupChangeFlow } from '../../workspace-cleanup/use-works
 import { useWorkspaceCleanupRulePreviews } from '../../workspace-cleanup/use-workspace-cleanup-rule-previews'
 
 type Policy = RepoWorkspaceCleanupPolicy | null
+type Baseline = { currentPolicy: Policy; globalRules: WorkspaceCleanupRules }
 type PolicyChoice = 'global' | RepoWorkspaceCleanupPolicy['mode']
 type ChangeRequest = Omit<WorkspaceCleanupRuleChangeRequest, 'rows'>
 
@@ -68,6 +69,7 @@ export function RepositoryWorkspaceCleanupSection({
   const ownerKey = owner?.kind === 'environment' ? owner.environmentId : 'local'
   const { hostRules, readLatest } = useWorkspaceCleanupHostRules(owner, settings, updateSettings)
   const [unsupportedOwner, setUnsupportedOwner] = useState<string | null>(null)
+  const policySelectRef = useRef<HTMLButtonElement | null>(null)
   const repoOverrideSupported = unsupportedOwner !== ownerKey
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
   const policy = repo.workspaceCleanupPolicy
@@ -91,10 +93,7 @@ export function RepositoryWorkspaceCleanupSection({
       { timeoutMs: EVALUATE_TIMEOUT_MS }
     )
 
-  const flow = useWorkspaceCleanupChangeFlow<
-    { currentPolicy: Policy; globalRules: WorkspaceCleanupRules },
-    Policy
-  >({
+  const flow = useWorkspaceCleanupChangeFlow<Baseline, Policy>({
     owner: target,
     readBaseline: async () => {
       const globalRules = await readLatest()
@@ -138,7 +137,7 @@ export function RepositoryWorkspaceCleanupSection({
   }
   const choice: PolicyChoice = policy?.mode ?? 'global'
   const globalSummary = formatWorkspaceCleanupRuleSummary(hostRules.rules, t)
-  const disableIgnoredRequest: ChangeRequest = {
+  const ignoreReq: ChangeRequest = {
     kind: 'disable-ignored-files',
     ruleTitle: search.keepIgnoredFiles.title
   }
@@ -148,6 +147,7 @@ export function RepositoryWorkspaceCleanupSection({
       return
     }
     void flow.applyChange({
+      returnFocusEl: policySelectRef.current,
       buildNext: ({ currentPolicy, globalRules }) =>
         next === 'off'
           ? { mode: 'off' }
@@ -163,7 +163,7 @@ export function RepositoryWorkspaceCleanupSection({
           : currentPolicy?.mode === 'custom' &&
               currentPolicy.rules.keepWhen === 'any-local-files' &&
               globalRules.keepWhen === 'uncommitted'
-            ? disableIgnoredRequest
+            ? ignoreReq
             : {
                 kind: 'change',
                 ruleTitle: t(
@@ -222,7 +222,12 @@ export function RepositoryWorkspaceCleanupSection({
             </p>
           </div>
           <Select value={choice} onValueChange={choose} disabled={flow.busy}>
-            <SelectTrigger size="sm" className="h-8 w-[132px]" aria-label={entry.title}>
+            <SelectTrigger
+              ref={policySelectRef}
+              size="sm"
+              className="h-8 w-[132px]"
+              aria-label={entry.title}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -282,7 +287,7 @@ export function RepositoryWorkspaceCleanupSection({
                         ...rules,
                         keepWhen: keepIgnored ? 'any-local-files' : 'uncommitted'
                       }),
-                      () => (keepIgnored ? null : disableIgnoredRequest)
+                      () => (keepIgnored ? null : ignoreReq)
                     )
                   }}
                 />

@@ -27,6 +27,7 @@ type ChangeSpec<B, N> = {
   request: (baseline: B, next: N) => Omit<ChangeRequest, 'rows'> | null
   pendingKey?: RuleKey | null
   initialPhase?: RulePhase
+  returnFocusEl?: HTMLElement | null
 }
 type CheckResult =
   | { kind: 'checked'; rows: PreviewRow[]; nextPreview?: Preview }
@@ -52,6 +53,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
   const [busy, setBusy] = useState(false)
   const [unsavedChanges, setUnsavedChanges] = useState(0)
   const busyRef = useRef(false)
+  const returnFocusElRef = useRef<HTMLElement | null>(null)
   const mountedRef = useMountedRef()
   const { registerSwitch, focusRule, settleFocus } = useWorkspaceCleanupRuleFocus(mountedRef)
 
@@ -116,6 +118,9 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       return 'busy'
     }
     busyRef.current = true
+    returnFocusElRef.current =
+      spec.returnFocusEl ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     setBusy(true)
     setFailedCheck(null)
     const pendingKey = spec.pendingKey ?? null
@@ -176,8 +181,8 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
     if (outcome.kind === 'failed' || !mountedRef.current) {
       return
     }
-    const listed = new Set(change.rows.map(workspaceCleanupRowKey))
-    if (outcome.rows.some((row) => !listed.has(workspaceCleanupRowKey(row)))) {
+    const listed = new Map(change.rows.map((r) => [workspaceCleanupRowKey(r), r.folderKey ?? null]))
+    if (outcome.rows.some((r) => listed.get(workspaceCleanupRowKey(r)) !== (r.folderKey ?? null))) {
       setPendingChange({ ...change, rows: outcome.rows })
       return
     }
@@ -214,9 +219,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       onRetry: () => {
         if (failedCheck && !busyRef.current) {
           focusRule(failedCheck.key)
-          void applyChange(failedCheck.spec).then((outcome) =>
-            settleFocus(failedCheck.key, outcome)
-          )
+          void applyChange(failedCheck.spec).then((o) => settleFocus(failedCheck.key, o))
         }
       },
       switchRef: registerSwitch
@@ -227,11 +230,16 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       onCancel: () => finish(false),
       onConfirm: confirmChange,
       onCloseAutoFocus: (event: Event) => {
+        const fallback = returnFocusElRef.current
         if (returnTargetKey !== null && focusRule(returnTargetKey)) {
           event.preventDefault()
+        } else if (fallback && fallback !== document.body && fallback.isConnected) {
+          event.preventDefault()
+          fallback.focus()
         }
         if (pendingChange === null) {
           setReturnTargetKey(null)
+          returnFocusElRef.current = null
         }
       }
     },

@@ -686,21 +686,19 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
   it('scopes preview repoOverride to one repo, folder siblings, and bot PR backfill without mutating saved policy', async () => {
     const target = createRealGitRepoAndWorktree({ branch: 'feat-target' })
     const other = createRealGitRepoAndWorktree({ branch: 'feat-other' })
+    const bot = createRealGitRepoAndWorktree({
+      branch: 'bot/closed-pr',
+      commitFeature: true,
+      pushToRemote: true
+    })
     writeFileSync(join(target.repo.path, '.gitignore'), '.env\n')
     git(target.repo.path, ['add', '.gitignore'])
     git(target.repo.path, ['commit', '-m', 'ignore env'])
     git(target.repo.path, ['push', 'origin', 'main'])
     writeFileSync(join(target.worktreePath, '.env'), 'SECRET=1\n')
     git(target.worktreePath, ['merge', '--ff-only', 'main'])
-    const bot = createRealGitRepoAndWorktree({
-      branch: 'bot/closed-pr',
-      commitFeature: true,
-      pushToRemote: true
-    })
-    const merged = {
-      ...withEveryRuleOff(getDefaultWorkspaceCleanupRules()),
-      merged: { enabled: true }
-    }
+    const defaults = getDefaultWorkspaceCleanupRules()
+    const merged = { ...withEveryRuleOff(defaults), merged: { enabled: true } }
     Object.assign(target.repo, { id: 'repo-target', workspaceCleanupPolicy: { mode: 'off' } })
     Object.assign(other.repo, {
       id: 'repo-other',
@@ -724,10 +722,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       openDbs.push(db)
       seedSettledBotWorker(db, 'bot-preview', botWtId)
       let worktrees = summaries
-      let globalPolicy: ReturnType<typeof getDefaultWorkspaceCleanupRules> = {
-        ...merged,
-        keepWhen: 'uncommitted'
-      }
+      let globalPolicy: typeof defaults = { ...merged, keepWhen: 'uncommitted' }
       const prCache = {
         [`${target.repo.path}::feat-target`]: { data: makePR({ number: 1 }), fetchedAt: now },
         [`${other.repo.path}::feat-other`]: { data: makePR({ number: 2 }), fetchedAt: now },
@@ -747,8 +742,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           listOrchestrationWorkerServers: () => Promise.resolve([]),
           hostPRCache: {
             record: () => {},
-            backfill: (opts?: { worktreeIds?: readonly string[] }) => {
-              verifiedBot ||= Boolean(opts?.worktreeIds?.includes(botWtId))
+            backfill: (o?: { worktreeIds?: readonly string[] }) => {
+              verifiedBot ||= Boolean(o?.worktreeIds?.includes(botWtId))
               return Promise.resolve()
             },
             verifiedAt: (_r: unknown, b: string, n: number) =>
@@ -793,7 +788,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         [other.repo.id, 'folder:shared-1', { action: 'delete', reason: 'merged' }]
       ])
       // Bot-only repoOverride refreshes stale closed PRs even when another repo enables general rules.
-      globalPolicy = getDefaultWorkspaceCleanupRules()
+      globalPolicy = defaults
       worktrees = [...summaries, toSummary(bot, 'refs/heads/bot/closed-pr')]
       expect((await preview(null, bot.repo.id)).rows.map((r) => [r.repoId, r.evaluation])).toEqual([
         [bot.repo.id, { action: 'delete', reason: 'bot-workspace' }]

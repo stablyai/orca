@@ -72,19 +72,18 @@ export function useWorkspaceCleanupRulePreviews(args: {
     ]).then(
       ([next, baseline]) => {
         const rows = newRemovals(next, baseline)
-        const sizeBytes = rows.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0)
-        patch({ state: 'ready', matches: { rows, sizeBytes }, version: seq })
+        patch({
+          state: 'ready',
+          matches: { rows, sizeBytes: rows.reduce((sum, r) => sum + (r.sizeBytes ?? 0), 0) },
+          version: seq
+        })
       },
       (error: unknown) => {
-        if (!mountedRef.current || activeRef.current[key] !== seq) {
-          return
+        const unsupported = Boolean(onUnsupported && isRepoOverrideUnsupportedError(error))
+        if (unsupported && mountedRef.current && activeRef.current[key] === seq) {
+          onUnsupported?.()
         }
-        if (onUnsupported && isRepoOverrideUnsupportedError(error)) {
-          onUnsupported()
-          patch(undefined)
-        } else {
-          patch({ state: 'error' })
-        }
+        patch(unsupported ? undefined : { state: 'error' })
       }
     )
   }
