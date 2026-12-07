@@ -83,6 +83,35 @@ describe('active managed Codex account', () => {
       wslDistro: null
     })
   })
+
+  it('drops usage already read when cancellation lands during reset-credit supplementation', async () => {
+    spawn.mockImplementation(() => cliThatReportsSignedOut())
+    const controller = new AbortController()
+    httpFetch.mockImplementation((url: string) => {
+      if (url.endsWith('/rate-limit-reset-credits')) {
+        controller.abort()
+        return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            plan_type: 'plus',
+            rate_limit: { primary_window: { used_percent: 41, limit_window_seconds: 18_000 } }
+          })
+        )
+      )
+    })
+    const result = await fetchCodexRateLimits({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      signal: controller.signal
+    })
+    expect(result).toMatchObject({
+      status: 'error',
+      error: 'Rate-limit fetch aborted',
+      session: null,
+      weekly: null
+    })
+  })
 })
 
 describe('backend-only Codex usage (unselected System default)', () => {

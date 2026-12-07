@@ -104,6 +104,10 @@ export async function codexHomeUsageWhenCliSignedOut(
     return null
   }
   const backend = await fetchCodexBackendHomeUsage(request, options)
+  // Why: a cancelled reset-credit read still returns the usage already fetched.
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
   return backend?.status === 'ok' ? backend : null
 }
 
