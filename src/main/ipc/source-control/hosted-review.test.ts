@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => {
   const liveWorktreePaths: string[] = []
   return {
     catalogHasPath: true,
+    listingFails: false,
     liveWorktreePaths,
     createHostedReview: vi.fn(),
     createStackedHostedReview: vi.fn()
@@ -19,7 +20,20 @@ const mocks = vi.hoisted(() => {
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
   isLocalPathInCurrentWorktreeCatalog: () => mocks.catalogHasPath,
-  listRepoWorktreeGraph: async () => mocks.liveWorktreePaths.map((path) => ({ path }))
+  // Mirrors the real listing: a failed scan rejects when strict and reads as no worktrees otherwise.
+  listRepoWorktreeGraph: async (
+    _repo: unknown,
+    _options: unknown,
+    listing?: { strict?: boolean }
+  ) => {
+    if (mocks.listingFails) {
+      if (listing?.strict) {
+        throw new Error('git worktree list timed out')
+      }
+      return []
+    }
+    return mocks.liveWorktreePaths.map((path) => ({ path }))
+  }
 }))
 vi.mock('../worktrees/removal/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (path: string) => resolve(path)
@@ -78,6 +92,7 @@ const createArgs = {
 
 beforeEach(() => {
   mocks.catalogHasPath = true
+  mocks.listingFails = false
   mocks.liveWorktreePaths = []
   mocks.createHostedReview.mockReset().mockResolvedValue({ ok: false, code: 'validation' })
   mocks.createStackedHostedReview.mockReset().mockResolvedValue({ ok: false, code: 'validation' })
@@ -101,4 +116,13 @@ it('creates the review once Git lists the path for the repo', async () => {
   await register().get('hostedReview:create')!(EVENT, createArgs)
   expect(mocks.createHostedReview).toHaveBeenCalledTimes(1)
   expect(mocks.createHostedReview.mock.calls[0][0]).toBe(WORKTREE)
+})
+
+it('reports a failed live listing as the Git error, not as a foreign worktree', async () => {
+  mocks.catalogHasPath = false
+  mocks.listingFails = true
+  await expect(register().get('hostedReview:create')!(EVENT, createArgs)).rejects.toThrow(
+    'git worktree list timed out'
+  )
+  expect(mocks.createHostedReview).not.toHaveBeenCalled()
 })
