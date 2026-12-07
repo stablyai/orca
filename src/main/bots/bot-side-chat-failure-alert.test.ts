@@ -6,7 +6,9 @@ import Database from '../sqlite/sync-database'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
-import { readJournalSqlStatusState } from '../native-chat/agent-session-journal/journal-sql-status-state'
+import { readJournalDomainPromptItem } from '../native-chat/agent-session-journal/journal-domain-send-and-prompt-reads'
+import { journalDomainNewestTurn } from '../native-chat/agent-session-journal/journal-domain-input-populations'
+import { readJournalDomainItems } from '../native-chat/agent-session-journal/journal-sql-item-reads'
 import { JournalSqlStatusContext } from '../native-chat/agent-session-journal/journal-sql-status-context'
 import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
 import { readJournalDomainTurnAttribution } from '../native-chat/agent-session-journal/journal-domain-turn-attribution'
@@ -14,17 +16,25 @@ import { readJournalDomainOperationWindow } from '../native-chat/agent-session-j
 import { AgentSessionJournalError } from '../native-chat/agent-session-journal/writing/journal-write-guards'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { StructuredAgentSessionObservedWork } from '../native-chat/agent-session-wire/observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { settleBotRequestFailure } from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { codexTurnLifecycleIdentity } from '../codex/structured/journal/codex-structured-journal-translation-turns'
-import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionFailureFact,
   type AgentSessionFailureKind
 } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSnapshot
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from './bot.test-fixture'
@@ -32,8 +42,15 @@ import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
 
 const HOME = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const SIDE = testOrcaSessionId('00000000-0000-4000-8000-000000000002')
+const AUTO_CHAT = testOrcaSessionId('00000000-0000-4000-8000-000000000003')
+const GROUP_MEMBER = testOrcaSessionId('bot-group-member-00000004')
 const FOLDER = 'folder-bot-1'
 const WORKSPACE = folderWorkspaceKey(FOLDER)
+
+type ObservedWork = Pick<
+  StructuredAgentSessionObservedWork,
+  'working' | 'activeTurn' | 'publishedLatestTurn'
+>
 
 let dir = ''
 let journalDb: Database
@@ -41,13 +58,10 @@ let db: OrchestrationDb
 let now = 1_800_000_000_000
 let woke: { to: string; type: string }[] = []
 let usageLimitContinue: { state: 'scheduled' } | undefined
-let currentWorkState: { working: boolean; activeTurn: unknown } = {
-  working: false,
-  activeTurn: null
-}
+let currentWorkRunning = false
+let closeWorkOnCall = 0
+let currentWorkCalls = 0
 let lookAroundSession: string | null = null
-let automationRuns: { id: string; automationId: string; chatSessionId: string | null }[] = []
-let automationRunsIn: 'new' | 'chat' = 'new'
 let journalClosed = false
 
 function record(sessionId: string, conversationName?: string) {
@@ -60,6 +74,35 @@ function record(sessionId: string, conversationName?: string) {
   }
 }
 
+function inJournalTx<T>(run: () => T): T {
+  journalDb.exec('BEGIN IMMEDIATE')
+  try {
+    const value = run()
+    journalDb.exec('COMMIT')
+    return value
+  } catch (error) {
+    journalDb.exec('ROLLBACK')
+    throw error
+  }
+}
+
+function writePrompt(sessionId: string, clientMessageId: string, body: AgentJournalMessageItem) {
+  inJournalTx(() =>
+    applyJournalDomainItem(
+      journalDb,
+      { sessionId, epoch: 'epoch' },
+      {
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId },
+        body,
+        options: { turnScope: { kind: 'thread' }, fence: 1 }
+      },
+      now++
+    )
+  )
+  return agentJournalSubmissionKey(clientMessageId)
+}
+
 function writeTurn(
   sessionId: string,
   turnId: string,
@@ -67,8 +110,7 @@ function writeTurn(
   outcome?: 'success' | 'failure'
 ): string {
   const identity = codexTurnLifecycleIdentity(sessionId, turnId)
-  journalDb.exec('BEGIN IMMEDIATE')
-  try {
+  inJournalTx(() =>
     applyJournalDomainItem(
       journalDb,
       { sessionId, epoch: 'epoch' },
@@ -80,12 +122,45 @@ function writeTurn(
       },
       now++
     )
-    journalDb.exec('COMMIT')
-  } catch (error) {
-    journalDb.exec('ROLLBACK')
-    throw error
-  }
+  )
   return agentJournalItemKey(identity)
+}
+
+function writeClear(sessionId: string, id: string): void {
+  inJournalTx(() =>
+    applyJournalDomainItem(
+      journalDb,
+      { sessionId, epoch: 'epoch' },
+      {
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId: id },
+        body: {
+          kind: 'status',
+          tone: 'info',
+          text: 'Context cleared',
+          contextClear: { operationId: id, afterFence: 1, clearedAt: now }
+        },
+        options: { turnScope: { kind: 'thread' }, fence: 1 }
+      },
+      now++
+    )
+  )
+}
+
+function latestBoundaryTurn(sessionId: string) {
+  const row = journalDb
+    .prepare(
+      `SELECT item_id, payload_json FROM journal_items
+       WHERE session_id = ? AND epoch = 'epoch' AND hidden = 0 AND turn_marker = 1
+       ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
+    )
+    .get(sessionId) as { item_id: string; payload_json: string } | undefined
+  if (!row) {
+    return null
+  }
+  const item = JSON.parse(row.payload_json) as { observedAt: number; body: unknown }
+  const turn = readAgentJournalTurn(item.body as never)
+  return turn ? { itemId: row.item_id, observedAt: item.observedAt, turn } : null
 }
 
 function failedTurn(
@@ -141,6 +216,40 @@ function failedTurn(
   }
 }
 
+function refusedSendFailure(
+  sessionId: string,
+  clientMessageId: string
+): StructuredAgentSessionRequestFailure {
+  const itemId = agentJournalSubmissionKey(clientMessageId)
+  const snapshot: AgentJournalSnapshot = {
+    sessionId,
+    cursor: { epoch: 'epoch', sequence: 1 },
+    items: [],
+    submissions: [
+      {
+        clientMessageId,
+        payloadFingerprint: 'fp-refused',
+        providerItemId: null,
+        fence: 1,
+        submittedAt: 1_800_000_000_000,
+        resolvedAt: 1_800_000_000_001,
+        dispatchState: 'rejected',
+        handedOverAt: 1_800_000_000_000,
+        reason: 'Context window is full',
+        rejection: agentSessionFailureFact('contextFull')
+      }
+    ]
+  }
+  return {
+    sessionId,
+    agent: 'codex',
+    kind: 'refused-send',
+    id: itemId,
+    outcome: 'failure',
+    read: async () => snapshot
+  }
+}
+
 function runtime() {
   const bot = makeTestBot({
     id: 'bot-1',
@@ -159,8 +268,10 @@ function runtime() {
       botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
       botOfTidyUp: () => null
     },
-    listAutomationRuns: () => automationRuns,
-    showAutomation: () => ({ id: 'auto-1', bot: { botId: bot.id, runsIn: automationRunsIn } })
+    listAutomationRuns: () => [],
+    showAutomation: () => {
+      throw new Error('unexpected showAutomation')
+    }
   } as never
 }
 
@@ -184,7 +295,7 @@ beforeEach(() => {
   journalDb = new Database(join(dir, 'journal.sqlite'))
   migrateJournalDomainSchema(journalDb)
   ensureAgentSessionAttachmentClaimTables(journalDb)
-  for (const sessionId of [HOME, SIDE]) {
+  for (const sessionId of [HOME, SIDE, AUTO_CHAT, GROUP_MEMBER]) {
     journalDb
       .prepare(
         `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
@@ -196,23 +307,56 @@ beforeEach(() => {
   now = 1_800_000_000_000
   woke = []
   usageLimitContinue = undefined
-  currentWorkState = { working: false, activeTurn: null }
+  currentWorkRunning = false
+  closeWorkOnCall = 0
+  currentWorkCalls = 0
   lookAroundSession = null
-  automationRuns = []
-  automationRunsIn = 'new'
   journalClosed = false
 
-  const records = [record(HOME, 'Home'), record(SIDE, 'Slack thread: deploy check')]
+  const records = [
+    record(HOME, 'Home'),
+    record(SIDE, 'Slack thread: deploy check'),
+    record(AUTO_CHAT, 'Nightly audit'),
+    record(GROUP_MEMBER, 'Engineering room')
+  ]
   const readsFor = (sessionId: string) => {
     const scope = () => new JournalSqlScope(journalDb, sessionId, 'epoch')
+    const guard = () => {
+      if (journalClosed) {
+        throw new AgentSessionJournalError('journal_closed', 'closed')
+      }
+    }
     return {
-      statusState: async (fence?: number | null) => {
-        if (journalClosed) {
-          throw new AgentSessionJournalError('journal_closed', 'closed')
-        }
-        return readJournalSqlStatusState(new JournalSqlStatusContext(scope()), fence)
+      item: async (itemId: string) => {
+        guard()
+        return new JournalSqlStatusContext(scope()).displayed(itemId)
       },
-      item: async (itemId: string) => new JournalSqlStatusContext(scope()).displayed(itemId),
+      contextFloor: async () => {
+        guard()
+        const res = readJournalDomainItems(
+          journalDb,
+          { sessionId, epoch: 'epoch' },
+          { kind: 'context-floor' }
+        )
+        return res.kind === 'context-floor' ? res.floor : null
+      },
+      promptItem: async (end: 'first' | 'last') => {
+        guard()
+        return readJournalDomainPromptItem(scope(), end)
+      },
+      newestTurn: async () => {
+        guard()
+        return journalDomainNewestTurn(scope())
+      },
+      namedTurn: async (turnId: string) => {
+        guard()
+        const res = readJournalDomainItems(
+          journalDb,
+          { sessionId, epoch: 'epoch' },
+          { kind: 'named-turn', turnId }
+        )
+        return res.kind === 'named-turn' ? res.turn : { scope: null, removed: false }
+      },
       turnAttribution: async (turnId: string, through: number) =>
         readJournalDomainTurnAttribution(scope(), turnId, through),
       operationWindow: async (anchors: Parameters<typeof readJournalDomainOperationWindow>[1]) =>
@@ -229,7 +373,18 @@ beforeEach(() => {
       }
     },
     readUsageLimitContinue: async () => usageLimitContinue,
-    currentWork: async () => currentWorkState,
+    currentWork: async (sessionId: string): Promise<ObservedWork> => {
+      currentWorkCalls += 1
+      if (journalClosed || (closeWorkOnCall > 0 && currentWorkCalls >= closeWorkOnCall)) {
+        throw new AgentSessionJournalError('journal_closed', 'closed')
+      }
+      const latest = latestBoundaryTurn(sessionId)
+      return {
+        working: () => currentWorkRunning,
+        activeTurn: () => null,
+        publishedLatestTurn: () => latest
+      }
+    },
     journalReads: async (sessionId: string) => readsFor(sessionId)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host fixture implements the read surface used here.
@@ -264,7 +419,7 @@ it('alerts Home Chat once for a side-chat failure and ignores replay and concurr
   expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
 })
 
-it('alerts on provider death interruptions, but skips interruptions without observed death', async () => {
+it('alerts on provider death interruptions and group room member chats, but skips plain interruptions', async () => {
   const itemId = writeTurn(SIDE, 'turn-death', 'running')
   await settleBotRequestFailure(runtime(), failedTurn(SIDE, itemId, { outcome: 'interruption' }))
   expect(homeMail()).toHaveLength(0)
@@ -286,11 +441,34 @@ it('alerts on provider death interruptions, but skips interruptions without obse
     })
   )
   expect(homeMail()).toHaveLength(1)
-  expect(woke).toHaveLength(1)
+
+  const roomTurn = writeTurn(GROUP_MEMBER, 'turn-room', 'completed', 'failure')
+  await settleBotRequestFailure(runtime(), failedTurn(GROUP_MEMBER, roomTurn))
+  expect(homeMail()).toHaveLength(2)
+  expect(homeMail()[1]!.from_handle).toBe(`orca_session_id:${GROUP_MEMBER}`)
 })
 
-it('skips usage-limit auto-continues, worker chats, Home Chat, background/automation chats, newer turns, sender rejections, and closed journals', async () => {
-  // 1. failed-continues (usage-limit scheduled)
+it('alerts on a latest refused send and skips when a newer turn or prompt supersedes it', async () => {
+  writePrompt(SIDE, 'ref-1', {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'hi' }]
+  })
+  await settleBotRequestFailure(runtime(), refusedSendFailure(SIDE, 'ref-1'))
+  expect(homeMail()).toHaveLength(1)
+
+  writePrompt(SIDE, 'ref-2', {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'two' }]
+  })
+  writeTurn(SIDE, 'turn-after-ref', 'completed', 'success')
+  await settleBotRequestFailure(runtime(), refusedSendFailure(SIDE, 'ref-2'))
+  expect(homeMail()).toHaveLength(1)
+})
+
+it('skips usage-limit continues, worker chats, Home Chat, background/automation chats, superseded/cleared turns, sender rejections, and closed journals', async () => {
+  // 1. failed-continues
   const t1 = writeTurn(SIDE, 'turn-ul', 'completed', 'failure')
   usageLimitContinue = { state: 'scheduled' }
   await settleBotRequestFailure(runtime(), failedTurn(SIDE, t1))
@@ -328,29 +506,44 @@ it('skips usage-limit auto-continues, worker chats, Home Chat, background/automa
   expect(homeMail()).toHaveLength(0)
   lookAroundSession = null
 
-  automationRuns = [{ id: 'run-1', automationId: 'auto-1', chatSessionId: SIDE }]
-  automationRunsIn = 'new'
-  await settleBotRequestFailure(runtime(), failedTurn(SIDE, tBg))
+  writePrompt(AUTO_CHAT, 'auto-open', {
+    kind: 'message',
+    role: 'user',
+    origin: 'automation-run',
+    blocks: [{ type: 'text', text: 'Run nightly audit' }]
+  })
+  const tAuto = writeTurn(AUTO_CHAT, 'turn-auto', 'completed', 'failure')
+  await settleBotRequestFailure(runtime(), failedTurn(AUTO_CHAT, tAuto))
   expect(homeMail()).toHaveLength(0)
-  automationRuns = []
 
-  // 5. newer turn running or latest request moved on
+  // 5. newer turn running, newer turn committed, context clear
   const tOld = writeTurn(SIDE, 'turn-old', 'completed', 'failure')
-  currentWorkState = { working: true, activeTurn: { turnId: 'turn-live' } }
+  currentWorkRunning = true
   await settleBotRequestFailure(runtime(), failedTurn(SIDE, tOld))
   expect(homeMail()).toHaveLength(0)
-  currentWorkState = { working: false, activeTurn: null }
+  currentWorkRunning = false
 
   writeTurn(SIDE, 'turn-newer', 'completed', 'success')
   await settleBotRequestFailure(runtime(), failedTurn(SIDE, tOld))
   expect(homeMail()).toHaveLength(0)
 
-  // 6. sender-own rejection & closed journal
+  const tCleared = writeTurn(SIDE, 'turn-cleared', 'completed', 'failure')
+  writeClear(SIDE, 'clear-1')
+  await settleBotRequestFailure(runtime(), failedTurn(SIDE, tCleared))
+  expect(homeMail()).toHaveLength(0)
+
+  // 6. sender-own rejection, closed journal on first read and on second currentWork check
   const tRej = writeTurn(SIDE, 'turn-rej', 'completed', 'failure')
   await settleBotRequestFailure(runtime(), failedTurn(SIDE, tRej, { errorKind: 'emptyMessage' }))
   expect(homeMail()).toHaveLength(0)
 
   journalClosed = true
+  await settleBotRequestFailure(runtime(), failedTurn(SIDE, tRej))
+  expect(homeMail()).toHaveLength(0)
+  journalClosed = false
+
+  currentWorkCalls = 0
+  closeWorkOnCall = 2
   await settleBotRequestFailure(runtime(), failedTurn(SIDE, tRej))
   expect(homeMail()).toHaveLength(0)
 })
