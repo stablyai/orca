@@ -364,7 +364,8 @@ async function main() {
         readFileSync(join(daemonRuntimeDirFor(userDataDir), 'pty-host-v1.pid'), 'utf8')
       )
       if (
-        host.binaryPath !== realpathSync(rustHost) ||
+        typeof host.binaryPath !== 'string' ||
+        realpathSync(host.binaryPath) !== realpathSync(rustHost) ||
         !Number.isSafeInteger(host.pid) ||
         host.pid < 1
       ) {
