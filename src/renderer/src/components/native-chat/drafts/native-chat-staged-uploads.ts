@@ -28,22 +28,20 @@ export const setNativeChatStagedUploadRetryHandler = (h: NonNullable<typeof retr
   retryHandler = h
 }
 export const getNativeChatStagedUploadState = (p: string) => uploadStates.get(p)
-export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
-  if (next) {
-    uploadStates.set(p, next)
-  } else {
-    uploadStates.delete(p)
+export const retryNativeChatStagedUpload = (p: string): void => {
+  const st = uploadStates.get(p)
+  if (st?.status === 'failed') {
+    retryHandler?.(st.scope, st.owner, p)
   }
+}
+export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
+  void (next ? uploadStates.set(p, next) : uploadStates.delete(p))
   listenersByPath.get(p)?.forEach((l) => l())
 }
 
-const updateIfCurrent = (
-  p: string,
-  requestId: string,
-  next?: NativeChatStagedUploadState
-): void => {
+const updateIfCurrent = (p: string, id: string, next?: NativeChatStagedUploadState): void => {
   const cur = uploadStates.get(p)
-  if (cur?.status === 'uploading' && cur.requestId === requestId) {
+  if (cur?.status === 'uploading' && cur.requestId === id) {
     setNativeChatStagedUploadState(p, next)
   }
 }
@@ -90,13 +88,6 @@ export function useNativeChatStagedUploadState(
   )
   const snap = useCallback(() => (path ? uploadStates.get(path) : undefined), [path])
   return useSyncExternalStore(subscribe, snap, () => undefined)
-}
-
-export const retryNativeChatStagedUpload = (p: string): void => {
-  const st = uploadStates.get(p)
-  if (st?.status === 'failed') {
-    retryHandler?.(st.scope, st.owner, p)
-  }
 }
 
 export const uploadProgressPercent = (st?: NativeChatStagedUploadState) =>
