@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -34,6 +35,7 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { resolveVerifiedRelativeCommandAsync } from '../../../acp/launch/acp-verified-command'
 
 export type LaunchEnvironmentSettings = Pick<
   GlobalSettings,
@@ -72,13 +74,33 @@ export async function observeStructuredAgentLaunch(
         settings
       ),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
-    { env: ({ env }) => env, cwd: once }
+    {
+      env: ({ env }) => env,
+      cwd: once,
+      ...(check.verifyCommandCandidate
+        ? { verifyCommandCandidate: check.verifyCommandCandidate }
+        : {})
+    }
   )
+  const launchCwd = await once()
+  let program = launch.command
+  if (check.verifyCommandCandidate && !isAbsolute(program)) {
+    const verified = await resolveVerifiedRelativeCommandAsync(
+      program,
+      launch.env,
+      launchCwd,
+      check.verifyCommandCandidate
+    )
+    if (!verified) {
+      return { status: 'missing', version: null }
+    }
+    program = verified
+  }
   return checkAgentCliVersion(
     {
-      program: launch.command,
+      program,
       prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
-      cwd: await once(),
+      cwd: launchCwd,
       env: launch.env
     },
     check.minimumVersions

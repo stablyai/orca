@@ -107,7 +107,12 @@ it('accepts a chat-only dsh install on the native host for structured workers wh
   const emptyDir = mkdtempSync(join(tmpdir(), 'orca-dsh-empty-'))
   const binName = process.platform === 'win32' ? 'dsh.cmd' : 'dsh'
   const binPath = join(binDir, binName)
-  writeFileSync(binPath, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+  writeFileSync(
+    binPath,
+    process.platform === 'win32'
+      ? '@echo off\r\necho Usage: dsh [--profile] ^<name^> --patch ^<path^> (DeepSeek Harness)\r\n'
+      : '#!/bin/sh\necho "Usage: dsh [--profile] <name> --patch <path> (DeepSeek Harness)"\n'
+  )
   if (process.platform !== 'win32') {
     chmodSync(binPath, 0o755)
   }

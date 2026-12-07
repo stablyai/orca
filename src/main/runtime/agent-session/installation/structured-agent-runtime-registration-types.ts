@@ -8,6 +8,7 @@ import type {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AcpHostBackendSettings } from '../../../acp/launch/acp-launch-contract'
+import type { AcpCommandCandidateVerifier } from '../../../acp/launch/acp-verified-command'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
@@ -113,6 +114,8 @@ export type StructuredAgentLaunchCheck = {
   minimumVersions: readonly string[]
   /** Arguments before `--version`. */
   versionArgs?: readonly string[]
+  /** Rejects colliding executables before running `--version` on a bare command. */
+  verifyCommandCandidate?: AcpCommandCandidateVerifier
 }
 
 export type StructuredAgentChatProgram = {

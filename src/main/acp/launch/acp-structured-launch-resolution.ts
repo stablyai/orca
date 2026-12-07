@@ -28,7 +28,7 @@ import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-c
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import * as visualsEnv from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type * as contract from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import { acpLaunchSpecForAccount, resolveAcpLaunchCommandAsync } from './acp-launch-command'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
@@ -132,7 +132,11 @@ export function resolveAcpLaunchInvocation(
   return resolveAgainAfterRefreshOnMissingProgram(
     () => readAcpLaunchInvocation(spec, accountHome, deps),
     deps.refreshEnvironmentAfterMiss,
-    { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
+    {
+      env: ({ env }) => env,
+      cwd: deps.resolveWorkingDirectory,
+      verifyCommandCandidate: deps.resolveCommand ? undefined : spec.verifyCommandCandidate
+    },
     deps.operation
   )
 }
@@ -172,10 +176,9 @@ async function readAcpLaunchInvocation(
     keptRunningProviderRelayPid(deps.chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
-    invocation = {
-      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
-      ...(kept ? { kept: 'running' } : {})
-    }
+    const cmd = await resolveAcpLaunchCommandAsync(spec, resolved.env, { ...deps, commandSettings })
+    assertStructuredAgentResolutionCurrent(deps.operation)
+    invocation = kept ? { ...cmd, kept: 'running' } : cmd
   } catch (error) {
     if (!kept) {
       throw error

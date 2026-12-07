@@ -14,6 +14,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { resolveVerifiedCliCommandAsync } from '../acp/launch/acp-verified-command'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents' | 'checkAgentCliUpdates'>>
@@ -52,10 +53,17 @@ export async function findOwnAgentCli(
   ]
     .filter(Boolean)
     .join(delimiter)
-  const program = await resolveCliCommandAsync(command, {
-    pathEnv: pathEnv || null,
-    ...(homePath ? { homePath } : {})
-  })
+  const program = spec?.verifyCommandCandidate
+    ? ((await resolveVerifiedCliCommandAsync(command, {
+        pathEnv: pathEnv || null,
+        ...(homePath ? { homePath } : {}),
+        env,
+        verify: spec.verifyCommandCandidate
+      })) ?? command)
+    : await resolveCliCommandAsync(command, {
+        pathEnv: pathEnv || null,
+        ...(homePath ? { homePath } : {})
+      })
   if (!isAbsolute(program) || WINDOWS_DRIVE_MOUNT.test(program)) {
     return null
   }

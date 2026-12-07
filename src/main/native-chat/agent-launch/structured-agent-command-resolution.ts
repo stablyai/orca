@@ -34,6 +34,10 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
+import {
+  resolveVerifiedRelativeCommandAsync,
+  type AcpCommandCandidateVerifier
+} from '../../acp/launch/acp-verified-command'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
@@ -224,6 +228,7 @@ export type ProgramSearch<T> = {
   signal?: AbortSignal
   env: (resolved: T) => NodeJS.ProcessEnv | undefined
   cwd?: () => Promise<string> | string
+  verifyCommandCandidate?: AcpCommandCandidateVerifier
 }
 
 /** Whether spawning bare `program` in `cwd` would miss: the spawn searches only PATH, and a
@@ -266,10 +271,16 @@ async function foundNothing<T extends { command: string }>(
   const from =
     (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), signal)) ?? process.cwd()
   assertStructuredAgentResolutionCurrent(operation)
-  return waitForPromiseWithSignal(
-    bareCommandAbsentFromSpawnPath(resolved.command, relative.join(delimiter), from, signal),
-    signal
-  )
+  const check = search.verifyCommandCandidate
+    ? resolveVerifiedRelativeCommandAsync(
+        resolved.command,
+        env ?? {},
+        from,
+        search.verifyCommandCandidate,
+        signal
+      ).then((p) => p === null)
+    : bareCommandAbsentFromSpawnPath(resolved.command, relative.join(delimiter), from, signal)
+  return waitForPromiseWithSignal(check, signal)
 }
 
 /** On a miss, await a shell refresh started after this lookup and retry once; found programs never wait. */

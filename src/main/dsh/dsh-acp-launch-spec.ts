@@ -12,6 +12,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import { dshInstallDirectories, isDeepSeekHarnessDshBinary } from './dsh-binary-identity'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -27,39 +28,6 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
 function resolveDshHomeForEnv(env: Readonly<Record<string, string>>, homePath: string): string {
   const configured = env.DSH_HOME?.trim()
   return configured ? configured : join(homePath, '.dsh')
-}
-
-function dshInstallDirectories(input: {
-  env: Readonly<Record<string, string>>
-  homePath: string
-}): string[] {
-  const { env, homePath } = input
-  if (process.platform === 'darwin') {
-    return [
-      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin',
-      join(
-        homePath,
-        'Applications',
-        'DeepSeek Harness.app',
-        'Contents',
-        'Resources',
-        'runtime',
-        'cli',
-        'bin'
-      ),
-      join(homePath, '.local', 'bin'),
-      '/usr/local/bin'
-    ]
-  }
-  if (process.platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = env.ProgramFiles?.trim() || 'C:\\Program Files'
-    return [
-      join(localAppData, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin'),
-      join(programFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
-    ]
-  }
-  return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
 /** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
@@ -117,6 +85,8 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   loginCommand: agentSessionSetupFor('dsh')?.loginCommand ?? [],
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
+  verifyCommandCandidate: ({ candidatePath, env, signal }) =>
+    isDeepSeekHarnessDshBinary(candidatePath, { env, signal }),
   minimumVersions: ['0.2.0'],
   modelDiscovery: {
     kind: 'session',

@@ -1,11 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { PromiseSettlementWaiters } from '../../concurrency/promise-settlement-waiters'
-import { runCliFsReadsAsync, type AsyncCliFsReadOptions } from './cli-fs-reads'
+import { runCliFsReadsAsync, type AsyncCliFsReadOptions, type CliFsReads } from './cli-fs-reads'
 import {
   cliCommandLookup,
+  cliInstallDirectories,
   cliRuntimePathPairing,
   executableCommandLookup,
+  getExecutableNames,
+  splitPath,
   type ResolveCommandOptions
 } from './node-cli-command-resolution'
 
@@ -167,4 +171,52 @@ export function withCliRuntimeOnPathAsync<T extends NodeJS.ProcessEnv>(
   options: Pick<ResolveCommandOptions, 'platform'> & AsyncCliFsReadOptions = {}
 ): Promise<T> {
   return runCliFsReadsAsync(cliRuntimePathPairing(commandPath, env, options), options)
+}
+
+function* collectRunnableCandidates(
+  platform: NodeJS.Platform,
+  directories: string[],
+  executableNames: string[],
+  seen: Set<string>,
+  found: string[]
+): CliFsReads<void> {
+  for (const directory of directories) {
+    for (const executableName of executableNames) {
+      const candidate = join(directory, executableName)
+      const key = platform === 'win32' ? candidate.toLowerCase() : candidate
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      if ((yield { kind: 'runnable', platform, path: candidate }) === true) {
+        found.push(candidate)
+      }
+    }
+  }
+}
+
+/** Ordered, deduplicated runnable matches across PATH and install directories, off the event loop. */
+export function resolveCliCommandCandidatesAsync(
+  commandName: string,
+  options: AsyncResolveCommandOptions = {}
+): Promise<string[]> {
+  return runCliFsReadsAsync(
+    (function* (): CliFsReads<string[]> {
+      const platform = options.platform ?? process.platform
+      const names = getExecutableNames(platform, commandName)
+      const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
+      const seen = new Set<string>()
+      const found: string[] = []
+      if (!options.skipPathSearch) {
+        yield* collectRunnableCandidates(platform, splitPath(pathEnv, platform), names, seen, found)
+      }
+      const installDirs = (yield* cliInstallDirectories(
+        platform,
+        options.homePath ?? homedir()
+      )).filter(options.installDirAllowed ?? (() => true))
+      yield* collectRunnableCandidates(platform, installDirs, names, seen, found)
+      return found
+    })(),
+    options
+  )
 }

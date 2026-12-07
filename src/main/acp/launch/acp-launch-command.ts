@@ -1,7 +1,12 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
 import { delimiter, isAbsolute } from 'node:path'
-import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  resolveCliCommandAsync,
+  type AsyncResolveCommandOptions
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { resolveVerifiedCliCommandAsync } from './acp-verified-command'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -80,26 +85,54 @@ export async function resolveAcpLaunchCommandAsync(
   env: Readonly<Record<string, string>>,
   options: {
     commandSettings?: StructuredAgentCommandSettings
-    resolveCommand?: typeof resolveCliCommandAsync
+    resolveCommand?: (
+      commandName: string,
+      options?: AsyncResolveCommandOptions
+    ) => string | Promise<string>
     homePath?: string
     dataDirectory: string | null
+    signal?: AbortSignal
+    operation?: { signal?: AbortSignal }
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
+  const signal = options.signal ?? options.operation?.signal
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommandAsync(
+  const resolve = async (searchPath: string): Promise<StructuredAgentCommand> => {
+    if (!hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+      if (options.resolveCommand) {
+        const resolved = await options.resolveCommand(spec.command, {
+          pathEnv: searchPath,
+          homePath,
+          ...(signal ? { signal } : {})
+        })
+        const managed = !isAbsolute(resolved) ? managedAgentCommandFor(spec.agent) : null
+        return { command: managed ?? resolved, prefixArgs: [] }
+      }
+      if (spec.verifyCommandCandidate) {
+        const verified = await resolveVerifiedCliCommandAsync(spec.command, {
+          pathEnv: searchPath,
+          homePath,
+          env,
+          verify: spec.verifyCommandCandidate,
+          ...(signal ? { signal } : {})
+        })
+        return {
+          command: verified ?? managedAgentCommandFor(spec.agent) ?? spec.command,
+          prefixArgs: []
+        }
+      }
+    }
+    return resolveStructuredAgentCommandAsync(
       spec.agent,
       settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+      { pathEnv: searchPath, homePath, ...(signal ? { signal } : {}) },
+      { command: spec.command }
     )
+  }
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
     return resolve(pathEnv)

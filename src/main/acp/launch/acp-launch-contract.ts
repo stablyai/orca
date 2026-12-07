@@ -21,6 +21,7 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+import type { AcpCommandCandidateVerifier } from './acp-verified-command'
 import type {
   Implementation,
   InitializeResponse,
@@ -208,6 +209,8 @@ export type AcpLaunchSpec = {
   versionArgs?: readonly string[]
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
+  /** Rejects colliding executables on PATH or install dirs (e.g. non-DeepSeek `dsh`). */
+  verifyCommandCandidate?: AcpCommandCandidateVerifier
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
    *  PATH and excludes `minimumVersions`. */
   managedRuntime?: ManagedRuntime

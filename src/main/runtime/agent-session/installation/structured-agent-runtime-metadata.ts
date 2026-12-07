@@ -100,7 +100,10 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
               return { ...invocation, env }
             },
             minimumVersions,
-            ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})
+            ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {}),
+            ...(spec.verifyCommandCandidate
+              ? { verifyCommandCandidate: spec.verifyCommandCandidate }
+              : {})
           }
         }
       : {}),

@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -12,6 +13,7 @@ import {
 } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { resolveAcpPermissionModeSpec } from './acp-launch-permission-modes'
+import { resolveVerifiedRelativeCommandAsync } from './acp-verified-command'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import { noteAcpForkVersion } from '../capabilities/acp-fork-support'
 
@@ -47,11 +49,27 @@ export async function checkAcpLaunchVersion(
     noteAcpForkVersion(spec.agent, null)
     return { status: 'unknown', version: null }
   }
+  const cwd = (await spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd
+  let program = launch.command
+  if (spec.verifyCommandCandidate && !isAbsolute(program)) {
+    const verified = await resolveVerifiedRelativeCommandAsync(
+      program,
+      launch.env,
+      cwd,
+      spec.verifyCommandCandidate,
+      launch.operation?.signal
+    )
+    if (!verified) {
+      noteAcpForkVersion(spec.agent, null)
+      return { status: 'missing', version: null }
+    }
+    program = verified
+  }
   const result = await checkAgentCliVersion(
     {
-      program: launch.command,
+      program,
       prefixArgs: [...launch.prefixArgs, ...(spec.versionArgs ?? [])],
-      cwd: (await spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd,
+      cwd,
       env: launch.env,
       operation: launch.operation
     },

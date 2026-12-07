@@ -7,7 +7,10 @@ import {
 } from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
 import type { ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
-import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
+import {
+  findHostProgram,
+  resolveAcpLaunchCommandAsync
+} from '../../../../acp/launch/acp-launch-command'
 import type { ManagedRuntimeProgram } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
 import { onManagedServerUse } from '../../../../node-runtime/managed-runtime-release'
@@ -120,7 +123,7 @@ function acpInstallation(
       ...spec.env
     }
     try {
-      const { command } = resolveAcpLaunchCommand(spec, env, {
+      const { command } = await resolveAcpLaunchCommandAsync(spec, env, {
         commandSettings: settings,
         dataDirectory
       })
