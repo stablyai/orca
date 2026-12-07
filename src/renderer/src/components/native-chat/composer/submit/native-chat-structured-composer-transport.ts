@@ -19,6 +19,7 @@ import type {
 import type { StructuredAgentContextUsage } from '../../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { NativeChatComposerErrorDetail } from '../controls/native-chat-composer-error-detail'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
+import type { AskBtwResult } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-btw-params'
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
@@ -66,8 +67,10 @@ export type NativeChatStructuredComposerTransport = {
   threadGoal?: {
     setObjective: (objective: string) => Promise<AgentSessionThreadGoalOutcome>
   }
-  /** `/btw`; absent where Orca can't fork this chat, so the command stays the agent's. */
+  /** `/side`; absent where Orca can't fork this chat. */
   sideChat?: NativeChatSideChat
+  /** `/btw`; ephemeral read-only side question in an inline overlay. */
+  askBtw?: (question: string, signal?: AbortSignal) => Promise<AskBtwResult>
   /** Present only where the host can read this chat's Codex account usage. */
   accountUsage?: { open: () => void }
   /** Present only where the host manages this agent's MCP servers; `/mcp` opens Orca's MCP tray. */

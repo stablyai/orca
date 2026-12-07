@@ -1011,6 +1011,7 @@ import {
   AttachmentUploadIdParams,
   AttachmentUploadStartParams
 } from './structured-agent-session/agent-session-attachment-params'
+import { AskBtwParams } from './structured-agent-session/agent-session-btw-params'
 import { CurrentRequestsParams } from './structured-agent-session/agent-session-current-requests-params'
 import {
   ReadVisualImageParams,
@@ -1293,6 +1294,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
   'agentSession.approveAutoReviewDenial': AutoReviewApprovalParams,
+  'agentSession.askBtw': AskBtwParams,
   'agentSession.backgroundCommand': BackgroundCommandParams,
   'agentSession.cancel': CancelParams,
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,

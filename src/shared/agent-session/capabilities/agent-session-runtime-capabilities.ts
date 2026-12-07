@@ -6,6 +6,7 @@ import {
 } from '../lifecycle/stopping/agent-session-continue-interrupted-capability'
 import { AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES } from '../lifecycle/operations/agent-session-create-capabilities'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../requests/agent-session-current-requests-capability'
+import { AGENT_SESSION_BTW_CLIENT_CAPABILITY } from '../btw/agent-session-btw-capability'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../options/permissions/agent-session-permission-modes-capability'
 import { AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES } from '../lifecycle/resume/agent-session-resume-runtime-capabilities'
 import { AGENT_SESSION_STOP_RUNTIME_CAPABILITIES } from '../lifecycle/stopping/agent-session-stop-capabilities'
@@ -185,6 +186,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY,
     STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
     AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
+    AGENT_SESSION_BTW_CLIENT_CAPABILITY,
     STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
     AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY,
     // The host side: it accepts a send before any agent has it, and a Stop with no writer before a

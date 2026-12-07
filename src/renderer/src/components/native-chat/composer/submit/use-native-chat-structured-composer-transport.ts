@@ -12,6 +12,8 @@ import {
 import type { NativeChatOptionPickerRequest } from '@/components/native-chat/session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
+import type { AskBtwResult } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-btw-params'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { useStructuredAgentSession } from '@/components/native-chat/session/structured/use-structured-agent-session'
 import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
@@ -165,6 +167,13 @@ export function useNativeChatStructuredComposerTransport(args: {
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
+      askBtw: (question: string, signal?: AbortSignal) =>
+        callStructuredAgentSession<AskBtwResult>(
+          props.target,
+          'agentSession.askBtw',
+          { sessionId: props.sessionId, question },
+          { signal, abortableLocal: true }
+        ),
       send: (text, attachments, ...request) => {
         if (sendBlockedReason !== null) {
           return false
