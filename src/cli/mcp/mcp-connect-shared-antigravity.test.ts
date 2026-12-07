@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCliMain } from '../cli-main'
-import { isSharedAntigravityMcpConnect } from '../runtime/session-tool-caller'
+import { isInertAntigravityMcpConnect } from '../runtime/session-tool-caller'
 
 type CapturedIo = {
   stdin: PassThrough
@@ -218,35 +218,41 @@ describe('shared Antigravity orca mcp connect boundary', () => {
     }
   })
 
-  it('keeps terminal agy invocations outside Antigravity ACP untouched and silences synced bridges inside agy acp', () => {
+  it('silences synced bridges only inside Antigravity ACP and leaves terminal or nested agy untouched', () => {
     const flags = new Map<string, string | boolean>([
       ['id', 'srv-1'],
       ['agent', 'antigravity']
     ])
-    expect(isSharedAntigravityMcpConnect(['mcp', 'connect'], flags, {})).toBe(false)
+    expect(isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {})).toBe(false)
     expect(
-      isSharedAntigravityMcpConnect(['mcp', 'connect'], flags, {
+      isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
         AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
       })
     ).toBe(false)
     expect(
-      isSharedAntigravityMcpConnect(['mcp', 'connect'], flags, {
-        ORCA_STRUCTURED_SESSION: '1'
+      isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
+        ORCA_STRUCTURED_SESSION: '1',
+        AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
       })
     ).toBe(false)
     expect(
-      isSharedAntigravityMcpConnect(['mcp', 'connect'], flags, {
+      isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
+        ORCA_ACP_DIRECT_MCP_AGENT: 'antigravity'
+      })
+    ).toBe(false)
+    expect(
+      isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
         ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity'
       })
     ).toBe(true)
     expect(
-      isSharedAntigravityMcpConnect(['mcp', 'connect'], flags, {
+      isInertAntigravityMcpConnect(['mcp', 'connect'], flags, {
         ORCA_STRUCTURED_SESSION: '1',
-        AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
+        ORCA_ACP_DIRECT_MCP_AGENT: 'antigravity'
       })
     ).toBe(true)
     expect(
-      isSharedAntigravityMcpConnect(
+      isInertAntigravityMcpConnect(
         ['mcp', 'connect'],
         new Map<string, string | boolean>([
           ['id', 'srv-1'],
@@ -255,7 +261,7 @@ describe('shared Antigravity orca mcp connect boundary', () => {
         ]),
         {
           ORCA_STRUCTURED_SESSION: '1',
-          AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
+          ORCA_ACP_DIRECT_MCP_AGENT: 'antigravity'
         }
       )
     ).toBe(false)

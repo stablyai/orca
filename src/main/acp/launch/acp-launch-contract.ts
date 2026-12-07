@@ -39,7 +39,7 @@ export type AcpSessionStoreLaunchFields = {
 
 export type AcpConversationBackendLaunch = Pick<
   AcpStructuredLaunch,
-  'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'
+  'antigravityChatAuth' | 'mcpServers' | 'orcaMcpServerNames' | 'botScopedMcp'
 >
 
 export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
@@ -247,11 +247,10 @@ export type AcpLaunchSpec = {
   }): string[]
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
-  /** The agent's own MCP servers, for an agent whose ACP mode connects only the client's; absent,
-   *  the agent loads its own. */
+  /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
   ownMcpServers?: AcpOwnMcpServersLoader
-  /** MCP transports the agent accepts in session/new even when initialize omits or withholds them. */
-  assumedMcpTransports?: readonly ('http' | 'sse')[]
+  /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
+  directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
@@ -366,12 +365,12 @@ export type AcpChildSessionObserverFactory = (input: {
   deferred?: boolean
 }) => AcpChildSessionObserver | null
 
-/** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
+/** Reads on the host the agent runs on; returns null on read/parse failure and [] when absent. */
 export type AcpOwnMcpServersLoader = (input: {
   cwd: string
   env: Readonly<Record<string, string>>
   version: string | null
-}) => Promise<McpServer[]>
+}) => Promise<McpServer[] | null>
 
 export type ManagedCopySettings = Partial<
   Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>

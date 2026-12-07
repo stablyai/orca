@@ -158,6 +158,8 @@ export async function deliverHostMcpServersBesideConfig(
     hostOff?: boolean
     /** The agent runs under the terminal daemon. */
     relays?: boolean
+    /** Deliver synced host-list bridge entries directly at session open instead of via file bridges. */
+    directBridged?: boolean
   }
 ): Promise<SessionMcpTools> {
   const tools = await basis.toolServers(launch.relays === true)
@@ -167,8 +169,7 @@ export async function deliverHostMcpServersBesideConfig(
     const config = await agentOwnMcpConfig(agent, launch.env, launch.cwd)
     return {
       own: [...(launch.also ?? []), ...config.names],
-      // `agy acp` preloads session/new servers synchronously while synced `mcp_config.json` bridges stay inert there.
-      bridged: agent === 'antigravity' ? [] : config.bridged
+      bridged: launch.directBridged ? [] : config.bridged
     }
   })
 }

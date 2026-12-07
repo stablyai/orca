@@ -103,32 +103,22 @@ it('opens a session with only the MCP transports the agent advertises', async ()
   }
   const open = async (
     mcpCapabilities: McpCapabilities | undefined,
-    sessionId?: string,
-    assumedMcpTransports?: readonly ('http' | 'sse')[]
+    sessionId?: string
   ): Promise<string[]> => {
     let sent: string[] = []
-    let rawParams: unknown
     await setupAcpSession(
       { ...INITIALIZED, agentCapabilities: { ...INITIALIZED.agentCapabilities, mcpCapabilities } },
-      { cwd: '/workspace', mcpServers: [orca, figma, events], sessionId, assumedMcpTransports },
+      { cwd: '/workspace', mcpServers: [orca, figma, events], sessionId },
       async (_method, params, schema) => {
-        rawParams = params
         const { mcpServers } = NewSessionRequestSchema.parse(params)
         sent = mcpServers.map((server) => server.name)
         return schema.parse({ sessionId: 'sess-1' })
       }
     )
-    expect(rawParams).not.toHaveProperty('assumedMcpTransports')
     return sent
   }
   expect(await open(undefined)).toEqual(['orca', 'figma', 'events'])
   expect(await open({})).toEqual(['figma'])
   expect(await open({}, 'conv-1')).toEqual(['figma'])
   expect(await open({ http: true })).toEqual(['orca', 'figma'])
-  expect(await open({}, undefined, ['http'])).toEqual(['orca', 'figma'])
-  expect(await open({ http: false, sse: false }, 'conv-1', ['http', 'sse'])).toEqual([
-    'orca',
-    'figma',
-    'events'
-  ])
 })

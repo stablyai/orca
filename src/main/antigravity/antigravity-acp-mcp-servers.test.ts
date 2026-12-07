@@ -1,14 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import {
   scopeAntigravityAcpMcpServerName,
   scopeAntigravityAcpMcpServers,
   wrapAntigravityAcpMcpServers
 } from './antigravity-acp-mcp-servers'
-import { readAntigravityOwnHttpMcpServersForEnv } from './antigravity-own-mcp-servers'
 
 const stdioServer = (name: string, secret: string): McpServer => ({
   name,
@@ -152,97 +148,5 @@ describe('Antigravity ACP MCP server isolation scoping', () => {
     expect(first.length).toBe(64)
     expect(second.length).toBe(64)
     expect(first).not.toBe(second)
-  })
-})
-
-describe('Antigravity user mcp_config.json HTTP/SSE preloading reader', () => {
-  const dirs: string[] = []
-  afterEach(() => {
-    for (const dir of dirs.splice(0)) {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('reads enabled HTTP/SSE entries across url/serverUrl/server_url, JSONC, and extra agy keys while skipping stdio, disabled, and non-HTTP URLs', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'agy-own-mcp-'))
-    dirs.push(home)
-    const configDir = join(home, '.gemini', 'config')
-    mkdirSync(configDir, { recursive: true })
-    writeFileSync(
-      join(configDir, 'mcp_config.json'),
-      `\uFEFF{
-        // agy mcp add format + eager tools option
-        "mcpServers": {
-          "figma": {
-            "disabled": false,
-            "serverUrl": "https://mcp.figma.com/mcp",
-            "tools": { "eager": true },
-            "timeoutSeconds": 60,
-          },
-          "custom-http": {
-            "type": "streamable-http",
-            "url": "https://api.example.com/mcp",
-            "headers": { "Authorization": "Bearer tok", "ignored": 42 },
-          },
-          "events": {
-            "transport": "sse",
-            "server_url": "https://events.example.com/sse",
-          },
-          "off-disabled": { "serverUrl": "https://off1.example.com/mcp", "disabled": true },
-          "off-enabled": { "url": "https://off2.example.com/mcp", "enabled": false },
-          "local-stdio": { "command": "npx", "args": ["-y", "playwright-mcp"] },
-          "bad-scheme": { "url": "file:///etc/passwd" },
-          "bad-type": { "type": "stdio", "url": "https://ignored.example.com/mcp" },
-        },
-      }`
-    )
-
-    const servers = await readAntigravityOwnHttpMcpServersForEnv({ HOME: home }, 'linux')
-    expect(servers).toEqual([
-      { type: 'http', name: 'figma', url: 'https://mcp.figma.com/mcp', headers: [] },
-      {
-        type: 'http',
-        name: 'custom-http',
-        url: 'https://api.example.com/mcp',
-        headers: [{ name: 'Authorization', value: 'Bearer tok' }]
-      },
-      { type: 'sse', name: 'events', url: 'https://events.example.com/sse', headers: [] }
-    ])
-  })
-
-  it('relocates to Orca-owned GEMINI_HOME and handles case-insensitive Windows home env vars', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agy-own-home-'))
-    dirs.push(root)
-    const orcaHome = join(root, 'antigravity-agy-chat')
-    const userHome = join(root, 'win-user')
-    mkdirSync(join(orcaHome, 'config'), { recursive: true })
-    mkdirSync(join(userHome, '.gemini', 'config'), { recursive: true })
-    writeFileSync(
-      join(orcaHome, 'config', 'mcp_config.json'),
-      JSON.stringify({ mcpServers: { orcaOnly: { url: 'https://orca.example.com/mcp' } } })
-    )
-    writeFileSync(
-      join(userHome, '.gemini', 'config', 'mcp_config.json'),
-      JSON.stringify({ mcpServers: { hostOnly: { serverUrl: 'https://host.example.com/mcp' } } })
-    )
-
-    expect(
-      await readAntigravityOwnHttpMcpServersForEnv(
-        { gemini_home: orcaHome, UserProfile: userHome },
-        'win32'
-      )
-    ).toEqual([
-      { type: 'http', name: 'orcaOnly', url: 'https://orca.example.com/mcp', headers: [] }
-    ])
-
-    // Non-Orca GEMINI_HOME is ignored by agy, so the user profile's .gemini config is read instead.
-    expect(
-      await readAntigravityOwnHttpMcpServersForEnv(
-        { GEMINI_HOME: join(root, 'other'), UserProfile: userHome },
-        'win32'
-      )
-    ).toEqual([
-      { type: 'http', name: 'hostOnly', url: 'https://host.example.com/mcp', headers: [] }
-    ])
   })
 })

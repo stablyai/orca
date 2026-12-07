@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
 import {
   CALLER_IDENTITY_ENV,
+  ORCA_ACP_DIRECT_MCP_AGENT_ENV,
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
   SHARED_TOOL_PROCESS_BOT_FIELD,
@@ -174,25 +175,23 @@ function readNonEmptyString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
-/** `agy acp` receives Orca's host MCP servers directly in `session/new` (and shared `agy acp`
- *  spawns synced `mcp_config.json` bridges once across all sessions), so synced `orca mcp connect
- *  --agent antigravity` entries stay inert inside `agy acp` instead of racing or duplicating tools. */
-export function isSharedAntigravityMcpConnect(
+/** Synced `orca mcp connect --agent antigravity` bridges stay inert inside `agy acp`, where Orca delivers host servers directly. */
+export function isInertAntigravityMcpConnect(
   commandPath: readonly string[],
   flags: ReadonlyMap<string, string | boolean>,
   env: NodeJS.ProcessEnv
 ): boolean {
   const inSharedAgy = env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV]?.trim() === 'antigravity'
-  const inStructuredAgy =
+  const inDirectAcp =
     hasStructuredSessionMarker(env) &&
-    env.AGY_CLI_DISABLE_AUTO_UPDATE?.trim() === 'true' &&
+    env[ORCA_ACP_DIRECT_MCP_AGENT_ENV]?.trim() === 'antigravity' &&
     !flags.has('workspace') &&
     flags.get('outside-workspace') !== true
   if (
     commandPath.length !== 2 ||
     commandPath[0] !== 'mcp' ||
     commandPath[1] !== 'connect' ||
-    (!inSharedAgy && !inStructuredAgy)
+    (!inSharedAgy && !inDirectAcp)
   ) {
     return false
   }

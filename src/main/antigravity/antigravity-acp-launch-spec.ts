@@ -192,7 +192,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   },
   instructions: deliverAntigravityInstructions,
   ownMcpServers: readAntigravityOwnHttpMcpServers,
-  assumedMcpTransports: ['http', 'sse'],
+  directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
