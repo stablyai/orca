@@ -23,6 +23,12 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
   expect(normalizeBrowserNavigationUrl('JavaScript: The Good Parts', 'google')).toBe(
     'https://www.google.com/search?q=JavaScript%3A%20The%20Good%20Parts'
   )
+  expect(normalizeBrowserNavigationUrl('TypeError:\u00a0Cannot', 'google')).toBe(
+    'https://www.google.com/search?q=TypeError%3A%C2%A0Cannot'
+  )
+  expect(normalizeBrowserNavigationUrl('error:\tlisten', 'google')).toBe(
+    'https://www.google.com/search?q=error%3A%09listen'
+  )
 
   // Validation callers (no search engine) continue rejecting non-web schemes.
   expect(normalizeBrowserNavigationUrl(pastedError)).toBe(null)
@@ -51,6 +57,10 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
     'intranet:8080 /private report',
     'intranet:8080 ?q=a b',
     'intranet:8080\u00a0/private report',
+    'intranet:8080\u200B/private report',
+    'intranet:8080%09/private report',
+    'admin:secret@db.internal/my table',
+    'user:pass@devbox:3000/my repo',
     'ssh://user:pass@devbox/my repo',
     'postgres://admin:secret@db.internal/my table',
     'ftp://intranet/my file',
@@ -58,6 +68,8 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
     'ws://devbox:3000/my path',
     'custom:///my file',
     'data:text/html, <h1>secret</h1>',
+    'data:text/html; charset=utf-8,<h1>secret token</h1>',
+    'data: text/html,<h1>a b</h1>',
     'mailto:alice@corp.internal?subject=hi there',
     'javascript:alert(1)',
     'mailto:a@b.com'
