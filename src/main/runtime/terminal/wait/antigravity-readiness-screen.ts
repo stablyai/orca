@@ -24,6 +24,8 @@ const NON_IDLE_FOOTER_RE = new RegExp(
   String.raw`esc to cancel|\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
   'i'
 )
+const ESC_TO_CANCEL_FOOTER_RE = /^esc to cancel(?:$|\s)/i
+const IDLE_SHORTCUTS_FOOTER_RE = /^\? for shortcuts/i
 const SIGN_IN_SUPERSEDED_RE = new RegExp(
   String.raw`\u2500{8,}|\? for shortcuts|select login method|no authentication methods available|do you trust`,
   'i'
@@ -187,11 +189,11 @@ export function detectPaneAntigravityAnnouncement(
   return detectAntigravityAnnouncementBlockedReason(readScreen(), tail)
 }
 
-/** True when Antigravity's bordered composer box (`─` / `> ...` / `─`) owns the screen without a picker. */
-export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
-  const rows = nonBlankTrimmed(lines)
+function findAntigravityComposerBoxBounds(
+  rows: readonly string[]
+): { top: number; bottom: number } | null {
   if (rows.length < 3 || isAntigravitySigningInScreen(rows)) {
-    return false
+    return null
   }
   const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_COMPOSER_DRAFT_ROWS + 10))
   const rules: number[] = []
@@ -214,11 +216,34 @@ export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
       continue
     }
     if (rows.slice(bottom + 1).some((line) => PICKER_FOOTER_RE.test(line))) {
-      return false
+      return null
     }
-    return true
+    return { top, bottom }
   }
-  return false
+  return null
+}
+
+/** True when Antigravity's bordered composer box (`─` / `> ...` / `─`) owns the screen without a picker. */
+export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
+  return findAntigravityComposerBoxBounds(nonBlankTrimmed(lines)) !== null
+}
+
+/** True when Antigravity's composer box shows an active turn (`esc to cancel` or a spinner row above it,
+ *  matching custom statusLines where the hint row is replaced) and no picker or idle shortcuts footer. */
+export function hasAntigravityWorkingComposerBox(lines: readonly string[]): boolean {
+  const rows = nonBlankTrimmed(lines)
+  const box = findAntigravityComposerBoxBounds(rows)
+  if (!box) {
+    return false
+  }
+  const footer = rows.slice(box.bottom + 1)
+  if (footer.some((line) => IDLE_SHORTCUTS_FOOTER_RE.test(line))) {
+    return false
+  }
+  return (
+    footer.some((line) => ESC_TO_CANCEL_FOOTER_RE.test(line)) ||
+    (box.top > 0 && BRAILLE_SPINNER_RE.test(rows[box.top - 1]))
+  )
 }
 
 /** True while agy's feedback survey owns the bottom rows; a composer below it means quoted text.
