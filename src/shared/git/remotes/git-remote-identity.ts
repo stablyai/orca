@@ -90,7 +90,8 @@ function canonicalAzureSshRemoteKey(host: string, path: string): string | null {
 function azureHttpsRemoteKey(host: string, segments: readonly string[]): string | null {
   try {
     const parsed = new URL(`https://${host}/${segments.join('/')}`)
-    const path = normalizeRemotePath(parsed.pathname)
+    // The caller already removed one trailing .git. A second strip would turn a repository named Repo.git into Repo.
+    const path = parsed.pathname.replace(/^\/+/, '').replace(/\/+$/, '')
     if (!path || parsed.hostname.toLowerCase() !== host.toLowerCase()) {
       return null
     }
@@ -98,6 +99,33 @@ function azureHttpsRemoteKey(host: string, segments: readonly string[]): string 
   } catch {
     return null
   }
+}
+
+/** Stored Azure SSH keys from before this rewrite still name the same repository. */
+export function gitRemoteCanonicalKeysMatch(
+  left: string | null | undefined,
+  right: string | null | undefined
+): boolean {
+  if (!left || !right) {
+    return false
+  }
+  return (
+    left === right ||
+    legacyAzureSshCanonicalKey(left) === right ||
+    legacyAzureSshCanonicalKey(right) === left
+  )
+}
+
+function legacyAzureSshCanonicalKey(storedKey: string): string | null {
+  const separator = storedKey.indexOf('/')
+  if (separator <= 0) {
+    return null
+  }
+  const host = storedKey.slice(0, separator).toLowerCase()
+  if (host !== 'ssh.dev.azure.com' && host !== 'vs-ssh.visualstudio.com') {
+    return null
+  }
+  return canonicalAzureSshRemoteKey(host, storedKey.slice(separator + 1))
 }
 
 function canonicalRemoteKey(host: string, path: string, protocol?: string): string {

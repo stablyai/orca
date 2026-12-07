@@ -152,6 +152,77 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(saved(path))).rejects.toThrow('already an Orca project')
   })
 
+  it('recreates a missing Azure folder stored under the previous SSH key', async () => {
+    const requested = 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo'
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-azure-absent'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'ssh.dev.azure.com/v3/myorg/Proj/Repo',
+        remoteName: 'origin',
+        remoteUrl: requested
+      }
+    })
+    await expect(decide(project, requested)).resolves.toBeNull()
+    await expect(
+      decide(
+        saved(join(tmpdir(), 'orca-saved-clone-target-vs-absent'), {
+          gitRemoteIdentity: {
+            canonicalKey: 'vs-ssh.visualstudio.com/v3/myorg/Proj/Repo',
+            remoteName: 'origin',
+            remoteUrl: 'git@vs-ssh.visualstudio.com:v3/myorg/Proj/Repo'
+          }
+        }),
+        'git@vs-ssh.visualstudio.com:v3/myorg/Proj/Repo'
+      )
+    ).resolves.toBeNull()
+    await expect(
+      decide(
+        saved(join(tmpdir(), 'orca-saved-clone-target-azure-space'), {
+          gitRemoteIdentity: {
+            canonicalKey: 'ssh.dev.azure.com/v3/myorg/Team Project/Repo',
+            remoteName: 'origin',
+            remoteUrl: 'git@ssh.dev.azure.com:v3/myorg/Team Project/Repo'
+          }
+        }),
+        'git@ssh.dev.azure.com:v3/myorg/Team Project/Repo'
+      )
+    ).resolves.toBeNull()
+  })
+
+  it('still refuses a missing Azure folder recorded as another repository', async () => {
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-azure-other'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'ssh.dev.azure.com/v3/myorg/Proj/Other',
+        remoteName: 'origin',
+        remoteUrl: 'git@ssh.dev.azure.com:v3/myorg/Proj/Other'
+      }
+    })
+    await expect(decide(project, 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo')).rejects.toThrow(
+      'different repository'
+    )
+    const namedGit = saved(join(tmpdir(), 'orca-saved-clone-target-azure-repo-git'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'ssh.dev.azure.com/v3/myorg/Proj/Repo',
+        remoteName: 'origin',
+        remoteUrl: 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo'
+      }
+    })
+    await expect(
+      decide(namedGit, 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo.git.git')
+    ).rejects.toThrow('different repository')
+  })
+
+  it('recreates a missing folder whose repository name itself ends in .git', async () => {
+    const requested = 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo.git.git'
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-azure-git-name'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'ssh.dev.azure.com/v3/myorg/Proj/Repo.git',
+        remoteName: 'origin',
+        remoteUrl: requested
+      }
+    })
+    await expect(decide(project, requested)).resolves.toBeNull()
+  })
+
   it('refuses to re-clone into a fork project whose stored identity is its upstream', async () => {
     const path = join(tmpdir(), 'orca-saved-clone-target-deleted-fork')
     const upstream = {

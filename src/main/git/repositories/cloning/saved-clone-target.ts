@@ -1,5 +1,8 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
+import {
+  gitRemoteCanonicalKeysMatch,
+  normalizeGitRemoteUrl
+} from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -130,7 +133,7 @@ export async function reuseSavedCloneTarget(
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
   // Keep settings when the same repository needs its missing folder recreated.
-  if (requestedKey && storedOrigin?.canonicalKey === requestedKey) {
+  if (requestedKey && gitRemoteCanonicalKeysMatch(storedOrigin?.canonicalKey, requestedKey)) {
     return null
   }
   throw new Error(
