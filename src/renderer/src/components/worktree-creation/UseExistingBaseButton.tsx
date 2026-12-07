@@ -1,4 +1,5 @@
 import React from 'react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
 
@@ -18,19 +19,26 @@ export function UseExistingBaseButton({
     return null
   }
   return (
-    <button
-      type="button"
-      title={t(
-        'auto.components.worktree.creation.UseExistingBaseButton.title',
-        'Stop waiting for the fetch and start from the {{base}} already on this computer. It may be missing recent remote changes.',
-        { base: existingBase }
-      )}
-      onClick={() => void createFromExistingBase({ creationId: entry.creationId })}
-      className="text-foreground hover:underline"
-    >
-      {t('auto.components.worktree.creation.UseExistingBaseButton.label', 'Use local {{base}}', {
-        base: existingBase
-      })}
-    </button>
+    <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+      <Button
+        type="button"
+        variant="link-quiet"
+        size="inlineText"
+        className="max-w-full break-all whitespace-normal"
+        onClick={() => {
+          void createFromExistingBase({ creationId: entry.creationId }).catch(() => {})
+        }}
+      >
+        {t('auto.components.worktree.creation.UseExistingBaseButton.label', 'Use local {{base}}', {
+          base: existingBase
+        })}
+      </Button>
+      <span>
+        {t(
+          'auto.components.worktree.creation.UseExistingBaseButton.caveat',
+          'It may be missing recent remote changes.'
+        )}
+      </span>
+    </p>
   )
 }

@@ -30,6 +30,7 @@ import { deriveNativeChatRowContent } from '../../../../shared/native-chat/trans
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
 import { PendingCreationStatusLine } from './PendingCreationStatusLine'
+import { UseExistingBaseButton } from './UseExistingBaseButton'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
@@ -234,6 +235,11 @@ export default function PendingNativeChatCreation({
                         />
                       ) : null}
                       {steps}
+                      {held && !isError ? (
+                        <div className="mt-2 px-1">
+                          <UseExistingBaseButton entry={entry} />
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 </div>

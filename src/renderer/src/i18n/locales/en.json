@@ -5921,8 +5921,8 @@
             "title": "Building your VM"
           },
           "UseExistingBaseButton": {
-            "title": "Stop waiting for the fetch and start from the {{base}} already on this computer. It may be missing recent remote changes.",
-            "label": "Use local {{base}}"
+            "label": "Use local {{base}}",
+            "caveat": "It may be missing recent remote changes."
           }
         }
       },

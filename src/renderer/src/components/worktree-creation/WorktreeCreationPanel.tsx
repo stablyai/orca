@@ -120,8 +120,8 @@ export default function WorktreeCreationPanel({
                 {getCreationProgressLabel(entry, t)}
               </span>
               <span className="text-muted-foreground/70">{elapsedLabel}</span>
-              <UseExistingBaseButton entry={entry} />
             </div>
+            <UseExistingBaseButton entry={entry} />
             {checkoutProgress ? (
               <Progress
                 value={checkoutProgress.percent}
