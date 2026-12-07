@@ -5,7 +5,10 @@ import type {
 } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
+  AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY
+} from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { translate } from '../../../../i18n/i18n'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { readRuntimeHostStatusEntry } from '../../../../store/slices/runtime-status/views/runtime-status-owner'
@@ -18,11 +21,15 @@ function uploadTargetFromStatus(
   owner: NativeChatRuntimeSessionAttachmentOwner,
   status: RuntimeStatus
 ): AgentSessionAttachmentUploadTarget {
+  const pipelinedChunks =
+    status.capabilities?.includes(AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY) ===
+    true
   return {
     environmentId: owner.environmentId,
     sessionId: owner.sessionId,
     expectedEnvironmentPairingRevision: owner.pairingRevision,
-    expectedEnvironmentRuntimeId: status.runtimeId
+    expectedEnvironmentRuntimeId: status.runtimeId,
+    ...(pipelinedChunks ? { pipelinedChunks: true } : {})
   }
 }
 

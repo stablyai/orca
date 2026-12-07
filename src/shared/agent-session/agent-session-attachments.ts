@@ -134,6 +134,8 @@ export type AgentSessionAttachmentUploadTarget = {
   sessionId: string
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId: string
+  /** True only when the host advertises `agent-session.attachment-pipelined-upload.v1`. */
+  pipelinedChunks?: boolean
 }
 
 /** Item composers keep the same upload target as their pending files when the bot changes chats. */
@@ -149,9 +151,9 @@ export function agentSessionAttachmentUploadDestination(
 
 export type AgentSessionAttachmentPathUploadResult = {
   /** Input order; `path` is where the server stored the file. */
-  uploaded: { sourcePath: string; path: string }[]
-  skipped: { sourcePath: string; reason: ImportSkipReason }[]
-  failed: { sourcePath: string; reason: string }[]
+  uploaded: { sourcePath: string; path: string; sourceIndex?: number }[]
+  skipped: { sourcePath: string; reason: ImportSkipReason; sourceIndex?: number }[]
+  failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
 }
 
 /** Save clipboard images into the runtimeEnvironmentId server's chat store rather than its temp directory. */
