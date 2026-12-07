@@ -63,6 +63,16 @@ describe('daemon running work count (#57828)', () => {
     }
   })
 
+  it('is unknown when a session does not say whether it is alive', () => {
+    for (const isAlive of [1, 'true', undefined, null]) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a malformed wire session.
+      const malformed = { isAlive } as unknown as SessionInfo
+      expect(countRunningDaemonWork({ sessions: [session(false), malformed] })).toBeNull()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a malformed wire session.
+    expect(countRunningDaemonWork({ sessions: [null as unknown as SessionInfo] })).toBeNull()
+  })
+
   it('counts ended relays a stop would discard, 0 when unknown', () => {
     expect(countEndedDaemonRelays({ sessions: [], liveRelays: 3, runningRelays: 1 })).toBe(2)
     expect(countEndedDaemonRelays({ sessions: [], liveRelays: 1 })).toBe(0)

@@ -1,6 +1,6 @@
 // A stale daemon that refuses idle retirement only because its old code never settled ended agents
 // is stopped, but never while a terminal or agent still runs in it (#57828).
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
 const daemon = vi.hoisted(() => ({
@@ -8,7 +8,8 @@ const daemon = vi.hoisted(() => ({
   listed: null as unknown,
   requests: [] as string[],
   alive: true,
-  identified: true
+  identified: true,
+  exitsOnShutdown: true
 }))
 
 vi.mock('../transport/client/daemon-client', () => ({
@@ -26,7 +27,7 @@ vi.mock('../transport/client/daemon-client', () => ({
         return daemon.listed
       }
       if (type === 'shutdown') {
-        daemon.alive = false
+        daemon.alive = !daemon.exitsOnShutdown
       }
       return {}
     }
@@ -35,7 +36,11 @@ vi.mock('../transport/client/daemon-client', () => ({
 }))
 vi.mock('./daemon-launch-paths', () => ({ probeDaemonSocket: async () => daemon.alive }))
 
-import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
+import {
+  cleanupDaemonForProtocol,
+  DAEMON_SELF_SHUTDOWN_WAIT_MS,
+  DaemonShutdownExitTimeoutError
+} from './daemon-protocol-cleanup'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -56,6 +61,12 @@ beforeEach(() => {
   daemon.requests = []
   daemon.alive = true
   daemon.identified = true
+  daemon.exitsOnShutdown = true
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 it('stops a daemon that holds only ended agents, counting the ones it discards', async () => {
@@ -80,7 +91,11 @@ it('never stops a daemon with a running terminal or agent, or one that cannot sa
   for (const held of [
     { alivePtys: 1, liveRelays: 0, runningRelays: 0 },
     { liveRelays: 2, runningRelays: 1 },
-    { liveRelays: 1 }
+    { liveRelays: 1 },
+    // Malformed listings: more running than held, negative counts.
+    { liveRelays: 1, runningRelays: 2 },
+    { liveRelays: -1, runningRelays: 0 },
+    { liveRelays: 1, runningRelays: -1 }
   ]) {
     daemon.requests = []
     listing(held)
@@ -104,4 +119,25 @@ it('stops only the stale daemon its pid record names', async () => {
     true
   )
   expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+})
+
+it('reports a daemon that got shutdown but did not exit in time, and keeps it', async () => {
+  vi.useFakeTimers()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  daemon.exitsOnShutdown = false
+  listing({ liveRelays: 1, runningRelays: 0 })
+
+  const stopped = stop()
+  const timedOut = expect(stopped).rejects.toBeInstanceOf(DaemonShutdownExitTimeoutError)
+  await vi.advanceTimersByTimeAsync(DAEMON_SELF_SHUTDOWN_WAIT_MS + 100)
+  await timedOut
+
+  daemon.requests = []
+  const kept = stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })
+  await vi.advanceTimersByTimeAsync(DAEMON_SELF_SHUTDOWN_WAIT_MS + 100)
+  expect(await kept).toBe(false)
+  // Only the shutdown it already sent: no second stop and no kill.
+  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('did not exit within 5 s'))
+  expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('Stopped stale daemon'))
 })

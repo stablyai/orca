@@ -8,7 +8,18 @@ import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-v
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 import { countEndedDaemonRelays, countRunningDaemonWork } from '../protocol/daemon-running-work'
 
-const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+
+/** `shutdown` was sent, but the endpoint was still up when the wait ran out; the daemon may be exiting. */
+export class DaemonShutdownExitTimeoutError extends Error {
+  readonly endedRelayCount: number | undefined
+
+  constructor(endedRelayCount: number | undefined) {
+    super('Timed out waiting for daemon self-shutdown')
+    this.name = 'DaemonShutdownExitTimeoutError'
+    this.endedRelayCount = endedRelayCount
+  }
+}
 
 export type OrphanedDaemonCleanupResult = {
   /** Reports shutdown or confirmed stale-process termination. */
@@ -128,7 +139,7 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0 }
       }
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
-      throw new Error('Timed out waiting for daemon self-shutdown')
+      throw new DaemonShutdownExitTimeoutError(endedRelayCount)
     }
     return { cleaned: true, killedCount, killedRelayCount, ...withEnded(endedRelayCount) }
   }

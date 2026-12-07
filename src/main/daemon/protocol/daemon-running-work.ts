@@ -6,13 +6,19 @@ function isRelayCount(value: unknown): value is number {
 
 /**
  * Live PTYs plus agents still running: what a stop would actually end. Ended relays kept for
- * collection don't count. Null (unknown, so keep the daemon) when the payload is malformed, a
- * relay count is invalid or inconsistent, or the daemon holds relays but doesn't say which run.
+ * collection don't count. Null (unknown, so keep the daemon) when the payload or a session's
+ * liveness is malformed, a relay count is invalid or inconsistent, or the daemon holds relays but
+ * doesn't say which run.
  */
 export function countRunningDaemonWork(
   result: ListSessionsResult | null | undefined
 ): number | null {
-  if (!result || !Array.isArray(result.sessions)) {
+  if (
+    !result ||
+    !Array.isArray(result.sessions) ||
+    // A session whose liveness isn't a boolean might be a live PTY: don't count it as stopped.
+    !result.sessions.every((session) => typeof session?.isAlive === 'boolean')
+  ) {
     return null
   }
   const held = result.liveRelays ?? undefined
@@ -25,7 +31,7 @@ export function countRunningDaemonWork(
   ) {
     return null
   }
-  const ptys = result.sessions.filter((session) => session?.isAlive === true).length
+  const ptys = result.sessions.filter((session) => session.isAlive).length
   return ptys + (running ?? 0)
 }
 
