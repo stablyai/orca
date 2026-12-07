@@ -1,10 +1,16 @@
 import type { Cookie } from 'electron'
+import type { CdpCookie } from './browser-cdp-cookie'
+import { CookieSessionFatalError } from './browser-cookie-debugger-session'
+import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import type {
   CookieClearIdentity,
   CookieClearPartitionKey,
   CookieImportWriteStore
 } from './storage/cookie-store-contracts'
-import type { SourcePartitionRead } from './sources/browser-cookie-source-partition'
+import {
+  normalizeCookiePartitionSite,
+  type SourcePartitionRead
+} from './sources/browser-cookie-source-partition'
 
 export type ImportedCookieFields = {
   url: string
@@ -30,6 +36,9 @@ export function importedCookieIdentity(
 ): CookieClearIdentity {
   // Source host-only cookies must omit domain in CDP to avoid widening their scope.
   const isHostPrefixed = cookie.name.startsWith(HOST_PREFIX)
+  // Chromium rejects SameSite=None without Secure; downgrade legacy/Firefox unset rows to unspecified.
+  const sameSite =
+    cookie.sameSite === 'no_restriction' && !cookie.secure ? 'unspecified' : cookie.sameSite
   return {
     url: cookie.url,
     name: cookie.name,
@@ -39,7 +48,7 @@ export function importedCookieIdentity(
     path: isHostPrefixed ? '/' : cookie.path,
     secure: cookie.secure,
     httpOnly: cookie.httpOnly,
-    sameSite: cookie.sameSite,
+    sameSite,
     ...(cookie.expirationDate === undefined ? {} : { expirationDate: cookie.expirationDate }),
     ...(partitionKey ? { partitionKey } : {})
   }
@@ -128,12 +137,67 @@ export function isExpiredImportRow(cookie: Pick<ImportedCookieFields, 'expiratio
   return cookie.expirationDate !== undefined && cookie.expirationDate <= Date.now() / 1_000
 }
 
+const COOKIE_BATCH_SIZE = 100
+
+function isFatalCookieStoreError(err: unknown): boolean {
+  if (err instanceof CookieSessionFatalError) {
+    return true
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  return /debugger is not attached|target closed|webcontents.*destroyed/i.test(message)
+}
+
+function cookieCoordinateKey(
+  name: string,
+  domain: string | undefined,
+  path: string | undefined,
+  hostOnly: boolean,
+  partitionKey: CookieClearPartitionKey | undefined
+): string | null {
+  const normalizedDomain = domain ? normalizeCookieDomain(domain) : null
+  if (!normalizedDomain) {
+    return null
+  }
+  const partition = partitionKey
+    ? `${partitionKey.topLevelSite}|${partitionKey.hasCrossSiteAncestor ? '1' : '0'}`
+    : ''
+  return JSON.stringify([name, normalizedDomain, path || '/', hostOnly, partition])
+}
+
+function cdpCookieCoordinateKey(cookie: CdpCookie): string | null {
+  if (cookie.partitionKeyOpaque === true) {
+    return null
+  }
+  let partitionKey: CookieClearPartitionKey | undefined
+  if (cookie.partitionKey) {
+    const topLevelSite = normalizeCookiePartitionSite(cookie.partitionKey.topLevelSite ?? '')
+    if (!topLevelSite || typeof cookie.partitionKey.hasCrossSiteAncestor !== 'boolean') {
+      return null
+    }
+    partitionKey = {
+      topLevelSite,
+      hasCrossSiteAncestor: cookie.partitionKey.hasCrossSiteAncestor
+    }
+  }
+  return cookieCoordinateKey(
+    cookie.name,
+    cookie.domain,
+    cookie.path,
+    !cookie.domain?.startsWith('.'),
+    partitionKey
+  )
+}
+
 export async function writeImportedCookies(
-  store: Pick<CookieImportWriteStore, 'writeCookieIdentity'>,
+  store: Pick<
+    CookieImportWriteStore,
+    'writeCookieIdentity' | 'writeCookieIdentities' | 'readAllCdpCookies'
+  >,
   cookies: readonly SourceCookieToWrite[],
   options: { log: (message: string) => void }
 ): Promise<ImportWritePhase> {
   const phase = emptyImportWritePhase()
+  const planned: { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[] = []
 
   for (const cookie of cookies) {
     // Chromium treats an expired set as deletion of the destination coordinate.
@@ -149,18 +213,80 @@ export async function writeImportedCookies(
       )
       continue
     }
-    try {
-      await store.writeCookieIdentity(plan.identity)
-      phase.importedCount += 1
-      phase.domains.add(summaryDomain(cookie.domain))
-    } catch (err) {
-      phase.writeRejected += 1
-      phase.failure = err
-      if (phase.writeRejected <= 5) {
-        options.log(
-          `  cookie write REJECTED: domain=${summaryDomain(cookie.domain)} valLen=${cookie.value.length} badChar=${firstNonPrintable(cookie.value)} err=${String(err)}`
-        )
+    planned.push({ cookie, identity: plan.identity })
+  }
+
+  const writeOneByOne = async (
+    items: readonly { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[]
+  ): Promise<void> => {
+    for (const { cookie, identity } of items) {
+      try {
+        await store.writeCookieIdentity(identity)
+        phase.importedCount += 1
+        phase.domains.add(summaryDomain(cookie.domain))
+      } catch (err) {
+        // A dead debugger session invalidates all remaining writes; fail loud instead of truncating.
+        if (isFatalCookieStoreError(err)) {
+          throw err
+        }
+        phase.writeRejected += 1
+        phase.failure = err
+        if (phase.writeRejected <= 5) {
+          options.log(
+            `  cookie write REJECTED: domain=${summaryDomain(cookie.domain)} valLen=${cookie.value.length} badChar=${firstNonPrintable(cookie.value)} err=${String(err)}`
+          )
+        }
       }
+    }
+  }
+
+  // Batch Network.setCookies returns {} even for store-level rejections, so require jar verification.
+  if (!store.writeCookieIdentities || !store.readAllCdpCookies) {
+    await writeOneByOne(planned)
+    return phase
+  }
+
+  const batchSubmitted: { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[] = []
+  for (let offset = 0; offset < planned.length; offset += COOKIE_BATCH_SIZE) {
+    const chunk = planned.slice(offset, offset + COOKIE_BATCH_SIZE)
+    try {
+      await store.writeCookieIdentities(chunk.map((item) => item.identity))
+      batchSubmitted.push(...chunk)
+    } catch (err) {
+      if (isFatalCookieStoreError(err)) {
+        throw err
+      }
+      // Fall back per cookie so one invalid row does not drop the rest of the batch.
+      await writeOneByOne(chunk)
+    }
+  }
+
+  if (batchSubmitted.length > 0) {
+    const liveKeys = new Set<string>()
+    for (const live of await store.readAllCdpCookies()) {
+      const key = cdpCookieCoordinateKey(live)
+      if (key) {
+        liveKeys.add(key)
+      }
+    }
+    const unconfirmed: { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[] = []
+    for (const item of batchSubmitted) {
+      const key = cookieCoordinateKey(
+        item.identity.name,
+        item.identity.domain,
+        item.identity.path,
+        item.identity.hostOnly === true,
+        item.identity.partitionKey
+      )
+      if (key && liveKeys.has(key)) {
+        phase.importedCount += 1
+        phase.domains.add(summaryDomain(item.cookie.domain))
+      } else {
+        unconfirmed.push(item)
+      }
+    }
+    if (unconfirmed.length > 0) {
+      await writeOneByOne(unconfirmed)
     }
   }
 

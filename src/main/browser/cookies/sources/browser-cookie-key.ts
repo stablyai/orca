@@ -40,10 +40,16 @@ export async function getEncryptionKey(
     return getMacEncryptionKey(keychainService, keychainAccount)
   }
   if (process.platform === 'linux') {
-    const application = CHROMIUM_BROWSERS.find(
-      (b) => b.family === browser?.family
-    )?.linuxKeyringApplication
-    return getLinuxEncryptionKey(keychainService, keychainAccount, application)
+    const browserDef = CHROMIUM_BROWSERS.find((b) => b.family === browser?.family)
+    const applications = browserDef?.linuxKeyringApplications ?? [
+      browserDef?.linuxKeyringApplication ?? keychainAccount.toLowerCase().replaceAll(' ', '')
+    ]
+    return getLinuxEncryptionKey(
+      keychainService,
+      keychainAccount,
+      applications,
+      browserDef?.linuxKwalletEntry
+    )
   }
   if (process.platform === 'win32' && browser) {
     return getWindowsEncryptionKey(browser)
@@ -72,23 +78,33 @@ export async function getMacEncryptionKey(
   }
 }
 
+function isKdeDesktopSession(): boolean {
+  const desktop = `${process.env.XDG_CURRENT_DESKTOP ?? ''} ${process.env.DESKTOP_SESSION ?? ''}`
+  return process.env.KDE_FULL_SESSION === 'true' || /\bkde\b|\bplasma\b/i.test(desktop)
+}
+
 export async function getLinuxEncryptionKey(
   keychainService: string,
   keychainAccount: string,
-  application = keychainAccount.toLowerCase().replaceAll(' ', '')
+  applications: string | readonly string[] = keychainAccount.toLowerCase().replaceAll(' ', ''),
+  kwalletEntry?: { service: string; folder: string }
 ): Promise<EncryptionKeyResult | null> {
   // Linux v10 uses "peanuts"; v11 requires OS key storage, and CBC cannot authenticate a wrong key.
   const v10Key = pbkdf2Sync('peanuts', PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
+  const appNames = typeof applications === 'string' ? [applications] : applications
 
   let keyringPassword = ''
   let keyringFailure: LinuxCookieKeyFailure = 'key-unavailable'
-  for (const args of [
+  const secretToolLookups: string[][] = [
     ['lookup', 'service', keychainService, 'account', keychainAccount],
-    ['lookup', 'application', application]
-  ]) {
+    ...appNames.map((app) => ['lookup', 'application', app])
+  ]
+  for (const args of secretToolLookups) {
     try {
       keyringPassword = await runKeychainCommand('secret-tool', args, 5_000)
-      break
+      if (keyringPassword) {
+        break
+      }
     } catch (error) {
       if (typeof error === 'object' && error !== null) {
         if ('code' in error && error.code === 'ENOENT') {
@@ -102,6 +118,22 @@ export async function getLinuxEncryptionKey(
           keyringFailure = 'keyring-locked'
         }
       }
+    }
+  }
+
+  // Only probe KWallet inside a KDE session so non-KDE desktops never spawn kwalletd dialogs.
+  if (!keyringPassword && kwalletEntry && isKdeDesktopSession()) {
+    try {
+      const candidate = await runKeychainCommand(
+        'kwallet-query',
+        ['-r', kwalletEntry.service, '-f', kwalletEntry.folder, 'kdewallet'],
+        15_000
+      )
+      if (candidate && !/^Failed to read/i.test(candidate)) {
+        keyringPassword = candidate
+      }
+    } catch {
+      /* KWallet unavailable or locked */
     }
   }
 

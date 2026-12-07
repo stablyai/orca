@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveChromiumCookiesPath } from '../chromium/chromium-cookie-path'
 import {
@@ -43,6 +43,18 @@ export function detectSafari(): DetectedBrowser | null {
   return null
 }
 
+async function resolveChromiumCookiesPathAsync(profileDir: string): Promise<string | null> {
+  for (const candidate of [join(profileDir, 'Network', 'Cookies'), join(profileDir, 'Cookies')]) {
+    try {
+      await access(candidate)
+      return candidate
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return null
+}
+
 export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
@@ -50,22 +62,27 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
     if (!root) {
       continue
     }
-    const profiles = discoverProfiles(root)
-    for (const profile of profiles) {
-      const profileDir = join(root, profile.directory)
-      const cookiesPath = resolveChromiumCookiesPath(profileDir)
-      if (cookiesPath) {
-        detected.push({
-          family: browser.family,
-          label: browser.label,
-          keychainService: browser.keychainService,
-          keychainAccount: browser.keychainAccount,
-          cookiesPath,
-          profiles,
-          selectedProfile: profile.directory
-        })
-        break
-      }
+    const candidates = discoverProfiles(root)
+    const probed = await Promise.all(
+      candidates.map(async (profile) => ({
+        profile,
+        cookiesPath: await resolveChromiumCookiesPathAsync(join(root, profile.directory))
+      }))
+    )
+    const withCookies = probed.filter(
+      (entry): entry is { profile: (typeof candidates)[number]; cookiesPath: string } =>
+        entry.cookiesPath !== null
+    )
+    if (withCookies.length > 0) {
+      detected.push({
+        family: browser.family,
+        label: browser.label,
+        keychainService: browser.keychainService,
+        keychainAccount: browser.keychainAccount,
+        cookiesPath: withCookies[0].cookiesPath,
+        profiles: withCookies.map((entry) => entry.profile),
+        selectedProfile: withCookies[0].profile.directory
+      })
     }
   }
 
