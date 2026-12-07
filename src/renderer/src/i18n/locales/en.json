@@ -22683,7 +22683,9 @@
         "codeLanguageSearch": "Language",
         "codeLanguageNone": "No language found",
         "codeLanguagePlain": "Plain text",
-        "codeLanguagePick": "Code block language"
+        "codeLanguagePick": "Code block language",
+        "retryUpload": "Retry upload",
+        "uploadingLabel": "Uploading"
       },
       "tool": {
         "exitCode": "exit {{value0}}",

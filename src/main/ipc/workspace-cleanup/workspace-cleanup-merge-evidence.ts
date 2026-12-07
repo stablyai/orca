@@ -260,6 +260,7 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
       (timeoutSignal) =>
         gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
           cwd,
+          env: offlineGitEnv(),
           signal: timeoutSignal
         }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,

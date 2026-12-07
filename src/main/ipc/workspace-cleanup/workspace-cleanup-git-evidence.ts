@@ -42,6 +42,7 @@ export type WorkspaceCleanupGitEvidence = {
   checkedAt: number | null
   dirtyFileCount?: number | null
   merge?: WorkspaceCleanupMergeEvidence
+  headOnRemote?: boolean
   atRiskLocalFiles: WorktreeAtRiskLocalFiles | null
   missingCheckout?: boolean
   blockers: WorkspaceCleanupBlocker[]
@@ -80,6 +81,8 @@ export type WorkspaceCleanupLocalGitEvidence = {
 export type WorkspaceCleanupRefGitEvidence = {
   merge?: WorkspaceCleanupMergeEvidence
   unpushed: 'unpushed-commits' | 'unknown-base' | null
+  /** HEAD is reachable from a local remote-tracking ref (as of the last fetch). */
+  headOnRemote?: boolean
 }
 
 export type WorkspaceCleanupGitEvidenceHalves = {
@@ -270,7 +273,8 @@ async function readRefGitEvidence(
         ? 'unknown-base'
         : unpushedCommitCount > 0
           ? 'unpushed-commits'
-          : null
+          : null,
+    ...(unpushedCommitCount === 0 ? { headOnRemote: true } : {})
   }
 }
 
@@ -295,6 +299,7 @@ function combineGitEvidence({
     checkedAt: local.checkedAt,
     dirtyFileCount: local.dirtyFileCount,
     ...(refs.merge ? { merge: refs.merge } : {}),
+    ...(refs.headOnRemote ? { headOnRemote: true } : {}),
     atRiskLocalFiles: local.atRiskLocalFiles,
     ...(local.missingCheckout ? { missingCheckout: true } : {}),
     blockers
