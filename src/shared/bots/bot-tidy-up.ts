@@ -1,6 +1,7 @@
 // Tidy-up: a bot tidies its own memory overnight. The setting lives on the bot; absent means on,
 // each night. A run's summary and the Home Chat line it leaves are read by desktop and phone alike.
 import * as z from 'zod'
+import { BotAgentSetupSchema, type BotAgentSetup } from './bot-agent-setup'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type {
   AgentJournalItemBody,
@@ -25,33 +26,48 @@ export const BotTidyUpSchema = lazyZodSchema(() =>
     // A choice a newer client saved reads as the default rather than voiding the bot.
     every: z.enum(TIDY_UP_EVERY_CHOICES).catch('night').optional(),
     /** When it was last turned on; absent, it has been on since the bot was made. */
-    since: z.number().optional()
+    since: z.number().optional(),
+    agentSetup: BotAgentSetupSchema.optional().catch(undefined)
   })
 )
 
-export type BotTidyUp = { on: boolean; every: TidyUpEvery; since?: number }
+export type BotTidyUp = {
+  on: boolean
+  every: TidyUpEvery
+  since?: number
+  agentSetup?: BotAgentSetup
+}
+
+export const BotTidyUpPatchSchema = lazyZodSchema(() =>
+  z.object({
+    on: z.boolean().optional(),
+    every: z.enum(TIDY_UP_EVERY_CHOICES).optional(),
+    agentSetup: BotAgentSetupSchema.nullable().optional()
+  })
+)
+
+export type BotTidyUpPatch = z.infer<typeof BotTidyUpPatchSchema>
 
 export function botTidyUp(bot: { tidyUp?: z.infer<typeof BotTidyUpSchema> }): BotTidyUp {
-  const since = bot.tidyUp?.since
+  const { since, agentSetup } = bot.tidyUp ?? {}
   return {
     on: bot.tidyUp?.on ?? true,
     every: bot.tidyUp?.every ?? 'night',
-    ...(since !== undefined ? { since } : {})
+    ...(since !== undefined ? { since } : {}),
+    ...(agentSetup ? { agentSetup } : {})
   }
 }
 
 /** The setting after an edit: turning it on stamps when, so only nights from then on catch up. */
-export function patchTidyUp(
-  current: BotTidyUp,
-  patch: Partial<Pick<BotTidyUp, 'on' | 'every'>>,
-  now: number
-): BotTidyUp {
+export function patchTidyUp(current: BotTidyUp, patch: BotTidyUpPatch, now: number): BotTidyUp {
   const on = patch.on ?? current.on
   const since = on && !current.on ? now : current.since
+  const agentSetup = patch.agentSetup === undefined ? current.agentSetup : patch.agentSetup
   return {
     on,
     every: patch.every ?? current.every,
-    ...(since !== undefined ? { since } : {})
+    ...(since !== undefined ? { since } : {}),
+    ...(agentSetup ? { agentSetup } : {})
   }
 }
 
@@ -92,7 +108,9 @@ export function tidyUpChangeCount(summary: BotTidyUpSummary): number {
 /** A bot's Tidy-up as Settings and the phone show it. */
 export const BotTidyUpViewSchema = lazyZodSchema(() =>
   z.object({
-    setting: z.object({ on: z.boolean(), every: z.enum(TIDY_UP_EVERY_CHOICES) }),
+    setting: BotTidyUpSchema.pick({ on: true, agentSetup: true }).extend({
+      every: z.enum(TIDY_UP_EVERY_CHOICES)
+    }),
     /** The last tidy-up that changed something. */
     last: BotTidyUpSummarySchema.extend({ undone: z.boolean() }).nullable(),
     running: z.boolean(),

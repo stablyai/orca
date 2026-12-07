@@ -6900,6 +6900,8 @@
       "everyWeek": "每周一次",
       "title": "记忆维护",
       "on": "夜间整理记忆",
+      "useBotSettings": "使用 Bot 设置",
+      "useAgentDefaults": "使用 Agent 默认设置",
       "turnedOff": "连续 10 次整理失败后已关闭",
       "every": "频率",
       "lastTidied": "上次整理",
