@@ -219,7 +219,7 @@ it('refreshes completion membership after a watched write commits past the pinne
   const dbPath = join(dir, 'orchestration.db')
   const main = new OrchestrationDb(dbPath)
   const writer = new Database(dbPath)
-  const now = Date.now()
+  const now = Date.UTC(2026, 11, 6, 12)
   const timestamp = new Date(now).toISOString()
   const completions = () =>
     main.db
