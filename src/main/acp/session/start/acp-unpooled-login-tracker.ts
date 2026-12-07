@@ -1,6 +1,8 @@
-import type { AcpSharedServerRetireScope } from '../../launch/acp-launch-contract'
+import {
+  matchesSharedServerRetireIdentity,
+  type AcpSharedServerRetireScope
+} from '../../launch/acp-launch-contract'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
-import { matchesSharedServerRetireIdentity } from '../../shared-server/acp-shared-server-key'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 
