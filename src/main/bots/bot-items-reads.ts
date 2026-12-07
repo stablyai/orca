@@ -176,7 +176,7 @@ export class BotItemsReads extends BotItemsTables {
     chatIds: readonly string[],
     limit: number
   ): { items: BotItemRecord[]; total: number } {
-    return readOpenChatBotItems(this.db, this.readOnly, botId, chatIds, limit)
+    return readOpenChatBotItems(this.db, this.canMutateSchema, botId, chatIds, limit)
   }
 
   /** Every Needs you item's bot, last activity, snooze and newest event by anyone but the owner, so the

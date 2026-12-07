@@ -38,7 +38,7 @@ export class BotItemsStore extends BotItemsOwner {
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
-    return new BotItemsStore(db, access === 'read-only')
+    return new BotItemsStore(db, access === 'read-only', access === 'current')
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */

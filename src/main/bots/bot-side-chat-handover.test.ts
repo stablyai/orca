@@ -52,7 +52,6 @@ const SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1201')
 const IDLE_SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1202')
 const OTHER_CHAT = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1203')
 const HOME_FOLDER_ID = 'fw-bot-1200'
-
 const makeBot = (chatSessionId: string = HOME, agent: 'codex' | 'claude' = 'codex'): Bot => ({
   id: 'bot-1200',
   name: 'Builder Bot',
@@ -72,7 +71,6 @@ const makeBot = (chatSessionId: string = HOME, agent: 'codex' | 'claude' = 'code
   createdAt: 1,
   updatedAt: 1
 })
-
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing only the runtime collaborators exercised by these invariants.
 const asRuntime = (stub: unknown) => stub as OrcaRuntimeService
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing only BotStore methods exercised by saveBotChatSession.
@@ -85,7 +83,6 @@ const botRecord = (sessionId: string, conversationName?: string) =>
       ...(conversationName ? { conversationName } : {})
     })
   )
-
 function asyncItemsRemote(store: BotItemsStore): BotItemsRemote {
   const remote = {
     openInChats: async (botId: string, chatIds: readonly string[], limit: number) =>
@@ -94,7 +91,6 @@ function asyncItemsRemote(store: BotItemsStore): BotItemsRemote {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub exposing only BotItemsRemote.openInChats.
   return remote as unknown as BotItemsRemote
 }
-
 function messagesFor(db: OrchestrationDb, sessionId: string) {
   type MsgRow = Record<'id' | 'from_handle' | 'to_handle' | 'type' | 'subject' | 'body', string> & {
     payload: string | null
@@ -105,7 +101,6 @@ function messagesFor(db: OrchestrationDb, sessionId: string) {
     .prepare('SELECT * FROM messages WHERE to_handle = ? ORDER BY sequence ASC')
     .all(`orca_session_id:${sessionId}`) as MsgRow[]
 }
-
 const botLoc = (
   workspaceId: string = folderWorkspaceKey(HOME_FOLDER_ID)
 ): AgentSessionExecutionLocation => ({
@@ -127,7 +122,6 @@ function makeAuto(id: string, botId: string, sessionId: string, name = id): Auto
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow automation fixture for handover tests.
   return auto as unknown as Automation
 }
-
 const attachRig = (
   host: StructuredAgentSessionHost,
   sessionId: OrcaSessionId,
@@ -147,7 +141,6 @@ const attachRig = (
       location
     })
   )
-
 const createCoordRun = (
   db: OrchestrationDb,
   objective: string,
@@ -159,7 +152,6 @@ const createCoordRun = (
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId
   })
-
 const addDispatchedRun = (
   db: OrchestrationDb,
   objective: string,
@@ -181,7 +173,6 @@ const addDispatchedRun = (
   })
   return { run, task, dispatch }
 }
-
 function makeFakeHost(
   records: Map<string, ReturnType<typeof agentSessionConversationView>>,
   retired = new Set<string>()
@@ -215,13 +206,11 @@ function makeFakeHost(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test host for close/replace invariants.
   return fake as unknown as StructuredAgentSessionHost
 }
-
 describe('bot side-chat close, delete, and replace handover to Home Chat', () => {
   let rig: QueuedMessageTestRig | undefined
   let db: OrchestrationDb | undefined
   let itemsStore: BotItemsStore | undefined
   let tmpDir: string | undefined
-
   afterEach(async () => {
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
@@ -297,7 +286,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
         return { ...automation, ...updates }
       })
     })
-
     // Refused delete commit must leave Runs, automations, and Home Chat untouched.
     vi.spyOn(r.store, 'forgetChat').mockRejectedValueOnce(new Error('journal write failed'))
     expect(await deleteOrcaChat(runtime, SIDE)).toEqual({
@@ -311,7 +299,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       messagesFor(d, HOME).length,
       notified.length
     ]).toEqual([true, SIDE, 0, 0, 0])
-
     // Retrying delete commits and hands everything over to Home Chat once.
     expect(await deleteOrcaChat(runtime, SIDE)).toEqual({ outcome: 'deleted' })
     expect(currentRunCoordinatorOrcaSessionId(d.getRun(run.id)!)).toBe(HOME)
@@ -355,20 +342,20 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     d.db.prepare("UPDATE tasks SET status = 'completed' WHERE id = ?").run(finishedTask.id)
     const runtime = asRuntime(baseRt)
 
-    expect(await deleteOrcaChat(runtime, IDLE_SIDE)).toEqual({ outcome: 'deleted' })
-    expect(currentRunCoordinatorOrcaSessionId(d.getRun(finishedRun.id)!)).toBeNull()
-    expect(messagesFor(d, HOME)).toEqual([])
-    expect(notified).toEqual([])
-
-    // Non-bot user chat still retires its Runs via retireChatRuns.
+    expect([
+      await deleteOrcaChat(runtime, IDLE_SIDE),
+      currentRunCoordinatorOrcaSessionId(d.getRun(finishedRun.id)!),
+      messagesFor(d, HOME).length,
+      notified.length
+    ]).toEqual([{ outcome: 'deleted' }, null, 0, 0])
     expect(
       await attachRig(r.host, OTHER_CHAT, 'thread-user-chat', botLoc('regular-folder'))
     ).toMatchObject({ ok: true })
     const userRun = createCoordRun(d, 'user work', OTHER_CHAT)
-    expect(await deleteOrcaChat(runtime, OTHER_CHAT)).toEqual({ outcome: 'deleted' })
-    expect(currentRunCoordinatorOrcaSessionId(d.getRun(userRun.id)!)).toBeNull()
-
-    // Notice posting error must not drop automation retargeting or hide successful Run handover.
+    expect([
+      await deleteOrcaChat(runtime, OTHER_CHAT),
+      currentRunCoordinatorOrcaSessionId(d.getRun(userRun.id)!)
+    ]).toEqual([{ outcome: 'deleted' }, null])
     const { run: activeRun } = addDispatchedRun(d, 'notice error run', SIDE, 'term_active')
     const auto = makeAuto('auto-keep', bot.id, SIDE, 'Keep Wait')
     const retargeted: string[] = []
@@ -387,11 +374,11 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       bot,
       { sessionIds: [SIDE], chatId: SIDE, reason: 'deleted', targetSessionId: HOME }
     )
-    expect(res).toEqual({ handedOver: true, targetSessionId: HOME, notified: false })
-    expect(currentRunCoordinatorOrcaSessionId(d.getRun(activeRun.id)!)).toBe(HOME)
-    expect(retargeted).toEqual(['auto-keep'])
-
-    // Transient Home-open failure during side-chat delete still transfers SQLite custody to saved Home.
+    expect([res, currentRunCoordinatorOrcaSessionId(d.getRun(activeRun.id)!), retargeted]).toEqual([
+      { handedOver: true, targetSessionId: HOME, notified: false },
+      HOME,
+      ['auto-keep']
+    ])
     const fallbackSide = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1204')
     expect(await attachRig(r.host, fallbackSide, 'thread-fallback', botLocation)).toMatchObject({
       ok: true
@@ -404,20 +391,20 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
         .mockResolvedValueOnce(undefined)
         .mockRejectedValueOnce(new Error('home host unavailable'))
     })
-    expect(await deleteOrcaChat(failingHomeRt, fallbackSide)).toEqual({ outcome: 'deleted' })
-    expect(currentRunCoordinatorOrcaSessionId(d.getRun(fbRun.id)!)).toBe(HOME)
-
-    // Suppressed bot-chat delete still retires any still-bound Runs via retireChatRuns fallback.
+    expect([
+      await deleteOrcaChat(failingHomeRt, fallbackSide),
+      currentRunCoordinatorOrcaSessionId(d.getRun(fbRun.id)!)
+    ]).toEqual([{ outcome: 'deleted' }, HOME])
     const suppressedSide = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1205')
     expect(await attachRig(r.host, suppressedSide, 'thread-suppressed', botLocation)).toMatchObject(
       { ok: true }
     )
     const { run: supDelRun } = addDispatchedRun(d, 'suppressed delete', suppressedSide, 'term_sd')
-    expect(await withoutBotHandover(bot.id, () => deleteOrcaChat(runtime, suppressedSide))).toEqual(
-      { outcome: 'deleted' }
-    )
-    expect(currentRunCoordinatorOrcaSessionId(d.getRun(supDelRun.id)!)).toBeNull()
-    expect(messagesFor(d, HOME).some((m) => m.payload?.includes(fallbackSide))).toBe(true)
+    expect([
+      await withoutBotHandover(bot.id, () => deleteOrcaChat(runtime, suppressedSide)),
+      currentRunCoordinatorOrcaSessionId(d.getRun(supDelRun.id)!),
+      messagesFor(d, HOME).some((m) => m.payload?.includes(fallbackSide))
+    ]).toEqual([{ outcome: 'deleted' }, null, true])
   })
 
   it('hands over Runs on direct side-chat close and Home /new replacement, flushes/rolls back durable Home save, suppresses during bot delete, and blocks sender spoofing', async () => {
@@ -431,7 +418,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const retired = new Set<string>()
     const host = makeFakeHost(records, retired)
     setStructuredAgentSessionHost(host)
-
     const { run: sideRun } = addDispatchedRun(db, 'side close work', SIDE, 'term_side')
     let currentBot = bot
     let flushCalls = 0
@@ -444,7 +430,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
         flushCalls++
       }
     })
-
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
       bots: {
@@ -460,13 +445,11 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       removeCapturedStructuredSessionSavedTabs: vi.fn(),
       notifyMessageArrived: vi.fn()
     })
-
     // Direct side-chat close transfers active Run to Home Chat.
     expect(await closeStructuredAgentSessionChild(SIDE, { runtime })).toMatchObject({
       stopped: true
     })
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(sideRun.id)!)).toBe(HOME)
-
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host satisfies BotChatHost methods used here.
     const chatHost = host as unknown as BotChatHost
     const sessions = botChatSessions({
@@ -488,7 +471,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       currentRunCoordinatorOrcaSessionId(db.getRun(sideRun.id)!),
       messagesFor(db, nextHome).length
     ]).toEqual([1, nextHome, 1])
-
     const failFlush = vi
       .fn()
       .mockRejectedValueOnce(new Error('disk full'))
@@ -541,7 +523,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       ),
       lookCalls.mock.calls.length
     ]).toEqual([null, null, null, null, 0])
-
     for (const [chatId, title] of [
       [SIDE, 'Open side'],
       [OTHER_CHAT, 'Other open']
@@ -560,7 +541,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     }
     expect(itemsStore.openInChats(bot.id, [SIDE], 10).total).toBe(1)
     expect(itemsStore.openInChats(bot.id, [IDLE_SIDE], 10)).toEqual({ items: [], total: 0 })
-
     const reqRun = createCoordRun(db, 'bot request wait', SIDE)
     const msg = {
       id: 'msg_open_req_1',
@@ -594,31 +574,29 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       updateAutomations,
       notifyMessageArrived: vi.fn()
     })
-    expect(await handOverBotChatToHome(batchRt, bot, opts)).toEqual({
-      handedOver: true,
-      targetSessionId: nextHome,
-      notified: true
-    })
-    expect([
-      updateAutomations.mock.calls.length,
-      updateAutomations.mock.calls[0]?.[0].length
-    ]).toEqual([1, 2])
-    expect(currentRunCoordinatorOrcaSessionId(db.getRun(reqRun.id)!)).toBe(nextHome)
-    expect((await handOverBotChatToHome(batchRt, bot, opts)).notified).toBe(false)
+    const res1 = await handOverBotChatToHome(batchRt, bot, opts)
+    const batchCalls = updateAutomations.mock.calls.length
+    const batchLen = updateAutomations.mock.calls[0]?.[0].length
+    const res2 = await handOverBotChatToHome(batchRt, bot, opts)
     db.recordBotRequestOutcome('msg_open_req_1', 'answered')
-    expect(
-      db.db.prepare('SELECT 1 FROM open_bot_requests WHERE from_handle = ?').get(`run:${reqRun.id}`)
-    ).toBeUndefined()
-
+    const openReq = db.db
+      .prepare('SELECT 1 FROM open_bot_requests WHERE from_handle = ?')
+      .get(`run:${reqRun.id}`)
+    expect([
+      res1.handedOver,
+      res1.targetSessionId,
+      res1.notified,
+      res2.notified,
+      batchCalls,
+      batchLen,
+      currentRunCoordinatorOrcaSessionId(db.getRun(reqRun.id)!),
+      openReq
+    ]).toEqual([true, nextHome, true, false, 1, 2, nextHome, undefined])
     const finishedRun = createCoordRun(db, 'done', IDLE_SIDE)
     const wakes: Parameters<Parameters<OrchestrationDb['crewChanges']['subscribe']>[0]>[0][] = []
     const unsub = db.crewChanges.subscribe((f) => wakes.push(f))
     await handOverBotChatToHome(batchRt, bot, idleOpts)
     unsub()
-    expect([currentRunCoordinatorOrcaSessionId(db.getRun(finishedRun.id)!), wakes.length]).toEqual([
-      null,
-      1
-    ])
     const noop = () => {}
     const skips = {
       deferIdentity: null,
@@ -631,11 +609,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     unrelated.addSelf({ orcaSessionId: OTHER_CHAT }, ['run:unrelated-run'], undefined)
     const related = new CrewRelevance()
     related.addSelf({ orcaSessionId: IDLE_SIDE }, [`run:${finishedRun.id}`], undefined)
-    expect([
-      admitCrewWake(wakes[0]!, unrelated, skips),
-      admitCrewWake(wakes[0]!, related, skips)
-    ]).toEqual([false, true])
-
     const openSpy = vi.fn(() => db!)
     const coldRt = asRuntime({
       bots: { list: () => [bot] },
@@ -644,11 +617,14 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       botItems: { existingStore: async () => null },
       listAutomations: () => []
     })
-    expect(await handOverBotChatToHome(coldRt, bot, idleOpts)).toEqual({
-      handedOver: false,
-      targetSessionId: null,
-      notified: false
-    })
-    expect(openSpy).not.toHaveBeenCalled()
+    const coldRes = await handOverBotChatToHome(coldRt, bot, idleOpts)
+    expect([
+      currentRunCoordinatorOrcaSessionId(db.getRun(finishedRun.id)!),
+      wakes.length,
+      admitCrewWake(wakes[0]!, unrelated, skips),
+      admitCrewWake(wakes[0]!, related, skips),
+      coldRes.handedOver,
+      openSpy.mock.calls.length
+    ]).toEqual([null, 1, false, true, false, 0])
   })
 })

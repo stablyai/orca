@@ -20,18 +20,26 @@ const TRIGGERS_SQL = `
 
 /** Installs and backfills `open_bot_requests` once after migrations (never scans `messages` or repeats on reopen). */
 export function installOpenBotRequestsSchema(db: Database.Database): void {
-  const exists = Boolean(
-    db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'open_bot_requests'")
-      .get()
+  const rows = db
+    .prepare(
+      "SELECT name, sql FROM sqlite_master WHERE name IN ('open_bot_requests', 'trg_open_bot_requests_msg_ins')"
+    )
+    .all()
+  const exists = rows.some((row) => row.name === 'open_bot_requests')
+  const stale = rows.some(
+    (row) =>
+      row.name === 'trg_open_bot_requests_msg_ins' &&
+      typeof row.sql === 'string' &&
+      row.sql.includes('bot_requests_before_status')
   )
+  const repair = stale ? 'DROP TRIGGER IF EXISTS trg_open_bot_requests_msg_ins;\n' : ''
   if (!exists) {
     db.exec('BEGIN IMMEDIATE')
     try {
       db.exec(`
         CREATE TABLE IF NOT EXISTS open_bot_requests (from_handle TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY (from_handle, message_id)) WITHOUT ROWID;
         INSERT OR IGNORE INTO open_bot_requests(from_handle, message_id) SELECT m.from_handle, br.message_id FROM bot_requests AS br JOIN messages AS m ON m.id = br.message_id WHERE br.purpose IN ${OPEN_PURPOSES} AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes AS o WHERE o.message_id = br.message_id);
-        ${TRIGGERS_SQL}
+        ${repair}${TRIGGERS_SQL}
       `)
       db.exec('COMMIT')
     } catch (error) {
@@ -40,5 +48,5 @@ export function installOpenBotRequestsSchema(db: Database.Database): void {
     }
     return
   }
-  db.exec(TRIGGERS_SQL)
+  db.exec(`${repair}${TRIGGERS_SQL}`)
 }

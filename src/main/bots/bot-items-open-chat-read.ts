@@ -18,7 +18,7 @@ const TRIGGERS_SQL = `
 `
 const state = new WeakMap<SyncDatabase, 'ready' | 'missing'>()
 
-function ensureOpenChatItems(db: SyncDatabase, readOnly: boolean): boolean {
+function ensureOpenChatItems(db: SyncDatabase, canMutate: boolean): boolean {
   const cached = state.get(db)
   if (cached !== undefined) {
     return cached === 'ready'
@@ -29,7 +29,7 @@ function ensureOpenChatItems(db: SyncDatabase, readOnly: boolean): boolean {
       .get()
   )
   if (!exists) {
-    if (readOnly) {
+    if (!canMutate) {
       state.set(db, 'missing')
       return false
     }
@@ -46,7 +46,7 @@ function ensureOpenChatItems(db: SyncDatabase, readOnly: boolean): boolean {
       db.exec('ROLLBACK')
       throw error
     }
-  } else if (!readOnly) {
+  } else if (canMutate) {
     db.exec(TRIGGERS_SQL)
   }
   state.set(db, 'ready')
@@ -55,7 +55,7 @@ function ensureOpenChatItems(db: SyncDatabase, readOnly: boolean): boolean {
 
 export function readOpenChatBotItems(
   db: SyncDatabase,
-  readOnly: boolean,
+  canMutate: boolean,
   botId: string,
   chatIds: readonly string[],
   limit: number
@@ -64,7 +64,7 @@ export function readOpenChatBotItems(
     return { items: [], total: 0 }
   }
   const cj = JSON.stringify(chatIds)
-  const indexed = ensureOpenChatItems(db, readOnly)
+  const indexed = ensureOpenChatItems(db, canMutate)
   const countSql = indexed
     ? `SELECT COUNT(*) AS total FROM open_chat_items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))`
     : `SELECT COUNT(*) AS total FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled')`
