@@ -91,7 +91,7 @@ function makeTeamSession(disableTelemetry: boolean) {
   return {
     accessToken: 'test-access-token',
     refreshToken: 'test-refresh-token',
-    expiresAt: Date.now() + 3_600_000,
+    expiresAt: 1_700_003_600_000,
     identity: {
       userId: 'user-1',
       cloudProfileId: 'cp-1'
@@ -104,7 +104,7 @@ function makeTeamSession(disableTelemetry: boolean) {
       tier: 'enterprise' as const,
       flags: { team_settings: true },
       teamPolicy: { orgIds: ['org-1'], disableTelemetry },
-      refreshedAt: Date.now()
+      refreshedAt: 1_700_000_000_000
     }
   }
 }
@@ -136,9 +136,6 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
-  const prevBuildId: unknown = Reflect.get(globalThis, 'ORCA_BUILD_IDENTITY')
-  const prevWriteKey: unknown = Reflect.get(globalThis, 'ORCA_POSTHOG_WRITE_KEY')
-
   beforeEach(() => {
     vi.resetModules()
     fakeInstances.length = 0
@@ -156,14 +153,13 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     ]) {
       vi.stubEnv(envVar, '')
     }
-    Reflect.set(globalThis, 'ORCA_BUILD_IDENTITY', 'stable')
-    Reflect.set(globalThis, 'ORCA_POSTHOG_WRITE_KEY', 'phc_test_write_key')
+    vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
+    vi.stubGlobal('ORCA_POSTHOG_WRITE_KEY', 'phc_test_write_key')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.unstubAllEnvs()
-    Reflect.set(globalThis, 'ORCA_BUILD_IDENTITY', prevBuildId)
-    Reflect.set(globalThis, 'ORCA_POSTHOG_WRITE_KEY', prevWriteKey)
+    vi.unstubAllGlobals()
   })
 
   it('opts PostHog back in when a live cloud disableTelemetry veto is lifted, and opts out when re-enabled', async () => {
