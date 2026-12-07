@@ -19,6 +19,8 @@ import {
 } from '../sidebar/worktree-list/grouping/worktree-list-groups-test-fixtures'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { SidebarBotsSection } from './SidebarBotsSection'
+import { useAppStore } from '@/store'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 
 const bots: Bot[] = ['Release helper', 'Notes helper'].map((name, index) => ({
   id: `helper-${index}`,
@@ -64,14 +66,15 @@ const workerKey = worktreeWorkspaceKey(worker.id)
 function Sidebar(): React.JSX.Element {
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
+  const projectsCollapsed = useAppStore((s) => s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
   return (
     <ConfirmationDialogProvider>
       <div className="flex h-[480px] flex-col bg-worktree-sidebar text-worktree-sidebar-foreground">
-        <SidebarBotsSplit>
+        <SidebarBotsSplit projectsCollapsed={projectsCollapsed}>
           <SidebarBotsSection onOpenBot={() => {}} />
         </SidebarBotsSplit>
         <SidebarHeader collapsible onWorkspaceBoardMenuOpenChange={() => {}} />
-        <SidebarProjectsListSlot botsShown>
+        <SidebarProjectsListSlot botsShown collapsed={projectsCollapsed}>
           <WorktreeList scrollOffsetRef={scrollOffsetRef} scrollAnchorRef={scrollAnchorRef} />
         </SidebarProjectsListSlot>
       </div>
@@ -139,6 +142,11 @@ export const compactShown = defineFixture({
     ...compactHidden.store,
     botSidebarView: { ...compactHidden.store!.botSidebarView!, hideBotChats: false }
   }
+})
+
+export const projectsFolded = defineFixture({
+  ...compactHidden,
+  store: { ...compactHidden.store, collapsedGroups: new Set([PROJECTS_SECTION_GROUP_KEY]) }
 })
 
 export const compactMenu = defineFixture({
