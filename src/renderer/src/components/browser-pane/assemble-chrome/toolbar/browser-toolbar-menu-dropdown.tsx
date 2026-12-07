@@ -47,7 +47,7 @@ import {
   BrowserToolbarImportCookiesItem,
   type BrowserToolbarImportCookiesProps
 } from '../profile-routing/browser-toolbar-import-cookies-item'
-import { BrowserCookieImportPicker } from '../profile-routing/browser-cookie-import-picker'
+import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 
 /** Page actions that used to be toolbar buttons or hidden behind a right-click on Reload. */
 export type BrowserToolbarPageActions = {
@@ -250,16 +250,15 @@ export function BrowserToolbarMenuDropdown({
         </DropdownMenuContent>
       </DropdownMenu>
       {cookieImport ? (
-        <BrowserCookieImportPicker
+        <BrowserDataImportDialog
           open={cookieImport.pickerOpen}
           onOpenChange={cookieImport.onPickerOpenChange}
-          anchorRef={overflow.triggerRef}
-          browserPageId={cookieImport.browserPageId}
+          profileId={cookieImport.effectiveProfileId}
           detectedBrowsers={cookieImport.detectedBrowsers}
           detectedBrowsersLoaded={cookieImport.detectedBrowsersLoaded}
+          onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
           pageRoute={cookieImport.pageRoute}
-          onImportFromBrowser={cookieImport.onImportFromBrowser}
-          onImportFromFile={cookieImport.onImportFromFile}
+          onImportCookieFile={cookieImport.onImportFromFile}
         />
       ) : null}
     </>

@@ -295,7 +295,6 @@
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "所選主機上的此設定檔無法使用。",
-      "explanation": "Google 會將登入狀態綁定在登入時所用的瀏覽器上，因此 Orca 不會從其他瀏覽器匯入 Google Cookie。如果 Google 卡在錯誤的帳戶，或反覆讓你登出，請清除目前設定檔中的 Google Cookie，然後在 Orca 中重新登入 Google。其他網站仍保持登入狀態。",
       "action": "清除 Google Cookie…",
       "confirmTitle": "要清除「{{profile}}」中的 Google Cookie 嗎？",
       "confirmDescription": "此設定檔在 Orca 瀏覽器中將登出 Google，其他網站仍保持登入狀態。",
@@ -9256,12 +9255,6 @@
           "8e636cae25": "已刪除設定檔「{{value0}}」。",
           "796d846483": "沒有匯入 Cookie",
           "c29648fe5b": "目前",
-          "b4c167764d": "已從檔案將 {{value0}} 個 Cookie 匯入到 {{value1}}。",
-          "a3f8c2d1e0b4": "已從 {{value1}} ({{value2}}) 匯入 {{value0}} 個 Cookie 到 {{value3}}。",
-          "b4e9d3f2a1c5": "已從 {{value1}} 匯入 {{value0}} 個 Cookie 到 {{value2}}。",
-          "c5a273a809": "從 {{value0}}",
-          "80bffd32bf": "匯入 Cookie",
-          "bd7d68f138": "從檔案…",
           "removeProfile": "刪除設定檔",
           "removeFailed": "無法刪除設定檔「{{value0}}」。"
         },
@@ -9290,15 +9283,11 @@
           "af8c83ed61": "從 Chrome、Edge 或其他瀏覽器匯入 Cookie，以便代理程式可以重複使用你的登入資訊。",
           "68ea76eb71": "安裝瀏覽器使用技能，以便代理程式可以操作 Orca 的瀏覽器。",
           "96b91c6349": "讓程式設計代理程式透過你的登入資訊來操控此瀏覽器。",
-          "2ea4617e3a": "從 {{value1}}{{value2}} 匯入 {{value0}} Cookie。",
           "2ccfc9cff8": "匯入",
           "0462565413": "重新匯入",
-          "8f2675c2f3": "已從檔案匯入 {{value0}} 個 Cookie。",
-          "5301857d88": "從 {{value0}}",
           "finishSteps": "讓程式設計代理程式使用你的登入狀態操作此瀏覽器。請完成以下步驟。",
           "b3e79d1c51": "匯入瀏覽器 Cookie",
           "507fdae102": "代理程式使用瀏覽器",
-          "4ab048c0b8": "從檔案…",
           "4451b3c0a6": "安裝瀏覽器使用技能"
         },
         "BrowserUseSkillStep": {
@@ -18989,14 +18978,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "隱藏提示",
-            "77351d22f5": "瀏覽器設定",
-            "e0e125e074": "從檔案…",
-            "0c6d254eca": "從 {{value0}}",
-            "244266c122": "匯入…",
-            "e52a955e6f": "你始終可以在「設定」>「瀏覽器」中找到它。",
-            "4f5ffaa6a1": "匯入瀏覽器資料",
-            "02e89014c5": "從 {{value1}}{{value2}} 匯入 {{value0}} 個 Cookie。",
-            "d40d584769": "已從檔案匯入 {{value0}} 個 Cookie。"
+            "4f5ffaa6a1": "匯入瀏覽器資料"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "收回",

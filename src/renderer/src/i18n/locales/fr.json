@@ -30,7 +30,6 @@
     "googleCookieClear": {
       "signInKeyword": "connexion",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",
-      "explanation": "Google lie ses connexions au navigateur dans lequel elles ont été faites, donc Orca n’importe pas les cookies Google des autres navigateurs. Si Google reste bloqué sur le mauvais compte ou vous déconnecte sans cesse, effacez les cookies Google du profil actif, puis reconnectez-vous à Google dans Orca. Les autres sites restent connectés.",
       "action": "Effacer les cookies Google…",
       "confirmTitle": "Effacer les cookies Google de {{profile}} ?",
       "confirmDescription": "Vous serez déconnecté de Google dans le navigateur d’Orca pour ce profil. Les autres sites restent connectés.",
@@ -9233,12 +9232,6 @@
           "8e636cae25": "Profil « {{value0}} » supprimé.",
           "796d846483": "Aucun cookie importé",
           "c29648fe5b": "Actif",
-          "b4c167764d": "{{value0}} cookies importés depuis un fichier vers {{value1}}.",
-          "a3f8c2d1e0b4": "{{value0}} cookies importés depuis {{value1}} ({{value2}}) vers {{value3}}.",
-          "b4e9d3f2a1c5": "{{value0}} cookies importés depuis {{value1}} vers {{value2}}.",
-          "c5a273a809": "Depuis {{value0}}",
-          "80bffd32bf": "Importer des cookies",
-          "bd7d68f138": "Depuis un fichier…",
           "removeProfile": "Supprimer le profil",
           "removeFailed": "Impossible de supprimer le profil « {{value0}} »."
         },
@@ -9267,15 +9260,11 @@
           "af8c83ed61": "Importez les cookies depuis Chrome, Edge ou d'autres navigateurs pour que les agents réutilisent vos connexions.",
           "68ea76eb71": "Installez la skill Browser Use pour que les agents pilotent le navigateur d'Orca.",
           "96b91c6349": "Permettez aux agents de code de piloter ce navigateur avec vos connexions.",
-          "2ea4617e3a": "{{value0}} cookies importés depuis {{value1}}{{value2}}.",
           "2ccfc9cff8": "Importer",
           "0462565413": "Réimporter",
-          "8f2675c2f3": "{{value0}} cookies importés depuis un fichier.",
-          "5301857d88": "Depuis {{value0}}",
           "finishSteps": "Laissez les agents de code piloter ce navigateur avec vos connexions. Suivez les étapes ci-dessous.",
           "b3e79d1c51": "Importer les cookies du navigateur",
           "507fdae102": "Agent Browser Use",
-          "4ab048c0b8": "Depuis un fichier…",
           "4451b3c0a6": "Installer la skill Browser Use"
         },
         "BrowserUseSkillStep": {
@@ -19105,14 +19094,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Masquer l'astuce",
-            "77351d22f5": "Paramètres du navigateur",
-            "e0e125e074": "Depuis un fichier…",
-            "0c6d254eca": "Depuis {{value0}}",
-            "244266c122": "Importer…",
-            "e52a955e6f": "Vous retrouverez toujours cette option dans Paramètres > Navigateur.",
-            "4f5ffaa6a1": "Importer les données du navigateur",
-            "02e89014c5": "{{value0}} cookies importés depuis {{value1}}{{value2}}.",
-            "d40d584769": "{{value0}} cookies importés depuis un fichier."
+            "4f5ffaa6a1": "Importer les données du navigateur"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Reprendre",

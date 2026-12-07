@@ -321,7 +321,6 @@
     "googleCookieClear": {
       "signInKeyword": "Anmeldung",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",
-      "explanation": "Google bindet Anmeldungen an den Browser, in dem sie erfolgt sind, daher importiert Orca keine Google-Cookies aus anderen Browsern. Wenn Google am falschen Konto hängt oder dich immer wieder abmeldet, lösche die Google-Cookies aus dem aktiven Profil und melde dich dann in Orca erneut bei Google an. Andere Websites bleiben angemeldet.",
       "action": "Google-Cookies löschen…",
       "confirmTitle": "Google-Cookies aus {{profile}} löschen?",
       "confirmDescription": "Du wirst in Orcas Browser für dieses Profil von Google abgemeldet. Andere Websites bleiben angemeldet.",
@@ -9434,12 +9433,6 @@
           "8e636cae25": "Profil „{{value0}}“ entfernt.",
           "796d846483": "Keine Cookies importiert",
           "c29648fe5b": "Aktiv",
-          "b4c167764d": "{{value0}} Cookies aus einer Datei in {{value1}} importiert.",
-          "a3f8c2d1e0b4": "{{value0}} Cookies aus {{value1}} ({{value2}}) in {{value3}} importiert.",
-          "b4e9d3f2a1c5": "{{value0}} Cookies aus {{value1}} in {{value2}} importiert.",
-          "c5a273a809": "Aus {{value0}}",
-          "80bffd32bf": "Cookies importieren",
-          "bd7d68f138": "Aus Datei…",
           "removeProfile": "Profil entfernen",
           "removeFailed": "Profil „{{value0}}“ konnte nicht entfernt werden."
         },
@@ -9468,15 +9461,11 @@
           "af8c83ed61": "Cookies aus Chrome, Edge oder anderen Browsern importieren, damit Agenten bestehende Anmeldungen wiederverwenden können.",
           "68ea76eb71": "Den Browser Use-Skill installieren, damit Agenten den Browser von Orca bedienen können.",
           "96b91c6349": "Coding-Agenten diesen Browser mit bestehenden Anmeldungen steuern lassen.",
-          "2ea4617e3a": "{{value0}} Cookies aus {{value1}}{{value2}} importiert.",
           "2ccfc9cff8": "Importieren",
           "0462565413": "Erneut importieren",
-          "8f2675c2f3": "{{value0}} Cookies aus Datei importiert.",
-          "5301857d88": "Aus {{value0}}",
           "finishSteps": "Coding-Agenten diesen Browser mit bestehenden Anmeldungen steuern lassen. Dazu die folgenden Schritte abschließen.",
           "b3e79d1c51": "Browser-Cookies importieren",
           "507fdae102": "Browsersteuerung durch Agenten",
-          "4ab048c0b8": "Aus Datei…",
           "4451b3c0a6": "Browser Use-Skill installieren"
         },
         "BrowserUseSkillStep": {
@@ -19224,14 +19213,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Hinweis ausblenden",
-            "77351d22f5": "Browser-Einstellungen",
-            "e0e125e074": "Aus Datei…",
-            "0c6d254eca": "Aus {{value0}}",
-            "244266c122": "Importieren…",
-            "e52a955e6f": "Diese Funktion ist jederzeit unter Einstellungen > Browser verfügbar.",
-            "4f5ffaa6a1": "Browserdaten importieren",
-            "02e89014c5": "{{value0}} Cookies aus {{value1}}{{value2}} importiert.",
-            "d40d584769": "{{value0}} Cookies aus Datei importiert."
+            "4f5ffaa6a1": "Browserdaten importieren"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Steuerung zurückholen",
