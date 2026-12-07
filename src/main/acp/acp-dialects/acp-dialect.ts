@@ -258,7 +258,8 @@ export type AcpDialect = {
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem
+    tool: AgentJournalToolCallItem,
+    dialect?: AcpDialect
   ): AcpBackgroundTaskUpdate[]
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */

@@ -214,9 +214,9 @@ export function acpSessionUpdate(
       const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
-      const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call) ?? []) : []).filter(
-        (task) => !subagents.has(task.taskId)
-      )
+      const tasks = (
+        call ? (dialect.toolBackgroundTasks?.(update, call, dialect) ?? []) : []
+      ).filter((task) => !subagents.has(task.taskId))
       return [
         ...prefix,
         ...events,

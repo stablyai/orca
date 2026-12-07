@@ -44,7 +44,8 @@ export class AcpAgentTurns {
 
   /** Tasks settled by the wake that minted the open turn, as timeline events, once. */
   takeWakeSettlements(join: { thread: string; turn?: string }): ProviderTimelineEvent[] {
-    const ids = this.wakeSettlements.splice(0)
+    // A dropped mint queues the same ids a genuine wake queues again; settle each once.
+    const ids = [...new Set(this.wakeSettlements.splice(0))]
     return this.backgroundTasks.translate(
       ids.map((taskId) => ({ taskId, state: 'unverifiable' as const })),
       join

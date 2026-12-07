@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
+import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
+import { MIMO_LAUNCH_SPEC } from '../../mimo/mimo-acp-launch-spec'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 const SESSION = 'oc-session-1'
@@ -128,5 +130,78 @@ describe('OpenCode background shell tasks', () => {
       1_100
     )
     expect(h.blocks(second).filter((b) => b.taskId === 'sh_1')).toEqual([])
+  })
+
+  it.each([
+    ['kilo', KILO_LAUNCH_SPEC.dialect],
+    ['mimo', MIMO_LAUNCH_SPEC.dialect]
+  ])(
+    'pins no shell for the %s dialect, which cannot settle one without reactiveWakeups',
+    (_name, dialect) => {
+      const translator = new AcpTimelineTranslator({ sessionId: SESSION, dialect })
+      const events: ProviderTimelineEvent[] = []
+      translator.openPrompt('msg-1', 10)
+      events.push(
+        ...translator.notification(
+          'session/update',
+          {
+            sessionId: SESSION,
+            update: {
+              sessionUpdate: 'tool_call_update',
+              toolCallId: 'call_bg',
+              status: 'completed',
+              rawInput: { command: 'gh run watch' },
+              rawOutput: { metadata: { status: 'running', shellID: 'sh_1' } }
+            }
+          },
+          100
+        )
+      )
+      expect(
+        events.flatMap((event) =>
+          event.type === 'item.update' && event.body.kind === 'message'
+            ? event.body.blocks.filter(isBackgroundTaskBlock)
+            : []
+        )
+      ).toEqual([])
+    }
+  )
+
+  it('does not settle pinned tasks on a dropped frame that minted no accepted wake', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'agent-msg-1',
+        content: { type: 'text', text: 'Working on it.' }
+      },
+      90
+    )
+    emitBackgroundShell(h.update, 100)
+    h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200)
+
+    // A late chunk of a message whose turn ended: minted-but-rejected, so no settlement.
+    h.update(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'agent-msg-1',
+        content: { type: 'text', text: 'late noise' }
+      },
+      300
+    )
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
+
+    const wake = h.update(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'msg_wake',
+        content: { type: 'text', text: 'The background job finished.' }
+      },
+      1_000
+    )
+    expect(h.blocks(wake)).toEqual([
+      expect.objectContaining({ type: 'background-task', taskId: 'sh_1', state: 'unverifiable' })
+    ])
   })
 })

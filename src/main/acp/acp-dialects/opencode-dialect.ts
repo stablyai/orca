@@ -152,8 +152,13 @@ const shellCommandInputSchema = lazyZodSchema(() =>
 
 function opencodeToolBackgroundTasks(
   update: ToolCallUpdate,
-  tool: AgentJournalToolCallItem
+  tool: AgentJournalToolCallItem,
+  dialect?: Pick<AcpDialect, 'reactiveWakeups'>
 ): AcpBackgroundTaskUpdate[] {
+  // Kilo and Mimo reuse this dialect without reactiveWakeups, so nothing settles a pin there.
+  if (!dialect?.reactiveWakeups) {
+    return []
+  }
   if (update.sessionUpdate !== 'tool_call_update' || update.status !== 'completed') {
     return []
   }
