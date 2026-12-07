@@ -1,9 +1,9 @@
-// Shared overflow floor; keep min-w-[88px] below and tab-strip-window.ts stride in sync.
-export const TAB_PILL_MIN_WIDTH_PX = 88
+// Shared overflow floor; keep min-w-[144px] below and tab-strip-window.ts stride in sync.
+export const TAB_PILL_MIN_WIDTH_PX = 144
 
-// Size pills to their content (capped at 220px by the child cap) with an 88px floor. Why grow from a zero basis:
+// Size pills to their content (capped at 220px by the child cap) with a 144px floor. Why grow from a zero basis:
 // equal shares capped at content shrink the widest tabs first, so short titles keep their width while long ones truncate.
-export const TAB_CONTAINER_WIDTH_CLASSES = 'flex-1 max-w-max min-w-[88px] [&>*]:max-w-[220px]'
+export const TAB_CONTAINER_WIDTH_CLASSES = 'flex-1 max-w-max min-w-[144px] [&>*]:max-w-[220px]'
 
 // Reserve a stable editing width during inline rename without measuring or storing layout in React.
 export const TAB_RENAME_WIDTH_CLASSES =

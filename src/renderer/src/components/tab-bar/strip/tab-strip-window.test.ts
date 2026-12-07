@@ -25,22 +25,22 @@ function rect(left: number, width: number): DOMRect {
 }
 
 describe('tab-strip-window stride and reveal math', () => {
-  it('uses the compact pill minimum width as the windowed slot width', () => {
+  it('uses the tab overflow floor as the windowed slot width', () => {
     expect(TAB_STRIP_WINDOW_SLOT_PX).toBe(TAB_PILL_MIN_WIDTH_PX)
-    // 3 unmounted slots = 3 * 88 + 2 * 6 = 276px.
-    expect(computeTabStripGapWidthPx(3)).toBe(276)
-    expect(computeTabStripGapWidthPx(1)).toBe(88)
+    // 3 unmounted slots = 3 * 144 + 2 * 6 = 444px.
+    expect(computeTabStripGapWidthPx(3)).toBe(444)
+    expect(computeTabStripGapWidthPx(1)).toBe(144)
     expect(computeTabStripGapWidthPx(0)).toBe(0)
   })
 
-  it('computes the mounted window range using the compact stride', () => {
+  it('computes the mounted window range using the minimum-stride', () => {
     const stride = TAB_PILL_MIN_WIDTH_PX + TAB_STRIP_GAP_PX
     expect(computeTabStripRange(TAB_STRIP_WINDOW_MIN_TABS - 1, 0, 500)).toBeNull()
 
-    // Scroll to index 40 in a 500px viewport (perView = ceil(500 / 94) = 6).
+    // Scroll to index 40 in a 500px viewport (perView = ceil(500 / 150) = 4).
     const scrollLeft = TAB_STRIP_INSET_PX + 40 * stride
     const range = computeTabStripRange(120, scrollLeft, 500)
-    expect(range).toEqual({ start: 32, end: 64 })
+    expect(range).toEqual({ start: 32, end: 48 })
   })
 
   it('scrolls an unmounted newly opened slot into view using gap geometry', () => {
