@@ -27,7 +27,10 @@ export function worktreeCreateRepoSelector(
 export function buildManagedWorktreeCreateArgs(
   params: WorktreeCreateParams,
   provenance: CreateProvenance,
-  origin?: Parameters<typeof terminalImageViewerSupported>[0] & { windowKey?: string }
+  origin?: Parameters<typeof terminalImageViewerSupported>[0] & {
+    windowKey?: string
+    callerScope?: { kind: string }
+  }
 ): ManagedWorktreeCreateArgs {
   const viewerSupported = origin && terminalImageViewerSupported(origin)
   const launchSource = callerLaunchSource(origin ?? {}, params.launchSource)
@@ -100,6 +103,9 @@ export function buildManagedWorktreeCreateArgs(
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
     ...provenance,
+    ...(params.botOwner && origin?.pairedDeviceId && origin.callerScope?.kind !== 'bot-share'
+      ? { botOwner: { ...params.botOwner, how: 'created' as const } }
+      : {}),
     // Only user-visible creates offer offline fallback; automation retains the network error.
     ...(hostAutomationCreate ? {} : { allowLocalBaseFallback: true }),
     // An automation's create is background work: its terminals never start a stopped WSL distro (E9).

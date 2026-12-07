@@ -18,6 +18,9 @@ import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
+import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
@@ -150,13 +153,25 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
   const creationHostId = forkCreationHostId(store, fork.worktreeId)
+  const confirmedSetup = await confirmWorkspaceSetupDecision(
+    useAppStore.getState,
+    sourceWorktree.repoId,
+    'inherit',
+    creationHostId,
+    () => false,
+    undefined,
+    setupHooksCreateSource({ baseBranch: sourceBranch })
+  )
+  if (confirmedSetup === 'cancelled') {
+    return false
+  }
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
     created = await store.createWorktree(
       sourceWorktree.repoId,
       forkName,
       sourceBranch,
-      'inherit',
+      confirmedSetup.setupDecision,
       undefined,
       'terminal_context_menu',
       `Fork of ${sourceWorktree.displayName || forkName}`,
@@ -179,7 +194,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       undefined,
       undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: creationHostId }
+      { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
     )
   } catch (error) {
     toast.error(

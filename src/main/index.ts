@@ -20,6 +20,7 @@ import { sendToMainWindow } from './window/app-window-routing'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
+import { runMainCompileCacheGenerationPreflight } from './startup/main-compile-cache'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -153,8 +154,9 @@ clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
 // A relaunch or installer inherits the parent's published WSL gate state; this process recomputes.
 ignoreInheritedWslHostsGateState()
-// The uninstaller's holder release and hook removal run instead of the app, never alongside it.
+// Build-time cache generation and uninstaller cleanups run instead of the app, never alongside it.
 const preflightReady =
+  !runMainCompileCacheGenerationPreflight(__dirname) &&
   !runWslHolderUninstallPreflight() &&
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({

@@ -4,6 +4,7 @@ import {
   type BotAllocationCheckpoint,
   type BotEdit,
   type BotStore,
+  findBotDeleteWorkspace,
   persistBotStore,
   requireBotStore,
   requireStoredBot
@@ -35,9 +36,10 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
+import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { botHome, withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -289,12 +291,14 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId)
+      const previous = botHome(bot, of)
       const next: Bot = { ...bot, ...withBotHome(bot, of, sessionId), updatedAt: Date.now() }
       store.saveBot(next)
-      // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
-      if (bot.remoteOfferKickoff && bot.firstRun) {
-        await persistBotStore(store).catch((error: unknown) => {
+      // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
+      if ((bot.remoteOfferKickoff && bot.firstRun) || previous !== sessionId) {
+        await persistBotStore(store).catch(async (error: unknown) => {
           store.saveBot(bot)
+          await persistBotStore(store).catch(() => undefined)
           throw error
         })
       }
@@ -317,10 +321,8 @@ export class BotController {
     })
   }
 
-  delete(
-    { botId, deleteFolder }: BotDeleteParams,
-    includePending = false
-  ): Promise<{ deleted: boolean }> {
+  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+    const { botId, deleteFolder } = params
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId, includePending)
@@ -333,12 +335,7 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspaces = store.getFolderWorkspaces()
-      const workspace =
-        workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
-        (includePending && bot.folderWorkspaceId === bot.id
-          ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
-          : undefined)
+      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
       if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
@@ -353,11 +350,12 @@ export class BotController {
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }
-    })
+    }, botId)
   }
 
-  private serialize<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.tail.then(work, work)
+  private serialize<T>(work: () => Promise<T>, suppressBotId?: string): Promise<T> {
+    const step = suppressBotId ? () => withoutBotHandover(suppressBotId, work) : work
+    const run = this.tail.then(step, step)
     this.tail = run.catch(() => undefined)
     return run
   }

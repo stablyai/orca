@@ -101,16 +101,14 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const {
-      effectiveStartup,
-      effectiveStartupFollowup,
-      startupLaunchRuntime,
-      effectiveCreatedWithAgent,
-      effectiveDraftPaste
-    } = await resolveManagedWorktreeCreateStartup(args, createSettings.disabledTuiAgents, {
-      agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
-      draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
-    })
+    const startup = await resolveManagedWorktreeCreateStartup(
+      args,
+      createSettings.disabledTuiAgents,
+      {
+        agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
+        draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
+      }
+    )
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.notifyActivateWorktree.bind(this),
       args.navigation,
@@ -119,21 +117,27 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         ...(args.creatorWindowKey ? { creatorWindowKey: args.creatorWindowKey } : {})
       }
     )
+    const lineageInput =
+      args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
     if (isFolderRepo(repo)) {
+      const botOwner =
+        args.botOwner ??
+        (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
+          ?.botOwner
       const { createRuntimeFolderWorktree } = await import('./runtime-folder-worktree-create')
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return createRuntimeFolderWorktree({
-        request: args,
+        request: botOwner ? { ...args, botOwner } : args,
         repo,
-        startup: effectiveStartup,
-        startupFollowup: effectiveStartupFollowup,
-        startupLaunchRuntime,
-        createdWithAgent: effectiveCreatedWithAgent,
+        startup: startup.effectiveStartup,
+        startupFollowup: startup.effectiveStartupFollowup,
+        startupLaunchRuntime: startup.startupLaunchRuntime,
+        createdWithAgent: startup.effectiveCreatedWithAgent,
         promisedAgentChat: args.promisedAgentChat,
         onWorkspaceCreated,
-        draftPaste: effectiveDraftPaste,
+        draftPaste: startup.effectiveDraftPaste,
         deps: {
           store,
           terminals: this.localWorktreeTerminalPorts(args, activationCallbacks.local),
@@ -143,13 +147,11 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           activate: activationCallbacks.folder,
           setup: {
             runtimeTarget: () => this.getLocalGitExecutionOptionArgs(repo)[0],
-            shouldUseSetupRunner: this.canUseSetupRunner(effectiveStartup)
+            shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup)
           }
         }
       })
     }
-    const lineageInput =
-      args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     const lineageResolution = await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(
       async (error: unknown) => {
         if (error instanceof RuntimeLineageError && error.code === LINEAGE_PARENT_AMBIGUOUS) {
@@ -163,6 +165,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         throw error
       }
     )
+    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
+    const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
     }
@@ -184,10 +188,10 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       import('../startup/runtime-local-worktree-terminal-startup')
     ])
     const localCreate = await createRuntimeLocalManagedWorktree({
-      request: args,
+      request: stampedArgs,
       repo,
       store: this.requireStore(),
-      createdWithAgent: effectiveCreatedWithAgent,
+      createdWithAgent: startup.effectiveCreatedWithAgent,
       hostedReviewExecutionContext: this.getHostedReviewExecutionOptions(repo),
       resolveRemoteTrackingBase: (path, base, ...options) =>
         this.resolveRemoteTrackingBase(path, base, ...options),
@@ -219,12 +223,11 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       worktreePath,
       settings: createSettings,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
-      shouldUseSetupRunner: this.canUseSetupRunner(effectiveStartup),
+      shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
       warning:
         [includeCopyWarning, addResult.upstreamWarning].filter(Boolean).join(' ') || undefined
     })
     const { setup, defaultTabs, setupTrustMismatch } = preparedSetup
-    let { warning } = preparedSetup
 
     this.invalidateResolvedWorktreeCache()
     this.invalidateWorktreeScanCacheForRepo(repo.id)
@@ -233,32 +236,22 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
 
     extendOrcaWorktreeSettle(repo.id)
     notifyLineageRepos(this.notifyWorktreesChanged.bind(this), repo.id, lineage?.parentWorktreeId)
-    const {
-      warning: terminalWarning,
-      returnedSetup,
-      didSpawnSetup,
-      didSpawnStartup,
-      setupTerminalHandle,
-      startupTerminalHandle,
-      startupTerminalTabId,
-      startupTerminalPaneKey,
-      startupTerminalPtyId
-    } = await startRuntimeLocalWorktreeTerminals({
+    const terminalResult = await startRuntimeLocalWorktreeTerminals({
       request: args,
       repo,
       worktree,
       setup,
       defaultTabs,
-      startup: effectiveStartup,
-      startupFollowup: effectiveStartupFollowup,
-      startupLaunchRuntime,
-      createdWithAgent: effectiveCreatedWithAgent,
+      startup: startup.effectiveStartup,
+      startupFollowup: startup.effectiveStartupFollowup,
+      startupLaunchRuntime: startup.startupLaunchRuntime,
+      createdWithAgent: startup.effectiveCreatedWithAgent,
       promisedAgentChat: args.promisedAgentChat,
-      draftPaste: effectiveDraftPaste,
-      warning,
+      draftPaste: startup.effectiveDraftPaste,
+      warning: preparedSetup.warning,
       ports: this.localWorktreeTerminalPorts(args, activationCallbacks.local, worktree)
     })
-    warning = terminalWarning
+    const { warning, returnedSetup, didSpawnSetup, didSpawnStartup } = terminalResult
     this.emitWorktreeLifecycle({
       kind: 'created',
       worktreeId: worktree.id,
@@ -282,7 +275,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
             setupReceipt: buildRuntimeSetupReceipt(
               preparedSetup,
               didSpawnSetup,
-              setupTerminalHandle
+              terminalResult.setupTerminalHandle
             )
           }
         : {}),
@@ -296,14 +289,20 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       ...(addResult.localBaseRefUpdateSuggestion
         ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
         : {}),
-      ...(didSpawnStartup && startupTerminalHandle
+      ...(didSpawnStartup && terminalResult.startupTerminalHandle
         ? {
             startupTerminal: {
               spawned: true,
-              handle: startupTerminalHandle,
-              ...(startupTerminalTabId ? { tabId: startupTerminalTabId } : {}),
-              ...(startupTerminalPaneKey ? { paneKey: startupTerminalPaneKey } : {}),
-              ...(startupTerminalPtyId ? { ptyId: startupTerminalPtyId } : {}),
+              handle: terminalResult.startupTerminalHandle,
+              ...(terminalResult.startupTerminalTabId
+                ? { tabId: terminalResult.startupTerminalTabId }
+                : {}),
+              ...(terminalResult.startupTerminalPaneKey
+                ? { paneKey: terminalResult.startupTerminalPaneKey }
+                : {}),
+              ...(terminalResult.startupTerminalPtyId
+                ? { ptyId: terminalResult.startupTerminalPtyId }
+                : {}),
               surface: 'background' as const
             }
           }

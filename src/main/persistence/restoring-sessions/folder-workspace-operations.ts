@@ -145,6 +145,7 @@ export class FolderWorkspacePersistenceOperations {
         | 'lastTerminalUseAt'
         | 'diffComments'
         | 'externalConversations'
+        | 'botOwner'
       >
     > &
       WorkspaceAttachmentMutation &
@@ -210,17 +211,21 @@ export class FolderWorkspacePersistenceOperations {
         ? linkedTaskSourceContext
         : null
     }
-    if (updates.comment !== undefined) {
-      workspace.comment = updates.comment
-    }
-    if (updates.isArchived !== undefined) {
-      workspace.isArchived = updates.isArchived
-    }
-    if (updates.isUnread !== undefined) {
-      workspace.isUnread = updates.isUnread
-    }
-    if (updates.isPinned !== undefined) {
-      workspace.isPinned = updates.isPinned
+    for (const key of [
+      'comment',
+      'isArchived',
+      'isUnread',
+      'isPinned',
+      'workspaceStatus',
+      'createdWithAgent',
+      'pendingFirstAgentMessageRename',
+      'firstAgentMessageRenameError',
+      'externalConversations',
+      'botOwner'
+    ] as const) {
+      if (updates[key] !== undefined) {
+        Object.assign(workspace, { [key]: updates[key] })
+      }
     }
     if (updates.sortOrder !== undefined && Number.isFinite(updates.sortOrder)) {
       workspace.sortOrder = updates.sortOrder
@@ -231,18 +236,6 @@ export class FolderWorkspacePersistenceOperations {
       } else {
         delete workspace.manualOrder
       }
-    }
-    if (updates.workspaceStatus !== undefined) {
-      workspace.workspaceStatus = updates.workspaceStatus
-    }
-    if (updates.createdWithAgent !== undefined) {
-      workspace.createdWithAgent = updates.createdWithAgent
-    }
-    if (updates.pendingFirstAgentMessageRename !== undefined) {
-      workspace.pendingFirstAgentMessageRename = updates.pendingFirstAgentMessageRename
-    }
-    if (updates.firstAgentMessageRenameError !== undefined) {
-      workspace.firstAgentMessageRenameError = updates.firstAgentMessageRenameError
     }
     if (updates.lastActivityAt !== undefined && Number.isFinite(updates.lastActivityAt)) {
       workspace.lastActivityAt = updates.lastActivityAt
@@ -257,9 +250,6 @@ export class FolderWorkspacePersistenceOperations {
     }
     if (updates.diffComments !== undefined || updates.deliveredDiffCommentSnapshots !== undefined) {
       workspace.diffComments = applyDiffCommentWrite(workspace.diffComments, updates)
-    }
-    if (updates.externalConversations !== undefined) {
-      workspace.externalConversations = updates.externalConversations
     }
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(

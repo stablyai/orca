@@ -21,7 +21,7 @@ import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getVirtualRowTransform } from '../viewport/virtual-rows'
+import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
@@ -53,6 +53,7 @@ export function renderWorktreeSectionHeaderRow(
     vItem: VirtualItem
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
+    stickyPush: StickyPushRange | null
     hasHeaderTopSpacing: boolean
     collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
@@ -198,7 +199,7 @@ export function renderWorktreeSectionHeaderRow(
             )
           : 'absolute top-0'
       )}
-      style={isActiveStickyHeader ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
+      {...getStickyHeaderRowProps(isActiveStickyHeader, vItem.start, args.stickyPush)}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
@@ -210,8 +211,9 @@ export function renderWorktreeSectionHeaderRow(
         >
           <div
             id={getWorktreeOptionId(row.key)}
-            role="button"
-            tabIndex={0}
+            // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
+            role={canToggle ? 'button' : hostContext ? 'group' : undefined}
+            tabIndex={canToggle ? 0 : undefined}
             aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
             aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
             data-root-project-header-key={rootProjectHeaderKey}
@@ -304,15 +306,16 @@ export function renderWorktreeSectionHeaderRow(
                 toggleHeader(event)
               }
             }}
-            onKeyDown={(e) => {
-              if (shouldIgnoreRepoHeaderToggle(e)) {
-                return
-              }
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                toggleHeader(e)
-              }
-            }}
+            onKeyDown={
+              canToggle
+                ? (e) => {
+                    if (!shouldIgnoreRepoHeaderToggle(e) && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      toggleHeader(e)
+                    }
+                  }
+                : undefined
+            }
           >
             {/* Stretch the title’s grab area to row height; action attributes exclude buttons while padding still arms drag. */}
             <div

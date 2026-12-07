@@ -1,4 +1,5 @@
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
@@ -111,6 +112,13 @@ export async function openBotChatTab(
         { id: botId, hostId: bot.hostId, folderWorkspaceId: bot.folderWorkspaceId },
         { kind: 'chat', sessionId }
       )
+    ) {
+      intent.stop()
+      return true
+    }
+    if (
+      !intent.moved() &&
+      focusOpenSessionInTwinRow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId)
     ) {
       intent.stop()
       return true

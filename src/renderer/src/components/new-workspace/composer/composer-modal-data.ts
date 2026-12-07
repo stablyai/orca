@@ -49,6 +49,9 @@ export function hasComposerModalUnsavedDraft(
     branchNameOverride?: string
     linkedWorkItem?: LinkedWorkItemSummary | null
     smartNameSelection: unknown
+    setupDecision?: 'run' | 'skip' | null
+    defaultSetupDecision?: 'run' | 'skip' | null
+    sparseSelectedPresetId?: string | null
   },
   modalData: ComposerModalData,
   pickerDraft?: AgentPickerDraft
@@ -59,6 +62,8 @@ export function hasComposerModalUnsavedDraft(
     Boolean(cardProps.branchNameOverride?.trim()) ||
     (cardProps.linkedWorkItem?.url ?? null) !== (modalData.linkedWorkItem?.url ?? null) ||
     cardProps.smartNameSelection !== null ||
+    (cardProps.setupDecision ?? null) !== (cardProps.defaultSetupDecision ?? null) ||
+    Boolean(cardProps.sparseSelectedPresetId) ||
     Boolean(pickerDraft?.pendingArguments?.trim() || pickerDraft?.arguments?.trim())
   )
 }
