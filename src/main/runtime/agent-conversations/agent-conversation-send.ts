@@ -21,6 +21,13 @@ import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
 import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
+import {
+  enforceAgentPeerSendGuard,
+  enforceLocalCliPeerSafetyGuard,
+  markPeerSendDelivered,
+  resolvePeerCaller,
+  type PeerSendGuardOutcome
+} from './agent-peer-guard'
 
 type SendRequest = { id: string; text: string; now?: boolean }
 
@@ -40,18 +47,14 @@ export async function sendToAgentConversation(
       'This client sent `agent send` without a request ID, so Orca did not send it. Use the Orca CLI. Nothing was sent.'
     )
   }
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: request.text }]
-  }
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
   const resumed = readCheckpoint(ctx.pendingMutationCheckpoint)
   if (ctx.pendingMutationCheckpoint !== undefined && !resumed) {
     // A checkpoint this host can't read may name an admitted operation; minting anew could send twice.
     throw unknownOutcome(mutation.requestId)
   }
-  const target = resumed ?? (await admitTarget(ctx, request.id, body))
+  const admitted = await prepareTargetAndBody(ctx, request, resumed)
+  const { target, body, peerGuard } = admitted
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   if (resumed) {
@@ -74,7 +77,7 @@ export async function sendToAgentConversation(
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
-      personsMessage: true
+      ...(peerGuard ? {} : { personsMessage: true as const })
     }
   })
   if (outcome.kind === 'refused' && OUTCOME_UNKNOWN_REFUSALS.has(outcome.refusal.code)) {
@@ -93,6 +96,9 @@ export async function sendToAgentConversation(
             outcome.commandFingerprint
           )
         }
+  if (result.status === 'accepted') {
+    markPeerSendDelivered(peerGuard)
+  }
   // Before anything else can fail: a later throw must not reopen an admitted send.
   record(result)
   return result
@@ -119,12 +125,56 @@ function unknownOutcome(requestId: string): OrchestrationError {
   )
 }
 
-async function admitTarget(
+function buildMessageBody(
+  text: string,
+  peerGuard: PeerSendGuardOutcome | null
+): AgentJournalMessageItem {
+  return {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: peerGuard ? peerGuard.text : text }],
+    ...(peerGuard ? { from: peerGuard.from } : {})
+  }
+}
+
+async function prepareTargetAndBody(
   ctx: RpcContext,
-  id: string,
+  request: SendRequest,
+  resumed: AgentSendCheckpoint | null
+): Promise<{
+  target: AgentSendCheckpoint
   body: AgentJournalMessageItem
-): Promise<AgentSendCheckpoint> {
-  const resolved = await resolveAgentConversation(ctx.runtime, id)
+  peerGuard: PeerSendGuardOutcome | null
+}> {
+  if (resumed) {
+    const hasPeerEvidence = Boolean(
+      ctx.orchestrationCompatibilityEvidence?.agentSessionId ||
+      ctx.orchestrationCompatibilityEvidence?.terminalHandle ||
+      ctx.orchestrationCompatibilityEvidence?.paneKey ||
+      (ctx.caller?.kind === 'paired-device' && ctx.caller.agent === true)
+    )
+    if (!hasPeerEvidence) {
+      return { target: resumed, body: buildMessageBody(request.text, null), peerGuard: null }
+    }
+    const resolved = await resolveAgentConversation(ctx.runtime, request.id)
+    if (resolved.kind !== 'chat') {
+      return { target: resumed, body: buildMessageBody(request.text, null), peerGuard: null }
+    }
+    const peerCaller = resolvePeerCaller(ctx, resolved.store)
+    const peerGuard = peerCaller
+      ? await enforceAgentPeerSendGuard({
+          caller: peerCaller,
+          targetOrcaSessionId: resolved.orcaSessionId,
+          targetRecord: resolved.record,
+          text: request.text,
+          steerNow: request.now,
+          skipApprovalCheck: true
+        })
+      : null
+    return { target: resumed, body: buildMessageBody(request.text, peerGuard), peerGuard }
+  }
+
+  const resolved = await resolveAgentConversation(ctx.runtime, request.id)
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
@@ -155,21 +205,45 @@ async function admitTarget(
       `Agent ${orcaSessionId} belongs to a bot group. Send through the group's conversation instead. Nothing was sent.`
     )
   }
+  const peerCaller = resolvePeerCaller(ctx, store)
+  const peerGuard = peerCaller
+    ? await enforceAgentPeerSendGuard({
+        caller: peerCaller,
+        targetOrcaSessionId: orcaSessionId,
+        targetRecord: record,
+        text: request.text,
+        steerNow: request.now
+      })
+    : null
+  if (!peerCaller) {
+    await enforceLocalCliPeerSafetyGuard({
+      ctx,
+      targetOrcaSessionId: orcaSessionId,
+      targetRecord: record,
+      text: request.text,
+      steerNow: request.now
+    })
+  }
+  const body = buildMessageBody(request.text, peerGuard)
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())
   const cursor = await (await host.journalReads(sessionId)).cursor()
   return {
-    v: 1,
-    kind: 'chat',
-    orcaSessionId,
-    chat: {
-      sessionId,
-      operationId,
-      fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
-      epoch: cursor.epoch,
-      fence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence
-    }
+    target: {
+      v: 1,
+      kind: 'chat',
+      orcaSessionId,
+      chat: {
+        sessionId,
+        operationId,
+        fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
+        epoch: cursor.epoch,
+        fence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence
+      }
+    },
+    body,
+    peerGuard
   }
 }
 

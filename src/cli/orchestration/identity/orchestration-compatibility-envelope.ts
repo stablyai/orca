@@ -79,8 +79,12 @@ export class OrchestrationRequestEvidence {
         compatibilityInvocationId: request.requestId ?? base.compatibilityInvocationId
       }
     }
-    // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
-    if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
+    // A worker's own terminal or chat names itself, so the terminal it creates closes with it,
+    // and peer sends carry their caller session/terminal identity for security boundaries.
+    if (
+      (method === 'terminal.create' || method === 'terminal.split' || method === 'agent.send') &&
+      !request.remote
+    ) {
       return {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }

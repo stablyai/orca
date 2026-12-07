@@ -1,4 +1,6 @@
 import { app } from 'electron'
+import { decideAgentPeerMessageApproval } from '../agent-peer-approval-dialog'
+import { setAgentPeerApprovalDecider } from '../../runtime/agent-conversations/agent-peer-approval'
 import { registerAppHandlers } from '../app'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
@@ -209,6 +211,7 @@ export async function registerCoreHandlers(
         return getAgentSessionAttachmentStore()
       }
     })
+    setAgentPeerApprovalDecider(decideAgentPeerMessageApproval)
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
     void hostsReady.catch((error: unknown) =>

@@ -15,6 +15,7 @@ import {
 import { assertDispatchMailboxDeliverable, type SendRecipientWarning } from './recipient-routing'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
+import { enforceOrchestrationPeerMailGuard } from '../../../../agent-conversations/orchestration-peer-mail-guard'
 
 function readUnreadableHold(
   runtime: Pick<OrcaRuntimeService, 'readTerminalMailHold'>,
@@ -147,15 +148,30 @@ export async function admitImmediateDispatchDelivery(
 export function admitPointToPointDelivery(
   ctx: { runtime: OrcaRuntimeService; revalidateLegacyCoordinator?: () => string },
   to: string,
-  params: { type?: string; delivery?: 'queue' | 'immediate' },
+  params: {
+    from?: string
+    type?: string
+    subject?: string
+    body?: string
+    delivery?: 'queue' | 'immediate'
+  },
   federated: boolean,
   dispatchId?: string
 ): boolean | Promise<boolean> {
   const type = params.type ?? 'status'
   const { runtime } = ctx
-  return !federated && params.delivery === 'immediate'
-    ? admitImmediateDispatchDelivery(ctx, to, type, dispatchId)
-    : admitQueuedTerminalDelivery(runtime, runtime.getOrchestrationDb(), to, type, federated)
+  const proceed = (): boolean | Promise<boolean> =>
+    !federated && params.delivery === 'immediate'
+      ? admitImmediateDispatchDelivery(ctx, to, type, dispatchId)
+      : admitQueuedTerminalDelivery(runtime, runtime.getOrchestrationDb(), to, type, federated)
+  const guarded = enforceOrchestrationPeerMailGuard({
+    from: params.from ?? 'unknown',
+    to,
+    type,
+    subject: params.subject,
+    body: params.body
+  })
+  return guarded instanceof Promise ? guarded.then(() => proceed()) : proceed()
 }
 
 export function finishPointToPointReceipt(

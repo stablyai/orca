@@ -2,12 +2,15 @@ import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchest
 import type { MessageRouting } from '../routing'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isConversationReportOutcome, parseRemoteWorkerPayload } from './message-payload'
+import { evaluateAgentPeerMessage } from '../../../../../../shared/agent-conversations/agent-peer-guard-policy'
 
 /** Refuses a send whose type and recipient can never be delivered, before any effect. */
 export function assertSendParamsDeliverable(params: {
   type?: string
   to?: string
   payload?: string
+  subject?: string
+  body?: string
 }): void {
   if (
     params.type === 'worker_done' &&
@@ -23,6 +26,23 @@ export function assertSendParamsDeliverable(params: {
       'invalid_argument',
       'Task recipients are intentionally unsupported; use run:<id> or dispatch:<id>.'
     )
+  }
+  if (params.type !== 'worker_done' && params.type !== 'heartbeat') {
+    const combined = [params.subject?.trim(), params.body?.trim()].filter(Boolean).join('\n')
+    if (combined) {
+      const decision = evaluateAgentPeerMessage({
+        text: combined,
+        senderSessionId: null,
+        targetSessionId: params.to ?? 'group'
+      })
+      if (decision.kind === 'block') {
+        throw new OrchestrationError(
+          'forbidden',
+          `Blocked agent-to-agent mail: ${decision.reasons.join('; ')}. No effects were applied.`,
+          { effectsApplied: false, code: decision.code }
+        )
+      }
+    }
   }
 }
 
