@@ -32,6 +32,7 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './workspace-cleanup-bot-holds'
+import { createFolderDeletionGuards } from './workspace-cleanup-unattended-guard'
 
 /** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
 async function decideWorkspaceCleanup(
@@ -203,6 +204,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
+    const deletionGuardFor = createFolderDeletionGuards()
     const results: {
       ref: TRef
       reason: NonNullable<WorkspaceCleanupRunRow['reason']>
@@ -280,7 +282,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         recheck: entry.evaluation,
         readAutomationIndex,
         signal,
-        mayDelete
+        mayDelete: deletionGuardFor(folderKey, mayDelete)
       })
       results.push({ ref, reason, outcome })
     }

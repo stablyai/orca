@@ -126,13 +126,14 @@ export async function deleteCheckedWorkspace(args: {
     if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
+    // The person may have turned scheduled deletion off while this batch awaited its checks.
+    // Archiving removes the checkout too, so the switch holds both.
+    if (mayDelete && !mayDelete()) {
+      throw new WorkspaceCleanupHold('unattended-deletion-off')
+    }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
-    }
-    // The person may have turned scheduled deletion off while this batch awaited its checks.
-    if (mayDelete && !mayDelete()) {
-      throw new WorkspaceCleanupHold('unattended-deletion-off')
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await runtime.removeManagedWorktree(selector, {
