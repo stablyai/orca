@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
+import { AlertCircle, FileText, Image as ImageIcon, ImageOff, RotateCw, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
@@ -9,6 +9,13 @@ import { observeTranscriptVisibility } from '../../media/images/native-chat-imag
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
+import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
+import {
+  retryNativeChatStagedUpload,
+  uploadProgressPercent,
+  useNativeChatStagedUploadState
+} from '../../drafts/native-chat-staged-uploads'
 import {
   copyableNativeChatImageSrc,
   keepPreviewOpenForChatMenu
@@ -68,14 +75,20 @@ export function NativeChatImageAttachmentPreview({
   )
 }
 
-function ImageNumberBadge({ number }: { number?: number }): React.JSX.Element | null {
+function ImageNumberBadge({
+  number,
+  raised
+}: {
+  number?: number
+  raised?: boolean
+}): React.JSX.Element | null {
   if (number === undefined) {
     return null
   }
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute bottom-0.5 left-0.5 rounded-full bg-background/85 px-1 text-3xs font-medium text-foreground tabular-nums"
+      className={`pointer-events-none absolute left-0.5 rounded-full bg-background/85 px-1 text-3xs font-medium text-foreground tabular-nums ${raised ? 'bottom-2' : 'bottom-0.5'}`}
     >
       #{number}
     </span>
@@ -177,9 +190,14 @@ function NativeChatImageThumbnail({
     })
   }, [isNearViewport])
   const isPending = attachment.pending === true
+  const uploadState = useNativeChatStagedUploadState(attachment.path || undefined)
+  const uploadProgress = uploadProgressPercent(uploadState)
+  const uploadFailed = uploadState?.status === 'failed'
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
-    hostEnvironmentId && isAgentSessionAttachmentStorePath(attachment.path)
+    hostEnvironmentId &&
+    isAgentSessionAttachmentStorePath(attachment.path) &&
+    !isNativeChatStagedUploadPath(attachment.path)
       ? hostEnvironmentId
       : undefined
   const expectedEnvironmentPairingRevision = useAppStore((state) => {
@@ -251,10 +269,10 @@ function NativeChatImageThumbnail({
             t
           )}
           aria-busy={isPending}
-          title={label}
+          title={uploadFailed ? uploadState.reason : label}
           data-native-chat-copy-image-src={copySrc}
           onClick={() => setIsOpen(true)}
-          className="flex size-full items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {thumbnailSrc ? (
             <img
@@ -279,8 +297,39 @@ function NativeChatImageThumbnail({
           <span className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-md bg-chat-canvas/90 py-0.5">
             <LoadingSpinner className="size-3 text-muted-foreground" />
           </span>
+        ) : uploadProgress !== undefined ? (
+          <NativeChatUploadProgressBar
+            progress={uploadProgress}
+            label={label}
+            className="pointer-events-none absolute inset-x-0.5 bottom-0.5 h-1"
+          />
+        ) : uploadFailed ? (
+          <>
+            <span role="alert" className="sr-only">
+              {uploadState.reason}
+            </span>
+            <AlertCircle
+              aria-hidden
+              className="pointer-events-none absolute left-0.5 top-0.5 size-3.5 rounded-full bg-background/85 p-0.5 text-destructive"
+            />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                retryNativeChatStagedUpload(attachment.path)
+              }}
+              title={uploadState.reason}
+              aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
+              className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 rounded-b-md bg-destructive/90 py-0.5 text-3xs font-medium text-destructive-foreground hover:bg-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RotateCw className="size-2.5 shrink-0" aria-hidden />
+              {t('common.retry', 'Retry')}
+            </button>
+          </>
         ) : null}
-        <ImageNumberBadge number={number} />
+        {uploadFailed ? null : (
+          <ImageNumberBadge number={number} raised={uploadProgress !== undefined} />
+        )}
         {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
       </div>
       <NativeChatMediaViewer
