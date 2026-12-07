@@ -2,7 +2,6 @@ import { memo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SourceControlPanelReady } from './panel-ready'
-import { TaskFolderHostPending } from './TaskFolderHostPending'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 import { useSourceControlPanelModel } from './use-panel-model'
 import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
@@ -16,7 +15,7 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
     isFolder &&
     Boolean(activeWorktree?.taskFolderRoot) &&
     (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
-  const taskFolder = useTaskFolderSourceControlRoute(
+  const taskFolderRoute = useTaskFolderSourceControlRoute(
     activeWorktree && hasMultiRepoMembers
       ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
       : null
@@ -33,12 +32,12 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
     )
   }
   if (isFolder) {
-    if (taskFolder.route && activeWorktree.taskFolderRoot) {
+    if (taskFolderRoute && activeWorktree.taskFolderRoot) {
       return (
         <div className="flex h-full flex-col overflow-auto scrollbar-sleek">
           <TaskFolderUnifiedSourceControl
             key={activeWorktree.id}
-            route={taskFolder.route}
+            route={taskFolderRoute}
             taskFolderRoot={activeWorktree.taskFolderRoot}
             members={activeWorktree.taskFolderMembers ?? []}
             anchorCheckoutPath=""
@@ -47,18 +46,12 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
         </div>
       )
     }
-    if (taskFolder.pending) {
-      return (
-        <TaskFolderHostPending worktreeId={activeWorktree.id} hostLabel={taskFolder.hostLabel} />
-      )
-    }
     return (
       <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
-        {taskFolder.updateHostMessage ??
-          t(
-            'auto.components.right.sidebar.SourceControl.e131cd7128',
-            'Source Control is only available for Git repositories'
-          )}
+        {t(
+          'auto.components.right.sidebar.SourceControl.e131cd7128',
+          'Source Control is only available for Git repositories'
+        )}
       </div>
     )
   }

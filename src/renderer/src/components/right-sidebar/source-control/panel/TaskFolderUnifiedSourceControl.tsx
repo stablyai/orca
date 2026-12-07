@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { GitCommitHorizontal, GitPullRequest } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -11,9 +10,9 @@ import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
 import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
 import { TaskFolderStatusError } from './TaskFolderStatusError'
+import { useTaskFolderStatus } from './use-task-folder-status'
 import {
   commitTaskFolderMember,
-  getTaskFolderStatus,
   pushTaskFolderMember,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
@@ -35,7 +34,6 @@ export function TaskFolderUnifiedSourceControl({
   anchorContent
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
-  const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
   const [selectedRepoRoot, setSelectedRepoRoot] = useState<string>('all')
   const [excludedRoots, setExcludedRoots] = useState<Record<string, boolean>>({})
   const [batchMessage, setBatchMessage] = useState('')
@@ -43,29 +41,8 @@ export function TaskFolderUnifiedSourceControl({
   const [batchRunning, setBatchRunning] = useState(false)
   const [committingRoot, setCommittingRoot] = useState<string | null>(null)
   const [pushingRoot, setPushingRoot] = useState<string | null>(null)
-  // Why: an unread host must not look clean; keep the last snapshot but block acting on it.
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const blocked = batchRunning || loadError !== null
-  const loadSeqRef = useRef(0)
-
-  const loadStatus = useCallback(async (): Promise<void> => {
-    const seq = ++loadSeqRef.current
-    try {
-      const next = await getTaskFolderStatus(route, { workspaceRoot: taskFolderRoot, members })
-      if (loadSeqRef.current === seq) {
-        setSnapshot(next)
-        setLoadError(null)
-      }
-    } catch (error) {
-      if (loadSeqRef.current === seq) {
-        setLoadError(error instanceof Error ? error.message : String(error))
-      }
-    }
-  }, [route, taskFolderRoot, members])
-
-  useEffect(() => {
-    void loadStatus()
-  }, [loadStatus])
+  const { snapshot, failure, loadStatus } = useTaskFolderStatus(route, taskFolderRoot, members)
+  const blocked = batchRunning || failure !== null
 
   const repositories = useMemo(() => snapshot?.repositories ?? [], [snapshot])
   const totalChanges = useMemo(
@@ -258,9 +235,7 @@ export function TaskFolderUnifiedSourceControl({
         }
       />
 
-      {loadError !== null ? (
-        <TaskFolderStatusError worktreeId={route.worktreeId} reason={loadError} />
-      ) : null}
+      {failure ? <TaskFolderStatusError route={route} failure={failure} /> : null}
 
       {selectedRepoRoot === anchorCheckoutPath ? (
         anchorContent

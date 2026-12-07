@@ -24,6 +24,14 @@ export function taskFolderSourceControlTarget(
 
 export type TaskFolderSourceControlRoute = { target: RuntimeClientTarget; worktreeId: string }
 
+/** Only an explicit unknown-method refusal proves the host's Orca predates these RPCs. */
+export function isUnknownTaskFolderMethodError(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) {
+    return false
+  }
+  return error.code === 'method_not_found' || error.code === -32601
+}
+
 export function getTaskFolderStatus(
   route: TaskFolderSourceControlRoute,
   local: { workspaceRoot: string; members: readonly TaskFolderMemberCheckout[] }

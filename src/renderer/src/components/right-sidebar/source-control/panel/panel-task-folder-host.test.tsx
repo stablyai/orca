@@ -29,6 +29,9 @@ vi.mock('./TaskFolderPrStatusBadge', () => ({
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.callRuntimeRpc
 }))
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapability: () => new Promise(() => {})
+}))
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
   useStructuredAgentSessionHostCapabilityState: (target: unknown) =>
     target ? mocks.capability : 'unknown'
@@ -144,27 +147,30 @@ describe('Task Folder Source Control on the workspace host', () => {
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
-  it("holds a WSL host's calls until it is known to serve them", async () => {
+  // Both reviewed stalls: a host that went offline keeps its last verified status, and a support
+  // check can fail or never settle. Neither may hold the panel; the read itself reports the host.
+  it('reads a host whose support is unproven instead of waiting on it', async () => {
     mocks.capability = 'unknown'
-    mocks.model = folderTaskModel('runtime:wsl-env')
-    renderPanel()
-
-    await Promise.resolve()
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
-    expect(mocks.getMultiRepoStatus).not.toHaveBeenCalled()
-    expect(screen.queryByText('All repos')).toBeNull()
-    expect(screen.queryByText('Source Control is only available for Git repositories')).toBeNull()
-  })
-
-  it('asks an unreachable host anyway so its failure shows, rather than waiting on it', async () => {
-    mocks.capability = 'unknown'
-    mocks.hostEntry = { status: null, checkedAt: 1 }
+    mocks.hostEntry = { status: { capabilities: [] }, checkedAt: 1 }
     mocks.callRuntimeRpc.mockRejectedValue(new Error('runtime_unavailable'))
     mocks.model = folderTaskModel('runtime:wsl-env')
     renderPanel()
 
     await screen.findByText('runtime_unavailable')
     expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks for an Orca update when the host doesn't know the Task Folder RPCs", async () => {
+    mocks.callRuntimeRpc.mockRejectedValue(
+      Object.assign(new Error('Unknown method: git.taskFolderStatus'), { code: 'method_not_found' })
+    )
+    mocks.model = folderTaskModel('runtime:wsl-env')
+    renderPanel()
+
+    await screen.findByText(
+      "Update Orca on Ubuntu-22.04 to see this Task Folder's repositories here"
+    )
+    expect(screen.queryByText('Unknown method: git.taskFolderStatus')).toBeNull()
   })
 
   it('keeps the last repositories but blocks commit after a refresh fails', async () => {
@@ -207,18 +213,5 @@ describe('Task Folder Source Control on the workspace host', () => {
     expect(screen.queryByText('All repos')).toBeNull()
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
     expect(mocks.getMultiRepoStatus).not.toHaveBeenCalled()
-  })
-
-  it('asks for an Orca update on a host without the Task Folder RPCs', async () => {
-    mocks.capability = 'unsupported'
-    mocks.model = folderTaskModel('runtime:wsl-env')
-    renderPanel()
-
-    await waitFor(() =>
-      expect(
-        screen.getByText("Update Orca on Ubuntu-22.04 to see this Task Folder's repositories here")
-      ).toBeTruthy()
-    )
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

@@ -74,7 +74,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   // A folder card's Graph opens in the folder workspace that shows the card.
   const placementWorkspaceId = scope?.placementWorkspaceId
   const { activeWorktree } = props
-  const taskFolder = useTaskFolderSourceControlRoute(
+  const taskFolderRoute = useTaskFolderSourceControlRoute(
     activeWorktree.taskFolderRoot && (activeWorktree.taskFolderMembers?.length ?? 0) > 1
       ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
       : null
@@ -205,10 +205,10 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
           />
-          {taskFolder.route && props.activeWorktree.taskFolderRoot ? (
+          {taskFolderRoute && props.activeWorktree.taskFolderRoot ? (
             <TaskFolderUnifiedSourceControl
               key={props.activeWorktree.id}
-              route={taskFolder.route}
+              route={taskFolderRoute}
               taskFolderRoot={props.activeWorktree.taskFolderRoot}
               members={props.activeWorktree.taskFolderMembers ?? []}
               anchorCheckoutPath={worktreePath}
