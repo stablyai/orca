@@ -3,13 +3,13 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 import { Mic } from 'lucide-react-native'
 import { OrcaSiri } from '../../modules/orca-siri/src/index'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
-import { troubleshootScreenStyles as styles } from '../diagnostics/troubleshoot-screen-styles'
+import { troubleshootScreenStylesSheet } from '../diagnostics/troubleshoot-screen-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-const inputStyles = themedStyleSheet(() => ({
+const inputStylesSheet = themedStyleSheet((colors) => ({
   input: {
     backgroundColor: colors.bgRaised,
     borderRadius: radii.control,
@@ -22,7 +22,8 @@ const inputStyles = themedStyleSheet(() => ({
 }))
 
 function SiriButton({ label, onPress }: { label: string; onPress: () => void }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(troubleshootScreenStylesSheet)
+  const colors = useMobileColors()
   return (
     <Pressable
       style={({ pressed }) => [styles.diagnosticButton, pressed && styles.diagnosticButtonPressed]}
@@ -40,7 +41,9 @@ function describe(error: unknown): string {
 
 // ORCA_SIRI builds only: stores the Mac bridge URL and Siri token in the keychain for the App Intents.
 export function SiriSetupRow() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(troubleshootScreenStylesSheet)
+  const inputStyles = useThemedStyles(inputStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [configuredUrl, setConfiguredUrl] = useState<string | null>(null)
   const [url, setUrl] = useState('')

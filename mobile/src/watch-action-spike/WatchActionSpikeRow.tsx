@@ -7,10 +7,10 @@ import {
   type WatchActionSpikeNativeEvent
 } from '../../modules/orca-watch-action-spike/src/index'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
-import { troubleshootScreenStyles as styles } from '../diagnostics/troubleshoot-screen-styles'
+import { troubleshootScreenStylesSheet } from '../diagnostics/troubleshoot-screen-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { ensureNotificationPermissions } from '../notifications/delivery-policy/notification-permissions'
 import { loadHosts } from '../host-catalog/host-store'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -29,7 +29,8 @@ function time(at: number): string {
 }
 
 function SpikeButton({ label, onPress }: { label: string; onPress: () => void }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(troubleshootScreenStylesSheet)
+  const colors = useMobileColors()
   return (
     <Pressable
       style={({ pressed }) => [styles.diagnosticButton, pressed && styles.diagnosticButtonPressed]}
@@ -43,7 +44,7 @@ function SpikeButton({ label, onPress }: { label: string; onPress: () => void })
 
 // ORCA_WATCH_SPIKE builds only: arms a mirrored notification and shows what each Watch tap did.
 export function WatchActionSpikeRow() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(troubleshootScreenStylesSheet)
   const t = useMobileTranslation()
   const [hosts, setHosts] = useState<readonly HostProfile[]>([])
   const [hostIndex, setHostIndex] = useState(0)
