@@ -122,6 +122,33 @@ export function verifyLeavesBindingPty(
   }
 }
 
+/** Verify the by-leaf PTY index matches a scan of the surfaces' leaves. */
+export function verifyMainPtysForPane(
+  surfaces: MainTerminalSurfaces,
+  leafId: string,
+  actual: readonly string[]
+): void {
+  if (
+    surfaces.worktreeIds.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES ||
+    !isMainLayoutCacheOracleEnabled()
+  ) {
+    return
+  }
+  const expected: string[] = []
+  for (const leaf of surfaces.leaves) {
+    if (leaf.leafId === leafId && leaf.ptyId && !expected.includes(leaf.ptyId)) {
+      expected.push(leaf.ptyId)
+    }
+  }
+  if (expected.length !== actual.length || expected.some((id, at) => id !== actual[at])) {
+    failMainLayoutCacheOracle(
+      'main-ptys-for-pane',
+      `leaf=${leafId}`,
+      diffJsonValues('ptys', actual, expected)
+    )
+  }
+}
+
 function emptySessionRows(
   worktreeId: string
 ): NonNullable<ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>> {

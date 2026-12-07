@@ -4,6 +4,7 @@ import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { MainSurfacePublisher } from './main-terminal-surface-publisher'
+import { mainPtysForPane } from './pty-pane-query'
 
 /** The runtime a publisher belongs to; any runtime instance, held weakly. */
 export type SurfacesOwner = WeakKey
@@ -33,6 +34,18 @@ export function startedMainTerminalSurfaces(runtime: SurfacesOwner): MainSurface
   }
   const state = byRuntime.get(runtime)
   return state?.started ? state : null
+}
+
+/** O(1) main-layout PTY candidates for a pane key when main surfaces are active; null before init. */
+export function mainSurfacesPtysForPane(
+  runtime: SurfacesOwner,
+  paneKey: string
+): readonly string[] | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
+  const publisher = byRuntime.get(runtime)
+  return publisher ? mainPtysForPane(publisher.surfaces(), paneKey) : null
 }
 
 /** A terminal registered: routing may move, so the index re-reads it even before any graph. */
