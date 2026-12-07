@@ -204,6 +204,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.test.ts',
   'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
+  'src/main/freehand/freehand-hook-launcher.win32.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',

@@ -3,9 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkAgentLaunchModelPreferences } from '../../../agent-launch/choices/agent-launch-model-preferences'
+import { buildAgentResumeStartupPlan } from '../../../agent-launch/startup/tui-agent-resume-startup'
+import { extractAgentProviderSession } from '../../../agent-session/lifecycle/agent-session-resume'
 import { resolveAgentSessionOptionLaunch } from '../../../agent-session/options/launch/agent-session-option-launch'
 import { recognizeAgentProcessFromCommandLine } from '../../../agent-status/process/agent-process-recognition'
-import { createHookListenerState } from '../../listener-state'
+import {
+  getAgentLabel as getIdentityAgentLabel,
+  isClaudeAgent as isIdentityClaudeAgent
+} from '../../../agent-status/title/agent-title-identity'
+import {
+  getAgentLabel as getTerminalAgentLabel,
+  isClaudeAgent as isTerminalClaudeAgent,
+  resolveExplicitTerminalTitleAgentType,
+  resolveTerminalTitleAgentType
+} from '../../../agent-status/title/terminal-title-agent-type'
+import type { AgentHookEventPayload } from '../../listener-event'
+import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
+import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeProviderEvent } from '../../provider-dispatch'
 import { normalizeFreehandEvent } from './freehand-events'
 import {
@@ -196,6 +210,10 @@ describe('Freehand hook session safety and normalization', () => {
     expect(recognizeAgentProcessFromCommandLine('python3 -m freehand --resume abc123')?.agent).toBe(
       'freehand'
     )
+    expect(recognizeAgentProcessFromCommandLine('python3 -mfreehand')?.agent).toBe('freehand')
+    expect(recognizeAgentProcessFromCommandLine('python3 -X dev -m freehand')?.agent).toBe(
+      'freehand'
+    )
     expect(recognizeAgentProcessFromCommandLine('freehand -p "summarize diff"')).toBeNull()
     expect(recognizeAgentProcessFromCommandLine('freehand --print -')).toBeNull()
     expect(recognizeAgentProcessFromCommandLine('freehand status')).toBeNull()
@@ -203,6 +221,11 @@ describe('Freehand hook session safety and normalization', () => {
     expect(recognizeAgentProcessFromCommandLine('freehand acp')).toBeNull()
     expect(recognizeAgentProcessFromCommandLine('freehand --model gpt-6.1-sol acp')).toBeNull()
     expect(recognizeAgentProcessFromCommandLine('python3 -m freehand acp')).toBeNull()
+    expect(recognizeAgentProcessFromCommandLine('python3 -mfreehand -p -')).toBeNull()
+    expect(recognizeAgentProcessFromCommandLine('python3.exe -mfreehand -p -')).toBeNull()
+    expect(recognizeAgentProcessFromCommandLine('python3 -X dev -m freehand models')).toBeNull()
+    expect(recognizeAgentProcessFromCommandLine('python3 -X dev -mfreehand acp')).toBeNull()
+    expect(recognizeAgentProcessFromCommandLine('sh /usr/local/bin/freehand models')).toBeNull()
     expect(
       recognizeAgentProcessFromCommandLine('python3 /Users/me/.local/bin/freehand -p "task"')
     ).toBeNull()
@@ -483,5 +506,290 @@ describe('Freehand hook session safety and normalization', () => {
     )
     expect(resolved.args).toEqual(['--model', 'gpt-6.1-sol', '--effort', 'none'])
     expect(resolved.appliedValues).toEqual({ model: 'gpt-6.1-sol', effort: 'none' })
+  })
+
+  it('keeps turn identity stable on messages.json fallback, enforces size cap, and distinguishes repeated prompts', () => {
+    const freehandHome = makeTempDir('orca-fh-fallback-turn-')
+    const sessionId = '20261208-110000-fb0001'
+    const sessionDir = join(freehandHome, 'sessions', sessionId)
+    mkdirSync(join(sessionDir, 'log'), { recursive: true })
+    const messagesPath = join(sessionDir, 'messages.json')
+    const journalPath = join(sessionDir, 'log', 'journal.jsonl')
+
+    writeFileSync(messagesPath, JSON.stringify([{ items: 0, text: 'Run unit tests', time: 100 }]))
+    writeFileSync(
+      journalPath,
+      `${JSON.stringify({ kind: 'user', text: '<context>env</context>\n\nRun unit tests', ts: 100 })}\n`
+    )
+
+    const state = createHookListenerState()
+    const paneKey = 'tab-1:leaf-fb'
+    const preSnap = readFreehandSessionTurnSnapshot(
+      { session: sessionId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    const preBash = normalizeFreehandEvent(
+      state,
+      'pre_bash',
+      preSnap.prompt?.text ?? '',
+      paneKey,
+      { session: sessionId, command: 'pnpm test' },
+      preSnap
+    )
+    expect(preBash?.toolInput).toBe('pnpm test')
+
+    // Oversized messages.json (> 2 MiB) is rejected on fd read and falls back to journal.jsonl with identical turn identity.
+    writeFileSync(
+      messagesPath,
+      JSON.stringify([{ items: 0, text: 'x'.repeat(2 * 1024 * 1024 + 64), time: 100 }])
+    )
+    const postSnap = readFreehandSessionTurnSnapshot(
+      { session: sessionId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    expect(postSnap.prompt?.text).toBe('Run unit tests')
+    expect(postSnap.prompt?.interactionKey).toBe(preSnap.prompt?.interactionKey)
+
+    const postBash = normalizeFreehandEvent(
+      state,
+      'post_bash',
+      postSnap.prompt?.text ?? '',
+      paneKey,
+      { session: sessionId, command: 'pnpm test', exit_code: 0 },
+      postSnap
+    )
+    expect(postBash?.toolInput).toBe('pnpm test')
+
+    // Repeated identical prompt in messages.json while journal.jsonl still lags must not reuse turn 1 identity.
+    writeFileSync(
+      messagesPath,
+      JSON.stringify([
+        { items: 0, text: 'Run unit tests', time: 100 },
+        { items: 1, text: 'Run unit tests', time: 200 }
+      ])
+    )
+    const laggingTurn2Snap = readFreehandSessionTurnSnapshot(
+      { session: sessionId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    expect(laggingTurn2Snap.prompt?.text).toBe('Run unit tests')
+    expect(laggingTurn2Snap.prompt?.interactionKey).not.toBe(preSnap.prompt?.interactionKey)
+
+    // Once journal.jsonl flushes turn 2 and messages.json later fails, turn 2 retains its own turn identity.
+    writeFileSync(
+      journalPath,
+      `${[
+        JSON.stringify({ kind: 'user', text: '<context>env</context>\n\nRun unit tests', ts: 100 }),
+        JSON.stringify({ kind: 'assistant', text: 'Done.', ts: 110 }),
+        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 200 })
+      ].join('\n')}\n`
+    )
+    rmSync(messagesPath)
+    const turn2FallbackSnap = readFreehandSessionTurnSnapshot(
+      { session: sessionId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    expect(turn2FallbackSnap.prompt?.text).toBe('Run unit tests')
+    expect(turn2FallbackSnap.prompt?.interactionKey).toBe(laggingTurn2Snap.prompt?.interactionKey)
+
+    // A third identical prompt appended to journal.jsonl gets another distinct interactionKey.
+    writeFileSync(
+      journalPath,
+      `${[
+        JSON.stringify({ kind: 'user', text: '<context>env</context>\n\nRun unit tests', ts: 100 }),
+        JSON.stringify({ kind: 'assistant', text: 'Done.', ts: 110 }),
+        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 200 }),
+        JSON.stringify({ kind: 'assistant', text: 'Done again.', ts: 210 }),
+        JSON.stringify({ kind: 'user', text: 'Run unit tests', ts: 300 })
+      ].join('\n')}\n`
+    )
+    const thirdTurnSnap = readFreehandSessionTurnSnapshot(
+      { session: sessionId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    expect(thirdTurnSnap.prompt?.text).toBe('Run unit tests')
+    expect(thirdTurnSnap.prompt?.interactionKey).not.toBe(turn2FallbackSnap.prompt?.interactionKey)
+
+    // messages.json read before journal.jsonl exists still keeps turn identity when post_bash falls back to journal.
+    const delayedId = '20261208-110500-fb0002'
+    const delayedDir = join(freehandHome, 'sessions', delayedId)
+    mkdirSync(join(delayedDir, 'log'), { recursive: true })
+    writeFileSync(
+      join(delayedDir, 'messages.json'),
+      JSON.stringify([{ items: 0, text: 'Check lint', time: 400 }])
+    )
+    const beforeJournal = readFreehandSessionTurnSnapshot(
+      { session: delayedId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    rmSync(join(delayedDir, 'messages.json'))
+    writeFileSync(
+      join(delayedDir, 'log', 'journal.jsonl'),
+      `${JSON.stringify({ kind: 'user', text: 'Check lint', ts: 400 })}\n`
+    )
+    const afterJournalFallback = readFreehandSessionTurnSnapshot(
+      { session: delayedId },
+      { env: { FREEHAND_HOME: freehandHome } }
+    )
+    expect(afterJournalFallback.prompt?.interactionKey).toBe(beforeJournal.prompt?.interactionKey)
+  })
+
+  it('captures and preserves Freehand session cwd across hooks and resumes in that directory', () => {
+    expect(
+      extractAgentProviderSession('freehand', {
+        session: '20261208-111000-cwd001',
+        cwd: '/Users/dev/project/packages/app'
+      })
+    ).toEqual({
+      key: 'session_id',
+      id: '20261208-111000-cwd001',
+      cwd: '/Users/dev/project/packages/app'
+    })
+
+    const state = createHookListenerState()
+    const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
+    const admit = (event: AgentHookEventPayload | null) => {
+      if (event) {
+        admitLegacyAgentStatus(state, 'main-status-update', event, {
+          kind: 'current-producer',
+          servingReadiness: { servingReady: true }
+        })
+      }
+    }
+
+    const start = normalizeHookPayload(
+      state,
+      'freehand',
+      {
+        paneKey,
+        tabId: 'tab-1',
+        payload: {
+          event: 'on_session_start',
+          session: '20261208-111000-cwd001',
+          cwd: '/Users/dev/project/packages/app'
+        }
+      },
+      'production'
+    )
+    expect(start?.providerSession).toEqual({
+      key: 'session_id',
+      id: '20261208-111000-cwd001',
+      cwd: '/Users/dev/project/packages/app'
+    })
+    admit(start)
+
+    // Later hooks that report a different cwd or omit cwd keep the initial session working directory.
+    const midTurn = normalizeHookPayload(
+      state,
+      'freehand',
+      {
+        paneKey,
+        tabId: 'tab-1',
+        payload: {
+          event: 'pre_bash',
+          session: '20261208-111000-cwd001',
+          cwd: '/Users/dev/project/other',
+          command: 'ls'
+        }
+      },
+      'production'
+    )
+    expect(midTurn?.providerSession).toEqual({
+      key: 'session_id',
+      id: '20261208-111000-cwd001',
+      cwd: '/Users/dev/project/packages/app'
+    })
+    admit(midTurn)
+
+    const followUp = normalizeHookPayload(
+      state,
+      'freehand',
+      {
+        paneKey,
+        tabId: 'tab-1',
+        payload: {
+          event: 'post_turn',
+          session: '20261208-111000-cwd001',
+          status: 'replied'
+        }
+      },
+      'production'
+    )
+    expect(followUp?.providerSession).toEqual({
+      key: 'session_id',
+      id: '20261208-111000-cwd001',
+      cwd: '/Users/dev/project/packages/app'
+    })
+    admit(followUp)
+
+    // A new Freehand session on the same pane adopts its own cwd.
+    const nextSession = normalizeHookPayload(
+      state,
+      'freehand',
+      {
+        paneKey,
+        tabId: 'tab-1',
+        payload: {
+          event: 'on_session_start',
+          session: '20261208-112000-cwd002',
+          cwd: '/Users/dev/project/packages/api'
+        }
+      },
+      'production'
+    )
+    expect(nextSession?.providerSession).toEqual({
+      key: 'session_id',
+      id: '20261208-112000-cwd002',
+      cwd: '/Users/dev/project/packages/api'
+    })
+
+    const plan = buildAgentResumeStartupPlan({
+      agent: 'freehand',
+      providerSession: followUp!.providerSession!,
+      cmdOverrides: {},
+      platform: 'darwin',
+      launchCwd: '/Users/dev/project'
+    })
+    expect(plan?.launchCommand).toBe(
+      "cd '/Users/dev/project/packages/app' && freehand '--resume' '20261208-111000-cwd001'"
+    )
+  })
+
+  it('matches only controlled Freehand titles and never hijacks task text mentioning freehand', () => {
+    expect(getIdentityAgentLabel('⠋ Implement freehand support')).toBe('Claude Code')
+    expect(isIdentityClaudeAgent('⠋ Implement freehand support')).toBe(true)
+    expect(getTerminalAgentLabel('⠋ Implement freehand support')).toBe('Claude Code')
+    expect(isTerminalClaudeAgent('⠋ Implement freehand support')).toBe(true)
+    expect(resolveTerminalTitleAgentType('⠋ Implement freehand support')).toBe('claude')
+
+    expect(getIdentityAgentLabel('OpenCode working on freehand drawing')).toBe('OpenCode')
+    expect(getTerminalAgentLabel('OpenCode working on freehand drawing')).toBe('OpenCode')
+    expect(resolveTerminalTitleAgentType('OpenCode working on freehand drawing')).toBe('opencode')
+    expect(resolveExplicitTerminalTitleAgentType('OpenCode working on freehand drawing')).toBe(
+      'opencode'
+    )
+
+    for (const nonIdentity of ['freehand drawing notes', 'Freehand: refactor canvas']) {
+      expect(getIdentityAgentLabel(nonIdentity)).toBeNull()
+      expect(getTerminalAgentLabel(nonIdentity)).toBeNull()
+      expect(resolveTerminalTitleAgentType(nonIdentity)).toBeNull()
+      expect(resolveExplicitTerminalTitleAgentType(nonIdentity)).toBeNull()
+    }
+
+    expect(isIdentityClaudeAgent('⠋ Freehand')).toBe(false)
+    expect(isTerminalClaudeAgent('⠋ Freehand')).toBe(false)
+    for (const controlled of [
+      '⠋ Freehand',
+      'Freehand ready',
+      'Freehand - action required',
+      'Freehand',
+      'freehand',
+      'freehand.exe'
+    ]) {
+      expect(getIdentityAgentLabel(controlled)).toBe('Freehand')
+      expect(getTerminalAgentLabel(controlled)).toBe('Freehand')
+      expect(resolveTerminalTitleAgentType(controlled)).toBe('freehand')
+      expect(resolveExplicitTerminalTitleAgentType(controlled)).toBe('freehand')
+    }
   })
 })

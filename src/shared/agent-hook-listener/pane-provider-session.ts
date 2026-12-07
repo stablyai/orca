@@ -208,17 +208,17 @@ function continuedProviderSession(
   return sameAgent && continues ? previous?.providerSession : undefined
 }
 
-/** The folder the pane's agent started in. Only Claude/Codex hooks are known to report it (Cursor's cwd is a shell command's). */
+/** The folder the pane's agent started in. Claude/Codex/Freehand hooks report it (Cursor's cwd is a shell command's). */
 function readAgentCwd(
   source: AgentHookSource,
   hookPayload: Record<string, unknown>,
   continued: AgentProviderSessionMetadata | undefined
 ): string | undefined {
-  if (source !== 'claude' && source !== 'codex') {
+  if (source !== 'claude' && source !== 'codex' && source !== 'freehand') {
     return undefined
   }
   const reported = readPathFromKeys(hookPayload, ['cwd'])
-  if (source === 'codex') {
+  if (source === 'codex' || source === 'freehand') {
     return continued?.cwd ?? reported
   }
   // Only SessionStart names Claude's launch folder; later hooks follow its Bash tool's `cd`.

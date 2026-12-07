@@ -521,7 +521,7 @@
 1 src/main/zcode/hook-config-json.ts
 9 src/shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-cursor.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-roster.ts
-2 src/shared/agent-hook-listener/providers/freehand/freehand-session-files.ts # bounded session file read on Freehand hook events, matching jcode-session-files.ts
+4 src/shared/agent-hook-listener/providers/freehand/freehand-session-files.ts # bounded fd read (openSync/fstatSync/readSync/closeSync) on Freehand hook events to enforce byte cap without stat-then-read TOCTOU
 3 src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts
 2 src/shared/agent-hook-listener/providers/jcode/jcode-session-files.ts
 1 src/shared/agent-hook-listener/providers/muse/muse-session-log.ts

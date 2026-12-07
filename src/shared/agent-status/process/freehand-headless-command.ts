@@ -1,5 +1,10 @@
+import {
+  findInterpreterEntrypoint,
+  isInterpreterProcessName
+} from './agent-command-line-entrypoint'
 import { optionName } from './print-mode-headless-command'
 
+const PROCESS_EXTENSION_RE = /\.(?:exe|cmd|bat|ps1)$/i
 const FREEHAND_PRINT_FLAGS = new Set(['-p', '--print', '-h', '--help', '--version'])
 const FREEHAND_VALUE_OPTIONS = new Set([
   '--model',
@@ -27,20 +32,16 @@ const FREEHAND_NON_INTERACTIVE_SUBCOMMANDS = new Set([
 ])
 
 function freehandArgsStartIndex(tokens: readonly string[]): number {
-  const first = tokens[0]?.split(/[\\/]/).pop()?.toLowerCase() ?? ''
-  if (!/^python(?:\d+(?:\.\d+)*)?(?:\.exe)?$/.test(first)) {
+  const rawFirst = tokens[0]?.trim().replace(/^["']|["']$/g, '') ?? ''
+  const first = (rawFirst.split(/[\\/]/).pop()?.toLowerCase() ?? '').replace(
+    PROCESS_EXTENSION_RE,
+    ''
+  )
+  if (!isInterpreterProcessName(first)) {
     return 1
   }
-  for (let index = 1; index < tokens.length; index += 1) {
-    const token = tokens[index]
-    if (token === '-m' && tokens[index + 1]) {
-      return index + 2
-    }
-    if (!token.startsWith('-')) {
-      return index + 1
-    }
-  }
-  return tokens.length
+  const entrypoint = findInterpreterEntrypoint(tokens, first)
+  return entrypoint ? entrypoint.index + 1 : tokens.length
 }
 
 /** Headless `-p/--print` runs and utility subcommands cannot host an interactive Freehand pane. */

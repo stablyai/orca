@@ -12,6 +12,7 @@ import { CLAUDE_IDLE, containsAgentSpinnerGlyph } from './agent-title-glyphs'
 import {
   isClaudeManagementTitle,
   isCursorAgentTitle,
+  isFreehandAgentTitle,
   isGeminiTerminalTitle,
   isPiAgentTitle
 } from './agent-title-core'
@@ -44,7 +45,9 @@ function computeIsClaudeAgent(title: string): boolean {
   }
   if (containsAgentSpinnerGlyph(title)) {
     // Other agents use braille too; require controlled Cursor identity rather than a task-text token.
-    return !isCursorAgentTitle(title) && !lower.includes('openclaude')
+    return (
+      !isCursorAgentTitle(title) && !isFreehandAgentTitle(title) && !lower.includes('openclaude')
+    )
   }
 
   const trimmedTitle = title.trimStart()
@@ -119,9 +122,6 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'jcode') || isJcodeIdentityTerminalTitle(title)) {
     return 'Jcode'
   }
-  if (titleHasAgentName(title, 'freehand')) {
-    return 'Freehand'
-  }
   if (titleHasAgentName(title, 'antigravity') || AGY_AGENT_NAME_RE.test(title)) {
     return 'Antigravity'
   }
@@ -140,6 +140,10 @@ function computeAgentLabel(title: string): string | null {
   // Cursor is ordinary vocabulary: match its closed title set before Claude claims the braille frame (matching @cursor routing).
   if (isCursorAgentTitle(title)) {
     return 'Cursor'
+  }
+  // Freehand is ordinary vocabulary: match its closed title set before Claude claims the braille frame.
+  if (isFreehandAgentTitle(title)) {
+    return 'Freehand'
   }
   if (DROID_AGENT_NAME_RE.test(title)) {
     return 'Droid'

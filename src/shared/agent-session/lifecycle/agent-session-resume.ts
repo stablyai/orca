@@ -271,7 +271,11 @@ export function extractAgentProviderSession(
     }
     case 'freehand': {
       const id = readSessionId(payload, ['session', 'session_id', 'sessionId'])
-      return id ? { key: 'session_id', id } : null
+      if (!id) {
+        return null
+      }
+      const cwd = readPathFromKeys(payload, ['cwd'])
+      return cwd ? { key: 'session_id', id, cwd } : { key: 'session_id', id }
     }
     // OMP keeps id-based resume while optionally locating its native-chat transcript.
     case 'omp': {
