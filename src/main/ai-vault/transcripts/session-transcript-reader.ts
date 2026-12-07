@@ -15,7 +15,11 @@ import {
 import { isZstdTranscriptPath } from '../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { readResumableAntigravityChunkTranscript } from '../scanners/antigravity/antigravity-chunk-resumable-reader'
-import type { ResumableSessionParseState, SessionFileCandidate } from '../session-scanner-types'
+import {
+  fileVersionStamp,
+  type ResumableSessionParseState,
+  type SessionFileCandidate
+} from '../session-scanner-types'
 import {
   invalidateSessionParseCacheEntry,
   type SessionParseResumePoint
@@ -259,7 +263,7 @@ export async function readWholeTranscript(
     throwIfAiVaultScanCancelled(args.signal)
     channel.finishRead({
       session: consumerSession,
-      byteOffset: file.sizeBytes ?? 0,
+      byteOffset: fileVersionStamp(file) ?? 0,
       incomplete: false
     })
     return session

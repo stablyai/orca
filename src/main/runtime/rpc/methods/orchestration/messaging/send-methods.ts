@@ -9,14 +9,19 @@ import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
-import { resolveBareOrchestrationRecipient, type SendRecipientWarning } from './recipient-routing'
+import {
+  assertDispatchMailboxDeliverable,
+  resolveBareOrchestrationRecipient,
+  type SendRecipientWarning
+} from './recipient-routing'
 import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
-import { deliverPointToPointMessage } from './send-point-to-point-delivery'
+import { sendPointToPointMessage } from './send-point-to-point'
+import { verifyReadOnlyWorkerDone } from '../../../../orchestration/workers/readonly/worker-readonly-orchestration'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -30,6 +35,7 @@ import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
+import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
@@ -190,16 +196,13 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (passiveNote) {
           return passiveNote
         }
-        let addressedDispatchId = to.startsWith('dispatch:')
-          ? to.slice('dispatch:'.length)
+        let addressedDispatchId = to.startsWith('dispatch:') ? to.slice(9) : undefined
+        const federatedTarget = addressedDispatchId
+          ? db.getFederatedDispatch(addressedDispatchId)
           : undefined
-        const federatedTarget =
-          addressedDispatchId && to === `dispatch:${addressedDispatchId}`
-            ? db.getFederatedDispatch(addressedDispatchId)
-            : undefined
         assertFollowUpForItem(forItem, !federatedTarget)
-        // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
+          // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
           const target = resolveLocalDispatchSendTarget({
             ctx: context,
             runtime,
@@ -208,7 +211,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             from,
             params,
             forItem,
-            planFollowUp
+            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
           })
           const resolved = target instanceof Promise ? await target : target
           if (resolved.kind === 'started') {
@@ -258,8 +261,16 @@ export const ORCHESTRATION_SEND_METHODS = [
           },
           withSendWarnings
         )
-        return deliverPointToPointMessage({
-          params,
+        // Async Git verification runs before admission so the waiter check and insert stay synchronous.
+        const sendParams = await verifyReadOnlyWorkerDone(runtime, db, routing.dispatchId, params)
+        const fed = Boolean(federatedTarget)
+        const admit = admitPointToPointDelivery(context, to, sendParams, fed, addressedDispatchId)
+        const takenByWaiter = admit instanceof Promise ? await admit : admit
+        if (admit instanceof Promise && addressedDispatchId) {
+          assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
+        }
+        const sent = sendPointToPointMessage({
+          params: sendParams,
           runtime,
           db,
           from,
@@ -272,12 +283,12 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
-          sentSessionRequest,
+          takenByWaiter,
+          sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
-          federatedTarget,
-          withSendWarnings: (sent) =>
-            finished?.receipt(withSendReceipt(sent)) ?? withSendReceipt(sent)
+          withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
         })
+        return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, sendParams.type)
       }
       return sendGroupMessage({
         params,

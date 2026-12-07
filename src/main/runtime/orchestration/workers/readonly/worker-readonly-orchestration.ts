@@ -274,9 +274,7 @@ export function inheritTerminalRetryReadOnly<
   return prior.readonly ? { ...params, readonly: true } : params
 }
 
-export async function applyWorkerDoneReadOnlyVerification<
-  T extends { type?: string; payload?: string }
->(
+export async function verifyReadOnlyWorkerDone<T extends { type?: string; payload?: string }>(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string | undefined,

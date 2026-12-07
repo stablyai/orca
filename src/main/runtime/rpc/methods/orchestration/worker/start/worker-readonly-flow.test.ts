@@ -679,7 +679,10 @@ describe('worker-start --readonly -> worker_done flow', () => {
               readOnly: true,
               heldSends: () => []
             },
+            operationalRevision: 0,
             journal: {
+              cursor: () => ({ epoch: 'e', sequence: 1 }),
+              physicalCursor: () => ({ epoch: 'e', sequence: 1 }),
               reads: {
                 outgrownChild: async () => ({ signedOut: false, usageLimited: false }),
                 input: async () => ({})
@@ -710,8 +713,8 @@ describe('worker-start --readonly -> worker_done flow', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retainedWork stub reports idle child.
         retainedWork: () => retainedWork as never,
         readStopping: async () => false,
-        stopOutgrownAgent: async () => {
-          stopCalled = true
+        stopOutgrownAgent: async (_sessionId: string, onlyIf?: () => boolean) => {
+          stopCalled = onlyIf?.() ?? true
         }
       })
       await retire(SESSION_Y, undefined, undefined)

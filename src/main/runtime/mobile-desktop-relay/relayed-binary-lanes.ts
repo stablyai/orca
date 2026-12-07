@@ -54,7 +54,7 @@ export class RelayedBinaryLanes {
   claim(link: RelayLink, request: LaneRequest): boolean {
     const refusal = this.refuseClaim(link, request)
     if (refusal) {
-      link.phone.reply(refusal)
+      link.phone.reply(refusal, request.method)
     }
     return refusal === null
   }

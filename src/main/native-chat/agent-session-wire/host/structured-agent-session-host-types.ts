@@ -1,4 +1,4 @@
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AdmittedMessage } from './structured-agent-session-admitted-message'
 import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -163,8 +163,6 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
-  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
-  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {
@@ -253,6 +251,12 @@ export type StructuredAgentSessionHostDeps = {
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
     setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
+    /** Earliest reset among other cooling-down accounts when switching is on. */
+    earliestSwitchResetAt?: (r: AgentSessionRecord, now: number, at?: number) => number | undefined
+    /** Whether automatic account switching is currently enabled on this host. */
+    isAutomaticAccountSwitchingOn?: () => boolean
+    /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
+    allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -359,6 +363,8 @@ export type StructuredAgentSessionConversationNaming = {
   /** Saves the user's name for the chat; null when the host has no such chat. `name` is what the
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
+  /** Applies an automatic provider title unless auto-naming is off or a user, worker, or bot/Home chat owns the name. */
+  setProviderName: (sessionId: string, name: string) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
@@ -374,6 +380,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
+  /** Told once, as a picked message is first handed over: its one admission notice. */
+  onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
   captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
   /** Re-checks account selection after pre-dispatch waits so a switch moves the send before dispatch. */
@@ -403,16 +411,6 @@ export type StructuredAgentSessionConversationDelivery = {
   ) => Promise<void>
 }
 
-/** A message a session took, as its host admitted it. */
-export type AdmittedMessage = {
-  sessionId: string
-  workspaceId: string
-  /** The send's id; its journal item is `agentJournalSubmissionKey(clientMessageId)`. */
-  clientMessageId: string
-  body: AgentJournalMessageItem
-  /** Sent into the running turn rather than opening one. */
-  joinsRunningTurn: boolean
-}
-
+export type { AdmittedMessage }
 export type { StructuredAgentSessionLifetimeContext } from '../termination/structured-agent-session-host-lifetime'
 export type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'

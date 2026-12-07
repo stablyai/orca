@@ -1,4 +1,3 @@
-import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
 import type {
   RuntimeFileDownloadResult,
   RuntimeFileOperationArgs,
@@ -7,6 +6,7 @@ import type {
 } from '../runtime-file-client-types'
 import {
   assertExternalSshReadOwnership,
+  getRelativePathInsideWorktree,
   getRemoteFileArgs,
   hasRemoteRuntimeOwner,
   localAccess,
@@ -22,7 +22,10 @@ import {
   readHostFilePreview,
   readHostFileOutsideWorkspaces
 } from '../grants/runtime-terminal-artifact-read'
-import { readRemoteFilePreview } from './runtime-paged-file-read'
+import {
+  readRemoteFilePreview,
+  type RendererRuntimeFilePreviewResult
+} from './runtime-paged-file-read'
 import { readRuntimeAttachmentPreview } from './runtime-attachment-preview-read'
 import { downloadRemoteRuntimeFile } from './runtime-remote-file-download'
 
@@ -43,6 +46,21 @@ export async function readRuntimeFileContent(
     isBinary: false,
     ...(result.fileIdentity ? { fileIdentity: result.fileIdentity } : {})
   }
+}
+
+/** Reads a file of the worktree behind a file-operation context. */
+export function readWorktreeFileContent(
+  context: RuntimeFileOperationArgs,
+  filePath: string
+): Promise<RuntimeReadableFileContent> {
+  return readRuntimeFileContent({
+    target: context.target,
+    filePath,
+    relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
+    worktreeId: context.worktreeId ?? undefined,
+    connectionId: context.connectionId,
+    expectedExternalSshTargetId: context.expectedExternalSshTargetId
+  })
 }
 
 async function readRuntimeFileContentAsStored({
@@ -101,8 +119,9 @@ async function readRuntimeFileContentAsStored({
 export async function readRuntimeFilePreview(
   context: RuntimeFileOperationArgs,
   filePath: string,
-  access?: LocalFileAccess
-): Promise<RuntimeFilePreviewResult> {
+  access?: LocalFileAccess,
+  options?: { preferBinaryBytes?: boolean }
+): Promise<RendererRuntimeFilePreviewResult> {
   assertExternalSshReadOwnership(
     context.target,
     context.connectionId,
@@ -147,7 +166,7 @@ export async function readRuntimeFilePreview(
       relativePath: remoteArgs.relativePath,
       expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
     },
-    { pageOversized: true }
+    { pageOversized: true, preferBinaryBytes: options?.preferBinaryBytes }
   )
 }
 
