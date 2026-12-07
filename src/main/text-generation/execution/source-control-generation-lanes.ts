@@ -81,20 +81,21 @@ export function runCancelableLocalGeneration<T>(
         }, timeoutMs)
       : undefined
   setLocalGenerationCancelToken(laneKey, cancel)
-  const attempt = Promise.resolve()
-    .then(() => run(() => canceled.signal.aborted, signal))
-    .catch((error: unknown) => {
-      if (canceled.signal.aborted) {
-        return CANCELED_GENERATION_RESULT
+  // Start `run` in this tick, as callers always had it; only its failures go through the promise.
+  const attempt = new Promise<T>((resolve) =>
+    resolve(run(() => canceled.signal.aborted, signal))
+  ).catch((error: unknown) => {
+    if (canceled.signal.aborted) {
+      return CANCELED_GENERATION_RESULT
+    }
+    if (timedOut?.signal.aborted && timeoutMs !== undefined) {
+      return {
+        success: false as const,
+        ...textGenerationFailure('timedOut', { seconds: timeoutMs / 1000 })
       }
-      if (timedOut?.signal.aborted && timeoutMs !== undefined) {
-        return {
-          success: false as const,
-          ...textGenerationFailure('timedOut', { seconds: timeoutMs / 1000 })
-        }
-      }
-      throw error
-    })
+    }
+    throw error
+  })
   return Promise.race([attempt, settledEarly.promise]).finally(() => {
     if (timer !== undefined) {
       clearTimeout(timer)

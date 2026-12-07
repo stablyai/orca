@@ -147,7 +147,12 @@ describe('Claude background task rows', () => {
       message: {
         role: 'assistant',
         content: [
-          { type: 'tool_use', id: bashCall, name: 'Bash', input: { command: 'make', run_in_background: true } }
+          {
+            type: 'tool_use',
+            id: bashCall,
+            name: 'Bash',
+            input: { command: 'make', run_in_background: true }
+          }
         ]
       }
     })

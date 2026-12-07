@@ -1,6 +1,6 @@
-import { EventEmitter } from 'node:events'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
 import { runGenerationRequest } from '../agent-generation-request'
 import { discoverCommitMessageModelsLocal } from '../commit-message-text-generation'
 import { rememberManagedAgentRelease } from '../../managed-agent-cli/managed-agent-cli-registry'
@@ -9,7 +9,9 @@ import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generatio
 
 // Host install dirs are searched whatever PATH says, so the user's own install is a stub here.
 const lookup = vi.hoisted(() =>
-  vi.fn<(name: string, options?: { pathEnv?: string | null; signal?: AbortSignal }) => Promise<string>>()
+  vi.fn<
+    (name: string, options?: { pathEnv?: string | null; signal?: AbortSignal }) => Promise<string>
+  >()
 )
 vi.mock('../../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync: lookup
@@ -157,17 +159,12 @@ describe('managed agent copies in text tasks', () => {
     rememberManagedAgentRelease('claude', release)
     const found = Promise.withResolvers<string>()
     lookup.mockReturnValue(found.promise)
-    const child = Object.assign(new EventEmitter(), {
-      stdout: new EventEmitter(),
-      stderr: new EventEmitter(),
-      stdin: { end: vi.fn(), on: vi.fn() },
-      kill: vi.fn(() => {
-        queueMicrotask(() => child.emit('close', null, 'SIGTERM'))
-        return true
-      }),
-      pid: 4242
+    const child = createFakeSpawnedChild()
+    child.kill.mockImplementation(() => {
+      queueMicrotask(() => child.emit('close', null, 'SIGTERM'))
+      return true
     })
-    const spawnAgent = vi.fn(() => child as never)
+    const spawnAgent = vi.fn(() => child)
     const run = runGenerationRequest({
       params: { agentId: 'claude', model: 'sonnet' },
       prompt: 'Write a commit message.',
@@ -181,6 +178,12 @@ describe('managed agent copies in text tasks', () => {
     await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(1))
     // 40s remain of the 60s budget, not another full 60s.
     await vi.advanceTimersByTimeAsync(SOURCE_CONTROL_GENERATION_TIMEOUT_MS - 20_000)
-    expect(await run).toMatchObject({ success: false, errorCode: 'timedOut' })
+    // The user waited the whole budget, so the message names it rather than the 40s remainder.
+    expect(await run).toMatchObject({
+      success: false,
+      errorCode: 'timedOut',
+      error: 'Generation timed out after 60s.',
+      errorParams: { seconds: 60 }
+    })
   })
 })
