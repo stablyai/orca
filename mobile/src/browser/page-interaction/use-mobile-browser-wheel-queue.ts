@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from '../screencast/browser-screencast-protocol'
+import { shouldSurfaceBrowserError } from '../screencast/mobile-browser-frame-state'
 import { browserPointerMove, browserPointerWheel } from './mobile-browser-command-operations'
 import type { BrowserPageParams } from './use-mobile-browser-request'
 import {
@@ -39,10 +40,12 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
   const commandGenerationRef = useRef(0)
   const commandsMountedRef = useRef(false)
   const lastMovedGestureIdRef = useRef<number | null>(null)
+  const lastWarnedGestureIdRef = useRef<number | null>(null)
 
   useLayoutEffect(() => {
     commandsMountedRef.current = true
     lastMovedGestureIdRef.current = null
+    lastWarnedGestureIdRef.current = null
     return () => {
       commandsMountedRef.current = false
       commandGenerationRef.current += 1
@@ -100,8 +103,17 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
         if (generation === commandGenerationRef.current) {
           setError(null)
         }
-      } catch {
-        // Scroll bursts race navigation; keep usable stream instead of replacing it with transient selector errors.
+      } catch (error) {
+        // Scroll bursts race navigation; keep the live stream, but log non-transient failures for diagnostics.
+        const message = error instanceof Error ? error.message : String(error)
+        if (
+          generation === commandGenerationRef.current &&
+          shouldSurfaceBrowserError(message) &&
+          lastWarnedGestureIdRef.current !== pending.gestureId
+        ) {
+          lastWarnedGestureIdRef.current = pending.gestureId
+          console.warn('[mobile-browser] mouseWheel failed:', message)
+        }
       } finally {
         if (generation === commandGenerationRef.current) {
           wheelCommandInFlightRef.current = false
