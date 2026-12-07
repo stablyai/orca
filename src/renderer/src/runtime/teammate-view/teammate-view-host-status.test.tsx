@@ -26,6 +26,7 @@ import { teammateViewHostId } from '../../../../shared/workspace/identity/teamma
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { setLocalRuntimeCapabilitiesForTests } from '../hosts/capabilities/local-runtime-capabilities'
@@ -45,7 +46,7 @@ const AGENT = {
   shareViewer: undefined
 } as const
 
-const VIEW_STATUS = {
+const VIEW_STATUS: RuntimeStatus = {
   runtimeId: 'runtime-host',
   machineName: "Owner's MacBook Pro",
   rendererGraphEpoch: 1,
