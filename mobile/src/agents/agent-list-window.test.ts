@@ -76,7 +76,7 @@ function windowFor(
     groupsShown: 20,
     workersShown: {},
     openByDefault: settle(null, groupBy === 'status' ? [] : sections).openByDefault ?? new Set(),
-    toggled: () => false,
+    disclosure: () => undefined,
     ...state
   })
 }
@@ -109,7 +109,7 @@ describe('Agents tab load order at owner scale', () => {
     const sections = listFor('status')
     const more = windowFor(sections, 'status', {
       shown: { done: 35 },
-      toggled: (key) => key === agentSectionDisclosureKey('status', 'idle')
+      disclosure: (key) => (key === agentSectionDisclosureKey('status', 'idle') ? true : undefined)
     })
     const done = more.sections.find((s) => s.key === 'done')
     const idle = more.sections.find((s) => s.key === 'idle')
@@ -135,7 +135,8 @@ describe('Agents tab load order at owner scale', () => {
     expect([big.total, big.remaining]).toEqual([640, 635])
 
     const workers = windowFor(sections, 'workspace', {
-      toggled: (key) => key === agentWorkersDisclosureKey(`mac:${COORDINATOR}`)
+      disclosure: (key) =>
+        key === agentWorkersDisclosureKey(`mac:${COORDINATOR}`) ? true : undefined
     }).sections[0].data
     expect(workers.filter((item) => item.kind === 'row' && item.row.depth > 0)).toHaveLength(25)
     expect(workers.find((item) => item.kind === 'workers-more')).toMatchObject({ remaining: 275 })
@@ -194,8 +195,10 @@ describe('Agents tab load order at owner scale', () => {
     ] as const) {
       const sections = listFor(groupBy)
       const paging = settle(null, groupBy === 'status' ? [] : sections)
-      const toggleKey = agentSectionDisclosureKey(groupBy, key, true)
-      const closed = windowFor(sections, groupBy, { toggled: (k) => k === toggleKey })
+      const disclosureKey = agentSectionDisclosureKey(groupBy, key)
+      const closed = windowFor(sections, groupBy, {
+        disclosure: (k) => (k === disclosureKey ? false : undefined)
+      })
       const entry = closed.sections.find((s) => s.key === key)
       if (!entry) {
         throw new Error(`no ${key} section`)
@@ -211,11 +214,14 @@ describe('Agents tab load order at owner scale', () => {
     const sections = listFor('workspace')
     const [first, , , fourth] = sections
     // The user closed the leading group and opened the fourth.
-    const toggled = (key: string) =>
-      key === agentSectionDisclosureKey('workspace', first.key, true) ||
-      key === agentSectionDisclosureKey('workspace', fourth.key)
+    const disclosure = (key: string) =>
+      key === agentSectionDisclosureKey('workspace', first.key)
+        ? false
+        : key === agentSectionDisclosureKey('workspace', fourth.key)
+          ? true
+          : undefined
     const openOf = (openByDefault: ReadonlySet<string>) => {
-      const view = windowFor(sections, 'workspace', { toggled, openByDefault })
+      const view = windowFor(sections, 'workspace', { disclosure, openByDefault })
       return view.sections.slice(0, 4).map((s) => s.open)
     }
     expect(openOf(new Set([first.key]))).toEqual([false, false, false, true])
@@ -227,23 +233,54 @@ describe('Agents tab load order at owner scale', () => {
     const sections = listFor('workspace')
     const latched = new Set([sections[0].key])
     const unlatched = new Set<string>()
-    const keys = new Set<string>()
+    const choices = new Map<string, boolean>()
     const first = (openByDefault: ReadonlySet<string>) => {
-      const toggled = (key: string) => keys.has(key)
-      return windowFor(sections, 'workspace', { toggled, openByDefault }).sections[0]
+      const disclosure = (key: string) => choices.get(key)
+      return windowFor(sections, 'workspace', { disclosure, openByDefault }).sections[0]
     }
     const tap = (openByDefault: ReadonlySet<string>) => {
-      for (const key of first(openByDefault).toggleKeys) {
-        if (!keys.delete(key)) {
-          keys.add(key)
-        }
+      const entry = first(openByDefault)
+      if (!entry.disclosureKey) {
+        throw new Error('no disclosure key')
       }
+      choices.set(entry.disclosureKey, !entry.open)
     }
     // Closed while it started open, then opened while it started closed.
     tap(latched)
     tap(unlatched)
     expect([first(latched).open, first(unlatched).open]).toEqual([true, true])
   })
+
+  it.each([false, true])(
+    'keeps the explicit choice after two taps and a re-latch (default open: %s)',
+    (defaultOpen) => {
+      const sections = listFor('workspace')
+      const latched = new Set([sections[0].key])
+      const unlatched = new Set<string>()
+      const before = defaultOpen ? latched : unlatched
+      const after = defaultOpen ? unlatched : latched
+      const choices = new Map<string, boolean>()
+      const first = (openByDefault: ReadonlySet<string>) =>
+        windowFor(sections, 'workspace', {
+          disclosure: (key) => choices.get(key),
+          openByDefault
+        }).sections[0]
+      expect(choices.size).toBe(0)
+      expect(first(after).open).toBe(!defaultOpen)
+      const states = [first(before).open]
+      for (let tap = 0; tap < 2; tap++) {
+        const entry = first(before)
+        if (!entry.disclosureKey) {
+          throw new Error('no disclosure key')
+        }
+        choices.set(entry.disclosureKey, !entry.open)
+        states.push(first(before).open)
+      }
+      states.push(first(after).open)
+      expect(states).toEqual(defaultOpen ? [true, false, true, true] : [false, true, false, false])
+      expect(choices.size).toBe(1)
+    }
+  )
 
   it('gives an offline computer with no rows a header with nothing to fold', () => {
     const offline: AgentListInput = {
@@ -257,6 +294,7 @@ describe('Agents tab load order at owner scale', () => {
     }
     const sections = listFor('desktop', '', offline)
     const old = windowFor(sections, 'desktop').sections.find((s) => s.key === 'old')
-    expect([old?.total, old?.toggleKeys, old?.section.lastSeen?.offline]).toEqual([0, [], true])
+    expect([old?.total, old?.disclosureKey]).toEqual([0, undefined])
+    expect(old?.section.lastSeen?.offline).toBe(true)
   })
 })
