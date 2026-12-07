@@ -17,19 +17,28 @@ export type HostMachineDescriptor = {
 const descriptorByHostId = new Map<string, HostMachineDescriptor>()
 const listenersByHostId = new Map<string, Set<() => void>>()
 
-// Record omissions too so readable status replies can clear stale fields.
+// Record omissions too so readable status replies can clear stale fields; undefined identity preserves stored IDs.
 export function recordHostDescriptor(hostId: string, descriptor: HostMachineDescriptor): void {
   const previous = descriptorByHostId.get(hostId)
+  const runtimeId =
+    descriptor.runtimeId !== undefined ? descriptor.runtimeId : previous?.runtimeId
+  const installationId =
+    descriptor.installationId !== undefined ? descriptor.installationId : previous?.installationId
+  const nextDescriptor: HostMachineDescriptor = {
+    ...descriptor,
+    ...(runtimeId !== undefined ? { runtimeId } : {}),
+    ...(installationId !== undefined ? { installationId } : {})
+  }
   if (
-    previous?.machineName === descriptor.machineName &&
-    previous.platform === descriptor.platform &&
-    sameHostMachine(previous.machine ?? null, descriptor.machine ?? null) &&
-    (previous.runtimeId ?? null) === (descriptor.runtimeId ?? null) &&
-    (previous.installationId ?? null) === (descriptor.installationId ?? null)
+    previous?.machineName === nextDescriptor.machineName &&
+    previous.platform === nextDescriptor.platform &&
+    sameHostMachine(previous.machine ?? null, nextDescriptor.machine ?? null) &&
+    (previous.runtimeId ?? null) === (nextDescriptor.runtimeId ?? null) &&
+    (previous.installationId ?? null) === (nextDescriptor.installationId ?? null)
   ) {
     return
   }
-  descriptorByHostId.set(hostId, descriptor)
+  descriptorByHostId.set(hostId, nextDescriptor)
   for (const listener of listenersByHostId.get(hostId) ?? []) {
     listener()
   }

@@ -1,219 +1,50 @@
 import {
   isLocalTerminalEnvironment,
-  type BotTerminalReference,
-  type TerminalEnvironmentMatchResult
+  type BotTerminalReference
 } from '../../../../src/shared/bots/bot-terminal-references'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { TerminalClientFocusTarget } from '../../../../src/shared/terminal/client-focus/terminal-client-focus-protocol'
 import type { MobileTerminalLinkOrigin } from '../../components/markdown/links/markdown-terminal-link-handler'
+import {
+  bareRuntimeSelector,
+  buildUnifiedCandidates,
+  matchUnifiedCandidate,
+  type MobileTerminalDirectHostCandidate,
+  type MobileTerminalHostPlace,
+  type MobileTerminalRelayedHostCandidate,
+  type UnifiedHostCandidate
+} from './mobile-terminal-host-matching'
 
-export type MobileTerminalHostPlace = {
-  hostId: string
-  executionHost?: ExecutionHostId
-}
-
-export type MobileTerminalDirectHostCandidate = {
-  hostId: string
-  name: string
-  machineName?: string | null
-  runtimeId?: string | null
-  installationId?: string | null
-  /** True when `runtimeId`/`installationId`/`machineName` came from a live connected `status.get` reply. */
-  hasLiveStatus?: boolean
-}
-
-export type MobileTerminalRelayedHostCandidate = {
-  pairedHostId: string
-  executionHost: `runtime:${string}`
-  name: string
-  installationId?: string | null
-}
+export type {
+  MobileTerminalDirectHostCandidate,
+  MobileTerminalHostPlace,
+  MobileTerminalRelayedHostCandidate
+} from './mobile-terminal-host-matching'
 
 export type MobileTerminalTargetResolution =
   | { kind: 'targets'; targets: MobileTerminalHostPlace[] }
   | { kind: 'ambiguous' }
   | { kind: 'missing' }
 
-type UnifiedCandidate = {
-  id: string
-  aliasIds: string[]
-  name: string
-  aliasNames: string[]
-  runtimeId: string | null
-  installationId: string | null
-  machineName: string | null
-  places: MobileTerminalHostPlace[]
-}
+export type MobileTerminalTargetMatch =
+  | { kind: 'targets'; targets: MobileTerminalHostPlace[]; isNameOnly: boolean }
+  | { kind: 'ambiguous' }
+  | { kind: 'missing' }
 
-function addUniqueId(list: string[], primaryId: string, candidateId: string): void {
-  if (!candidateId || candidateId === primaryId || list.includes(candidateId)) {
-    return
-  }
-  list.push(candidateId)
-}
+export type MobileClientFocusMatchSource =
+  | 'origin'
+  | 'targetRuntimeId'
+  | 'environmentId'
+  | 'environmentName'
 
-function addUniqueName(list: string[], primaryName: string, candidateName: string): void {
-  const trimmed = candidateName.trim()
-  if (!trimmed) {
-    return
-  }
-  const lowered = trimmed.toLowerCase()
-  if (
-    primaryName.trim().toLowerCase() === lowered ||
-    list.some((existing) => existing.trim().toLowerCase() === lowered)
-  ) {
-    return
-  }
-  list.push(trimmed)
-}
-
-function addUniquePlace(list: MobileTerminalHostPlace[], next: MobileTerminalHostPlace): void {
-  const exists = list.some(
-    (entry) => entry.hostId === next.hostId && entry.executionHost === next.executionHost
-  )
-  if (!exists) {
-    list.push(next)
-  }
-}
-
-function buildUnifiedCandidates(
-  directHosts: readonly MobileTerminalDirectHostCandidate[],
-  relayedHosts: readonly MobileTerminalRelayedHostCandidate[]
-): UnifiedCandidate[] {
-  const directByInstallation = new Map<string, UnifiedCandidate>()
-  const directByRuntimeId = new Map<string, UnifiedCandidate>()
-  const relayedByInstallation = new Map<string, UnifiedCandidate>()
-  const candidates: UnifiedCandidate[] = []
-
-  for (const host of directHosts) {
-    const candidate: UnifiedCandidate = {
-      id: host.hostId,
-      aliasIds: [],
-      name: host.name,
-      aliasNames: [],
-      runtimeId: host.runtimeId ?? null,
-      installationId: host.installationId ?? null,
-      machineName: host.machineName ?? null,
-      places: [{ hostId: host.hostId }]
+export type MobileClientFocusMatch =
+  | {
+      kind: 'targets'
+      places: MobileTerminalHostPlace[]
+      matchedBy: MobileClientFocusMatchSource
+      isNameOnly: boolean
     }
-    if (host.installationId && !directByInstallation.has(host.installationId)) {
-      directByInstallation.set(host.installationId, candidate)
-    }
-    if (host.runtimeId && !directByRuntimeId.has(host.runtimeId)) {
-      directByRuntimeId.set(host.runtimeId, candidate)
-    }
-    candidates.push(candidate)
-  }
-
-  for (const relayed of relayedHosts) {
-    const parsed = parseExecutionHostId(relayed.executionHost)
-    const bareId = parsed?.kind === 'runtime' ? parsed.environmentId : relayed.executionHost
-    const relayPlace: MobileTerminalHostPlace = {
-      hostId: relayed.pairedHostId,
-      executionHost: relayed.executionHost
-    }
-    // Prefer a direct pairing over a relayed twin, while keeping the relay environment selector and route usable.
-    const directTwin =
-      (relayed.installationId ? directByInstallation.get(relayed.installationId) : undefined) ??
-      directByRuntimeId.get(bareId)
-    if (directTwin) {
-      addUniqueId(directTwin.aliasIds, directTwin.id, bareId)
-      addUniqueName(directTwin.aliasNames, directTwin.name, relayed.name)
-      addUniquePlace(directTwin.places, relayPlace)
-      continue
-    }
-    // Merge relayed twins of the same server installation so selectors stay unambiguous and keep every route.
-    const existingRelayed = relayed.installationId
-      ? relayedByInstallation.get(relayed.installationId)
-      : undefined
-    if (existingRelayed) {
-      addUniqueId(existingRelayed.aliasIds, existingRelayed.id, bareId)
-      addUniqueName(existingRelayed.aliasNames, existingRelayed.name, relayed.name)
-      addUniquePlace(existingRelayed.places, relayPlace)
-      continue
-    }
-    const candidate: UnifiedCandidate = {
-      id: bareId,
-      aliasIds: [],
-      name: relayed.name,
-      aliasNames: [],
-      runtimeId: null,
-      installationId: relayed.installationId ?? null,
-      machineName: null,
-      places: [relayPlace]
-    }
-    if (relayed.installationId) {
-      relayedByInstallation.set(relayed.installationId, candidate)
-    }
-    candidates.push(candidate)
-  }
-
-  return candidates
-}
-
-function matchesIdSelector(candidateId: string, trimmed: string, bareId: string): boolean {
-  return candidateId === trimmed || candidateId === bareId || `runtime:${candidateId}` === trimmed
-}
-
-function matchCandidate(
-  selector: string,
-  candidates: readonly UnifiedCandidate[]
-): TerminalEnvironmentMatchResult<UnifiedCandidate> {
-  const trimmed = selector.trim()
-  if (!trimmed) {
-    return { kind: 'missing' }
-  }
-  const bareId = trimmed.startsWith('runtime:') ? trimmed.slice('runtime:'.length) : trimmed
-  const byId = candidates.filter(
-    (candidate) =>
-      matchesIdSelector(candidate.id, trimmed, bareId) ||
-      candidate.aliasIds.some((alias) => matchesIdSelector(alias, trimmed, bareId)) ||
-      (candidate.runtimeId !== null &&
-        (candidate.runtimeId === trimmed || candidate.runtimeId === bareId))
-  )
-  if (byId.length === 1) {
-    return { kind: 'matched', item: byId[0]! }
-  }
-  if (byId.length > 1) {
-    return { kind: 'ambiguous', items: byId }
-  }
-  const byInstallation = candidates.filter(
-    (candidate) => candidate.installationId !== null && candidate.installationId === trimmed
-  )
-  if (byInstallation.length === 1) {
-    return { kind: 'matched', item: byInstallation[0]! }
-  }
-  if (byInstallation.length > 1) {
-    return { kind: 'ambiguous', items: byInstallation }
-  }
-  const lowered = trimmed.toLowerCase()
-  const byName = candidates.filter(
-    (candidate) =>
-      candidate.name.trim().toLowerCase() === lowered ||
-      candidate.aliasNames.some((alias) => alias.trim().toLowerCase() === lowered)
-  )
-  if (byName.length === 1) {
-    return { kind: 'matched', item: byName[0]! }
-  }
-  if (byName.length > 1) {
-    return { kind: 'ambiguous', items: byName }
-  }
-  const byMachine = candidates.filter(
-    (candidate) =>
-      candidate.machineName !== null && candidate.machineName.trim().toLowerCase() === lowered
-  )
-  if (byMachine.length === 1) {
-    return { kind: 'matched', item: byMachine[0]! }
-  }
-  if (byMachine.length > 1) {
-    return { kind: 'ambiguous', items: byMachine }
-  }
-  return { kind: 'missing' }
-}
+  | { kind: 'missing' }
 
 /** Resolves bare or `local` terminal links directly from their origin without host/relay discovery. */
 export function resolveOriginScopedMobileTerminalTargets(
@@ -230,13 +61,13 @@ export function resolveOriginScopedMobileTerminalTargets(
   return resolved.kind === 'targets' ? resolved.targets : null
 }
 
-/** Resolves a `terminal:` link's environment selector to one or more mobile host places to try. */
-export function resolveMobileTerminalEnvironmentTargets(
+/** Resolves a `terminal:` link's environment selector and reports whether matching relied on name/machineName alone. */
+export function resolveMobileTerminalEnvironmentMatch(
   reference: BotTerminalReference,
   origin: MobileTerminalLinkOrigin | null,
   directHosts: readonly MobileTerminalDirectHostCandidate[],
   relayedHosts: readonly MobileTerminalRelayedHostCandidate[]
-): MobileTerminalTargetResolution {
+): MobileTerminalTargetMatch {
   if (reference.environment === null) {
     if (origin) {
       return {
@@ -248,11 +79,12 @@ export function resolveMobileTerminalEnvironmentTargets(
               ? { executionHost: origin.executionHost }
               : {})
           }
-        ]
+        ],
+        isNameOnly: false
       }
     }
     if (directHosts.length === 1) {
-      return { kind: 'targets', targets: [{ hostId: directHosts[0]!.hostId }] }
+      return { kind: 'targets', targets: [{ hostId: directHosts[0]!.hostId }], isNameOnly: false }
     }
     return { kind: 'missing' }
   }
@@ -260,7 +92,7 @@ export function resolveMobileTerminalEnvironmentTargets(
   if (isLocalTerminalEnvironment(reference.environment)) {
     if (!origin) {
       return directHosts.length === 1
-        ? { kind: 'targets', targets: [{ hostId: directHosts[0]!.hostId }] }
+        ? { kind: 'targets', targets: [{ hostId: directHosts[0]!.hostId }], isNameOnly: false }
         : { kind: 'missing' }
     }
     if (origin.executionHost && origin.executionHost !== LOCAL_EXECUTION_HOST_ID) {
@@ -269,18 +101,95 @@ export function resolveMobileTerminalEnvironmentTargets(
         targets: [
           { hostId: origin.hostId, executionHost: origin.executionHost },
           { hostId: origin.hostId }
-        ]
+        ],
+        isNameOnly: false
       }
     }
-    return { kind: 'targets', targets: [{ hostId: origin.hostId }] }
+    return { kind: 'targets', targets: [{ hostId: origin.hostId }], isNameOnly: false }
   }
 
   const candidates = buildUnifiedCandidates(directHosts, relayedHosts)
-  const matched = matchCandidate(reference.environment, candidates)
+  const matched = matchUnifiedCandidate(reference.environment, candidates)
   if (matched.kind === 'matched') {
-    return { kind: 'targets', targets: matched.item.places }
+    return {
+      kind: 'targets',
+      targets: matched.item.places,
+      isNameOnly: matched.matchKind === 'name'
+    }
   }
   return { kind: matched.kind }
+}
+
+/** Resolves a `terminal:` link's environment selector to one or more mobile host places to try. */
+export function resolveMobileTerminalEnvironmentTargets(
+  reference: BotTerminalReference,
+  origin: MobileTerminalLinkOrigin | null,
+  directHosts: readonly MobileTerminalDirectHostCandidate[],
+  relayedHosts: readonly MobileTerminalRelayedHostCandidate[]
+): MobileTerminalTargetResolution {
+  const matched = resolveMobileTerminalEnvironmentMatch(reference, origin, directHosts, relayedHosts)
+  if (matched.kind === 'targets') {
+    return { kind: 'targets', targets: matched.targets }
+  }
+  return matched
+}
+
+function hasConflictingLiveRuntimeId(
+  candidate: UnifiedHostCandidate,
+  expectedRuntimeId: string | null
+): boolean {
+  if (!expectedRuntimeId || !candidate.liveRuntimeId) {
+    return false
+  }
+  return bareRuntimeSelector(candidate.liveRuntimeId) !== bareRuntimeSelector(expectedRuntimeId)
+}
+
+/** Resolves mobile host places for `terminalFocusRequested`, reporting match provenance and rejecting runtime ID conflicts. */
+export function resolveMobileClientFocusMatch(
+  originHostId: string,
+  target: Pick<TerminalClientFocusTarget, 'targetRuntimeId' | 'environmentId' | 'environmentName'>,
+  directHosts: readonly MobileTerminalDirectHostCandidate[],
+  relayedHosts: readonly MobileTerminalRelayedHostCandidate[]
+): MobileClientFocusMatch {
+  const hasRemoteTarget = Boolean(
+    target.targetRuntimeId || target.environmentId || target.environmentName
+  )
+  if (!hasRemoteTarget) {
+    return {
+      kind: 'targets',
+      places: [{ hostId: originHostId }],
+      matchedBy: 'origin',
+      isNameOnly: false
+    }
+  }
+  const candidates = buildUnifiedCandidates(directHosts, relayedHosts)
+  const expectedRuntimeId = target.targetRuntimeId?.trim() || null
+  const selectors: readonly {
+    source: Exclude<MobileClientFocusMatchSource, 'origin'>
+    value: string | null | undefined
+    allowNameMatch: boolean
+  }[] = [
+    { source: 'targetRuntimeId', value: target.targetRuntimeId, allowNameMatch: false },
+    { source: 'environmentId', value: target.environmentId, allowNameMatch: false },
+    { source: 'environmentName', value: target.environmentName, allowNameMatch: true }
+  ]
+  for (const entry of selectors) {
+    if (!entry.value) {
+      continue
+    }
+    const matched = matchUnifiedCandidate(entry.value, candidates, {
+      allowNameMatch: entry.allowNameMatch
+    })
+    if (matched.kind === 'matched' && !hasConflictingLiveRuntimeId(matched.item, expectedRuntimeId)) {
+      return {
+        kind: 'targets',
+        places: matched.item.places,
+        matchedBy: entry.source,
+        isNameOnly: matched.matchKind === 'name'
+      }
+    }
+  }
+  return { kind: 'missing' }
 }
 
 /** Resolves all mobile host places (including alternate relay routes) for a `terminalFocusRequested` target. */
@@ -290,23 +199,8 @@ export function resolveMobileClientFocusTargets(
   directHosts: readonly MobileTerminalDirectHostCandidate[],
   relayedHosts: readonly MobileTerminalRelayedHostCandidate[]
 ): MobileTerminalHostPlace[] {
-  const hasRemoteTarget = Boolean(
-    target.targetRuntimeId || target.environmentId || target.environmentName
-  )
-  if (!hasRemoteTarget) {
-    return [{ hostId: originHostId }]
-  }
-  const candidates = buildUnifiedCandidates(directHosts, relayedHosts)
-  for (const selector of [target.targetRuntimeId, target.environmentId, target.environmentName]) {
-    if (!selector) {
-      continue
-    }
-    const matched = matchCandidate(selector, candidates)
-    if (matched.kind === 'matched') {
-      return matched.item.places
-    }
-  }
-  return []
+  const resolved = resolveMobileClientFocusMatch(originHostId, target, directHosts, relayedHosts)
+  return resolved.kind === 'targets' ? resolved.places : []
 }
 
 /** Resolves which mobile host/server owns a `terminalFocusRequested` target sent by `originHostId`. */

@@ -7,6 +7,9 @@ import type {
 type MockEnvironment = { id: string; name: string; runtimeId?: string | null }
 
 type MockStoreState = {
+  activeView: string
+  activeWorktreeId: string | null
+  activeWorkspaceExecutionHostId: string | null
   tabsByWorktree: Record<string, TerminalTab[]>
   terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot>
   ptyIdsByTabId: Record<string, string[]>
@@ -38,6 +41,9 @@ function makeLeafLayout(leafId: string, ptyId: string): TerminalLayoutSnapshot {
 
 const mocks = vi.hoisted(() => {
   const state: MockStoreState = {
+    activeView: 'terminal',
+    activeWorktreeId: 'wt-initial',
+    activeWorkspaceExecutionHostId: null,
     tabsByWorktree: {},
     terminalLayoutsByTabId: {},
     ptyIdsByTabId: {},
@@ -91,9 +97,13 @@ import {
   openDesktopTerminalLink,
   revealTerminalOnDesktopHost
 } from './open-terminal-link'
+import { signalWorkspaceActivation } from './workspace-activation-signal'
 
 describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
   beforeEach(() => {
+    mocks.state.activeView = 'terminal'
+    mocks.state.activeWorktreeId = 'wt-initial'
+    mocks.state.activeWorkspaceExecutionHostId = null
     mocks.state.tabsByWorktree = {}
     mocks.state.terminalLayoutsByTabId = {}
     mocks.state.ptyIdsByTabId = {}
@@ -309,6 +319,47 @@ describe('openDesktopTerminalLink and revealTerminalOnDesktopHost', () => {
     expect(mocks.activateTabAndFocusPane).toHaveBeenCalledWith('tab-local', 'leaf-local', {
       flashFocusedPane: true,
       collapseExpandedPane: true
+    })
+  })
+
+  it('skips revealing an unmirrored paired workspace when newer navigation supersedes owner activation', async () => {
+    let resolveOwnerActivation!: (ok: boolean) => void
+    mocks.activateTerminalTabOnOwner.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        resolveOwnerActivation = resolve
+      })
+    )
+
+    const revealPromise = revealTerminalOnDesktopHost({
+      environmentId: 'env-build',
+      worktreeId: 'wt-b',
+      tabId: 'tab-b',
+      leafId: 'leaf-b'
+    })
+    await vi.waitFor(() => {
+      expect(mocks.activateTerminalTabOnOwner).toHaveBeenCalledTimes(1)
+    })
+
+    // User selects workspace C while owner activation for workspace B is still in flight.
+    mocks.state.activeWorktreeId = 'wt-c'
+    signalWorkspaceActivation()
+    resolveOwnerActivation(true)
+
+    expect(await revealPromise).toBe(false)
+    expect(mocks.activateAndRevealWorkspace).not.toHaveBeenCalled()
+
+    // When no newer navigation happens during owner activation, the reveal still runs.
+    mocks.activateTerminalTabOnOwner.mockReturnValueOnce(Promise.resolve(true))
+    const revealedWithoutNavigation = await revealTerminalOnDesktopHost({
+      environmentId: 'env-build',
+      worktreeId: 'wt-b',
+      tabId: 'tab-b',
+      leafId: 'leaf-b'
+    })
+    expect(revealedWithoutNavigation).toBe(true)
+    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('wt-b', {
+      executionHostId: 'runtime:env-build',
+      providesInitialSurface: true
     })
   })
 })

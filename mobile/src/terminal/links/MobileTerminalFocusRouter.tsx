@@ -27,18 +27,16 @@ import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { sessionTerminalClientFocusResult } from '../session/mobile-session-terminal-operations'
 import {
   buildDirectHostCandidate,
-  DEADLINE_EXCEEDED,
+  collectRelayedHostCandidates,
   executeMobileClientFocusRequest,
   executeMobileTerminalLink,
   probeDirectHostIdentity,
-  raceWithDeadline,
   type CollectedMobileHostCandidates,
   type ProbedDirectHostIdentity
 } from './mobile-terminal-focus-execution'
 import type {
   MobileTerminalDirectHostCandidate,
-  MobileTerminalHostPlace,
-  MobileTerminalRelayedHostCandidate
+  MobileTerminalHostPlace
 } from './mobile-terminal-link-target'
 
 async function collectMobileHostCandidates(
@@ -85,43 +83,25 @@ async function collectMobileHostCandidates(
     )
   }
 
-  const relayedHosts: MobileTerminalRelayedHostCandidate[] = []
-  const remainingMs = deadline !== undefined ? deadline - Date.now() : Number.POSITIVE_INFINITY
-  if (remainingMs > 0) {
-    // Bound relay discovery within half the remaining request budget so a slow relay cannot starve direct acquisition.
-    const relayDeadline =
-      deadline !== undefined
-        ? Math.min(deadline, Date.now() + Math.max(1, Math.floor(remainingMs / 2)))
-        : undefined
-    await Promise.all(
-      allClients.map(async ({ hostId, client }) => {
-        const status = connectionHostStatus(client)?.status
-        const capabilities = status?.capabilities ?? []
-        if (client.getState() !== 'connected' || !relaysToServers(client, capabilities)) {
-          return
-        }
-        const feed = relayHostsFeed(client)
-        const readPromise = feed.readAll().catch(() => null)
-        const hosts =
-          relayDeadline !== undefined
-            ? await raceWithDeadline(readPromise, relayDeadline)
-            : await readPromise
-        if (!hosts || hosts === DEADLINE_EXCEEDED) {
-          return
-        }
-        for (const host of hosts) {
-          relayedHosts.push({
-            pairedHostId: hostId,
-            executionHost: host.hostId,
-            name: host.label,
-            installationId: host.installationId ?? null
-          })
-        }
-      })
-    )
-  }
+  const relayClients = allClients.flatMap(({ hostId, client }) => {
+    const status = connectionHostStatus(client)?.status
+    const capabilities = status?.capabilities ?? []
+    if (client.getState() !== 'connected' || !relaysToServers(client, capabilities)) {
+      return []
+    }
+    const feed = relayHostsFeed(client)
+    return [{ hostId, readAll: () => feed.readAll() }]
+  })
+  const { relayedHosts, pendingRelayReads, failedRelayReadCount } =
+    await collectRelayedHostCandidates({ relayClients, deadline })
 
-  return { directHosts, relayedHosts, clientsByHostId }
+  return {
+    directHosts,
+    relayedHosts,
+    clientsByHostId,
+    pendingRelayReads,
+    failedRelayReadCount
+  }
 }
 
 function probeAndRecordDirectHostIdentity(

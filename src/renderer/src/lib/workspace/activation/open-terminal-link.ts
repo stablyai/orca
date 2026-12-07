@@ -7,11 +7,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import {
-  isLocalTerminalEnvironment,
-  resolveTerminalEnvironmentMatch,
-  type BotTerminalReference
-} from '../../../../../shared/bots/bot-terminal-references'
+import type { BotTerminalReference } from '../../../../../shared/bots/bot-terminal-references'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -22,109 +18,71 @@ import type {
   RuntimeTerminalShow
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
-  isWebTerminalSurfaceTabId,
-  toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+  checkLocalDesktopTerminalTarget,
+  matchesLocalDesktopHostIdentity,
+  resolveDesktopTerminalEnvironmentTargets,
+  toDesktopWindowTabId,
+  type DesktopTerminalEnvironmentCandidate
+} from './desktop-terminal-link-target'
+import { onWorkspaceActivation } from './workspace-activation-signal'
 import { activateAndRevealWorkspace } from './worktree-activation'
 
-export type DesktopTerminalEnvironmentCandidate = {
-  id: string
-  name: string
-  runtimeId?: string | null
+export {
+  checkLocalDesktopTerminalTarget,
+  matchesLocalDesktopHostIdentity,
+  resolveDesktopTerminalEnvironmentTargets,
+  toDesktopWindowTabId,
+  type DesktopTerminalEnvironmentCandidate,
+  type DesktopTerminalTargetResolution,
+  type LocalDesktopHostIdentity
+} from './desktop-terminal-link-target'
+
+type NavigationSnapshot = Pick<
+  AppState,
+  'activeView' | 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'
+>
+
+let desktopRevealGeneration = 0
+
+function readNavigationSnapshot(): NavigationSnapshot {
+  const state = useAppStore.getState()
+  return {
+    activeView: state.activeView,
+    activeWorktreeId: state.activeWorktreeId,
+    activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
+  }
 }
 
-export type LocalDesktopHostIdentity = {
-  runtimeId?: string | null
-  machineName?: string | null
-  installationId?: string | null
+function navigationChanged(before: NavigationSnapshot, after: NavigationSnapshot): boolean {
+  return (
+    before.activeView !== after.activeView ||
+    before.activeWorktreeId !== after.activeWorktreeId ||
+    before.activeWorkspaceExecutionHostId !== after.activeWorkspaceExecutionHostId
+  )
 }
 
-export type DesktopTerminalTargetResolution =
-  | { kind: 'targets'; environmentIds: (string | null)[] }
-  | { kind: 'ambiguous' }
-  | { kind: 'missing' }
-
-/** True only when `selector` explicitly identifies this computer (runtimeId, installationId, or machineName). */
-export function matchesLocalDesktopHostIdentity(
-  selector: string | null | undefined,
-  identity: LocalDesktopHostIdentity | null | undefined
-): boolean {
-  const trimmed = selector?.trim()
-  if (!trimmed || !identity) {
-    return false
-  }
-  const bare = trimmed.startsWith('runtime:') ? trimmed.slice('runtime:'.length) : trimmed
-  if (identity.runtimeId && (trimmed === identity.runtimeId || bare === identity.runtimeId)) {
-    return true
-  }
-  if (
-    identity.installationId &&
-    (trimmed === identity.installationId || bare === identity.installationId)
-  ) {
-    return true
-  }
-  const machineName = identity.machineName?.trim()
-  if (machineName && trimmed.toLowerCase() === machineName.toLowerCase()) {
-    return true
-  }
-  return false
-}
-
-/** Checks whether `tabId` is locally mirrored under `worktreeId` and (when given) still contains `leafId`. */
-export function checkLocalDesktopTerminalTarget(
-  state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
-  worktreeId: string,
-  tabId: string,
-  leafId: string | null
-): 'matched' | 'leaf-missing' | 'tab-missing' {
-  const tabs = state.tabsByWorktree?.[worktreeId] ?? []
-  if (!tabs.some((tab) => tab.id === tabId)) {
-    return 'tab-missing'
-  }
-  if (leafId === null) {
-    return 'matched'
-  }
-  const layout = state.terminalLayoutsByTabId?.[tabId]
-  if (!layout) {
-    return 'leaf-missing'
-  }
-  if (
-    collectLeafIds(layout.root).includes(leafId) ||
-    Boolean(layout.ptyIdsByLeafId && Object.hasOwn(layout.ptyIdsByLeafId, leafId))
-  ) {
-    return 'matched'
-  }
-  return 'leaf-missing'
-}
-
-/** Resolves a `terminal:` link's environment selector to candidate desktop runtime environment IDs (`null` = local). */
-export function resolveDesktopTerminalEnvironmentTargets(
-  environment: string | null,
-  currentEnvironmentId: string | null,
-  runtimeEnvironments: readonly DesktopTerminalEnvironmentCandidate[]
-): DesktopTerminalTargetResolution {
-  if (environment === null) {
-    return { kind: 'targets', environmentIds: [currentEnvironmentId] }
-  }
-  if (isLocalTerminalEnvironment(environment)) {
-    return {
-      kind: 'targets',
-      environmentIds: currentEnvironmentId !== null ? [currentEnvironmentId, null] : [null]
+// Track newer workspace/view navigation while awaiting async owner activation so late replies never hijack focus.
+function createNavigationGuard(): { isSuperseded: () => boolean; stop: () => void } {
+  const before = readNavigationSnapshot()
+  let superseded = false
+  const stopActivation = onWorkspaceActivation(() => {
+    superseded = true
+  })
+  const stopStore =
+    typeof useAppStore.subscribe === 'function'
+      ? useAppStore.subscribe((state, previous) => {
+          if (navigationChanged(previous, state)) {
+            superseded = true
+          }
+        })
+      : null
+  return {
+    isSuperseded: () => superseded || navigationChanged(before, readNavigationSnapshot()),
+    stop: () => {
+      stopActivation()
+      stopStore?.()
     }
   }
-  const match = resolveTerminalEnvironmentMatch(environment, runtimeEnvironments)
-  if (match.kind === 'matched') {
-    return { kind: 'targets', environmentIds: [match.item.id] }
-  }
-  return { kind: match.kind }
-}
-
-/** Converts a paired server's raw tab ID into the prefixed mirror ID the desktop store holds. */
-export function toDesktopWindowTabId(tabId: string, environmentId: string | null): string {
-  return environmentId && !isWebTerminalSurfaceTabId(tabId)
-    ? toWebTerminalSurfaceTabId(tabId)
-    : tabId
 }
 
 async function tryRevealTerminalOnDesktopHost(args: {
@@ -134,7 +92,11 @@ async function tryRevealTerminalOnDesktopHost(args: {
   leafId: string | null
   executionHostId: ExecutionHostId
   allowOwnerActivationFallback: boolean
+  isSuperseded?: () => boolean
 }): Promise<boolean> {
+  if (args.isSuperseded?.()) {
+    return false
+  }
   const windowTabId = toDesktopWindowTabId(args.tabId, args.environmentId)
   const localCheck = checkLocalDesktopTerminalTarget(
     useAppStore.getState(),
@@ -168,6 +130,9 @@ async function tryRevealTerminalOnDesktopHost(args: {
   if (!ownerActivation || !(await ownerActivation)) {
     return false
   }
+  if (args.isSuperseded?.()) {
+    return false
+  }
   return (
     activateAndRevealWorkspace(args.worktreeId, {
       executionHostId: args.executionHostId,
@@ -183,6 +148,7 @@ export async function revealTerminalOnDesktopHost(args: {
   tabId: string
   leafId: string | null
 }): Promise<boolean> {
+  const generation = ++desktopRevealGeneration
   const executionHostId = args.environmentId
     ? toRuntimeExecutionHostId(args.environmentId)
     : LOCAL_EXECUTION_HOST_ID
@@ -198,16 +164,28 @@ export async function revealTerminalOnDesktopHost(args: {
   if (!args.environmentId) {
     return false
   }
+  const navGuard = createNavigationGuard()
+  const isSuperseded = (): boolean =>
+    navGuard.isSuperseded() || desktopRevealGeneration !== generation
   try {
     await useAppStore.getState().fetchRuntimeEnvironmentRepos(args.environmentId)
+    if (isSuperseded()) {
+      return false
+    }
     await refreshWebRuntimeSessionTabsSnapshot(args.environmentId, args.worktreeId).catch(() => {})
+    if (isSuperseded()) {
+      return false
+    }
     return await tryRevealTerminalOnDesktopHost({
       ...args,
       executionHostId,
-      allowOwnerActivationFallback: true
+      allowOwnerActivationFallback: true,
+      isSuperseded
     })
   } catch {
     return false
+  } finally {
+    navGuard.stop()
   }
 }
 
@@ -253,69 +231,84 @@ async function openHandleOnDesktopEnvironment(
   }
 }
 
-/** Opens a `[label](terminal:...)` link from Bot Chat or a Bot Item on desktop. */
-export async function openDesktopTerminalLink(
-  reference: BotTerminalReference,
-  currentEnvironmentId: string | null
-): Promise<boolean> {
-  let environments: readonly DesktopTerminalEnvironmentCandidate[] =
-    useAppStore.getState().runtimeEnvironments ?? []
-  if (environments.length === 0 && reference.environment !== null) {
-    environments = (await window.api.runtimeEnvironments?.list?.().catch(() => [])) ?? []
-  }
-  const resolution = resolveDesktopTerminalEnvironmentTargets(
-    reference.environment,
-    currentEnvironmentId,
-    environments
-  )
-  if (resolution.kind === 'ambiguous') {
-    toast.info(
-      translate(
-        'bots.terminalLink.ambiguousEnvironment',
-        'Multiple paired servers match "{{environment}}".',
-        { environment: reference.environment ?? '' }
-      )
-    )
-    return false
-  }
-  if (resolution.kind === 'missing') {
-    const localStatus = await window.api.runtime?.getStatus?.().catch(() => null)
-    const matchesLocal = matchesLocalDesktopHostIdentity(reference.environment, {
-      runtimeId: localStatus?.runtimeId,
-      machineName: localStatus?.machineName,
-      installationId: localStatus?.hostDescriptor?.installationId
-    })
-    if (matchesLocal) {
-      if (await openHandleOnDesktopEnvironment(reference.handle, null)) {
-        return true
-      }
-      toast.info(
-        translate(
-          'bots.terminalLink.unavailable',
-          'Terminal is no longer running or its host is unreachable.'
-        )
-      )
-      return false
-    }
-    toast.info(
-      translate(
-        'bots.terminalLink.unknownEnvironment',
-        'Server "{{environment}}" is not paired on this computer.',
-        { environment: reference.environment ?? '' }
-      )
-    )
-    return false
-  }
-  for (const environmentId of resolution.environmentIds) {
-    if (await openHandleOnDesktopEnvironment(reference.handle, environmentId)) {
-      return true
-    }
-  }
+function notifyUnavailableTerminal(): void {
   toast.info(
     translate(
       'bots.terminalLink.unavailable',
       'Terminal is no longer running or its host is unreachable.'
     )
   )
-  return false
+}
+
+/** Opens a `[label](terminal:...)` link from Bot Chat or a Bot Item on desktop. */
+export async function openDesktopTerminalLink(
+  reference: BotTerminalReference,
+  currentEnvironmentId: string | null
+): Promise<boolean> {
+  const navGuard = createNavigationGuard()
+  try {
+    let environments: readonly DesktopTerminalEnvironmentCandidate[] =
+      useAppStore.getState().runtimeEnvironments ?? []
+    if (environments.length === 0 && reference.environment !== null) {
+      environments = (await window.api.runtimeEnvironments?.list?.().catch(() => [])) ?? []
+      if (navGuard.isSuperseded()) {
+        return false
+      }
+    }
+    const resolution = resolveDesktopTerminalEnvironmentTargets(
+      reference.environment,
+      currentEnvironmentId,
+      environments
+    )
+    if (resolution.kind === 'ambiguous') {
+      toast.info(
+        translate(
+          'bots.terminalLink.ambiguousEnvironment',
+          'Multiple paired servers match "{{environment}}".',
+          { environment: reference.environment ?? '' }
+        )
+      )
+      return false
+    }
+    if (resolution.kind === 'missing') {
+      const localStatus = await window.api.runtime?.getStatus?.().catch(() => null)
+      if (navGuard.isSuperseded()) {
+        return false
+      }
+      const matchesLocal = matchesLocalDesktopHostIdentity(reference.environment, {
+        runtimeId: localStatus?.runtimeId,
+        machineName: localStatus?.machineName,
+        installationId: localStatus?.hostDescriptor?.installationId
+      })
+      if (matchesLocal) {
+        if (await openHandleOnDesktopEnvironment(reference.handle, null)) {
+          return true
+        }
+        if (!navGuard.isSuperseded()) {
+          notifyUnavailableTerminal()
+        }
+        return false
+      }
+      toast.info(
+        translate(
+          'bots.terminalLink.unknownEnvironment',
+          'Server "{{environment}}" is not paired on this computer.',
+          { environment: reference.environment ?? '' }
+        )
+      )
+      return false
+    }
+    for (const environmentId of resolution.environmentIds) {
+      if (await openHandleOnDesktopEnvironment(reference.handle, environmentId)) {
+        return true
+      }
+      if (navGuard.isSuperseded()) {
+        return false
+      }
+    }
+    notifyUnavailableTerminal()
+    return false
+  } finally {
+    navGuard.stop()
+  }
 }

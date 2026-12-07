@@ -21,17 +21,18 @@ import {
   resolvePaneKeyFromFocusTabs
 } from './mobile-terminal-focus-execution'
 
-function fakeClient(initialState: ConnectionState): {
+function fakeClient(
+  initialState: ConnectionState,
+  sendRequest?: RpcClient['sendRequest']
+): {
   client: RpcClient
   setState: (next: ConnectionState) => void
 } {
   let state: ConnectionState = initialState
   const client: RpcClient = {
-    sendRequest: async () => ({
-      id: 'fake',
-      ok: false,
-      error: { code: 'not_implemented', message: 'fake' }
-    }),
+    sendRequest:
+      sendRequest ??
+      (async () => ({ id: 'fake', ok: false, error: { code: 'not_implemented', message: 'fake' } })),
     subscribe: () => () => {},
     updateTerminalSubscriptionViewport: () => {},
     getState: () => state,
@@ -41,11 +42,20 @@ function fakeClient(initialState: ConnectionState): {
     notifyForeground: () => {},
     close: () => {}
   }
+  return { client, setState: (next) => { state = next } }
+}
+
+function makePool(
+  entries: readonly { hostId: string; client: RpcClient }[],
+  acquire?: (hostId: string) => RpcClient | null,
+  release = vi.fn()
+) {
   return {
-    client,
-    setState: (next) => {
-      state = next
-    }
+    acquire: vi.fn(acquire ?? ((hostId: string) => entries.find((e) => e.hostId === hostId)?.client ?? null)),
+    release,
+    getAllClients: () => [...entries],
+    subscribeAllHosts: () => () => {},
+    subscribeHostState: () => () => {}
   }
 }
 
@@ -578,7 +588,17 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
 
   it('continues to alternate routes when client-focus acquisition fails instead of fabricating a pane key from leafId', async () => {
     const unreachable = fakeClient('disconnected')
-    const reachable = fakeClient('connected')
+    const reachable = fakeClient('connected', async (method, _params, options) =>
+      method === 'session.tabs.list' && options?.envelope?.executionHost === 'runtime:env-build-b'
+        ? {
+            id: 'tabs-1',
+            ok: true,
+            result: {
+              tabs: [{ type: 'terminal', id: 'tab-1', parentTabId: 'tab-1', leafId: 'leaf-1', terminal: 'term_alt' }]
+            }
+          }
+        : { id: 'err', ok: false, error: { code: 'not_found', message: 'missing' } }
+    )
     const navigateToPlace = vi.fn()
     const release = vi.fn()
 
@@ -593,30 +613,16 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         leafId: 'leaf-1',
         environmentName: 'Build Box'
       },
-      rpcClients: {
-        acquire: vi.fn((hostId: string) =>
-          hostId === 'host-a' ? unreachable.client : reachable.client
-        ),
-        release,
-        getAllClients: () => [{ hostId: 'host-a', client: unreachable.client }],
-        subscribeAllHosts: () => () => {},
-        subscribeHostState: () => () => {}
-      },
+      rpcClients: makePool(
+        [{ hostId: 'host-a', client: unreachable.client }],
+        (hostId) => (hostId === 'host-a' ? unreachable.client : reachable.client),
+        release
+      ),
       collectCandidates: async () => ({
         directHosts: [],
         relayedHosts: [
-          {
-            pairedHostId: 'host-a',
-            executionHost: 'runtime:env-build-a' as const,
-            name: 'Build Box',
-            installationId: 'inst-build'
-          },
-          {
-            pairedHostId: 'host-b',
-            executionHost: 'runtime:env-build-b' as const,
-            name: 'Build Box',
-            installationId: 'inst-build'
-          }
+          { pairedHostId: 'host-a', executionHost: 'runtime:env-build-a' as const, name: 'Build Box', installationId: 'inst-build' },
+          { pairedHostId: 'host-b', executionHost: 'runtime:env-build-b' as const, name: 'Build Box', installationId: 'inst-build' }
         ],
         clientsByHostId: new Map([['host-a', unreachable.client]])
       }),
@@ -644,22 +650,11 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         leafId: 'leaf-1',
         environmentName: 'Build Box'
       },
-      rpcClients: {
-        acquire: vi.fn(() => unreachable.client),
-        release: vi.fn(),
-        getAllClients: () => [{ hostId: 'host-a', client: unreachable.client }],
-        subscribeAllHosts: () => () => {},
-        subscribeHostState: () => () => {}
-      },
+      rpcClients: makePool([{ hostId: 'host-a', client: unreachable.client }], () => unreachable.client),
       collectCandidates: async () => ({
         directHosts: [],
         relayedHosts: [
-          {
-            pairedHostId: 'host-a',
-            executionHost: 'runtime:env-build-a' as const,
-            name: 'Build Box',
-            installationId: 'inst-build'
-          }
+          { pairedHostId: 'host-a', executionHost: 'runtime:env-build-a' as const, name: 'Build Box', installationId: 'inst-build' }
         ],
         clientsByHostId: new Map([['host-a', unreachable.client]])
       }),
