@@ -12,9 +12,7 @@ export function NativeChatHostSwitchSetting({
   settingKey,
   label,
   description,
-  ariaLabel,
-  forcedOn = false,
-  forcedDescription
+  ariaLabel
 }: {
   settings: GlobalSettings
   hostScope: SettingsHostScope
@@ -22,9 +20,6 @@ export function NativeChatHostSwitchSetting({
   label: string
   description: string
   ariaLabel: string
-  /** When another host setting implies this one, show on and disabled with `forcedDescription`. */
-  forcedOn?: boolean
-  forcedDescription?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
@@ -41,7 +36,7 @@ export function NativeChatHostSwitchSetting({
       { host: hostLabel }
     )
   })
-  const enabled = setting.state === 'ready' && (forcedOn || setting.value)
+  const enabled = setting.state === 'ready' && setting.value
   return (
     <SettingsSwitchRow
       label={label}
@@ -52,14 +47,11 @@ export function NativeChatHostSwitchSetting({
               'Update Orca on {{host}} to change this setting there.',
               { host: hostLabel }
             )
-          : forcedOn && setting.state === 'ready' && forcedDescription
-            ? forcedDescription
-            : description
+          : description
       }
       checked={enabled}
       // A paired web client learns its host's value after load; until then it has none to show.
       disabled={
-        forcedOn ||
         setting.state !== 'ready' ||
         !hostScope.available ||
         (hostScope.target.kind === 'local' && settings[settingKey] === undefined)

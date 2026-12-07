@@ -142,22 +142,34 @@ export function ChatBehaviorSetting({
           forceVisible={forceVisible}
           className="max-w-none"
         >
-          <NativeChatHostSwitchSetting
-            settings={settings}
-            hostScope={hostScope}
-            settingKey="nativeChatAutoContinueAfterUsageLimit"
-            label={entries.autoContinueAfterUsageLimit.title}
-            description={entries.autoContinueAfterUsageLimit.description}
-            ariaLabel={t(
-              'components.settings.nativeChat.usageLimitContinueToggleLabel',
-              'Toggle continuing chats when a usage limit resets'
-            )}
-            forcedOn={automaticSwitchingOn}
-            forcedDescription={t(
-              'components.settings.nativeChat.usageLimitContinueForcedBySwitching',
-              'Always on while Switch accounts automatically is on.'
-            )}
-          />
+          {automaticSwitchingOn ? (
+            <SettingsSwitchRow
+              label={entries.autoContinueAfterUsageLimit.title}
+              description={t(
+                'components.settings.nativeChat.usageLimitContinueForcedBySwitching',
+                'Always on while Switch accounts automatically is on.'
+              )}
+              checked
+              disabled
+              ariaLabel={t(
+                'components.settings.nativeChat.usageLimitContinueToggleLabel',
+                'Toggle continuing chats when a usage limit resets'
+              )}
+              onChange={() => {}}
+            />
+          ) : (
+            <NativeChatHostSwitchSetting
+              settings={settings}
+              hostScope={hostScope}
+              settingKey="nativeChatAutoContinueAfterUsageLimit"
+              label={entries.autoContinueAfterUsageLimit.title}
+              description={entries.autoContinueAfterUsageLimit.description}
+              ariaLabel={t(
+                'components.settings.nativeChat.usageLimitContinueToggleLabel',
+                'Toggle continuing chats when a usage limit resets'
+              )}
+            />
+          )}
         </SearchableSetting>
       ) : null}
       <SearchableSetting

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -174,6 +176,9 @@ export async function turnOnAutomaticAccountSwitching(): Promise<boolean> {
     await useAppStore.getState().updateSettingsOrThrow({ automaticAccountSwitching: true })
     return true
   } catch {
+    toast.error(
+      translate('accounts.automaticSwitch.saveFailed', 'Could not save automatic account switching')
+    )
     return false
   }
 }
@@ -187,6 +192,12 @@ export async function selectResumeOnUsageReset(): Promise<boolean> {
     })
     return true
   } catch {
+    toast.error(
+      translate(
+        'components.native-chat.usageLimitAutoContinue.resumeFailed',
+        "Couldn't re-enable automatic continuation. Try again."
+      )
+    )
     return false
   }
 }
