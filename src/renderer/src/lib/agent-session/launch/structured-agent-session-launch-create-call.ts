@@ -44,6 +44,7 @@ import type {
   AgentSessionAttachResult,
   AgentSessionMutationResult
 } from '../../../../../shared/agent-session/agent-session-wire'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
@@ -176,12 +177,6 @@ export async function launchStructuredAgentSession(
         intent.target,
         AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
       )
-      if (intent.target.kind === 'environment' && intent.workspaceCreationId) {
-        intent.workspaceCreationIdSupport = await structuredAgentSessionHostSupports(
-          intent.target,
-          AGENT_SESSION_CREATE_WORKSPACE_CREATION_ID_RUNTIME_CAPABILITY
-        )
-      }
     } catch {
       // Unknown capability stays on the compatible create path.
     }
@@ -193,15 +188,28 @@ export async function launchStructuredAgentSession(
   }
   let result: AgentSessionMutationResult<AgentSessionAttachResult>
   // Typed so an async placement fails to compile: a tick here drops an eager joiner's create.
-  const placedParams: StructuredAgentSessionCreateParams = withFrameDrawnChatTabPlacement(intent)
-  const params: StructuredAgentSessionCreateParams =
+  const params: StructuredAgentSessionCreateParams = withFrameDrawnChatTabPlacement(intent)
+  const workspaceCreationId =
     intent.target.kind === 'environment' &&
     intent.workspaceCreationId &&
-    intent.workspaceCreationIdSupport === true &&
-    !placedParams.resumeFrom &&
-    !placedParams.forkFrom
-      ? { ...placedParams, workspaceCreationId: intent.workspaceCreationId }
-      : placedParams
+    !params.resumeFrom &&
+    !params.forkFrom
+      ? intent.workspaceCreationId
+      : undefined
+  const createOptions = {
+    ...forkOptions,
+    ...(workspaceCreationId
+      ? {
+          // Decide strict-field inclusion from the connected host's live capabilities at send time.
+          paramsForStatus: (status: RuntimeStatus | null) =>
+            status?.capabilities?.includes(
+              AGENT_SESSION_CREATE_WORKSPACE_CREATION_ID_RUNTIME_CAPABILITY
+            )
+              ? { ...params, workspaceCreationId }
+              : params
+        }
+      : {})
+  }
   // Nothing is created for a chat closed while its host was asked, or whose source retired.
   if (isCancelled() || intent.beforeCreate?.() === false) {
     abandonStructuredAgentSessionLaunchIntent(intent)
@@ -222,7 +230,7 @@ export async function launchStructuredAgentSession(
       intent.target,
       'agentSession.create',
       params,
-      ...(forkOptions ? ([forkOptions] as const) : ([] as const))
+      ...(Object.keys(createOptions).length > 0 ? ([createOptions] as const) : ([] as const))
     )
   } catch (error) {
     if (

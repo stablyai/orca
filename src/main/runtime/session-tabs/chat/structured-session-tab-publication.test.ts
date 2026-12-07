@@ -327,7 +327,8 @@ describe('host-appended chat tab mark', () => {
     expect(
       separateNewChat?.type === 'agent-session' ? separateNewChat.replacesSetupTabId : undefined
     ).toBe(undefined)
-    expect(runtime.initialSetupTabByWorktree.has(wt3)).toBe(false)
+    // Unrelated chat must not discard the reservation before the matching create claims it.
+    expect(runtime.initialSetupTabByWorktree.get(wt3)?.kind).toBe('workspace-creation')
 
     // Paired folder create (`promisedAgentChat: true`, no live agent.launch) reserves by creationId + deviceId,
     // rejects mismatched device, claims on matching workspaceCreationId, and clears on window listing.

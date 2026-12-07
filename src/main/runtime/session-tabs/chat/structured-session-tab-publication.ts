@@ -295,10 +295,7 @@ export function projectStructuredSessionTab(
   if (input.eligible?.() === false) {
     throw new Error('Chat tab publication was superseded')
   }
-  if (
-    replacesSetupTabId !== undefined ||
-    (!input.rowId && reservation?.kind === 'workspace-creation')
-  ) {
+  if (replacesSetupTabId !== undefined) {
     runtime.initialSetupTabByWorktree?.delete(snapshotWorktreeId)
   }
   // A reopened chat returns under its old id; clients that missed its close would otherwise keep hiding it.

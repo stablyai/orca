@@ -27,14 +27,6 @@ export function followInitialChatOverUntouchedSetup(
   ) {
     return projected
   }
-  const activeChat = projected.tabs.find(
-    (tab) => tab.type === 'agent-session' && tab.id === projected.activeTabId
-  )
-  const setupTabId =
-    activeChat?.type === 'agent-session' ? activeChat.replacesSetupTabId : undefined
-  if (!setupTabId) {
-    return projected
-  }
   const groups = state.groupsByWorktree[worktreeId] ?? []
   const existingTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const soleGroup = groups.length === 1 ? groups[0] : undefined
@@ -42,13 +34,18 @@ export function followInitialChatOverUntouchedSetup(
   if (
     !soleGroup ||
     !soleTab ||
-    soleTab.id !== setupTabId ||
     soleTab.contentType !== 'terminal' ||
     soleTab.isPinned ||
     soleTab.lastFocusedAt !== undefined ||
     (soleGroup.recentTabIds?.length ?? 0) > 0 ||
     soleGroup.activeTabId !== soleTab.id
   ) {
+    return projected
+  }
+  const activeChat = projected.tabs.find(
+    (tab) => tab.type === 'agent-session' && tab.id === projected.activeTabId
+  )
+  if (activeChat?.type !== 'agent-session' || activeChat.replacesSetupTabId !== soleTab.id) {
     return projected
   }
   return { ...projected, navigationIntent: 'follow' }

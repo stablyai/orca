@@ -42,7 +42,6 @@ export type StructuredAgentSessionLaunchIntent = {
   forkRequiresInheritedOriginal?: boolean
   sendSkillsSupport?: boolean
   createMessageSupport?: boolean
-  workspaceCreationIdSupport?: boolean
   createPrepared?: true
   prepareCreate?: (hostTakesExplicitOptions: boolean) => void
   beforeCreate?: () => boolean
@@ -211,6 +210,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   options?: Readonly<Record<string, string>>
   sendSelectionSupport?: boolean
   createMessageSupport?: boolean
+  workspaceCreationId?: string
 }): StructuredAgentSessionLaunchIntent {
   const state = useAppStore.getState()
   const { target } = structuredAgentSessionOwnerTarget(args.worktreeId, args.executionHostId)
@@ -241,6 +241,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       : { createMessageSupport: args.createMessageSupport }),
     ...(args.createMessageSupport === undefined ? {} : { createPrepared: true as const }),
     ...(args.explicitLaunchOptions ? { explicitLaunchOptions: args.explicitLaunchOptions } : {}),
+    ...(args.workspaceCreationId ? { workspaceCreationId: args.workspaceCreationId } : {}),
     ...(args.forkFrom
       ? {}
       : args.createMessageSupport !== undefined
