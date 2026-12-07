@@ -50,6 +50,8 @@ export type PtyDataMeta = {
   droppedOutput?: boolean
   /** Main can't prove this chunk starts at escape-parser ground: inside an escape, or 'unknown' after bytes it never saw. */
   midEscape?: true | 'unknown'
+  /** Explicit hook activity accompanying a synthesized title frame. */
+  namedCodexStatus?: 'idle' | 'working'
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */

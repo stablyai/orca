@@ -70,7 +70,11 @@ function sendSyntheticTitle(
   }
   // Only legacy renderer authority parses these bytes; main authority would mint phantom ACKs (synthetic-title-frame-routing.ts).
   if (shouldCopySyntheticTitleFrameToPtyData(state.store?.getSettings())) {
-    window.webContents.send('pty:data', { id: ptyId, data })
+    window.webContents.send('pty:data', {
+      id: ptyId,
+      data,
+      ...(options.namedCodexStatus ? { namedCodexStatus: options.namedCodexStatus } : {})
+    })
   }
 }
 
@@ -236,7 +240,7 @@ function retractSyntheticRestTitle(
   }
   if (agentType === 'codex' && getNamedCodexTerminalTitle(title) === title) {
     sendSyntheticTitle(ptyId, `\x1b]0;${title}\x07`, {
-      semantic: true,
+      force: true,
       namedCodexStatus: 'working'
     })
     return

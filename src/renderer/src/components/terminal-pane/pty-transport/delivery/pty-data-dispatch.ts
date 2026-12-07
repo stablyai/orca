@@ -9,17 +9,7 @@ import {
   ptyDataSidecars
 } from '../shutdown/pty-shutdown-data-suspension'
 
-export function handleDispatchedPtyData(
-  payload: {
-    id: string
-    data: string
-    seq?: number
-    rawLength?: number
-    transformed?: boolean
-    background?: boolean
-    droppedOutput?: boolean
-  } & Pick<PtyDataMeta, 'midEscape'>
-): void {
+export function handleDispatchedPtyData(payload: { id: string; data: string } & PtyDataMeta): void {
   let meta: PtyDataMeta | undefined
   if (typeof payload.seq === 'number') {
     meta ??= {}
@@ -44,6 +34,9 @@ export function handleDispatchedPtyData(
   if (payload.midEscape) {
     meta = { ...meta, midEscape: payload.midEscape }
   }
+  if (payload.namedCodexStatus) {
+    meta = { ...meta, namedCodexStatus: payload.namedCodexStatus }
+  }
   const chars = payload.rawLength ?? payload.data.length
   const dispatch = (): void => {
     if (isPtyDataHandlerShutdownPending(payload.id)) {
@@ -62,7 +55,7 @@ export function handleDispatchedPtyData(
       // Why: snapshot before iterating — watchers often unsubscribe (or subscribe siblings) mid-iteration, and mutating the live Set would skip or double-fire.
       const snapshot = Array.from(sidecars)
       for (const watcher of snapshot) {
-        watcher(payload.data)
+        watcher(payload.data, meta)
       }
     }
   }
