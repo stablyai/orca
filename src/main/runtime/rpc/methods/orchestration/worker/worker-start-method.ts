@@ -11,6 +11,7 @@ import { resolveOrchestrationCaller } from '../runs/run-scope'
 import {
   assertHelperStartScope,
   assertPeerWorkerPlacement,
+  assertPeerWorkerStartFields,
   resolveWorkerStartRun,
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
@@ -171,31 +172,8 @@ export async function prepareWorkerStart(
       { effectsApplied: false }
     )
   }
-  if (params.adoptTaskId !== undefined && orchestrationCaller?.kind !== 'peer') {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Only the paired Orca coordinating a Run names its Task IDs. No effects were applied.',
-      { effectsApplied: false }
-    )
-  }
   const placement = params.worktree ?? 'current'
-  if (
-    params.crossStoreParent &&
-    (orchestrationCaller?.kind !== 'peer' || placement !== 'new-child')
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "Only the paired Orca coordinating a Run names its own workspace as a new-child's parent. No effects were applied.",
-      { effectsApplied: false }
-    )
-  }
-  if (params.botOwner && orchestrationCaller?.kind !== 'peer') {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Only the paired Orca coordinating a Run stamps its agent owner on a worker workspace. No effects were applied.',
-      { effectsApplied: false }
-    )
-  }
+  assertPeerWorkerStartFields(orchestrationCaller, params, placement)
   // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
   // A retry without --worktree may inherit the retried Dispatch's workspace below.
   if (params.worktree !== undefined || !params.retryOf) {

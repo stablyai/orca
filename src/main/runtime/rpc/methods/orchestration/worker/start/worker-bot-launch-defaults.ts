@@ -35,24 +35,42 @@ export function withBotWorkerLaunchDefaults<T extends WorkerStartInput>(
     callerSession?: OrchestrationEntryCaller
     helperCreator?: DispatchContextRow
   }
-): T & Partial<Pick<WorkerStartInput, 'model' | 'effort' | 'inheritedLaunchPreferences'>> {
+): T &
+  Partial<
+    Pick<
+      WorkerStartInput,
+      'model' | 'effort' | 'inheritedLaunchPreferences' | 'botWorkerLaunchFallback'
+    >
+  > {
   const { params } = args
-  if (
-    params.terminal ||
-    params.model !== undefined ||
-    params.effort !== undefined ||
-    !params.agent
-  ) {
+  if (params.terminal || params.model !== undefined || params.effort !== undefined) {
     return params
   }
-  if (defersToRemoteOwnedRetry(db, params)) {
+  if (args.callerSession?.kind === 'peer') {
+    const fallback = params.botWorkerLaunchFallback
+    if (
+      !params.agent ||
+      !fallback ||
+      !matchesBotAgent(runtime, false, params.agent, fallback.agent)
+    ) {
+      return params
+    }
+    return {
+      ...params,
+      model: fallback.model,
+      ...(fallback.effort ? { effort: fallback.effort } : {}),
+      inheritedLaunchPreferences: 'bot'
+    }
+  }
+  const deferredRemoteRetry = defersToRemoteOwnedRetry(db, params)
+  if (!params.agent && !deferredRemoteRetry) {
     return params
   }
   const bot = resolveOriginatingBot(runtime, db, args)
   if (!bot?.workerLaunch) {
     return params
   }
-  if (!matchesBotAgent(runtime, Boolean(params.on), params.agent, bot.agent)) {
+  if (params.agent && !matchesBotAgent(runtime, Boolean(params.on), params.agent, bot.agent)) {
     return params
   }
   const preferences = botWorkerStartPreferences(() => runtime.requireStore?.().getSettings(), bot, {
@@ -60,6 +78,16 @@ export function withBotWorkerLaunchDefaults<T extends WorkerStartInput>(
   })
   if (!preferences) {
     return params
+  }
+  if (deferredRemoteRetry) {
+    return {
+      ...params,
+      botWorkerLaunchFallback: {
+        agent: bot.agent,
+        model: preferences.model,
+        ...(preferences.effort ? { effort: preferences.effort } : {})
+      }
+    }
   }
   return {
     ...params,
@@ -69,8 +97,9 @@ export function withBotWorkerLaunchDefaults<T extends WorkerStartInput>(
   }
 }
 
-/** A remote-owned retry's prior `model`/`effort` live on the remote server; injecting bot defaults
- *  here would look like an explicit override there and defeat `--retry-of` inheritance. */
+/** A remote-owned retry's prior `model`/`effort` live on the remote server; injecting `model`/`effort`
+ *  here would look like an explicit override there and defeat `--retry-of` inheritance. Carry the bot
+ *  defaults as `botWorkerLaunchFallback` instead so the peer uses them only if the prior had none. */
 function defersToRemoteOwnedRetry(
   db: OrchestrationDb,
   params: Pick<WorkerStartInput, 'on' | 'retryOf' | 'agent'>
