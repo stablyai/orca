@@ -2272,12 +2272,14 @@ html.native-shell .app-layout {
 
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
 .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before {
+.tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before,
+.tab-group-split-resize-handle.is-gutter:hover > .tab-group-split-grab {
   transition-delay: var(--divider-hover-delay);
 }
 
 .tab-group-split-resize-handle.is-gutter.is-dragging > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-gutter.is-dragging > .panel-drag-handle-band::before {
+.tab-group-split-resize-handle.is-gutter.is-dragging > .panel-drag-handle-band::before,
+.tab-group-split-resize-handle.is-gutter.is-dragging > .tab-group-split-grab {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
 }
@@ -2286,7 +2288,8 @@ html.native-shell .app-layout {
   .panel-drag-handle-band,
   .panel-drag-handle-band::before,
   .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band,
-  .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before {
+  .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before,
+  .panel-drag-handle.is-gutter > .tab-group-split-grab {
     transition: none;
     transition-delay: 0s;
   }
