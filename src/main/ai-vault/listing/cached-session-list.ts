@@ -36,6 +36,7 @@ import {
   truncateAiVaultListResult,
   type AiVaultSessionDepth
 } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
+import { mergeCodexPaginatedSessionRows } from './codex-paginated-session-rows'
 
 // Desktop and runtime RPC share this cache to avoid duplicate scans when mobile and desktop open together.
 const AI_VAULT_CACHE_TTL_MS = 60_000
@@ -125,10 +126,12 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgress
       )
-      const result = carryOverUnconfirmedWslSessions(
-        key,
-        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed
+      const scannedResult = mergeCodexPaginatedSessionRows(
+        attachAiVaultScopeCwdAliases(scanned, scope)
+      )
+      // Carried WSL rows come from an earlier scan, so fold their pages after they return.
+      const result = mergeCodexPaginatedSessionRows(
+        carryOverUnconfirmedWslSessions(key, { ...scannedResult, scanId }, wslConfirmed)
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =

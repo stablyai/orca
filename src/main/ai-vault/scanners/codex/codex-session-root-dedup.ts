@@ -30,6 +30,7 @@ const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 const CANONICAL_ROLLOUT = new RegExp(
   `^rollout-(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})-${UUID}(?:_${UUID})?\\.jsonl$`
 )
+const ROLLOUT_PAGE_SUFFIX = new RegExp(`_${UUID}\\.jsonl$`, 'i')
 
 export function canonicalCodexRolloutKey(filePath: string): string | null {
   const name = codexRolloutAliasName(lastPathSegment(filePath))
@@ -43,6 +44,12 @@ export function canonicalCodexRolloutKey(filePath: string): string | null {
     return null
   }
   return `${sessionFileExecutionNamespace(filePath)}\0${name}`
+}
+
+/** A paginated thread's first rollout; continuation pages append `_<pageId>` to its name. */
+export function isCodexThreadRootRollout(filePath: string): boolean {
+  const name = codexRolloutAliasName(lastPathSegment(filePath))
+  return CANONICAL_ROLLOUT.test(name) && !ROLLOUT_PAGE_SUFFIX.test(name)
 }
 
 export function codexRolloutHardlinkIdentity(file: {
