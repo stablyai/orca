@@ -69,6 +69,20 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     return { handles, paneKeys, hookRows: [...(paneRows ?? []), ...(handleRows ?? [])] }
   }
 
+  protected override readLiveTerminalScreenLines(
+    ptyId: string | null | undefined,
+    providerFallbackOnly = false
+  ): string[] | null {
+    if (!providerFallbackOnly) {
+      return super.readLiveTerminalScreenLines(ptyId)
+    }
+    if (!ptyId || !this.providerSnapshotPreferredPtys.has(ptyId)) {
+      return null
+    }
+    const provider = this.readCurrentProviderVisibleState(ptyId)
+    return provider && provider.lines.some((line) => line.trim() !== '') ? provider.lines : null
+  }
+
   /** The caught-up whole screen available without provider I/O; null when partial, lagging, or uncached.
    *  A provider-preferred grid may hold only the bytes since reattach, so there only the provider's frame counts. */
   protected readCurrentTrustedScreen(ptyId: string): TrustedTerminalScreen | null {

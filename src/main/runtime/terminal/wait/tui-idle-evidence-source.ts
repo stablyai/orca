@@ -58,6 +58,8 @@ export type TuiIdleEvidenceSource = {
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
   /** Same ruled grid only once it has applied every PTY chunk; clears in-place dismissed banners immediately. */
   readCaughtUpRuledScreen?(ptyId: string): RuledScreen | null
+  /** Fresh cached provider visible screen lines when the headless mirror is skipped (provider-preferred PTYs). */
+  readProviderScreenLines?(ptyId: string | null | undefined): readonly string[] | null
   /** The PTY's quiet clock: its last output, else when main began receiving its silent stream. */
   getOutputClockAt?(ptyId: string | null | undefined): number | null
   /** Whether mail delivery would type into this pane now (drafts, prompts and overlays hold it). */
@@ -257,7 +259,19 @@ export function ptyTuiIdleEvidence(
       if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
         return null
       }
-      return detectPaneAntigravityAnnouncement(agent, record.lastOscTitle, readScreen, tail)
+      // Why fall back only to caught-up ruled or fresh provider screen lines: after an in-place Esc
+      // dismiss on a provider-preferred pane, the append-only tail retains the pre-Esc banner, while
+      // an uncaught-up/unrepainted mirror must never hide a live banner (#59684).
+      return detectPaneAntigravityAnnouncement(
+        agent,
+        record.lastOscTitle,
+        () =>
+          readScreen() ??
+          source.readCaughtUpRuledScreen?.(pty.ptyId)?.lines ??
+          source.readProviderScreenLines?.(pty.ptyId) ??
+          null,
+        tail
+      )
     },
     // Why the paint fence on screens: a reused pane still shows the previous agent's ready screen
     // until the command now running paints its own.

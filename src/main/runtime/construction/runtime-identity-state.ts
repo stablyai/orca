@@ -341,6 +341,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
     readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
+    readProviderScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId, true),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
     isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
@@ -371,12 +372,14 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
       hasCommandPainted: (ptyId) => hasTerminalCommandPainted(this.ptysById.get(ptyId) ?? {}),
       // Runtime emulator reads avoid a provider round trip on every poll.
-      readVisibleScreen: (ptyId) =>
-        this.headlessTerminals.has(ptyId)
-          ? this.readHeadlessVisibleTerminalState(ptyId).then(
-              (screen) => screen?.lines.join('\n') ?? null
-            )
-          : null,
+      readVisibleScreen: (ptyId) => {
+        const fallback = this.readLiveTerminalScreenLines(ptyId, true)
+        return fallback
+          ? Promise.resolve(fallback.join('\n'))
+          : this.headlessTerminals.has(ptyId)
+            ? this.readHeadlessVisibleTerminalState(ptyId).then((s) => s?.lines.join('\n') ?? null)
+            : null
+      },
       resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result),
       requestReattachedRepaint: (ptyId) => this.requestReattachedRepaint(ptyId),
       confirmRestTitle: (ptyId, agent) => this.confirmReattachedRestTitle(ptyId, agent)

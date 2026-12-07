@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
+import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import type { LaunchedAgentForeground } from './launched-agent-foreground'
 
 const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
@@ -63,7 +64,89 @@ export async function waitForLaunchTuiIdle(
   })
 }
 
-/** Dismiss stacked Antigravity startup announcement cards (`esc to dismiss`) on a fresh worker launch before typing its brief. */
+/** Wait for a reused worker pane; if Antigravity stopped on a dismissible startup announcement card
+ *  (or a stale tail copy of one already dismissed on screen), verify/dismiss it and re-wait (#59684). */
+export async function waitForReusedWorkerTuiIdle(
+  runtime: Pick<OrcaRuntimeService, 'waitForTerminal'> &
+    Partial<AntigravityAnnouncementDismissRuntime>,
+  handle: string,
+  agent: TuiAgent | undefined,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<RuntimeTerminalWait> {
+  const wait = (ms: number): Promise<RuntimeTerminalWait> =>
+    runtime.waitForTerminal(handle, {
+      condition: 'tui-idle',
+      timeoutMs: ms,
+      acceptsMidTurnInput: true,
+      ...(signal ? { signal } : {})
+    })
+  const deadline = Date.now() + timeoutMs
+  const result = await wait(timeoutMs)
+  if (
+    (agent !== undefined && agent !== 'antigravity') ||
+    result.satisfied ||
+    result.blockedReason !== 'agent-startup-menu-prompt' ||
+    !canDismissAntigravityAnnouncement(runtime)
+  ) {
+    return result
+  }
+  return dismissAntigravityAnnouncementBanners({
+    runtime,
+    handle,
+    ptyId: runtime.getTerminalPtyIdForHandle?.(handle) ?? null,
+    initialResult: result,
+    deadline,
+    signal,
+    waitAgain: wait
+  })
+}
+
+/** Whether a waiting worker pane still shows a blocking prompt; clears stale Antigravity banner tails on screen. */
+export async function isWorkerStartStillBlocked(
+  runtime: Pick<OrcaRuntimeService, 'waitForTerminal'> &
+    Partial<Pick<OrcaRuntimeService, 'readTerminal'>>,
+  handle: string,
+  reusesTerminal: boolean
+): Promise<boolean> {
+  const mode = reusesTerminal ? { acceptsMidTurnInput: true } : { launchReadiness: true }
+  const probe = await runtime
+    .waitForTerminal(handle, { condition: 'tui-idle', ...mode, timeoutMs: 1 })
+    .catch(() => null)
+  if (probe?.satisfied !== false || probe.blockedReason === undefined) {
+    return false
+  }
+  if (
+    probe.blockedReason !== 'agent-startup-menu-prompt' ||
+    typeof runtime.readTerminal !== 'function'
+  ) {
+    return true
+  }
+  const screen = await Promise.resolve()
+    .then(() => runtime.readTerminal?.(handle, { screen: true }))
+    .catch(() => null)
+  return !(
+    screen !== null &&
+    screen !== undefined &&
+    screen.source !== 'screen-unavailable' &&
+    !hasAntigravityAnnouncementBanner(screen.tail) &&
+    detectTerminalWaitBlockedReason(screen.tail.join('\n')) === null
+  )
+}
+
+function screenShowsDismissibleAnnouncement(
+  screen: Awaited<ReturnType<OrcaRuntimeService['readTerminal']>> | null
+): boolean {
+  return (
+    screen !== null &&
+    screen.source !== 'screen-unavailable' &&
+    !screen.draft &&
+    hasAntigravityAnnouncementBanner(screen.tail) &&
+    detectTerminalWaitBlockedReason(screen.tail.join('\n')) === null
+  )
+}
+
+/** Dismiss stacked Antigravity startup announcement cards (`esc to dismiss`) before typing a worker's brief. */
 export async function dismissAntigravityAnnouncementBanners(args: {
   runtime: AntigravityAnnouncementDismissRuntime
   handle: string
@@ -75,6 +158,7 @@ export async function dismissAntigravityAnnouncementBanners(args: {
 }): Promise<RuntimeTerminalWait> {
   const { runtime, handle, ptyId, deadline, signal } = args
   let result = args.initialResult
+  let retriedAfterScreenClear = false
   for (let attempt = 0; attempt < MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS; attempt += 1) {
     if (signal?.aborted || deadline - Date.now() <= 0) {
       return result
@@ -82,16 +166,42 @@ export async function dismissAntigravityAnnouncementBanners(args: {
     const screen = await Promise.resolve()
       .then(() => runtime.readTerminal(handle, { screen: true }))
       .catch(() => null)
-    if (!screen || screen.draft || !hasAntigravityAnnouncementBanner(screen.tail)) {
+    if (!screen || screen.source === 'screen-unavailable' || screen.draft) {
       return result
     }
-    if (
-      ptyId &&
-      runtime.readLaunchedAgentForeground &&
-      (await runtime.readLaunchedAgentForeground(ptyId, 'antigravity').catch(() => null)) ===
-        'shell'
-    ) {
+    if (!hasAntigravityAnnouncementBanner(screen.tail)) {
+      // A live screen with no banner or other blocker proves a stale tail copy was already dismissed;
+      // re-wait once (without sending a spurious Esc) now that the fresh screen is cached.
+      if (
+        !retriedAfterScreenClear &&
+        detectTerminalWaitBlockedReason(screen.tail.join('\n')) === null
+      ) {
+        retriedAfterScreenClear = true
+        const remainingMs = deadline - Date.now()
+        if (!signal?.aborted && remainingMs > 0) {
+          result = await args.waitAgain(remainingMs)
+        }
+      }
       return result
+    }
+    if (detectTerminalWaitBlockedReason(screen.tail.join('\n')) !== null) {
+      return result
+    }
+    if (ptyId && runtime.readLaunchedAgentForeground) {
+      const foreground = await runtime
+        .readLaunchedAgentForeground(ptyId, 'antigravity')
+        .catch(() => null)
+      if (foreground === 'shell') {
+        return result
+      }
+      // Re-verify the live screen after the async foreground probe so a newly arrived permission
+      // dialog or draft never receives Esc.
+      const recheck = await Promise.resolve()
+        .then(() => runtime.readTerminal(handle, { screen: true }))
+        .catch(() => null)
+      if (!screenShowsDismissibleAnnouncement(recheck)) {
+        return result
+      }
     }
     const waitBudget = Math.min(POST_ESC_OUTPUT_WAIT_MS, Math.max(1, deadline - Date.now()))
     const repaint = waitForOutputOrDelay(runtime, ptyId, waitBudget, signal)
