@@ -3833,7 +3833,9 @@
       "copyFailed": "Copy failed",
       "clipboardRejected": "The clipboard rejected the text.",
       "selectText": "Select text",
-      "rewind": "Rewind to here"
+      "rewind": "Rewind to here",
+      "editAndResend": "Edit & resend",
+      "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
       "stoppedManually": "Stopped manually",
@@ -4182,6 +4184,15 @@
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
       "accessibleName": "Fork: {{name}}"
+    },
+    "newChat": {
+      "busy": "Another chat or terminal is opening. Wait, then try starting the {{agent}} chat again.",
+      "fullMessageUnavailable": "Couldn't load the full message.",
+      "imageCopyFailed": "Couldn't copy this message's image.",
+      "imagesNotCopied": "Some images couldn't be copied to the new chat.",
+      "terminalImagesNotCopied": "Images couldn't be copied to the terminal.",
+      "draftAdded": "Message added to the new chat.",
+      "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} is offline · as of {{time}}",
