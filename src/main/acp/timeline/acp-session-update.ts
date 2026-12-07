@@ -150,6 +150,7 @@ export function acpSessionUpdate(
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
+      context.failures.observeOutput?.(turn, update)
       const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
       const body: ProviderTimelineEvent =
         update.content.type === 'text'
@@ -183,6 +184,7 @@ export function acpSessionUpdate(
     case 'tool_call':
     case 'tool_call_update': {
       const { tools, dialect, backgroundTasks, subagents } = context
+      context.failures.observeOutput?.(turn, update)
       const backgrounded = tools.backgroundTask(update, dialect, at)
       if (backgrounded) {
         return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]

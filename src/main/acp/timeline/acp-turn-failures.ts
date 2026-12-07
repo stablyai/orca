@@ -31,6 +31,8 @@ import {
 
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
+  observeOutput?: (turn: string | undefined, update: SessionUpdate) => void
+
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
     maxEntries: 128
   })

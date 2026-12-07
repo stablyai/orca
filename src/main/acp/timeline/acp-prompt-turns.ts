@@ -9,6 +9,7 @@ import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
+import { AGENT_SESSION_THOUGHT_ONLY_NOTICE } from '../../../shared/agent-session/journal/agent-session-turn-notice'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -19,6 +20,7 @@ export type AcpPromptTurn = {
   opened: boolean
   durationMs?: number
   compaction?: AcpCompaction
+  output?: { thought: boolean; reply: boolean; tool: boolean }
 }
 
 /**
@@ -84,9 +86,56 @@ export class AcpPromptTurns {
       }
     }
     const turn = acpPromptTurnId(clientMessageId)
-    this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }
+    this.current = {
+      clientMessageId,
+      turn,
+      requestedAt: at,
+      opened: adopted,
+      // A resumed provider may already have written visible output before this translator attached.
+      output: adopted ? undefined : { thought: false, reply: false, tool: false }
+    }
     const injected = this.dialect.injectedPromptIdentity === true
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
+  }
+
+  observeOutput = (turn: string | undefined, update: SessionUpdate): void => {
+    const output = this.current?.turn === turn ? this.current?.output : undefined
+    if (!output || output.reply || output.tool) {
+      return
+    }
+    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+      output.tool = true
+    } else if (
+      (update.sessionUpdate === 'agent_message_chunk' ||
+        (update.sessionUpdate === 'agent_thought_chunk' && !output.thought)) &&
+      update.content.type === 'text' &&
+      update.content.text.trim()
+    ) {
+      if (update.sessionUpdate === 'agent_message_chunk') {
+        output.reply = true
+      } else {
+        output.thought = true
+      }
+    }
+  }
+
+  missingReplyNotice(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
+    const output = this.current?.turn === turn ? this.current.output : undefined
+    return ending.stopReason === 'end_turn' &&
+      !ending.hookBlock &&
+      !ending.cancel &&
+      output?.thought &&
+      !output.reply &&
+      !output.tool
+      ? [
+          {
+            type: 'item.update',
+            item: `thought-only:${turn}`,
+            body: AGENT_SESSION_THOUGHT_ONLY_NOTICE,
+            join: { thread: this.sessionId, turn }
+          }
+        ]
+      : []
   }
 
   /** Hook refusal ends immediately; normal completion waits for the prompt reply. */
