@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedUpdatePolicy } from '../../../../shared/orca-profiles/orca-managed-policy'
+import { downloadRemoteServerUpdate } from '../../../../shared/remote-runtime/host-updates/remote-server-update-stages'
 import {
   resetManagedPolicyStateForTests,
   setManagedPolicyStateForTests
@@ -288,5 +289,78 @@ describe('host update policy gate', () => {
     await expect(
       installRemoteServerUpdater('rt_1', { expectedVersion: '1.4.290' })
     ).resolves.toMatchObject({ accepted: true, targetVersion: '1.4.290' })
+  })
+
+  it('pins targetTag on retry check when host advertises pinnedVersionSupported so valid policy retries succeed', async () => {
+    vi.stubEnv('ORCA_APP_VERSION', '1.4.280')
+    setActiveUpdates({ updateChannel: 'stable' })
+    const availableSnapshot = {
+      appVersion: '1.4.280',
+      runtimeId: 'rt_1',
+      support: {
+        installMode: 'supervised-headless-serve' as const,
+        automatic: true,
+        reason: 'available' as const
+      },
+      status: { state: 'available' as const, version: '1.4.290', changelog: null },
+      pinnedVersion: '1.4.290',
+      pinnedVersionSupported: true as const
+    }
+    const downloadedSnapshot = {
+      ...availableSnapshot,
+      status: { state: 'downloaded' as const, version: '1.4.290' }
+    }
+    const checkSpy = vi.fn(() => availableSnapshot)
+    configureRemoteServerUpdater(
+      {
+        getSnapshot: () => downloadedSnapshot,
+        check: checkSpy,
+        download: () => downloadedSnapshot,
+        install: () => ({
+          accepted: true,
+          fromVersion: '1.4.280',
+          targetVersion: '1.4.290',
+          runtimeId: 'rt_1'
+        })
+      },
+      'supervised-headless-serve'
+    )
+
+    const result = await downloadRemoteServerUpdate(
+      {
+        environmentId: 'env_1',
+        name: 'Managed Server',
+        phase: 'failed',
+        currentVersion: '1.4.280',
+        targetVersion: '1.4.290',
+        progress: null,
+        runtimeId: 'rt_1',
+        liveTabCount: 0,
+        liveLeafCount: 0,
+        support: availableSnapshot.support,
+        error: 'remote_update_download_incomplete'
+      },
+      {
+        getRuntimeStatus: vi.fn(),
+        getUpdaterStatus: async () => downloadedSnapshot,
+        check: async (_envId, opts) => await checkRemoteServerUpdater('rt_1', opts),
+        download: async () => await downloadRemoteServerUpdater('rt_1'),
+        install: vi.fn(),
+        wait: async () => {}
+      },
+      () => {},
+      {
+        from: {
+          ...availableSnapshot,
+          status: { state: 'error', message: 'download failed', failurePhase: 'download' }
+        }
+      }
+    )
+
+    expect(checkSpy).toHaveBeenCalledWith(
+      'rt_1',
+      expect.objectContaining({ targetTag: 'v1.4.290' })
+    )
+    expect(result.phase).toBe('downloaded')
   })
 })

@@ -87,7 +87,8 @@ const SnapshotSchema = z
     runtimeId: z.string(),
     support: SupportSchema,
     status: StatusSchema,
-    pinnedVersion: z.string().optional().catch(undefined)
+    pinnedVersion: z.string().optional().catch(undefined),
+    pinnedVersionSupported: z.literal(true).optional().catch(undefined)
   })
   .transform((snapshot): RemoteServerUpdaterSnapshot => snapshot)
 

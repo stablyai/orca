@@ -375,6 +375,10 @@ describe('managed policy update keys', () => {
       { status: 'active', updates: { updateDelayDays: 90 } }
     ],
     ['invalid disableUpdates fails closed', { disableUpdates: 'yes' }, { status: 'invalid' }],
+    ['null disableUpdates fails closed', { disableUpdates: null }, { status: 'invalid' }],
+    ['null updateChannel fails closed', { updateChannel: null }, { status: 'invalid' }],
+    ['null minimumVersion fails closed', { minimumVersion: null }, { status: 'invalid' }],
+    ['null updateDelayDays fails closed', { updateDelayDays: null }, { status: 'invalid' }],
     ['invalid updateChannel fails closed', { updateChannel: 'hourly' }, { status: 'invalid' }],
     ['empty updateChannel fails closed', { updateChannel: '' }, { status: 'invalid' }],
     ['invalid minimumVersion fails closed', { minimumVersion: 'not-a-ver' }, { status: 'invalid' }],

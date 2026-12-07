@@ -132,7 +132,7 @@ function parseManagedUpdatePolicy(
   const updates: ManagedUpdatePolicy = {}
 
   const disableEntry = readCaseInsensitiveKey(entries, 'disableUpdates')
-  if (disableEntry.found && disableEntry.value !== undefined && disableEntry.value !== null) {
+  if (disableEntry.found && disableEntry.value !== undefined) {
     const parsed = parseBooleanValue(disableEntry.value)
     if (parsed === null) {
       return fail('Invalid disableUpdates value in managed policy.')
@@ -143,7 +143,7 @@ function parseManagedUpdatePolicy(
   }
 
   const channelEntry = readCaseInsensitiveKey(entries, 'updateChannel')
-  if (channelEntry.found && channelEntry.value !== undefined && channelEntry.value !== null) {
+  if (channelEntry.found && channelEntry.value !== undefined) {
     const trimmed =
       typeof channelEntry.value === 'string' ? channelEntry.value.trim().toLowerCase() : ''
     if (trimmed !== 'stable' && trimmed !== 'rc') {
@@ -153,11 +153,7 @@ function parseManagedUpdatePolicy(
   }
 
   const minVersionEntry = readCaseInsensitiveKey(entries, 'minimumVersion')
-  if (
-    minVersionEntry.found &&
-    minVersionEntry.value !== undefined &&
-    minVersionEntry.value !== null
-  ) {
+  if (minVersionEntry.found && minVersionEntry.value !== undefined) {
     const trimmed = typeof minVersionEntry.value === 'string' ? minVersionEntry.value.trim() : ''
     if (trimmed.length === 0 || trimmed.length > 64 || !isValidAppVersion(trimmed)) {
       return fail('Invalid minimumVersion value in managed policy.')
@@ -166,7 +162,7 @@ function parseManagedUpdatePolicy(
   }
 
   const delayEntry = readCaseInsensitiveKey(entries, 'updateDelayDays')
-  if (delayEntry.found && delayEntry.value !== undefined && delayEntry.value !== null) {
+  if (delayEntry.found && delayEntry.value !== undefined) {
     const parsed = parseIntegerInRange(delayEntry.value, 0, MAX_MANAGED_UPDATE_DELAY_DAYS)
     if (parsed === null) {
       return fail(
