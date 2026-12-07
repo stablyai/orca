@@ -117,7 +117,11 @@ export class TerminalHost {
             const session = this.sessions.get(owner.ptyId)
             const live = this.agentSessionGenerations.isCurrent(
               owner,
-              Boolean(session?.isAlive && !session.isTerminating)
+              Boolean(
+                session?.isAlive &&
+                !session.isTerminating &&
+                !this.killedTombstones.has(owner.ptyId)
+              )
             )
             if (live && session) {
               creation.owner(session.physicalCompletion, terminalSessionExitCode(session))
