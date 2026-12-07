@@ -16,6 +16,7 @@ export type ActionSheetAction = {
   destructive?: boolean
   disabled?: boolean
   hint?: string
+  hintLines?: number
   /** Short trailing state, e.g. "↑2" or "Up to date". */
   status?: string
   /** Marks the choice that is current, as a trailing check. */
@@ -172,6 +173,7 @@ export function ActionSheetContent({
                 key={action.id ?? action.label}
                 title={action.label}
                 subtitle={action.hint}
+                subtitleLines={action.hintLines}
                 value={action.status}
                 leading={
                   action.renderIcon?.() ?? (

@@ -3833,7 +3833,10 @@
       "copyFailed": "Copy failed",
       "clipboardRejected": "The clipboard rejected the text.",
       "selectText": "Select text",
-      "rewind": "Rewind to here"
+      "rewind": "Rewind to here",
+      "editAndResend": "Edit & resend",
+      "forkFromHere": "Fork from here",
+      "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
       "stoppedManually": "Stopped manually",

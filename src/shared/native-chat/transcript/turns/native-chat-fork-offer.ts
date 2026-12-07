@@ -150,3 +150,102 @@ export function nativeChatForkRequiresInheritedOriginal(
     selectedTurn === undefined || selectedTurn !== turnKeys.findLast((key) => key !== undefined)
   )
 }
+
+/** Where a user turn opener forks from: the finished response right before it, or a fresh chat when it opens the current context. */
+export type NativeChatUserForkTarget =
+  | { kind: 'checkpoint'; throughMessage: NativeChatMessage }
+  | { kind: 'fresh' }
+
+/** Resolve the fork checkpoint immediately before a user turn opener without skipping unanswered turns or unloaded history. */
+export function nativeChatUserRowForkTarget(
+  row: {
+    message: NativeChatMessage
+    messages: readonly NativeChatMessage[]
+    turnKey: string | undefined
+    turnKeyOf: (messageId: string) => string | undefined
+    liveTurnKey: string | undefined
+    latestTurnKey: string | undefined
+    agentWorking: boolean
+    hasOlder: boolean
+  },
+  chat: {
+    support: NativeChatForkSupport
+    contextFloorSequence: number
+    forkableItemIds: ReadonlySet<string>
+    inheritedThroughSequence?: number
+  }
+): NativeChatUserForkTarget | null {
+  const { message, messages } = row
+  const sequence = message.journalPosition?.sequence
+  if (
+    chat.support.kind === 'none' ||
+    message.role !== 'user' ||
+    message.source !== 'transcript' ||
+    row.turnKey !== message.id ||
+    message.queued === true ||
+    message.unsent === true ||
+    message.command !== undefined ||
+    message.sentAs !== undefined ||
+    message.from !== undefined ||
+    message.asker !== undefined ||
+    message.automationRun !== undefined ||
+    !isRootAgentJournalItem(message) ||
+    sequence === undefined ||
+    sequence <= chat.contextFloorSequence
+  ) {
+    return null
+  }
+  const index = messages.findIndex((candidate) => candidate.id === message.id)
+  if (index === -1) {
+    return null
+  }
+  let sawPriorAssistant = false
+  for (let j = index - 1; j >= 0; j -= 1) {
+    const candidate = messages[j]
+    const candidateSeq = candidate?.journalPosition?.sequence
+    if (candidateSeq !== undefined && candidateSeq <= chat.contextFloorSequence) {
+      break
+    }
+    const candidateTurnKey = candidate ? row.turnKeyOf(candidate.id) : undefined
+    if (!candidate || !isRootAgentJournalItem(candidate) || candidateTurnKey === message.id) {
+      continue
+    }
+    if (
+      candidate.role === 'assistant' &&
+      candidate.source === 'transcript' &&
+      !candidate.agentStart
+    ) {
+      sawPriorAssistant = true
+      if (!chat.forkableItemIds.has(candidate.id)) {
+        continue
+      }
+      const offered = nativeChatRowOffersFork(
+        {
+          message: candidate,
+          inSubagentSection: false,
+          turnWorking:
+            row.agentWorking &&
+            (candidateTurnKey === undefined || candidateTurnKey === row.liveTurnKey),
+          inLatestTurn: candidateTurnKey !== undefined && candidateTurnKey === row.latestTurnKey
+        },
+        chat
+      )
+      return offered ? { kind: 'checkpoint', throughMessage: candidate } : null
+    }
+    if (
+      candidate.role === 'user' &&
+      !candidate.from &&
+      candidate.unsent !== true &&
+      candidate.queued !== true &&
+      candidate.command === undefined &&
+      candidateTurnKey === candidate.id
+    ) {
+      return null
+    }
+  }
+  const firstSeq = messages[0]?.journalPosition?.sequence
+  return sawPriorAssistant ||
+    (row.hasOlder && (firstSeq === undefined || chat.contextFloorSequence < firstSeq))
+    ? null
+    : { kind: 'fresh' }
+}

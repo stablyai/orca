@@ -192,7 +192,7 @@ export function useMobileStructuredAgentSession(
     }),
     [approvalPrompt, questionPrompt, queueSendsNext, turnId]
   )
-  const { rewind, sendWithOutcome } = useMobileStructuredAgentRewind({
+  const rewindState = useMobileStructuredAgentRewind({
     ...args,
     state,
     stateRef,
@@ -204,7 +204,7 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     send: sendWithOutcomeUngated
   })
-  useMobileStructuredThreadGoalSend(goal.sendRef, sendWithOutcome)
+  useMobileStructuredThreadGoalSend(goal.sendRef, rewindState.sendWithOutcome)
   const promptResponses = useMobileStructuredPromptResponses({
     approvalItemId: approvalPrompt?.itemId,
     questionItemId: questionPrompt?.itemId,
@@ -212,12 +212,12 @@ export function useMobileStructuredAgentSession(
     mutate,
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
     onSendError,
-    composer: { send: sendWithOutcome, append: args.appendComposerText }
+    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
   })
   const unresolvedFailureRows = useMobileUnresolvedFailureRows(state.items)
   const usageLimit = useMobileNativeChatUsageLimit(args, state, {
     busy: isWorking || queueSendsNext || sendsOut.sending(),
-    send: sendWithOutcome
+    send: rewindState.sendWithOutcome
   })
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
@@ -282,7 +282,7 @@ export function useMobileStructuredAgentSession(
     turnId,
     turnIndicator,
     ...timing,
-    sendWithOutcome,
+    ...rewindState,
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
@@ -302,7 +302,6 @@ export function useMobileStructuredAgentSession(
     threadGoal: goal.threadGoal,
     mcpPanel: mcp.mcpPanel,
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
-    rewind,
     usageLimit,
     unresolvedFailureRows,
     promptSuggestion: sessionState.promptSuggestion
