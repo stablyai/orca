@@ -116,7 +116,9 @@ export function installDesktopWindowOwnershipAdapter(
           : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
       openWindow: (request) => {
         try {
-          const baseUI = nativeSettings ? snapshotWindowChromeUIState(nativeSettings.getUI()) : {}
+          const baseUI = nativeSettings
+            ? { ...snapshotWindowChromeUIState(nativeSettings.getUI()), collapsedGroups: [] }
+            : { collapsedGroups: [] }
           const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
           // Filter state always starts from main's values; only frame chrome inherits from a secondary source window.
           const sourceChromeUI =
