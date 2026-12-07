@@ -715,6 +715,14 @@ describe('the editor document, from markdown and back', () => {
     expect(reopened.editor.querySelector('a')?.getAttribute('title')).toBe('say "hi" ) \\path')
     expect(reopened.editor.querySelector('img')?.getAttribute('title')).toBe('a ) \\ b')
 
+    // A title spelling out a character reference keeps it literal instead of decoding it on the next open.
+    const spelled = '[a](https://x.com "&amp;quot; &amp;#41; Tom & Jerry")'
+    const spelledOpen = surface(spelled)
+    expect(spelledOpen.editor.querySelector('a')?.getAttribute('title')).toBe(
+      '&quot; &#41; Tom & Jerry'
+    )
+    expect(currentMarkdown(spelledOpen.scope)).toBe(spelled)
+
     // Bare carriage return / newline in DOM title is normalized to space instead of breaking markdown.
     pasted.editor.innerHTML = '<p><a href="https://x.com">a</a></p>'
     pasted.editor.querySelector('a')!.setAttribute('title', 'line1\rline2\nline3')

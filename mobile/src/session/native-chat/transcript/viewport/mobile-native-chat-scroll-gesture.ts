@@ -30,7 +30,7 @@ function pointerInfoOf(event: Event): { id: number; isTouch: boolean } {
   return { id, isTouch }
 }
 
-/** Tracks active pointer/touch contact on a scroller without treating touch `pointercancel` as lift. */
+/** Tracks active pointer/touch contact on a scroller; touch `pointercancel` is a lift only when no touch contact remains. */
 export function connectMobileNativeChatScrollContact(
   viewport: MobileNativeChatScrollEventTarget,
   onStart: () => void,

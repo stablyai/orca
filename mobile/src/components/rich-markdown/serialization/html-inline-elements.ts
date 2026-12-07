@@ -47,7 +47,11 @@ export function titleMarkdown(node: Element): string {
   if (title === null) {
     return ''
   }
-  const safe = title.replace(/\r\n?|\n/g, ' ').replace(/[")\\]/g, (char) => TITLE_ESCAPES[char]!)
+  // The reader decodes character references, so a title that spells one out literally keeps its `&` encoded.
+  const safe = title
+    .replace(/\r\n?|\n/g, ' ')
+    .replace(/&(?=(?:#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);)/gi, '&amp;')
+    .replace(/[")\\]/g, (char) => TITLE_ESCAPES[char]!)
   return ` "${safe}"`
 }
 
