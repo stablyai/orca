@@ -22489,6 +22489,7 @@
         "autoReviewApproveHint": "{{agent}} pode tentar esta mesma ação mais uma vez. A revisão dele ainda verifica a nova tentativa.",
         "truncatedResponse": "Resposta do provedor truncada (tamanho original: {{bytes}} bytes).",
         "accountSwitch": "Este turno termina em {{from}}. Sua próxima mensagem usará {{to}}.",
+        "antigravityNativeAccountChanged": "A conta nativa do Antigravity mudou. Selecione a conta novamente em “Contas de Provedores de IA” antes de iniciar o agy.",
         "accountNotMoved": "Não foi possível mover este chat para {{to}}: {{reason}}",
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",

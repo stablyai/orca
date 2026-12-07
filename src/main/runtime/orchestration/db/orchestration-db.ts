@@ -69,6 +69,8 @@ class OrchestrationDbCore {
   sessionWorkersListener: ((sessionId: string) => void) | undefined
   /** Told when a paired server's answer for these Dispatches' workers changed; no row was written. */
   federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
+  /** Told after a mutation receipt write commits so write-triggered WAL checkpointing can probe. */
+  receiptWriteListener: (() => void) | undefined
   private closed = false
   private readonly closeListeners = new Set<() => void>()
   private changedDispatchIds: Set<string> | null = null

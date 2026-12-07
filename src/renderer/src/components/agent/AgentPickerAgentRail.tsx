@@ -65,7 +65,8 @@ const focusAfterRail = (rail: Element) => {
 }
 
 /** The tallest model list cap (search + ~224–233px list) and a footer row, in px. */
-const LIST_CAP_HEIGHT = '17rem'
+const LIST_CAP_PX = 272
+const LIST_CAP_HEIGHT = `${LIST_CAP_PX / 16}rem`
 export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
 
 /**
@@ -75,6 +76,10 @@ export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
 export function agentPickerBodyHeight(footerPx: number) {
   return `calc(${LIST_CAP_HEIGHT} + ${footerPx}px)`
 }
+
+/** Switcher geometry matching the approved mock: 38px search + 6x36px list + 38px footer = 292px. */
+export const SWITCHER_GEOMETRY = { body: 292, search: 38, footer: 38, row: 36, list: 216 } as const
+export type AgentPickerRailVariant = 'launch' | 'switcher'
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
@@ -89,6 +94,7 @@ export type AgentPickerAgentRailProps = {
   matchingAgents?: readonly string[]
   /** ArrowUp from the first agent, or Shift+Tab: the rows over the rail. */
   onLeaveUp?: () => void
+  variant?: AgentPickerRailVariant
 }
 
 /**
@@ -135,24 +141,45 @@ export function AgentPickerAgentRail({
   paneRef,
   searchRef,
   searching,
+  listPx,
+  variant = 'launch',
   ...rail
 }: AgentPickerAgentRailProps & {
   paneRef: (node: HTMLElement | null) => void
   searchRef?: (node: HTMLElement | null) => void
   searching?: boolean
+  /** The model list's exact height; the body then hugs it instead of holding one height. */
+  listPx?: number
 }) {
+  const isSwitcher = variant === 'switcher'
   return (
     // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
-    <div className="flex min-h-28 flex-1 flex-col">
-      {searchRef ? <div ref={searchRef} className="shrink-0 px-2 pt-2 pb-1.5" /> : null}
-      <div className="flex min-h-0 flex-1 px-2 pb-1.5">
-        <div className={cn('relative w-12 shrink-0', searching && 'hidden')}>
-          <AgentPickerAgentList {...rail} />
+    <div className={isSwitcher ? 'flex shrink-0 flex-col' : 'flex min-h-28 flex-1 flex-col'}>
+      {searchRef ? (
+        <div ref={searchRef} className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1.5'} />
+      ) : null}
+      <div
+        className={isSwitcher ? 'flex min-h-0 flex-1' : 'flex min-h-0 flex-1 px-2 pb-1.5'}
+        style={
+          listPx
+            ? { height: isSwitcher ? `${listPx}px` : `calc(${listPx}px + 0.375rem)`, flex: 'none' }
+            : undefined
+        }
+      >
+        <div
+          className={cn(
+            'relative shrink-0',
+            isSwitcher ? 'w-10' : cn('w-12', searching && 'hidden')
+          )}
+        >
+          <AgentPickerAgentList {...rail} variant={variant} />
         </div>
         <div
           className={cn(
-            'relative min-w-0 flex-1 overflow-hidden rounded-lg',
-            searching ? 'bg-transparent' : 'bg-muted/55'
+            'relative min-w-0 flex-1 overflow-hidden',
+            isSwitcher
+              ? 'border-l border-border'
+              : cn('rounded-lg', searching ? 'bg-transparent' : 'bg-muted/55')
           )}
         >
           <div
@@ -176,9 +203,11 @@ function AgentPickerAgentList({
   onSetDefault,
   onSelect,
   matchingAgents,
-  onLeaveUp
+  onLeaveUp,
+  variant = 'launch'
 }: AgentPickerAgentRailProps) {
   const t = useTranslate()
+  const isSwitcher = variant === 'switcher'
   return (
     <div
       ref={bindAgentRailScroll}
@@ -238,12 +267,16 @@ function AgentPickerAgentList({
             <AgentPickerRailTab
               label={blankTerminal.label}
               selected={pane === null}
+              variant={variant}
               onClick={blankTerminal.onSelect}
             >
               <SquareTerminal className="size-[18px]" />
             </AgentPickerRailTab>
           </AgentDefaultContextMenu>
-          <div aria-hidden className="h-1 shrink-0" />
+          <div
+            aria-hidden
+            className={isSwitcher ? 'mx-2 my-1 h-px shrink-0 bg-border' : 'h-1 shrink-0'}
+          />
         </>
       ) : null}
       {entries.map((entry) => {
@@ -261,6 +294,7 @@ function AgentPickerAgentList({
               missing={missing}
               dimmed={Boolean(matchingAgents?.length) && !matched}
               matched={matched}
+              variant={variant}
               onClick={() => onSelect(entry.agent)}
             >
               <AgentVariantIcon agent={entry.agent} size={18} />
@@ -278,6 +312,7 @@ function AgentPickerRailTab({
   missing,
   dimmed,
   matched,
+  variant = 'launch',
   onClick,
   children,
   ...trigger
@@ -287,9 +322,11 @@ function AgentPickerRailTab({
   missing?: boolean
   dimmed?: boolean
   matched?: boolean
+  variant?: AgentPickerRailVariant
   onClick: () => void
   children: ReactNode
 }) {
+  const isSwitcher = variant === 'switcher'
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -307,12 +344,20 @@ function AgentPickerRailTab({
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
           className={cn(
-            'relative flex h-[30px] shrink-0 items-center justify-start pl-2 outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-            // Left-aligned with the search icon above; selected tab bridges flush into the right pane.
-            selected
-              ? 'w-full rounded-l-md rounded-r-none bg-muted/55 text-foreground'
-              : 'w-[42px] rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
-            missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70'),
+            'relative shrink-0 outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            isSwitcher
+              ? cn(
+                  'mx-auto grid size-[30px] cursor-pointer place-items-center rounded-[8px] text-foreground',
+                  selected ? 'bg-foreground/8' : 'hover:bg-foreground/4'
+                )
+              : cn(
+                  'flex h-[30px] items-center justify-start pl-2',
+                  // Left-aligned with the search icon above; selected tab bridges flush into the right pane.
+                  selected
+                    ? 'w-full rounded-l-md rounded-r-none bg-muted/55 text-foreground'
+                    : 'w-[42px] rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+                  missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70')
+                ),
             dimmed && 'opacity-25 hover:opacity-[.78]'
           )}
         >
