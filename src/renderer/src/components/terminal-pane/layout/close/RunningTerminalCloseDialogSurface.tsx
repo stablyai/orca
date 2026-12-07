@@ -7,9 +7,59 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { runSleepWorktree } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'
 import { revalidateTerminalCloseSleep } from '@/components/terminal/tab-lifecycle/terminal-close-sleep'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+
+// Why: module scope, since React Compiler cannot compile try/finally without catch in a component.
+async function sleepInsteadOfClose(args: {
+  worktreeId: string
+  terminalTabId: string
+  requestId: number
+  pendingSleep: { current: number | null }
+  operationEpoch: { current: number }
+  setPendingSleepRequest: (update: (current: number | null) => number | null) => void
+  dismissClose: () => boolean
+  notifyFailed: () => void
+}): Promise<void> {
+  const { worktreeId, requestId, pendingSleep, operationEpoch } = args
+  if (pendingSleep.current === requestId) {
+    return
+  }
+  pendingSleep.current = requestId
+  args.setPendingSleepRequest(() => requestId)
+  const epoch = operationEpoch.current
+  try {
+    const eligible = await revalidateTerminalCloseSleep(worktreeId, args.terminalTabId).catch(
+      () => false
+    )
+    const store = useRunningTerminalCloseConfirmStore
+    const current = store.getState().runningTerminalCloseConfirm
+    if (operationEpoch.current !== epoch || current?.requestId !== requestId) {
+      return
+    }
+    if (!eligible) {
+      args.notifyFailed()
+      store.setState({
+        runningTerminalCloseConfirm: {
+          ...current,
+          canSleepInstead: false,
+          sleepOfferCheck: undefined
+        }
+      })
+      return
+    }
+    if (args.dismissClose()) {
+      await runSleepWorktree(worktreeId)
+    }
+  } finally {
+    if (operationEpoch.current === epoch && pendingSleep.current === requestId) {
+      pendingSleep.current = null
+      args.setPendingSleepRequest((current) => (current === requestId ? null : current))
+    }
+  }
+}
 
 export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
+  const t = useTranslate()
   const request = useRunningTerminalCloseConfirmStore((state) => state.runningTerminalCloseConfirm)
   const pendingSleep = useRef<number | null>(null)
   const operationEpoch = useRef(0)
@@ -60,55 +110,24 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
       // Validate before canceling; the tab stays listed so sleep can capture its resume record.
       {...(request?.canSleepInstead && worktreeId
         ? {
-            onSleepInstead: async () => {
-              if (pendingSleep.current === request.requestId) {
-                return
-              }
-              pendingSleep.current = request.requestId
-              setPendingSleepRequest(request.requestId)
-              const epoch = operationEpoch.current
-              try {
-                const eligible = await revalidateTerminalCloseSleep(
-                  worktreeId,
-                  request.terminalTabId
-                ).catch(() => false)
-                const store = useRunningTerminalCloseConfirmStore
-                const current = store.getState().runningTerminalCloseConfirm
-                if (operationEpoch.current !== epoch || current?.requestId !== request.requestId) {
-                  return
-                }
-                if (!eligible) {
-                  // Why: without a word, a Sleep button that vanishes after the click reads as a glitch.
+            onSleepInstead: () =>
+              sleepInsteadOfClose({
+                worktreeId,
+                terminalTabId: request.terminalTabId,
+                requestId: request.requestId,
+                pendingSleep,
+                operationEpoch,
+                setPendingSleepRequest,
+                dismissClose,
+                // Why: without a word, a Sleep button that vanishes after the click reads as a glitch.
+                notifyFailed: () =>
                   toast.error(
-                    translate(
+                    t(
                       'auto.components.sidebar.sleep.worktree.flow.8bc3fc0671',
                       'Failed to sleep workspace'
                     )
                   )
-                  store.setState({
-                    runningTerminalCloseConfirm: {
-                      ...current,
-                      canSleepInstead: false,
-                      sleepOfferCheck: undefined
-                    }
-                  })
-                  return
-                }
-                if (dismissClose()) {
-                  await runSleepWorktree(worktreeId)
-                }
-              } finally {
-                if (
-                  operationEpoch.current === epoch &&
-                  pendingSleep.current === request.requestId
-                ) {
-                  pendingSleep.current = null
-                  setPendingSleepRequest((current) =>
-                    current === request.requestId ? null : current
-                  )
-                }
-              }
-            }
+              })
           }
         : {})}
       onCancel={dismissClose}
