@@ -11,6 +11,7 @@ import { MobileNativeChatForkedFromContext } from './native-chat/transcript/noti
 import { forkMobileStructuredChat, startMobileChatWithMessage } from './mobile-structured-chat-fork'
 import {
   applyQueuedMobileCreatedSessionDraft,
+  MOBILE_DATA_IMAGE_URL_RE,
   type MobileCreatedSessionMessageDraft
 } from './native-chat/composer/drafts/mobile-created-chat-draft'
 import { readMobileNativeChatItem } from './native-chat/transcript/projection/mobile-native-chat-item-read'
@@ -21,8 +22,6 @@ import {
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
-const DATA_IMAGE_URL_RE = /^data:image\/[a-z0-9.+-]+;base64,/i
-
 async function prepareMessageDraft(
   controller: MobileSessionController,
   message: NativeChatMessage
@@ -32,16 +31,15 @@ async function prepareMessageDraft(
     controller.showToast(text, 3000)
     return null
   }
-  const item = controller.nativeChatController.nativeChatTurnJournal?.items.find(
-    (entry) => entry.itemId === message.id
-  )
+  const chat = controller.nativeChatController
+  const item = chat.nativeChatTurnJournal?.items.find((entry) => entry.itemId === message.id)
   const needsFull =
     !(item?.body.kind === 'message' && !item.shortened) &&
     Boolean(item?.shortened || message.shortened)
-  const source = needsFull ? controller.nativeChatController.nativeChatItemSource : null
-  const loaded = source
-    ? await readMobileNativeChatItem(source, message.id).catch(() => null)
-    : null
+  const loaded =
+    needsFull && chat.nativeChatItemSource
+      ? await readMobileNativeChatItem(chat.nativeChatItemSource, message.id).catch(() => null)
+      : null
   const rawBlocks = !needsFull
     ? item?.body.kind === 'message'
       ? item.body.blocks
@@ -61,7 +59,7 @@ async function prepareMessageDraft(
       if (block.type !== 'image-ref' || block.path) {
         return block
       }
-      if (block.url && DATA_IMAGE_URL_RE.test(block.url) && controller.client) {
+      if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && controller.client) {
         try {
           connId ??= controller.getActiveWorktreeConnectionId()
           const path = await saveMobileClipboardImageAsTempFile(controller.client, block.url, {
@@ -87,7 +85,7 @@ async function prepareMessageDraft(
   return { draft, fallbackText }
 }
 
-/** The chat's "Fork from this response" / "Fork from here" and the chat a "Forked from" divider opens. */
+/** The chat's "Fork from this response" and the chat a "Forked from" divider opens. */
 export function MobileNativeChatForkProvider({
   controller,
   children

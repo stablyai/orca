@@ -169,7 +169,8 @@ export async function startMobileChatWithMessage(
     : undefined
   const afterTabId = activeTab?.type === 'terminal' ? activeTab.parentTabId : activeTab?.id
   const launchSupport = readAgentLaunchSupport(hostCapabilities)
-  const hasAnyImages = draft.blocks.some((b) => b.type === 'image-ref')
+  const hasAnyImages =
+    draft.blocks.some((b) => b.type === 'image-ref') || (draft.uncopyableImages ?? 0) > 0
   const trimmedText = fallbackText.trim()
   const sendDraftPrompt =
     Boolean(launchSupport && launchSupport.supportsDraftPrompt && trimmedText) &&

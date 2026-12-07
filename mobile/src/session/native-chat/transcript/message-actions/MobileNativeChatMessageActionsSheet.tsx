@@ -26,6 +26,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
+import { isTransferableMobileImageBlock } from '../../composer/drafts/mobile-created-chat-draft'
 import { sayMobileNativeChatRewindUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
@@ -50,7 +51,7 @@ export function MobileNativeChatMessageActionsSheet({
   const clipboard = useClipboardWriter()
   const [sheetVisible, setSheetVisible] = useState(true)
   const [selecting, setSelecting] = useState(false)
-  // Wait for the drawer to unmount before presenting another native modal (select text or rewind confirm).
+  // Wait for the drawer to unmount before presenting another native modal.
   const afterCloseAction = useRef<'select' | 'rewind' | null>(null)
   // Streaming updates must not reset an active native text selection.
   const [text] = useState(() => mobileNativeChatDisplayCopyText(message))
@@ -62,10 +63,8 @@ export function MobileNativeChatMessageActionsSheet({
   const { openRewind } = useContext(MobileNativeChatRowOverlaysContext)
   const isOwnUserMessage = message.role === 'user' && !message.from
   // Whether Fork is listed is read once, so rows never move under the finger; its enabled state stays live.
-  const [forkListed] = useState(() => {
-    const offer = fork?.offerFor(message)
-    return offer === 'available' || offer === 'disabled'
-  })
+  const [initialForkOffer] = useState(() => fork?.offerFor(message) ?? 'hidden')
+  const forkListed = initialForkOffer === 'available' || initialForkOffer === 'disabled'
   const sub = fork?.subscribe ?? NO_SUBSCRIBE
   const forkOffer = useSyncExternalStore(sub, () => fork?.offerFor(message) ?? 'hidden')
   const freshOffer = useSyncExternalStore(sub, () => fork?.freshChatOffer() ?? 'hidden')
@@ -77,15 +76,17 @@ export function MobileNativeChatMessageActionsSheet({
         ? sayMobileNativeChatRewindUnavailable('unsupported', t)
         : rewind.disabledReason
       : (rewindUnavailableMessage ?? sayMobileNativeChatRewindUnavailable('unsupported', t))
-  // Capture fallback row visibility once on open so rows never jump under the finger.
-  const [showFallbackNewChat] = useState(
-    () =>
+  const [showFallbackNewChat] = useState(() => {
+    const fresh = fork?.freshChatOffer() ?? 'hidden'
+    return (
       isOwnUserMessage &&
       (!showEditAndResend || rewindDisabledReason !== null) &&
-      !forkListed &&
-      text.length > 0 &&
-      fork?.freshChatOffer() !== 'hidden'
-  )
+      (initialForkOffer === 'hidden'
+        ? fresh !== 'hidden'
+        : initialForkOffer !== 'available' && fresh === 'available') &&
+      (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
+    )
+  })
   const editAndResendLabel = t('chat.messageActionsSheet.editAndResend', 'Edit & resend')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
