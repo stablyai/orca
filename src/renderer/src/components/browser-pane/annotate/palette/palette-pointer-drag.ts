@@ -24,6 +24,7 @@ export function startPalettePointerDrag({
   position,
   topMinRef,
   bottomClearanceRef,
+  refreshLimits,
   dragRef,
   setDragging,
   setLayout,
@@ -36,6 +37,8 @@ export function startPalettePointerDrag({
   position: AnnotatePalettePosition
   topMinRef: RefObject<number>
   bottomClearanceRef: RefObject<number>
+  /** Brings the limit refs up to date before the rest position is computed. */
+  refreshLimits: () => void
   dragRef: RefObject<ActivePaletteDrag | null>
   setDragging: Dispatch<SetStateAction<boolean>>
   setLayout: Dispatch<SetStateAction<PaletteLayout | null>>
@@ -135,6 +138,8 @@ export function startPalettePointerDrag({
     dragRef.current = null
     const sizesNow = measurePaletteSizes(bounds, palette)
     const resized = !samePaletteSizes(sizesNow, dragSizes)
+    // Why: limits are measured a frame late during a drag; a quick release would save stale ones.
+    refreshLimits()
     const restTopMin = topMinRef.current
     const restClearance = bottomClearanceRef.current
     const released =

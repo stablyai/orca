@@ -28,6 +28,7 @@ import {
   samePaletteSizes
 } from './palette-drag-geometry'
 import { startPalettePointerDrag, type ActivePaletteDrag } from './palette-pointer-drag'
+import type { PaletteEdgeClearance } from './use-palette-top-offset'
 
 const SNAP_ANIMATION_MS = 180
 
@@ -39,6 +40,8 @@ type PaletteDragOptions = {
   bottomInset?: number
   onPositionChange: (position: AnnotatePalettePosition) => void
   hintHeight?: number
+  /** Measures the vertical limits now; a drag released before the next frame reads them here. */
+  measureEdgeClearanceRef?: RefObject<(() => PaletteEdgeClearance) | null>
 }
 
 type PaletteDragResult = {
@@ -63,7 +66,8 @@ export function usePaletteDrag({
   minTop,
   bottomInset = PALETTE_BOTTOM_INSET_PX,
   onPositionChange,
-  hintHeight
+  hintHeight,
+  measureEdgeClearanceRef
 }: PaletteDragOptions): PaletteDragResult {
   const { x, y } = position
   const topMin = Math.max(PALETTE_EDGE_INSET_PX, minTop)
@@ -204,6 +208,13 @@ export function usePaletteDrag({
           position,
           topMinRef,
           bottomClearanceRef,
+          refreshLimits: () => {
+            const clearance = measureEdgeClearanceRef?.current?.()
+            if (clearance) {
+              topMinRef.current = Math.max(PALETTE_EDGE_INSET_PX, clearance.minTop)
+              bottomClearanceRef.current = paletteBottomClearance(clearance.bottomInset)
+            }
+          },
           dragRef,
           setDragging,
           setLayout,
