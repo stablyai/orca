@@ -2,18 +2,15 @@ import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-b
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import type Database from '../../sqlite/sync-database'
 import {
-  readJournalHistoryItems,
+  readJournalHistoryItemsPage,
   readClaudeHistoryPrompts,
-  type JournalHistoryItem,
-  type JournalHistoryReadOptions,
+  type JournalHistoryItemsPage,
+  type JournalHistoryItemsPageRequest,
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
-import { itemsByKindHeadersSql, readItemsByKindPage } from './journal-items-by-kind-page'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { readItemsByKind } from './journal-items-by-kind-page'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
@@ -24,7 +21,11 @@ import {
   journalThreadGoalSource,
   type JournalThreadGoalSource
 } from './projection/journal-thread-goal-source'
-import type { JournalMessageOptions, JournalNamedTurn } from './journal-reads'
+import type {
+  JournalItemKindsSelection,
+  JournalMessageOptions,
+  JournalNamedTurn
+} from './journal-reads'
 import {
   journalDomainContextHead,
   readJournalDomainContinuation,
@@ -42,19 +43,18 @@ import type {
 
 /** Item reads by type and position; each names the rows it decodes, as projection reads do. */
 export type JournalSqlItemRead =
-  | {
+  | ({
       kind: 'items-by-kind'
-      kinds: readonly AgentJournalItemBody['kind'][]
       running?: boolean
+      agentId?: string
       afterOrdinal: number
       limit: number
-      outputs?: 'preview'
-    }
-  | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
+    } & JournalItemKindsSelection)
+  | ({ kind: 'history-items' } & JournalHistoryItemsPageRequest)
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
-  | { kind: 'running-turn' }
+  | { kind: 'running-turn'; root?: true }
   | { kind: 'context-usage' }
   | { kind: 'thread-goal-source' }
   | { kind: 'claude-snapshot' }
@@ -66,7 +66,7 @@ export type JournalSqlItemRead =
 
 export type JournalSqlItemReadResult =
   | { kind: 'items-by-kind'; items: AgentJournalRenderItem[]; nextOrdinal: number | null }
-  | { kind: 'history-items'; items: readonly JournalHistoryItem[] }
+  | ({ kind: 'history-items' } & JournalHistoryItemsPage)
   | { kind: 'claude-history-prompts'; prompts: readonly JournalHistoryPrompt[] }
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
@@ -89,9 +89,9 @@ export type JournalDomainItemReadResult = Exclude<
 export type JournalDomainItemTarget = { sessionId: string; epoch: string }
 
 /** Turns and clears, newest first; ties keep the later-admitted row, as an insertion-order fold does. */
-const TURNS_NEWEST_FIRST = `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
-  WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1
-  ORDER BY sequence DESC, ordinal DESC`
+const TURN_MARKERS = `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
+  WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1`
+const NEWEST_TURN_FIRST = 'ORDER BY sequence DESC, ordinal DESC'
 
 /** Runs on the caller's open reader snapshot; it never writes, waits or caches. */
 export function readJournalDomainItems(
@@ -116,18 +116,14 @@ export function readJournalDomainItems(
         AS removed`)
       return {
         kind: 'history-items',
-        items: readJournalHistoryItems(
+        ...readJournalHistoryItemsPage(
           {
             canonicalItemId: canonical,
             item: (itemId) => journalVisibleItem(db, prefix, itemId),
             presentationRemoved: (key) => Boolean(removed.get(...prefix, canonical(key))!.removed),
-            ...(operation.options?.includeOpeners
-              ? {
-                  turnsOpenedBy: (itemId: string) => journalDomainHistoryOpeners(db, prefix, itemId)
-                }
-              : {})
+            turnsOpenedBy: (itemId: string) => journalDomainHistoryOpeners(db, prefix, itemId)
           },
-          operation.itemIds
+          operation
         )
       }
     }
@@ -143,6 +139,7 @@ export function readJournalDomainItems(
     case 'restart-cut':
       return { kind: 'restart-cut', cut: readJournalDomainRestartCut(db, target) }
     case 'continuation-context':
+    case 'continuation-excerpts':
     case 'continuation-spill':
       return readJournalDomainContinuation(db, target, operation)
     case 'message-options': {
@@ -180,22 +177,8 @@ export function readJournalDomainItems(
         }
       }
     }
-    case 'items-by-kind': {
-      const kinds = [...new Set(operation.kinds)]
-      const headers = kinds
-        .flatMap((kind) =>
-          db
-            .prepare(itemsByKindHeadersSql(operation.running === true))
-            .all(...prefix, kind, operation.afterOrdinal, operation.limit + 1)
-        )
-        .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-      const chosen = headers.slice(0, operation.limit)
-      const next = headers.length > operation.limit ? Number(chosen.at(-1)!.ordinal) : null
-      return {
-        kind: 'items-by-kind',
-        ...readItemsByKindPage(db, prefix, chosen, next, operation.outputs === 'preview')
-      }
-    }
+    case 'items-by-kind':
+      return { kind: 'items-by-kind', ...readItemsByKind(db, prefix, operation) }
     case 'context-floor': {
       const row = db
         .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
@@ -209,7 +192,8 @@ export function readJournalDomainItems(
       }
     }
     case 'running-turn': {
-      const row = db.prepare(`${TURNS_NEWEST_FIRST} LIMIT 1`).get(...prefix)
+      const root = operation.root ? 'AND (root=1 OR context_clear=1)' : ''
+      const row = db.prepare(`${TURN_MARKERS} ${root} ${NEWEST_TURN_FIRST} LIMIT 1`).get(...prefix)
       return {
         kind: 'running-turn',
         // A turn row never stores tool output.
@@ -287,10 +271,15 @@ export function newestJournalDomainTurnOrClear(
 function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
   const turns: AgentJournalRenderItem[] = []
   let used: number | null = null
+  let usedPercentageOnly = false
   let window: number | null = null
-  for (const row of db.prepare(TURNS_NEWEST_FIRST).iterate(...prefix)) {
+  for (const row of db.prepare(`${TURN_MARKERS} ${NEWEST_TURN_FIRST}`).iterate(...prefix)) {
     const item = readJournalStoredItem(db, prefix, row.payload_json)
-    if (used !== null && window !== null && item.sequence < Math.min(used, window)) {
+    if (
+      used !== null &&
+      ((usedPercentageOnly && item.sequence < used) ||
+        (window !== null && item.sequence < Math.min(used, window)))
+    ) {
       break
     }
     turns.push(item)
@@ -298,7 +287,14 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
       break
     }
     const facts = readAgentJournalTurn(item.body)?.contextUsage
-    used ??= facts?.used ? item.sequence : null
+    if (facts?.used) {
+      if (used === null) {
+        used = item.sequence
+        usedPercentageOnly = facts.used.kind === 'percentage'
+      } else if (item.sequence === used) {
+        usedPercentageOnly &&= facts.used.kind === 'percentage'
+      }
+    }
     window ??= facts?.window ? item.sequence : null
   }
   return latestStructuredAgentContextFacts(turns.toReversed())

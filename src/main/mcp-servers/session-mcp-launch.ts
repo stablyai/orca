@@ -1,6 +1,7 @@
 // Which MCP servers a new chat session gets from Orca, decided on the host that runs it: a bot's own
 // tools in its home folder, and the host's list for every session (a bot only when it opts in),
-// filtered by the session's agent and workspace. With the host's switch off, only a bot's own.
+// filtered by the session's agent and workspace.
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import type { Bot } from '../../shared/bot-types'
 import { currentBotToolsRevision, readBotLaunchServers } from '../bots/bot-tools-file'
@@ -18,7 +19,6 @@ import {
 } from './mcp-host-list-launch'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { botHostMcpAccess } from './bot-host-mcp-access'
-import { isMcpServersFeatureEnabled } from './mcp-servers-feature'
 import { SessionMcpTools, type SessionHostMcpServers } from './session-mcp-tools'
 
 // An Orca sign-in to a host-list server is a list change its chats compare: only one whose server
@@ -45,17 +45,13 @@ export type SessionLaunchedTools = { bot: BotLaunchedTools | null; host: HostLau
 
 type HostRead = { host: SessionHostMcpServers; launched: HostLaunchedTools }
 
-/** The host list's servers for this launch, maybe none; undefined with the switch off, or when the
- *  list can't be read. */
+/** The host list's servers for this launch, maybe none; undefined when the list can't be read. */
 async function hostServersFor(
   agent: string,
   workspace: HostWorkspace,
   given: string | undefined,
   read?: (folder: string, epoch: number) => ReturnType<McpHostListRead>
 ): Promise<HostRead | undefined> {
-  if (!isMcpServersFeatureEnabled()) {
-    return undefined
-  }
   const folder = given ?? mcpHostListFolder()
   // Read before the list: a write in between makes this launch look stale, never current.
   const epoch = botToolsEpoch(folder)
@@ -83,18 +79,22 @@ async function hostServersFor(
 /**
  * The session's servers. `bot` is the bot whose home the session runs in, or null. `launched` is
  * what the session's next turns compare against to pick up a change to the servers it got; null
- * when it got none from Orca (a chat with the switch off, or no server on for it).
+ * when the host list couldn't be read.
  */
 export async function sessionMcpLaunchTools(
   bot: Pick<Bot, 'id' | 'hostMcpServers'> | null,
   record: LaunchRecord,
   launchDirectory: string,
   deps: {
-    relay?: Pick<BotToolRelay, 'grant'>
+    relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
     hostFolder?: string
     relays?: boolean
     /** The launch attempt the tools are for; its front pin is its own. */
     spawnToken?: string
+    /** Live check for whether the bot is still opted in to host MCP right before granting. */
+    isHostMcpEnabled?: () => boolean
+    /** Optional bound Project primary repo key so project-scoped host MCP servers apply to the bot. */
+    workspaceKey?: string | null
   } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
@@ -110,23 +110,33 @@ export async function sessionMcpLaunchTools(
         }
       : {}
   if (bot) {
+    const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // A bot's home isn't one of the user's workspaces: it takes every server on for its agent.
+    // Use the bound project's primary repo key when available; standalone bots follow the "later" workspace default.
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, 'any', deps.hostFolder)
+      ? await hostServersFor(record.provider, { key: deps.workspaceKey ?? null }, deps.hostFolder)
       : undefined
+    // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
+    const stillEnabled =
+      bot.hostMcpServers === true &&
+      (deps.isHostMcpEnabled ? deps.isHostMcpEnabled() : true) &&
+      (hostGen === undefined || relay.hostRevocationGeneration?.(bot.id) === hostGen)
     // A list it can't read keeps the token's reach, so the bot's running chats keep theirs.
-    const host = read?.host ?? botHostMcpAccess(bot.hostMcpServers === true, deps.hostFolder)
+    const host = stillEnabled ? (read?.host ?? botHostMcpAccess(true, deps.hostFolder)) : undefined
     const tools = await SessionMcpTools.for(
       relay,
       {
         bot: { botId: bot.id, folder: launchDirectory },
         agent: record.provider,
-        ...keep
+        ...keep,
+        ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })
       },
       { own: own.servers, ...(host ? { host } : {}) }
     )
-    return { tools, launched: { bot: own.launched, host: read?.launched ?? null } }
+    return {
+      tools,
+      launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
+    }
   }
   const key = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   const read = await hostServersFor(record.provider, { key }, deps.hostFolder)
@@ -169,7 +179,8 @@ export function sessionLaunchToolsOutdated(launched: SessionLaunchedTools): bool
  */
 export async function sessionLaunchToolsChanged(
   launched: SessionLaunchedTools,
-  delivered: ReadonlySet<string> | 'ignored' | undefined
+  delivered: ReadonlySet<string> | 'ignored' | undefined,
+  currentWorkspaceKey?: string | null
 ): Promise<boolean> {
   if (
     launched.bot &&
@@ -181,22 +192,28 @@ export async function sessionLaunchToolsChanged(
   if (!host) {
     return false
   }
+  const targetWorkspace: HostWorkspace =
+    currentWorkspaceKey !== undefined ? { key: currentWorkspaceKey } : host.workspace
+  const workspaceChanged =
+    targetWorkspace !== 'any' &&
+    host.workspace !== 'any' &&
+    targetWorkspace.key !== host.workspace.key
   const epoch = botToolsEpoch(host.folder)
-  if (epoch === host.epoch || delivered === 'ignored') {
+  if ((!workspaceChanged && epoch === host.epoch) || delivered === 'ignored') {
     host.epoch = epoch
     return false
   }
-  const now = await hostServersFor(host.agent, host.workspace, host.folder, mcpHostListAtEpoch)
-  if (!now && isMcpServersFeatureEnabled()) {
+  const now = await hostServersFor(host.agent, targetWorkspace, host.folder, mcpHostListAtEpoch)
+  if (!now) {
     // The list can't be read now: the next turn compares again, so a change isn't lost.
     return false
   }
   // Not knowing what it got, count every server it launched with as its own.
   const got = delivered ?? new Set(Object.keys(host.digests))
-  if (now && touchesSession(host.digests, now.launched.digests, got)) {
+  if (touchesSession(host.digests, now.launched.digests, got)) {
     return true
   }
-  // Not this session's, or the switch went off: nothing to act on.
+  // Not this session's: nothing to act on.
   host.epoch = epoch
   return false
 }
@@ -217,18 +234,25 @@ const comparedAt = new WeakMap<
  */
 export function sessionHostMcpChanges(
   launched: SessionLaunchedTools,
-  delivered: ReadonlySet<string> | 'ignored' | undefined
+  delivered: ReadonlySet<string> | 'ignored' | undefined,
+  currentWorkspaceKey?: string | null
 ): Promise<HostChanges> {
   const host = launched.host
   if (!host || delivered === 'ignored') {
     return Promise.resolve(NO_CHANGES)
   }
+  const targetWorkspace: HostWorkspace =
+    currentWorkspaceKey !== undefined ? { key: currentWorkspaceKey } : host.workspace
+  const workspaceChanged =
+    targetWorkspace !== 'any' &&
+    host.workspace !== 'any' &&
+    targetWorkspace.key !== host.workspace.key
   const epoch = botToolsEpoch(host.folder)
-  if (epoch === host.epoch) {
+  if (!workspaceChanged && epoch === host.epoch) {
     return Promise.resolve(NO_CHANGES)
   }
   const seen = comparedAt.get(host)
-  if (seen?.epoch === epoch) {
+  if (!workspaceChanged && seen?.epoch === epoch) {
     return seen.changes
   }
   // Not knowing what it got, count every server it launched with as its own.
@@ -236,22 +260,25 @@ export function sessionHostMcpChanges(
   if (got.size === 0) {
     return Promise.resolve(NO_CHANGES)
   }
-  const changes = compareHostServers(host, got).then((compared) => {
+  const changes = compareHostServers(host, targetWorkspace, got).then((compared) => {
     // A list that can't be read now is compared again on the next poll.
     if (compared === null) {
       comparedAt.delete(host)
     }
     return compared ?? NO_CHANGES
   })
-  comparedAt.set(host, { epoch, changes })
+  if (!workspaceChanged) {
+    comparedAt.set(host, { epoch, changes })
+  }
   return changes
 }
 
 async function compareHostServers(
   host: HostLaunchedTools,
+  targetWorkspace: HostWorkspace,
   got: ReadonlySet<string>
 ): Promise<HostChanges | null> {
-  const now = await hostServersFor(host.agent, host.workspace, host.folder, mcpHostListAtEpoch)
+  const now = await hostServersFor(host.agent, targetWorkspace, host.folder, mcpHostListAtEpoch)
   if (!now) {
     return null
   }
@@ -263,6 +290,35 @@ async function compareHostServers(
         : [[name, Object.hasOwn(after, name) ? 'changed' : 'removed'] as const]
     )
   )
+}
+
+/** Two LRUs, so chats that launched with no server can't evict the ones that launched with some. */
+export function createSessionLaunchedToolsStore(maxEntries = 2_000): {
+  set: (sessionId: string, launched: SessionLaunchedTools | null) => void
+  get: (sessionId: string) => SessionLaunchedTools | undefined
+  getWithServers: (sessionId: string) => SessionLaunchedTools | undefined
+} {
+  const withServers = new BoundedMap<string, SessionLaunchedTools>({ maxEntries })
+  const emptyHostOnly = new BoundedMap<string, SessionLaunchedTools>({ maxEntries })
+  const hasServers = (launched: SessionLaunchedTools): boolean =>
+    launched.bot !== null ||
+    (launched.host !== null && Object.keys(launched.host.digests).length > 0)
+  return {
+    set: (sessionId, launched) => {
+      if (!launched) {
+        withServers.delete(sessionId)
+        emptyHostOnly.delete(sessionId)
+      } else if (hasServers(launched)) {
+        withServers.set(sessionId, launched)
+        emptyHostOnly.delete(sessionId)
+      } else {
+        emptyHostOnly.set(sessionId, launched)
+        withServers.delete(sessionId)
+      }
+    },
+    get: (sessionId) => withServers.get(sessionId) ?? emptyHostOnly.get(sessionId),
+    getWithServers: (sessionId) => withServers.get(sessionId)
+  }
 }
 
 /** A new server whose name the agent's own config already has restarts once; reading the agent's

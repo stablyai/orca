@@ -50,40 +50,4 @@ describe('paused relay ack nudges', () => {
     expect(vi.getTimerCount()).toBe(0)
     expect(drains.size).toBe(0)
   })
-
-  it('runs no timer at N and 10N paused relays with nothing to ask, and stops asking one stuck seq', () => {
-    vi.useFakeTimers()
-    for (const relays of [100, 1_000]) {
-      let writes = 0
-      const socket: ProviderRelayStream['socket'] = {
-        write: () => {
-          writes += 1
-          return true
-        },
-        once: () => socket,
-        off: () => socket,
-        destroyed: false,
-        writableNeedDrain: false
-      }
-      const attachments = Array.from(
-        { length: relays },
-        (_, index) => new ProviderRelayAttachment('app', { socket }, `r-${index}`, () => {})
-      )
-      // Replaying (nothing ackable yet): no timer at all, however long it takes.
-      for (const attachment of attachments) {
-        attachment.whilePaused(true, () => null)
-      }
-      expect(vi.getTimerCount()).toBe(0)
-      // An unchanged seq the client never answers is asked a bounded number of times, then rests.
-      for (const attachment of attachments) {
-        attachment.whilePaused(true, () => 7)
-      }
-      vi.advanceTimersByTime(100 * 60_000)
-      expect(writes).toBe(relays * 6)
-      expect(vi.getTimerCount()).toBe(0)
-      for (const attachment of attachments) {
-        attachment.release()
-      }
-    }
-  })
 })

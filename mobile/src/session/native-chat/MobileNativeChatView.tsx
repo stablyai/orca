@@ -33,6 +33,7 @@ import { useMobileNativeChatTailFollow } from './transcript/viewport/use-mobile-
 import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-mobile-native-chat-turn-disclosure'
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
 import { MobileNativeChatLiveLine } from './transcript/messages/MobileNativeChatLiveLine'
+import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileNativeChatAwaitingInputRow } from './transcript/messages/MobileNativeChatAwaitingInputRow'
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
@@ -139,6 +140,7 @@ export function MobileNativeChatView({
   collapsedPrompt,
   question,
   onAnswerQuestion,
+  questionAttachTo,
   permission,
   workerApprovals,
   promptKey,
@@ -166,6 +168,7 @@ export function MobileNativeChatView({
   const {
     collapsed,
     promptShown,
+    promptCardState,
     promptDeferred,
     promptOwnsInput,
     workerApproval,
@@ -209,9 +212,9 @@ export function MobileNativeChatView({
         cardId: '',
         timestamp: null,
         fallback: '',
-        fontScale: 1
+        fontScale
       }),
-    []
+    [fontScale]
   )
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
   // After failure require a tap; automatic near-top retries could spin forever.
@@ -244,6 +247,7 @@ export function MobileNativeChatView({
     turnJournal,
     thinking: turnIndicator?.thinking === true,
     activityText: turnIndicator?.activityText ?? null,
+    retry: turnIndicator?.retry ?? null,
     stopping: turnIndicator?.stopping === true,
     lineYields: ask != null || permission != null || question != null,
     receipts,
@@ -285,6 +289,7 @@ export function MobileNativeChatView({
     ) : turns.liveLine ? (
       <MobileNativeChatLiveLine
         line={turns.liveLine}
+        waitingOn={agent ? (tuiAgentDisplayName(agent) ?? agent) : null}
         onToggleReasoning={turns.onToggleReasoning}
         fontScale={fontScale}
       />
@@ -325,10 +330,11 @@ export function MobileNativeChatView({
         {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
+        questionAttachTo={questionAttachTo}
         {...{ onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput ? styles.hidden : undefined}>
+      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
@@ -388,12 +394,12 @@ export function MobileNativeChatView({
                           layoutKey
                         }}
                         {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                        itemJump={itemJump}
                         rows={turns.listMessages}
                         runs={turns.presentation.workRuns.heads}
                         roots={disclosures.roots}
                         contentContainerStyle={styles.listContent}
-                        pinchGesture={pinchGesture}
+                        {...{ itemJump, pinchGesture }}
+                        promptCardState={promptCardState}
                       />
                     </MobileWorkerApprovalReceiptsContext>
                   </MobileNativeChatScrollRootsBoundary>

@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { useAppStore } from '@/store'
+import {
+  ItemChip,
+  NativeChatBotItemNoteRow
+} from '@/components/native-chat/bot-items/NativeChatBotItemNoteRow'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
@@ -38,7 +45,28 @@ let paneBot: { id: string } | null = null
 // A function read keeps TS from narrowing paneBot after the test resets it.
 const currentPaneBot = (): { id: string } | null => paneBot
 
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => members }))
+let callBotRpcImpl: (
+  host: { hostId: string },
+  method: string,
+  params: unknown
+) => Promise<unknown> = async () => null
+
+vi.mock('@/lib/bot-hosts', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    callBotRpc: (host: { hostId: string }, method: string, params: unknown) =>
+      callBotRpcImpl(host, method, params)
+  }
+})
+vi.mock('@/lib/bot-catalog', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    useBots: () => members,
+    readBots: () => []
+  }
+})
 vi.mock('./BotGroupPanelHeader', () => ({ BotGroupPanelHeader: () => null }))
 vi.mock('./items/BotItemPane', () => ({
   BotItemPane: ({ bot }: { bot: { id: string } }) => {
@@ -61,8 +89,9 @@ vi.mock('./use-bot-group-items', () => ({
       shown: [planned],
       openCounts: new Map(),
       botOf: () => first,
-      // The planned row is the paired member's while it's read.
-      botOfUid: () => shown.find((bot) => bot.id === 'p') ?? null,
+      // The planned row is the paired member's while it's read; older closed items aren't loaded.
+      botOfUid: (uid: string) =>
+        uid === planned.uid ? (shown.find((bot) => bot.id === 'p') ?? null) : null,
       seenOf: () => 'e10',
       list: {
         groups: {
@@ -154,4 +183,108 @@ it("keeps an open paired member's item up while its computer is offline", () => 
   act(() => pairedHost('offline'))
   expect(currentPaneBot()?.id).toBe('p')
   expect(capturedMembers.map(({ id }) => id)).toContain('p')
+})
+
+it("opens a group chat's item chip on the owning member's item", () => {
+  pairedHost('live')
+  members = [paired, first, second]
+  // Its own id keeps an earlier test's open item, held per walk key, out of this panel.
+  const room = { ...group, id: 'room', remoteMembers: [remote] }
+  publishBotGroups([room])
+  useAppStore.setState({ activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId) })
+  paneBot = null
+  render(
+    <>
+      <ItemChip item={{ uid: planned.uid, number: 1, title: 'Chip', status: 'planned' }} />
+      <BotGroupItemsPanel group={room} />
+    </>,
+    { wrapper: TooltipProvider }
+  )
+  expect(currentPaneBot()).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /Chip/ }))
+  expect(currentPaneBot()?.id).toBe('p')
+})
+
+it('opens an older closed item outside loaded pages using the note owner without dropping back to the list', () => {
+  pairedHost('live')
+  members = [paired, first, second]
+  const room = { ...group, id: 'room-closed-chip', remoteMembers: [remote] }
+  publishBotGroups([room])
+  useAppStore.setState({ activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId) })
+  paneBot = null
+  render(
+    <>
+      <NativeChatBotItemNoteRow
+        note={{
+          noteId: 'old-closed',
+          by: 'bot',
+          owner: { botId: 'b', name: 'Docs bot' },
+          entries: [
+            {
+              uid: 'older-closed-uid',
+              number: 99,
+              title: 'Older closed item',
+              status: 'done',
+              event: 'made'
+            }
+          ]
+        }}
+      />
+      <BotGroupItemsPanel group={room} />
+    </>,
+    { wrapper: TooltipProvider }
+  )
+  expect(currentPaneBot()).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /Older closed item/ }))
+  expect(currentPaneBot()?.id).toBe('b')
+})
+
+it('resolves an unowned closed item via on-demand RPC in parallel without blocking on a hanging remote host', async () => {
+  pairedHost('live')
+  members = [paired, first, second]
+  const room = { ...group, id: 'room-rpc-resolve', remoteMembers: [remote] }
+  publishBotGroups([room])
+  useAppStore.setState({ activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId) })
+  paneBot = null
+  callBotRpcImpl = (host) =>
+    host.hostId === 'runtime:env-1'
+      ? new Promise(() => {})
+      : Promise.resolve({
+          item: makeTestBotItem(88, {
+            uid: 'rpc-resolved-uid',
+            status: 'done',
+            owner: { botId: 'b', name: 'Docs bot' }
+          })
+        })
+  render(
+    <>
+      <ItemChip
+        item={{ uid: 'rpc-resolved-uid', number: 88, title: 'RPC closed item', status: 'done' }}
+      />
+      <BotGroupItemsPanel group={room} />
+    </>,
+    { wrapper: TooltipProvider }
+  )
+  fireEvent.click(screen.getByRole('button', { name: /RPC closed item/ }))
+  await waitFor(() => expect(currentPaneBot()?.id).toBe('b'))
+})
+
+it('falls back to the group list when on-demand RPC finds no owning member', async () => {
+  pairedHost('live')
+  members = [first, second]
+  const room = { ...group, id: 'room-rpc-missing' }
+  publishBotGroups([room])
+  useAppStore.setState({ activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId) })
+  paneBot = null
+  callBotRpcImpl = async () => null
+  render(
+    <>
+      <ItemChip item={{ uid: 'missing-uid', number: 77, title: 'Missing item', status: 'done' }} />
+      <BotGroupItemsPanel group={room} />
+    </>,
+    { wrapper: TooltipProvider }
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Missing item/ }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /Planned/ })).toBeTruthy())
+  expect(currentPaneBot()).toBeNull()
 })

@@ -20,6 +20,7 @@ import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { SessionNotFoundError } from '../protocol/daemon-errors'
 import { HOST_LOST_EXIT_CAUSE } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { DaemonRequest, GetSnapshotRequest } from '../protocol/daemon-rpc-contract'
+import { DaemonProcessInspections } from './daemon-process-inspections'
 
 export type DaemonRequestRouterOptions = {
   host: TerminalHost
@@ -38,9 +39,11 @@ export type DaemonRequestRouterOptions = {
 
 export class DaemonRequestRouter {
   private readonly health: DaemonHealthRequests
+  private readonly processInspections: DaemonProcessInspections
 
   constructor(private readonly options: DaemonRequestRouterOptions) {
     this.health = new DaemonHealthRequests(options.ptySpawnHealthCheck, options.log)
+    this.processInspections = new DaemonProcessInspections(options.host)
   }
 
   async route(clientId: string, request: DaemonRequest): Promise<unknown> {
@@ -62,14 +65,17 @@ export class DaemonRequestRouter {
       case 'toolRelayFrontServe':
       case 'toolRelayFrontRevoke':
         throw new Error('Tool relay front requests are answered before routing')
-      case 'startHistorySeedTransfer': {
+      case 'exportHandoverState':
+      case 'importHandoverState':
+      case 'abortHandoverState':
+      case 'completeHandoverRetirement':
+      case 'rebindEndpoint':
+        throw new Error('Handover requests are answered before routing')
+      case 'startHistorySeedTransfer':
         if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
           throw new Error('Daemon client connection is incomplete; reconnect')
         }
-        return {
-          transferId: this.options.historySeedTransfers.start(clientId, request.payload)
-        }
-      }
+        return { transferId: this.options.historySeedTransfers.start(clientId, request.payload) }
       case 'appendHistorySeedTransfer':
         this.options.historySeedTransfers.append(
           clientId,
@@ -126,6 +132,7 @@ export class DaemonRequestRouter {
         if (
           request.payload.expectedIncarnationId !== undefined ||
           request.payload.requireNoAgentOwner !== undefined ||
+          request.payload.requireIdle !== undefined ||
           request.payload.requireUnattached !== undefined
         ) {
           return handleDaemonFencedTermination(request.payload, this.options)
@@ -144,20 +151,11 @@ export class DaemonRequestRouter {
         return {
           foregroundProcess: this.options.host.getForegroundProcess(request.payload.sessionId)
         }
-      case 'inspectProcess': {
-        const options = {
-          ...(request.payload.foregroundOnly === true ? { foregroundOnly: true } : {}),
-          ...(request.payload.expectedIncarnationId
-            ? { expectedIncarnationId: request.payload.expectedIncarnationId }
-            : {}),
-          ...(request.payload.steadyState === true ? { steadyState: true } : {}),
-          ...(request.payload.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
-          ...(request.payload.ignoreDetached === true ? { ignoreDetached: true } : {})
-        }
-        return Object.keys(options).length > 0
-          ? this.options.host.inspectProcess(request.payload.sessionId, options)
-          : this.options.host.inspectProcess(request.payload.sessionId)
-      }
+      case 'inspectProcess':
+        return this.processInspections.inspect(client?.controlSocket, request)
+      case 'cancelProcessInspection':
+        this.processInspections.cancel(client?.controlSocket, request.payload.requestId)
+        return {}
       case 'confirmForegroundProcess':
         return {
           foregroundProcess: await this.options.host.confirmForegroundProcess(
@@ -185,12 +183,16 @@ export class DaemonRequestRouter {
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
         return {}
-      case 'listSessions':
+      case 'listSessions': {
+        const ids = request.payload?.sessionIds
+        // A malformed target lists everything: a caller filtering the reply still finds its rows.
+        const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         return {
-          sessions: this.options.host.listSessions(),
-          liveRelays: this.options.relays.liveCount,
-          runningRelays: this.options.relays.runningCount
+          sessions: this.options.host.listSessions(targeted ? ids : undefined),
+          // Targeted reads ask about named PTYs only; skipping relay counts avoids walking every relay per lookup.
+          ...(targeted ? {} : this.options.relays.sessionCounts())
         }
+      }
       case 'shutdownIfIdle':
         return answerShutdownIfIdle(this.options, clientId, request.id)
       case 'getSnapshot':

@@ -104,7 +104,7 @@ describe('the mail header', () => {
         peerMail: { getPeerMailMessage: () => undefined, getBotRequest: () => undefined }
       })
     ).toBe('──── From: BUILD ON CALL (Build on Call) (status) ────')
-    expect(header(row, linkedPeer(row))).toBe('──── From: an agent on Call (status) ────')
+    expect(header(row, linkedPeer(row))).toBe('──── From: Build on Call (status) ────')
   })
 
   it("names a paired bot request as its own record does, over the sender's own snapshot", () => {

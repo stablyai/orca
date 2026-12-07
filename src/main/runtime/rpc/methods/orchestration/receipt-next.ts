@@ -99,8 +99,14 @@ export async function withRunCheckNext(
     : result
 }
 
-export function withTakenRunCheckNext<T>(db: OrchestrationDb, result: T, runId: string): T {
-  return db.getUnreadRunMailbox(runId, 1).length > 0 ? { ...result, next: MORE_MAIL } : result
+export function withTakenRunCheckNext<T>(
+  db: OrchestrationDb,
+  result: T,
+  runId: string,
+  hasMoreUnread?: () => boolean
+): T {
+  const more = hasMoreUnread ? hasMoreUnread() : db.getUnreadRunMailbox(runId, 1).length > 0
+  return more ? { ...result, next: MORE_MAIL } : result
 }
 
 /** A question arrives in a batch the caller has not finished handling. */
@@ -122,12 +128,20 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
     console.warn(`[orchestration] worker report wait read for ${runId} failed:`, error)
     return false
   }
-  for (const rows of slices) {
-    const fleet = await projectWorkerListFleet(runtime, rows, {
-      limit: rows.length,
-      completeProjection: true
-    })
-    workers.push(...fleet.workers)
+  // Projection reads attention off main too; a failed or late read drops the hint, not the check.
+  const deadline = AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
+  try {
+    for (const rows of slices) {
+      const fleet = await projectWorkerListFleet(runtime, rows, {
+        limit: rows.length,
+        completeProjection: true,
+        signal: deadline
+      })
+      workers.push(...fleet.workers)
+    }
+  } catch (error) {
+    console.warn(`[orchestration] worker report wait projection for ${runId} failed:`, error)
+    return false
   }
   return (
     workers.some((worker) => worker.outcome === 'in_progress') &&

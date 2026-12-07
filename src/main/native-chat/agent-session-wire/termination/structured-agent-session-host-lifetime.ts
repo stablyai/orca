@@ -81,7 +81,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
     return
   }
   if (!child.close) {
-    const endsWork = await stopEndsWork(context, sessionId, session, ending)
+    const endedWork = await stopEndsWork(context, sessionId, session, ending)
     if (
       onlyIf &&
       (session.child !== child || context.runtimeState.hasPendingIngress(sessionId) || !onlyIf())
@@ -89,8 +89,8 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
       return
     }
     // Issue ordered Stop bookkeeping before kill without waiting for its persistence.
-    const recorded = endsWork
-      ? recordStopEvent(context, sessionId, session, ending)
+    const recorded = endedWork
+      ? recordStopEvent(context, sessionId, session, ending, endedWork.turnId)
       : Promise.resolve(null)
     child.close = {
       cause,

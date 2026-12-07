@@ -1,9 +1,12 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import type {
   AiVaultDeleteSessionResult,
-  AiVaultSessionDeleteRemoval
+  AiVaultSessionDeleteRemoval,
+  AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import { isAntigravityChunkFileName } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
   validateAiVaultSessionDeleteTarget,
   type ValidateAiVaultSessionDeleteTargetArgs
@@ -16,26 +19,31 @@ export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) =
 
 // Remove companions first so partial failure leaves the transcript visible for retry.
 export async function deleteAiVaultSessionFile(
-  args: ValidateAiVaultSessionDeleteTargetArgs & { sessionId?: string },
+  args: ValidateAiVaultSessionDeleteTargetArgs,
   removePath: AiVaultSessionPathRemover
 ): Promise<AiVaultDeleteSessionResult> {
   const validation = validateAiVaultSessionDeleteTarget(args)
   if (!validation.allowed) {
     return { outcome: 'rejected', agent: validation.agent, reason: validation.reason }
   }
-  const { agent, removals } = validation
+  const { agent, removals, witnesses } = validation
 
   try {
     // Batch same-distro WSL removals into one wsl.exe call with atomic pre-validation.
-    if (
-      await tryDeleteWslUncPaths(
-        removals.map((removal) => ({
-          path: removal.path,
-          recursive: removal.kind === 'directory',
-          approvedRoots: removal.roots
-        }))
-      )
-    ) {
+    const wslItems = [
+      ...removals.map((removal) => ({
+        path: removal.path,
+        recursive: removal.kind === 'directory',
+        approvedRoots: removal.roots
+      })),
+      ...(witnesses ?? []).map((witness) => ({
+        path: witness.path,
+        recursive: witness.kind === 'chunk-directory',
+        approvedRoots: witness.roots,
+        witnessOnly: true
+      }))
+    ]
+    if (await tryDeleteWslUncPaths(wslItems)) {
       return { outcome: 'deleted' }
     }
 
@@ -50,6 +58,12 @@ export async function deleteAiVaultSessionFile(
         return { outcome: 'rejected', agent, reason: inspection }
       }
       ready.push(removal)
+    }
+    if (witnesses && witnesses.length > 0 && ready.length > 0) {
+      const witnessInspection = await inspectLocalWitnesses(witnesses, realRootsCache)
+      if (witnessInspection !== 'ready') {
+        return { outcome: 'rejected', agent, reason: witnessInspection }
+      }
     }
     for (const removal of ready) {
       try {
@@ -73,6 +87,54 @@ export async function deleteAiVaultSessionFile(
   }
 }
 
+// One valid candidate proves the session, but every candidate on disk must be valid, as in the WSL batch check.
+async function inspectLocalWitnesses(
+  witnesses: readonly AiVaultSessionDeleteWitness[],
+  realRootsCache: Map<string, Promise<string>>
+): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
+  let foundValid = false
+  for (const witness of witnesses) {
+    const { path, roots } = witness
+    const inspection = await inspectLocalRemoval(
+      { path, kind: witness.kind === 'file' ? 'file' : 'directory', roots },
+      realRootsCache
+    )
+    if (inspection === 'missing') {
+      continue
+    }
+    if (inspection !== 'ready') {
+      return inspection
+    }
+    if (witness.kind === 'file') {
+      foundValid = true
+      continue
+    }
+    let names: string[]
+    try {
+      names = await readdir(path)
+    } catch (error) {
+      if (isENOENT(error)) {
+        continue
+      }
+      throw error
+    }
+    for (const name of names.filter(isAntigravityChunkFileName)) {
+      const chunkInspection = await inspectLocalRemoval(
+        { path: join(path, name), kind: 'file', roots },
+        realRootsCache
+      )
+      if (chunkInspection === 'missing') {
+        continue
+      }
+      if (chunkInspection !== 'ready') {
+        return chunkInspection
+      }
+      foundValid = true
+    }
+  }
+  return foundValid ? 'ready' : 'unexpected-target-kind'
+}
+
 // Missing companions or externally removed transcripts are successful, idempotent removals.
 async function inspectLocalRemoval(
   removal: AiVaultSessionDeleteRemoval,
@@ -84,6 +146,9 @@ async function inspectLocalRemoval(
   } catch (error) {
     if (isENOENT(error)) {
       return 'missing'
+    }
+    if (isENOTDIR(error)) {
+      return 'unexpected-target-kind'
     }
     throw error
   }
@@ -120,4 +185,8 @@ async function inspectLocalRemoval(
   }
 
   return 'ready'
+}
+
+function isENOTDIR(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOTDIR'
 }

@@ -14,7 +14,8 @@ import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
-import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
+import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
+import { isUsageDialogTarget, ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
@@ -50,16 +51,17 @@ export function StatusBarUsageArea({
     handleManageAccounts,
     handleOpenProviderAccounts,
     handleRefresh,
+    handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     isEmptyUsageState,
+    isProviderRefreshing,
     isRefreshing,
     ownerUsage,
     remoteOwner,
     rosterProviders,
     setStatusBarUsageMode,
-    showAntigravityUsageNotice,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageMenuFocusHandoff,
@@ -134,9 +136,7 @@ export function StatusBarUsageArea({
                       {alertDescription}
                     </span>
                   ) : null}
-                  {showUnitLabel ? (
-                    <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
-                  ) : null}
+                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
                       key={p.provider}
@@ -167,7 +167,18 @@ export function StatusBarUsageArea({
                 collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
                 variant="picker"
                 className="w-[440px] max-w-[calc(100vw-1rem)]"
-                onPointerDownOutside={usageMenuFocusHandoff.onPointerDownOutside}
+                onInteractOutside={(event) => {
+                  if (isUsageDialogTarget(event.target)) {
+                    event.preventDefault()
+                  }
+                }}
+                onPointerDownOutside={(event) => {
+                  if (isUsageDialogTarget(event.target)) {
+                    event.preventDefault()
+                    return
+                  }
+                  usageMenuFocusHandoff.onPointerDownOutside()
+                }}
                 onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
               >
                 <UsageRosterPanel
@@ -178,18 +189,19 @@ export function StatusBarUsageArea({
                     remoteOwner.wslDistro !== undefined
                   }
                   providers={rosterProviders}
-                  showAntigravityNotice={showAntigravityUsageNotice}
                   display={usagePercentageDisplay}
                   statusBarUsageMode={statusBarUsageMode}
                   onStatusBarUsageModeChange={setStatusBarUsageMode}
                   isRefreshing={isRefreshing || anyFetching}
                   onRefresh={handleRefresh}
+                  isProviderRefreshing={isProviderRefreshing}
+                  onRefreshProvider={(provider) => void handleRefreshProvider(provider)}
                   onOpenProvider={handleOpenProviderAccounts}
                   onSignIn={handleOpenProviderAccounts}
                   canSignIn={canSignInFromUsageRow}
                   onManageAccounts={handleManageAccounts}
                   onUsageDetails={handleUsageDetails}
-                  renderRow={(p, rowNode) => {
+                  renderRow={(p, rowNode, renderRowWithAction) => {
                     // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
                     if (isOwnerNotSetUpPlaceholder(p)) {
                       return null
@@ -202,6 +214,7 @@ export function StatusBarUsageArea({
                           ownerUsage={ownerUsage}
                           asSubmenu
                           triggerContent={rowNode}
+                          renderTriggerContent={renderRowWithAction}
                         />
                       )
                     }
@@ -209,6 +222,17 @@ export function StatusBarUsageArea({
                       return (
                         <CodexSwitcherMenu
                           codex={p}
+                          ownerUsage={ownerUsage}
+                          asSubmenu
+                          triggerContent={rowNode}
+                          renderTriggerContent={renderRowWithAction}
+                        />
+                      )
+                    }
+                    if (p.provider === 'antigravity') {
+                      return (
+                        <AntigravitySwitcherMenu
+                          antigravity={p}
                           ownerUsage={ownerUsage}
                           asSubmenu
                           triggerContent={rowNode}
@@ -265,7 +289,7 @@ export function StatusBarUsageArea({
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
           <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
+            <UsageUnitLabel display={usagePercentageDisplay} />
           </span>
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (

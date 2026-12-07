@@ -1,5 +1,6 @@
 import type {
   RemoteServerUpdateInstallMode,
+  RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
@@ -14,7 +15,10 @@ type RemoteServerUpdaterAdapter = {
     options?: UpdateCheckOptions
   ) => MaybePromise<RemoteServerUpdaterSnapshot>
   download: (runtimeId: string) => MaybePromise<RemoteServerUpdaterSnapshot>
-  install: (runtimeId: string) => MaybePromise<RemoteServerUpdateInstallResult>
+  install: (
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => MaybePromise<RemoteServerUpdateInstallResult>
 }
 
 let configuredInstallMode: RemoteServerUpdateInstallMode = 'unsupported-headless-serve'
@@ -47,14 +51,15 @@ let adapter: RemoteServerUpdaterAdapter = {
 
 export function configureRemoteServerUpdater(
   next: RemoteServerUpdaterAdapter,
-  installMode: RemoteServerUpdateInstallMode
+  installMode: RemoteServerUpdateInstallMode,
+  advertisesCapability = true
 ): void {
   adapter = next
   configuredInstallMode = installMode
-  configured = true
+  configured = advertisesCapability
 }
 
-// Why: orcad never wires an updater, so it must not advertise updater.remote-control.v1.
+// Why: a host without an enabled updater must not advertise updater.remote-control.v1 or updater.pinned-version.v1.
 export function isRemoteServerUpdaterConfigured(): boolean {
   return configured
 }
@@ -89,7 +94,8 @@ export async function downloadRemoteServerUpdater(
 }
 
 export async function installRemoteServerUpdater(
-  runtimeId: string
+  runtimeId: string,
+  options?: RemoteServerUpdateInstallOptions
 ): Promise<RemoteServerUpdateInstallResult> {
-  return await adapter.install(runtimeId)
+  return options ? await adapter.install(runtimeId, options) : await adapter.install(runtimeId)
 }

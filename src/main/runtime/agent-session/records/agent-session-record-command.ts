@@ -6,6 +6,7 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   launchedAgentSessionAccount,
@@ -40,14 +41,26 @@ import {
 import {
   setAgentSessionRecordConversationName,
   setAgentSessionRecordUserName,
+  type AgentSessionUserNameExpectation,
   type AgentSessionUserNameWrite
 } from './agent-session-record-conversation-name'
+import {
+  clearAgentSessionProviderHandoff,
+  commitAgentSessionProviderSwitch,
+  type AgentSessionProviderSwitchCommit
+} from './agent-session-record-provider-switch'
 
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
 export type AgentSessionRecordCommand =
   | { kind: 'name'; name: string | null; now: number }
-  | { kind: 'user-name'; name: string; write: AgentSessionUserNameWrite; now: number }
+  | {
+      kind: 'user-name'
+      name: string
+      write: AgentSessionUserNameWrite
+      now: number
+      expectation?: AgentSessionUserNameExpectation
+    }
   | {
       kind: 'name-if-current'
       name: string | null
@@ -92,6 +105,9 @@ export type AgentSessionRecordCommand =
       deathEvidenceKind?: 'kill-delivered'
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
+  | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
+  | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
   kind: 'user-name'
@@ -114,7 +130,13 @@ export function applyAgentSessionRecordCommand(
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break
     case 'user-name': {
-      const result = setAgentSessionRecordUserName(record, command.name, command.write, command.now)
+      const result = setAgentSessionRecordUserName(
+        record,
+        command.name,
+        command.write,
+        command.now,
+        command.expectation
+      )
       return { record: result.record, result }
     }
     case 'name-if-current':
@@ -212,6 +234,19 @@ export function applyAgentSessionRecordCommand(
         command.now,
         command.deathEvidenceKind
       )
+      break
+    case 'pooled-run-part-ended':
+      next = withEndedPooledRunPart(record, command.workload)
+      break
+    case 'commit-provider-switch':
+      next = commitAgentSessionProviderSwitch(record, command.commit)
+      break
+    case 'clear-provider-handoff':
+      next =
+        command.expectedSwitchFence === undefined ||
+        command.expectedSwitchFence === (record.providerSwitchedAtFence ?? null)
+          ? clearAgentSessionProviderHandoff(record, command.now)
+          : record
       break
     case 'exit-observed':
       next =

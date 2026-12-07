@@ -43,7 +43,11 @@ export function MobileNativeChatTerminalAsk({
           {occurrenceEntries(prompt.questions, (q) => q.question).map(({ key, item: question }) => (
             <View key={key} style={styles.question}>
               {question.question ? (
-                <MobileNativeChatQuestionText tone="medium" content={question.question} />
+                <MobileNativeChatQuestionText
+                  tone="medium"
+                  content={question.question}
+                  renderImages={false}
+                />
               ) : null}
               {occurrenceEntries(question.options, (opt) => opt.label).map(
                 ({ key: optionKey, item: option }) => {

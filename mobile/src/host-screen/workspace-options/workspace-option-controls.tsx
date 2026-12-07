@@ -172,18 +172,18 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
 }
 
 function choicePage<Id extends string>(
-  choices: (t: Translate) => readonly WorkspaceViewChoice<Id>[],
+  choices: (t: Translate, controller: HostScreenController) => readonly WorkspaceViewChoice<Id>[],
   selected: (controller: HostScreenController) => Id,
   onSelect: (controller: HostScreenController) => (id: Id) => void
 ): Extract<WorkspaceOptionControl, { kind: 'page' }> {
   return {
     kind: 'page',
-    value: ({ controller }, t) => choiceLabel(choices(t), selected(controller)),
+    value: ({ controller }, t) => choiceLabel(choices(t, controller), selected(controller)),
     Page: function ChoicePage({ controller }) {
       const t = useMobileTranslation()
       return (
         <ChoiceRows
-          choices={choices(t)}
+          choices={choices(t, controller)}
           selected={selected(controller)}
           onSelect={onSelect(controller)}
         />
@@ -280,14 +280,15 @@ function filterSwitch(
     framed: true,
     Row: function FilterSwitch({ controller, label }: WorkspaceOptionProps) {
       const value = controller.state.view.filters[key]
-      // The exemption's absence means on (#8873), so only an explicit false reads as off.
-      const on = isExemption ? value !== false : value === true
+      // The exemption's absence means on (#8873), so only an explicit false reads as off. The hide
+      // filters read as what they show: on unless that kind is hidden.
+      const on = isExemption ? value !== false : value !== true
       return (
         <SwitchRow
           label={label}
           value={on}
           indent={isExemption}
-          onChange={(next) => controller.settings.setFilter(key, next)}
+          onChange={(next) => controller.settings.setFilter(key, isExemption ? next : !next)}
         />
       )
     }
@@ -297,24 +298,18 @@ function filterSwitch(
 export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, WorkspaceOptionControl> = {
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
-  groupBy: {
-    kind: 'inline',
-    framed: false,
-    Row: function GroupByRow({ controller }) {
-      const styles = useThemedStyles(hostScreenStylesSheet)
-      const t = useMobileTranslation()
-      return (
-        <MobileSegmentedControl
-          segments={groupByChoices(t).map(({ id, label }) => ({ value: id, label }))}
-          selected={controller.state.view.groupBy}
-          onSelect={controller.settings.handleGroupChange}
-          fill
-          onSheet
-          style={styles.optionSegmented}
-        />
-      )
-    }
-  },
+  groupBy: choicePage(
+    (t, controller) =>
+      groupByChoices(t).filter(
+        ({ id }) =>
+          // An older desktop's strict ui.set refuses the Host flag.
+          id !== 'host' ||
+          controller.state.view.groupByHostSupported === true ||
+          controller.state.view.groupBy === 'host'
+      ),
+    (controller) => controller.state.view.groupBy,
+    (controller) => controller.settings.handleGroupChange
+  ),
   sortBy: choicePage(
     sortByChoices,
     (controller) => controller.state.view.sortBy,

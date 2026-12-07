@@ -1,10 +1,17 @@
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalItemKindsSelection } from './journal-reads'
 import { measureJournalStoredRow } from './journal-stored-output-rows'
-import { journalItemOutputPreview } from './journal-stored-output'
-import { hydrateJournalTextTail } from './journal-text-tail'
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
+import {
+  JOURNAL_PREVIEW_ITEM_MAX_BYTES,
+  projectJournalPreviewRow
+} from './journal-preview-item-projection'
+import { hasJournalTextTailTable } from './journal-text-tail'
 
 /**
  * A row-count page of tool output can reach hundreds of MB, which main decodes on its shared heap;
@@ -13,6 +20,18 @@ import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-b
  * limit goes shortened.
  */
 export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 2 * 2 ** 20
+
+/**
+ * A preview page's items, as UTF-8 JSON, stay within the reply size less an envelope reserve
+ * (1,507,328 B); only a page's first row may pass it, as for full pages. This bounds bytes only:
+ * item count or depth can still mark a send's shape as large, and a two-byte serialization can
+ * reach about twice this (~3 MiB, under the 4 MiB large-send threshold). Smaller pages mean more
+ * per-kind header queries.
+ */
+const ITEMS_BY_KIND_PREVIEW_REPLY_BYTES = 1.5 * 2 ** 20
+const ITEMS_BY_KIND_PREVIEW_ENVELOPE_RESERVE_BYTES = 64 * 1024
+const ITEMS_BY_KIND_PREVIEW_ITEMS_BYTES =
+  ITEMS_BY_KIND_PREVIEW_REPLY_BYTES - ITEMS_BY_KIND_PREVIEW_ENVELOPE_RESERVE_BYTES
 
 /** A row's decoded JSON length, and its item, decoded only once the row fits the page. */
 export type ItemsByKindRowRead = { bytes: number; item: () => AgentJournalRenderItem }
@@ -49,8 +68,18 @@ const PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
 })
 
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
- *  running, walking the unsettled-row index rather than every row of the kind. */
-export function itemsByKindHeadersSql(running: boolean): string {
+ *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
+ *  one subagent's rows (bound before the kind), found through the producer index. */
+export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+  if (byAgent) {
+    // Seeks journal_items_producer_ordinal where the journal's writer built it (not named: a
+    // read-only open may lack it).
+    return `SELECT item_id,ordinal FROM journal_items
+      WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
+        AND producer_agent_id=? AND kind=? AND ordinal>?
+        ${running ? "AND lifecycle_state='running'" : ''}
+      ORDER BY ordinal LIMIT ?`
+  }
   return running
     ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
       WHERE session_id=? AND epoch=? AND hidden=0
@@ -62,13 +91,38 @@ export function itemsByKindHeadersSql(running: boolean): string {
       ORDER BY ordinal LIMIT ?`
 }
 
+/** The headers query's bindings, in `itemsByKindHeadersSql`'s order. */
+function itemsByKindHeaderArgs(
+  prefix: readonly [sessionId: string, epoch: string],
+  kind: string,
+  page: { agentId?: string; afterOrdinal: number; limit: number }
+): (string | number)[] {
+  const agent = page.agentId !== undefined ? [page.agentId] : []
+  return [...prefix, ...agent, kind, page.afterOrdinal, page.limit + 1]
+}
+
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
-export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob FROM journal_items
+export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob,item_owner_json FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
-// A preview page never reads a blob: compressed outputs stay as their previews.
-const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal FROM journal_items
-  WHERE session_id=? AND epoch=? AND item_id=?`
+// A preview row past the item ceiling comes back with its tool output or patch head cut, so the
+// reader parses less of it before projecting it.
+const PREVIEW_PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
+  shortenColumn: 'payload_json',
+  shortenAbove: JOURNAL_PREVIEW_ITEM_MAX_BYTES
+})
+
+// A text-tail append saves a row past its payload's revision; a whole read reports the newest
+// tail row's seq, found here by a primary-key seek without reading any tail text.
+const TAIL_REVISION = `(SELECT MAX(tail.seq) FROM journal_text_tail tail
+  WHERE tail.session_id=journal_items.session_id AND tail.epoch=journal_items.epoch
+    AND tail.item_id=journal_items.item_id)`
+
+// A preview page never reads a blob or optional owner metadata: compressed outputs stay as their previews.
+function itemsByKindPreviewSql(tails: boolean): string {
+  return `SELECT ${PREVIEW_PAYLOAD_JSON},ordinal,${tails ? TAIL_REVISION : 'NULL'} AS tail_revision
+    FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`
+}
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
 export function* itemsByKindPayloads(
@@ -83,28 +137,63 @@ export function* itemsByKindPayloads(
   }
 }
 
+/** A preview row counted at its projected UTF-8 size plus its comma; its tail's text is not joined. */
+function readPreviewRow(row: Record<string, unknown>): ItemsByKindRowRead {
+  const { item, bytes } = projectJournalPreviewRow(
+    String(boundedStoredJson(row, 'payload_json')),
+    Number(row.tail_revision ?? 0)
+  )
+  return { bytes: bytes + 1, item: () => item }
+}
+
 /** One budgeted page of the chosen items, stored outputs restored and counted at full size, or as previews. */
-export function readItemsByKindPage(
+function readItemsByKindPage(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
   chosen: readonly SqliteRow[],
   nextOrdinal: number | null,
   previews = false
 ): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
-  const payload = db.prepare(previews ? ITEMS_BY_KIND_PREVIEW_SQL : ITEMS_BY_KIND_PAYLOAD_SQL)
-  return budgetItemsByKindPage(
-    itemsByKindPayloads(chosen, (itemId) => payload.get(...prefix, itemId)),
-    nextOrdinal,
-    undefined,
-    (row) => {
-      const json = String(boundedStoredJson(row, 'payload_json'))
-      return previews
-        ? {
-            bytes: json.length,
-            item: () =>
-              journalItemOutputPreview(hydrateJournalTextTail(db, prefix, JSON.parse(json)))
-          }
-        : measureJournalStoredRow(db, prefix, { payload_json: json, output_blob: row.output_blob })
-    }
+  // The tail table is probed per page, as whole reads probe it per row.
+  const payload = db.prepare(
+    previews ? itemsByKindPreviewSql(hasJournalTextTailTable(db)) : ITEMS_BY_KIND_PAYLOAD_SQL
   )
+  const rows = itemsByKindPayloads(chosen, (itemId) => payload.get(...prefix, itemId))
+  if (previews) {
+    // Each row counts a comma; with one byte held back, that covers the array's two brackets.
+    return budgetItemsByKindPage(
+      rows,
+      nextOrdinal,
+      ITEMS_BY_KIND_PREVIEW_ITEMS_BYTES - 1,
+      readPreviewRow
+    )
+  }
+  return budgetItemsByKindPage(rows, nextOrdinal, undefined, (row) =>
+    measureJournalStoredRow(db, prefix, {
+      payload_json: String(boundedStoredJson(row, 'payload_json')),
+      output_blob: row.output_blob,
+      item_owner_json: row.item_owner_json
+    })
+  )
+}
+
+/** One page of rows of these kinds after an ordinal (all, running ones, or one agent's), in order. */
+export function readItemsByKind(
+  db: Database.Database,
+  prefix: readonly [sessionId: string, epoch: string],
+  page: JournalItemKindsSelection & {
+    running?: boolean
+    agentId?: string
+    afterOrdinal: number
+    limit: number
+  }
+): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
+  const sql = itemsByKindHeadersSql(page.running === true, page.agentId !== undefined)
+  const kinds: readonly AgentJournalItemBody['kind'][] = page.kinds
+  const headers = [...new Set(kinds)]
+    .flatMap((kind) => db.prepare(sql).all(...itemsByKindHeaderArgs(prefix, kind, page)))
+    .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
+  const chosen = headers.slice(0, page.limit)
+  const next = headers.length > page.limit ? Number(chosen.at(-1)!.ordinal) : null
+  return readItemsByKindPage(db, prefix, chosen, next, page.outputs === 'preview')
 }

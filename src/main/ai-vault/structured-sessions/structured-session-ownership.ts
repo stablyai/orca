@@ -95,16 +95,35 @@ export function projectStructuredAiVaultSessions(
     : { ...result, sessions, hiddenRowCount: (result.hiddenRowCount ?? 0) + hidden }
 }
 
+/** Drop unverified Orca journal hits and apply transport redaction when ownership projection cannot run. */
+export function finalizeUnprojectedSearchResponse(
+  response: AiVaultSearchResponse,
+  transport: SessionSearchTransport = 'ipc'
+): AiVaultSearchResponse {
+  if (response.kind !== 'results') {
+    return response
+  }
+  return {
+    ...response,
+    hits: response.hits
+      .filter((hit) => !(hit.source.filePath && isOrcaJournalSessionPath(hit.source.filePath)))
+      .map((hit) => redactForTransport(hit, transport))
+  }
+}
+
 /** Owned search hits open their chat and omit terminal resume commands, matching history rows. */
 export function projectStructuredAiVaultSearchResponse(
   response: AiVaultSearchResponse,
   opensChat: StructuredChatOpener,
   transport: SessionSearchTransport = 'ipc'
 ): AiVaultSearchResponse {
-  const owner = response.kind === 'results' ? historyRowOwnershipLookup() : null
-  const deleted = historyRowOfDeletedChat()
-  if (!owner || response.kind !== 'results') {
+  if (response.kind !== 'results') {
     return response
+  }
+  const owner = historyRowOwnershipLookup()
+  const deleted = historyRowOfDeletedChat()
+  if (!owner) {
+    return finalizeUnprojectedSearchResponse(response, transport)
   }
   return {
     ...response,
@@ -118,7 +137,7 @@ export function projectStructuredAiVaultSearchResponse(
         if (!ownership) {
           return filePath && isOrcaJournalSessionPath(filePath)
             ? []
-            : [{ row: hit, ownership, filePath }]
+            : [{ row: redactForTransport(hit, transport), ownership, filePath }]
         }
         if (!opensChat(ownership.provider)) {
           return []
@@ -153,7 +172,7 @@ export async function searchWithStructuredOwners(
   const response = await search
   return (await hostReady)
     ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
-    : response
+    : finalizeUnprojectedSearchResponse(response, options.transport)
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {

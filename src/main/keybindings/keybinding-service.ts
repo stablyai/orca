@@ -30,6 +30,8 @@ export type KeybindingServiceOptions = {
   legacySearchDefaults?: boolean
   /** Read on every publish; absent = the floating actions stay inert. */
   getFloatingWorkspaceShortcutsActive?: () => boolean
+  /** Gated actions ship unbound, so unbinding their overrides is enough to stop dispatch. */
+  getUnavailableActionIds?: () => readonly KeybindingActionId[]
 }
 
 // Process-wide so a replaced service can never publish a generation a renderer already passed.
@@ -39,6 +41,7 @@ export class KeybindingService {
   private readonly configPath: string
   private readonly platform: NodeJS.Platform
   private readonly defaultOverrides: KeybindingOverrides
+  private readonly getUnavailableActionIds: KeybindingServiceOptions['getUnavailableActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
   private readonly getFloatingWorkspaceShortcutsActive: () => boolean
@@ -48,6 +51,7 @@ export class KeybindingService {
     this.platform = options.platform ?? process.platform
     this.getFloatingWorkspaceShortcutsActive =
       options.getFloatingWorkspaceShortcutsActive ?? (() => false)
+    this.getUnavailableActionIds = options.getUnavailableActionIds
     this.defaultOverrides = {
       ...(options.legacyTabSwitchDefaults ? LEGACY_TAB_SWITCH_BINDINGS : {}),
       ...(options.legacySearchDefaults ? getLegacySearchBindings(this.platform) : {})
@@ -84,8 +88,20 @@ export class KeybindingService {
     )
   }
 
+  /** Dispatch view: unavailable actions are unbound; the snapshot keeps them for Settings. */
   getOverrides(): KeybindingOverrides {
-    return this.getSnapshot().overrides
+    const overrides = this.getSnapshot().overrides
+    const masked = (this.getUnavailableActionIds?.() ?? []).filter(
+      (actionId) => (overrides[actionId]?.length ?? 0) > 0
+    )
+    if (masked.length === 0) {
+      return overrides
+    }
+    const dispatchable = { ...overrides }
+    for (const actionId of masked) {
+      dispatchable[actionId] = []
+    }
+    return dispatchable
   }
 
   ensureFile(): KeybindingFileSnapshot {

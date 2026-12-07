@@ -127,6 +127,7 @@ function Card({
           return botItemHeldAnswerIsReply(held, words) ? held : botItemHeldAnswer(words)
         })
       )
+      return null
     },
     bind: () => {},
     reopened,
@@ -307,3 +308,42 @@ export const multiLast = defineFixture({
     rows[1]?.click()
   }
 })
+
+const longOptionDecision = {
+  question: 'How should we roll out the new sidebar?',
+  replies: [
+    {
+      label: 'Start with a small beta group',
+      detail: 'Give testers a week to report issues before opening up the rollout.',
+      recommended: true
+    },
+    {
+      label:
+        'Wait for the next scheduled release and announce the new sidebar with the rest of the changes in the release notes',
+      recommended: false
+    },
+    { label: 'Ship today', recommended: false }
+  ]
+}
+const longOptionsShape: BotItemQuestionShape = { body: '', decisions: [longOptionDecision] }
+const longOptionsMultiShape: BotItemQuestionShape = {
+  body: '',
+  decisions: [{ ...longOptionDecision, multi: true }]
+}
+
+export const longOptions = defineFixture({
+  width: 300,
+  render: () => <Card shape={longOptionsShape} picked={[longOptionDecision.replies[1]!.label]} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-label$="Change answer"]')?.click()
+  }
+})
+export const longOptionsWide = defineFixture({ ...longOptions, width: 600 })
+export const longOptionsMulti = defineFixture({
+  width: 300,
+  render: () => <Card shape={longOptionsMultiShape} picked={none(longOptionsMultiShape)} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-pressed]')?.click()
+  }
+})
+export const longOptionsMultiWide = defineFixture({ ...longOptionsMulti, width: 600 })

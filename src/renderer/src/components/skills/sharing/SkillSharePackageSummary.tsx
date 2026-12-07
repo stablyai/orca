@@ -3,8 +3,9 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SkillSharePreview } from '../../../../../shared/skills/sharing/skill-sharing-contract'
+import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
 import { fileCountLabel, skillCountLabel } from '../presentation/skill-display-labels'
-import { byteLabel, sensitiveShareFiles, summarizeShareRisk } from './skill-share-preview-summary'
+import { sensitiveShareFiles, summarizeShareRisk } from './skill-share-preview-summary'
 import { SkillDescriptionDisclosure } from './SkillDescriptionDisclosure'
 import { SkillDisclosureTrigger } from './SkillDisclosureTrigger'
 
@@ -39,7 +40,7 @@ function BundleSkillList({ preview }: { preview: SkillSharePreview }): React.JSX
             <p className="truncate text-muted-foreground">{skill.description}</p>
           </div>
           <span className="shrink-0 text-[11px] text-muted-foreground">
-            {fileCountLabel(skill.fileCount, t)} · {byteLabel(skill.totalBytes)}
+            {fileCountLabel(skill.fileCount, t)} · {formatBytesOneDecimal(skill.totalBytes)}
           </span>
         </div>
       ))}
@@ -67,7 +68,7 @@ export function SkillSharePackageSummary({
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           <span>{fileCountLabel(preview.fileCount, t)}</span>
           <span aria-hidden>·</span>
-          <span>{byteLabel(preview.totalBytes)}</span>
+          <span>{formatBytesOneDecimal(preview.totalBytes)}</span>
           <span aria-hidden>·</span>
           <span className={cn('inline-flex items-center gap-1', risk.risky && 'text-foreground')}>
             {risk.risky ? <AlertTriangle className="size-3.5" /> : null}

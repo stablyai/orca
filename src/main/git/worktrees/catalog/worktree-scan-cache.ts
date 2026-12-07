@@ -34,16 +34,25 @@ export function onWorktreeScanGenerationBump(listener: (repoPath: string) => voi
   scanGenerationBumpListeners.add(listener)
 }
 
-export function bumpWorktreeScanGeneration(repoPath: string): void {
-  for (const listener of scanGenerationBumpListeners) {
-    listener(repoPath)
-  }
+function advanceInFlightWorktreeScanGeneration(repoPath: string): void {
   const canonicalRepo = canonicalWorktreePath(repoPath)
   // Retain generations only while a pre-mutation scan can still be joined.
   if (!hasInFlightWorktreeScanForRepo(canonicalRepo)) {
     return
   }
   worktreeScanGenerations.set(canonicalRepo, (worktreeScanGenerations.get(canonicalRepo) ?? 0) + 1)
+}
+
+export function bumpWorktreeScanGeneration(repoPath: string): void {
+  for (const listener of scanGenerationBumpListeners) {
+    listener(repoPath)
+  }
+  advanceInFlightWorktreeScanGeneration(repoPath)
+}
+
+/** Fence in-flight raw scans (e.g. preparation-aware readers) without invalidating visible catalogs. */
+export function bumpPreparationWorktreeScanGeneration(repoPath: string): void {
+  advanceInFlightWorktreeScanGeneration(repoPath)
 }
 
 function pruneWorktreeScanGeneration(canonicalRepo: string): void {
@@ -147,6 +156,16 @@ export async function listWorktreeGraph(
   }
 }
 
+/** Coalesce strict visible graph reads without per-worktree sparse-checkout probes. */
+export async function listVisibleWorktreeGraphSharedStrict(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<GitWorktreeInfo[]> {
+  const worktrees = await readSharedRawWorktreeGraph(repoPath, options)
+  throwIfSignalAborted(options.signal)
+  return filterVisibleWorktrees(worktrees, options)
+}
+
 /** Coalesce strict reads separately so Git failures still reject. */
 export async function listWorktreesSharedStrict(
   repoPath: string,
@@ -157,13 +176,13 @@ export async function listWorktreesSharedStrict(
   return annotateSparseCheckoutStatus(repoPath, filterVisibleWorktrees(worktrees, options), options)
 }
 
-/** Isolate scans that reject failures but return [] for confirmed missing/non-repos. */
+/** Isolate graph-only scans that reject failures but return [] for confirmed missing/non-repos. */
 export async function listWorktreesSharedStrictAllowingTrueEmpty(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   try {
-    return await listWorktreesSharedStrict(repoPath, options)
+    return await listVisibleWorktreeGraphSharedStrict(repoPath, options)
   } catch (err) {
     if (options.signal?.aborted) {
       throw err

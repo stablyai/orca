@@ -19,16 +19,20 @@ import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hi
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
+import {
+  getSectionGroupBy,
+  getSectionPinnedDisplayPolicy,
+  type Row
+} from '../../../../../../shared/sidebar-list/row-types'
 import type { SectionRowsArgs } from './sidebar-list-model'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
 import {
   deferHostSectionCollapse,
-  scopeHostSectionCollapse
+  scopeHostSectionCollapse,
+  usesHostScopedCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
@@ -137,8 +141,9 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   )
   const hostLabelById = selectHostLabels(hostOptions)
 
-  const hostScopedGroups =
-    args.workspaceHostScope !== 'all' || args.visibleWorkspaceHostIds !== null
+  const groupByHost = args.groupBy === 'host'
+  const hostScopedGroups = usesHostScopedCollapse(args)
+  const pinnedDisplayPolicy = getSectionPinnedDisplayPolicy(args.pinnedDisplayPolicy, args.groupBy)
   // Same-id registrations on two hosts: each row and project header needs its own host's.
   const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   // PR cache and workspace statuses only affect grouping in their respective modes.
@@ -148,7 +153,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const rowPlan = useMemo(
     () =>
       planSidebarRows({
-        groupBy: args.groupBy,
+        groupBy: getSectionGroupBy(args.groupBy),
         sortBy: args.sortBy,
         worktrees,
         repoMap,
@@ -170,12 +175,14 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         folderWorkspaces: args.visibleFolderWorkspacesForRows,
         hostLabelById,
         defaultHostId,
-        pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+        pinnedDisplayPolicy,
         filterRepoIds: args.filterRepoIds,
-        hiddenProjects: indexHiddenProjects(repos, defaultHostId)
+        hiddenProjects: indexHiddenProjects(repos, defaultHostId),
+        omitLaneHeaders: groupByHost
       }),
     [
       args.groupBy,
+      groupByHost,
       args.sortBy,
       worktrees,
       repos,
@@ -197,7 +204,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.newExternalWorktreesInboxByRepo,
       pendingCreations,
       hostLabelById,
-      args.pinnedDisplayPolicy,
+      pinnedDisplayPolicy,
       args.filterRepoIds
     ]
   )
@@ -207,7 +214,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     collapsedGroups: args.effectiveCollapsedGroups,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId ?? null,
     groupBy: args.groupBy,
-    pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+    pinnedDisplayPolicy,
     worktrees,
     visibleWorktrees: worktrees,
     filterRepoIds: args.filterRepoIds,
@@ -221,18 +228,12 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     folderWorkspaces: args.visibleFolderWorkspacesForRows,
     defaultHostId
   })
-  // Why a boolean: host status updates rebuild hostOptions and must not re-render the plan.
-  const hostSectionsMayDraw = mayDrawHostSections({
-    hostOptions,
-    workspaceHostScope: args.workspaceHostScope,
-    visibleWorkspaceHostIds: args.visibleWorkspaceHostIds
-  })
   const rowCollapsedGroups = useMemo(
     () =>
       hostScopedGroups
-        ? deferHostSectionCollapse(effectiveCollapsedGroups, hostSectionsMayDraw)
+        ? deferHostSectionCollapse(effectiveCollapsedGroups, groupByHost)
         : effectiveCollapsedGroups,
-    [effectiveCollapsedGroups, hostScopedGroups, hostSectionsMayDraw]
+    [effectiveCollapsedGroups, hostScopedGroups, groupByHost]
   )
   const rows: Row[] = useMemo(
     () => rowPlan.render(rowCollapsedGroups),
@@ -264,8 +265,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       localHostLabel: getLocalExecutionHostLabel(),
       collapsedHostKeys: effectiveCollapsedGroups,
       forceCollapseHosts: hostDragActive,
-      // Why: projects/workspaces are the primary sidebar object; host sections are only an explicit host-filter view.
-      preferProjectGrouping: true
+      groupByHost,
+      hostWorkspaceCounts: groupByHost ? rowPlan.hostWorkspaceCounts(rowCollapsedGroups) : undefined
     })
     return hostScopedGroups
       ? scopeHostSectionCollapse({
@@ -279,10 +280,13 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     args.workspaceHostScope,
     defaultHostId,
     effectiveCollapsedGroups,
+    groupByHost,
     hostDragActive,
     hostScopedGroups,
     orderedHostOptions,
-    rows
+    rows,
+    rowPlan,
+    rowCollapsedGroups
   ])
   const headerHostOptions: readonly ExecutionHostRegistryEntry[] = hostOptions
   return {

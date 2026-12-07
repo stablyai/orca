@@ -131,12 +131,12 @@ function FullList({
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
-        <View style={open ? styles.caretOpen : undefined}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
-        </View>
         <Text style={[styles.lineMeta, toolType(fontScale).meta]}>
           {nativeChatTaskListCopy(t).showAll}
         </Text>
+        <View style={open ? styles.caretOpen : undefined}>
+          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        </View>
       </Pressable>
       {open ? <OpenedChecklist list={list} fontScale={fontScale} /> : null}
     </View>

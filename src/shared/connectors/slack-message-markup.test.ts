@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import {
+  slackMarkupPlainText,
   slackMarkupSegments,
   slackMarkupShownText,
   slackMentionsPlainText
 } from './slack-message-markup'
+
+describe('slackMarkupPlainText', () => {
+  it('decodes Slack escapes whether or not the message holds a token', () => {
+    expect(slackMarkupPlainText('Tom &amp; Jerry: a &lt; b &amp;amp;')).toBe(
+      'Tom & Jerry: a < b &amp;'
+    )
+    expect(slackMarkupPlainText('Tom &amp; Jerry <@U1|Ann>')).toBe('Tom & Jerry @Ann')
+  })
+})
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {
@@ -96,10 +108,14 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('decodes a link once: an escaped entity name stays in the URL', () => {
-    expect(slackMarkupShownText('<https://x.com/?q=&amp;copy;|t>')?.markdown).toBe(
-      '[t](<https://x.com/?q=%26copy;>)'
-    )
+  it('draws a link to the URL Slack sent: separators kept, entities decoded once', () => {
+    const shown = slackMarkupShownText('<https://x.com/?a=%26&amp;b=&amp;copy;#c&amp;amp;|t>')
+    const tree = unified()
+      .use(remarkParse)
+      .parse(shown?.markdown ?? '')
+    expect(tree.children).toMatchObject([
+      { children: [{ type: 'link', url: 'https://x.com/?a=%26&b=&copy;#c&amp;' }] }
+    ])
   })
 
   it("never lets the asker's own text draw a mention", () => {

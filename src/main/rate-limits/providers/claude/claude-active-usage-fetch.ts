@@ -9,14 +9,30 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
+import { fetchClaudeResetGrants } from './claude-reset-grants'
+import {
+  hasExhaustedClaudeWindow,
+  summarizeClaudeResetCredits
+} from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { abortedClaudeRateLimitResult, makeClaudeUsageResult } from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { withUsageReadingAccount } from '../usage-reading-account'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
+  options?: ClaudeRateLimitFetchOptions
+): Promise<ProviderRateLimits> {
+  // Name the login a reading came from so its plan and errors never follow another account's.
+  return withUsageReadingAccount(
+    await readActiveClaudeRateLimits(options),
+    options?.authPreparation?.readingAccount
+  )
+}
+
+async function readActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
   const usageError = options?.authPreparation?.usageError
@@ -82,31 +98,38 @@ export async function fetchActiveClaudeRateLimits(
   }
   try {
     const authPreparation = options?.authPreparation
-    const usage = await fetchClaudeOAuthUsage(
-      credentials.token,
-      options?.signal,
-      // A WSL guest's proxy address may not resolve from the Windows host.
+    // A WSL guest's proxy address may not resolve from the Windows host.
+    const proxyAccount =
       authPreparation && authPreparation.runtime !== 'wsl'
         ? {
             configDir: authPreparation.configDir,
             networkProxySettings: options?.networkProxySettings
           }
         : undefined
-    )
-    // Name the login a reading came from so its plan never follows another account's reading.
-    return usage.status === 'ok'
-      ? {
-          ...usage,
-          ...(credentials.planType ? { planType: credentials.planType } : {}),
-          usageMetadata: {
-            ...usage.usageMetadata,
-            ...metadata,
-            ...(options?.authPreparation?.readingAccount
-              ? { readingAccount: options.authPreparation.readingAccount }
-              : {})
+    const usage = await fetchClaudeOAuthUsage(credentials.token, options?.signal, proxyAccount)
+    if (usage.status !== 'ok') {
+      return usage
+    }
+    const claudeResetGrants =
+      options?.includeResetGrants !== false &&
+      authPreparation?.runtime !== 'wsl' &&
+      hasExhaustedClaudeWindow(usage)
+        ? await fetchClaudeResetGrants(credentials.token, options?.signal, proxyAccount)
+        : null
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
+    }
+    return {
+      ...usage,
+      ...(credentials.planType ? { planType: credentials.planType } : {}),
+      ...(claudeResetGrants
+        ? {
+            claudeResetGrants,
+            rateLimitResetCredits: summarizeClaudeResetCredits(claudeResetGrants)
           }
-        }
-      : usage
+        : {}),
+      usageMetadata: { ...usage.usageMetadata, ...metadata }
+    }
   } catch (error) {
     // Only a token past its stored expiry stays rejected; a valid token's 401 blip retries next pass.
     if (

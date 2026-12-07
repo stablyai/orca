@@ -1,3 +1,4 @@
+import type { ActivityStamps } from './session/workspace-activity-stamps'
 import type {
   WorktreeFetchOptions,
   DirectSshWorktreeFetchOptions
@@ -18,6 +19,7 @@ import type {
   CreatedWorktreeResult
 } from './create/worktree-create-payload'
 import type { WorktreeCatalogVersion } from '../../../../../shared/worktree/catalog/catalog-version'
+import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
@@ -86,7 +88,7 @@ export type WorktreeSlice = {
   /** This desktop store's installationId; undefined until its lineage list answers. */
   ownLineageInstallationId: string | undefined
   activeWorktreeId: string | null
-  activeWorkspaceKey: WorkspaceKey | null
+  activeWorkspaceKey: WorkspaceKey | PersonWorkspaceKey | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   /** Session-only pending creates stay outside real worktree rows until git succeeds; fake rows would reach status, tabs, persistence and PTY spawn. */
   pendingWorktreeCreations: Record<string, PendingWorktreeCreation>
@@ -109,6 +111,10 @@ export type WorktreeSlice = {
   /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree (cmd-j-empty-query-ordering.md). */
   /** New host-qualified rows use `${host}|${worktreeId}`; legacy bare ids remain readable. */
   lastVisitedAtByWorktreeId: Record<string, number>
+  /** Live worktree activity stamps; read through selectWorkspaceLastActivityAt, which falls back to the record. */
+  worktreeActivityStamps: ActivityStamps
+  /** Live folder activity stamps, apart so a folder stamp leaves worktree-only readers alone. */
+  folderActivityStamps: ActivityStamps
   /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then (design §4.4). Session-only. */
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
@@ -192,6 +198,7 @@ export type WorktreeSlice = {
       status?: 'creating' | 'error'
       startedAt?: number
       error?: string
+      errorHelp?: string
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>
@@ -202,6 +209,7 @@ export type WorktreeSlice = {
       heldChatMessage?: string
       heldChatAttachments?: PendingWorktreeCreation['heldChatAttachments']
       heldChatSkills?: PendingWorktreeCreation['heldChatSkills']
+      queuedChatMessages?: PendingWorktreeCreation['queuedChatMessages']
       chatInputHandedOff?: boolean
       chatHandedOffAt?: number
     }
@@ -271,6 +279,8 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
+      /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
+      skipActivationSpawn?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */

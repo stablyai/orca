@@ -14,7 +14,13 @@ import type { Worktree, WorktreeOwnership } from '../types'
 export function shouldShowWorktree(args: {
   worktree: Pick<Worktree, 'path'>
   ownership: WorktreeOwnership
-  repo: Repo
+  repo: Pick<
+    Repo,
+    | 'externalWorktreeVisibility'
+    | 'agentWorktreeVisibility'
+    | 'customWorktreeVisibilitySources'
+    | 'worktreeVisibilitySourcePreferences'
+  >
   isLegacyRepoForVisibility: boolean
   isSelectedCheckout: boolean
   visibilityDefaults?: GlobalSettings['worktreeVisibilityDefaults']

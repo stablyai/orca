@@ -131,11 +131,13 @@ export function readBotToolOAuth(folder: string, id: string): BotToolOAuthEntry 
   return botToolCredentialsReader(folder).oauth(id)
 }
 
-type BotToolCredentialsReader = {
+export type BotToolCredentialsReader = {
   credential: (id: string) => BotToolCredential | null
   oauth: (id: string) => BotToolOAuthEntry | null
   /** An entry is stored under `id` but doesn't open here (sealed under another keychain, or moved). */
   unreadable: (id: string) => boolean
+  /** Anything is stored under `id`, opened or not. */
+  has: (id: string) => boolean
 }
 
 /**
@@ -149,7 +151,8 @@ export function botToolCredentialsReader(folder: string): BotToolCredentialsRead
   return {
     credential: (id) => credentialOf(entry(id)),
     oauth: (id) => oauthOf(entry(id)),
-    unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null
+    unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null,
+    has: (id) => Object.hasOwn(store(), id)
   }
 }
 

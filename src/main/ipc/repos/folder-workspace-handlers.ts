@@ -1,6 +1,10 @@
 import { type BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyReposChanged } from './repos-changed-notification'
@@ -8,10 +12,14 @@ import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
   FolderWorkspaceDeleteArgs,
+  FolderWorkspaceGetArgs,
   FolderWorkspaceUpdateArgs,
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
-import { visibleFolderWorkspaces } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import {
+  visibleFolderWorkspace,
+  visibleFolderWorkspaces
+} from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
@@ -24,6 +32,15 @@ export function registerFolderWorkspaceHandlers(
     Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>
 ): void {
   ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
+
+  ipcMain.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
+    const args = parseProjectGroupIpcArgs(
+      FolderWorkspaceGetArgs,
+      rawArgs,
+      'invalid_folder_workspace_get_args'
+    )
+    return visibleFolderWorkspace(store, args.folderWorkspaceId)
+  })
 
   ipcMain.handle('folderWorkspaces:getPathStatus', async (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
@@ -97,15 +114,25 @@ export function registerFolderWorkspaceHandlers(
     }
   )
 
-  ipcMain.handle('folderWorkspaces:delete', async (_event, rawArgs: unknown): Promise<boolean> => {
-    const args = parseProjectGroupIpcArgs(
-      FolderWorkspaceDeleteArgs,
-      rawArgs,
-      'invalid_folder_workspace_delete_args'
-    )
-    // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
-    const { assertNotBotGroupHomeFolderWorkspace } = await import('../../bots/bot-group-runtime')
-    assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
-    return (await runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)).deleted
-  })
+  ipcMain.handle(
+    'folderWorkspaces:delete',
+    async (
+      _event,
+      rawArgs: unknown
+    ): Promise<{
+      deleted: boolean
+      archiveHookOverride?: ArchiveHookOverride
+      archiveHookSkipped?: ArchiveHookSkipped
+    }> => {
+      const args = parseProjectGroupIpcArgs(
+        FolderWorkspaceDeleteArgs,
+        rawArgs,
+        'invalid_folder_workspace_delete_args'
+      )
+      // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
+      const { assertNotBotGroupHomeFolderWorkspace } = await import('../../bots/bot-group-runtime')
+      assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
+      return runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)
+    }
+  )
 }

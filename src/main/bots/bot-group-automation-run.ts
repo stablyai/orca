@@ -6,7 +6,7 @@ import type { BotGroupMessage } from '../../shared/bots/bot-group'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
-import type { BotRunFields } from './bot-chat-session'
+import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import { deliverTurn } from './bot-group-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
@@ -52,6 +52,7 @@ export async function sendBotGroupAutomationRun(
         )
       }
       const { group: room, threadId } = found
+      assertBotRunWanted(run)
       const { turns, contexts } = await reserveGroupTurns(
         groups,
         room,
@@ -60,6 +61,7 @@ export async function sendBotGroupAutomationRun(
         [bot.id],
         () => run?.messageId
       )
+      assertBotRunWanted(run)
       const stored = groups.store.append(
         {
           id: randomUUID(),

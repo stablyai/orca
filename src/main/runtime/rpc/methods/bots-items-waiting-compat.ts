@@ -2,13 +2,14 @@
 // A client from before Waiting drops an item whose status it can't parse, so it is shown that item,
 // its counts and its moves as In progress, the status it had before Waiting existed.
 import {
+  BOTS_ITEM_REASSIGN_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
 import type { RpcContext } from '../core'
 
-type WaitingReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
+type WaitingReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities' | 'caller'>
 
 function readsWaiting(ctx: WaitingReader): boolean {
   // An in-process or local-socket caller is this build; only a negotiated client can predate it.
@@ -41,18 +42,22 @@ export function botItemCountsForClient(
 }
 
 /** Whether the client draws `wait_ended` events, which an older one draws blank. */
-function readsWaitEnded(ctx: WaitingReader): boolean {
-  return (
-    ctx.clientKind === undefined ||
-    ctx.clientCapabilities?.includes(ITEM_WAIT_ENDED_CAPABILITY) === true
-  )
+function readsCap(ctx: WaitingReader, cap: string): boolean {
+  return ctx.clientKind === undefined || ctx.clientCapabilities?.includes(cap) === true
 }
 
 export function botItemEventsForClient(
   all: readonly BotItemEvent[],
   ctx: WaitingReader
 ): BotItemEvent[] {
-  const events = readsWaitEnded(ctx) ? all : all.filter((event) => event.kind !== 'wait_ended')
+  const withWaitEnded = readsCap(ctx, ITEM_WAIT_ENDED_CAPABILITY)
+    ? all
+    : all.filter((event) => event.kind !== 'wait_ended')
+  const withReassign =
+    !ctx.clientKind ||
+    ctx.caller?.kind === 'desktop' ||
+    (ctx.clientKind !== 'mobile' && readsCap(ctx, BOTS_ITEM_REASSIGN_CAPABILITY))
+  const events = withReassign ? withWaitEnded : withWaitEnded.filter((e) => e.kind !== 'reassigned')
   return readsWaiting(ctx)
     ? [...events]
     : events.map((event) =>

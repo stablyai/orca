@@ -1,6 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
+import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 /** What a failed start left behind, as its residual resources name it. */
 function describeLeftover(residualResources: string): string | undefined {
@@ -93,5 +94,7 @@ export function reportFailedWorkerStart(
     },
     { getDb: () => db, isWaitingForMail: () => false, notify }
   )
+  const bounceReason = restartCutReason ?? worker.last_error ?? 'its start failed'
+  bounceUnreadWorkerMail(db, dispatch.id, bounceReason, notify, 'ended')
   return result
 }

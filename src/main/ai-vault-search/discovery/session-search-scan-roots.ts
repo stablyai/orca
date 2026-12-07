@@ -24,6 +24,12 @@ export type SessionSearchDiscovery = {
   issues: AiVaultScanIssue[]
 }
 
+function searchDiscoveryRoots(roots: SessionSearchScanRoots): AiVaultScanOptions {
+  // Search already reads Orca-owned conversations from the journal.
+  const { antigravityChatBrainDir: _managedBrain, ...externalRoots } = roots
+  return { ...externalRoots, includeAntigravityIdeSessions: true }
+}
+
 /** Infinity sweeps every candidate; finite limits use the sidebar’s newest-per-root rule. */
 export async function discoverSessionSearchCandidates(
   roots: SessionSearchScanRoots,
@@ -34,7 +40,7 @@ export async function discoverSessionSearchCandidates(
   }
 ): Promise<SessionSearchDiscovery> {
   const issues: AiVaultScanIssue[] = []
-  const options: AiVaultScanOptions = { ...roots, statCache: args.statCache, signal: args.signal }
+  const options = { ...searchDiscoveryRoots(roots), statCache: args.statCache, signal: args.signal }
   const discoveries = await discoverAiVaultSessionSources({
     options,
     limitPerAgent: args.limitPerAgent,
@@ -54,10 +60,11 @@ export function sessionSearchRootListings(
   roots: SessionSearchScanRoots,
   discoveries: readonly SessionFileDiscovery[]
 ): SessionSearchRootListing[] {
-  const wslHomeDirs = normalizedWslHomeDirs(roots.wslHomeDirs)
+  const options = searchDiscoveryRoots(roots)
+  const wslHomeDirs = normalizedWslHomeDirs(options.wslHomeDirs)
   const counts = new Map<string, number>()
   for (const discovery of discoveries) {
-    const constituents = constituentRoots(roots, wslHomeDirs, discovery)
+    const constituents = constituentRoots(options, wslHomeDirs, discovery)
     for (const root of constituents) {
       counts.set(root, counts.get(root) ?? 0)
     }
@@ -80,7 +87,7 @@ function constituentRoots(
     return [discovery.rootDir]
   }
   const declared = AI_VAULT_AGENT_SOURCES[discovery.agent]?.rootDirs(roots, wslHomeDirs) ?? []
-  if (declared.includes(discovery.rootDir)) {
+  if (discovery.sqliteContainer || declared.includes(discovery.rootDir)) {
     return [discovery.rootDir]
   }
   // Merged discoveries use declared roots; custom sources without declarations report real directories.

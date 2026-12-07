@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store'
+import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
+import { clearHeldBrowserPagePrompts } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
@@ -68,6 +70,8 @@ export function makeWorktree(seed: WorkspaceSeed, now: number): Worktree {
 
 export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): void {
   agentExpansion.clearWorktreeAgentExpansionStateForTests()
+  applySleepingMailWorktrees({ worktreeIds: [] })
+  clearHeldBrowserPagePrompts()
   const tabsByWorktree: Record<string, TerminalTab[]> = {}
   const unifiedTabsByWorktree: Record<string, Tab[]> = {}
   const agentStatusByPaneKey: Record<string, AgentStatusEntry> = {}

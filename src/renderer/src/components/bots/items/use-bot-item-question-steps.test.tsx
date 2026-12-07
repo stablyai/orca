@@ -8,10 +8,11 @@ import {
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { imageReferenceToken } from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
-import type {
-  BotItem,
-  BotItemCommentSkill,
-  BotItemEvent
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemCommentSkill,
+  type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import type {
   BotItemPendingComment,
@@ -458,6 +459,44 @@ it('keeps in the box an answer whose images the held ones would take past one co
   expect(posted).toEqual([])
 })
 
+it('keeps in the box an answer whose words the held ones would take past one comment', () => {
+  const { hook, posted } = steps('too-long')
+  // Each answer fits one comment; together with their "Question →" lines they don't.
+  const words = (line: string) => Array.from({ length: 90 }, () => line).join('\n')
+  act(() => hook.result.current.steps!.pick(0, 'Yes'))
+  act(() => hook.result.current.fromBox(words('a'.repeat(44)), [], `e2:1`))
+  let refused: unknown = null
+  act(() => {
+    refused = hook.result.current.fromBox(words('b'.repeat(44)), [], `e2:2`)
+  })
+  expect(refused).toEqual({ kind: 'text', max: BOT_ITEM_LIMITS.text })
+  expect(hook.result.current.steps!.picks[2]).toBeNull()
+  expect(hook.result.current.waitingLine?.line).toBe(PLAN)
+  expect(posted).toEqual([])
+})
+
+it('refuses a pick or Send that would take the held answers past one comment', () => {
+  const { hook, posted } = steps('too-long-pick')
+  const over = { kind: 'text', max: BOT_ITEM_LIMITS.text }
+  act(() => hook.result.current.fromBox('a'.repeat(3950), [], `e2:0`))
+  act(() => hook.result.current.fromBox('b'.repeat(3950), [], `e2:1`))
+  let refused: unknown = null
+  act(() => {
+    refused = hook.result.current.steps!.pick(2, 'c'.repeat(100))
+  })
+  expect(refused).toEqual(over)
+  act(() => {
+    refused = hook.result.current.steps!.send({ index: 2, words: 'c'.repeat(100) })
+  })
+  expect(refused).toEqual(over)
+  expect(hook.result.current.steps!.picks[2]).toBeNull()
+  expect(posted).toEqual([])
+  // A shorter answer fits, and they all go.
+  act(() => hook.result.current.steps!.pick(2, 'Yes'))
+  expect(posted).toHaveLength(1)
+  expect(posted[0]!.text.length).toBeLessThanOrEqual(BOT_ITEM_LIMITS.text)
+})
+
 it('posts words with no line named at once, the picks along, never answering a line', () => {
   const { hook, posted } = steps('ride-along')
   act(() => hook.result.current.steps!.pick(1, 'Yes'))
@@ -526,7 +565,7 @@ it('locks the lines of a send on its way, and Send then posts nothing', () => {
   hook.rerender({ pending: [entry] })
   expect(hook.result.current.steps!.lines).toEqual([])
   expect(hook.result.current.sent.get(intent.askId)).toEqual(['Yes', 'No', 'Yes'])
-  let outcome = ''
+  let outcome: unknown
   act(() => {
     outcome = hook.result.current.steps!.send()
   })
@@ -684,4 +723,27 @@ it('ignores a stale send override for a line another comment already answered', 
     expect(hook.result.current.steps!.send({ index: 0, words: 'No' })).toBe('empty')
   })
   expect(posted).toEqual([])
+})
+
+it('preflights over-limit standalone plain comments and single-question quick answers', () => {
+  const over = 'x'.repeat(8001)
+  const alone = { kind: 'text', max: 8000, alone: true }
+  const single = { questions: [ask.questions[0]!] }
+  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(single), ask: single } }
+  const { hook: singleHook, posted: singlePosted } = steps('preflight-single', own, {
+    ...item,
+    uid: 'preflight-single',
+    question: { eventId: 'e2', text: botItemAskText(single) }
+  })
+  act(() => {
+    expect(singleHook.result.current.quick(over)).toEqual(alone)
+    expect(singleHook.result.current.fromBox(over, [], null)).toEqual(alone)
+  })
+  expect(singlePosted).toEqual([])
+
+  const { hook: multiHook, posted: multiPosted } = steps('preflight-multi-plain')
+  act(() => {
+    expect(multiHook.result.current.fromBox(over, [], null)).toEqual(alone)
+  })
+  expect(multiPosted).toEqual([])
 })

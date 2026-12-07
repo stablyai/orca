@@ -1,9 +1,11 @@
+import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
 import { dirname } from 'node:path'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
 import { normalizePersistedPaneIdentityState } from '../restoring-sessions/workspace-pane-normalization'
 import { moveChatReadMarksAtLoad } from '../restoring-sessions/chat-read-mark-move-at-load'
+import { migrateGroupByHostFromHostFilterAtLoad } from './profile-loading/normalize-loaded-ui-state'
 import { nameEmptyPersistedTerminalLayoutRoots } from '../restoring-sessions/empty-terminal-layout-root-repair'
 import { StoreRuntimeState, type StoreRuntimeOptions } from './store-runtime-state'
 import {
@@ -17,12 +19,10 @@ import type { PersistedState } from '../../../shared/orca-profiles/persisted-sta
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
+import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
-import {
-  bindPersistedTabTerminalPanes,
-  sweepPersistedUnattachedTerminalRows
-} from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
 import {
   migrateLegacyOpenCodeGoApiKey,
@@ -52,10 +52,13 @@ import type {
 
 export type StoreOptions = StoreRuntimeOptions & {
   initializeHomeWorkspace?: boolean
+  assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
   /** Consume the validated startup read without caching a second copy. */
   initialAuthorityState?: ProfileStateAuthorityInitialState<ProfileStatePersistenceAuthority>
+  /** Set when the pre-repair profile copy failed; one-way repairs wait for a boot that has one. */
+  skipLayoutOwnerLoadRepairs?: boolean
 }
 
 export type PreparedProfileStateExport = {
@@ -103,14 +106,15 @@ export class Store {
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {
       if (initial !== undefined) {
+        const { assignOnboardingAgentSurfaceCohort: assignCohort } = options
         profileDocumentExisted =
           initial.takeParsedState !== undefined
             ? parsedState !== undefined
             : initial.serializedState !== undefined
         loaded =
           initial.takeParsedState !== undefined
-            ? this.domains.loader.loadParsedFromAuthority(parsedState)
-            : this.domains.loader.loadFromAuthority(initial.serializedState)
+            ? this.domains.loader.loadParsedFromAuthority(parsedState, assignCohort)
+            : this.domains.loader.loadFromAuthority(initial.serializedState, assignCohort)
       } else {
         const serializedState = options.profileStateAuthority.readSerializedState()
         profileDocumentExisted = serializedState !== undefined
@@ -129,25 +133,26 @@ export class Store {
       }
     )
     const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
-    let initialState = movedReadMarks
+    const migratedUi = migrateGroupByHostFromHostFilterAtLoad(movedReadMarks)
+    this.state = migratedUi
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
     if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      initialState = createInitialHomeWorkspaceState(initialState)
+      this.state = createInitialHomeWorkspaceState(this.state)
       this.runtime.loadNeedsSave = true
     }
-    this.state = initialState
     this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
       this.state.ui?.activeView
     )
-    const adaptedProjectGroups = this.domains.adaptation.adaptFlatFolderScanProjectGroups()
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
+    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(this.state))
+      this.state = repairPersistedTabTerminalPanes(this.state)
       this.runtime.state = this.state
     }
     // Imported snapshots cannot own the live hook server or write their source file.
@@ -170,10 +175,11 @@ export class Store {
         sweptRepoIds.length > 0
       ) {
         scheduleFullProfileSave(this.domains.scheduling)
-      } else if (movedReadMarks !== normalized.state) {
+      } else if (migratedUi !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
     }
+    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */

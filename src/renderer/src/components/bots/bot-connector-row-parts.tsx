@@ -30,6 +30,8 @@ export type BotConnectorFix = {
   disabled?: boolean
   /** Also opens the row, when the fix continues in its panel. */
   opensRow?: boolean
+  /** Shown only on the Connectors list row, while its inline form is open on the page. */
+  listOnly?: boolean
 }
 
 /** `warning`: works, but something the owner fixes outside Orca keeps part of it from working. */
@@ -240,6 +242,8 @@ export type BotConnectorRowFrameProps = {
   widePanel?: boolean
   /** In a narrow connectors panel, the body spans the row as `widePanel` does. */
   narrowSpans?: boolean
+  /** On its page, the description shows in full under the header; in the list, one line. */
+  wrapDescription?: boolean
   children: React.ReactNode
 }
 
@@ -267,7 +271,7 @@ export function RowFixOrStatus({
   onOpen: () => void
 }): React.JSX.Element | null {
   const { fix, actions } = props
-  if (fix) {
+  if (fix && !fix.listOnly) {
     return (
       <span className="relative shrink-0">
         <Button

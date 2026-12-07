@@ -233,7 +233,7 @@ export async function reviewHeldBrowserExtensionUpdate(
   renderer: Electron.WebContents
 ): Promise<void> {
   const held = getHeldBrowserExtensionUpdate(extensionId)
-  const extension = getBrowserExtensionInstallStore().get(extensionId)
+  const extension = getBrowserExtensionInstallStore().getForWrite(extensionId)
   if (!held || extension?.source !== 'webstore') {
     forgetHeldBrowserExtensionUpdate(extensionId)
     throw new Error('No update is waiting for this extension')
