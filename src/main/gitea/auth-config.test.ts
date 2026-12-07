@@ -8,6 +8,7 @@ import { getGiteaAuthStatus } from './client'
 import { normalizeGiteaApiBaseUrlSetting } from '../../shared/source-control/gitea-settings'
 import { reconcileSourceControlSettingsUpdate } from '../persistence/applying-settings/source-control-settings'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 
 describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () => {
   afterEach(() => {
@@ -19,7 +20,7 @@ describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () 
     vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
     vi.stubEnv('ORCA_GITEA_TOKEN', '')
     for (const invalidValue of [123, true, {}, ['https://git.example.com']]) {
-      setGiteaApiBaseUrlResolver(() => invalidValue as unknown as string)
+      setGiteaApiBaseUrlResolver(() => invalidValue)
       expect(getGiteaAuthConfig()).toEqual({
         apiBaseUrl: null,
         apiBaseUrlFromEnv: false,
@@ -68,10 +69,10 @@ describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () 
     expect(normalizeGiteaApiBaseUrlSetting('javascript:alert(1)')).toBeNull()
     expect(normalizeGiteaApiBaseUrlSetting('https://user:pass@git.company.com')).toBeNull()
 
-    const updates: Partial<GlobalSettings> = {
-      giteaApiBaseUrl: 123 as unknown as string
-    }
-    reconcileSourceControlSettingsUpdate({} as GlobalSettings, updates)
+    const updates: Partial<GlobalSettings> = {}
+    // A renderer or older client can send any JSON value, whatever the declared type says.
+    Reflect.set(updates, 'giteaApiBaseUrl', 123)
+    reconcileSourceControlSettingsUpdate(getDefaultSettings('/home/orca'), updates)
     expect(updates.giteaApiBaseUrl).toBeNull()
   })
 })

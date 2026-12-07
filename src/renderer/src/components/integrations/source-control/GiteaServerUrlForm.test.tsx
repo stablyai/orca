@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { GiteaServerUrlForm } from './GiteaServerUrlForm'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 
 const mocks = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('@/components/settings/host-scope/host-settings-read', () => ({
 describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
   const originalUpdateSettingsOrThrow = useAppStore.getState().updateSettingsOrThrow
   const originalSettings = useAppStore.getState().settings
+  const baseSettings = getDefaultSettings('/home/orca')
 
   beforeEach(() => {
     mocks.callRuntimeRpc.mockReset()
@@ -42,12 +44,12 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
     const updateSettingsOrThrow = vi.fn().mockRejectedValueOnce(new Error('Disk full'))
     const onSaved = vi.fn()
     useAppStore.setState({
-      settings: { ...originalSettings, giteaApiBaseUrl: 'https://old.example.com' } as never,
+      settings: { ...baseSettings, giteaApiBaseUrl: 'https://old.example.com' },
       updateSettingsOrThrow
     })
 
     render(<GiteaServerUrlForm target={{ kind: 'local' }} onSaved={onSaved} />)
-    const input = screen.getByLabelText('Gitea server URL') as HTMLInputElement
+    const input = screen.getByLabelText<HTMLInputElement>('Gitea server URL')
     expect(input.value).toBe('https://old.example.com')
 
     fireEvent.change(input, { target: { value: 'https://new.example.com' } })
@@ -65,7 +67,7 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
     const updateSettingsOrThrow = vi.fn()
     const onSaved = vi.fn()
     useAppStore.setState({
-      settings: { ...originalSettings, giteaApiBaseUrl: 'https://local.example.com' } as never,
+      settings: { ...baseSettings, giteaApiBaseUrl: 'https://local.example.com' },
       updateSettingsOrThrow
     })
     mocks.readHostSettings.mockReturnValue({
@@ -91,9 +93,7 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
       />
     )
 
-    const input = (await screen.findByDisplayValue(
-      'https://remote.example.com'
-    )) as HTMLInputElement
+    const input = await screen.findByDisplayValue<HTMLInputElement>('https://remote.example.com')
     fireEvent.change(input, { target: { value: 'https://remote-next.example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -129,9 +129,7 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
       />
     )
 
-    const input = (await screen.findByDisplayValue(
-      'https://remote.example.com'
-    )) as HTMLInputElement
+    const input = await screen.findByDisplayValue<HTMLInputElement>('https://remote.example.com')
     fireEvent.change(input, { target: { value: 'https://remote-failed.example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -160,8 +158,8 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
     )
 
     await waitFor(() => expect(screen.getByText(/Update Orca on this host/i)).toBeTruthy())
-    expect((screen.getByLabelText('Gitea server URL') as HTMLInputElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByLabelText<HTMLInputElement>('Gitea server URL').disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true)
   })
 
   it('shows an override indicator when ORCA_GITEA_API_BASE_URL takes precedence', () => {

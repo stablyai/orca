@@ -4,11 +4,10 @@ export type GiteaAuthConfig = {
   token: string | null
 }
 
-let giteaApiBaseUrlResolver: (() => string | null | undefined) | null = null
+// Why unknown: the resolver reads persisted settings, which a hand-edited or older profile can fill with any JSON value.
+let giteaApiBaseUrlResolver: (() => unknown) | null = null
 
-export function setGiteaApiBaseUrlResolver(
-  resolver: (() => string | null | undefined) | null
-): void {
+export function setGiteaApiBaseUrlResolver(resolver: (() => unknown) | null): void {
   giteaApiBaseUrlResolver = resolver
 }
 

@@ -115,37 +115,34 @@ export function GiteaServerUrlForm({
     }
     setError(null)
     setSaving(true)
-    try {
-      if (environmentId) {
-        let failed = false
-        await remote.update(
-          { giteaApiBaseUrl: nextUrl },
-          { value: nextUrl, writable: true },
-          () => {
-            failed = true
-          }
-        )
-        if (failed) {
-          if (mountedRef.current) {
-            setError(saveFailedMessage)
-          }
-          return
+    // Resolves to the failure to show, or null once the host has the URL.
+    const saveServerUrl = async (): Promise<string | null> => {
+      if (!environmentId) {
+        try {
+          await updateSettingsOrThrow({ giteaApiBaseUrl: nextUrl })
+          return null
+        } catch (err) {
+          return readIpcErrorMessage(err) ?? saveFailedMessage
         }
-      } else {
-        await updateSettingsOrThrow({ giteaApiBaseUrl: nextUrl })
       }
-      if (mountedRef.current) {
+      // remote.update never rejects: it toasts the host's reason and reports failure here.
+      let failed = false
+      await remote.update({ giteaApiBaseUrl: nextUrl }, { value: nextUrl, writable: true }, () => {
+        failed = true
+      })
+      return failed ? saveFailedMessage : null
+    }
+    const failure = await saveServerUrl()
+    if (mountedRef.current) {
+      setSaving(false)
+      if (failure === null) {
         setDraft(null)
+      } else {
+        setError(failure)
       }
+    }
+    if (failure === null) {
       onSaved()
-    } catch (err) {
-      if (mountedRef.current) {
-        setError(readIpcErrorMessage(err) ?? saveFailedMessage)
-      }
-    } finally {
-      if (mountedRef.current) {
-        setSaving(false)
-      }
     }
   }
 
