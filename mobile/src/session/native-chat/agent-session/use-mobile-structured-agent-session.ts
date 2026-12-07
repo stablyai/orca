@@ -71,8 +71,8 @@ export function useMobileStructuredAgentSession(
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, agent, sessionId)
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } =
-    useMobileStructuredAgentState(stateArgs)
+  const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
+  const { state, stateRef, queuedMessages, savedAt } = sessionState
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -105,7 +105,6 @@ export function useMobileStructuredAgentSession(
   })
   const { contextUsageSupport, accountUsageReported, ...optionFields } = options
 
-  const { status, epoch } = state
   const linked = useMemo(
     () => mobileStructuredLinkedPrompts(state, args.itemLink, sessionId),
     [state, args.itemLink, sessionId]
@@ -193,7 +192,7 @@ export function useMobileStructuredAgentSession(
     }),
     [approvalPrompt, questionPrompt, queueSendsNext, turnId]
   )
-  const { rewind, sendWithOutcome } = useMobileStructuredAgentRewind({
+  const rewindState = useMobileStructuredAgentRewind({
     ...args,
     state,
     stateRef,
@@ -205,7 +204,7 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     send: sendWithOutcomeUngated
   })
-  useMobileStructuredThreadGoalSend(goal.sendRef, sendWithOutcome)
+  useMobileStructuredThreadGoalSend(goal.sendRef, rewindState.sendWithOutcome)
   const promptResponses = useMobileStructuredPromptResponses({
     approvalItemId: approvalPrompt?.itemId,
     questionItemId: questionPrompt?.itemId,
@@ -213,12 +212,12 @@ export function useMobileStructuredAgentSession(
     mutate,
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
     onSendError,
-    composer: { send: sendWithOutcome, append: args.appendComposerText }
+    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
   })
   const unresolvedFailureRows = useMobileUnresolvedFailureRows(state.items)
   const usageLimit = useMobileNativeChatUsageLimit(args, state, {
     busy: isWorking || queueSendsNext || sendsOut.sending(),
-    send: sendWithOutcome
+    send: rewindState.sendWithOutcome
   })
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
@@ -228,13 +227,13 @@ export function useMobileStructuredAgentSession(
     journalItems: state.items,
     transcriptShown: messages.length > 0,
     // A saved or reloading copy is not this chat's current queue yet.
-    queueCurrent: status !== 'loading' && savedAt === null,
+    queueCurrent: state.status !== 'loading' && savedAt === null,
     batchCapable: hostSupport?.queueBatch === true,
     batchWorking: isWorking || queueSendsNext || sendsOut.sending(),
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,
-    queuePause,
+    queuePause: sessionState.queuePause,
     submissions: state.submissions,
     agentWorking: isWorking,
     imagesCapable: hostSupport?.queuedMessageImageEdit === true,
@@ -260,21 +259,21 @@ export function useMobileStructuredAgentSession(
     journal: { items: state.items, submissions: state.submissions },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
-    ...useMobileStructuredAsyncQuestions(args, epoch),
+    ...useMobileStructuredAsyncQuestions(args, state.epoch),
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,
     submissions: state.submissions,
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
-      status,
+      status: state.status,
       // A stored copy can't answer "is this ask still open?" until a live frame confirms it.
-      transcriptLoading: status === 'loading' || savedAt !== null,
+      transcriptLoading: state.status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state),
       clearing,
-      hasMore: state.hasOlder && olderPages !== 'unavailable' && !clearing,
-      loadingEarlier: olderPages === 'loading',
-      olderPages,
-      loadEarlier,
+      hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,
+      loadingEarlier: sessionState.olderPages === 'loading',
+      olderPages: sessionState.olderPages,
+      loadEarlier: sessionState.loadEarlier,
       savedAt
     },
     isWorking: isWorking || queueSendsNext,
@@ -283,7 +282,7 @@ export function useMobileStructuredAgentSession(
     turnId,
     turnIndicator,
     ...timing,
-    sendWithOutcome,
+    ...rewindState,
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
@@ -303,8 +302,8 @@ export function useMobileStructuredAgentSession(
     threadGoal: goal.threadGoal,
     mcpPanel: mcp.mcpPanel,
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
-    rewind,
     usageLimit,
-    unresolvedFailureRows
+    unresolvedFailureRows,
+    promptSuggestion: sessionState.promptSuggestion
   }
 }

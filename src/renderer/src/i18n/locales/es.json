@@ -601,6 +601,7 @@
       "modelListFallback": "Lista integrada. Orca no pudo obtener una lista de modelos de este host.",
       "chatUnavailableOnWindows": "{{value0}} Chat aún no está disponible en Windows, así que {{value0}} se abre en una terminal en este host. Los chats en un host macOS o Linux siguen funcionando.",
       "undetectedCommandHint": "Si la CLI de {{agent}} está instalada fuera de PATH, introduce la ruta completa a su ejecutable en este host.",
+      "chatCommandTerminalOnly": "El ajuste Comando solo se aplica cuando {{agent}} se abre en la CLI. Los chats inician {{agent}} con {{command}}.",
       "agentActions": "Acciones de {{agent}}",
       "newAgentsTitle": "Agentes nuevos",
       "permissionModeSurfaceDifference": "Los terminales usan {{terminal}}; los chats nuevos usan {{mode}}.",

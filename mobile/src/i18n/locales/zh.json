@@ -6420,6 +6420,8 @@
         "needsYouCount": "{{count}} 项需要你",
         "workingCount": "{{count}} 个进行中"
       },
+      "closeThread": "关闭话题",
+      "closedThreads": "已关闭的话题",
       "newThreadTab": "新话题",
       "newThreadHint": "全新开始",
       "newThread": "在 {{name}} 中新建话题",

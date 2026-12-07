@@ -6963,6 +6963,8 @@
         "needsYouCount": "확인 필요 {{count}}개",
         "workingCount": "{{count}}개 작업 중"
       },
+      "closeThread": "스레드 닫기",
+      "closedThreads": "닫힌 스레드",
       "newThreadTab": "새 스레드",
       "newThreadHint": "새로 시작",
       "newThread": "{{name}}의 새 스레드",

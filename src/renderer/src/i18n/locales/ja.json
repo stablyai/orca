@@ -592,6 +592,7 @@
       "modelListFallback": "組み込みのリストです。Orca はこのホストからモデル一覧を取得できませんでした。",
       "chatUnavailableOnWindows": "{{value0}} Chat はまだ Windows では利用できないため、このホストでは {{value0}} がターミナルで開きます。macOS または Linux ホストでのチャットは引き続き利用できます。",
       "undetectedCommandHint": "{{agent}} CLI が PATH 以外にインストールされている場合、このホスト上の実行ファイルのフルパスを入力してください。",
+      "chatCommandTerminalOnly": "「コマンド」設定は、{{agent}} を CLI で開く場合にのみ適用されます。チャットは {{command}} で {{agent}} を起動します。",
       "agentActions": "{{agent}} の操作",
       "newAgentsTitle": "新しい Agent",
       "permissionModeSurfaceDifference": "ターミナルは {{terminal}}、新規チャットは {{mode}} を使用します。",
