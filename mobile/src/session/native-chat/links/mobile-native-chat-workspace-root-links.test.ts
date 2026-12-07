@@ -40,6 +40,7 @@ describe('createMobileNativeChatFileLinkExistence workspace root links', () => {
 
     const knownRoots = collectKnownWorkspaceRoots(
       [
+        { path: undefined, hostId: 'local' },
         { path: '/Users/alice/repos/wt-a', hostId: 'local' },
         { path: '/Users/alice/repos/wt-b', hostId: 'local' },
         { path: '/Users/alice/repos/wt-a/nested-wt', hostId: 'local' }

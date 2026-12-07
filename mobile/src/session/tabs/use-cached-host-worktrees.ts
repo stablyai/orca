@@ -106,8 +106,11 @@ function subscribeCatalogRootRefresh(
     ? hostWorktreeCatalogQuery
     : SERVER_WORKTREE_CATALOG_QUERY
   const catalogKey = hostQueryKey(hostId, catalogQuery.family, target, NO_HOST_LIST_INPUT)
+  const catalogHash = hashKey(catalogKey)
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | null = null
+  let inFlight = false
+  let pendingAfterInFlight = false
   const refreshCatalog = (): void => {
     if (disposed || client.getState() !== 'connected') {
       return
@@ -117,15 +120,35 @@ function subscribeCatalogRootRefresh(
     if (existing?.isActive()) {
       return
     }
+    if (inFlight) {
+      pendingAfterInFlight = true
+      return
+    }
+    const wasAlreadyFetching = existing?.state.fetchStatus === 'fetching'
+    inFlight = true
     void queryClient
       .fetchQuery({
         ...hostQueryOptions(catalogQuery, client, hostId, target, NO_HOST_LIST_INPUT),
         staleTime: 0
       })
       .catch(() => {})
+      .finally(() => {
+        inFlight = false
+        if ((wasAlreadyFetching || pendingAfterInFlight) && !disposed) {
+          pendingAfterInFlight = false
+          scheduleRefresh()
+        }
+      })
   }
   const scheduleRefresh = (): void => {
-    if (disposed || timer !== null) {
+    if (disposed) {
+      return
+    }
+    if (inFlight) {
+      pendingAfterInFlight = true
+      return
+    }
+    if (timer !== null) {
       return
     }
     const existing = queryClient.getQueryCache().find({ queryKey: catalogKey, exact: true })
@@ -160,10 +183,19 @@ function subscribeCatalogRootRefresh(
   if (servedDataAt === 0 || servedEntry?.state.isInvalidated || servedDataAt < connectedAt) {
     scheduleRefresh()
   }
+  // Exec-scoped entries have no QueryObserver; re-seed if TanStack Query GCs them after idle gcTime.
+  const unsubscribeCache = !includeHomeFallback
+    ? queryClient.getQueryCache().subscribe((event) => {
+        if (event.type === 'removed' && event.query.queryHash === catalogHash) {
+          scheduleRefresh()
+        }
+      })
+    : undefined
   const unsubscribe = subscribeSharedClientEvents(client, (event) => {
     if (
       event.type === 'worktreesChanged' ||
       event.type === 'reposChanged' ||
+      (event.type === 'relayHostRowsChanged' && event.hostId === target.exec) ||
       (event.type === 'ready' && 'replayed' in event)
     ) {
       scheduleRefresh()
@@ -174,6 +206,7 @@ function subscribeCatalogRootRefresh(
     if (timer !== null) {
       clearTimeout(timer)
     }
+    unsubscribeCache?.()
     unsubscribe()
   }
 }

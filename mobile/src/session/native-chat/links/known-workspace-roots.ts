@@ -3,7 +3,7 @@ import { normalizeRuntimePathForComparison } from '../../../../../src/shared/fil
 export const EMPTY_WORKSPACE_ROOTS: ReadonlySet<string> = new Set()
 
 export type KnownWorkspaceRoot = {
-  path: string
+  path?: unknown
   hostId?: string | null
 }
 
@@ -15,7 +15,11 @@ export function collectKnownWorkspaceRoots(
   const expectedHostId = worktreeHostId ?? 'local'
   const roots = new Set<string>()
   for (const row of worktrees ?? []) {
-    if (!row.path.trim() || (row.hostId ?? 'local') !== expectedHostId) {
+    if (
+      typeof row.path !== 'string' ||
+      !row.path.trim() ||
+      (row.hostId ?? 'local') !== expectedHostId
+    ) {
       continue
     }
     roots.add(normalizeRuntimePathForComparison(row.path))
