@@ -104,79 +104,46 @@ describe('orchestration send --interrupt CLI handling', () => {
   })
 
   it('refuses --delivery immediate on an older runtime without sending mail and forwards it when supported', async () => {
-    const oldClient = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
-    const oldSpy = vi.spyOn(oldClient, 'call').mockImplementation(async (method: string) => {
-      if (method === 'status.get') {
-        return {
-          id: 'req_status',
-          ok: true,
-          result: { capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY] },
-          _meta: { runtimeId: 'rt_old' }
-        }
-      }
-      throw new Error(`unexpected ${method}`)
-    })
-
-    await expect(
-      dispatchCliCommand(['orchestration', 'send'], {
-        flags: new Map<string, string | boolean>([
-          ['from', 'term_coord'],
-          ['to', 'dispatch:ctx_1'],
-          ['subject', 'Stop'],
-          ['body', 'Do not push'],
-          ['delivery', 'immediate']
-        ]),
-        client: oldClient,
-        cwd: '/tmp',
-        json: true
+    const run = (capabilities: string[]) => {
+      const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
+      const calls: { method: string; params: unknown }[] = []
+      vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: unknown) => {
+        calls.push({ method, params })
+        const result = method === 'status.get' ? { capabilities } : { message: { id: 'msg_1' } }
+        return { id: `req_${method}`, ok: true, result, _meta: { runtimeId: 'rt_1' } }
       })
-    ).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message: "This Orca doesn't support orchestration send --delivery immediate yet."
-    })
-    expect(oldSpy).toHaveBeenCalledTimes(1)
-
-    const newClient = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
-    const calls: { method: string; params: unknown; options?: RuntimeCallOptions }[] = []
-    vi.spyOn(newClient, 'call').mockImplementation(
-      async (method: string, params?: unknown, options?: RuntimeCallOptions) => {
-        calls.push({ method, params, options })
-        if (method === 'status.get') {
-          return {
-            id: 'req_status',
-            ok: true,
-            result: {
-              capabilities: [
-                ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-                ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
-              ]
-            },
-            _meta: { runtimeId: 'rt_new' }
-          }
-        }
-        return {
-          id: 'req_send',
-          ok: true,
-          result: { message: { id: 'msg_1' } },
-          _meta: { runtimeId: 'rt_new' }
-        }
-      }
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await dispatchCliCommand(['orchestration', 'send'], {
-      flags: new Map<string, string | boolean>([
+      const flags = new Map<string, string | boolean>([
         ['from', 'term_coord'],
         ['to', 'dispatch:ctx_1'],
         ['subject', 'Stop'],
         ['body', 'Do not push'],
         ['delivery', 'immediate']
-      ]),
-      client: newClient,
-      cwd: '/tmp',
-      json: true
+      ])
+      return {
+        calls,
+        promise: dispatchCliCommand(['orchestration', 'send'], {
+          flags,
+          client,
+          cwd: '/tmp',
+          json: true
+        })
+      }
+    }
+
+    const oldRun = run([ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY])
+    await expect(oldRun.promise).rejects.toMatchObject({
+      code: 'unsupported_capability',
+      message: "This Orca doesn't support orchestration send --delivery immediate yet."
     })
-    expect(calls.map((entry) => entry.method)).toEqual(['status.get', 'orchestration.send'])
-    expect(calls[1]?.params).toMatchObject({ delivery: 'immediate' })
+    expect(oldRun.calls.map((c) => c.method)).toEqual(['status.get'])
+
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const newRun = run([
+      ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+      ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
+    ])
+    await newRun.promise
+    expect(newRun.calls.map((c) => c.method)).toEqual(['status.get', 'orchestration.send'])
+    expect(newRun.calls[1]?.params).toMatchObject({ delivery: 'immediate' })
   })
 })

@@ -77,14 +77,12 @@ export async function storePeerMailForAgent<R>(
     'Nothing was delivered.',
     byRetainedHandle
   )
-  // Before storing, as a local send does: a waiter the arrival resolves is gone by the time the receipt reads.
-  const takenByWaiter = admitQueuedTerminalDelivery(
-    runtime,
-    db,
-    recipient.to,
-    params.type ?? 'status',
-    false
-  )
+  // Relayed replies coming home must not stall peer-mail-relay backoff on an unreadable terminal;
+  // direct peerMailDeliver calls still refuse permanently unreadable terminals before insert.
+  const messageType = params.type ?? 'status'
+  const takenByWaiter = params.keepLegacyAttachedRouting
+    ? runtime.hasMessageWaiterFor(recipient.to, messageType)
+    : admitQueuedTerminalDelivery(runtime, db, recipient.to, messageType, false)
   const stored = db.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,

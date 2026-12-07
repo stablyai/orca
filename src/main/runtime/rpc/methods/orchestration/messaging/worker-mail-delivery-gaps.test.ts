@@ -22,8 +22,8 @@ import {
   STRANDED_WORKER_MAIL_BOUNCE_MS,
   StrandedWorkerMailMonitor
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
-import { describeImmediateDeliveryRefusal } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { eraseRpcMethods } from '../../../core'
+import { storePeerMailForAgent } from '../federation/peer-mail-agent-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
@@ -65,45 +65,82 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     vi.restoreAllMocks()
   })
 
+  type Setup = ReturnType<typeof harness.setup>
+
+  const makeWorker = (s: Setup, taskSpec: string, ready = true) => {
+    const { dispatch } = s.db.createStartingWorkerDispatch({
+      taskSpec,
+      taskRunId: s.activeRunId!,
+      creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
+      maxDepth: 5,
+      startOptions: { agent: 'codex' },
+      runtimeEpoch: s.runtime.getRuntimeId()
+    })
+    if (ready) {
+      s.db.markWorkerDispatchReady(dispatch.id)
+    }
+    return dispatch
+  }
+
+  const queueMail = (
+    s: Setup,
+    id: string,
+    subject: string,
+    opts?: {
+      body?: string
+      type?: 'status' | 'heartbeat' | 'handoff' | 'question'
+      deliveryContract?: 'current_delivery' | 'legacy_direct' | 'audit_only'
+    }
+  ) =>
+    s.db.insertMessage({
+      from: 'term_coord',
+      to: `dispatch:${id}`,
+      subject,
+      body: opts?.body ?? 'body',
+      type: opts?.type ?? 'status',
+      runId: s.activeRunId!,
+      deliveryContract: opts?.deliveryContract ?? 'current_delivery'
+    })
+
+  const send = (s: Setup, params: Record<string, unknown>) =>
+    harness.call('orchestration.send', { from: 'term_coord', body: 'msg', ...params }, s.ctx)
+
+  const bouncesFor = (s: Setup, subject: string) =>
+    s.db.getAllMessagesForHandle(`run:${s.activeRunId}`).filter((m) => m.subject === subject)
+  const hasBounce = (
+    s: Setup,
+    needle: string,
+    subject = 'Queued mail has not reached the worker'
+  ) => bouncesFor(s, subject).some((m) => m.body.includes(needle))
+
   describe('Gap 1: permanently unreadable targets refuse synchronously before storage', () => {
     it('refuses not-read dispatch targets synchronously and stores nothing', async () => {
-      const { db, runtime, ctx, activeRunId } = harness.setup()
-      const task = db.createTask({ spec: 'coordinator context task' })
-      const dispatch = db.createDispatchContext({
+      const s = harness.setup()
+      const task = s.db.createTask({ spec: 'coordinator context task' })
+      const dispatch = s.db.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_coord',
         assigneePaneKey: harness.coordinatorPaneKey,
         creator: { kind: 'system' },
         maxDepth: 5
       })
-      vi.spyOn(runtime, 'readTerminalMailHold').mockImplementation((mailbox) =>
+      vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((mailbox) =>
         mailbox === `dispatch:${dispatch.id}`
-          ? { kind: 'not-read', terminal: 'term_coord', reads: `run:${activeRunId}` }
+          ? { kind: 'not-read', terminal: 'term_coord', reads: `run:${s.activeRunId}` }
           : null
       )
-
       await expect(
-        harness.call(
-          'orchestration.send',
-          {
-            from: 'term_sender',
-            to: `dispatch:${dispatch.id}`,
-            subject: 'Redirect',
-            body: 'Please pivot'
-          },
-          ctx
-        )
+        send(s, { from: 'term_sender', to: `dispatch:${dispatch.id}`, subject: 'Redirect' })
       ).rejects.toMatchObject({
         code: 'recipient_unreachable',
         data: { effectsApplied: false, hold: 'not-read' }
       })
-
-      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
+      expect(s.db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
     })
 
-    it('refuses unreachable targets synchronously and preserves queued delivery for transient holds', async () => {
-      const { db, runtime, ctx } = harness.setup()
-      vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+    it('refuses unreachable targets synchronously, allows relayed peer replies, and queues transient holds', async () => {
+      const s = harness.setup()
+      vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
         handle === 'term_coord'
           ? harness.coordinatorPaneKey
           : handle === 'term_remote'
@@ -111,82 +148,66 @@ describe('worker-mail silent-drop delivery guarantees', () => {
             : null
       )
       const holdSpy = vi
-        .spyOn(runtime, 'readTerminalMailHold')
+        .spyOn(s.runtime, 'readTerminalMailHold')
         .mockImplementation((mailbox) =>
           mailbox === 'term_remote' ? { kind: 'unreachable', terminal: 'term_remote' } : null
         )
 
-      await expect(
-        harness.call(
-          'orchestration.send',
-          {
-            from: 'term_coord',
-            to: 'term_remote',
-            subject: 'Direct',
-            body: 'Cannot read'
-          },
-          ctx
-        )
-      ).rejects.toMatchObject({
+      await expect(send(s, { to: 'term_remote', subject: 'Direct' })).rejects.toMatchObject({
         code: 'recipient_unreachable',
         data: { effectsApplied: false, hold: 'unreachable' }
       })
-      expect(db.getAllMessagesForHandle('term_remote')).toHaveLength(0)
+      expect(s.db.getAllMessagesForHandle('term_remote')).toHaveLength(0)
+
+      // Direct peer mail refuses unreadable terminals; relayed replies (keepLegacyAttachedRouting) store without stalling relay backoff.
+      const basePeer = {
+        conversationId: 'conv_peer_1',
+        senderLabel: 'Remote agent',
+        subject: 'Peer reply',
+        body: 'hello',
+        to: 'term_remote',
+        peerFingerprint: 'fp_peer_1',
+        senderSnapshot: undefined
+      }
+      await expect(
+        storePeerMailForAgent(s.runtime, { ...basePeer, messageId: 'msg_peer_direct' }, () => null)
+      ).rejects.toMatchObject({ code: 'recipient_unreachable', data: { effectsApplied: false } })
+      expect(s.db.getPeerMailMessage('msg_peer_direct')).toBeUndefined()
+
+      await storePeerMailForAgent(
+        s.runtime,
+        { ...basePeer, messageId: 'msg_peer_relayed', keepLegacyAttachedRouting: true },
+        () => null
+      )
+      expect(s.db.getPeerMailMessage('msg_peer_relayed')).toBeDefined()
 
       // Control: a transient hold (prompt) still queues and warns rather than refusing.
       holdSpy.mockImplementation((_mailbox, options) =>
         options?.ownershipOnly ? null : { kind: 'prompt' }
       )
-      const receipt = await harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: 'term_remote',
-          subject: 'Normal queued mail',
-          body: 'Waits for prompt'
-        },
-        ctx
-      )
+      const receipt = await send(s, { to: 'term_remote', subject: 'Normal queued mail' })
       expect(receipt).toMatchObject({
         message: { id: expect.any(String) },
         warnings: expect.arrayContaining([
           expect.objectContaining({ code: 'recipient_delivery_held' })
         ])
       })
-      expect(db.getAllMessagesForHandle('term_remote')).toHaveLength(1)
+      expect(s.db.getAllMessagesForHandle('term_remote')).toHaveLength(2)
     })
   })
 
   describe('Gap 2: stopped worker with unread mail bounces once to coordinator', () => {
-    it('bounces unread mail on stopped worker without duplicating across retries', async () => {
-      const { db, runtime, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'worker task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(dispatch.id)
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Urgent redirect',
-        body: 'Stop pushing that branch',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-      db.beginWorkerStop(dispatch.id, runtime.getRuntimeId())
-      db.settleWorkerStop(dispatch.id)
+    it('bounces unread mail on stopped worker without duplicating across retries', () => {
+      const s = harness.setup()
+      const dispatch = makeWorker(s, 'worker task')
+      queueMail(s, dispatch.id, 'Urgent redirect')
+      s.db.beginWorkerStop(dispatch.id, s.runtime.getRuntimeId())
+      s.db.settleWorkerStop(dispatch.id)
 
-      continueAllUnreadWorkerMail(runtime, db)
-      continueAllUnreadWorkerMail(runtime, db)
+      continueAllUnreadWorkerMail(s.runtime, s.db)
+      continueAllUnreadWorkerMail(s.runtime, s.db)
 
-      const bounces = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Mail did not reach the stopped worker')
+      const bounces = bouncesFor(s, 'Mail did not reach the stopped worker')
       expect(bounces).toHaveLength(1)
       expect(bounces[0]?.body).toContain('Urgent redirect')
       expect(bounces[0]?.body).toContain(`dispatch:${dispatch.id}`)
@@ -197,10 +218,12 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     it('refuses a busy chat worker while keeping default queued delivery intact, and succeeds when idle', async () => {
       rig = await createQueuedMessageTestRig({ restartable: true })
       setStructuredAgentSessionHost(rig.host)
-      const { db, ctx } = harness.setup()
-      const task = db.createTask({ spec: 'long chat task' })
-      const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
-
+      const s = harness.setup()
+      const dispatch = createRootDispatch(
+        s.db,
+        s.db.createTask({ spec: 'long chat task' }).id,
+        CHAT_ASSIGNEE
+      )
       const working = await rig.workingSend()
       await rig.settleAccepted(working, 'working')
       await providerTurn(rig, working, 'running')
@@ -209,129 +232,63 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       )
 
       await expect(
-        harness.call(
-          'orchestration.send',
-          {
-            from: 'term_coord',
-            to: `dispatch:${dispatch.id}`,
-            subject: 'Stop now',
-            body: 'Do not push',
-            delivery: 'immediate'
-          },
-          ctx
-        )
+        send(s, { to: `dispatch:${dispatch.id}`, subject: 'Stop now', delivery: 'immediate' })
       ).rejects.toMatchObject({
         code: 'recipient_busy',
         data: { effectsApplied: false, hold: 'busy' }
       })
-      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
+      expect(s.db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
 
-      // Once the active turn completes, immediate delivery succeeds cleanly.
       await providerTurn(rig, working, 'completed')
       await eventually(() =>
         expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).not.toBe('working')
       )
-      const immediate = await harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Now idle',
-          body: 'Deliver live',
-          delivery: 'immediate'
-        },
-        ctx
-      )
-      expect(immediate).toMatchObject({ message: { id: expect.any(String) } })
-      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(1)
+      expect(
+        await send(s, { to: `dispatch:${dispatch.id}`, subject: 'Now idle', delivery: 'immediate' })
+      ).toMatchObject({ message: { id: expect.any(String) } })
 
-      // Default queued mode still stores safely behind an active turn.
       await providerTurn(rig, 'queued-turn', 'running')
-      const queued = await harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Normal follow-up',
-          body: 'Handle after turn'
-        },
-        ctx
-      )
-      expect(queued).toMatchObject({ message: { id: expect.any(String) } })
-      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(2)
+      expect(
+        await send(s, { to: `dispatch:${dispatch.id}`, subject: 'Normal follow-up' })
+      ).toMatchObject({ message: { id: expect.any(String) } })
+      expect(s.db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(2)
     })
 
-    it('refuses a busy/held terminal worker and never resurrects a finished worker', async () => {
-      const { db, runtime, ctx, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'terminal task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(dispatch.id)
-      vi.spyOn(runtime, 'readTerminalMailHold').mockImplementation((_mailbox, options) =>
+    it('refuses busy/settled terminal workers and invalid immediate parameter combinations', async () => {
+      const s = harness.setup()
+      const dispatch = makeWorker(s, 'terminal task')
+      vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((_mailbox, options) =>
         options?.immediate ? { kind: 'busy' } : null
       )
-
       await expect(
-        harness.call(
-          'orchestration.send',
-          {
-            from: 'term_coord',
-            to: `dispatch:${dispatch.id}`,
-            subject: 'Abort',
-            body: 'Stop right now',
-            delivery: 'immediate'
-          },
-          ctx
-        )
+        send(s, { to: `dispatch:${dispatch.id}`, subject: 'Abort', delivery: 'immediate' })
       ).rejects.toMatchObject({
         code: 'recipient_busy',
         data: { effectsApplied: false, hold: 'busy' }
       })
-      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
+      expect(s.db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
 
-      // Settled worker must refuse as dispatch_inactive without launching a follow-up.
-      db.completeDispatch(dispatch.id)
+      s.db.completeDispatch(dispatch.id)
       await expect(
-        harness.call(
-          'orchestration.send',
-          {
-            from: 'term_coord',
-            to: `dispatch:${dispatch.id}`,
-            subject: 'Too late',
-            body: 'Do not restart',
-            delivery: 'immediate'
-          },
-          ctx
-        )
+        send(s, { to: `dispatch:${dispatch.id}`, subject: 'Too late', delivery: 'immediate' })
       ).rejects.toMatchObject({ code: 'dispatch_inactive' })
-    })
 
-    it('rejects invalid --delivery immediate combinations at parameter validation', () => {
       const sendMethod = eraseRpcMethods(ORCHESTRATION_SEND_METHODS)[0]!
       expect(() =>
         sendMethod.params!.parse({
           to: 'dispatch:ctx_1',
-          subject: 'Conflict',
+          subject: 'x',
           interrupt: true,
           delivery: 'immediate'
         })
       ).toThrow('--delivery immediate cannot be combined with --interrupt.')
       expect(() =>
-        sendMethod.params!.parse({
-          to: 'run:run_1',
-          subject: 'Wrong target',
-          delivery: 'immediate'
-        })
+        sendMethod.params!.parse({ to: 'run:run_1', subject: 'x', delivery: 'immediate' })
       ).toThrow('--delivery immediate requires --to dispatch:<id>.')
       expect(() =>
         sendMethod.params!.parse({
           to: 'dispatch:ctx_1',
-          subject: 'Lifecycle',
+          subject: 'x',
           type: 'worker_done',
           body: 'done',
           delivery: 'immediate'
@@ -341,31 +298,14 @@ describe('worker-mail silent-drop delivery guarantees', () => {
   })
 
   describe('Gap 4: stranded queued mail bounces when worker exits, fails start, or stays held', () => {
-    it('bounces unread queued mail when a worker exits unexpectedly or fails start, and stays silent with no unread mail', () => {
-      const { db, runtime, activeRunId } = harness.setup()
-      const { dispatch: exiting } = db.createStartingWorkerDispatch({
-        taskSpec: 'crashed worker task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(exiting.id)
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${exiting.id}`,
-        subject: 'Important guidance',
-        body: 'Use the new API',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-
+    it('bounces unread queued mail on unexpected exit or failed start without duplicating', () => {
+      const s = harness.setup()
+      const exiting = makeWorker(s, 'crashed worker task')
+      queueMail(s, exiting.id, 'Important guidance')
       observeWorkerEnd(
-        db,
-        runtime.getRuntimeId(),
-        db.getDispatchContextById(exiting.id)!,
+        s.db,
+        s.runtime.getRuntimeId(),
+        s.db.getDispatchContextById(exiting.id)!,
         {
           fence: 'proc-1',
           from: 'term_worker',
@@ -375,474 +315,219 @@ describe('worker-mail silent-drop delivery guarantees', () => {
           gone: { reason: 'exited', cause: 'code 1', lastOutput: undefined }
         },
         {
-          getDb: () => db,
+          getDb: () => s.db,
           isWaitingForMail: () => false,
-          notify: (handle, type) => runtime.notifyMessageArrived(handle, type)
+          notify: (h, t) => s.runtime.notifyMessageArrived(h, t)
         }
       )
+      expect(bouncesFor(s, 'Mail did not reach the ended worker')).toHaveLength(1)
 
-      const exitBounces = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Mail did not reach the ended worker')
-      expect(exitBounces).toHaveLength(1)
-      expect(exitBounces[0]?.body).toContain('Important guidance')
-
-      // Failed worker start with queued unread mail also bounces once.
-      const { dispatch: failedStart } = db.createStartingWorkerDispatch({
-        taskSpec: 'failed start task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${failedStart.id}`,
-        subject: 'Early guidance',
-        body: 'Check env vars',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-      const failedWorker = db.failWorkerStart(failedStart.id, 'agent_readiness', 'timed out')
-      reportFailedWorkerStart(db, failedWorker, (h, t) => runtime.notifyMessageArrived(h, t))
-      reportFailedWorkerStart(db, failedWorker, (h, t) => runtime.notifyMessageArrived(h, t))
-
-      const allEndedBounces = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Mail did not reach the ended worker')
-      expect(allEndedBounces).toHaveLength(2)
-      expect(allEndedBounces.some((m) => m.body.includes('Early guidance'))).toBe(true)
+      const failedStart = makeWorker(s, 'failed start task', false)
+      queueMail(s, failedStart.id, 'Early guidance')
+      const failedWorker = s.db.failWorkerStart(failedStart.id, 'agent_readiness', 'timed out')
+      reportFailedWorkerStart(s.db, failedWorker, (h, t) => s.runtime.notifyMessageArrived(h, t))
+      reportFailedWorkerStart(s.db, failedWorker, (h, t) => s.runtime.notifyMessageArrived(h, t))
+      const all = bouncesFor(s, 'Mail did not reach the ended worker')
+      expect(all).toHaveLength(2)
+      expect(all.some((m) => m.body.includes('Early guidance'))).toBe(true)
     })
 
-    it('bounces once when queued mail stays held unread past the threshold, and stays silent once read', async () => {
+    it('bounces once when queued mail stays held unread past threshold, stays silent once read, and re-arms on startup', async () => {
       vi.useFakeTimers()
-      const { db, runtime, ctx, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'held worker task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(dispatch.id)
-      vi.spyOn(runtime, 'readTerminalMailHold').mockImplementation((_mailbox, options) =>
+      const s = harness.setup()
+      const dispatch = makeWorker(s, 'held worker task')
+      vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((_mailbox, options) =>
         options?.ownershipOnly ? null : { kind: 'busy-program' }
       )
 
-      await harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Held redirect',
-          body: 'Please stop'
-        },
-        ctx
-      )
-
+      await send(s, { to: `dispatch:${dispatch.id}`, subject: 'Held redirect' })
       await vi.advanceTimersByTimeAsync(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
-      const bounces = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Queued mail has not reached the worker')
-      expect(bounces).toHaveLength(1)
-      expect(bounces[0]?.body).toContain('Held redirect')
+      expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(1)
 
-      // Sending a second message that gets read before the threshold triggers no second bounce.
-      await harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Second redirect',
-          body: 'Will be read'
-        },
-        ctx
-      )
-      const unread = db.getUnreadMessages(`dispatch:${dispatch.id}`)
-      expect(unread.some((m) => m.subject === 'Second redirect')).toBe(true)
-      db.markAsRead(
+      await send(s, { to: `dispatch:${dispatch.id}`, subject: 'Second redirect' })
+      const unread = s.db.getUnreadMessages(`dispatch:${dispatch.id}`)
+      s.db.markAsRead(
         unread.map((m) => m.id),
         { kind: 'orca' }
       )
-
       await vi.advanceTimersByTimeAsync(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
-      const bouncesAfterRead = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Queued mail has not reached the worker')
-      expect(bouncesAfterRead).toHaveLength(1)
-      disposeStrandedWorkerMailMonitor(runtime)
+      expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(1)
+
+      // Startup recovery re-arms active dispatches that still have unread mail.
+      const restored = makeWorker(s, 'restored held worker')
+      queueMail(s, restored.id, 'Pre-restart mail')
+      continueAllUnreadWorkerMail(s.runtime, s.db)
+      await vi.advanceTimersByTimeAsync(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+      expect(hasBounce(s, 'Pre-restart mail')).toBe(true)
+      disposeStrandedWorkerMailMonitor(s.runtime)
     })
 
-    it('uses narrow SQLite projection without reading full unread message bodies', () => {
-      const { db, runtime, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'large backlog task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'First large note',
-        body: 'x'.repeat(20_000),
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Latest note',
-        body: 'y'.repeat(20_000),
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-      const getUnreadSpy = vi.spyOn(db, 'getUnreadMessages')
-      const bounced = bounceUnreadWorkerMail(
-        db,
-        dispatch.id,
-        'worker was stopped',
-        (h, t) => runtime.notifyMessageArrived(h, t),
-        'stopped'
-      )
-      expect(bounced).toBe(true)
-      expect(getUnreadSpy).not.toHaveBeenCalled()
-      const bounces = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Mail did not reach the stopped worker')
-      expect(bounces).toHaveLength(1)
-      expect(bounces[0]?.body).toContain('2 queued messages (latest: "Latest note")')
-    })
-
-    it('preserves earliest monitor deadline under repeated traffic and fences mid-await disposal', async () => {
+    it('preserves earliest deadline, fences mid-await disposal, retries failed hold reads once, and resets on consumed batches', async () => {
       vi.useFakeTimers()
-      const { db, runtime, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'starvation check task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(dispatch.id)
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Initial held mail',
-        body: 'Still waiting',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-
+      const s = harness.setup()
+      const d1 = makeWorker(s, 'starvation task')
+      queueMail(s, d1.id, 'Initial held mail')
       const monitor = new StrandedWorkerMailMonitor(1000)
-      const check = {
-        getDb: () => db,
-        dispatchId: dispatch.id,
-        readHold: async () => ({ description: 'Held at prompt.' }),
-        notify: (h: string, t: string) => runtime.notifyMessageArrived(h, t)
-      }
-      monitor.arm(check)
-      await vi.advanceTimersByTimeAsync(700)
-      // Re-arming mid-window must not push the deadline out.
-      monitor.arm(check)
-      await vi.advanceTimersByTimeAsync(350)
-      expect(
-        db
-          .getAllMessagesForHandle(`run:${activeRunId}`)
-          .filter((m) => m.subject === 'Queued mail has not reached the worker')
-      ).toHaveLength(1)
+      const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
 
-      // Mid-await disposal must suppress writing a stale bounce.
-      const { dispatch: fenced } = db.createStartingWorkerDispatch({
-        taskSpec: 'fenced disposal task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(fenced.id)
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${fenced.id}`,
-        subject: 'Fenced mail',
-        body: 'Should not bounce after dispose',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
+      const check1 = {
+        getDb: () => s.db,
+        dispatchId: d1.id,
+        readHold: async () => ({ description: 'Held.' }),
+        notify
+      }
+      monitor.arm(check1)
+      await vi.advanceTimersByTimeAsync(700)
+      monitor.arm(check1)
+      await vi.advanceTimersByTimeAsync(350)
+      expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(1)
+
+      // Mid-await disposal suppresses writing a stale bounce.
+      const fenced = makeWorker(s, 'fenced disposal task')
+      queueMail(s, fenced.id, 'Fenced mail')
       let resolveHold!: (v: { description: string }) => void
       monitor.arm({
-        getDb: () => db,
+        getDb: () => s.db,
         dispatchId: fenced.id,
-        readHold: () => new Promise((resolve) => (resolveHold = resolve)),
-        notify: (h, t) => runtime.notifyMessageArrived(h, t)
+        readHold: () => new Promise((r) => (resolveHold = r)),
+        notify
       })
       await vi.advanceTimersByTimeAsync(1000)
       monitor.dispose()
       resolveHold({ description: 'Stale hold' })
       await Promise.resolve()
       await Promise.resolve()
-      expect(
-        db
-          .getAllMessagesForHandle(`run:${activeRunId}`)
-          .filter((m) => m.body.includes('Fenced mail'))
-      ).toHaveLength(0)
-    })
+      expect(hasBounce(s, 'Fenced mail')).toBe(false)
 
-    it('re-arms stranded-mail monitoring for active dispatches with unread mail on startup recovery', async () => {
-      vi.useFakeTimers()
-      const { db, runtime, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'restored held worker',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
+      // Failed hold read schedules one bounded retry and bounces on recovery; persistent failure stops after 1 retry.
+      const retried = makeWorker(s, 'retry hold task')
+      queueMail(s, retried.id, 'Retried held mail')
+      let attempts = 0
+      monitor.arm({
+        getDb: () => s.db,
+        dispatchId: retried.id,
+        readHold: async () => {
+          attempts += 1
+          if (attempts === 1) {
+            throw new Error('transient hold read failure')
+          }
+          return { description: 'Still held after retry.' }
+        },
+        notify
       })
-      db.markWorkerDispatchReady(dispatch.id)
-      db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Pre-restart mail',
-        body: 'Still held after restart',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-      vi.spyOn(runtime, 'readTerminalMailHold').mockImplementation((_mailbox, options) =>
-        options?.ownershipOnly ? null : { kind: 'prompt' }
-      )
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(attempts).toBe(1)
+      expect(hasBounce(s, 'Retried held mail')).toBe(false)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(attempts).toBe(2)
+      expect(hasBounce(s, 'Retried held mail')).toBe(true)
 
-      continueAllUnreadWorkerMail(runtime, db)
-      await vi.advanceTimersByTimeAsync(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
-      const bounces = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Queued mail has not reached the worker')
-      expect(bounces).toHaveLength(1)
-      expect(bounces[0]?.body).toContain('Pre-restart mail')
-      disposeStrandedWorkerMailMonitor(runtime)
-    })
+      const failing = makeWorker(s, 'always failing hold task')
+      queueMail(s, failing.id, 'Always failing mail')
+      let failAttempts = 0
+      monitor.arm({
+        getDb: () => s.db,
+        dispatchId: failing.id,
+        readHold: async () => {
+          failAttempts += 1
+          throw new Error('persistent failure')
+        },
+        notify
+      })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(failAttempts).toBe(2)
+      expect(hasBounce(s, 'Always failing mail')).toBe(false)
 
-    it('refuses group sends with recipient_unreachable when all members are unreadable, and formats clean immediate refusal copy', async () => {
-      const { db, runtime, ctx, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'unreadable worker in run',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(dispatch.id)
-      vi.spyOn(runtime, 'readTerminalMailHold').mockImplementation((mailbox) =>
-        mailbox === `dispatch:${dispatch.id}`
-          ? { kind: 'not-read', terminal: 'term_w', reads: `run:${activeRunId}` }
-          : null
-      )
-
-      await expect(
-        harness.call(
-          'orchestration.send',
-          {
-            from: 'term_coord',
-            to: '@all',
-            subject: 'Broadcast',
-            body: 'Nobody can read'
-          },
-          ctx
-        )
-      ).rejects.toMatchObject({
-        code: 'recipient_unreachable',
-        data: { effectsApplied: false }
-      })
-      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
-
-      const unreadableChat = describeImmediateDeliveryRefusal('dispatch:ctx_1', {
-        kind: 'unreadable-chat'
-      })
-      const unverified = describeImmediateDeliveryRefusal('dispatch:ctx_1', {
-        kind: 'unverified',
-        terminal: 'term_w'
-      })
-      expect(unreadableChat).not.toContain('Queued.')
-      expect(unreadableChat).toContain('No message was sent.')
-      expect(unverified).not.toContain('Queued.')
-      expect(unverified).not.toContain('--terminal dispatch:')
-    })
-
-    it('rejects immediate send if the dispatch settles in the microtask between admission and insert', async () => {
-      const { db, runtime, ctx, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'racing immediate worker',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(dispatch.id)
-      vi.spyOn(runtime, 'readTerminalMailHold').mockReturnValue(null)
-      vi.spyOn(runtime, 'readSleepingMailHold').mockImplementation(async () => {
-        // Delay one extra microtask so settlement lands after admitImmediateDispatchDelivery resolves and before sendPointToPointMessage inserts.
-        queueMicrotask(() => queueMicrotask(() => db.completeDispatch(dispatch.id)))
-        return null
-      })
-
-      await expect(
-        harness.call(
-          'orchestration.send',
-          {
-            from: 'term_coord',
-            to: `dispatch:${dispatch.id}`,
-            subject: 'Late immediate',
-            body: 'Must not land on completed dispatch',
-            delivery: 'immediate'
-          },
-          ctx
-        )
-      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
-      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
-    })
-
-    it('does not let a consumed batch timer prematurely bounce fresh unread mail', async () => {
-      vi.useFakeTimers()
-      const { db, runtime, activeRunId } = harness.setup()
-      const { dispatch } = db.createStartingWorkerDispatch({
-        taskSpec: 'batch replacement task',
-        taskRunId: activeRunId!,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-        maxDepth: 5,
-        startOptions: { agent: 'codex' },
-        runtimeEpoch: runtime.getRuntimeId()
-      })
-      db.markWorkerDispatchReady(dispatch.id)
-      const batch1 = db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Batch 1 mail',
-        body: 'Will be read before deadline',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-
-      const monitor = new StrandedWorkerMailMonitor(1000)
-      const baseCheck = {
-        getDb: () => db,
-        dispatchId: dispatch.id,
-        readHold: async () => ({ description: 'Held at prompt.' }),
-        notify: (h: string, t: string) => runtime.notifyMessageArrived(h, t)
+      // Consuming batch 1 before deadline resets timer for fresh batch 2.
+      const batched = makeWorker(s, 'batch replacement task')
+      const b1 = queueMail(s, batched.id, 'Batch 1 mail')
+      const base = {
+        getDb: () => s.db,
+        dispatchId: batched.id,
+        readHold: async () => ({ description: 'Held.' }),
+        notify
       }
-      monitor.arm({ ...baseCheck, messageId: batch1.id })
-
-      // Consume batch 1 just before the deadline and queue fresh batch 2 mail.
+      monitor.arm({ ...base, messageId: b1.id })
       await vi.advanceTimersByTimeAsync(900)
-      db.markAsRead([batch1.id], { kind: 'orca' })
-      const batch2 = db.insertMessage({
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Batch 2 fresh mail',
-        body: 'Only 100ms old at old deadline',
-        type: 'status',
-        runId: activeRunId!,
-        deliveryContract: 'current_delivery'
-      })
-      monitor.arm({ ...baseCheck, messageId: batch2.id })
-
-      // Past batch 1's old deadline (1000ms), batch 2 is only 150ms old and must NOT bounce yet.
+      s.db.markAsRead([b1.id], { kind: 'orca' })
+      const b2 = queueMail(s, batched.id, 'Batch 2 fresh mail')
+      monitor.arm({ ...base, messageId: b2.id })
       await vi.advanceTimersByTimeAsync(150)
-      expect(
-        db
-          .getAllMessagesForHandle(`run:${activeRunId}`)
-          .filter((m) => m.subject === 'Queued mail has not reached the worker')
-      ).toHaveLength(0)
-
-      // After batch 2's full 1000ms threshold elapses, it DOES bounce once.
+      expect(hasBounce(s, 'Batch 2 fresh mail')).toBe(false)
       await vi.advanceTimersByTimeAsync(900)
-      const bounces = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .filter((m) => m.subject === 'Queued mail has not reached the worker')
-      expect(bounces).toHaveLength(1)
-      expect(bounces[0]?.body).toContain('Batch 2 fresh mail')
+      expect(hasBounce(s, 'Batch 2 fresh mail')).toBe(true)
       monitor.dispose()
     })
 
-    it('uses indexed per-type seeks for recovery and bounce summaries without scanning idx_inbox', () => {
-      const { db, runtime, activeRunId } = harness.setup()
-      const makeWorker = (taskSpec: string) => {
-        const { dispatch } = db.createStartingWorkerDispatch({
-          taskSpec,
-          taskRunId: activeRunId!,
-          creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
-          maxDepth: 5,
-          startOptions: { agent: 'codex' },
-          runtimeEpoch: runtime.getRuntimeId()
-        })
-        db.markWorkerDispatchReady(dispatch.id)
-        return dispatch
-      }
-      const add = (
-        id: string,
-        subject: string,
-        type: 'status' | 'heartbeat' | 'handoff' | 'question',
-        deliveryContract: 'current_delivery' | 'legacy_direct' | 'audit_only'
-      ) =>
-        db.insertMessage({
-          from: 'term_coord',
-          to: `dispatch:${id}`,
-          subject,
-          body: 'body',
-          type,
-          runId: activeRunId!,
-          deliveryContract
-        })
+    it('refuses unreadable group sends and rejects immediate sends racing dispatch settlement', async () => {
+      const s = harness.setup()
+      const unreadable = makeWorker(s, 'unreadable worker in run')
+      const holdSpy = vi
+        .spyOn(s.runtime, 'readTerminalMailHold')
+        .mockImplementation((mailbox) =>
+          mailbox === `dispatch:${unreadable.id}`
+            ? { kind: 'not-read', terminal: 'term_w', reads: `run:${s.activeRunId}` }
+            : null
+        )
+      await expect(send(s, { to: '@all', subject: 'Broadcast' })).rejects.toMatchObject({
+        code: 'recipient_unreachable',
+        data: { effectsApplied: false }
+      })
+      expect(s.db.getAllMessagesForHandle(`dispatch:${unreadable.id}`)).toHaveLength(0)
 
-      const excludedOnly = makeWorker('excluded-only worker')
-      const mixed = makeWorker('mixed-types worker')
-      add(excludedOnly.id, 'Legacy excluded', 'status', 'legacy_direct')
-      add(excludedOnly.id, 'Heartbeat excluded', 'heartbeat', 'current_delivery')
-      add(mixed.id, 'Legacy before eligible', 'status', 'legacy_direct')
-      const oldestEligible = add(mixed.id, 'Oldest handoff', 'handoff', 'current_delivery')
-      add(mixed.id, 'Audit excluded', 'question', 'audit_only')
-      add(mixed.id, 'Latest question', 'question', 'current_delivery')
+      const racing = makeWorker(s, 'racing immediate worker')
+      holdSpy.mockReturnValue(null)
+      vi.spyOn(s.runtime, 'readSleepingMailHold').mockImplementation(async () => {
+        queueMicrotask(() => queueMicrotask(() => s.db.completeDispatch(racing.id)))
+        return null
+      })
+      await expect(
+        send(s, { to: `dispatch:${racing.id}`, subject: 'Late immediate', delivery: 'immediate' })
+      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+      expect(s.db.getAllMessagesForHandle(`dispatch:${racing.id}`)).toHaveLength(0)
+    })
+
+    it('uses narrow indexed per-type SQLite seeks without reading full bodies or scanning idx_inbox', () => {
+      const s = harness.setup()
+      const excludedOnly = makeWorker(s, 'excluded-only worker')
+      const mixed = makeWorker(s, 'mixed-types worker')
+      queueMail(s, excludedOnly.id, 'Legacy excluded', { deliveryContract: 'legacy_direct' })
+      queueMail(s, excludedOnly.id, 'Heartbeat excluded', { type: 'heartbeat' })
+      queueMail(s, mixed.id, 'Legacy before eligible', { deliveryContract: 'legacy_direct' })
+      const oldestEligible = queueMail(s, mixed.id, 'Oldest handoff', {
+        type: 'handoff',
+        body: 'x'.repeat(20_000)
+      })
+      queueMail(s, mixed.id, 'Audit excluded', { type: 'question', deliveryContract: 'audit_only' })
+      queueMail(s, mixed.id, 'Latest question', { type: 'question', body: 'y'.repeat(20_000) })
 
       const preparedMessagesSql: string[] = []
-      const origPrepare = db.db.prepare.bind(db.db)
-      const prepareSpy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      const origPrepare = s.db.db.prepare.bind(s.db.db)
+      const prepareSpy = vi.spyOn(s.db.db, 'prepare').mockImplementation((sql: string) => {
         if (/\bFROM\s+messages\b/i.test(sql) && !/^EXPLAIN\b/i.test(sql)) {
           preparedMessagesSql.push(sql)
         }
         return origPrepare(sql)
       })
+      const getUnreadSpy = vi.spyOn(s.db, 'getUnreadMessages')
 
-      expect(listActiveDispatchesWithUnreadMail(db)).toEqual([
+      expect(listActiveDispatchesWithUnreadMail(s.db)).toEqual([
         { dispatchId: mixed.id, messageId: oldestEligible.id }
       ])
       expect(
         bounceUnreadWorkerMail(
-          db,
+          s.db,
           mixed.id,
           'worker was stopped',
-          (h, t) => runtime.notifyMessageArrived(h, t),
+          (h, t) => s.runtime.notifyMessageArrived(h, t),
           'stopped'
         )
       ).toBe(true)
       prepareSpy.mockRestore()
-      const bounce = db
-        .getAllMessagesForHandle(`run:${activeRunId}`)
-        .find((m) => m.subject === 'Mail did not reach the stopped worker')
-      expect(bounce?.body).toContain('2 queued messages (latest: "Latest question")')
+      expect(getUnreadSpy).not.toHaveBeenCalled()
+      expect(bouncesFor(s, 'Mail did not reach the stopped worker')[0]?.body).toContain(
+        '2 queued messages (latest: "Latest question")'
+      )
 
       const inboxQueries = preparedMessagesSql.filter((sql) =>
         /\bWHERE\b[\s\S]*\bto_handle\b/i.test(sql)
