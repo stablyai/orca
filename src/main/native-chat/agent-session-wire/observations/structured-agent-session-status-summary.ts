@@ -25,7 +25,6 @@ import type {
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
-import { pendingProviderSwitchSummary } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 export function structuredAgentSessionStatusSummary({
   sessionId,
@@ -76,13 +75,11 @@ export function structuredAgentSessionStatusSummary({
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
-  const pendingProviderSwitch = pendingProviderSwitchSummary(record?.pendingProviderSwitch)
   return {
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
-    ...(pendingProviderSwitch ? { pendingProviderSwitch } : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,
