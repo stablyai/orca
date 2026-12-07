@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'luci
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { withWindowNativeChatFontSize } from '../../native-chat/appearance/native-chat-appearance-style'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
@@ -81,9 +82,10 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { nativeChatAppearance, terminalFontSize } = useAppStore(
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStore(
     useShallow((state) => ({
       nativeChatAppearance: state.settings?.nativeChatAppearance,
+      windowNativeChatFontSize: state.nativeChatFontSize,
       terminalFontSize: state.settings?.nativeChatAppearance?.matchTerminalInterface
         ? state.settings.terminalFontSize
         : undefined
@@ -91,7 +93,10 @@ export function AutomationRunDetailsPage({
   )
   const outputTextStyle = useMemo<CSSProperties & Record<`--${string}`, string>>(() => {
     const { fontSize, codeFontSize } = resolveNativeChatFontSizes({
-      nativeChatAppearance,
+      nativeChatAppearance: withWindowNativeChatFontSize(
+        nativeChatAppearance,
+        windowNativeChatFontSize
+      ),
       terminalFontSize
     })
     return {
@@ -99,7 +104,7 @@ export function AutomationRunDetailsPage({
       '--text-chat-code': `${codeFontSize}px`,
       '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`
     }
-  }, [nativeChatAppearance, terminalFontSize])
+  }, [nativeChatAppearance, windowNativeChatFontSize, terminalFontSize])
   const full = useFullAutomationRun(listedRun, history)
   const run = full.run
   const failed = run.status === 'dispatch_failed'
