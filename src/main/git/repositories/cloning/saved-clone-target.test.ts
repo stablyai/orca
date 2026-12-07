@@ -239,6 +239,37 @@ describe('reuseSavedCloneTarget', () => {
     ).resolves.toBeNull()
   })
 
+  it('does not treat an https URL on the Azure SSH host as the saved project', async () => {
+    const httpsProject = saved(join(tmpdir(), 'orca-saved-clone-target-azure-https-host'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'dev.azure.com/myorg/Proj/_git/Repo',
+        remoteName: 'origin',
+        remoteUrl: 'https://dev.azure.com/myorg/Proj/_git/Repo'
+      }
+    })
+    await expect(
+      decide(httpsProject, 'https://ssh.dev.azure.com/v3/myorg/Proj/Repo')
+    ).rejects.toThrow('different repository')
+    const normalizedSshHost = saved(join(tmpdir(), 'orca-saved-clone-target-azure-ssh-host-url'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'ssh.dev.azure.com/v3/myorg/Proj/Repo',
+        remoteName: 'origin',
+        remoteUrl: 'https://ssh.dev.azure.com/v3/myorg/Proj/Repo'
+      }
+    })
+    await expect(
+      decide(normalizedSshHost, 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo')
+    ).rejects.toThrow('different repository')
+    const legacyKey = saved(join(tmpdir(), 'orca-saved-clone-target-azure-legacy-key'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'ssh.dev.azure.com/v3/myorg/Proj/Repo',
+        remoteName: 'origin',
+        remoteUrl: 'ssh.dev.azure.com/v3/myorg/Proj/Repo'
+      }
+    })
+    await expect(decide(legacyKey, 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo')).resolves.toBeNull()
+  })
+
   it('refuses to re-clone into a fork project whose stored identity is its upstream', async () => {
     const path = join(tmpdir(), 'orca-saved-clone-target-deleted-fork')
     const upstream = {

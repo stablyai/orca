@@ -101,19 +101,15 @@ function azureHttpsRemoteKey(host: string, segments: readonly string[]): string 
   }
 }
 
-/** Stored Azure SSH keys from before this rewrite still name the same repository. */
+/** First argument is the stored key. Only that side may be a pre-rewrite Azure SSH identity. */
 export function gitRemoteCanonicalKeysMatch(
-  left: string | null | undefined,
-  right: string | null | undefined
+  storedKey: string | null | undefined,
+  requestedKey: string | null | undefined
 ): boolean {
-  if (!left || !right) {
+  if (!storedKey || !requestedKey) {
     return false
   }
-  return (
-    left === right ||
-    legacyAzureSshCanonicalKey(left) === right ||
-    legacyAzureSshCanonicalKey(right) === left
-  )
+  return storedKey === requestedKey || legacyAzureSshCanonicalKey(storedKey) === requestedKey
 }
 
 function legacyAzureSshCanonicalKey(storedKey: string): string | null {

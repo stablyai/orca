@@ -133,10 +133,14 @@ export async function reuseSavedCloneTarget(
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
   // The stored URL is authoritative: an earlier key could strip a repository named Repo.git down to Repo.
-  const storedKey = storedOrigin
-    ? normalizeGitRemoteUrl(storedOrigin.remoteUrl) || storedOrigin.canonicalKey
-    : null
-  if (requestedKey && gitRemoteCanonicalKeysMatch(storedKey, requestedKey)) {
+  const normalizedStored = storedOrigin ? normalizeGitRemoteUrl(storedOrigin.remoteUrl) : null
+  // A normalized key is already canonical. Legacy conversion is only when that URL cannot be normalized.
+  const sameRepository =
+    requestedKey != null &&
+    (normalizedStored != null
+      ? normalizedStored === requestedKey
+      : gitRemoteCanonicalKeysMatch(storedOrigin?.canonicalKey, requestedKey))
+  if (sameRepository) {
     return null
   }
   throw new Error(
