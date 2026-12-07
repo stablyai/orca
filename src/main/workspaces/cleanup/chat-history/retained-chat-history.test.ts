@@ -42,7 +42,7 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
         liveTerminalCount: name === 'worker' ? 1 : 0
       } as unknown as RuntimeWorktreePsSummary)
     }
-    const old = Date.now() - 14 * 24 * 60 * 60_000
+    const old = Date.UTC(2020, 0, 1)
     const records = ['item-chat', 'worker-chat', 'oldest-idle', 'newer-idle', 'item-owner-tab'].map(
       (sessionId, index) =>
         agentSessionRecordFixture({
