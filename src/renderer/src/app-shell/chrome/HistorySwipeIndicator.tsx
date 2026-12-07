@@ -103,7 +103,7 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
         return
       }
       last = next
-      window.api.ui.setHistorySwipeAvailability?.(next)
+      window.api.ui.setHistorySwipeAvailability(next)
     }
     sync()
     const unsubscribeStore = useAppStore.subscribe((state, prev) => {

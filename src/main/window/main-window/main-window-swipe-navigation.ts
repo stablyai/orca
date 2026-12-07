@@ -43,8 +43,8 @@ export function installMainWindowSwipeNavigation(mainWindow: BrowserWindow): voi
     if (host.isDestroyed()) {
       return
     }
-    // Electron reports fingers moving right as 'right', which is Back in Safari.
-    const direction = swipe === 'right' ? 'back' : 'forward'
+    // Electron emits 'left' for NSEvent deltaX == 1.0 (Back in WebKit/Safari) and 'right' for -1.0.
+    const direction = swipe === 'left' ? 'back' : 'forward'
     host.executeJavaScript(HOVERED_PAGE_PROBE).then(
       (hovered: unknown) => {
         if (hovered === null) {
