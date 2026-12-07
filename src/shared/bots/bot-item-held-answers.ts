@@ -188,10 +188,15 @@ export function botItemHeldAnswersComment(
   }
 }
 
-/** A limit of one comment that held answers would pass together, though each line alone fits. */
-export type BotItemHeldAnswersLimit = { kind: 'images' | 'skills' | 'text'; max: number }
+/** A limit of one comment that held answers would pass together, though each line alone fits.
+ *  `alone`: a comment of its own passed it, with no held answers beside it. */
+export type BotItemHeldAnswersLimit = {
+  kind: 'images' | 'skills' | 'text'
+  max: number
+  alone?: true
+}
 
-/** Checks one comment payload (combined held answers or standalone comment) against host limits. */
+/** One comment as it posts, its "Question →" lines too, against what the host takes. */
 export function botItemCommentOverLimit(comment: {
   text: string
   paths: readonly string[]
@@ -208,23 +213,14 @@ export function botItemCommentOverLimit(comment: {
     : null
 }
 
-/** Checked on the comment they post as, its "Question →" lines too, against what the host takes. */
-export function botItemHeldAnswersOverLimit(
-  shape: BotItemQuestionShape,
-  held: BotItemHeldAnswers,
-  rideAlong?: BotItemHeldAnswer
+/** The box's words sent as they are, with nothing held: measured as sent, never as quoted lines. */
+export function botItemLoneCommentOverLimit(
+  text: string,
+  paths: readonly string[] = [],
+  skills: readonly BotItemCommentSkill[] = []
 ): BotItemHeldAnswersLimit | null {
-  // With nothing held, the box's words go out as they are, not quoted as a held-answers comment.
-  if (!held.some(Boolean)) {
-    return rideAlong
-      ? botItemCommentOverLimit({
-          text: rideAlong.words,
-          paths: rideAlong.images,
-          skills: rideAlong.skills
-        })
-      : null
-  }
-  return botItemCommentOverLimit(botItemHeldAnswersComment(shape, held, rideAlong))
+  const over = botItemCommentOverLimit({ text, paths, skills })
+  return over && { ...over, alone: true }
 }
 
 /** A held answer as its folded line reads: the words without its image marks or file pills, which

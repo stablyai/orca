@@ -198,7 +198,7 @@ export function ImportBotDialog({
 
   // The bot an earlier import made gets the new things, instead of a second bot.
   const update = async (): Promise<void> => {
-    if (!existing || !pick) {
+    if (!existing || !pick || createInFlight.current) {
       return
     }
     close()
@@ -309,7 +309,7 @@ export function ImportBotDialog({
             onClick={() =>
               confirmIfIdle(() => {
                 setTypedName(null)
-                setFromExport(!fromExport)
+                setFromExport((current) => !current)
               })
             }
           >

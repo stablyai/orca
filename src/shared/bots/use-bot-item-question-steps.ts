@@ -15,6 +15,7 @@ import {
   botItemCommentOverLimit,
   botItemHeldAnswer,
   botItemHeldAnswersComment,
+  botItemLoneCommentOverLimit,
   readBotItemHeldAnswers,
   writeBotItemHeldAnswers,
   type BotItemHeldAnswer,
@@ -257,7 +258,7 @@ export function createBotItemQuestionStepsHooks(
         const line = lines.find((index) => replyingTo === `${askId}:${index}`)
         const answer = botItemHeldAnswer(text, paths, skills)
         if (!waiting) {
-          const over = botItemCommentOverLimit({ text, paths, skills: skills ?? [] })
+          const over = botItemLoneCommentOverLimit(text, paths, skills)
           if (over) {
             return over
           }
@@ -283,7 +284,7 @@ export function createBotItemQuestionStepsHooks(
           target.release()
           post(comment)
         } else {
-          const over = botItemCommentOverLimit({ text, paths, skills: skills ?? [] })
+          const over = botItemLoneCommentOverLimit(text, paths, skills)
           if (over) {
             return over
           }

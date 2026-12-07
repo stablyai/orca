@@ -277,13 +277,13 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     Boolean(cloneUrl.trim() || remotePath.trim() || createName.trim() || nestedGroupName.trim()) ||
     nestedSelectedPaths.size > 0
   const isBusy = isAdding || isCloning || isAddingServerPath || isAddingRemote || isCreating
-  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedManageHostsDraft, () => {
-    if (isBusy) {
-      return false
+  const openManageHosts = useManageHostsSettingsAction(hasUnsavedManageHostsDraft, resetState)
+  // Refused before the discard question, so an add in flight never asks and then stays.
+  const handleManageHosts = (): void => {
+    if (!isBusy) {
+      openManageHosts()
     }
-    resetState()
-    return true
-  })
+  }
 
   return (
     <AddRepoDialogChrome
@@ -330,7 +330,10 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createError={createError}
         isCreating={isCreating}
         hostSelector={
-          <AddRepoHostSelectorSlot hostSelection={hostSelection} onManageHosts={handleManageHosts} />
+          <AddRepoHostSelectorSlot
+            hostSelection={hostSelection}
+            onManageHosts={handleManageHosts}
+          />
         }
         windowsDriveNotice={startStepNotice}
         actionsDisabled={!hostSelection.selectedHostId}

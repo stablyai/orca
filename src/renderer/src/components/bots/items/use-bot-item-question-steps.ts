@@ -24,6 +24,7 @@ import {
   botItemHeldAnswer,
   botItemHeldAnswerIsReply,
   botItemHeldAnswersComment,
+  botItemLoneCommentOverLimit,
   type BotItemHeldAnswer,
   type BotItemHeldAnswersLimit,
   type BotItemHeldComment
@@ -41,6 +42,11 @@ import type { BotItemPendingComment } from '../../../../../shared/bots/bot-item-
 import { botItemSentAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { botItemCommentDraftScope, botItemReplyTargetDrafts } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
+import type {
+  BotItemQuestionSteps,
+  BotItemQuickReplyActions,
+  StepsOverride
+} from './bot-item-question-steps-types'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
@@ -52,12 +58,6 @@ const useBotItemReplyTarget = createBotItemReplyTargetHook(
   { useCallback, useLayoutEffect, useRef, useSyncExternalStore },
   botItemReplyTargetDrafts
 )
-
-import type {
-  BotItemQuestionSteps,
-  BotItemQuickReplyActions,
-  StepsOverride
-} from './bot-item-question-steps-types'
 
 export type { BotItemQuestionSteps, BotItemQuickReplyActions }
 
@@ -246,7 +246,7 @@ export function useBotItemQuestionSteps(
       skills?: readonly BotItemCommentSkill[]
     ): BotItemHeldAnswersLimit | null => {
       if (!waiting) {
-        const over = botItemCommentOverLimit({ text, paths, skills: skills ?? [] })
+        const over = botItemLoneCommentOverLimit(text, paths, skills)
         if (over) {
           return over
         }
@@ -289,7 +289,7 @@ export function useBotItemQuestionSteps(
         target.release()
         post(comment)
       } else {
-        const over = botItemCommentOverLimit({ text, paths, skills: skills ?? [] })
+        const over = botItemLoneCommentOverLimit(text, paths, skills)
         if (over) {
           return over
         }
@@ -324,7 +324,7 @@ export function useBotItemQuestionSteps(
       }
     : null
   const quick = useLatestHandler((text: string): BotItemHeldAnswersLimit | null => {
-    const over = botItemCommentOverLimit({ text, paths: [], skills: [] })
+    const over = botItemLoneCommentOverLimit(text)
     if (over) {
       return over
     }

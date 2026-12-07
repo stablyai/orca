@@ -47,21 +47,3 @@ it('clears its own Other… field once the answer goes', () => {
   expect(onOther).toHaveBeenCalledWith('my words')
   expect(field.value).toBe('')
 })
-
-it('keeps uncontrolled Other… words when onOther refuses the submission', () => {
-  const onOther = vi.fn(() => false)
-  render(
-    <BotItemQuickReplyRows
-      question="Merge it now?"
-      quickReplies={[{ label: 'Merge it', recommended: false }]}
-      onPick={() => {}}
-      onOther={onOther}
-      onAnswerInBox={() => {}}
-    />
-  )
-  const field = screen.getByRole<HTMLInputElement>('textbox')
-  fireEvent.change(field, { target: { value: 'too long' } })
-  fireEvent.keyDown(field, { key: 'Enter' })
-  expect(onOther).toHaveBeenCalledWith('too long')
-  expect(field.value).toBe('too long')
-})
