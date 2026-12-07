@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   agentSessionFailureFact,
   readAgentSessionFailureFact,
@@ -24,6 +24,8 @@ import { applyJournalDomainLifecycleDispatches } from './journal-domain-lifecycl
 import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-domain-queue-rows'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 
 // The real journal writer: a Slack-delivered send, then how its rejection settles.
 const NOW = 1_800_000_000_000
@@ -336,4 +338,127 @@ it('a paused card keeps no model or effort, and keeps its other choices', () => 
   )
   rejectLive('d1', paused)
   expect(card('d1')?.options).toEqual({ interactionMode: 'plan' })
+})
+
+// A send's cross-agent pick is a second place the refused selection lives: a paused card keeps the
+// pick's agent and permission mode, never its model or effort; a card kept as sent keeps it whole.
+describe('a kept card’s pick (targetSelection)', () => {
+  const PICK: StructuredAgentSessionTargetSelection = {
+    agent: 'antigravity',
+    permissionMode: 'plan',
+    options: { model: 'gemini-4-neon', effort: 'high', thinking: 'on' }
+  }
+
+  function sendPicked(
+    messageId: string,
+    pick: StructuredAgentSessionTargetSelection,
+    queued?: string
+  ) {
+    const body = fromSlack(messageId)
+    inWriter(() =>
+      applyJournalDomainSubmission(
+        db,
+        dir,
+        target,
+        {
+          kind: 'submission',
+          input: {
+            clientMessageId: messageId,
+            body,
+            payloadFingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+            fence: 1,
+            handoverRecorded: true,
+            origin: 'client',
+            source: { kind: 'user' },
+            options: { model: 'gemini-4-neon', effort: 'high', interactionMode: 'plan' },
+            targetSelection: pick,
+            ...(queued ? { queuedMessageId: queued } : {})
+          }
+        },
+        {
+          identity: {
+            ...target,
+            workspaceId: 'workspace',
+            hostId: 'host',
+            agent: 'antigravity',
+            providerHandle: null
+          }
+        },
+        NOW
+      )
+    )
+  }
+
+  const STRIPPED = { agent: 'antigravity', permissionMode: 'plan', options: { thinking: 'on' } }
+
+  it('keeps a paused card’s pick without model or effort, so its Retry carries no model', () => {
+    sendPicked('d1', PICK)
+    rejectLive('d1', paused)
+    const kept = card('d1')!
+    expect(kept.targetSelection).toEqual(STRIPPED)
+    // The pick had options of its own, so the send's own options are not kept (main's rule).
+    expect(kept.options).toBeUndefined()
+    expect(queuedCardTurnOptions(kept, true, { provider: 'antigravity' })).toEqual({
+      thinking: 'on'
+    })
+  })
+
+  it('keeps a paused consumed card’s pick without model or effort', () => {
+    const body = fromSlack('d1')
+    inWriter(() =>
+      insertJournalDomainQueueRow(db, target, {
+        messageId: 'card-1',
+        position: 0,
+        body,
+        fingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+        state: 'dispatched',
+        holdReason: null,
+        returnedReason: null,
+        returnedRejection: null,
+        consumedAs: 'd1',
+        queuedAt: null,
+        deliveryMode: 'queue',
+        unattended: false,
+        targetSelection: PICK
+      })
+    )
+    sendPicked('d1', PICK, 'card-1')
+    rejectLive('d1', paused)
+    expect(card('card-1')?.targetSelection).toEqual(STRIPPED)
+  })
+
+  it('leaves no options on a paused pick that held only model and effort', () => {
+    sendPicked('d1', { agent: 'antigravity', options: { model: 'gemini-4-neon', effort: 'high' } })
+    rejectLive('d1', paused)
+    expect(card('d1')?.targetSelection).toEqual({ agent: 'antigravity' })
+  })
+
+  it('keeps a failed start’s pick whole and omits its own options, as main does', () => {
+    sendPicked('d1', PICK)
+    inWriter(() => {
+      const commit = journalDomainLifecycleCommit(db, target)
+      applyJournalDomainLifecycleDispatches(
+        db,
+        target,
+        {
+          settlementId: 's1',
+          mutations: [],
+          fence: 1,
+          keepFailedStart: true,
+          dispatches: [
+            {
+              clientMessageId: 'd1',
+              fence: 1,
+              state: 'rejected',
+              ...rejection(agentSessionFailureFact('providerStartFailed'))
+            }
+          ]
+        },
+        NOW + 1,
+        commit
+      )
+    })
+    expect(card('d1')?.targetSelection).toEqual(PICK)
+    expect(card('d1')?.options).toBeUndefined()
+  })
 })
