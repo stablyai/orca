@@ -7810,7 +7810,8 @@
         "todoist": "Ajouter, trier et terminer des tâches",
         "zapier": "Lancer des actions dans les apps configurées dans Zapier",
         "granola": "Rechercher dans les notes et transcriptions de réunion",
-        "intercom": "Rechercher conversations, contacts et articles"
+        "intercom": "Rechercher conversations, contacts et articles",
+        "plane": "Gérer les éléments de travail, cycles et pages"
       },
       "composioLine": {
         "outlook": "E-mails, calendrier et contacts",

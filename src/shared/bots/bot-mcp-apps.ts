@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'plane',
+    name: 'Plane',
+    line: 'Manage work items, cycles and pages',
+    url: 'https://mcp.plane.so/http/mcp',
+    signIn: 'browser',
+    category: 'docs'
   }
 ]

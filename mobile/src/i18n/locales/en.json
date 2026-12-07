@@ -7726,7 +7726,8 @@
         "todoist": "Add, sort and complete tasks",
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
-        "intercom": "Search conversations, contacts and articles"
+        "intercom": "Search conversations, contacts and articles",
+        "plane": "Manage work items, cycles and pages"
       },
       "webhooks": {
         "line": "Events from any tool or script"
