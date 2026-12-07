@@ -14,7 +14,7 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
-  MAX_DELETED_WORKSPACES,
+  resolveDeletedWorkspacesLimit,
   type DeletedWorkspaceEntry
 } from '../../../../../../shared/workspace/deleted-workspaces'
 import { useDeletedWorkspaces } from './use-deleted-workspaces'
@@ -46,6 +46,9 @@ const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorks
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const closeModal = useAppStore((s) => s.closeModal)
+  const retentionLimit = useAppStore((s) =>
+    resolveDeletedWorkspacesLimit(s.settings?.deletedWorkspacesLimit)
+  )
   const entries = useDeletedWorkspaces()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [confirmEmpty, setConfirmEmpty] = useState(false)
@@ -135,14 +138,14 @@ const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorks
               )}
             </DialogTitle>
             <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 font-mono text-2xs text-muted-foreground">
-              {entries.length} / {MAX_DELETED_WORKSPACES}
+              {entries.length} / {retentionLimit}
             </span>
           </div>
           <DialogDescription>
             {t(
               'auto.components.sidebar.deletedWorkspaces.dialogDescription',
               'Up to {{limit}} recently deleted workspaces are kept here with their files, tabs, and chats. Deleting more permanently removes the oldest.',
-              { limit: MAX_DELETED_WORKSPACES }
+              { limit: retentionLimit }
             )}
           </DialogDescription>
         </DialogHeader>

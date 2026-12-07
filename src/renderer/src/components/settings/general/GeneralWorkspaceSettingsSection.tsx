@@ -5,7 +5,18 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { OpenInMenuEditor, type useOpenInMenuDraft } from './OpenInMenuSetting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import {
+  DELETED_WORKSPACES_LIMIT_OPTIONS,
+  resolveDeletedWorkspacesLimit
+} from '../../../../../shared/workspace/deleted-workspaces'
 import { WorkspaceDirectorySetting } from './WorkspaceDirectorySetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { GlobalWorktreeVisibilitySourcesSetting } from './GlobalWorktreeVisibilitySourcesSetting'
@@ -130,6 +141,54 @@ export function GeneralWorkspaceSettingsSection({
             <GlobalWorktreeVisibilitySourcesSetting
               key={getRuntimeTargetHostId(hostScope.target)}
               hostScope={hostScope}
+            />
+          </SearchableSetting>
+          <SearchableSetting
+            id={GENERAL_SETTING_ANCHORS.deletedWorkspacesLimit}
+            title={t(
+              'auto.components.settings.GeneralWorkspaceSettingsSection.deletedWorkspacesLimit',
+              'Recently deleted workspaces'
+            )}
+            description={t(
+              'auto.components.settings.GeneralWorkspaceSettingsSection.deletedWorkspacesLimitDescription',
+              'Choose how many recently deleted workspaces to keep before permanently removing the oldest.'
+            )}
+            keywords={['trash', 'deleted', 'recover', 'restore', 'retention', 'history']}
+          >
+            <SettingsRow
+              label={t(
+                'auto.components.settings.GeneralWorkspaceSettingsSection.deletedWorkspacesLimit',
+                'Recently deleted workspaces'
+              )}
+              description={t(
+                'auto.components.settings.GeneralWorkspaceSettingsSection.deletedWorkspacesLimitDescription',
+                'Choose how many recently deleted workspaces to keep before permanently removing the oldest.'
+              )}
+              control={
+                <Select
+                  value={String(resolveDeletedWorkspacesLimit(settings.deletedWorkspacesLimit))}
+                  onValueChange={(value) => {
+                    updateSettings({
+                      deletedWorkspacesLimit: resolveDeletedWorkspacesLimit(Number(value))
+                    })
+                  }}
+                >
+                  <SelectTrigger className="w-36" aria-label="Recently deleted workspaces limit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DELETED_WORKSPACES_LIMIT_OPTIONS.map((option) => (
+                      <SelectItem key={option} value={String(option)}>
+                        {t(
+                          'auto.components.settings.GeneralWorkspaceSettingsSection.deletedWorkspacesLimitOption',
+                          'Last {{count}}',
+                          { count: option }
+                        )}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              }
             />
           </SearchableSetting>
         </div>

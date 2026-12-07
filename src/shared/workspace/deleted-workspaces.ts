@@ -9,7 +9,20 @@ import { isFolderRepo } from '../repository/repo-kind'
 import type { Repo } from '../repository/repo-types'
 import type { Worktree } from '../worktree/types'
 
-export const MAX_DELETED_WORKSPACES = 20
+export const DELETED_WORKSPACES_LIMIT_OPTIONS = [10, 20, 30, 50, 100] as const
+export type DeletedWorkspacesLimit = (typeof DELETED_WORKSPACES_LIMIT_OPTIONS)[number]
+export const DEFAULT_DELETED_WORKSPACES_LIMIT: DeletedWorkspacesLimit = 50
+export const MAX_DELETED_WORKSPACES = DEFAULT_DELETED_WORKSPACES_LIMIT
+
+export function resolveDeletedWorkspacesLimit(value: unknown): DeletedWorkspacesLimit {
+  if (
+    typeof value === 'number' &&
+    (DELETED_WORKSPACES_LIMIT_OPTIONS as readonly number[]).includes(value)
+  ) {
+    return value as DeletedWorkspacesLimit
+  }
+  return DEFAULT_DELETED_WORKSPACES_LIMIT
+}
 
 export type DeletedWorkspaceEntry =
   | {

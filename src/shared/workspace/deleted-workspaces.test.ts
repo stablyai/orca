@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   collectDeletedWorkspaceEntries,
+  DEFAULT_DELETED_WORKSPACES_LIMIT,
+  DELETED_WORKSPACES_LIMIT_OPTIONS,
   isSoftDeletedWorkspace,
-  MAX_DELETED_WORKSPACES,
+  resolveDeletedWorkspacesLimit,
   selectOverflowDeletedWorkspaces
 } from './deleted-workspaces'
 import type { Worktree } from '../worktree/types'
@@ -90,8 +92,17 @@ describe('deleted-workspaces', () => {
     })
   })
 
-  it('evicts oldest entries first once past MAX_DELETED_WORKSPACES (20)', () => {
-    const worktrees = Array.from({ length: MAX_DELETED_WORKSPACES + 3 }, (_, index) =>
+  it('resolves valid retention limits and defaults invalid values to 50', () => {
+    for (const option of DELETED_WORKSPACES_LIMIT_OPTIONS) {
+      expect(resolveDeletedWorkspacesLimit(option)).toBe(option)
+    }
+    expect(resolveDeletedWorkspacesLimit(undefined)).toBe(DEFAULT_DELETED_WORKSPACES_LIMIT)
+    expect(resolveDeletedWorkspacesLimit(25)).toBe(DEFAULT_DELETED_WORKSPACES_LIMIT)
+    expect(resolveDeletedWorkspacesLimit('50')).toBe(DEFAULT_DELETED_WORKSPACES_LIMIT)
+  })
+
+  it('evicts oldest entries first once past the configured limit', () => {
+    const worktrees = Array.from({ length: DEFAULT_DELETED_WORKSPACES_LIMIT + 3 }, (_, index) =>
       makeWorktree({
         id: `wt-${index + 1}`,
         isArchived: true,
@@ -105,8 +116,16 @@ describe('deleted-workspaces', () => {
       folderWorkspaces: []
     })
 
-    const overflow = selectOverflowDeletedWorkspaces(entries)
-    expect(overflow.map((entry) => entry.id)).toEqual(['wt-1', 'wt-2', 'wt-3'])
-    expect(selectOverflowDeletedWorkspaces(entries.slice(0, MAX_DELETED_WORKSPACES))).toEqual([])
+    expect(selectOverflowDeletedWorkspaces(entries).map((entry) => entry.id)).toEqual([
+      'wt-1',
+      'wt-2',
+      'wt-3'
+    ])
+    expect(selectOverflowDeletedWorkspaces(entries, 10)).toHaveLength(
+      DEFAULT_DELETED_WORKSPACES_LIMIT - 7
+    )
+    expect(
+      selectOverflowDeletedWorkspaces(entries.slice(0, DEFAULT_DELETED_WORKSPACES_LIMIT))
+    ).toEqual([])
   })
 })

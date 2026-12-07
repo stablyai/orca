@@ -11,7 +11,7 @@ import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   collectDeletedWorkspaceEntries,
-  MAX_DELETED_WORKSPACES,
+  resolveDeletedWorkspacesLimit,
   selectOverflowDeletedWorkspaces,
   type DeletedWorkspaceEntry
 } from '../../../../../../shared/workspace/deleted-workspaces'
@@ -83,11 +83,14 @@ export async function permanentlyDeleteTrashedWorkspace(
   return true
 }
 
-/** Permanently removes the oldest trashed workspaces past the 20-item FIFO cap. */
+/** Permanently removes the oldest trashed workspaces past the configured FIFO cap. */
 export function scheduleOverflowDeletedWorkspaceEviction(): Promise<void> {
   const run = async (): Promise<void> => {
     const entries = getDeletedWorkspaceEntriesFromState()
-    const overflow = selectOverflowDeletedWorkspaces(entries, MAX_DELETED_WORKSPACES)
+    const limit = resolveDeletedWorkspacesLimit(
+      useAppStore.getState().settings?.deletedWorkspacesLimit
+    )
+    const overflow = selectOverflowDeletedWorkspaces(entries, limit)
     for (const entry of overflow) {
       const ok = await permanentlyDeleteTrashedWorkspace(entry, { silent: true })
       if (!ok) {
