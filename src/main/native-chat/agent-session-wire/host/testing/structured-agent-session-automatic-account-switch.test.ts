@@ -617,7 +617,10 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     })
 
     const steps: [() => Promise<void> | void, string][] = [
-      [() => {}, "Didn't switch Claude accounts: no other saved account."],
+      [
+        () => {},
+        "Claude is out of usage. You only have one Claude account saved, so there's nothing to switch to."
+      ],
       [
         async () => {
           settings = {
@@ -627,27 +630,27 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
           }
           await writeLogin('next', false)
         },
-        "Didn't switch Claude accounts: all other saved accounts are paused."
+        'Claude is out of usage and your other accounts are paused. Resume one in Settings to switch.'
       ],
       [
         () => {
           settings = { ...settings, pausedAccounts: {} }
         },
-        "Didn't switch Claude accounts: no other saved account is signed in."
+        'Claude is out of usage. Your other accounts need signing in again before Orca can switch.'
       ],
       [
         async () => {
           await writeLogin('next', true)
           settings = { ...settings, accountCooldowns: { claude: { next: RESET } } }
         },
-        "Didn't switch Claude accounts: all other saved accounts are cooling down."
+        'All your Claude accounts are out of usage. Orca will switch when one resets.'
       ],
       [
         () => {
           settings = { ...settings, accountCooldowns: {} }
           transcript = undefined
         },
-        "Didn't switch Claude accounts: this chat's history can't move to the next account."
+        "Claude is out of usage, but this chat can't continue on another account. Start a new chat to use one."
       ],
       [
         () => {
@@ -683,7 +686,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     await unsupportedRig.host.usageLimitContinue.tick()
     await unsupportedRig.host.usageLimitContinue.tick()
     expect(await readNotices(otherJournal)).toEqual([
-      "Didn't switch accounts: Orca has no saved accounts for Codex."
+      'Codex is out of usage. Add another account in Settings to switch automatically.'
     ])
 
     // Writer attempts remaining cuts after one write fails and revises all handled cuts on move.
@@ -741,7 +744,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     )
     expect(wroteAll).toBe(false)
     expect(await readNotices(journal)).toContain(
-      "Didn't switch Claude accounts: all other saved accounts are cooling down."
+      'All your Claude accounts are out of usage. Orca will switch when one resets.'
     )
     failNext = true
     await writer.writeResult(

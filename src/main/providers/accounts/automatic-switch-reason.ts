@@ -27,10 +27,10 @@ export const pickAutomaticSwitchSkipReason = (flags: {
     ? 'history-cannot-move'
     : flags.coolingDown
       ? 'all-cooling-down'
-      : flags.notSignedIn
-        ? 'not-signed-in'
-        : flags.paused
-          ? 'all-paused'
+      : flags.paused
+        ? 'all-paused'
+        : flags.notSignedIn
+          ? 'not-signed-in'
           : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
@@ -59,37 +59,37 @@ export function automaticAccountSwitchReasonText(
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',
-        "Didn't switch {{agent}} accounts: no other saved account.",
+        "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
         { agent }
       )
     case 'all-cooling-down':
       return translate(
         'accounts.automaticSwitchReason.allCoolingDown',
-        "Didn't switch {{agent}} accounts: all other saved accounts are cooling down.",
+        'All your {{agent}} accounts are out of usage. Orca will switch when one resets.',
         { agent }
       )
     case 'all-paused':
       return translate(
         'accounts.automaticSwitchReason.allPaused',
-        "Didn't switch {{agent}} accounts: all other saved accounts are paused.",
+        '{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.',
         { agent }
       )
     case 'not-signed-in':
       return translate(
         'accounts.automaticSwitchReason.notSignedIn',
-        "Didn't switch {{agent}} accounts: no other saved account is signed in.",
+        '{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.',
         { agent }
       )
     case 'history-cannot-move':
       return translate(
         'accounts.automaticSwitchReason.historyCannotMove',
-        "Didn't switch {{agent}} accounts: this chat's history can't move to the next account.",
+        "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
         { agent }
       )
     case 'no-saved-accounts':
       return translate(
         'accounts.automaticSwitchReason.noSavedAccounts',
-        "Didn't switch accounts: Orca has no saved accounts for {{agent}}.",
+        '{{agent}} is out of usage. Add another account in Settings to switch automatically.',
         { agent }
       )
   }

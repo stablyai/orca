@@ -342,6 +342,13 @@ const skipCases: {
     paused: ['b'],
     cooldowns: { c: NOW + HOUR },
     expected: 'all-cooling-down'
+  },
+  {
+    label: 'precedence paused over not-signed-in',
+    ids: ['a', 'b', 'c'],
+    paused: ['b'],
+    removeCreds: 'c',
+    expected: 'all-paused'
   }
 ]
 

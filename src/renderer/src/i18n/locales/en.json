@@ -26893,12 +26893,12 @@
   },
   "accounts": {
     "automaticSwitchReason": {
-      "noOtherAccount": "Didn't switch {{agent}} accounts: no other saved account.",
-      "allCoolingDown": "Didn't switch {{agent}} accounts: all other saved accounts are cooling down.",
-      "allPaused": "Didn't switch {{agent}} accounts: all other saved accounts are paused.",
-      "notSignedIn": "Didn't switch {{agent}} accounts: no other saved account is signed in.",
-      "historyCannotMove": "Didn't switch {{agent}} accounts: this chat's history can't move to the next account.",
-      "noSavedAccounts": "Didn't switch accounts: Orca has no saved accounts for {{agent}}."
+      "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
+      "allCoolingDown": "All your {{agent}} accounts are out of usage. Orca will switch when one resets.",
+      "allPaused": "{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.",
+      "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
+      "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
+      "noSavedAccounts": "{{agent}} is out of usage. Add another account in Settings to switch automatically."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
