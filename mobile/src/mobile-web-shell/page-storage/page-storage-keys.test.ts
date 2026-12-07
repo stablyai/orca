@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  closedBotGroupThreadsStorageKey,
+  isHostWorkspaceStorageKey,
   isPageStorageKey,
   isPageStorageKeyForRoute,
+  pageReadsStorageKey,
   pageRouteWorkspace,
   pageStorageEntriesForInit,
+  pageStorageKeysForRoute,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from './page-storage-keys'
 
@@ -82,6 +86,31 @@ describe('the allowlist narrowed to one session', () => {
     expect(isPageStorageKeyForRoute('orca:nativeChatTabs:host-1:wt-1', 'host-1', HOST_ROUTE)).toBe(
       false
     )
+  })
+})
+
+describe('closed bot group thread preferences', () => {
+  const route = '/h/host%201/group/group%3Aone'
+  const key = closedBotGroupThreadsStorageKey('host 1', 'group:one')
+
+  it('scopes standalone group routes to one host and group, while allowing host-area routes for that host only', () => {
+    expect(pageStorageKeysForRoute('host 1', route)).toContain(key)
+    expect(isPageStorageKeyForRoute(key, 'host 1', route)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host 2', route)).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201/group/group%3Atwo')).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201/session/group%3Aone')).toBe(false)
+
+    // In-document navigation from /h/[hostId] opens group rooms under the host-area WebView.
+    expect(isHostWorkspaceStorageKey(key, 'host 1')).toBe(true)
+    expect(isHostWorkspaceStorageKey(key, 'host 2')).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', true)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host 2', '/h/host%202', true)).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', false)).toBe(false)
+  })
+
+  it('withholds the key from older web pages', () => {
+    expect(pageReadsStorageKey(key, null)).toBe(false)
+    expect(pageReadsStorageKey(key, ['orca:closedBotGroupThreads:'])).toBe(true)
   })
 })
 

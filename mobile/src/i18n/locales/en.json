@@ -6187,6 +6187,8 @@
         "needsYouCount": "{{count}} needs you",
         "workingCount": "{{count}} working"
       },
+      "closeThread": "Close thread",
+      "closedThreads": "Closed threads",
       "newThreadTab": "New thread",
       "newThreadHint": "starts fresh",
       "newThread": "New thread in {{name}}",
