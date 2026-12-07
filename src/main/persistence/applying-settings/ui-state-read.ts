@@ -44,6 +44,7 @@ export function getPersistedUI(
     ...getDefaultUIState(),
     ...uiState,
     groupBy: normalizeGroupBy(state.ui?.groupBy),
+    groupByHost: state.ui?.groupByHost === true,
     sortBy: normalizeSortBy(state.ui?.sortBy),
     projectOrderBy: normalizeProjectOrderBy(state.ui?.projectOrderBy),
     rightSidebarTab: normalizeRightSidebarTab(state.ui?.rightSidebarTab),

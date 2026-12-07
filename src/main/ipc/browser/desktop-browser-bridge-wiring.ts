@@ -10,7 +10,7 @@ import {
 import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { subscribePreparedRemoteRuntimeTransport } from '../runtime-environments/shared-host-folder-scope'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
@@ -159,7 +159,8 @@ export function installDesktopBrowserBridge(options: {
       const connection = getPreferredPairedRuntimeConnection(
         await resolveEnvironment(userDataPath, environmentId)
       )
-      return subscribeRemoteRuntimeTransport(
+      return subscribePreparedRemoteRuntimeTransport(
+        environmentId,
         connection,
         'desktopBrowserBridge.attach',
         { bridgeClientId: BRIDGE_CLIENT_ID },
@@ -192,7 +193,7 @@ export function installDesktopBrowserBridge(options: {
               ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
           resolvePageAlias: async (page) => {
-            if (browserManager.getWorktreeIdForTab(page) !== null) {
+            if (browserManager.getWorktreeIdForTab(page) !== undefined) {
               return page
             }
             const { tabs } = await runtime.browserTabList({})

@@ -222,6 +222,7 @@ export function StatusBarUsageArea({
                           ownerUsage={ownerUsage}
                           asSubmenu
                           triggerContent={rowNode}
+                          renderTriggerContent={renderRowWithAction}
                         />
                       )
                     }

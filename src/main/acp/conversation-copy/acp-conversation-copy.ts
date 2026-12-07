@@ -40,7 +40,7 @@ export async function copyAcpConversation(
   >,
   input: Pick<
     StructuredAgentSessionConversationCopyInput,
-    'identity' | 'providerSessionId' | 'accountHome' | 'checkpoint'
+    'identity' | 'targetSessionId' | 'providerSessionId' | 'accountHome' | 'checkpoint'
   >,
   options: {
     timeoutMs?: number
@@ -52,6 +52,9 @@ export async function copyAcpConversation(
   const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
   let connection: AcpStructuredConnection | null = null
+  let copySlot:
+    | Awaited<ReturnType<NonNullable<AcpStructuredSessionAdapterDeps['spec']['prepareCopyStore']>>>
+    | undefined
   let result: AiVaultConversationCopy
   let launchEnv: Record<string, string>
   let release: (() => Promise<void>) | undefined
@@ -62,6 +65,9 @@ export async function copyAcpConversation(
     fn?.()
   }
   let completed = false
+  let closeProven = true
+  let connectionExited = false
+  let deferCleanup = false
   try {
     try {
       releaseSpawnWindow = await deps.spec.launchGate?.enterSpawnWindow(
@@ -96,17 +102,40 @@ export async function copyAcpConversation(
       signal.throwIfAborted()
       const processCwd = await waitForPromiseWithSignal(acpProcessCwd(launch), signal)
       signal.throwIfAborted()
-      connection = acpReleaseWithChild(deps.connect, launch.release)(
+      copySlot = await launch.spec.prepareCopyStore?.({
+        dataDirectory: deps.dataDirectory,
+        sourceSessionId: input.identity.sessionId,
+        targetSessionId: input.targetSessionId,
+        providerSessionId: input.providerSessionId,
+        accountHome: input.accountHome,
+        env: launch.env,
+        antigravityChatAuth: launch.antigravityChatAuth,
+        assertCurrent: () => signal.throwIfAborted()
+      })
+      signal.throwIfAborted()
+      const connectRelease = release
+      release = undefined
+      connection = acpReleaseWithChild(deps.connect, connectRelease)(
         {
           command: launch.command,
-          args: launch.args,
+          args: copySlot ? [...launch.args, ...copySlot.args] : launch.args,
           cwd: processCwd,
           env: launch.env,
           envToDelete: launch.envToDelete
         },
         { clientInfo: acpClientInfo(launch.spec) }
       )
-      connection.onExit(releaseWindow)
+      connection.onExit(() => {
+        connectionExited = true
+        if (deferCleanup) {
+          deferCleanup = false
+          void (copySlot?.cleanup().catch(() => undefined) ?? Promise.resolve()).finally(
+            releaseWindow
+          )
+        } else if (!copySlot) {
+          releaseWindow()
+        }
+      })
       options.track(connection)
       const sessionId = await waitForPromiseWithSignal(
         forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
@@ -119,6 +148,19 @@ export async function copyAcpConversation(
       }
       if (sessionId === input.providerSessionId) {
         throw new Error('The agent returned the original conversation instead of a copy.')
+      }
+      if (copySlot) {
+        const closing = connection
+        connection = null
+        if (!(await closing.close().catch(() => false))) {
+          closeProven = false
+          deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
+            scope: 'acp-conversation-copy',
+            sessionId: input.identity.sessionId
+          })
+          throw new Error('Could not stop the copy process before finalizing the conversation.')
+        }
+        await copySlot.finalize(sessionId)
       }
       const filePath =
         deps.spec.agent === 'omp'
@@ -189,20 +231,28 @@ export async function copyAcpConversation(
     completed = true
     return result
   } finally {
+    let closed = false
     if (!connection) {
       await release?.().catch(() => undefined)
-      releaseWindow()
     } else {
-      const closed = await connection.close().catch(() => false)
-      if (completed || closed || connection.exited) {
-        releaseWindow()
-      }
+      closed = await connection.close().catch(() => false)
       if (!closed) {
+        closeProven = false
         deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
           scope: 'acp-conversation-copy',
           sessionId: input.identity.sessionId
         })
       }
+    }
+    if (closeProven || connectionExited) {
+      await copySlot?.cleanup().catch(() => undefined)
+      if (!connection || completed || closed || connection.exited || connectionExited) {
+        releaseWindow()
+      }
+    } else if (copySlot) {
+      deferCleanup = true
+    } else if (completed || closed || connection?.exited) {
+      releaseWindow()
     }
   }
 }

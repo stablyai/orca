@@ -2077,7 +2077,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> est défini. Saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) pour qu’Orca envoie votre jeton uniquement à votre hôte Gitea.",
-        "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Saisissez une URL de serveur Gitea valide commençant par http:// ou https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL du serveur Gitea",
+        "saveServerUrl": "Enregistrer",
+        "saveFailed": "Impossible d’enregistrer l’URL du serveur Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> est définie dans cet environnement et remplace l’URL enregistrée dans les Paramètres.",
+        "remoteHostUnsupported": "Mettez à jour Orca sur cet hôte ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> pour configurer l’URL du serveur Gitea.",
+        "loadFailed": "Impossible de charger l’URL du serveur Gitea enregistrée pour cet hôte.",
+        "retryLoad": "Réessayer"
       }
     }
   },
@@ -10168,47 +10177,22 @@
           "removeProjectCheckout": "Retirer ce checkout d'Orca. Les autres checkouts de ce projet sont conservés.",
           "ee5a290616": "Ouvert en tant que dossier. Les fonctions Git sont indisponibles pour cet espace de travail.",
           "323debba71": "Type :",
-          "hostSetupStateReady": "Prêt",
-          "hostSetupStateNotSetUp": "Non configuré",
-          "hostSetupStateSettingUp": "Configuration en cours",
-          "hostSetupStateError": "Erreur",
-          "hostSetupStateUnsupported": "Non pris en charge",
-          "removeSetup": "Supprimer",
           "hostSetupBlockedVersion": "Version du serveur Orca incompatible",
           "hostSetupMissingCapability": "Mettez à jour Orca sur cet hôte pour configurer des projets",
-          "hostSetupConnectionRequired": "Connectez cet hôte avant d'importer ou de cloner le projet",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "URL du dépôt",
           "cloneDestinationPlaceholder": "/destination/on/host",
           "setupKindGit": "Dépôt Git",
           "setupKindFolder": "Dossier",
           "settingUpHost": "Import...",
-          "addingProject": "Ajout...",
-          "setupHost": "Ajouter un projet",
           "cloningHost": "Clonage...",
           "cloneHost": "Cloner",
-          "creatingPendingSetup": "Ajout...",
           "499a437335": "Identité",
           "hostSetupCheckingCapability": "Vérification des capacités de l'hôte",
-          "addProjectHost": "Ajouter le projet à l'hôte",
-          "addProjectHostHelp": "Choisissez où ce projet doit aussi être disponible.",
-          "closeHostSetup": "Fermer",
-          "setupHostLabel": "Hôte",
-          "browseFolder": "Parcourir le dossier",
-          "browseFolderHelp": "Utilisez un checkout ou un dossier existant sur cet hôte.",
-          "otherWaysToAdd": "Autres moyens d'ajout",
           "cloneFromUrl": "Cloner depuis une URL",
-          "cloneFromUrlHelp": "Clonez ce dépôt sur l'hôte sélectionné.",
-          "addPlannedHost": "Placeholder pour l'ajout d'hôte",
-          "addPlannedHostHelp": "Mémorisez cet hôte et terminez l'ajout du projet plus tard.",
           "existingFolder": "Dossier existant",
-          "addPlannedHostToHost": "Ajouter {{host}}",
-          "addPlannedHostConfirm": "Ceci enregistre seulement que le projet doit être disponible sur cet hôte. Vous pourrez ajouter le dossier ou cloner plus tard.",
           "projectRuntimeDescription": "Choisissez si ce projet s'exécute sous Windows ou WSL.",
-          "hostStateDisconnected": "Déconnecté",
-          "hostStateUnknown": "Inconnu",
           "nestedHostLabel": "{{value0}} via {{value1}}",
-          "hostStateWorkspaceWindowClosed": "Fenêtre de l'espace de travail fermée",
           "externalWorktrees": "Worktrees externes",
           "externalWorktreesDescription": "Définir si les worktrees créés hors d'Orca apparaissent pour ce projet.",
           "externalWorktreesInherited": "Utilise le réglage global : {{value0}}",
@@ -15117,6 +15101,9 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place."
         }
       },
       "right": {
@@ -21214,7 +21201,6 @@
         "botToolsNeedStatusHooks": "Les bots {{agent}} ont besoin des Hooks de statut des agents : c'est grâce à eux que les outils d'un bot agissent en tant que ce bot. Activez-les pour {{agent}} dans Paramètres → Agents, puis démarrez une nouvelle discussion.",
         "botToolsGatewayOutdated": "La passerelle de {{agent}} exécute encore une ancienne version du plugin Orca, donc les outils de ce bot ne peuvent pas agir en tant que ce bot. Exécutez `hermes gateway stop`, puis démarrez une nouvelle discussion.",
         "launchPreparationFailed": "Orca n'a pas pu préparer le démarrage de {{agent}} sur l'ordinateur qui exécute ce chat.",
-        "conversationOpenElsewhere": "Codex maintient encore cette conversation ouverte. Réessayez dans un instant ou fermez les autres terminaux Codex.",
         "conversationOpenInTerminal": "{{agent}} exécute déjà cette conversation dans un autre terminal. Quittez {{agent}} là-bas ou fermez ce terminal pour continuer ici.",
         "chooseClaudeAccount": "Choisissez-en un ou ajoutez-en un dans les paramètres Comptes Claude.",
         "chooseClaudeAccountThenRunCommand": "Choisissez-en un ou ajoutez-en un dans les paramètres Comptes Claude, puis relancez /{{command}}.",
@@ -21669,6 +21655,7 @@
         "working": "Fonctionnement…",
         "stopping": "Arrêt en cours…",
         "waitingFor": "En attente : {{agent}}…",
+        "sendingTo": "Envoi à {{agent}}…",
         "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
         "sendAfterStop": "Envoyez un message pour l'exécuter après l'arrêt",
         "thinking": "Réflexion en cours",
@@ -26912,17 +26899,7 @@
       "addEmoji": "Ajouter un emoji",
       "addEmojiTooltip": "Ajouter un emoji (ou tapez :)",
       "noEmojiFound": "Aucun emoji trouvé",
-      "labels": "Libellés : {{labels}}",
-      "peek": {
-        "closed": "fermée",
-        "open": "ouverte",
-        "merged": "fusionnée",
-        "draft": "brouillon",
-        "failing": "en échec",
-        "running": "en attente",
-        "cancelled": "annulés",
-        "passing": "réussis"
-      }
+      "labels": "Libellés : {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",
@@ -31196,7 +31173,6 @@
         "many": "{{bots}} répondent actuellement sur GitHub. Ils s’arrêtent tant que vous ne vous reconnectez pas en tant que @{{login}}."
       },
       "pill": {
-        "on": "<name/> est sur GitHub",
         "saved": "GitHub a enregistré vos modifications",
         "addedRepositories_one": "{{count}} dépôt ajouté",
         "addedRepositories_other": "{{count}} dépôts ajoutés",
@@ -31204,7 +31180,6 @@
         "added": "Ajouts : {{names}}",
         "adding": "Ajout de <name/> à GitHub",
         "stop": "Arrêter l’ajout de {{name}} à GitHub",
-        "review": "Examiner",
         "expand": "Développer",
         "stopTip": "Arrêter"
       },
@@ -31380,8 +31355,6 @@
         "note": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil ; Orca Cloud transmet l’approbation à {{host}}.",
         "noteUntilHere": "Valable une fois, jusqu’à {{time}}. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
         "noteHere": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
-        "openOn": "Ouvrir Slack sur {{host}}",
-        "otherDevice": "Approuver sur un autre appareil",
         "linkLabel": "Lien d’approbation Slack",
         "copied": "Copié"
       }
