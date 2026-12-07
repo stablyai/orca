@@ -36,6 +36,7 @@ type ClientAutomationRoute = {
   resolveExecutionHostKey?(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
   notifyPageList?(page: ClientPageList): void
   resolveWorkspace(selector: string): Promise<{ id: string }>
+  resolvePageAlias?(page: string, worktree?: string): Promise<string>
 }
 
 export async function routeRuntimeBrowserClientAutomation(
@@ -45,7 +46,12 @@ export async function routeRuntimeBrowserClientAutomation(
   if (!method.success || !isRecord(options.params)) {
     return { handled: false }
   }
-  const page = await resolveTargetPage(options.params, options.pages, options.resolveWorkspace)
+  const page = await resolveTargetPage(
+    options.params,
+    options.pages,
+    options.resolveWorkspace,
+    options.resolvePageAlias
+  )
   if (!page) {
     if (!options.hasLocalBrowser?.() && options.canPlacePairedPage?.()) {
       const requestedPage =
@@ -58,8 +64,12 @@ export async function routeRuntimeBrowserClientAutomation(
     }
     return { handled: false }
   }
+  const requestParams =
+    typeof options.params.page === 'string' && options.params.page !== page.browserPageId
+      ? { ...options.params, page: page.browserPageId }
+      : options.params
   // Refused here so an older desktop, which would run them, never receives them.
-  const dataRefusal = browserClientPageDesktopDataRefusal(method.data, options.params)
+  const dataRefusal = browserClientPageDesktopDataRefusal(method.data, requestParams)
   if (dataRefusal) {
     throw new BrowserError(dataRefusal.code, dataRefusal.message)
   }
@@ -67,7 +77,7 @@ export async function routeRuntimeBrowserClientAutomation(
   // A person's tab pick waits while the agent drives this page.
   const settle = agent ? options.pages.agentUse.begin(page.browserPageId) : undefined
   try {
-    return await runOnClientPage(options, method.data, options.params, page, agent)
+    return await runOnClientPage(options, method.data, requestParams, page, agent)
   } finally {
     settle?.()
   }
@@ -180,10 +190,23 @@ async function issueOnClientPage(
 async function resolveTargetPage(
   params: Record<string, unknown>,
   pages: RuntimeBrowserPageRegistry,
-  resolveWorkspace: (selector: string) => Promise<{ id: string }>
+  resolveWorkspace: (selector: string) => Promise<{ id: string }>,
+  resolvePageAlias?: (page: string, worktree?: string) => Promise<string>
 ) {
   if (typeof params.page === 'string' && params.page.length > 0) {
-    return pages.getPage(params.page)
+    const direct = pages.getPage(params.page)
+    if (direct) {
+      return direct
+    }
+    if (!resolvePageAlias) {
+      return undefined
+    }
+    const worktree =
+      typeof params.worktree === 'string' && params.worktree.length > 0
+        ? params.worktree
+        : undefined
+    const resolved = await resolvePageAlias(params.page, worktree)
+    return resolved !== params.page ? pages.getPage(resolved) : undefined
   }
   if (typeof params.worktree !== 'string' || params.worktree.length === 0) {
     return undefined

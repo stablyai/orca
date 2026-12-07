@@ -59,6 +59,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatWorkerApprovals'
     | 'nativeChatWorkerDock'
     | 'nativeChatSteerInterrupts'
+    | 'nativeChatPromptSuggestion'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -102,6 +103,7 @@ export function useMobileNativeChatSessionLane({
     onCommandsChanged: sessionCommands.invalidate,
     onSendError,
     onQueuedEditNotice,
+    showsPromptSuggestions: true,
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.
@@ -135,7 +137,8 @@ export function useMobileNativeChatSessionLane({
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
       // Unknown (an older host, or not yet read) keeps Steer.
-      nativeChatSteerInterrupts: structured && structuredSession.steering === 'queue'
+      nativeChatSteerInterrupts: structured && structuredSession.steering === 'queue',
+      nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null
     }
   }
 }

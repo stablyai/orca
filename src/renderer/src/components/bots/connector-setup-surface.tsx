@@ -15,7 +15,6 @@ export function ConnectorSetupPill({
   connector,
   text,
   badge,
-  done = false,
   stopLabel,
   onExpand,
   onStop,
@@ -24,8 +23,6 @@ export function ConnectorSetupPill({
   connector: React.ComponentProps<typeof BotAppBrandLogo>['app']
   text: React.ReactNode
   badge: 'done' | 'waiting' | null
-  /** Expand reads Review once the setup has something new to show. */
-  done?: boolean
   /** Names the setup ✕ ends, e.g. "Stop adding Scout to Linear". */
   stopLabel: string
   onExpand: () => void
@@ -59,7 +56,7 @@ export function ConnectorSetupPill({
         {text}
       </p>
       <Button size="sm" variant="ghost" onClick={onExpand}>
-        {done ? t('bots.github.pill.review', 'Review') : t('bots.github.pill.expand', 'Expand')}
+        {t('bots.github.pill.expand', 'Expand')}
       </Button>
       <Tooltip>
         <TooltipTrigger asChild>
