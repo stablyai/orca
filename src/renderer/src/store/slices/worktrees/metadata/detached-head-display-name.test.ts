@@ -90,6 +90,32 @@ describe('deriveGitIdentityDisplayName', () => {
     ).toBe('feature')
   })
 
+  it('keeps a legacy remembered title through a detached HEAD onto the next branch', () => {
+    const onMain = makeWorktree({ displayName: 'main' })
+    expect(
+      deriveGitIdentityDisplayName(onMain, onMain.id, 'refs/custom/head', 'refs/custom/head')
+    ).toBe('main')
+
+    const onCustomRef = makeWorktree({
+      branch: 'refs/custom/head',
+      displayName: 'main'
+    })
+    expect(deriveGitIdentityDisplayName(onCustomRef, onCustomRef.id, '', null)).toBe('main')
+
+    const detached = makeWorktree({
+      branch: '',
+      displayName: 'main'
+    })
+    expect(
+      deriveGitIdentityDisplayName(
+        detached,
+        detached.id,
+        'refs/heads/feature',
+        'refs/heads/feature'
+      )
+    ).toBe('feature')
+  })
+
   it('renames from a non-branch ref onto a later local branch', () => {
     const onMain = makeWorktree({ displayName: 'main' })
     expect(

@@ -32,9 +32,19 @@ export function deriveGitIdentityDisplayName(
       : worktree.displayName
   // A symbolic ref outside refs/heads has no local name, same as a detached HEAD.
   const landedOnNonBranchRef = nextBranch !== '' && nextBranchName === ''
+  const rememberedTitle = detachedHeadAutoDerivedDisplayNames.get(worktreeId)
+  // An empty branch is a real detached HEAD, so it is not landedOnNonBranchRef.
+  const keepRememberedNamelessTitle =
+    nextBranchName === '' &&
+    worktree.displayNameMode !== 'fixed' &&
+    rememberedTitle === worktree.displayName
   if ((identityBranch === null || landedOnNonBranchRef) && wasAutoDerived) {
     detachedHeadAutoDerivedDisplayNames.set(worktreeId, worktree.displayName)
-  } else if (identityBranch !== undefined && !landedOnNonBranchRef) {
+  } else if (
+    identityBranch !== undefined &&
+    !landedOnNonBranchRef &&
+    !keepRememberedNamelessTitle
+  ) {
     detachedHeadAutoDerivedDisplayNames.delete(worktreeId)
   }
   return nextDisplayName
