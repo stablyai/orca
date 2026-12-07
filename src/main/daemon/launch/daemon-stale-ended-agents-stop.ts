@@ -7,6 +7,24 @@ import {
 } from './daemon-protocol-cleanup'
 import { getDaemonSocketPath } from './daemon-spawner'
 
+const ENDPOINT_GONE_RECHECK_MS = 500
+
+/**
+ * A probe that times out also reads false, so a daemon slow to answer while it exits can look gone.
+ * Gone means absent on two probes 500 ms apart; a probe that throws counts as still up.
+ */
+async function isEndpointGone(socketPath: string): Promise<boolean> {
+  try {
+    if (await probeDaemonSocket(socketPath)) {
+      return false
+    }
+    await new Promise((resolve) => setTimeout(resolve, ENDPOINT_GONE_RECHECK_MS))
+    return !(await probeDaemonSocket(socketPath))
+  } catch {
+    return false
+  }
+}
+
 /**
  * Stops a stale daemon that refused idle retirement yet runs no terminal or agent: its old code
  * can hold ended agents it never settles, so it would never go idle (#57828). Only the daemon the
@@ -33,8 +51,8 @@ export async function stopStaleDaemonRunningNothing(
     if (!(error instanceof DaemonShutdownExitTimeoutError)) {
       return false
     }
-    // Shutdown was sent, so the daemon may still be exiting: look once more before giving up on it.
-    if (await probeDaemonSocket(getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION))) {
+    // Shutdown was sent, so the daemon may still be exiting: look again before giving up on it.
+    if (!(await isEndpointGone(getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION)))) {
       console.warn(
         `[daemon] Shutdown sent to stale daemon, but it did not exit within ${DAEMON_SELF_SHUTDOWN_WAIT_MS / 1000} s`
       )

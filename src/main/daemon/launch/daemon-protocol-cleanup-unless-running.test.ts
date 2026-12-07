@@ -28,13 +28,32 @@ vi.mock('../transport/client/daemon-client', () => ({
       }
       if (type === 'shutdown') {
         daemon.alive = !daemon.exitsOnShutdown
+        exit.shutdownAt = Date.now()
       }
       return {}
     }
     disconnect(): void {}
   }
 }))
-vi.mock('./daemon-launch-paths', () => ({ probeDaemonSocket: async () => daemon.alive }))
+// After a shutdown that did not finish, the self-shutdown wait ends with one probe at its deadline;
+// any later probe is the stale-daemon stop's re-probe, answered from `reprobes` when set.
+const exit = vi.hoisted(() => ({
+  shutdownAt: Number.POSITIVE_INFINITY,
+  lateProbes: 0,
+  reprobes: [] as (boolean | Error)[]
+}))
+vi.mock('./daemon-launch-paths', () => ({
+  probeDaemonSocket: async () => {
+    if (Date.now() >= exit.shutdownAt + 5_000 && ++exit.lateProbes > 1 && exit.reprobes.length) {
+      const answer = exit.reprobes.shift()
+      if (answer instanceof Error) {
+        throw answer
+      }
+      return answer
+    }
+    return daemon.alive
+  }
+}))
 
 import {
   cleanupDaemonForProtocol,
@@ -62,6 +81,9 @@ beforeEach(() => {
   daemon.alive = true
   daemon.identified = true
   daemon.exitsOnShutdown = true
+  exit.shutdownAt = Number.POSITIVE_INFINITY
+  exit.lateProbes = 0
+  exit.reprobes = []
 })
 
 afterEach(() => {
@@ -140,4 +162,23 @@ it('reports a daemon that got shutdown but did not exit in time, and keeps it', 
   expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('did not exit within 5 s'))
   expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('Stopped stale daemon'))
+})
+
+it.each([
+  { name: 'a re-probe that throws keeps it', reprobes: [new Error('probe failed')], gone: false },
+  { name: 'absent then back keeps it', reprobes: [false, true], gone: false },
+  { name: 'absent on two probes counts as stopped', reprobes: [false, false], gone: true }
+])('after a shutdown exit timeout, $name', async ({ reprobes, gone }) => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  daemon.exitsOnShutdown = false
+  exit.reprobes = [...reprobes]
+  listing({ liveRelays: 1, runningRelays: 0 })
+
+  const result = stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })
+  await vi.advanceTimersByTimeAsync(DAEMON_SELF_SHUTDOWN_WAIT_MS + 1_000)
+  await expect(result).resolves.toBe(gone)
+  expect(exit.reprobes).toEqual([])
+  // The one shutdown it sent: never a second.
+  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
 })
