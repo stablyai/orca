@@ -488,6 +488,46 @@ describe('ssh config wildcard and top-level defaults', () => {
         { host: 'web1', user: 'deploy', port: 2200 },
         { host: 'web2', user: 'deploy', port: 2200 }
       ]
+    },
+    {
+      name: 'Host * after a host keeps that host own User',
+      config: ['Host web1', '  User ops', 'Host web2', 'Host *', '  User deploy', '  Port 2200'],
+      expected: [
+        { host: 'web1', user: 'ops', port: 2200 },
+        { host: 'web2', user: 'deploy', port: 2200 }
+      ]
+    },
+    {
+      name: 'glob patterns apply only to the aliases they match',
+      config: [
+        'Host *.corp web?',
+        '  User corp',
+        '  Port 2222',
+        'Host db.corp',
+        'Host web1',
+        'Host other'
+      ],
+      expected: [
+        { host: 'db.corp', user: 'corp', port: 2222 },
+        { host: 'web1', user: 'corp', port: 2222 },
+        { host: 'other', user: undefined, port: undefined }
+      ]
+    },
+    {
+      name: 'a negated pattern skips its alias',
+      config: ['Host * !web2', '  User deploy', 'Host web1', 'Host web2'],
+      expected: [
+        { host: 'web1', user: 'deploy' },
+        { host: 'web2', user: undefined }
+      ]
+    },
+    {
+      name: 'ProxyJump from Host * reaches only hosts without their own proxy',
+      config: ['Host web1', '  ProxyJump bastion', 'Host web2', 'Host *', '  ProxyJump gateway'],
+      expected: [
+        { host: 'web1', proxyJump: 'bastion' },
+        { host: 'web2', proxyJump: 'gateway' }
+      ]
     }
   ]
 
