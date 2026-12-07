@@ -87,7 +87,7 @@ export function PooledUsageRing({
               patternUnits="userSpaceOnUse"
               patternTransform="rotate(45)"
             >
-              <rect width="2" height="4" className="fill-amber-600 dark:fill-amber-500" />
+              <rect width="2" height="4" className="fill-status-warning" />
             </pattern>
           </defs>
           <circle
@@ -187,7 +187,7 @@ export function PooledUsageRing({
         textAnchor="middle"
         fontSize={12}
         fontWeight={600}
-        className={cn('tabular-nums', atLimit ? 'fill-red-500' : 'fill-foreground')}
+        className={cn('tabular-nums', atLimit ? 'fill-destructive' : 'fill-foreground')}
       >
         {centerLabel}
       </text>
