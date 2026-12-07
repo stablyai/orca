@@ -36,6 +36,11 @@ export type DecidedCleanupWorkspace = {
   evaluation: WorkspaceCleanupEvaluation
 }
 
+type PartitionedRemoval = DecidedCleanupWorkspace & {
+  reason: WorkspaceCleanupRuleReason
+  mayDelete: () => boolean
+}
+
 /** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused.
  * A run nobody started keeps every would-be removal unless the person opted in. */
 export function partitionDecidedWorkspaceCleanups(
@@ -45,13 +50,15 @@ export function partitionDecidedWorkspaceCleanups(
 ): {
   keptRows: WorkspaceCleanupRunRow[]
   keptIds: string[]
-  removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[]
+  removals: PartitionedRemoval[]
 } {
   const keptRows: WorkspaceCleanupRunRow[] = []
   const keptIds: string[] = []
-  const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
+  const removals: PartitionedRemoval[] = []
   // Read after evaluation, so turning the safety switch off mid-pass still holds this run.
-  const mayDelete = mayDeleteWorkspacesOnTrigger({ settings: store.getSettings(), trigger })
+  const mayDeleteNow = () =>
+    mayDeleteWorkspacesOnTrigger({ settings: store.getSettings(), trigger })
+  const mayDelete = mayDeleteNow()
   for (const { workspace, ref, evaluation } of decided) {
     if (evaluation.action === 'delete' && !mayDelete) {
       // Not a reusable keep: the next run must re-read this workspace before it may delete it.
@@ -60,7 +67,14 @@ export function partitionDecidedWorkspaceCleanups(
       continue
     }
     if (evaluation.action === 'delete') {
-      removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
+      // Re-read before each deletion: the switch can go off while a long batch is still running.
+      removals.push({
+        workspace,
+        ref,
+        evaluation,
+        reason: evaluation.reason,
+        mayDelete: mayDeleteNow
+      })
       continue
     }
     keptRows.push({ ...ref, ...keptRunOutcome(evaluation) })
