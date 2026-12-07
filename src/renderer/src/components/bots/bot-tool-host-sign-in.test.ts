@@ -4,6 +4,7 @@ import type * as BotHosts from '@/lib/bot-hosts'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { connectBotTool, resetBotToolSignInsForTest } from './bot-tools-client'
 import { holdHostSignIn } from './bot-tool-host-sign-in'
+import { botToolSignInBrowserChoices } from './bot-tool-sign-in-action'
 import { hostAttempts, started, startedKey } from './bot-tool-sign-in-state'
 
 const { rpc, readStatus, openConnectorPageIn } = vi.hoisted(() => ({
@@ -159,4 +160,22 @@ it('opens agent-CLI sign-in URLs through openConnectorPageIn with the chosen bro
     name: 'vercel'
   })
   expect(openConnectorPageIn).toHaveBeenCalledWith('local', localBot, url, expect.any(AbortSignal))
+})
+
+it('omits browser choices on Windows only for local Claude agent-CLI tools', () => {
+  expect(
+    botToolSignInBrowserChoices('local', { owned: false, agent: 'claude', windowsDesktop: true })
+  ).toBeUndefined()
+  expect(
+    botToolSignInBrowserChoices('local', { owned: false, agent: undefined, windowsDesktop: true })
+  ).toBeUndefined()
+  expect(
+    botToolSignInBrowserChoices('local', { owned: true, agent: 'claude', windowsDesktop: true })
+  ).toEqual(['regular', 'local'])
+  expect(
+    botToolSignInBrowserChoices('local', { owned: false, agent: 'codex', windowsDesktop: true })
+  ).toEqual(['regular', 'local'])
+  expect(
+    botToolSignInBrowserChoices('local', { owned: false, agent: 'claude', windowsDesktop: false })
+  ).toEqual(['regular', 'local'])
 })

@@ -46,15 +46,16 @@ export function NativeChatToolAddedCard({
   const say = sayWith(t)
   useTranslation()
   const { botId, tool } = added
-  const { ref: bot } = useCardBot(botId)
+  const { bot: cardBot, ref: bot } = useCardBot(botId)
   const { view } = useBotTools(bot)
   // Kept with the chat tab: a card released mid-request returns still busy.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-added:${botId}:${tool.name}`, false)
   const own = view.status === 'ready' && 'own' in view.tools ? view.tools.own : null
   // The tool as the host has it now: the card's copy is from when it was added.
   const live = own?.find((entry) => entry.name === tool.name)
+  const agent = view.status === 'ready' ? view.tools.agent : cardBot?.agent
   const signIn = useBotToolSignInAction(
-    bot,
+    { ...bot, agent },
     live ?? tool,
     view.status === 'ready' ? view.problems[tool.name] : undefined
   )

@@ -2,9 +2,15 @@
 // tool-added card): one status, one line and one action, whether Orca signs in or the agent's CLI.
 import type { BotRef } from '@/lib/bot-hosts'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { BotAgent } from '../../../../shared/bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../../../shared/bot-tools'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   botToolSignInFace,
   type BotToolSignInFace
@@ -77,8 +83,24 @@ export type BotToolSignInAction = {
   signIn: () => void
 }
 
+/** Browser choices for a tool's Sign in action; undefined when the CLI opens the browser itself. */
+export function botToolSignInBrowserChoices(
+  hostId: ExecutionHostId,
+  {
+    owned,
+    agent,
+    windowsDesktop = isWindowsDesktopClient()
+  }: { owned: boolean; agent?: BotAgent; windowsDesktop?: boolean }
+): ConnectorBrowser[] | undefined {
+  // On Windows, `claude mcp login` opens the system browser directly and returns no URL.
+  if (!owned && hostId === LOCAL_EXECUTION_HOST_ID && windowsDesktop && agent !== 'codex') {
+    return undefined
+  }
+  return connectorBrowserChoices('loopback', { hostId, pairedFallback: owned })
+}
+
 export function useBotToolSignInAction(
-  bot: BotRef,
+  bot: BotRef & { agent?: BotAgent },
   tool: BotOwnTool,
   problem: BotToolProblem | undefined
 ): BotToolSignInAction {
@@ -108,9 +130,9 @@ export function useBotToolSignInAction(
         ? t('bots.composio.tryAgain', 'Try again')
         : null
   const choices = picksBrowser
-    ? connectorBrowserChoices('loopback', {
-        hostId: bot.hostId,
-        pairedFallback: Boolean(tool.signIn)
+    ? botToolSignInBrowserChoices(bot.hostId, {
+        owned: Boolean(tool.signIn),
+        agent: bot.agent
       })
     : undefined
   const { line } = botToolSignInWords(face, t, tool.name, hostName)
