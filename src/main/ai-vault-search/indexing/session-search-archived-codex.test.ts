@@ -151,3 +151,59 @@ it('prefers live sessions over archived duplicates and follows a rollout when ar
     engine.search({ query: 'OrcaSessionHistorySearch' }).hits.map((hit) => hit.filePath)
   ).toEqual([archivedPath])
 })
+
+it('prefers a live rollout in an additional Codex home over an archived copy in the default home', async () => {
+  const defaultHome = join(harness.root, 'codex-default-archived')
+  const extraHome = join(harness.root, 'codex-extra-live')
+  const archivedDefault = join(defaultHome, 'archived_sessions', CODEX_ROLLOUT_FILE)
+  const liveExtra = join(extraHome, 'sessions', '2026', '05', '01', CODEX_ROLLOUT_FILE)
+  const legacyArchivedDefault = join(defaultHome, 'archived_sessions', 'rollout-legacy.jsonl')
+  const legacyLiveExtra = join(extraHome, 'sessions', '2026', '05', '02', 'rollout-legacy.jsonl')
+  await writeCodexRollout(archivedDefault, CODEX_SESSION_ID, 'ArchivedCopyOnlyKeyword')
+  await writeCodexRollout(liveExtra, CODEX_SESSION_ID, 'LiveExtraHomeUniqueKeyword')
+  await writeCodexRollout(legacyArchivedDefault, EXTRA_SESSION_ID, 'LegacyArchivedCopyOnlyKeyword')
+  await writeCodexRollout(legacyLiveExtra, EXTRA_SESSION_ID, 'LegacyLiveExtraUniqueKeyword')
+
+  const roots = {
+    ...harness.roots,
+    codexSessionsDir: join(defaultHome, 'sessions'),
+    defaultCodexHomeDir: defaultHome,
+    additionalCodexSessionsDirs: [join(extraHome, 'sessions')]
+  }
+
+  await runSessionSearchPass({
+    store,
+    roots,
+    full: true,
+    recentPerAgent: Number.POSITIVE_INFINITY,
+    listings: new SessionSearchDirectoryListings()
+  })
+
+  expect(
+    engine.search({ query: 'LiveExtraHomeUniqueKeyword' }).hits.map((hit) => ({
+      sessionId: hit.sessionId,
+      filePath: hit.filePath,
+      codexHome: hit.codexHome
+    }))
+  ).toEqual([
+    {
+      sessionId: CODEX_SESSION_ID,
+      filePath: liveExtra,
+      codexHome: extraHome
+    }
+  ])
+
+  expect(
+    engine.search({ query: 'LegacyLiveExtraUniqueKeyword' }).hits.map((hit) => ({
+      sessionId: hit.sessionId,
+      filePath: hit.filePath,
+      codexHome: hit.codexHome
+    }))
+  ).toEqual([
+    {
+      sessionId: EXTRA_SESSION_ID,
+      filePath: legacyLiveExtra,
+      codexHome: extraHome
+    }
+  ])
+})
