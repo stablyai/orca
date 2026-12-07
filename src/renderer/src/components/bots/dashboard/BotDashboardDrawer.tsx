@@ -12,6 +12,7 @@ import { BotDashboardBoard } from './BotDashboardBoard'
 import { BotDashboardPopoutPublisher } from './BotDashboardPopoutPublisher'
 import { BotDashboardSettingsMenu } from './BotDashboardSettingsMenu'
 import { canOpenAgentDashboardPopout } from '@/components/dashboard/settings/agent-dashboard-open-mode'
+import { showWorkspaceListThen } from '@/components/app-rail/app-rail-navigation'
 import { useBotBoardSnapshot } from './bot-board-card-sources'
 import { useBotDashboardFacts } from './use-bot-dashboard-facts'
 
@@ -118,6 +119,7 @@ export default function BotDashboardSidebarHost({
   // The pop-out keeps its board while Activity shows in the sidebar.
   const popoutOpen = useBotDashboardPopoutOpen()
   useOpenBotsFromPopout()
+  useOpenSheetFromPopout()
   return (
     <>
       {popoutOpen ? <BotDashboardPopoutPublisher /> : null}
@@ -152,6 +154,22 @@ function useBotDashboardPopoutOpen(): boolean {
     }
   }, [])
   return open
+}
+
+/** Return to main window: the pop-out closed and docked the board, so the sheet opens here. */
+function useOpenSheetFromPopout(): void {
+  useEffect(
+    () =>
+      window.api.dashboard.onOpenBotDashboard?.(() => {
+        const { setSidebarOpen, setBotDashboardDrawerOpen } = useAppStore.getState()
+        // A rail page has no list to dock the sheet beside: go to Workspaces with the list showing.
+        if (!showWorkspaceListThen(useAppStore, () => setBotDashboardDrawerOpen(true))) {
+          setSidebarOpen(true)
+          setBotDashboardDrawerOpen(true)
+        }
+      }),
+    []
+  )
 }
 
 /** A card clicked in the pop-out opens its bot here, as a click on its sidebar row does. */
