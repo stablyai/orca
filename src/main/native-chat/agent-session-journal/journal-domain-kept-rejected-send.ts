@@ -49,8 +49,8 @@ function pausedSelection(
     return selection
   }
   const { model: _model, effort: _effort, ...options } = selection.options
-  const { options: _asked, ...rest } = selection
-  return Object.keys(options).length ? { ...rest, options } : rest
+  // Kept even when empty: an empty pick runs with no options, a missing one falls back to the card's.
+  return { ...selection, options }
 }
 
 /** A queued card a paused send consumed, kept the same way as a paused direct send's. */

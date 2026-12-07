@@ -427,10 +427,51 @@ describe('a kept card’s pick (targetSelection)', () => {
     expect(card('card-1')?.targetSelection).toEqual(STRIPPED)
   })
 
-  it('leaves no options on a paused pick that held only model and effort', () => {
+  it('keeps an empty options key on a paused pick that held only model and effort', () => {
     sendPicked('d1', { agent: 'antigravity', options: { model: 'gemini-4-neon', effort: 'high' } })
     rejectLive('d1', paused)
-    expect(card('d1')?.targetSelection).toEqual({ agent: 'antigravity' })
+    expect(card('d1')?.targetSelection).toEqual({ agent: 'antigravity', options: {} })
+  })
+
+  // An empty pick decides on its own (no options); only a missing one falls back to the card's.
+  it('keeps an empty pick empty on a paused send, so its Retry never falls back to the card’s options', () => {
+    sendPicked('d1', { agent: 'antigravity', options: {} })
+    rejectLive('d1', paused)
+    const kept = card('d1')!
+    expect(kept.targetSelection).toEqual({ agent: 'antigravity', options: {} })
+    expect(kept.options).toEqual({ interactionMode: 'plan' })
+    expect(queuedCardTurnOptions(kept, true, { provider: 'antigravity' })).toBeUndefined()
+  })
+
+  it('keeps an empty options key on a paused consumed card whose pick held only model and effort', () => {
+    const body = fromSlack('d1')
+    const pick = {
+      agent: 'antigravity' as const,
+      options: { model: 'gemini-4-neon', effort: 'high' }
+    }
+    inWriter(() =>
+      insertJournalDomainQueueRow(db, target, {
+        messageId: 'card-1',
+        position: 0,
+        body,
+        fingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+        state: 'dispatched',
+        holdReason: null,
+        returnedReason: null,
+        returnedRejection: null,
+        consumedAs: 'd1',
+        queuedAt: null,
+        deliveryMode: 'queue',
+        unattended: false,
+        options: { interactionMode: 'plan' },
+        targetSelection: pick
+      })
+    )
+    sendPicked('d1', pick, 'card-1')
+    rejectLive('d1', paused)
+    const settled = card('card-1')!
+    expect(settled.targetSelection).toEqual({ agent: 'antigravity', options: {} })
+    expect(queuedCardTurnOptions(settled, true, { provider: 'antigravity' })).toBeUndefined()
   })
 
   it('keeps a failed start’s pick whole and omits its own options, as main does', () => {
