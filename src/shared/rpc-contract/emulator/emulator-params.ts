@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+/** An extra emulator pane's binding: its tab id, bounded so callers cannot grow registry keys. */
+const emulatorPaneParam = () => z.string().min(1).max(128).optional()
+
 export const WorktreeParam = lazyZodSchema(() =>
-  z.object({ worktree: z.string().optional(), pane: z.string().optional() }).partial()
+  z.object({ worktree: z.string().optional(), pane: emulatorPaneParam() }).partial()
 )
 
 export const TapParams = lazyZodSchema(() =>
@@ -12,7 +15,7 @@ export const TapParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional(),
-    pane: z.string().optional()
+    pane: emulatorPaneParam()
   })
 )
 
@@ -31,7 +34,7 @@ export const GestureParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional(),
-    pane: z.string().optional()
+    pane: emulatorPaneParam()
   })
 )
 
@@ -43,7 +46,7 @@ export const TypeParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional(),
-    pane: z.string().optional()
+    pane: emulatorPaneParam()
   })
 )
 
@@ -53,7 +56,7 @@ export const ButtonParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional(),
-    pane: z.string().optional()
+    pane: emulatorPaneParam()
   })
 )
 
@@ -67,7 +70,7 @@ export const RotateParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional(),
-    pane: z.string().optional()
+    pane: emulatorPaneParam()
   })
 )
 
@@ -162,7 +165,9 @@ export const AttachParams = lazyZodSchema(() =>
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
     /** An extra emulator pane's own binding (its tab id); omitted for the workspace's primary one. */
-    pane: z.string().optional(),
+    pane: emulatorPaneParam(),
+    /** With pane: only take back the session this binding already streams; never start or switch one. */
+    reuseOnly: z.boolean().optional(),
     focus: z.boolean().optional()
   })
 )
@@ -172,7 +177,7 @@ export const KillParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional(),
-    pane: z.string().optional()
+    pane: emulatorPaneParam()
   })
 )
 

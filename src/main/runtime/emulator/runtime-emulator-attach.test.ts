@@ -144,5 +144,14 @@ describe('emulator panes of one workspace', () => {
       emulatorBindingKey('wt', 'tab-2')
     ])
     expect(notified).toEqual(['wt'])
+
+    // A reloaded pane takes back its own session and never starts one for a binding without it.
+    await expect(
+      attach.attach({ worktree: 'wt', pane: 'tab-2', reuseOnly: true, userInitiated: true })
+    ).resolves.toMatchObject({ attached: false })
+    await expect(
+      attach.attach({ worktree: 'wt', pane: 'tab-3', reuseOnly: true, userInitiated: true })
+    ).resolves.toEqual({ attached: false })
+    expect(started).toEqual([])
   })
 })

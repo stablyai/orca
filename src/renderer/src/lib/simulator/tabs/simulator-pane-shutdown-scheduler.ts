@@ -10,6 +10,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { useAppStore } from '@/store/index'
 import { shouldShutdownSimulatorForPaneUnmountFromTabs } from './simulator-tab-shutdown'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type SimulatorTabReference = {
   id: string
@@ -34,8 +35,20 @@ function getUnifiedTabsForWorktree(worktreeId: string): SimulatorTabReference[] 
   return useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
 }
 
+/** A removed workspace no longer resolves its owner; a local session it left still stops here,
+ *  and this computer's host has nothing under a remote workspace's id to stop. */
+function cleanupRuntimeTarget(worktreeId: string): RuntimeClientTarget {
+  try {
+    return emulatorRuntimeTarget(worktreeId)
+  } catch {
+    return LOCAL_TARGET
+  }
+}
+
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+
 async function shutdownManagedSimulator(worktreeId: string): Promise<void> {
-  const target = emulatorRuntimeTarget(worktreeId)
+  const target = cleanupRuntimeTarget(worktreeId)
   const session = acceptedEmulatorStreamSession(worktreeId)
   const started = emulatorSessionStartedHere(worktreeId)
   try {
@@ -133,7 +146,8 @@ export async function shutdownEmulatorPaneBindingIfClosed(
   if (paneTabExists(worktreeId, pane)) {
     return false
   }
-  await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.shutdown', {
+  // Extra panes bind only on this computer, even once their workspace is gone.
+  await callRuntimeRpc(LOCAL_TARGET, 'emulator.shutdown', {
     worktree: worktreeId,
     pane,
     managedOnly: true

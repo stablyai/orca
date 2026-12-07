@@ -2,7 +2,6 @@ import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 
 import { useAppStore } from '@/store/index'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from '@/lib/simulator/tabs/simulator-tab-label'
 import { markSimulatorDeviceShutdown } from '../devices/emulator-device-state'
-import { rememberPaneDevice } from './emulator-pane-binding-session'
 import type { EmulatorPaneSession, SimulatorDeviceRow } from './emulator-pane-types'
 
 type UseEmulatorPaneClearSessionArgs = {
@@ -18,7 +17,6 @@ type UseEmulatorPaneClearSessionArgs = {
   setError: Dispatch<SetStateAction<string | null>>
   resetVisualOrientation: () => void
   tabId?: string
-  pane?: string
 }
 
 /** Shows the pane disconnected after its device shut down. */
@@ -34,8 +32,7 @@ export function useEmulatorPaneClearSession({
   setStreamKey,
   setError,
   resetVisualOrientation,
-  tabId,
-  pane
+  tabId
 }: UseEmulatorPaneClearSessionArgs) {
   return useCallback(
     (deviceTarget?: string | null) => {
@@ -47,7 +44,6 @@ export function useEmulatorPaneClearSession({
       setDevices((current) => markSimulatorDeviceShutdown(current, target))
       setSession(null)
       liveTargetRef.current = null
-      rememberPaneDevice(pane, null)
       suppressAutoAttachRef.current = true
       setStreamKey(null)
       resetVisualOrientation()
@@ -61,7 +57,6 @@ export function useEmulatorPaneClearSession({
       devices,
       liveTargetRef,
       mountedRef,
-      pane,
       resetVisualOrientation,
       selectedUdid,
       session,

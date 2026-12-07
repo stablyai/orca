@@ -17,6 +17,7 @@ import type { SimulatorDevice } from '../../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { emulatorBindingKey } from '../../../shared/emulator/emulator-pane-binding'
+import { resolveEmulatorCleanupBindingId } from './emulator-cleanup-binding'
 
 type EmulatorHostSettings = Pick<
   GlobalSettings,
@@ -296,8 +297,11 @@ export class RuntimeEmulatorCommands {
     pane?: string
   }): Promise<{ ok: true; deviceUdid?: string }> {
     const bridge = this.requireEmulatorBridge()
-    const cleanupId = await this.resolveCleanupWorktreeId(params.worktree)
-    const worktreeId = cleanupId ? emulatorBindingKey(cleanupId, params.pane) : undefined
+    const worktreeId = await resolveEmulatorCleanupBindingId(
+      (selector) => this.host.resolveEmulatorCleanupWorkspaceId(selector),
+      bridge,
+      params
+    )
     if (params.managedOnly && worktreeId && !params.device && !params.emulator) {
       const active = bridge.getActiveForWorktree(worktreeId)
       if (params.activeDevice && active && active.deviceUdid !== params.activeDevice) {

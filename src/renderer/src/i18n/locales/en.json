@@ -18792,6 +18792,9 @@
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "Paste is too large for emulator keyboard input.",
             "pasteTargetUnavailable": "Emulator keyboard paste failed because the device is not ready."
+          },
+          "session": {
+            "paneBindingLocalOnly": "Extra emulator panes work only for workspaces on this computer. Use the first emulator pane."
           }
         }
       },

@@ -21,6 +21,8 @@ type Props = {
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
   onSelectDevice: (id: string) => void
+  /** Lists devices again, so one created or booted since the pane opened can be picked. */
+  onOpen?: () => void
 }
 
 export function EmulatorDevicePicker({
@@ -28,7 +30,8 @@ export function EmulatorDevicePicker({
   selectedUdid,
   disabled,
   serverLabel,
-  onSelectDevice
+  onSelectDevice,
+  onOpen
 }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -89,6 +92,9 @@ export function EmulatorDevicePicker({
       open={open}
       onOpenChange={(value) => {
         setOpen(value)
+        if (value) {
+          onOpen?.()
+        }
         if (!value) {
           setSearch('')
         }

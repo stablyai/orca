@@ -1,24 +1,30 @@
+import { translate } from '@/i18n/i18n'
+import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import {
   shutdownEmulatorPaneBindingIfClosed,
   shutdownManagedSimulatorIfNoPane
 } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
 
-/** An extra pane's device survives its remount (a move between groups); main still binds it. */
-const deviceByPaneBinding = new Map<string, string>()
-
-export function rememberedPaneDevice(pane: string | undefined): string | undefined {
-  return pane ? deviceByPaneBinding.get(pane) : undefined
-}
-
-export function rememberPaneDevice(pane: string | undefined, device: string | null): void {
+/** Why an extra pane can't stream here, or null. Pane bindings live in this computer's emulator
+ *  host; a paired server's or SSH workspace's host keeps one session per workspace, so an extra
+ *  pane there would drive the primary pane's device. */
+export function emulatorPaneUnsupportedReason(
+  worktreeId: string,
+  pane: string | undefined
+): string | null {
   if (!pane) {
-    return
+    return null
   }
-  if (device) {
-    deviceByPaneBinding.set(pane, device)
-  } else {
-    deviceByPaneBinding.delete(pane)
-  }
+  let local = false
+  try {
+    local = emulatorRuntimeTarget(worktreeId).kind === 'local'
+  } catch {}
+  return local
+    ? null
+    : translate(
+        'auto.components.emulator.pane.session.paneBindingLocalOnly',
+        'Extra emulator panes work only for workspaces on this computer. Use the first emulator pane.'
+      )
 }
 
 /** An attach that finished after its pane unmounted stops what it started once the pane is gone. */

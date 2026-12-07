@@ -7,6 +7,7 @@ import type { RpcContext } from '../rpc/core'
 import { holdsForwardConnection } from '../rpc/methods/workspace-ports/paired-forward-connections'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import { emulatorBindingKey } from '../../../shared/emulator/emulator-pane-binding'
+import { resolveEmulatorCleanupBindingId } from './emulator-cleanup-binding'
 import type { RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
 import type {
   RuntimeEmulatorCommandHost,
@@ -97,12 +98,11 @@ export class EmulatorViewers {
     params: ShutdownParams,
     viewer: EmulatorViewer = HOST_EMULATOR_VIEWER
   ): ReturnType<Commands['emulatorShutdown']> {
-    const worktreeId = params.worktree
-      ? emulatorBindingKey(
-          await this.host.resolveEmulatorCleanupWorkspaceId(params.worktree),
-          params.pane
-        )
-      : undefined
+    const worktreeId = await resolveEmulatorCleanupBindingId(
+      (selector) => this.host.resolveEmulatorCleanupWorkspaceId(selector),
+      this.host.getEmulatorBridge(),
+      params
+    )
     if (worktreeId && params.managedOnly && !params.device && !params.emulator) {
       // A closed pane: the simulator keeps streaming to whoever else still watches it.
       this.drop(worktreeId, (_socket, device) => device === viewer.device)

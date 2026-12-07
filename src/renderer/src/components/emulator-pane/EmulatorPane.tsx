@@ -28,6 +28,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   const openAnotherPane = useEmulatorPaneSplitAction(worktreeId, tab?.id)
   const {
     devices,
+    refreshDevices,
     selectedUdid,
     setSelectedUdid,
     loading,
@@ -88,6 +89,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           setSelectedUdid(udid)
           void attach(udid)
         }}
+        onOpenDevicePicker={() => void refreshDevices()}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}

@@ -15,6 +15,7 @@ type EmulatorPaneToolbarProps = {
   selectedUdid: string | null
   serverLabel: string | null
   onSelectDevice: (udid: string) => void
+  onOpenDevicePicker?: () => void
   onAttach: () => void
   onShutdown: () => void
   onHome: () => void
@@ -31,6 +32,7 @@ export function EmulatorPaneToolbar({
   selectedUdid,
   serverLabel,
   onSelectDevice,
+  onOpenDevicePicker,
   onAttach,
   onShutdown,
   onHome,
@@ -72,6 +74,7 @@ export function EmulatorPaneToolbar({
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
         onSelectDevice={onSelectDevice}
+        onOpen={onOpenDevicePicker}
         disabled={loading}
       />
       <Tooltip>

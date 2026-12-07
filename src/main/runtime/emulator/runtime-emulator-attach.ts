@@ -22,6 +22,8 @@ export type RuntimeEmulatorAttachParams = {
   worktree?: string
   /** An extra pane's own binding: it switches and stops only its device and notifies no window. */
   pane?: string
+  /** With pane: take back only the session the binding already streams (a reloaded window). */
+  reuseOnly?: boolean
   focus?: boolean
   userInitiated?: boolean
 }
@@ -128,6 +130,13 @@ export class RuntimeEmulatorAttach {
         : undefined
       const bindingId = worktreeId ? emulatorBindingKey(worktreeId, params.pane) : undefined
       assertCurrent()
+      if (params.reuseOnly && params.pane) {
+        // A reload must never boot or switch a device; with nothing to take back, the pane waits.
+        const active = bindingId
+          ? await bridge.getReusableActiveForWorktree(bindingId, params.device)
+          : null
+        return active ? { attached: true, info: active } : { attached: false }
+      }
       let device = params.device
       if (!device && worktreeId && bindingId) {
         // Another backend's session is someone else's (an agent's attach, say), streaming or not;
