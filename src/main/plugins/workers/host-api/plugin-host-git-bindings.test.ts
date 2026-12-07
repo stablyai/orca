@@ -148,6 +148,55 @@ it('TC-013-2 an over-long subject is cut before the answer leaves the host', () 
   expect(answer.commits[0].subject).toHaveLength(PLUGIN_GIT_SUBJECT_MAX_LENGTH)
 })
 
+it('TC-006 marks exactly the entries Git reports as conflicted', () => {
+  const answer = projectGitStatusAnswer({
+    entries: [
+      { path: 'a.txt', status: 'modified', area: 'unstaged', conflictKind: 'both_modified' },
+      { path: 'b.txt', status: 'modified', area: 'unstaged' }
+    ]
+  })
+
+  expect(answer.entries.map(({ conflicted }) => conflicted)).toEqual([true, false])
+})
+
+/** The git.status binding plus the runtime call it makes, for one prepared call. */
+function gitStatus(entries: Record<string, unknown>[]) {
+  const runtimeRpc = vi.fn().mockResolvedValue({ entries })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+  const services = { runtimeRpc } as unknown as PluginHostServices
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  }
+  const prepare = (params: Record<string, unknown>) =>
+    PLUGIN_GIT_HOST_HANDLERS['git.status'].prepare(params)
+  const run = async (params: Record<string, unknown>) => {
+    const prepared = prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  return { runtimeRpc, prepare, run }
+}
+
+describe('git.status conflicted flag', () => {
+  it('TC-006 keeps the flag on the answer the plugin schema validates', async () => {
+    const { run } = gitStatus([
+      { path: 'a.txt', status: 'modified', area: 'unstaged', conflictKind: 'both_modified' },
+      { path: 'b.txt', status: 'modified', area: 'unstaged' }
+    ])
+
+    const result = await run({ workspaceId: 'ws-1', repo: '' })
+
+    expect(result).toMatchObject({
+      value: { entries: [{ conflicted: true }, { conflicted: false }] }
+    })
+  })
+})
+
 /** The git.diff binding plus the runtime calls it makes, for one prepared call. */
 function gitDiff(routes: Record<string, unknown>) {
   const runtimeRpc = vi.fn(async (method: string, _params?: unknown) => {
@@ -480,6 +529,72 @@ describe('Git writes', () => {
 
     await expect(run({ workspaceId: 'ws-1' })).rejects.toMatchObject({ code: 'consent_required' })
     expect(runtimeRpc).not.toHaveBeenCalled()
+  })
+})
+
+type GitFileWriteName = 'git.stage' | 'git.unstage' | 'git.discard'
+
+/** The file-write binding plus the runtime call it makes, for one prepared call. */
+function gitFileWrite(name: GitFileWriteName, services?: PluginHostServices) {
+  const runtimeRpc = vi.fn<PluginRuntimeRpc>(async () => ({ ok: true }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service (or none, to test the refusal).
+  const hostServices = services ?? ({ runtimeRpc } as unknown as PluginHostServices)
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services: hostServices,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  }
+  const run = async (params: object) => {
+    const prepared = PLUGIN_GIT_HOST_HANDLERS[name].prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  return { runtimeRpc, run }
+}
+
+describe('Git file writes', () => {
+  const routes = [
+    ['git.stage', 'git.bulkStage'],
+    ['git.unstage', 'git.bulkUnstage'],
+    ['git.discard', 'git.bulkDiscard']
+  ] as const
+
+  it.each(routes)('TC-008-1 routes %s to %s with the repository named', async (name, method) => {
+    const { runtimeRpc, run } = gitFileWrite(name)
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: 'pkg/sub', paths: ['a.ts', 'b.txt'] })
+    ).resolves.toEqual({ value: { ok: true } })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      method,
+      { worktree: 'id:ws-1', repoPath: 'pkg/sub', filePaths: ['a.ts', 'b.txt'] },
+      expect.objectContaining({ plugin: { key: 'plugin-1', name: 'plugin-1' } })
+    )
+  })
+
+  it.each(routes)('TC-008-2 omits repoPath when %s names the workspace root', async (name) => {
+    const { runtimeRpc, run } = gitFileWrite(name)
+
+    await expect(run({ workspaceId: 'ws-1', repo: '', paths: ['a.ts'] })).resolves.toEqual({
+      value: { ok: true }
+    })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      expect.any(String),
+      { worktree: 'id:ws-1', filePaths: ['a.ts'] },
+      expect.anything()
+    )
+  })
+
+  it.each(routes)('TC-008-3 answers unavailable when this host cannot run %s', async (name) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty service set is what a host without a runtime hands a binding.
+    const { run } = gitFileWrite(name, {} as unknown as PluginHostServices)
+
+    await expect(run({ workspaceId: 'ws-1', repo: '', paths: ['a.ts'] })).rejects.toMatchObject({
+      code: 'unavailable'
+    })
   })
 })
 

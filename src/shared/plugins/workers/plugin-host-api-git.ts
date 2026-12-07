@@ -148,7 +148,9 @@ const statusResult = lazyZodSchema(() =>
         oldPath: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH).nullable(),
         /** Lines this row adds; null when the host did not count them. */
         added: z.number().int().nonnegative().nullable(),
-        removed: z.number().int().nonnegative().nullable()
+        removed: z.number().int().nonnegative().nullable(),
+        /** Git left this path unmerged; older hosts omit the flag (absent means not conflicted). */
+        conflicted: z.boolean().optional()
       })
     ),
     head: z.string().max(128).nullable(),

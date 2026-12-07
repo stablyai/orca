@@ -244,7 +244,12 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitBulkStage,
     handler: async (params, { runtime }) =>
-      runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
+      runtime.bulkStageRuntimeGitPaths(
+        params.worktree,
+        params.filePaths,
+        params.scope,
+        params.repoPath
+      )
   }),
   defineMethod({
     name: 'git.resolveConflict',
@@ -268,7 +273,7 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitBulkPaths,
     handler: async (params, { runtime }) =>
-      runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths)
+      runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths, params.repoPath)
   }),
   defineMethod({
     name: 'git.discard',
@@ -284,7 +289,7 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitBulkPaths,
     handler: async (params, { runtime }) =>
-      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths)
+      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths, params.repoPath)
   }),
   ...GIT_REMOTE_METHODS
 ]

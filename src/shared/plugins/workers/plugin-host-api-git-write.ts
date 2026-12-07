@@ -1,22 +1,32 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { PLUGIN_GIT_WORKSPACE_ID_MAX_LENGTH } from './plugin-host-api-git'
+import {
+  PLUGIN_GIT_REPO_PATH_MAX_LENGTH,
+  PLUGIN_GIT_WORKSPACE_ID_MAX_LENGTH
+} from './plugin-host-api-git'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /**
  * The Git writes a full-access worker may run on a workspace: fetch and pull the root repository,
- * and create or switch a local branch.
+ * create or switch a local branch, and stage, unstage or discard paths in one repository of it.
  *
  * Every method takes the same `workspaceId` the read-only `git.*` methods take, and the host that
  * owns the workspace runs it — this machine, or the paired Orca server the workspace lives on — so
  * a plugin never runs git itself and a remote workspace acts exactly as Orca's Source Control does
  * (plan DP-20261201-11 REQ-014).
  *
- * The runtime's write methods take no repository path, so these methods address the workspace root
- * repository only (plan DP-20261201-11 D-003).
+ * Fetch and pull still address the workspace root repository only. The file writes name a
+ * repository with `repo` — `''` is the workspace root — and take paths relative to that
+ * repository's root (plan DP-20261208-01 REQ-007, REQ-008).
  */
 
 const workspaceId = lazyZodSchema(() => z.string().min(1).max(PLUGIN_GIT_WORKSPACE_ID_MAX_LENGTH))
+/** A workspace-root-relative repository path; `''` is the workspace root, as the reads take it. */
+const repoPath = lazyZodSchema(() => z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH))
+/** Repository-relative paths; the runtime refuses an empty pathspec, so neither does this list. */
+const filePaths = lazyZodSchema(() =>
+  z.array(z.string().min(1).max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH)).min(1).max(2000)
+)
 /** The name a person typed; the runtime validates it as a branch name before git sees it. */
 const branchName = lazyZodSchema(() => z.string().min(1).max(1024))
 /** A full commit id, as the runtime's `GitCreateBranch` takes it; a short sha names no commit. */
@@ -30,6 +40,9 @@ const createBranchParams = lazyZodSchema(() =>
   z.strictObject({ workspaceId, name: branchName, startPoint: fullCommitId })
 )
 const switchBranchParams = lazyZodSchema(() => z.strictObject({ workspaceId, name: branchName }))
+const fileWriteParams = lazyZodSchema(() =>
+  z.strictObject({ workspaceId, repo: repoPath, paths: filePaths })
+)
 
 const okResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 const branchResult = lazyZodSchema(() => z.object({ ok: z.literal(true), branch: branchName }))
@@ -78,5 +91,38 @@ export const PLUGIN_GIT_WRITE_API = {
     surfaces: WORKER_ONLY,
     params: switchBranchParams,
     result: branchResult
+  }),
+  'git.stage': spec({
+    summary:
+      'Stages the listed paths inside the named repository of a workspace, on the host that owns the workspace; each path is relative to the repository root.',
+    since: 16,
+    scope: 'any-workspace',
+    capability: 'workspace:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: fileWriteParams,
+    result: okResult
+  }),
+  'git.unstage': spec({
+    summary:
+      'Unstages the listed paths inside the named repository of a workspace, on the host that owns the workspace; each path is relative to the repository root.',
+    since: 16,
+    scope: 'any-workspace',
+    capability: 'workspace:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: fileWriteParams,
+    result: okResult
+  }),
+  'git.discard': spec({
+    summary:
+      'Discards the working-tree changes of the listed paths inside the named repository of a workspace, on the host that owns the workspace; each path is relative to the repository root.',
+    since: 16,
+    scope: 'any-workspace',
+    capability: 'workspace:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: fileWriteParams,
+    result: okResult
   })
 }

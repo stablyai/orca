@@ -47,6 +47,8 @@ type RuntimeStatusAnswer = {
     oldPath?: string
     added?: number
     removed?: number
+    /** Set by Git for an unresolved merge conflict; absent on hosts before this field. */
+    conflictKind?: string
   }[]
   head?: string
   branch?: string
@@ -118,7 +120,9 @@ export function projectGitStatusAnswer(answer: RuntimeStatusAnswer) {
       area: entry.area,
       oldPath: entry.oldPath ?? null,
       added: entry.added ?? null,
-      removed: entry.removed ?? null
+      removed: entry.removed ?? null,
+      // Why not `conflictStatus`: a row Git has not merged has no staging side a write may target.
+      conflicted: entry.conflictKind !== undefined
     })),
     head: answer.head ?? null,
     branch: answer.branch ? answer.branch.replace(/^refs\/heads\//, '') : null,

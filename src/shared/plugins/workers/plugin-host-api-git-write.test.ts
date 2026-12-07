@@ -1,12 +1,15 @@
 import { expect, it } from 'vitest'
 import { PLUGIN_GIT_WRITE_API } from './plugin-host-api-git-write'
+import { PLUGIN_GIT_REPO_PATH_MAX_LENGTH } from './plugin-host-api-git'
 import { PLUGIN_HOST_API, PLUGIN_HOST_API_MINOR } from './plugin-host-api'
 import { PLUGIN_HOST_API_MINOR_SINCE } from './plugin-host-api-releases'
 import { PLUGIN_HOST_API_1_15_SINCE } from './plugin-host-api-1-15'
+import { PLUGIN_HOST_API_1_16_SINCE } from './plugin-host-api-1-16'
 
-// Contract round-trips for the four Git writes a worker may run on a workspace (plan
-// DP-20261201-11 §6.3): each is a worker-only mutation gated by `workspace:write`, and a new
-// branch starts at a full commit id, because the runtime refuses anything shorter.
+// Contract round-trips for the Git writes a worker may run on a workspace (plans
+// DP-20261201-11 §6.3 and DP-20261208-01 §6.3): each is a worker-only mutation gated by
+// `workspace:write`, and a new branch starts at a full commit id, because the runtime refuses
+// anything shorter. The file writes take a repository plus a bounded set of paths inside it.
 
 const writeNames = ['git.fetch', 'git.pull', 'git.createBranch', 'git.switchBranch'] as const
 
@@ -84,5 +87,70 @@ it('TC-007-1 answers every write with ok, and a branch where the operation names
       PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: true, branch: 'feature/x' }).success
     ).toBe(true)
     expect(PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: true }).success).toBe(false)
+  }
+})
+
+const fileWriteNames = ['git.stage', 'git.unstage', 'git.discard'] as const
+
+it('TC-007-1 advertises every file write as a worker-only workspace mutation since host API 16', () => {
+  for (const name of fileWriteNames) {
+    const spec = PLUGIN_GIT_WRITE_API[name]
+
+    expect(spec.since).toBe(16)
+    expect(spec.scope).toBe('any-workspace')
+    expect(spec.capability).toBe('workspace:write')
+    expect(spec.mutation).toBe(true)
+    expect(spec.surfaces).toEqual(['worker'])
+    expect(PLUGIN_HOST_API[name]).toBe(spec)
+  }
+  expect(PLUGIN_HOST_API_MINOR).toBe(16)
+  expect(PLUGIN_HOST_API_MINOR_SINCE[16]).toBe(PLUGIN_HOST_API_1_16_SINCE)
+  expect(PLUGIN_HOST_API_1_16_SINCE).toBe('1.4.387')
+})
+
+it('TC-007-2 takes a workspace, a repository and 1..2000 paths inside it', () => {
+  for (const name of fileWriteNames) {
+    const params = PLUGIN_GIT_WRITE_API[name].params
+    const longestPath = 'a'.repeat(PLUGIN_GIT_REPO_PATH_MAX_LENGTH)
+    const onePath = ['src/a.ts']
+
+    // `repo` names the workspace root when empty, as the read methods report it.
+    expect(params.safeParse({ workspaceId: 'ws-1', repo: '', paths: onePath }).success).toBe(true)
+    expect(params.safeParse({ workspaceId: 'ws-1', repo: 'pkg/sub', paths: onePath }).success).toBe(
+      true
+    )
+    expect(
+      params.safeParse({ workspaceId: 'ws-1', repo: 'pkg/sub', paths: Array(2000).fill('a.ts') })
+        .success
+    ).toBe(true)
+    expect(params.safeParse({ workspaceId: 'ws-1', repo: '', paths: [longestPath] }).success).toBe(
+      true
+    )
+    // The repository and the paths are both required, and nothing else is accepted.
+    expect(params.safeParse({ workspaceId: 'ws-1', paths: onePath }).success).toBe(false)
+    expect(params.safeParse({ workspaceId: 'ws-1', repo: '' }).success).toBe(false)
+    expect(
+      params.safeParse({ workspaceId: 'ws-1', repo: '', paths: onePath, scope: 'all' }).success
+    ).toBe(false)
+  }
+})
+
+it('TC-007-3 refuses an empty list, more than 2000 paths, and an empty or overlong path', () => {
+  for (const name of fileWriteNames) {
+    const params = PLUGIN_GIT_WRITE_API[name].params
+    const parse = (paths: unknown) => params.safeParse({ workspaceId: 'ws-1', repo: '', paths })
+
+    expect(parse([]).success).toBe(false)
+    expect(parse(Array(2001).fill('a.ts')).success).toBe(false)
+    expect(parse(['']).success).toBe(false)
+    expect(parse(['a'.repeat(PLUGIN_GIT_REPO_PATH_MAX_LENGTH + 1)]).success).toBe(false)
+    expect(parse(['a.ts', 1]).success).toBe(false)
+  }
+})
+
+it('TC-007-1 answers every file write with ok', () => {
+  for (const name of fileWriteNames) {
+    expect(PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: true }).success).toBe(true)
+    expect(PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: false }).success).toBe(false)
   }
 })
