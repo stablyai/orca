@@ -260,7 +260,7 @@ export function useAgentPickerSetup({
         writeLaunchSetupOptions(launchKey, draft, slot, record)
       }
     }
-    record.edited ||= edited
+    record.edited = record.edited || edited
     publish()
   }
   const change = (draft: AgentPickerDraft) => {
