@@ -1,5 +1,6 @@
 // What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
+import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
 import {
   BotShareEmailSchema,
   normalizeShareEmail,
@@ -48,7 +49,7 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
       ? {
           kind: 'account',
           key: share.shareId,
-          name: share.name ?? share.email,
+          name: botAccountDisplayName(share) ?? share.email,
           email: share.email,
           answer:
             share.declinedAt !== undefined

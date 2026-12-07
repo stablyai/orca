@@ -9,7 +9,7 @@ import { useAppStore } from '@/store'
 export async function confirmDiscardUnsavedDraft(
   confirm: ConfirmationDialogContextValue | null,
   hasUnsavedDraft: boolean,
-  destination: 'projects' | 'hosts'
+  destination: 'projects' | 'hosts' | 'leave'
 ): Promise<boolean> {
   if (!hasUnsavedDraft || !confirm) {
     return true
@@ -20,10 +20,15 @@ export async function confirmDiscardUnsavedDraft(
           'auto.components.new.workspace.manageSettings.discardForProjectsDescription',
           'Opening project settings will close this form and discard your unsaved changes.'
         )
-      : translate(
-          'auto.components.new.workspace.manageSettings.discardForHostsDescription',
-          'Opening host settings will close this form and discard your unsaved changes.'
-        )
+      : destination === 'hosts'
+        ? translate(
+            'auto.components.new.workspace.manageSettings.discardForHostsDescription',
+            'Opening host settings will close this form and discard your unsaved changes.'
+          )
+        : translate(
+            'auto.components.new.workspace.manageSettings.discardGenericDescription',
+            'Leaving this form will discard your unsaved changes.'
+          )
   return confirm({
     title: translate(
       'auto.components.new.workspace.manageSettings.discardTitle',
@@ -34,6 +39,22 @@ export async function confirmDiscardUnsavedDraft(
     confirmVariant: 'destructive',
     aboveMenus: true
   })
+}
+
+export function useConfirmDiscardDraftAction(
+  hasUnsavedDraft: boolean
+): (action: () => void) => void {
+  const confirm = useContext(ConfirmationDialogContext)
+  return useCallback(
+    (action: () => void) => {
+      void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'leave').then((approved) => {
+        if (approved) {
+          action()
+        }
+      })
+    },
+    [confirm, hasUnsavedDraft]
+  )
 }
 
 export function useManageProjectsSettingsAction(
@@ -54,13 +75,12 @@ export function useManageProjectsSettingsAction(
 
 export function useManageHostsSettingsAction(
   hasUnsavedDraft: boolean,
-  onBeforeOpen?: () => void
+  onBeforeOpen?: () => boolean | void
 ): () => void {
   const confirm = useContext(ConfirmationDialogContext)
   return useCallback(() => {
     void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'hosts').then((approved) => {
-      if (approved) {
-        onBeforeOpen?.()
+      if (approved && onBeforeOpen?.() !== false) {
         openManageHostsSettings()
       }
     })

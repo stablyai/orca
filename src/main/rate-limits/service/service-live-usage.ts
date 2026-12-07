@@ -181,15 +181,35 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     ) {
       return
     }
+    const fableWeekly = sameLogin ? (inherited.fableWeekly ?? null) : null
+    const liveByLimit = new Map([
+      ['five_hour', [session, previous?.session]],
+      ['seven_day', [weekly, previous?.weekly]],
+      ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
+    ])
+    const claudeResetGrants =
+      sameLogin && inherited.claudeResetGrants
+        ? {
+            ...inherited.claudeResetGrants,
+            exhausted: inherited.claudeResetGrants.exhausted.filter((limit) => {
+              const pair = liveByLimit.get(limit)
+              return !pair || (pair[0] ? pair[0].usedPercent >= 100 : !pair[1])
+            })
+          }
+        : undefined
     this.applyLiveUsage(
       {
         provider: 'claude',
         session,
         weekly,
         // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
-        fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+        fableWeekly,
         extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
+        ...(claudeResetGrants ? { claudeResetGrants } : {}),
+        ...(sameLogin && inherited.rateLimitResetCredits
+          ? { rateLimitResetCredits: inherited.rateLimitResetCredits }
+          : {}),
         updatedAt: now,
         error: null,
         status: 'ok',
@@ -224,9 +244,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     } else {
       this.activeFailureStreakByProvider[provider] = 0
       this.state = { ...this.state, [provider]: rateLimits }
-    }
-    if (rateLimits.usageMetadata?.readingAccount?.runtime === 'host') {
-      this.notifySwitchUsage(provider)
     }
     this.publishAccountUsage({ provider, accountId, rateLimits, isFetching }, includeLegacyStream)
   }

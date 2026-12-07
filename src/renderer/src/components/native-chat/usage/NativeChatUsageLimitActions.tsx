@@ -9,7 +9,8 @@ import {
 } from 'react'
 import { useAppStore } from '@/store/index'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import { useStructuredChatTabConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { buildAgentSessionContinuationPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
@@ -53,7 +54,6 @@ export function NativeChatUsageLimitActionsProvider({
     readCurrent: boolean
     canSwitchAccount: boolean | undefined
     canSwitchAntigravityAccount?: boolean | undefined
-    accountRecovery?: AgentSessionOptionsResult['accountRecovery']
     epoch?: string | null
     messages: readonly NativeChatMessage[]
   }
@@ -80,10 +80,6 @@ export function NativeChatUsageLimitActionsProvider({
   const loading = !recovery.readCurrent
   const canSwitchAccount = recovery.canSwitchAccount
   const active = view.usageLimitTurnItemId !== null
-  const accountRecovery =
-    recovery.accountRecovery?.turnItemId === view.usageLimitTurnItemId
-      ? recovery.accountRecovery
-      : undefined
   const hasUsageLimitStop = active || view.usageLimitCut != null
   const hostId = executionHostIdForStructuredTarget(pane.target)
   const intentKey = JSON.stringify([
@@ -114,7 +110,7 @@ export function NativeChatUsageLimitActionsProvider({
       ? structuredChatTabById(state.unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
       : undefined
   )
-  const conversationName = useStructuredChatTabConversationName(chatTab)
+  const chatNaming = useStructuredChatTabNaming(chatTab)
   const [prepared, setPrepared] = useState<{
     key: string
     request: AgentSessionContinuationRequest
@@ -227,7 +223,13 @@ export function NativeChatUsageLimitActionsProvider({
     const source = {
       sourceKind: 'chat' as const,
       sourceAgent: pane.agent,
-      sourceTitle: chatTab?.customLabel?.trim() || conversationName || chatTab?.label,
+      sourceTitle:
+        structuredChatDisplayName(
+          chatTab?.customLabel,
+          chatNaming.name,
+          chatTab?.label ?? '',
+          chatNaming.userNamed ? 'user' : undefined
+        ) || undefined,
       // The folder the chat runs in, which its transcript's relative paths name.
       sourceWorkingDirectory: directory.pathBase ?? directory.worktreePath,
       ...context
@@ -259,14 +261,13 @@ export function NativeChatUsageLimitActionsProvider({
     pane.target,
     recovery.epoch,
     chatTab,
-    conversationName,
+    chatNaming,
     messages,
     view.onUsageLimitHandOffStarted
   ])
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account,
-      accountRecovery,
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
@@ -277,16 +278,7 @@ export function NativeChatUsageLimitActionsProvider({
           }
         : {})
     }),
-    [
-      account,
-      accountRecovery,
-      canHandOff,
-      disabled,
-      handOffPreparing,
-      loading,
-      openHandOff,
-      pane.agent
-    ]
+    [account, canHandOff, disabled, handOffPreparing, loading, openHandOff, pane.agent]
   )
   const stopView = useMemo(
     () => ({
@@ -303,7 +295,11 @@ export function NativeChatUsageLimitActionsProvider({
   return (
     <UsageLimitActionsContext.Provider value={actions}>
       <NativeChatOrcaStopContext.Provider value={stopView}>
-        <NativeChatDock shown={dock.shown} keepFloatingTerminalTriggerClear={pane.isVisible}>
+        <NativeChatDock
+          shown={dock.shown}
+          active={pane.isVisible}
+          keepFloatingTerminalTriggerClear={pane.isVisible}
+        >
           <NativeChatUsageLimitDock
             messages={messages}
             agentName={structuredAgentLabel(pane.agent)}

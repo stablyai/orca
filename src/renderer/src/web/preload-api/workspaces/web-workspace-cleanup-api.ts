@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { WorkspaceCleanupScanStreamFrame } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
 import {
@@ -126,7 +127,14 @@ function scanPairedHost(
 ): Promise<WorkspaceCleanupScanResult> {
   const environment = requireActiveEnvironment()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-    return Promise.reject(new Error('The paired Orca server is disconnected.'))
+    return Promise.reject(
+      new Error(
+        translate(
+          'components.workspace.cleanup.scan.pairedServerDisconnected',
+          'The paired Orca server is disconnected.'
+        )
+      )
+    )
   }
   const hostId = toRuntimeExecutionHostId(environment.id)
   const scanId = args?.scanId ?? createNonSecureContextUuid()
@@ -215,7 +223,14 @@ function scanPairedHost(
           },
           onClose: () => {
             if (!fallingBackToUnary) {
-              fail(new Error('Workspace cleanup scan stream closed'))
+              fail(
+                new Error(
+                  translate(
+                    'components.workspace.cleanup.scan.pairedScanStreamClosed',
+                    'Workspace cleanup scan stream closed'
+                  )
+                )
+              )
             }
           }
         },

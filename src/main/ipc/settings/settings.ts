@@ -2,6 +2,12 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import {
+  isPerfNoticeOff,
+  PERF_NOTICE_IDS,
+  type PerfNoticeId,
+  withPerfNoticeOff
+} from '../../../shared/perf-notices/perf-notice-settings'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
@@ -55,6 +61,23 @@ export function registerSettingsHandlers(
       await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
     )
   ipcMain.handle('settings:get', readSettings)
+
+  ipcMain.handle(
+    'settings:set-perf-notice-off',
+    (_event, args: { id: PerfNoticeId; off: boolean }) => {
+      if (!args || !PERF_NOTICE_IDS.includes(args.id) || typeof args.off !== 'boolean') {
+        throw new Error('Invalid performance notice preference')
+      }
+      const current = store.getSettings()
+      if (isPerfNoticeOff(current, args.id) !== args.off) {
+        // The same broadcast updates the sender and peers even if the sender never receives the reply.
+        store.updateSettings(
+          { perfNoticesOff: withPerfNoticeOff(current, args.id, args.off) },
+          { notifyListeners: true }
+        )
+      }
+    }
+  )
 
   ipcMain.handle(
     'settings:update-pr-bot-author-override',
