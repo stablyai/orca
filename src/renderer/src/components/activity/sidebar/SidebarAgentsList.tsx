@@ -77,7 +77,12 @@ export default function SidebarAgentsList({
   const summary = useSidebarActivitySummary(counts)
   const badge = (
     <>
-      {badgeTarget ? createPortal(<SidebarActivityBadge summary={summary} />, badgeTarget) : null}
+      {badgeTarget
+        ? createPortal(
+            <SidebarActivityBadge summary={summary} needsAttention={counts.attention > 0} />,
+            badgeTarget
+          )
+        : null}
       {badgeTooltipTarget && summary ? createPortal(summary, badgeTooltipTarget) : null}
     </>
   )

@@ -54,7 +54,7 @@ export function animateSidebarSectionFold(control: HTMLElement, toggle: () => vo
   })
 }
 
-/** The fold arrow of a top-level sidebar section header; it lights up with the header's `peer` fold button. */
+/** The fold arrow shares the sidebar header's reveal area and highlights with its fold button. */
 export function SidebarSectionFoldChevron({
   collapsed
 }: {
@@ -66,7 +66,7 @@ export function SidebarSectionFoldChevron({
         'pointer-events-none flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground/80 transition-[color,background-color,opacity] peer-hover:bg-accent/50 peer-hover:text-foreground',
         // Why: an expanded section needs no fold hint at rest; collapsed keeps it so hidden content stays discoverable.
         !collapsed &&
-          'can-hover:opacity-0 can-hover:peer-hover:opacity-100 can-hover:peer-focus-visible:opacity-100'
+          'can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:group-focus-within/section-header:opacity-100 can-hover:peer-hover:opacity-100 can-hover:peer-focus-visible:opacity-100'
       )}
     >
       <ChevronDown

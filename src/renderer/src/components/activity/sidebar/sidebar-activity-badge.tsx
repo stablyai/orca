@@ -16,9 +16,11 @@ export function useSidebarActivitySummary(counts: SidebarActivityCounts): string
 
 /** The bell's dot; the count lives in the tooltip and in this screen-reader text. */
 export function SidebarActivityBadge({
-  summary
+  summary,
+  needsAttention = false
 }: {
   summary: string | null
+  needsAttention?: boolean
 }): React.JSX.Element | null {
   if (!summary) {
     return null
@@ -28,6 +30,7 @@ export function SidebarActivityBadge({
       <span className="sr-only">{summary}</span>
       <span
         aria-hidden
+        data-activity-needs-attention={needsAttention ? '' : undefined}
         // Ringed in the header's color so it reads as cut out of the bell.
         className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-activity-bell-dot ring-2 ring-worktree-sidebar"
       />

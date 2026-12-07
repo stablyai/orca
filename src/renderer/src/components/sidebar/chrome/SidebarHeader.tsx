@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
+import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
@@ -127,7 +128,14 @@ const SidebarHeader = React.memo(function SidebarHeader({
             >
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="inline-flex shrink-0">
+                  <span
+                    className={cn(
+                      'inline-flex shrink-0',
+                      SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                      (agentsViewActive || introOpen) && 'can-hover:opacity-100',
+                      'can-hover:has-[[data-activity-needs-attention]]:opacity-100'
+                    )}
+                  >
                     <PopoverAnchor asChild>
                       <Button
                         type="button"
