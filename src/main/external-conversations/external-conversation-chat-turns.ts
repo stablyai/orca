@@ -295,7 +295,8 @@ export class ChatTurns {
       const links = turnEnds.readOnce(() => this.toldLinks.next(paneKey, linked.link))
       // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
       // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
-      const opener = turn.opener ?? turn.latestOpener
+      // A send the pause refused ran no turn: no opener of its answers the thread as a report turn.
+      const opener = news.pausedBeforeAgent ? null : (turn.opener ?? turn.latestOpener)
       const reported =
         origin === 'local' && !shared && opensConversationReport(opener?.body, linked.link)
       const fill = this.deps.replyFill?.()

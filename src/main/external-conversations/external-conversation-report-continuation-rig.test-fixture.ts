@@ -1,6 +1,7 @@
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
@@ -210,24 +211,32 @@ export function createReportContinuationRig() {
     at: number
     assistantText?: string
     usageLimit?: boolean
+    /** Refused by the pause before it reached the agent: no turn ran, its completion names the send. */
+    refusedBy?: AgentSessionFailureFact
   }): Promise<void> {
-    const turnId = input.turnId ?? `provider-${input.turnItemId}`
+    const turnId = input.refusedBy
+      ? input.opener.itemId
+      : (input.turnId ?? `provider-${input.turnItemId}`)
     if (input.assistantText) {
       pushItem(assistantMessageItem(input.turnItemId, input.at, input.assistantText))
     }
     if (input.usageLimit) {
       pushItem(usageLimitStatusItem(input.turnItemId, input.at))
     }
-    pushItem(
-      turnRecordItem({
-        turnItemId: input.turnItemId,
-        turnId,
-        openerItemId: input.opener.itemId,
-        at: input.at,
-        state: 'completed',
-        outcome: input.outcome
-      })
-    )
+    if (input.refusedBy) {
+      activeTurnOpener = input.opener
+    } else {
+      pushItem(
+        turnRecordItem({
+          turnItemId: input.turnItemId,
+          turnId,
+          openerItemId: input.opener.itemId,
+          at: input.at,
+          state: 'completed',
+          outcome: input.outcome
+        })
+      )
+    }
     currentRow = statusRow('done', input.at)
     completionListeners.forEach((emit) =>
       emit({
@@ -238,7 +247,8 @@ export function createReportContinuationRig() {
           turnId,
           outcome: input.outcome,
           completedAt: input.at,
-          journalCursor: { epoch: 'e1', sequence }
+          journalCursor: { epoch: 'e1', sequence },
+          ...(input.refusedBy ? { failure: input.refusedBy } : {})
         }
       })
     )
