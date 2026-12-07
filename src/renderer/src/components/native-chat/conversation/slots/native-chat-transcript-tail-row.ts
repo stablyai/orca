@@ -10,7 +10,7 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import type { useNativeChatShownRows } from './use-native-chat-shown-rows'
 
-/** The transcript's last line, and the agent it names until the turn's first output. */
+/** The transcript's last line and the agent it names until the turn's first output; `delivering` until that agent takes the message. */
 export function transcriptTailRow(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
@@ -18,13 +18,18 @@ export function transcriptTailRow(
     rows: readonly NativeChatMessage[]
     /** useNativeChatLiveTurnAnswered */
     liveTurnAnswered: boolean
+    liveTurnKey: string | undefined
     deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined
     inSubagent: boolean
     agent: AgentType
   }
-): { tailRow: 'awaiting-input' | 'activity' | null; waitingFor: string | null } {
+): {
+  tailRow: 'awaiting-input' | 'activity' | null
+  waitingFor: string | null
+  delivering: boolean
+} {
   if (awaitingInput === 'unshown') {
-    return { tailRow: 'awaiting-input', waitingFor: null }
+    return { tailRow: 'awaiting-input', waitingFor: null, delivering: false }
   }
   // Refused, or a terminal echo no longer in flight (its write unconfirmed): never waited on.
   const failed = (row: NativeChatMessage) => {
@@ -37,9 +42,15 @@ export function transcriptTailRow(
   // As t3code's isSendBusy: a send the host has not taken yet already works the chat.
   const sendBusy = prompt !== undefined && input.deliveryNotices?.get(prompt.id)?.sending === true
   if ((!isWorking && !sendBusy) || awaitingInput !== null) {
-    return { tailRow: null, waitingFor: null }
+    return { tailRow: null, waitingFor: null, delivering: false }
   }
-  return { tailRow: 'activity', waitingFor: prompt ? structuredAgentLabel(input.agent) : null }
+  const opener = input.liveTurnKey ?? prompt?.id
+  return {
+    tailRow: 'activity',
+    waitingFor: prompt ? structuredAgentLabel(input.agent) : null,
+    // The live turn's opener decides: a later send behind a taken turn waits on its agent.
+    delivering: sendBusy && input.deliveryNotices?.get(opener ?? '')?.sending === true
+  }
 }
 
 /** Read from the saved rows, whose turn keys hold while a reply streams, so a streamed frame reads no rows. */
