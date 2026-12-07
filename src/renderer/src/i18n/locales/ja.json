@@ -26033,17 +26033,7 @@
       "addEmoji": "絵文字を追加",
       "addEmojiTooltip": "絵文字を追加 (または : を入力)",
       "noEmojiFound": "絵文字が見つかりません",
-      "labels": "ラベル: {{labels}}",
-      "peek": {
-        "closed": "クローズ",
-        "open": "オープン",
-        "merged": "マージ済み",
-        "draft": "下書き",
-        "failing": "失敗",
-        "running": "保留中",
-        "cancelled": "キャンセル済み",
-        "passing": "合格"
-      }
+      "labels": "ラベル: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "ワークスペースのリンクを変更するには、リモートランタイムを更新してください",

@@ -26909,17 +26909,7 @@
       "addEmoji": "Ajouter un emoji",
       "addEmojiTooltip": "Ajouter un emoji (ou tapez :)",
       "noEmojiFound": "Aucun emoji trouvé",
-      "labels": "Libellés : {{labels}}",
-      "peek": {
-        "closed": "fermée",
-        "open": "ouverte",
-        "merged": "fusionnée",
-        "draft": "brouillon",
-        "failing": "en échec",
-        "running": "en attente",
-        "cancelled": "annulés",
-        "passing": "réussis"
-      }
+      "labels": "Libellés : {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",

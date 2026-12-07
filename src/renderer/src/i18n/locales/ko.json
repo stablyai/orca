@@ -26371,17 +26371,7 @@
       "addEmoji": "이모지 추가",
       "addEmojiTooltip": "이모지 추가 (또는 : 입력)",
       "noEmojiFound": "이모지를 찾을 수 없습니다",
-      "labels": "라벨: {{labels}}",
-      "peek": {
-        "closed": "닫힘",
-        "open": "열림",
-        "merged": "병합됨",
-        "draft": "초안",
-        "failing": "실패",
-        "running": "실행 중",
-        "cancelled": "취소됨",
-        "passing": "통과"
-      }
+      "labels": "라벨: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "워크스페이스 링크를 변경하려면 원격 런타임을 업데이트하세요",
