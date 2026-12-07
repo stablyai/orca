@@ -7,7 +7,6 @@ import {
   withSharedServerTempDirectory
 } from '../acp/shared-server/acp-shared-server-key'
 import { AcpSharedServerPool } from '../acp/shared-server/acp-shared-server-pool'
-import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import { resolveAntigravitySharedServerArgs } from './antigravity-process-per-session'
 
 const dirs: string[] = []
@@ -27,13 +26,11 @@ function tempDir(prefix: string): string {
 const flushMacrotasks = () => new Promise<void>((resolveFlush) => setImmediate(resolveFlush))
 
 describe('Antigravity shared-server workspace isolation boundaries', () => {
-  it('distinguishes supported, unsupported, and unanswered probes via real ANTIGRAVITY_LAUNCH_SPEC wiring and never caches stale shims', async () => {
-    const shared = ANTIGRAVITY_LAUNCH_SPEC.sharedServer
-    expect(typeof shared).toBe('object')
-    if (typeof shared !== 'object' || !shared.resolveArgs) {
-      throw new Error('expected ANTIGRAVITY_LAUNCH_SPEC.sharedServer.resolveArgs')
+  it('distinguishes supported, unsupported, and unanswered probes and never caches stale shims', async () => {
+    const shared = {
+      stripArgs: ['--dangerously-skip-permissions'],
+      resolveArgs: resolveAntigravitySharedServerArgs
     }
-    expect(shared.isolatedCwd).toBe(true)
 
     const root = tempDir('orca-agy-pps-shim-')
     const targetFile = join(root, 'target-help.json')

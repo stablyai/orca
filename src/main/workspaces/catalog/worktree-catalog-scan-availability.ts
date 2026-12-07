@@ -1,5 +1,4 @@
 import { realpath } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 import {
@@ -85,8 +84,9 @@ async function catalogProvesExternalBareStore(
   }
 }
 
-// Bare-store layouts register the worktrees folder (#56444): a live sibling bare store or unlocked
-// live row inside the root proves it is not an empty mount. Locked rows skip Git's prune check.
+// Bare-store layouts register the project root or its worktrees folder (#56444): a live bare store
+// or unlocked live worktree inside the root proves it is not an empty mount. Locked rows skip Git's
+// prune check.
 function rowProvesRegisteredRoot(row: GitWorktreeInfo, root: string): boolean {
   if (row.prunable) {
     return false
@@ -94,9 +94,7 @@ function rowProvesRegisteredRoot(row: GitWorktreeInfo, root: string): boolean {
   if (areWorktreePathsEqual(row.path, root)) {
     return true
   }
-  return row.isBare
-    ? isWorktreePathDescendant(row.path, dirname(root))
-    : !row.locked && isWorktreePathDescendant(row.path, root)
+  return (row.isBare || !row.locked) && isWorktreePathDescendant(row.path, root)
 }
 
 async function catalogProvesCanonicalRoot(
