@@ -51,6 +51,26 @@ async function refreshed(
 }
 
 describe('ClaudeMcpSkills', () => {
+  it('keeps a withdrawn server withdrawn against a read that began before the withdrawal', async () => {
+    const skills = await refreshed([stdio('team-skills')])
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const pending = skills.refresh({
+      status: async () => [stdio('team-skills')],
+      settings: async () => ALLOWED,
+      list: async () => {
+        await gate
+        return listings['team-skills']
+      },
+      cwd: '/work'
+    })
+    skills.dropServer('team-skills')
+    release()
+    await pending
+
+    expect(skills.offerFor('team-skills:code-review', [])).toBeUndefined()
+  })
+
   it('offers each server’s skills under its own name, so same-named skills both stay', async () => {
     const skills = await refreshed([stdio('team-skills'), stdio('other-skills')])
 

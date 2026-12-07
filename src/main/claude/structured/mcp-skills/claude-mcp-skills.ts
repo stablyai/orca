@@ -65,6 +65,8 @@ export class ClaudeMcpSkills {
   } | null = null
   private refreshing: Promise<boolean> | null = null
   private queued: Promise<boolean> | null = null
+  /** Counts withdrawals, so a read that began before one can't offer the server again. */
+  private withdrawals = 0
   private queuedSources: ClaudeMcpSkillsSources | undefined
   /** The last settings read that answered; until one does, nothing is offered. */
   private allowed: boolean | undefined
@@ -105,6 +107,7 @@ export class ClaudeMcpSkills {
 
   /** Stops offering a server's skills until the next read says they are back. */
   dropServer(server: string): void {
+    this.withdrawals += 1
     for (const [name, offer] of this.offers) {
       if (offer.server.name === server) {
         this.offers.delete(name)
@@ -135,6 +138,7 @@ export class ClaudeMcpSkills {
   }
 
   private async read(sources: ClaudeMcpSkillsSources): Promise<boolean> {
+    const withdrawals = this.withdrawals
     const [status, settings] = await Promise.allSettled([sources.status(), sources.settings()])
     const rows: AgentSessionSlashCommand[] = []
     const offers = new Map<string, Offer>()
@@ -177,6 +181,9 @@ export class ClaudeMcpSkills {
           row.description !== this.rows[index]?.description ||
           row.unavailableReason !== this.rows[index]?.unavailableReason
       )
+    if (withdrawals !== this.withdrawals) {
+      return false
+    }
     this.offers = offers
     for (const name of offers.keys()) {
       this.offeredNames.add(name)
