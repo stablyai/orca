@@ -5,6 +5,8 @@ export type UsageLimitCutReads = {
   sessions: ReadonlyMap<string, unknown>
   /** Reads an unopened chat's saved cut; history-sized, so the sweep budgets it. */
   readSavedCut: (id: string) => Promise<HostUsageLimitCut | null>
+  /** Filters unopened chats to unmigrated ones or those with a usage-limit status row. */
+  readUsageLimitCandidates?: (sessionIds: readonly string[]) => Promise<readonly string[]>
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>
 }
 
@@ -17,11 +19,12 @@ type Deps = UsageLimitCutReads & {
 /** The cuts of chats that aren't loaded, read from history a few per pass. */
 export class UsageLimitColdCuts {
   private readonly cuts = new Map<string, HostUsageLimitCut | null>()
-  /** Pass of each chat's last failed history read; failed reads wait behind unread chats. */
-  private readonly failures = new Map<string, number>()
+  /** Unopened chats whose cold read threw; skipped until hidden/shown (retain) or opened (forget). */
+  private readonly failures = new Set<string>()
   /** Chats whose sweep read threw, so each failure is logged once rather than every pass. */
   private readonly sweepFailures = new Set<string>()
-  private passes = 0
+  private candidateQueryFailed = false
+  private generation = 0
 
   constructor(private readonly deps: Deps) {}
 
@@ -46,7 +49,12 @@ export class UsageLimitColdCuts {
       return this.deps.readLoadedCut(id)
     }
     if (!this.cuts.has(id) && cold) {
-      this.cuts.set(id, await this.deps.readSavedCut(id))
+      const gen = this.generation
+      const cut = await this.deps.readSavedCut(id)
+      if (gen === this.generation && !this.deps.sessions.has(id)) {
+        this.cuts.set(id, cut)
+      }
+      return cut
     }
     return this.cuts.get(id) ?? null
   }
@@ -70,16 +78,62 @@ export class UsageLimitColdCuts {
     }
   }
 
-  /** At most three history reads per pass; a read that throws stays retryable without starving others. */
+  /** Filters unread chats via one indexed query, then budgets candidate history reads to three per pass. */
   async readUnread(visible: readonly string[]): Promise<void> {
-    const pass = ++this.passes
-    const unread = visible.filter((id) => !this.deps.sessions.has(id) && !this.cuts.has(id))
-    unread.sort((a, b) => (this.failures.get(a) ?? 0) - (this.failures.get(b) ?? 0))
-    for (const id of unread.slice(0, 3)) {
+    const unread = visible.filter(
+      (id) => !this.deps.sessions.has(id) && !this.cuts.has(id) && !this.failures.has(id)
+    )
+    if (unread.length === 0) {
+      return
+    }
+    const gen = this.generation
+    let candidates: readonly string[] = unread
+    if (this.deps.readUsageLimitCandidates) {
+      try {
+        const matched = new Set(await this.deps.readUsageLimitCandidates(unread))
+        if (gen !== this.generation) {
+          return
+        }
+        this.candidateQueryFailed = false
+        const next: string[] = []
+        for (const id of unread) {
+          if (this.deps.sessions.has(id) || this.cuts.has(id) || this.failures.has(id)) {
+            continue
+          }
+          if (matched.has(id)) {
+            next.push(id)
+          } else {
+            this.cuts.set(id, null)
+          }
+        }
+        candidates = next
+      } catch (error) {
+        if (gen !== this.generation) {
+          return
+        }
+        if (!this.candidateQueryFailed) {
+          this.candidateQueryFailed = true
+          this.deps.logger.warn('usage-limit continue could not filter unread chats', {
+            scope: 'usage-limit-continue',
+            error
+          })
+        }
+      }
+    }
+    for (const id of candidates.slice(0, 3)) {
+      if (gen !== this.generation) {
+        return
+      }
+      if (this.deps.sessions.has(id) || this.cuts.has(id) || this.failures.has(id)) {
+        continue
+      }
       try {
         await this.readJournal(id, true)
         this.failures.delete(id)
       } catch (error) {
+        if (gen !== this.generation) {
+          return
+        }
         if (!this.failures.has(id)) {
           this.deps.logger.warn('usage-limit continue could not read a chat', {
             scope: 'usage-limit-continue',
@@ -87,7 +141,7 @@ export class UsageLimitColdCuts {
             error
           })
         }
-        this.failures.set(id, pass)
+        this.failures.add(id)
       }
     }
   }
@@ -109,12 +163,15 @@ export class UsageLimitColdCuts {
   }
 
   forget(id: string): void {
+    this.generation += 1
     this.cuts.delete(id)
     this.failures.delete(id)
     this.sweepFailures.delete(id)
   }
 
   clear(): void {
+    this.generation += 1
+    this.candidateQueryFailed = false
     this.cuts.clear()
     this.failures.clear()
     this.sweepFailures.clear()

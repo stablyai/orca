@@ -1,4 +1,5 @@
 // O(1) indexed SQLite lookups and bounded boundary merging for usage-limit status cuts.
+import type Database from '../../sqlite/sync-database'
 import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
@@ -139,4 +140,36 @@ export function readJournalSqlTurnUsageLimitBetween(
   scope.examined(row)
   const item = state.item(row.item_id)
   return item ? nativeChatUsageLimitOfRow(item) : null
+}
+
+/** Unmigrated chats or migrated chats with a usage-limit status row at their current epoch. */
+export function readJournalSqlUsageLimitChats(
+  db: Database.Database,
+  sessionIds: readonly string[]
+): string[] {
+  if (sessionIds.length === 0) {
+    return []
+  }
+  const index = hasJournalLookupIndex(db, 'journal_items_usage_limit_status')
+    ? 'journal_items_usage_limit_status'
+    : 'journal_items_stop_turn'
+  return db
+    .prepare(
+      `SELECT wanted.value AS session_id
+      FROM json_each(?) AS wanted
+      LEFT JOIN journal_chat_state AS c ON c.session_id=wanted.value
+      WHERE c.epoch IS NULL
+        OR EXISTS (
+          SELECT 1 FROM journal_items INDEXED BY ${index}
+          WHERE session_id=c.session_id
+            AND epoch=c.epoch
+            AND hidden=0
+            AND root=1
+            AND kind='status'
+            AND turn_item_id IS NOT NULL
+            AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
+        )`
+    )
+    .all(JSON.stringify(sessionIds))
+    .map((row) => String(row.session_id))
 }
