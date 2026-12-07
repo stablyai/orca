@@ -171,6 +171,55 @@ describe('remembered "always allow" for external app links', () => {
     expect(prompt).not.toHaveBeenCalled()
   })
 
+  it('allows a browser-started load to open the app while the previous click is still spent', () => {
+    allow()
+    const guest = mockGuest()
+    trackBrowserGuestInputGesture(guest)
+    click(guest)
+    ask(guest, { unattended: false })
+
+    vi.advanceTimersByTime(200)
+    noteBrowserStartedLoadCommitted(guest)
+    vi.advanceTimersByTime(100)
+    ask(guest)
+    expect(mocks.openExternal).toHaveBeenCalledTimes(2)
+
+    vi.advanceTimersByTime(10)
+    click(guest, 'mouseUp')
+    ask(guest, { unattended: false })
+    ask(guest)
+    expect(mocks.openExternal).toHaveBeenCalledTimes(2)
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
+  it('spends a pending press when opening unattended and accepts a new click', () => {
+    allow()
+    const guest = mockGuest()
+    trackBrowserGuestInputGesture(guest)
+    click(guest)
+
+    vi.advanceTimersByTime(1_500)
+    ask(guest)
+    expect(mocks.openExternal).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(100)
+    click(guest, 'mouseUp')
+    ask(guest)
+    expect(mocks.openExternal).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(1_500)
+    ask(guest)
+    expect(mocks.openExternal).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(10)
+    click(guest)
+    vi.advanceTimersByTime(10)
+    click(guest, 'mouseUp')
+    ask(guest, { unattended: false })
+    expect(mocks.openExternal).toHaveBeenCalledTimes(2)
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
   it('asks when the request is not the top document navigating itself', () => {
     allow()
     // A frame, window.open, an openExternal request or an agent-led tab.
@@ -192,6 +241,22 @@ describe('remembered "always allow" for external app links', () => {
 
     expect(mocks.openExternal).not.toHaveBeenCalled()
     expect(prompt).toHaveBeenCalledTimes(1)
+
+    trackBrowserGuestInputGesture(guest)
+    click(guest)
+    ask(guest)
+    expect(mocks.openExternal).toHaveBeenCalledExactlyOnceWith(LINK)
+    expect(prompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens unattended for a remembered loopback HTTP site', () => {
+    const origin = 'http://127.0.0.1:3000'
+    allow(origin)
+
+    ask(mockGuest(origin, `${origin}/landing`))
+
+    expect(mocks.openExternal).toHaveBeenCalledExactlyOnceWith(LINK)
+    expect(prompt).not.toHaveBeenCalled()
   })
 
   it('always asks for streamed pages and browser-started redirects', () => {

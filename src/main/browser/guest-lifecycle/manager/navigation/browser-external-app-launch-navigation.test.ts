@@ -38,10 +38,10 @@ initializeBrowserProcessUserAgent('clean')
 let manager: BrowserManager
 let guest: Electron.WebContents
 
-beforeEach(() => {
+function mockGuest(id: number): Electron.WebContents {
   const emitter = new EventEmitter()
   Object.assign(emitter, {
-    id: 100,
+    id,
     debugger: new EventEmitter(),
     mainFrame: TOP_FRAME,
     session: { id: 'session-1' },
@@ -60,7 +60,11 @@ beforeEach(() => {
     send: () => {}
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: policy attachment and the navigation handlers only call the WebContents members mocked above.
-  guest = emitter as unknown as Electron.WebContents
+  return emitter as unknown as Electron.WebContents
+}
+
+beforeEach(() => {
+  guest = mockGuest(100)
   manager = new BrowserManager()
   manager.attachGuestPolicies(guest)
 })
@@ -74,9 +78,10 @@ afterEach(() => {
 function navigate(
   event: 'will-navigate' | 'will-redirect',
   initiator: typeof TOP_FRAME | null,
-  isMainFrame = true
+  isMainFrame = true,
+  requester = guest
 ): boolean | undefined {
-  guest.emit(event, { preventDefault: () => {}, initiator }, LINK, false, isMainFrame)
+  requester.emit(event, { preventDefault: () => {}, initiator }, LINK, false, isMainFrame)
   return vi.mocked(requestBrowserExternalAppLaunch).mock.lastCall?.[0].unattended
 }
 
@@ -94,6 +99,28 @@ it('asks while an agent leads the tab', () => {
   vi.spyOn(manager, 'isAgentLeadingGuest').mockReturnValue(true)
 
   expect(navigate('will-navigate', TOP_FRAME)).toBe(false)
+})
+
+it.each(['desktop input', 'a browser-started load'])('restricts popups until %s', (release) => {
+  const popup = mockGuest(101)
+  manager.attachGuestPolicies(popup, { browserTabId: 'opener', rootGuestWebContentsId: guest.id })
+  const load = (initiator: typeof TOP_FRAME | null): void => {
+    popup.emit('did-start-navigation', { initiator }, TOP_FRAME.url, false, true)
+    popup.emit('did-navigate', {}, TOP_FRAME.url)
+  }
+
+  load(null)
+  expect(navigate('will-navigate', TOP_FRAME, true, popup)).toBe(false)
+
+  load(TOP_FRAME)
+  expect(navigate('will-navigate', TOP_FRAME, true, popup)).toBe(false)
+
+  if (release === 'desktop input') {
+    popup.emit('before-mouse-event', {}, { type: 'mouseDown' })
+  } else {
+    load(null)
+  }
+  expect(navigate('will-navigate', TOP_FRAME, true, popup)).toBe(true)
 })
 
 it('restores the unasked launch only when a browser-started load commits', () => {

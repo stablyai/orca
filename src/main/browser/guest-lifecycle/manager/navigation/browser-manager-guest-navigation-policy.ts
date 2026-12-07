@@ -9,6 +9,7 @@ import {
   isStartedByTopDocument
 } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
+import { getLastDesktopUserInputStartedAt } from '../../input/browser-guest-input-gesture'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
 import {
   noteBrowserGuestSubframeNavigation,
@@ -36,6 +37,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
   readonly windowPageRows = new WindowPageRows()
 
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
+    let popupNeedsActivation = this.popupOwnerContextByGuestId.has(guest.id)
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
       url: string,
@@ -65,7 +67,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
           unattended:
             isMainFrame &&
             isStartedByTopDocument(guest, event.initiator) &&
-            !this.isAgentLeadingGuest(guest.id)
+            !this.isAgentLeadingGuest(guest.id) &&
+            (!popupNeedsActivation || getLastDesktopUserInputStartedAt(guest) !== null)
         })
         return false
       }
@@ -152,6 +155,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
 
     // Whether the browser, not a page, started the main-frame load that commits next.
     let browserStartedLoad = false
+    let publishedUrl: string | null = null
     const didStartNavigationHandler = (
       event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
       url: string,
@@ -163,7 +167,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         return
       }
       if (!isInPlace) {
-        browserStartedLoad = !event.initiator
+        // A popup's initial navigation can lack an initiator even when the opener requested it.
+        browserStartedLoad = !event.initiator && (publishedUrl !== null || !popupNeedsActivation)
       }
       if (isChromiumInternalErrorUrl(url)) {
         return
@@ -189,7 +194,6 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
-    let publishedUrl: string | null = null
     // pushState with an unchanged address still adds a history entry the Back button must see.
     let publishedHistory = ''
     const readHistory = (): string => {
@@ -201,6 +205,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       // Why not page-started loads: a page reloading itself must not earn another unasked launch.
       if (browserStartedLoad) {
         browserStartedLoad = false
+        popupNeedsActivation = false
         noteBrowserStartedLoadCommitted(guest)
       }
       // A redirect can still land on another origin.

@@ -11,7 +11,7 @@ import { browserSessionSitePermissions } from '../../site-settings/permissions/b
 import {
   BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS,
   getLastBrowserGuestInputInSession,
-  getLastDesktopUserInputAt,
+  getLastDesktopUserInputStartedAt,
   isRecentBrowserGuestInput
 } from '../input/browser-guest-input-gesture'
 import {
@@ -159,13 +159,13 @@ function topDocumentOrigin(contents: Electron.WebContents): string | null {
 }
 
 /** When the desktop user last clicked this page, if just now; agents' and other pages' input don't count. */
-function desktopUserClickAt(guest: Electron.WebContents, now: number): number | null {
+function desktopUserClickStartedAt(guest: Electron.WebContents, now: number): number | null {
   const input = getLastBrowserGuestInputInSession(guest.session)
   return input &&
     !input.byAgent &&
     input.guestWebContentsId === guest.id &&
     isRecentBrowserGuestInput(input.at, now)
-    ? input.at
+    ? input.startedAt
     : null
 }
 
@@ -233,8 +233,18 @@ export function requestBrowserExternalAppLaunch(args: {
   if (rememberSite && memory?.get(rememberSite, permission) === 'allow') {
     const now = Date.now()
     const previous = lastLaunch.get(requester)
-    const launch = (clicksSpentUntil: number): true => {
-      lastLaunch.set(requester, { at: now, clicksSpentUntil, unattendedSpent: true })
+    const unattended =
+      args.unattended &&
+      rememberSite !== BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN &&
+      topDocumentOrigin(requester) === rememberSite
+    const spend = (clicksSpentUntil: number): void => {
+      lastLaunch.set(requester, {
+        at: now,
+        clicksSpentUntil: Math.max(clicksSpentUntil, previous?.clicksSpentUntil ?? now),
+        unattendedSpent: true
+      })
+    }
+    const launch = (): true => {
       // A failed launch asks instead, so Open can report why nothing opened.
       void launchExternalApp(url.href).then((result) => {
         if (result === 'failed') {
@@ -243,31 +253,34 @@ export function requestBrowserExternalAppLaunch(args: {
       })
       return true
     }
-    const clickAt = desktopUserClickAt(requester, now)
+    const clickAt = desktopUserClickStartedAt(requester, now)
     const clickSpent =
       clickAt !== null && previous !== undefined && clickAt <= previous.clicksSpentUntil
     if (clickAt !== null && !clickSpent) {
       // The OS handler lookup blocks the main thread, so it runs only for an unspent click.
       if (hasExternalAppHandler(url.href)) {
         // A click's release comes after its press launched the app, so it is spent too.
-        return launch(now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS)
+        spend(now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS)
+        return launch()
       }
-    } else if (clickSpent && isRecentBrowserGuestInput(previous.at, now)) {
+    } else if (
+      clickSpent &&
+      isRecentBrowserGuestInput(previous.at, now) &&
+      (!unattended || previous.unattendedSpent)
+    ) {
       // As in Chrome, one click opens one app; the page's other attempts from it are dropped.
       return true
-    } else if (args.unattended && topDocumentOrigin(requester) === rememberSite) {
-      // Why the top document's own origin: frames, sandboxed documents and local files (one
-      // answer for every file) must not open an app nobody clicked for.
-      const inputAt = getLastDesktopUserInputAt(requester)
+    } else if (unattended) {
+      const inputAt = getLastDesktopUserInputStartedAt(requester)
       if (previous?.unattendedSpent && (inputAt === null || inputAt <= previous.clicksSpentUntil)) {
         // A retrying or reloading page gets no second launch and no prompt until the user acts.
         return true
       }
-      if (hasExternalAppHandler(url.href)) {
-        return launch(now)
-      }
       // Spent even with no handler, so retries cannot repeat that blocking lookup.
-      lastLaunch.set(requester, { at: now, clicksSpentUntil: now, unattendedSpent: true })
+      spend(now)
+      if (hasExternalAppHandler(url.href)) {
+        return launch()
+      }
     }
   }
   const opening = prompt()
