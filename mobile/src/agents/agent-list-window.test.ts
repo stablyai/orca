@@ -223,6 +223,28 @@ describe('Agents tab load order at owner scale', () => {
     expect(openOf(new Set([fourth.key]))).toEqual([false, false, false, true])
   })
 
+  it('lets the latest tap stand when the default changed under an earlier choice', () => {
+    const sections = listFor('workspace')
+    const latched = new Set([sections[0].key])
+    const unlatched = new Set<string>()
+    const keys = new Set<string>()
+    const first = (openByDefault: ReadonlySet<string>) => {
+      const toggled = (key: string) => keys.has(key)
+      return windowFor(sections, 'workspace', { toggled, openByDefault }).sections[0]
+    }
+    const tap = (openByDefault: ReadonlySet<string>) => {
+      for (const key of first(openByDefault).toggleKeys) {
+        if (!keys.delete(key)) {
+          keys.add(key)
+        }
+      }
+    }
+    // Closed while it started open, then opened while it started closed.
+    tap(latched)
+    tap(unlatched)
+    expect([first(latched).open, first(unlatched).open]).toEqual([true, true])
+  })
+
   it('gives an offline computer with no rows a header with nothing to fold', () => {
     const offline: AgentListInput = {
       ...input,
@@ -235,10 +257,6 @@ describe('Agents tab load order at owner scale', () => {
     }
     const sections = listFor('desktop', '', offline)
     const old = windowFor(sections, 'desktop').sections.find((s) => s.key === 'old')
-    expect([old?.total, old?.toggleKey, old?.section.lastSeen?.offline]).toEqual([
-      0,
-      undefined,
-      true
-    ])
+    expect([old?.total, old?.toggleKeys, old?.section.lastSeen?.offline]).toEqual([0, [], true])
   })
 })

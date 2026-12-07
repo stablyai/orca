@@ -38,8 +38,8 @@ export type AgentListWindowSection = Readonly<{
   data: readonly AgentListWindowItem[]
   /** Top-level rows still behind "Show more"; 0 while closed. */
   remaining: number
-  /** The disclosure its header toggles; search has none. */
-  toggleKey?: string
+  /** The disclosures a header tap flips: its own, and a choice left under the other default; none for search. */
+  toggleKeys: readonly string[]
 }>
 
 export type AgentListWindow = Readonly<{
@@ -56,8 +56,10 @@ export function agentSectionDisclosureKey(
   sectionKey: string,
   defaultOpen = false
 ): string {
-  const key = sectionKey === 'idle' ? `idle:${groupBy}` : `section:${groupBy}:${sectionKey}`
-  return `agents:${key}${defaultOpen ? ':closed' : ''}`
+  const closed = defaultOpen ? '-closed' : ''
+  return sectionKey === 'idle'
+    ? `agents:idle${closed}:${groupBy}`
+    : `agents:section${closed}:${groupBy}:${sectionKey}`
 }
 
 export const agentWorkersDisclosureKey = (rowKey: string): string => `agents:workers:${rowKey}`
@@ -94,11 +96,11 @@ function windowSection(
 ): AgentListWindowSection {
   const { defaultOpen, first } = firstSlice(section, grouped, state.openByDefault)
   // Search, and an offline computer's empty section, have nothing to fold.
-  const toggleKey =
-    section.kind === 'search' || section.rows.length === 0
-      ? undefined
-      : agentSectionDisclosureKey(state.groupBy, section.key, defaultOpen)
-  const open = toggleKey === undefined || defaultOpen !== state.toggled(toggleKey)
+  const foldable = section.kind !== 'search' && section.rows.length > 0
+  const ownKey = agentSectionDisclosureKey(state.groupBy, section.key, defaultOpen)
+  // Left set when the default changed under a choice; a tap clears it so the latest choice stands alone.
+  const otherKey = agentSectionDisclosureKey(state.groupBy, section.key, !defaultOpen)
+  const open = !foldable || defaultOpen !== state.toggled(ownKey)
   const total = section.rows.length
   const count = open ? Math.min(total, state.shown[section.key] ?? first) : 0
   const data: AgentListWindowItem[] = []
@@ -126,7 +128,7 @@ function windowSection(
     needsYou: grouped ? section.rows.filter(rowNeedsYou).length : 0,
     data,
     remaining: open ? total - count : 0,
-    toggleKey
+    toggleKeys: !foldable ? [] : state.toggled(otherKey) ? [ownKey, otherKey] : [ownKey]
   }
 }
 
