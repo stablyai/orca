@@ -1,5 +1,5 @@
-import type { JournalConversationBinding } from '../../../../shared/agent-session/journal/agent-journal-conversation-report'
-import type { AdmittedMessage } from '../operations/structured-agent-session-message-admitted'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalConversationBinding } from '../../agent-session-journal/journal-automatic-submission'
 import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -244,10 +244,7 @@ export type StructuredAgentSessionHostDeps = {
       home: AgentSessionAccountHome
     ) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
-    accountLabel?: (
-      provider: AgentSessionRecord['provider'],
-      accountId: string
-    ) => string | undefined
+    accountLabel?: (provider: string, accountId: string) => string | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
@@ -407,6 +404,16 @@ export type StructuredAgentSessionConversationDelivery = {
   ) => Promise<void>
 }
 
-export type { AdmittedMessage } from '../operations/structured-agent-session-message-admitted'
+/** A message a session took, as its host admitted it. */
+export type AdmittedMessage = {
+  sessionId: string
+  workspaceId: string
+  /** The send's id; its journal item is `agentJournalSubmissionKey(clientMessageId)`. */
+  clientMessageId: string
+  body: AgentJournalMessageItem
+  /** Sent into the running turn rather than opening one. */
+  joinsRunningTurn: boolean
+}
+
 export type { StructuredAgentSessionLifetimeContext } from '../termination/structured-agent-session-host-lifetime'
 export type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'

@@ -5,10 +5,7 @@ import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
-import {
-  isJournalConversationReport,
-  type JournalMailJoinsTurn
-} from '../../../shared/agent-session/journal/agent-journal-conversation-report'
+import { isConversationReport } from '../../external-conversations/external-conversation-turn-opener'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
@@ -46,6 +43,8 @@ type JournalDomainQueueSelection = {
    *  other agents' cards, which that work may need, go past it. */
   picks?: JournalQueuePicks
 }
+
+export type JournalMailJoinsTurn = boolean | 'conversation' | 'orca'
 
 export type JournalQueuePicks = { owner: string; owes?: boolean }
 
@@ -147,9 +146,9 @@ export function nextJournalDomainQueueCard(
       }
       const mailJoins =
         selection.mailJoinsTurn === 'conversation'
-          ? isJournalConversationReport(card.body)
+          ? isConversationReport(card.body)
           : selection.mailJoinsTurn === 'orca'
-            ? !isJournalConversationReport(card.body)
+            ? !isConversationReport(card.body)
             : selection.mailJoinsTurn !== false
       const joins = card.deliveryMode === 'steer' || (mail && mailJoins)
       if (steer && (card.body.command || !joins)) {

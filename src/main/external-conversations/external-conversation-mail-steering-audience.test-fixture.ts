@@ -6,6 +6,7 @@ import type { AgentSessionExecutionLocation } from '../../shared/agent-session/l
 import { claudeProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
+import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mirror-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -23,6 +24,8 @@ import '../runtime/orchestration/db/dispatch-row-writer'
 import { structuredMailMessage } from '../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import { chatPaneKey } from './external-conversation-chat'
 import { chatMailPlace, type ExternalConversationLinkStore } from './external-conversation-links'
+import { SlackMirror } from './slack-mirror'
+import type { SlackMirrorCloud } from './slack-mirror-cloud'
 
 export const STEERING_SESSION_ID = testOrcaSessionId('a1b2c3d4')
 export const STEERING_PANE_KEY = chatPaneKey(STEERING_SESSION_ID)
@@ -73,7 +76,10 @@ export async function cleanupMailSteeringRigs() {
   }
 }
 
-export async function createSteeringStoreEnv(linkKind: 'bot' | 'bot-chat') {
+export async function createSteeringStoreEnv(options: {
+  linkKind: 'bot' | 'bot-chat'
+  mirror?: boolean
+}) {
   const root = await mkdtemp(join(tmpdir(), 'orca-mail-steering-audience-'))
   roots.push(root)
   let clock = STEERING_BASE_TIME
@@ -93,9 +99,10 @@ export async function createSteeringStoreEnv(linkKind: 'bot' | 'bot-chat') {
         sessionId: STEERING_SESSION_ID,
         agent: 'claude',
         paneKey: STEERING_PANE_KEY,
-        bot: { kind: linkKind, botId: 'agent-demo-1' },
+        bot: { kind: options.linkKind, botId: 'agent-demo-1' },
         place: '#eng-updates',
-        createdAt: STEERING_BASE_TIME - 10_000
+        createdAt: STEERING_BASE_TIME - 10_000,
+        ...(options.mirror ? { mirror: true, mirrorChosen: true } : {})
       }
     ]
   }
@@ -112,6 +119,25 @@ export async function createSteeringStoreEnv(linkKind: 'bot' | 'bot-chat') {
       }
     }
   }
+
+  const mirrorPosts: unknown[] = []
+  const mirrorCloud: SlackMirrorCloud = {
+    cloudFeatures: () => new Set([SLACK_MIRROR_FEATURE]),
+    call: async (_path, body, schema) => {
+      mirrorPosts.push(body)
+      return { ok: true, value: schema.parse({ ts: '1700000000.000101' }) }
+    }
+  }
+  const createMirror = (emitTurnEnd: ConstructorParameters<typeof SlackMirror>[0]['emitTurnEnd']) =>
+    new SlackMirror({
+      store: linkStore,
+      cloud: () => (options.mirror ? mirrorCloud : null),
+      orcaName: () => 'Owner',
+      botSetting: () => options.mirror,
+      readMessage: async () => null,
+      emitTurnEnd,
+      signal: new AbortController().signal
+    })
 
   const reserveAndProve = async (expectedFence: number | null, suffix: string) => {
     const reserved = await recordStore.reserveOwner({
@@ -248,6 +274,8 @@ export async function createSteeringStoreEnv(linkKind: 'bot' | 'bot-chat') {
     recordStore,
     orchDb,
     linkStore,
+    mirrorPosts,
+    createMirror,
     lastTurnMeta: () => folderRecord.externalConversations?.[0]?.lastTurn ?? null,
     reserveAndProve,
     openJournal,

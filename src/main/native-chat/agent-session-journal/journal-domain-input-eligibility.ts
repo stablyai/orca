@@ -6,8 +6,10 @@ import { readJournalSqlCurrentWork } from './journal-sql-current-work'
 import {
   nextJournalDomainQueueCard,
   type JournalDomainQueuePick,
+  type JournalMailJoinsTurn,
   type JournalQueuePicks
 } from './journal-domain-submission-consume'
+import type { JournalConversationBinding } from './journal-automatic-submission'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlQueueFacts } from './journal-sql-queued-messages'
 import type {
@@ -15,12 +17,7 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import {
-  resolveJournalMailJoinsTurn,
-  type JournalConversationBinding
-} from '../../../shared/agent-session/journal/agent-journal-conversation-report'
-import { journalCanonicalItemId } from './journal-sql-item-reads'
+import { conversationMailReadAudience } from '../../external-conversations/external-conversation-turn-state'
 
 const MAX_OWED_MAIL_STEERS = 32
 
@@ -36,7 +33,6 @@ export function journalDomainInputEligibility(
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
     return displayed ? [displayed] : []
   })
-  const activeTurn = work.activeTurn()
   return {
     blocked: journalDomainInputRecordBlocked(record),
     record,
@@ -45,8 +41,7 @@ export function journalDomainInputEligibility(
     prompts,
     pending: context.firstQueuedInput(),
     handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
-    activeTurn,
-    activeTurnId: activeTurn?.turnId
+    activeTurnId: work.activeTurn()?.turnId
   }
 }
 
@@ -84,7 +79,6 @@ export function journalDomainResolvedInputEligibility(
     prompts: work.actionablePrompts,
     pending: context.firstQueuedInput(),
     handover: work.owedEnteredSubmissions,
-    activeTurn: work.activeTurn,
     activeTurnId: work.activeTurn?.turnId
   }
 }
@@ -99,27 +93,34 @@ function owedSendsAreFromAgents(owed: readonly AgentJournalSubmission[]): boolea
   )
 }
 
-function activeTurnOpener(
-  context: JournalSqlStatusContext,
-  activeTurn: { item: AgentJournalRenderItem; turnId: string } | null
-): AgentJournalRenderItem | null {
-  if (!activeTurn) {
-    return null
-  }
-  const userItemId = readAgentJournalTurn(activeTurn.item.body)?.userItemId
-  if (userItemId) {
-    const canonical = journalCanonicalItemId(context.scope.db, context.scope.prefix)(userItemId)
-    const item = context.displayed(canonical)
-    if (item) {
-      return item
-    }
-  }
+/** The newest person's or mail's message that opened a turn, never one sent into a running turn. */
+export function newestTurnOpener(context: JournalSqlStatusContext): AgentJournalRenderItem | null {
   for (const { item } of context.select({ kind: 'users', floor: 0 })) {
     if (isRootAgentJournalItem(item) && item.turnScope?.kind !== 'turn') {
       return context.displayed(item.itemId) ?? item
     }
   }
   return null
+}
+
+function resolveMailJoinsTurn(
+  binding: JournalConversationBinding,
+  readOpener: () => AgentJournalRenderItem | null
+): JournalMailJoinsTurn {
+  if (binding.deliveredOrMirrored) {
+    return 'conversation'
+  }
+  const opener = readOpener()
+  const claimed =
+    opener?.body.kind === 'message' &&
+    Boolean(
+      opener.body.connectorClaim?.origin.some(
+        (stamp) =>
+          stamp.conversation.source === binding.link.source &&
+          stamp.conversation.externalId === binding.link.externalId
+      )
+    )
+  return conversationMailReadAudience(binding.link, claimed, opener) ?? true
 }
 
 export function selectJournalEligibleQueueCard(
@@ -145,11 +146,10 @@ export function selectJournalEligibleQueueCard(
   if (mailOnly && !(steer && childAcceptsInput && owedSendsAreFromAgents(state.handover))) {
     return none
   }
-  const effectiveMailJoinsTurn = steer
-    ? resolveJournalMailJoinsTurn(mailJoinsTurn, conversationBinding, () =>
-        activeTurnOpener(state.context, state.activeTurn)
-      )
-    : mailJoinsTurn
+  const effectiveMailJoinsTurn: JournalMailJoinsTurn =
+    steer && mailJoinsTurn && conversationBinding
+      ? resolveMailJoinsTurn(conversationBinding, () => newestTurnOpener(state.context))
+      : mailJoinsTurn
   return {
     ...nextJournalDomainQueueCard(
       scope.db,
