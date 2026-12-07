@@ -1,3 +1,4 @@
+import { prepareManagedShellLifecycle } from '../../managed-shell-lifecycle-launch'
 import { win32 as pathWin32 } from 'node:path'
 import {
   isWindowsGitBashShellPath,
@@ -206,6 +207,7 @@ export function createPtyShellLaunchPlan(
     )
     Object.assign(env, shellLaunch.env)
     shellArgs = userShellArgs ?? shellLaunch.args ?? ['-l']
+    prepareManagedShellLifecycle(env, shellPath, shellArgs, shellLaunch.args)
   }
 
   seedStartupPromptSuppressionEnv(env, {

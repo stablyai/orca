@@ -44,3 +44,34 @@ it('uses one new argv recovery for workspace evidence after a warm display captu
     }
   }
 })
+
+it('does not reuse pre-boundary Darwin argv in lifecycle evidence', async () => {
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(1200)
+  vi.mocked(readPsStdoutInProcess).mockImplementation(async (_args, options) => {
+    if (!options.freshArgv) {
+      options.onArgvReadAt?.(monotonicNow() - 1200)
+    }
+    vi.setSystemTime(1300)
+    const command = options.freshArgv ? '/bin/zsh' : '/bin/bash'
+    return `101 1 101 101 S+ ttys001 Tue Nov 17 10:15:00 2026 ${command}\n`
+  })
+  try {
+    vi.resetModules()
+    const { captureProcessTableForShellLifecycle } =
+      await import('../../../main/daemon/terminal-host/terminal-host-inspection-evidence')
+    const snapshot = await captureProcessTableForShellLifecycle(
+      { includeShellLifecycle: true },
+      101
+    )
+    expect(snapshot.rows[0]?.command).toBe('/bin/zsh')
+    expect(snapshot.capturedAgeMs).toBe(100)
+  } finally {
+    vi.useRealTimers()
+    if (originalPlatform) {
+      Object.defineProperty(process, 'platform', originalPlatform)
+    }
+  }
+})

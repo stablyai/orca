@@ -52,7 +52,7 @@ export class Session extends SessionProcessInspection {
   private readonly focusReport = new SessionFocusReport()
 
   constructor(opts: SessionOptions) {
-    super(opts.subprocess)
+    super(opts.subprocess, opts.handoverShellLifecycle)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
     this.incarnationId = opts.incarnationId ?? randomUUID()
@@ -84,7 +84,7 @@ export class Session extends SessionProcessInspection {
       this.subprocess.onData((data) => {
         this.noteOutput()
         if (!this._disposed) {
-          this.shellReady.ingestSubprocessData(data)
+          this.shellReady.ingestSubprocessData(this.shellLifecycle.accept(data))
         }
       })
       this.subprocess.onExit((code, cause) => this.handleSubprocessExit(code, cause))
@@ -154,6 +154,7 @@ export class Session extends SessionProcessInspection {
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */
   writeStartupCommand(data: string): void {
+    this.shellLifecycle.invalidateInput()
     if (this._state !== 'exited' && !this._disposed && !this.shellReady.tryEnqueue(data)) {
       this.writeInput(data)
     }
@@ -302,8 +303,16 @@ export class Session extends SessionProcessInspection {
     handleSessionSubprocessExit(this.teardownContext(), code, cause)
   }
 
-  exportHandoverRecord = (): Promise<HandoverSessionRecord | null> =>
-    exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
+  exportHandoverRecord = async (): Promise<HandoverSessionRecord | null> => {
+    const record = await exportSessionHandoverRecord(
+      this,
+      this.subprocess.rustPtyMeta,
+      this._disposed,
+      this.output
+    )
+    const shellLifecycle = record ? this.prepareShellLifecycleHandover() : undefined
+    return record && shellLifecycle ? { ...record, shellLifecycle } : record
+  }
 
   detachForHandover = (): void => {
     if (this._disposed) {

@@ -1,3 +1,9 @@
+import {
+  observeShellLifecycle,
+  fenceShellLifecycleInspection,
+  unverifiableEvidence,
+  captureProcessTableForShellLifecycle
+} from './terminal-host-inspection-evidence'
 import { win32 as pathWin32 } from 'node:path'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
@@ -7,7 +13,6 @@ import type {
   PtyChildProcessVerdict
 } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
-import { getStrictProcessTableSnapshotWithAge } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
 import { resolveRemoteForegroundEvidence } from '../../providers/foreground/agent-process-batch'
 import type { Session } from '../sessions/session'
 import { resolveSpawnFileForegroundFromRows } from '../pty-subprocess/spawn-file-foreground-process'
@@ -54,6 +59,7 @@ export async function inspectTerminalHostProcess(args: {
   session: Session | null
   currentSession?: () => Session | undefined
   expectedIncarnationId?: string
+  includeShellLifecycle?: boolean
   foregroundOnly?: boolean
   runningWorkSinceMs?: number
   signal?: AbortSignal
@@ -116,6 +122,9 @@ export async function inspectTerminalHostProcess(args: {
       }
     }
   }
+  const lifecycleGeneration = args.includeShellLifecycle
+    ? session.shellLifecycle.generation
+    : undefined
   const canProveIdleShell = !session.processNameIsSpawnFile || session.hasLiveForegroundGroupReader
   // Idle shell panes poll forever; a recent full capture plus the PTY's foreground group answers them in O(1).
   if (
@@ -123,7 +132,8 @@ export async function inspectTerminalHostProcess(args: {
     args.jobMembershipOnly === true &&
     incarnationMatches &&
     process.platform === 'darwin' &&
-    canProveIdleShell
+    canProveIdleShell &&
+    !args.includeShellLifecycle
   ) {
     const shell = await readProvenIdleShell(
       session,
@@ -138,7 +148,7 @@ export async function inspectTerminalHostProcess(args: {
       }
     }
   }
-  if (args.steadyState === true && incarnationMatches) {
+  if (args.steadyState === true && incarnationMatches && !args.includeShellLifecycle) {
     const anchored = await readAnchoredForeground(session)
     if (anchored !== null) {
       args.onTier?.('cheap')
@@ -148,6 +158,7 @@ export async function inspectTerminalHostProcess(args: {
   }
   args.onTier?.('full')
 
+  const lifecycleActivity = args.includeShellLifecycle ? paneActivity(session) : undefined
   const windowsDecision = process.platform === 'win32' && args.steadyState !== true
   let foregroundProcess = windowsDecision ? null : session.getForegroundProcess()
   const decidingRunningWork = args.runningWorkSinceMs !== undefined
@@ -224,10 +235,8 @@ export async function inspectTerminalHostProcess(args: {
   } else {
     try {
       const activity = paneActivity(session)
-      const snapshot = await getStrictProcessTableSnapshotWithAge(
-        args.runningWorkSinceMs,
-        args.signal
-      )
+      const snapshot = await captureProcessTableForShellLifecycle(args, session.pid)
+      childProcessEvidence = snapshot.lifecycleChildren ?? childProcessEvidence
       // A shared capture that started before the pane's latest input or output may predate a child it started.
       const capturedAfterActivity =
         Date.now() - snapshot.capturedAgeMs > session.lastActivityAt &&
@@ -283,11 +292,21 @@ export async function inspectTerminalHostProcess(args: {
       clearSteadyStateAnchor(session)
     }
   }
-  if (!session.isAlive || (args.currentSession && args.currentSession() !== session)) {
-    childProcessEvidence = 'unverifiable'
-    evidence = unverifiableEvidence(args, session, 'session_changed')
-    idleShellProven = false
-  }
+  let shellLifecycle = args.includeShellLifecycle
+    ? await observeShellLifecycle({ ...args, session }, childProcessEvidence, lifecycleGeneration)
+    : undefined
+  args.signal?.throwIfAborted()
+  const fenced = fenceShellLifecycleInspection(
+    { ...args, session, activity: lifecycleActivity },
+    {
+      foregroundProcess,
+      childProcessEvidence,
+      evidence,
+      idleShellProven,
+      shellLifecycle
+    }
+  )
+  ;({ foregroundProcess, childProcessEvidence, evidence, idleShellProven, shellLifecycle } = fenced)
   const nonShellForeground = foregroundProcess !== null && !isShellProcess(foregroundProcess)
   // Agent-only evidence must not erase an ordinary foreground command.
   const ordinaryForeground =
@@ -303,26 +322,7 @@ export async function inspectTerminalHostProcess(args: {
         : childProcessEvidence !== 'no-children',
     ...(childProcessEvidence === undefined ? {} : { childProcessEvidence }),
     foregroundProcessEvidence: evidence,
+    ...(shellLifecycle ? { shellLifecycle } : {}),
     ...(idleShellProven ? { idleShellProven: true as const } : {})
-  }
-}
-
-function unverifiableEvidence(
-  args: {
-    sessionId: string
-    authorityGeneration: string
-    nextObservationEpoch: () => number
-  },
-  session: Session,
-  reason: string
-): RemoteForegroundEvidence {
-  return {
-    authorityGeneration: args.authorityGeneration,
-    observationEpoch: args.nextObservationEpoch(),
-    capturedAgeMs: 0,
-    ptyId: args.sessionId,
-    ptyIncarnationId: session.incarnationId,
-    verdict: 'unverifiable',
-    reason
   }
 }

@@ -7,6 +7,7 @@ import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { DaemonPtyInventoryObservation } from '../../providers/adapter/daemon-pty-inventory-observation'
 import { ProviderRelayHost } from '../../provider-relay/provider-relay-host'
 import { DaemonServer } from '../daemon-server'
+import { HostTerminalPolicy } from '../../admission/host-terminal-policy'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 
@@ -45,7 +46,8 @@ async function daemonWithTerminals(count: number) {
     socketPath,
     tokenPath,
     spawnSubprocess: createMockSubprocess,
-    hostTerminalLedgerDir: join(dir, 'terminals')
+    hostTerminalLedgerDir: join(dir, 'terminals'),
+    terminalLimitPolicy: new HostTerminalPolicy(null, { ORCA_DAEMON_MAX_HOST_TERMINALS: '256' })
   })
   await server.start()
   const adapter = new DaemonPtyAdapter({ socketPath, tokenPath })

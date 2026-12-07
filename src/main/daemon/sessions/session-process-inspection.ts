@@ -1,3 +1,7 @@
+import { prepareShellLifecycleStateLease } from '../../managed-shell-lifecycle-state-file'
+import type { HandoverSessionRecord } from './session-handover-state'
+import type { ManagedShellLifecycleHandoverState } from '../../managed-shell-lifecycle'
+import { ManagedShellLifecycle } from '../../managed-shell-lifecycle'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type {
   ChildProcessVerdictRead,
@@ -11,6 +15,7 @@ import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-s
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
 
 export abstract class SessionProcessInspection {
+  readonly shellLifecycle: ManagedShellLifecycle
   /** Main's launch note for this process; Session feeds it the output that can retire it. */
   readonly launchNote = new SessionLaunchNote()
 
@@ -30,7 +35,47 @@ export abstract class SessionProcessInspection {
   abstract get isAlive(): boolean
   abstract getAppliedSize(): { cols: number; rows: number } | null
 
-  constructor(protected readonly subprocess: SubprocessHandle) {
+  private lifecycleHandoverLease?: ReturnType<typeof prepareShellLifecycleStateLease>
+
+  invalidateShellLifecycleOutputGap(ptyId: number): void {
+    if (this.subprocess.rustPtyMeta?.ptyId === ptyId) {
+      this.shellLifecycle.invalidateOutputGap()
+    }
+  }
+
+  prepareShellLifecycleHandover(): HandoverSessionRecord['shellLifecycle'] {
+    const filter = this.shellLifecycle.exportHandoverState()
+    if (!filter) {
+      return undefined
+    }
+    this.lifecycleHandoverLease ??= prepareShellLifecycleStateLease(
+      this.subprocess.shellLifecycleStatePath
+    )
+    return {
+      filter,
+      ...(this.lifecycleHandoverLease ? { lease: this.lifecycleHandoverLease.receipt } : {})
+    }
+  }
+
+  async abortShellLifecycleHandover(): Promise<void> {
+    await this.lifecycleHandoverLease?.abort()
+    this.lifecycleHandoverLease = undefined
+  }
+
+  commitShellLifecycleHandover(): void {
+    this.lifecycleHandoverLease?.commit()
+    this.lifecycleHandoverLease = undefined
+  }
+
+  constructor(
+    protected readonly subprocess: SubprocessHandle,
+    handover?: ManagedShellLifecycleHandoverState
+  ) {
+    this.shellLifecycle = new ManagedShellLifecycle(
+      subprocess.shellLifecycleBinding,
+      subprocess.shellLifecycleStatePath,
+      handover
+    )
     this.processNameIsSpawnFile = subprocess.processNameIsSpawnFile === true
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
@@ -118,6 +163,7 @@ export abstract class SessionProcessInspection {
 
   /** Every PTY write, queued startup commands included, ends the recorded idle prompt. */
   noteInputWritten(): void {
+    this.shellLifecycle.invalidateInput()
     this.recoveryBarrier.forgetIdlePromptOnInput()
     this._inputWrites += 1
     this.lastInputAt = this._lastActivityAt = Date.now()

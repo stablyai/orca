@@ -1,3 +1,4 @@
+import { prepareManagedShellLifecycle } from '../../managed-shell-lifecycle-launch'
 import { win32 as pathWin32 } from 'node:path'
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
@@ -127,6 +128,7 @@ export function finalizeLocalPtySpawnEnvironment(args: {
     Object.assign(env, shellLaunch.env)
     plan.shellArgs = userShellArgs ?? shellLaunch.args ?? plan.shellArgs
     plan.shellReadyLaunch = spawn.command ? shellLaunch : null
+    prepareManagedShellLifecycle(env, plan.shellPath, plan.shellArgs, shellLaunch.args)
   }
   return historyResult
 }
