@@ -313,7 +313,7 @@ const longOptionDecision = {
   question: 'How should we roll out the new sidebar?',
   replies: [
     {
-      label: 'Run a small beta before enabling the new sidebar for everyone',
+      label: 'Start with a small beta group',
       detail: 'Give testers a week to report issues before opening up the rollout.',
       recommended: true
     },
