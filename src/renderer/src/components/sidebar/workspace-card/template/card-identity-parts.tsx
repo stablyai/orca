@@ -118,7 +118,7 @@ function CardHostBadge({ card, label }: { card: Card; label: string }): React.JS
   return wslDistro && !card.relayedWslHostLabel ? (
     <WslHostMark distro={wslDistro} />
   ) : (
-    <WorktreeHostContextBadge label={label} />
+    <WorktreeHostContextBadge label={label} title={label} />
   )
 }
 
