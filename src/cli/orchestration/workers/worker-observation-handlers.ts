@@ -7,11 +7,8 @@ import {
 } from '../agent-view'
 import { modelWaitText, WORKER_SHOW_VIEW, workerProgressText } from './worker-agent-views'
 import type { WorkerShowResult } from './worker-view-results'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type {
   OrchestrationWorkerReadResult,
@@ -81,13 +78,13 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
   },
 
   'orchestration worker-read': async ({ flags, client, json }) => {
-    const cursorFlag = getOptionalStringFlag(flags, 'cursor')
+    const cursorFlag = getPresentStringFlag(flags, 'cursor')
     const cursor =
       cursorFlag !== undefined && /^\d+$/.test(cursorFlag)
         ? Number.parseInt(cursorFlag, 10)
         : cursorFlag
-    const source = getOptionalStringFlag(flags, 'source')
-    if (source && !['auto', 'transcript', 'terminal'].includes(source)) {
+    const source = getPresentStringFlag(flags, 'source')
+    if (source !== undefined && !['auto', 'transcript', 'terminal'].includes(source)) {
       throw new RuntimeClientError(
         'invalid_argument',
         '--source must be auto, transcript, or terminal'
@@ -98,7 +95,7 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       {
         dispatch: getRequiredStringFlag(flags, 'dispatch'),
         cursor,
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
+        limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
         source: source as OrchestrationWorkerReadSource | undefined
       }
     )

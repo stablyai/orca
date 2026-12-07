@@ -12,6 +12,7 @@ import {
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response'
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { withEffectFreeRefusal } from './effect-free-refusal'
 
 export function invalidArgumentResponse(
   request: RpcRequest,
@@ -34,6 +35,10 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
+  return withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+}
+
+function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {
   if (request.method === 'git.checkout' && error instanceof BranchSwitchLandedWithWarningError) {
     return errorResponse(request.id, meta, 'runtime_error', error.message, {
       outcome: 'landed-with-warning'

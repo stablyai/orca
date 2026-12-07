@@ -2,6 +2,7 @@
 import { dirname, join } from 'node:path'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import {
   ORCAD_LOCAL_SERVE_SELECTION_ENTRY,
   ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
@@ -17,11 +18,13 @@ import {
   orcadServeArgs,
   type ServeOrcaAppArgs
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import {
-  ORCA_SERVE_APPIMAGE_ENV,
-  ORCA_SERVE_DESKTOP_PROFILE_ENV
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
+import {
+  ORCA_SERVE_CANDIDATE_TXN_ENV,
+  ORCA_SERVE_SUPERVISOR_IPC_ENV,
+  ORCAD_SUPERVISOR_IPC_VERSION
+} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
@@ -47,11 +50,15 @@ export async function resolveLocalServeRuntime(
     }
   }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
+  const selectionEnv: NodeJS.ProcessEnv = { ...process.env }
+  deleteEnvKeys(selectionEnv, ['BUN_OPTIONS'])
   try {
     const result = await run({
       program: options.executable,
       args: [entry, FLAGS.userData, options.userDataPath, FLAGS.appRoot, options.appRoot],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      // Run from the executable's real OS directory (entry may live inside app.asar) so BUN_BE_BUN cannot autoload untrusted repo bunfig.toml/.env.
+      cwd: dirname(options.executable),
+      env: { ...selectionEnv, ELECTRON_RUN_AS_NODE: '1', BUN_BE_BUN: '1' },
       // Show pinned-Node download progress so first-run selection does not appear hung.
       stdio: ['ignore', 'pipe', 'inherit'],
       timeoutMs: SELECTION_TIMEOUT_MS
@@ -70,6 +77,55 @@ export async function resolveLocalServeRuntime(
   }
 }
 
+/** What a supervisor that owns its child over IPC adds to the launch; absent, the launch is unchanged. */
+export type OrcadSupervisorOwnership = {
+  /** Set for an update candidate, which serves nothing until this cutover commits. */
+  candidateTransactionId?: string
+}
+
+/** A standalone selection has an empty `entry`: the compiled orcad runs its embedded server. */
+export function orcadServeProcessSpec(
+  selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
+  args: ServeOrcaAppArgs,
+  userDataPath: string,
+  baseEnv: NodeJS.ProcessEnv,
+  webClientRoot?: string,
+  speechRecognizerDir?: string,
+  appImagePath?: string,
+  supervisor?: OrcadSupervisorOwnership
+): ProcessSpec {
+  const env: NodeJS.ProcessEnv = {
+    ...baseEnv,
+    // The desktop's profile: its instance lock makes the two refuse each other.
+    ORCA_USER_DATA: userDataPath,
+    ORCA_VERSION: selection.version,
+    // Always set: a value inherited from an Orca terminal would name another install's copy.
+    [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
+    [ORCA_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
+    // A service manager restarts this server, so it must not run terminals that die with it.
+    [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : '',
+    // The child clears both on start, so nothing it launches inherits this supervisor.
+    ...(supervisor
+      ? {
+          [ORCA_SERVE_SUPERVISOR_IPC_ENV]: ORCAD_SUPERVISOR_IPC_VERSION,
+          [ORCA_SERVE_CANDIDATE_TXN_ENV]: supervisor.candidateTransactionId ?? ''
+        }
+      : {})
+  }
+  const inherited: ProcessSpec['stdio'] =
+    args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
+  // Inherited BUN_BE_BUN would run compiled orcad as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
+  deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  return {
+    program: selection.runtime,
+    args: [...(selection.entry ? [selection.entry] : []), ...orcadServeArgs(args, webClientRoot)],
+    detached: args.recipeJson === true,
+    cwd: dirname(selection.entry || selection.runtime),
+    stdio: supervisor ? ['inherit', 'inherit', 'inherit', 'ipc'] : inherited,
+    env
+  }
+}
+
 /** Electron serve binds every interface (`exposeNetworkByDefault`); orcad does it on request. */
 export function serveWithOrcad(
   selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
@@ -83,26 +139,15 @@ export function serveWithOrcad(
   speechRecognizerDir?: string,
   appImagePath?: string
 ): Promise<number> {
-  const spec: ProcessSpec = {
-    program: selection.runtime,
-    args: [selection.entry, ...orcadServeArgs(args, webClientRoot)],
-    detached: args.recipeJson === true,
-    cwd: dirname(selection.entry),
-    stdio: args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit',
-    env: {
-      ...baseEnv,
-      // The desktop's profile: its instance lock makes the two refuse each other.
-      ORCA_USER_DATA: userDataPath,
-      ORCA_VERSION: selection.version,
-      // Always set: a value inherited from an Orca terminal would name another install's copy.
-      [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
-      [ORCA_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
-      // Shares the desktop's profile, so it must ask like the desktop, never grant on its own.
-      [ORCA_SERVE_DESKTOP_PROFILE_ENV]: '1',
-      // A service manager restarts this server, so it must not run terminals that die with it.
-      [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : ''
-    }
-  }
+  const spec = orcadServeProcessSpec(
+    selection,
+    args,
+    userDataPath,
+    baseEnv,
+    webClientRoot,
+    speechRecognizerDir,
+    appImagePath
+  )
   const spawnChild = shouldRedactSupervisedStdout(args.supervise === true)
     ? redactingSpawn(spawnProcess)
     : spawnProcess

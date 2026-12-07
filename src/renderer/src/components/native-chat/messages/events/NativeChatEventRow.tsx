@@ -189,6 +189,7 @@ export function NativeChatEventRow({
   buttonRef,
   clampDetails = true,
   detailsAreRows = false,
+  chevronInline = false,
   className
 }: {
   icon: React.ReactNode
@@ -212,12 +213,15 @@ export function NativeChatEventRow({
   /** Reports cut at about four lines; a short list of links shows whole. */
   clampDetails?: boolean
   detailsAreRows?: boolean
+  /** The chevron follows the words, always shown, as a summary row's only control. */
+  chevronInline?: boolean
   className?: string
 }): React.JSX.Element {
   const disclosure = useNativeChatDisclosure(disclosureKey, defaultOpen)
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const t = useTranslate()
-  const time = useNativeChatMessageTimeLabel(timestamp)
+  const toggles = details !== undefined && details !== null && details !== false
+  const time = useNativeChatMessageTimeLabel(toggles ? timestamp : null)
   const state =
     badge === 'running'
       ? t('components.native-chat.eventRow.running', 'Running')
@@ -225,7 +229,6 @@ export function NativeChatEventRow({
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
   const detailsId = useId()
-  const toggles = details !== undefined && details !== null && details !== false
   const open = openProp ?? disclosure.open
   const hasTime = timestamp !== undefined && timestamp !== null
   // Find searches drawn text: while it has a query, folded details are drawn so it can reach them.
@@ -273,9 +276,18 @@ export function NativeChatEventRow({
           {state && !toggles ? <span className="sr-only">{state}, </span> : null}
           {rowParts(children)}
         </span>
+        {toggles && chevronInline ? (
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'pointer-events-none relative mt-[5px] -ml-0.5 size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+              shown && 'rotate-90'
+            )}
+          />
+        ) : null}
         {/* With a pointer the controls lie over the row's end and take no width until shown; touch keeps them in line.
             Over a row button, clicks on the chevron and time fall through to it; only the action takes them. */}
-        {action || toggles || hasTime ? (
+        {action || (toggles && !chevronInline) || hasTime ? (
           <span
             className={cn(
               'relative ml-auto flex h-6 shrink-0 items-center gap-1.5 pl-2',
@@ -296,11 +308,11 @@ export function NativeChatEventRow({
                 {action}
               </span>
             ) : null}
-            {toggles ? (
+            {toggles && !chevronInline ? (
               <ChevronRight
                 aria-hidden
                 className={cn(
-                  'pointer-events-none size-3.5 shrink-0 transition-transform',
+                  'pointer-events-none size-3.5 shrink-0 transition-transform [[data-native-chat-bot-fold-member]_&]:order-last [[data-native-chat-bot-fold-member]_&]:translate-x-1.25',
                   shown && 'rotate-90'
                 )}
               />

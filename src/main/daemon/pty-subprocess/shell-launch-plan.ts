@@ -3,7 +3,6 @@ import {
   isWindowsGitBashShellPath,
   resolveWindowsGitBashShellPath
 } from '../../pty/shell-startup/git-bash'
-import { isPwshAvailable } from '../../pty/shell-startup/pwsh'
 import {
   isHostCodexHomeForWsl,
   isWslCodexHomeForHost
@@ -14,11 +13,7 @@ import {
   resolveSafePtyDefaultCwd,
   assertSafeAgentStartupCwd
 } from '../../providers/working-directory/default-cwd'
-import {
-  resolveEffectiveWindowsPowerShell,
-  shouldProbeWindowsPowerShellAvailability,
-  type WindowsPowerShellShellFamily
-} from '../../providers/shell-launch/windows/powershell'
+import { resolveWindowsPowerShellLaunch } from '../../providers/shell-launch/windows/powershell-executable'
 import {
   buildWindowsPowerShellSpawnAttempts,
   type WindowsShellSpawnAttempt
@@ -40,7 +35,7 @@ import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { getShellLaunchConfig, resolvePtyShellPath } from '../shell-readiness/shell-ready'
 import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
@@ -74,31 +69,18 @@ export function createPtyShellLaunchPlan(
   let validationCwd = spawnCwd
 
   if (process.platform === 'win32') {
-    const normalizedShellFamily = pathWin32.basename(shellPath).toLowerCase()
     const resolvedGitBashPath = resolveWindowsGitBashShellPath(shellPath)
-    const resolvedShellFamily: WindowsPowerShellShellFamily =
-      normalizedShellFamily === 'powershell.exe' || normalizedShellFamily === 'pwsh.exe'
-        ? normalizedShellFamily
-        : normalizedShellFamily === 'cmd.exe' || normalizedShellFamily === 'wsl.exe'
-          ? normalizedShellFamily
-          : undefined
-    const shouldProbePwsh = shouldProbeWindowsPowerShellAvailability({
-      shellFamily: resolvedShellFamily,
-      implementation: opts.terminalWindowsPowerShellImplementation
-    })
     const shouldResolvePowerShellFamily =
       opts.terminalWindowsPowerShellImplementation !== undefined ||
       pathWin32.basename(shellPath) === shellPath
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellPath.trim() === WINDOWS_GIT_BASH_SHELL) {
+    } else if (isWindowsGitBashShell(shellPath)) {
       shellPath = 'powershell.exe'
     } else {
       shellPath = shouldResolvePowerShellFamily
-        ? (resolveEffectiveWindowsPowerShell({
-            shellFamily: resolvedShellFamily,
-            implementation: opts.terminalWindowsPowerShellImplementation,
-            pwshAvailable: shouldProbePwsh ? isPwshAvailable() : false
+        ? (resolveWindowsPowerShellLaunch(shellPath, opts.terminalWindowsPowerShellImplementation, {
+            env
           }) ?? shellPath)
         : shellPath
     }
@@ -113,7 +95,8 @@ export function createPtyShellLaunchPlan(
       cwd: spawnCwd,
       defaultCwd: resolveSafePtyDefaultCwd(),
       wslContext: resolvedWslContext,
-      startupCommand: opts.command
+      startupCommand: opts.command,
+      resolveOptions: { env }
     })
     const primaryAttempt = windowsFallbackAttempts[0]
     if (primaryAttempt) {
@@ -217,6 +200,7 @@ export function createPtyShellLaunchPlan(
       {
         hasStartupCommand: Boolean(opts.command),
         inheritedXdgDataDirs: env.XDG_DATA_DIRS,
+        inheritedZdotdir: env.ZDOTDIR,
         shellArgs: userShellArgs
       }
     )

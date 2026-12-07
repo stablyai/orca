@@ -1,6 +1,10 @@
 import { useLayoutEffect, useState } from 'react'
 import { measureElement, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
 import { useNativeChatViewMemory } from '../../pane/ownership/native-chat-view-memory'
+import {
+  createMermaidRowSizeTracker,
+  type MermaidRowSizeTracker
+} from './native-chat-mermaid-row-sizes'
 
 const KEPT_ROW_SIZE_SETS = 1
 export type KeptRowSizes = { width: number | undefined; rows: VirtualItem[] }
@@ -15,6 +19,31 @@ const pendingSeededKeys = new WeakMap<VirtualizerHandle, Set<VirtualItem['key']>
 const outgoingSwapRows = new WeakMap<VirtualizerHandle, VirtualItem[]>()
 const lastCommittedWidth = new WeakMap<VirtualizerHandle, number | undefined>()
 const lastCommittedVirtualItems = new WeakMap<VirtualizerHandle, readonly VirtualItem[]>()
+const mermaidRowSizeTrackers = new WeakMap<VirtualizerHandle, MermaidRowSizeTracker>()
+
+function mermaidRowSizeTracker(instance: VirtualizerHandle): MermaidRowSizeTracker {
+  let tracker = mermaidRowSizeTrackers.get(instance)
+  if (!tracker) {
+    tracker = createMermaidRowSizeTracker()
+    mermaidRowSizeTrackers.set(instance, tracker)
+  }
+  return tracker
+}
+
+export function mermaidDiagramCountChanged(
+  instance: VirtualizerHandle,
+  key: VirtualItem['key']
+): boolean {
+  return mermaidRowSizeTrackers.get(instance)?.diagramCountChanged(key) === true
+}
+
+/** Discard Mermaid diagram baselines for rows that left the transcript while keeping active ones. */
+export function retainMermaidRowSizes(
+  instance: VirtualizerHandle,
+  keys: ReadonlySet<VirtualItem['key']>
+): void {
+  mermaidRowSizeTrackers.get(instance)?.retain(keys)
+}
 
 function measuredRowsExcludingUnverifiedSeeds(
   virtualizer: VirtualizerHandle,
@@ -52,21 +81,28 @@ export function useNativeChatKeptRowSizesState(
 
 /**
  * Wraps TanStack's default `measureElement` to retire each seeded key only once it receives
- * a real ResizeObserver measurement (`entry !== undefined`).
+ * a real ResizeObserver measurement (`entry !== undefined`), and feeds each measurement to the
+ * row's Mermaid size tracker.
  */
 export function measureNativeChatRowElement(
   element: Element,
   entry: ResizeObserverEntry | undefined,
   instance: VirtualizerHandle
 ): number {
+  const key = instance.options.getItemKey(instance.indexFromElement(element))
   if (entry !== undefined && !instance.options.useCachedMeasurements) {
     const pending = pendingSeededKeys.get(instance)
     if (pending && pending.size > 0) {
-      const index = instance.indexFromElement(element)
-      pending.delete(instance.options.getItemKey(index))
+      pending.delete(key)
     }
   }
-  return measureElement(element, entry, instance)
+  const size = measureElement(element, entry, instance)
+  mermaidRowSizeTracker(instance).noteMeasurement(
+    key,
+    element,
+    instance.itemSizeCache.get(key) !== size
+  )
+  return size
 }
 
 /**
@@ -90,6 +126,7 @@ export function syncVirtualizerKeptRowSizesOnSwap(
   }
   virtualizerTranscriptKey.set(virtualizer, transcriptKey)
   checkedTranscriptKey.delete(virtualizer)
+  mermaidRowSizeTrackers.delete(virtualizer)
   outgoingSwapRows.set(
     virtualizer,
     measuredRowsExcludingUnverifiedSeeds(

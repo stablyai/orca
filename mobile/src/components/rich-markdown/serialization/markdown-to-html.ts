@@ -1,4 +1,4 @@
-import { escapeAttr, escapeLiteralHtml } from './markdown-escaping'
+import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { renderListItems } from './markdown-list-render'
 import { isThematicBreak, parseListTree } from './markdown-list-parse'
@@ -9,7 +9,10 @@ import type { RichMarkdownEditorScope } from '../document/document-scope'
 
 /** Whether a line opens a block of its own, which is what ends the paragraph being gathered. */
 export function isBlockStart(line: string): boolean {
-  return /^(```|#{1,6}\s+|>\s?|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) || isThematicBreak(line)
+  return (
+    /^( {0,3}```| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    isThematicBreak(line)
+  )
 }
 
 // Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
@@ -21,6 +24,8 @@ const withoutTrailingSpaces = (markdown: string) =>
     .trim()
 const unquote = (markdown: string) => withoutTrailingSpaces(markdown.replace(/^> ?/gm, ''))
 const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
+
+type QuoteEntry = { start: number; end: number; html: string }
 
 // Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves; the list reader drops continuation and lazy lines.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
@@ -44,6 +49,41 @@ function quoteMarkup(probe: () => Element, quote: string[], structured: string):
   return blockMarkdown(element) === structuredMarkdown ? structured : literal
 }
 
+// A code block always keeps its <pre> markup (the literal paragraph turns fences into inline code),
+// while contiguous non-<pre> runs around it still go through round-trip preservation.
+function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: QuoteEntry[]): string {
+  if (entries.length === 0) {
+    return '<p><br /></p>'
+  }
+  const resolved: string[] = []
+  let runStart = -1
+  let runEnd = -1
+  let runHtml: string[] = []
+  const flushRun = () => {
+    if (runHtml.length === 0) {
+      return
+    }
+    resolved.push(quoteMarkup(probe, quote.slice(runStart, runEnd), runHtml.join('\n')))
+    runStart = -1
+    runEnd = -1
+    runHtml = []
+  }
+  for (const entry of entries) {
+    if (entry.html.includes('<pre')) {
+      flushRun()
+      resolved.push(entry.html)
+    } else {
+      if (runStart === -1) {
+        runStart = entry.start
+      }
+      runEnd = entry.end
+      runHtml.push(entry.html)
+    }
+  }
+  flushRun()
+  return resolved.join('\n')
+}
+
 // Read fenced/table/list blocks by their own consumed line runs, not flat replacements; empty source still needs paragraph for placeholder.
 // Inside a list item paragraphs read `<br>` tokens, the item writer's only line-break spelling.
 export function markdownToHtml(
@@ -53,8 +93,19 @@ export function markdownToHtml(
 ): string {
   let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   let html: string[] = []
+  let quoteEntries: QuoteEntry[] | null = null
   let index = 0
-  const parents: { lines: string[]; html: string[]; index: number }[] = []
+  const parents: {
+    lines: string[]
+    html: string[]
+    entries: QuoteEntry[] | null
+    start: number
+    index: number
+  }[] = []
+  const pushBlock = (start: number, end: number, markup: string) => {
+    html.push(markup)
+    quoteEntries?.push({ start, end, html: markup })
+  }
   let quoteProbe: Element | null = null
   // Inert document so probed images and links never load.
   const probe = () =>
@@ -68,11 +119,12 @@ export function markdownToHtml(
       if (!parent) {
         break
       }
-      const markup = quoteMarkup(probe, lines, html.join('\n') || '<p><br /></p>')
+      const markup = resolveQuoteBlocks(probe, lines, quoteEntries ?? [])
       lines = parent.lines
       html = parent.html
+      quoteEntries = parent.entries
       index = parent.index
-      html.push(`<blockquote>${markup}</blockquote>`)
+      pushBlock(parent.start, index, `<blockquote>${markup}</blockquote>`)
       continue
     }
     const line = lines[index] ?? ''
@@ -80,25 +132,29 @@ export function markdownToHtml(
       index += 1
       continue
     }
+    const blockStart = index
     const fence = openingFence(line)
     if (fence) {
       index += 1
       const code: string[] = []
+      const fenceIndent = new RegExp(`^ {0,${fence.indent}}`)
       while (index < lines.length && !closesFence(lines[index] ?? '', fence.fence)) {
-        code.push(lines[index] ?? '')
+        code.push((lines[index] ?? '').replace(fenceIndent, ''))
         index += 1
       }
       if (index < lines.length) {
         index += 1
       }
-      html.push(
-        `<pre data-language="${escapeAttr(fence.language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
+      pushBlock(
+        blockStart,
+        index,
+        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
       )
       continue
     }
     if (isThematicBreak(line)) {
-      html.push('<hr />')
       index += 1
+      pushBlock(blockStart, index, '<hr />')
       continue
     }
     if (
@@ -118,31 +174,38 @@ export function markdownToHtml(
         index += 1
       }
       const head = headers.map((cell) => `<th>${renderInline(cell, true)}</th>`).join('')
+      // Short rows pad to the header width; wider rows keep every cell so none of their text drops on save.
       const body = rows
-        .map(
-          (row) =>
-            `<tr>${headers.map((_, cellIndex) => `<td>${renderInline(row[cellIndex] ?? '', true)}</td>`).join('')}</tr>`
-        )
+        .map((row) => {
+          const cells =
+            row.length < headers.length ? headers.map((_, cellIndex) => row[cellIndex] ?? '') : row
+          return `<tr>${cells.map((cell) => `<td>${renderInline(cell, true)}</td>`).join('')}</tr>`
+        })
         .join('')
-      html.push(`<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`)
+      pushBlock(
+        blockStart,
+        index,
+        `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+      )
       continue
     }
-    const heading = line.match(/^(#{1,6})\s+(.+)$/)
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+)$/)
     if (heading) {
       const level = heading[1]!.length
-      html.push(`<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
       index += 1
+      pushBlock(blockStart, index, `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
       continue
     }
-    if (/^>\s?/.test(line)) {
+    if (/^ {0,3}>/.test(line)) {
       const quote: string[] = []
-      while (index < lines.length && /^>\s?/.test(lines[index] ?? '')) {
-        quote.push((lines[index] ?? '').replace(/^>\s?/, ''))
+      while (index < lines.length && /^ {0,3}>/.test(lines[index] ?? '')) {
+        quote.push((lines[index] ?? '').replace(/^ {0,3}>\s?/, ''))
         index += 1
       }
-      parents.push({ lines, html, index })
+      parents.push({ lines, html, entries: quoteEntries, start: blockStart, index })
       lines = quote
       html = []
+      quoteEntries = []
       index = 0
       continue
     }
@@ -150,10 +213,12 @@ export function markdownToHtml(
       const list = parseListTree(lines, index)
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
-        html.push(
+        index = list.nextIndex
+        pushBlock(
+          blockStart,
+          index,
           renderListItems(scope, list.items, (content) => markdownToHtml(scope, content, true))
         )
-        index = list.nextIndex
         continue
       }
     }
@@ -176,7 +241,9 @@ export function markdownToHtml(
       paragraph.push(lines[index] ?? '')
       index += 1
     }
-    html.push(
+    pushBlock(
+      blockStart,
+      index,
       `<p>${renderInline(paragraph.join('\n'), insideListItem).replace(/\n/g, '<br />')}</p>`
     )
   }

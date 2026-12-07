@@ -132,6 +132,11 @@ export function updatePersistedUI(
     groupBy: durableUpdates.groupBy
       ? normalizeGroupBy(durableUpdates.groupBy)
       : normalizeGroupBy(operations.state.ui?.groupBy),
+    // An older client picks a grouping with groupBy alone, which must leave Host too.
+    groupByHost:
+      sanitizedUpdates.groupByHost !== undefined
+        ? sanitizedUpdates.groupByHost === true
+        : sanitizedUpdates.groupBy === undefined && operations.state.ui?.groupByHost === true,
     sortBy: durableUpdates.sortBy
       ? normalizeSortBy(durableUpdates.sortBy)
       : normalizeSortBy(operations.state.ui?.sortBy),
@@ -202,6 +207,10 @@ export function updatePersistedUI(
       sanitizedUpdates.agentsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.agentsVisibleHostIds)
         : normalizeVisibleExecutionHostIds(operations.state.ui?.agentsVisibleHostIds),
+    botsVisibleHostIds:
+      sanitizedUpdates.botsVisibleHostIds !== undefined
+        ? normalizeVisibleExecutionHostIds(sanitizedUpdates.botsVisibleHostIds)
+        : normalizeVisibleExecutionHostIds(operations.state.ui?.botsVisibleHostIds),
     workspaceHostOrder:
       sanitizedUpdates.workspaceHostOrder !== undefined
         ? normalizeExecutionHostOrder(sanitizedUpdates.workspaceHostOrder)

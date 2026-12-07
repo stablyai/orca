@@ -42,11 +42,21 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
+/** The working directory a launch's process spawns in; see `AcpLaunchSpec.processCwd`. */
+export async function acpProcessCwd(launch: {
+  spec: Pick<AcpLaunchSpec, 'processCwd'>
+  cwd: string
+  env: Readonly<Record<string, string | undefined>>
+}): Promise<string> {
+  return (await launch.spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd
+}
+
 /** Resolves user launch overrides (filtered user args and fullAccess under `own`), gated off for read-only/tool-free runs. */
 export async function resolveAcpLaunchUserOverrides(
   invocation: Pick<AcpLaunchInvocation, 'spec' | 'env' | 'kept'>,
   basis: Pick<StructuredAgentLaunchBasis, 'permissionMode' | 'readOnly' | 'toolFree' | 'record'>,
-  resolveLaunchArgs?: () => Promise<string[]> | string[]
+  resolveLaunchArgs?: () => Promise<string[]> | string[],
+  cwd?: string
 ): Promise<{ userArgs: string[]; kept: AcpKeptLaunch | undefined; fullAccess: boolean }> {
   const { spec, env } = invocation
   const allowUserOverrides = !basis.readOnly && !basis.toolFree
@@ -55,7 +65,7 @@ export async function resolveAcpLaunchUserOverrides(
   if (allowUserOverrides && kept !== 'only' && spec.userLaunchArgs) {
     try {
       const raw = resolveLaunchArgs ? await resolveLaunchArgs() : (basis.record.launchArgs ?? [])
-      userArgs = spec.userLaunchArgs(raw, env)
+      userArgs = spec.userLaunchArgs(raw, env, cwd)
     } catch (error) {
       if (!kept) {
         throw error

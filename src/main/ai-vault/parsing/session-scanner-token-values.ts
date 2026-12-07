@@ -12,7 +12,11 @@ export function tokenTotal(value: unknown): number {
     return explicitTotal
   }
 
+  // OpenCode nests its cache buckets as tokens.cache.{read,write}.
+  const nestedCache = asRecord(usage.cache)
   const fields: unknown[] = [
+    nestedCache?.read,
+    nestedCache?.write,
     usage.input,
     usage.inputTokens,
     usage.input_tokens,

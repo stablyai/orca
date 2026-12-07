@@ -13,8 +13,9 @@ import type { ConnectorCloudStatus } from '../../../shared/bots/connector-cloud-
 /** What a host's bots.list says of its link to Orca Cloud. */
 export type BotHostConnectorStatus = ConnectorCloudStatus
 
-/** A listed host is read while connected; a disconnected one keeps its last read, shown dimmed. */
-export type BotHostState = 'live' | 'offline'
+/** A listed host is read while connected; a disconnected one keeps its last read, shown dimmed. A
+ *  shared agent accepted moments ago is connecting: not callable yet, but not away either. */
+export type BotHostState = 'live' | 'connecting' | 'offline'
 
 export type BotHostEntry = {
   state: BotHostState
@@ -32,6 +33,8 @@ export type BotHostEntry = {
   connectorStatus: BotHostConnectorStatus | undefined
   // Each bot's waits from the last full read; an older host sends none.
   waits: BotListWaits
+  // The agents showing a paired server's prompt, from the last full read; an older host sends none.
+  pairedServerAskBotIds: readonly string[]
   // Each bot's Needs you items that aren't stale, from this session's last full read or items notice;
   // an older host sends none, and a kept list never carries them.
   // With each counted bot's newest event by anyone but its owner among those items (`othersLast`; an older
@@ -53,18 +56,44 @@ export function emptyBotHostEntry(state: BotHostState): BotHostEntry {
     connectorNeedsSignIn: false,
     connectorStatus: undefined,
     waits: {},
+    pairedServerAskBotIds: [],
     needsYou: undefined,
     needsYouAt: undefined,
     needsYouStaleAt: undefined
   }
 }
 
+function normalizeShareViewer(viewer: Bot['shareViewer']): Bot['shareViewer'] {
+  if (!viewer) {
+    return viewer
+  }
+  const ownerName = viewer.ownerName?.trim() || null
+  const teammatesChanged = viewer.teammates.some((person) => person.name !== person.name.trim())
+  if (ownerName === viewer.ownerName && !teammatesChanged) {
+    return viewer
+  }
+  return {
+    ...viewer,
+    ownerName,
+    teammates: teammatesChanged
+      ? viewer.teammates.map((person) => ({ ...person, name: person.name.trim() }))
+      : viewer.teammates
+  }
+}
+
 /** Every bot names the host that listed it; a host stores `local` for its own bots. */
 export function stampBotHostEntries(hostId: ExecutionHostId, bots: readonly Bot[]): readonly Bot[] {
-  return bots.every((bot) => bot.hostId === hostId)
-    ? bots
-    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stored type names only the host's own `local`; the listing host is the truth here.
-      bots.map((bot) => ({ ...bot, hostId }) as Bot)
+  let changed = false
+  const next = bots.map((bot) => {
+    const shareViewer = normalizeShareViewer(bot.shareViewer)
+    if (bot.hostId === hostId && shareViewer === bot.shareViewer) {
+      return bot
+    }
+    changed = true
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stored type names only the host's own `local`; the listing host is the truth here.
+    return { ...bot, hostId, ...(shareViewer !== undefined ? { shareViewer } : {}) } as Bot
+  })
+  return changed ? next : bots
 }
 
 /** A paired server first listed this session starts from its kept last read, if any. */
@@ -80,6 +109,7 @@ export function startingBotHostEntry(hostId: ExecutionHostId, state: BotHostStat
         connectorNeedsSignIn: kept.connectorNeedsSignIn,
         connectorStatus: kept.connectorStatus,
         waits: kept.waits,
+        pairedServerAskBotIds: [],
         needsYou: undefined,
         needsYouAt: undefined,
         needsYouStaleAt: undefined
@@ -115,6 +145,7 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
     entry.threadReplies,
     entry.webhooks,
     entry.waits,
+    entry.pairedServerAskBotIds,
     entry.needsYou,
     entry.connectorNeedsSignIn,
     entry.connectorStatus

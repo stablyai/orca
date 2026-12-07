@@ -43,6 +43,8 @@ export type BotChatTreeEntry = {
   chatOfRecord: Map<string, string>
   /** Records changed in place since the build. */
   dirtySessions: Set<string>
+  /** Brand-new home records created since the build, pending incremental addition. */
+  addedSessions: Set<string>
   /** Chats joined, left, moved or were cleared: rebuild. */
   full: boolean
   creatorSessions: Set<string>
@@ -70,6 +72,7 @@ export function newBotChatTreeEntry(
       [...build.sessionOfChat].map(([chatId, sessionId]) => [sessionId, chatId])
     ),
     dirtySessions: new Set(),
+    addedSessions: new Set(),
     full: false,
     creatorSessions: new Set(),
     creatorPanes: new Set(),

@@ -2,6 +2,10 @@
 // session address does; `--chat new` starts a new chat for it.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
+  terminalWorkerStartCommand,
+  terminalWorkerTargetOfRef
+} from '../../../../../../shared/bots/bot-item-terminal-ref'
+import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
@@ -13,7 +17,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { resolveItem } from '../../bots-items-write-support'
-import { botChatTakingMail } from '../../bots-chats'
+import { botChatMailReach, botChatTakingMail } from '../../bots-chats'
 import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -52,7 +56,10 @@ export async function routeBotMail(
     callerSessionId
   )
   assertNoStatusFiles(statusSender, input.params.files)
-  const chat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const rawChat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const chat = input.homeOnceClosed
+    ? await chatUnlessClosed(context.runtime, input.to, rawChat)
+    : rawChat
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
@@ -78,6 +85,29 @@ export async function routeBotMail(
   return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
 }
 
+/** Drops a named chat to Home Chat only when that chat is confirmed closed, never on transient
+ *  unverifiable lineage or missing records. */
+async function chatUnlessClosed(
+  runtime: OrcaRuntimeService,
+  to: string,
+  chat: string | undefined
+): Promise<string | undefined> {
+  if (chat === undefined || chat === BOT_NEW_CHAT) {
+    return chat
+  }
+  const name = parseBotAddress(to)
+  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  if (!bot) {
+    return chat
+  }
+  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
+  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  if (!sessionId) {
+    return chat
+  }
+  return (await botChatMailReach(runtime, bot, sessionId)).kind === 'closed' ? undefined : chat
+}
+
 /** `--item <n>` names the chat that owns item n while it takes mail, else the Home Chat, as the
  *  item's own change mail goes. */
 async function chatForItem(
@@ -96,7 +126,7 @@ async function chatForItem(
       'Pass --item or --chat, not both. Nothing was sent.'
     )
   }
-  const bot = addressedBot(runtime, to, '--item')
+  const bot = addressedBot(runtime, to, '--item', item)
   const record = await resolveItem(runtime.botItems.store(), item)
   if (record.ownerBotId === statusSender?.id) {
     return undefined
@@ -110,9 +140,17 @@ async function chatForItem(
   return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
 }
 
-function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string): Bot {
+function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, item?: string): Bot {
   const name = parseBotAddress(to)
   if (name === null) {
+    const terminal = flag === '--item' ? terminalWorkerTargetOfRef(to) : null
+    if (terminal !== null) {
+      const itemRef = item?.trim() || '<n>'
+      throw new OrchestrationError(
+        'invalid_argument',
+        `--item names one of a bot's items, so send it with --to bot:<name>. To hand the task to that running agent, run \`${terminalWorkerStartCommand(terminal, itemRef)}\`.`
+      )
+    }
     throw new OrchestrationError(
       'invalid_argument',
       `${flag} names one of a bot's ${flag === '--chat' ? 'chats' : 'items'}, so send it with --to bot:<name>.`

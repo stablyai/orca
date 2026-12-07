@@ -256,12 +256,14 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
           const origAll = stmt.all.bind(stmt)
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
           stmt.all = ((...args: Parameters<typeof origAll>) => {
-            if (/^\s*SELECT\b/i.test(sql)) {
-              const details = origPrepare(`EXPLAIN QUERY PLAN ${sql}`)
-                .all(...args)
-                .map((row) => String(row.detail))
-              executedPlans.push(details)
+            // The reader client's one-time PRAGMA database_list is not a row read.
+            if (!/^\s*SELECT\b/i.test(sql)) {
+              return origAll(...args)
             }
+            const details = origPrepare(`EXPLAIN QUERY PLAN ${sql}`)
+              .all(...args)
+              .map((row) => String(row.detail))
+            executedPlans.push(details)
             const rows = origAll(...args)
             rowsReadDuringScan += rows.length
             return rows

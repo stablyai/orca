@@ -7,11 +7,10 @@ import type {
   AgentPromptExpectedBinding,
   RuntimeAgentPromptWriteOptions
 } from './agent-prompt-write-options'
-import { waitForAgentPromptPromise } from './agent-prompt-signals'
+import { assertAgentPromptRequestActive, waitForAgentPromptPromise } from './agent-prompt-signals'
 import { OrcaRuntimeWithResubmitHeldAgentPrompt } from './terminal-agent-prompt-resubmit'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
-import { hasAntigravityAnnouncementBanner } from '../wait/antigravity-readiness-screen'
 import {
   projectTerminalVisibleLines,
   restoreProjectedComposerDraft
@@ -32,20 +31,47 @@ function readSubmitHoldOnScreen(
   const lines = holdsBrief
     ? screen.lines
     : restoreProjectedComposerDraft(screen.lines, screen.draft)
-  const reason = detectTerminalWaitBlockedReason(lines.join('\n'))
-  // Why: if the brief is already sitting in agy's composer, an announcement card that appeared after paste won't swallow Enter.
-  if (
-    holdsBrief &&
-    reason === 'agent-startup-menu-prompt' &&
-    hasAntigravityAnnouncementBanner(lines)
-  ) {
-    return null
-  }
-  return reason
+  return detectTerminalWaitBlockedReason(lines.join('\n'))
 }
 
 /** Checks a prompt write runs before it types or submits. */
 export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeWithResubmitHeldAgentPrompt {
+  protected createAgentPromptWritabilityGuard(
+    handle: string,
+    ptyId: string,
+    generation: number,
+    incarnationId: string | null | undefined,
+    options: Pick<RuntimeAgentPromptWriteOptions, 'expectedBinding' | 'beforeWrite'>
+  ): {
+    assertWritable: (signal: AbortSignal) => void
+    beforeWrite: (signal: AbortSignal) => Promise<void>
+  } {
+    const assertWritable = (signal: AbortSignal): void => {
+      assertAgentPromptRequestActive(signal)
+      this.assertAgentPromptGeneration(ptyId, generation)
+      this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+      if (incarnationId != null && this.ptysById.get(ptyId)?.incarnationId !== incarnationId) {
+        throw new Error('terminal_handle_stale')
+      }
+      this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
+      if (this.isPtyStopRequested(ptyId)) {
+        throw new Error('terminal_not_writable')
+      }
+    }
+    const beforeWrite = async (signal: AbortSignal): Promise<void> => {
+      assertWritable(signal)
+      await waitForAgentPromptPromise(
+        Promise.resolve().then(() => {
+          assertWritable(signal)
+          return options.beforeWrite?.(ptyId)
+        }),
+        signal
+      )
+      assertWritable(signal)
+    }
+    return { assertWritable, beforeWrite }
+  }
+
   protected assertAgentPromptExpectedBinding(
     handle: string,
     expected: AgentPromptExpectedBinding | undefined
@@ -80,64 +106,66 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     onPermission?: RuntimeAgentPromptWriteOptions['onPermission']
   ): Promise<{
     baseline: AgentPromptActivity
-    assertSafe: (current?: AgentPromptActivity) => Promise<void>
-    assertSubmitSafe: (
-      current: AgentPromptActivity,
-      signal: AbortSignal,
-      waitTextCache: AgentPromptWaitTextCache
-    ) => Promise<AgentPromptActivity>
-  }> {
-    const confirm = async (
-      baseline: AgentPromptActivity | null,
+    /** Asserts safe synchronously when caught up; returns a catch-up promise only when lagging. */
+    checkSafe: () => Promise<void> | null
+    assertSafe: (current?: AgentPromptActivity) => void
+    catchUpIfLagging: (
       current: AgentPromptActivity,
       signal: AbortSignal,
       waitTextCache?: AgentPromptWaitTextCache
-    ): Promise<AgentPromptActivity> => {
-      if (
-        current.status !== 'permission' ||
-        (baseline !== null && current.permissionSequence > baseline.permissionSequence) ||
-        !isHeadlessScreenLagging(
-          this.headlessTerminals.get(ptyId),
-          this.getPtyOutputSequence(ptyId)
-        )
-      ) {
-        return current
-      }
+    ) => Promise<void> | null
+    assertSubmitSafe: (current: AgentPromptActivity) => void
+  }> {
+    const needsCatchUp = (
+      guardBaseline: AgentPromptActivity | null,
+      current: AgentPromptActivity
+    ): boolean =>
+      current.status === 'permission' &&
+      (guardBaseline === null || current.permissionSequence <= guardBaseline.permissionSequence) &&
+      isHeadlessScreenLagging(this.headlessTerminals.get(ptyId), this.getPtyOutputSequence(ptyId))
+    const catchUp = async (
+      signal: AbortSignal,
+      waitTextCache?: AgentPromptWaitTextCache
+    ): Promise<void> => {
       await waitForAgentPromptPromise(this.readCurrentTerminalWaitScreen(ptyId), signal)
       if (waitTextCache) {
         waitTextCache.waitText = undefined
       }
-      return this.getAgentPromptActivity(handle, ptyId, waitTextCache)
     }
-    const baseline = await confirm(
-      null,
-      this.getAgentPromptActivity(handle, ptyId),
-      admissionSignal
-    )
-    const assertSafe = async (
-      current = this.getAgentPromptActivity(handle, ptyId)
-    ): Promise<void> => {
-      const checked = await confirm(baseline, current, admissionSignal)
+    let baseline = this.getAgentPromptActivity(handle, ptyId)
+    if (needsCatchUp(null, baseline)) {
+      await catchUp(admissionSignal)
+      baseline = this.getAgentPromptActivity(handle, ptyId)
+    }
+    const assertSafe = (current = this.getAgentPromptActivity(handle, ptyId)): void => {
       if (onPermission === 'wait') {
-        this.throwIfAgentPromptPermissionReturned(baseline, checked)
+        this.throwIfAgentPromptPermissionReturned(baseline, current)
       }
-      this.assertAgentPromptPermissionSafe(baseline, checked)
+      this.assertAgentPromptPermissionSafe(baseline, current)
     }
-    await assertSafe(baseline)
+    assertSafe(baseline)
     return {
       baseline,
+      checkSafe: () => {
+        const current = this.getAgentPromptActivity(handle, ptyId)
+        if (needsCatchUp(baseline, current)) {
+          return catchUp(admissionSignal)
+        }
+        assertSafe(current)
+        return null
+      },
       assertSafe,
-      assertSubmitSafe: async (current, signal, waitTextCache) => {
-        const checked = await confirm(baseline, current, signal, waitTextCache)
-        this.assertAgentPromptPermissionSafe(baseline, checked)
-        return checked
+      catchUpIfLagging: (current, signal, waitTextCache) =>
+        needsCatchUp(baseline, current) ? catchUp(signal, waitTextCache) : null,
+      assertSubmitSafe: (current) => {
+        this.assertAgentPromptPermissionSafe(baseline, current)
       }
     }
   }
 
-  /** Runs the last write check before Enter. A worker brief (`withholdSubmitOnDialog`) first reads
-   *  what Enter would reach, and again after that check with no await before Enter; returns what
-   *  Enter would answer or submit instead, so the caller leaves the brief unsent. */
+  /** Runs the async submit gate before Enter: a worker brief (`withholdSubmitOnDialog`) first reads
+   *  what Enter would reach on the caught-up screen before `beforeWrite`, then returns `checkNow`
+   *  for the caller to run synchronously after the last await, right before Enter. */
   protected async guardAgentPromptSubmit(
     handle: string,
     ptyId: string,
@@ -148,11 +176,14 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       signal: AbortSignal
       beforeWrite: () => Promise<void>
     }
-  ): Promise<RuntimeTerminalPromptSubmitHold | null> {
+  ): Promise<{
+    held: RuntimeTerminalPromptSubmitHold | null
+    checkNow: ((current: AgentPromptActivity) => RuntimeTerminalPromptSubmitHold | null) | null
+  }> {
     // Why only acceptQueued: its receipt carries the withheld Enter back to a caller that reports it.
     if (!options.withholdSubmitOnDialog || !options.acceptQueued || !options.requestId) {
       await write.beforeWrite()
-      return null
+      return { held: null, checkNow: null }
     }
     const prompt = options.promptForSchedule
     // The composer may show the typed lead line ahead of the pasted brief.
@@ -167,16 +198,21 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       write.signal
     )
     if (held) {
-      return held
+      return { held, checkNow: null }
     }
     await write.beforeWrite()
-    return this.readAgentPromptSubmitHoldNow(
-      handle,
-      ptyId,
-      write.permissionBaseline,
-      briefDrafts,
-      write.pastedAt
-    )
+    return {
+      held: null,
+      checkNow: (current) =>
+        this.readAgentPromptSubmitHoldNow(
+          handle,
+          ptyId,
+          write.permissionBaseline,
+          briefDrafts,
+          write.pastedAt,
+          current
+        )
+    }
   }
 
   /** What an Enter after the paste would answer instead of submitting it, on the caught-up screen:
@@ -205,7 +241,8 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     ptyId: string,
     permissionBaseline: AgentPromptActivity,
     briefDrafts: readonly string[],
-    pastedAt: number
+    pastedAt: number,
+    currentActivity?: AgentPromptActivity
   ): RuntimeTerminalPromptSubmitHold | null {
     const typedAt = this.terminalRunFacts.readLastTypedInputAt(ptyId)
     if (typedAt !== null && typedAt >= pastedAt) {
@@ -215,19 +252,18 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     return (
       (state
         ? readSubmitHoldOnScreen(projectTerminalVisibleLines(state.emulator), briefDrafts)
-        : null) ?? this.readAgentPromptPermissionHold(handle, ptyId, permissionBaseline)
+        : null) ??
+      this.readAgentPromptPermissionHold(handle, ptyId, permissionBaseline, currentActivity)
     )
   }
 
   private readAgentPromptPermissionHold(
     handle: string,
     ptyId: string,
-    permissionBaseline: AgentPromptActivity
+    permissionBaseline: AgentPromptActivity,
+    currentActivity = this.getAgentPromptActivity(handle, ptyId)
   ): RuntimeTerminalPromptSubmitHold | null {
-    return this.isAgentPromptPermissionBlocked(
-      permissionBaseline,
-      this.getAgentPromptActivity(handle, ptyId)
-    )
+    return this.isAgentPromptPermissionBlocked(permissionBaseline, currentActivity)
       ? 'agent-approval-prompt'
       : null
   }

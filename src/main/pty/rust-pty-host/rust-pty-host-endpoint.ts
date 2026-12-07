@@ -1,0 +1,246 @@
+import { spawnProcess } from '@orca/process-host'
+import { createHash, randomBytes } from 'node:crypto'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import net from 'node:net'
+import { dirname, join } from 'node:path'
+import { resolveDaemonUnixSocketPath } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { isRecord } from './rust-pty-wire'
+
+const HOST_READY_TIMEOUT_MS = 5_000
+const HOST_CONNECT_TIMEOUT_MS = 3_000
+const HOST_READY_POLL_MS = 30
+
+export type RustPtyHostEndpoint = {
+  socketPath: string
+  tokenPath: string
+  pidPath: string
+}
+
+export type DetachedRustPtySessionSummary = {
+  ptyId: number
+  pid: number
+  ptsName?: string
+  cols: number
+  rows: number
+  isAlive: boolean
+  fgPgid: number
+  hasJob: boolean
+  usesSystemConpty: boolean
+}
+
+export type DetachedRustPtyExitedSummary = {
+  ptyId: number
+  exitCode: number
+  signal?: number
+}
+
+export type DetachedRustPtyHelloResult = {
+  controllerEpoch: number
+  nextPtyId: number
+  pid: number
+  sessions: DetachedRustPtySessionSummary[]
+  exitedSessions: DetachedRustPtyExitedSummary[]
+}
+
+export function resolveDetachedRustPtyHostEndpoint(runtimeDir: string): RustPtyHostEndpoint {
+  if (process.platform === 'win32') {
+    const suffix = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
+    return {
+      socketPath: `\\\\.\\pipe\\orca-pty-host-v1-${suffix}`,
+      tokenPath: join(runtimeDir, 'pty-host-v1.token'),
+      pidPath: join(runtimeDir, 'pty-host-v1.pid')
+    }
+  }
+  return {
+    socketPath: resolveDaemonUnixSocketPath(runtimeDir, 'pty-host-v1.sock'),
+    tokenPath: join(runtimeDir, 'pty-host-v1.token'),
+    pidPath: join(runtimeDir, 'pty-host-v1.pid')
+  }
+}
+
+async function ensureTokenFile(tokenPath: string): Promise<string> {
+  await mkdir(dirname(tokenPath), { recursive: true, mode: 0o700 })
+  try {
+    const existing = (await readFile(tokenPath, 'utf8')).trim()
+    if (existing.length >= 16) {
+      return existing
+    }
+  } catch {
+    // Token file does not exist yet.
+  }
+  const fresh = randomBytes(32).toString('hex')
+  try {
+    await writeFile(tokenPath, `${fresh}\n`, { mode: 0o600, flag: 'wx' })
+    if (process.platform !== 'win32') {
+      await chmod(tokenPath, 0o600).catch(() => {})
+    }
+    return fresh
+  } catch (error) {
+    if (isRecord(error) && error.code === 'EEXIST') {
+      const existing = (await readFile(tokenPath, 'utf8')).trim()
+      if (existing.length >= 16) {
+        return existing
+      }
+      await writeFile(tokenPath, `${fresh}\n`, { mode: 0o600 })
+      return fresh
+    }
+    throw error
+  }
+}
+
+function tryConnectSocket(socketPath: string, timeoutMs: number): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection(socketPath)
+    let settled = false
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true
+        socket.destroy()
+        reject(new Error(`Timed out connecting to detached orca-terminal-host (${socketPath})`))
+      }
+    }, timeoutMs)
+    timer.unref?.()
+    socket.once('connect', () => {
+      if (!settled) {
+        settled = true
+        clearTimeout(timer)
+        resolve(socket)
+      }
+    })
+    socket.once('error', (err) => {
+      if (!settled) {
+        settled = true
+        clearTimeout(timer)
+        socket.destroy()
+        reject(err)
+      }
+    })
+  })
+}
+
+async function probeEndpointReachable(socketPath: string): Promise<boolean> {
+  try {
+    const socket = await tryConnectSocket(socketPath, 500)
+    socket.destroy()
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function ensureDetachedRustPtyHostServer(
+  endpoint: RustPtyHostEndpoint,
+  binaryPath: string,
+  options?: { idleTimeoutMs?: number }
+): Promise<string> {
+  if (process.platform !== 'win32') {
+    await mkdir(dirname(endpoint.socketPath), { recursive: true, mode: 0o700 })
+  }
+  const token = await ensureTokenFile(endpoint.tokenPath)
+  if (await probeEndpointReachable(endpoint.socketPath)) {
+    return token
+  }
+
+  const args = [
+    '--listen',
+    endpoint.socketPath,
+    '--token-file',
+    endpoint.tokenPath,
+    '--pid-file',
+    endpoint.pidPath,
+    ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
+  ]
+  const child = spawnProcess({
+    program: binaryPath,
+    args,
+    detached: true,
+    stdio: 'ignore'
+  })
+  let exitedCode: number | null = null
+  let spawnError: Error | null = null
+  child.once('error', (err) => {
+    spawnError = err
+  })
+  child.once('exit', (code) => {
+    exitedCode = code ?? 1
+  })
+  child.unref()
+
+  const deadline = Date.now() + HOST_READY_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    if (spawnError) {
+      throw spawnError
+    }
+    if (await probeEndpointReachable(endpoint.socketPath)) {
+      return token
+    }
+    // Exit code 2 means another host won the race and already bound the endpoint.
+    if (exitedCode !== null && exitedCode !== 2) {
+      throw new Error(`Detached orca-terminal-host exited early with code ${String(exitedCode)}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, HOST_READY_POLL_MS))
+  }
+  throw new Error(`Timed out waiting for detached orca-terminal-host at ${endpoint.socketPath}`)
+}
+
+export async function connectDetachedRustPtySocket(
+  endpoint: RustPtyHostEndpoint,
+  timeoutMs = HOST_CONNECT_TIMEOUT_MS
+): Promise<{ socket: net.Socket; token: string }> {
+  const token = (await readFile(endpoint.tokenPath, 'utf8')).trim()
+  const socket = await tryConnectSocket(endpoint.socketPath, timeoutMs)
+  return { socket, token }
+}
+
+export function parseDetachedHelloResult(raw: unknown): DetachedRustPtyHelloResult | null {
+  if (
+    !isRecord(raw) ||
+    typeof raw.controllerEpoch !== 'number' ||
+    typeof raw.nextPtyId !== 'number'
+  ) {
+    return null
+  }
+  const sessions: DetachedRustPtySessionSummary[] = []
+  if (Array.isArray(raw.sessions)) {
+    for (const item of raw.sessions) {
+      if (
+        isRecord(item) &&
+        typeof item.ptyId === 'number' &&
+        typeof item.pid === 'number' &&
+        typeof item.cols === 'number' &&
+        typeof item.rows === 'number'
+      ) {
+        sessions.push({
+          ptyId: item.ptyId,
+          pid: item.pid,
+          ...(typeof item.ptsName === 'string' ? { ptsName: item.ptsName } : {}),
+          cols: item.cols,
+          rows: item.rows,
+          isAlive: item.isAlive === true,
+          fgPgid: typeof item.fgPgid === 'number' ? item.fgPgid : 0,
+          hasJob: item.hasJob === true,
+          usesSystemConpty: item.usesSystemConpty === true
+        })
+      }
+    }
+  }
+  const exitedSessions: DetachedRustPtyExitedSummary[] = []
+  if (Array.isArray(raw.exitedSessions)) {
+    for (const item of raw.exitedSessions) {
+      if (isRecord(item) && typeof item.ptyId === 'number' && typeof item.exitCode === 'number') {
+        exitedSessions.push({
+          ptyId: item.ptyId,
+          exitCode: item.exitCode,
+          ...(typeof item.signal === 'number' ? { signal: item.signal } : {})
+        })
+      }
+    }
+  }
+  return {
+    controllerEpoch: raw.controllerEpoch,
+    nextPtyId: raw.nextPtyId,
+    pid: typeof raw.pid === 'number' ? raw.pid : 0,
+    sessions,
+    exitedSessions
+  }
+}

@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 
 // The one stand-in: the key Settings saved, as the store decrypts it. Everything else (the pinned
@@ -164,4 +164,88 @@ it('leaves an existing host-home chat on agy own Google login under oauth-person
   expect(invocation.spec.launchAccount?.usedBy?.(invocation)).toBe(true)
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, '')).toBe('auth:oauth-personal')
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, 'acct-1')).toBe('acct-1')
+})
+
+it('clears a persisted key method before a Google chat on agy own home, never for a listing', async () => {
+  const home = folder()
+  const statePath = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
+  mkdirSync(dirname(statePath), { recursive: true })
+  writeFileSync(statePath, '{"methodId":"gemini-api-key"}')
+  // ADC makes the account restore step aside, so only the auth-state clear touches disk.
+  const shell = { PATH: '/usr/bin', HOME: home, USERPROFILE: home, ProgramData: home }
+  const invocation = await resolveAcpLaunchInvocation(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    antigravityHostAccountHome(home),
+    {
+      resolveEnvironment: async () => ({ ...shell, GEMINI_API_KEY: 'env-key', AGY_ADC_AUTH: '1' }),
+      resolveCommandSettings: () => ({
+        antigravityChatAuth: { method: 'oauth-business', gcpProject: 'proj', gcpLocation: 'global' }
+      }),
+      resolveCommand: () => '/opt/agy/bin/agy',
+      inheritedEnv: {},
+      dataDirectory: folder()
+    }
+  )
+  const prepare = invocation.spec.account.prepare
+  const auth = invocation.antigravityChatAuth
+  await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toEqual({
+    foreign: true
+  })
+  expect(existsSync(statePath)).toBe(true)
+  await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toEqual({
+    foreign: true
+  })
+  expect(existsSync(statePath)).toBe(false)
+})
+
+it('preserves gateway env, syncs config/config.json, and clears stale override state on existing Orca-home chats under oauth-personal, while isolating non-personal methods', async () => {
+  const home = folder()
+  const dataDirectory = folder()
+  const userConfigDir = join(home, '.gemini', 'config')
+  mkdirSync(userConfigDir, { recursive: true })
+  const gatewayJson = JSON.stringify({ gateway: { url: 'http://127.0.0.1:3425', apiKey: 'mp-1' } })
+  writeFileSync(join(userConfigDir, 'config.json'), gatewayJson)
+
+  const orcaHome = antigravityAgyOrcaAccountHome(dataDirectory)
+  const orcaPath = join(dataDirectory, 'antigravity-agy-chat')
+  const staleState = join(orcaPath, 'antigravity-acp', 'cache', 'acp-auth-state.json')
+  mkdirSync(dirname(staleState), { recursive: true })
+  writeFileSync(staleState, '{"methodId":"gemini-api-key"}')
+
+  const shell = {
+    PATH: '/usr/bin',
+    HOME: home,
+    USERPROFILE: home,
+    AGY_LLM_GATEWAY_URL: 'http://127.0.0.1:3425',
+    AGY_LLM_GATEWAY_API_KEY: 'mp-env'
+  }
+  const personal = await resolveAcpLaunchInvocation(ANTIGRAVITY_LAUNCH_SPEC, orcaHome, {
+    resolveEnvironment: async () => shell,
+    resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } }),
+    resolveCommand: () => '/opt/agy/bin/agy',
+    inheritedEnv: { AGY_LLM_GATEWAY_URL: 'http://127.0.0.1:3425' },
+    dataDirectory
+  })
+  expect(personal.env.AGY_LLM_GATEWAY_URL).toBe('http://127.0.0.1:3425')
+  expect(personal.env.AGY_LLM_GATEWAY_API_KEY).toBe('mp-env')
+  expect(personal.envToDelete).not.toContain('AGY_LLM_GATEWAY_URL')
+
+  await personal.spec.account.prepare?.(personal.env, personal.antigravityChatAuth)
+  expect(readFileSync(join(orcaPath, 'config', 'config.json'), 'utf8')).toBe(gatewayJson)
+  expect(existsSync(staleState)).toBe(false)
+
+  // Switching back to Enterprise or API key must strip gateway env and remove the synced config.json.
+  const enterprise = await resolveAcpLaunchInvocation(ANTIGRAVITY_LAUNCH_SPEC, orcaHome, {
+    resolveEnvironment: async () => shell,
+    resolveCommandSettings: () => ({
+      antigravityChatAuth: { method: 'oauth-business', gcpProject: 'p', gcpLocation: 'global' }
+    }),
+    resolveCommand: () => '/opt/agy/bin/agy',
+    inheritedEnv: { AGY_LLM_GATEWAY_URL: 'http://127.0.0.1:3425' },
+    dataDirectory
+  })
+  expect(enterprise.env).not.toHaveProperty('AGY_LLM_GATEWAY_URL')
+  expect(enterprise.envToDelete).toContain('AGY_LLM_GATEWAY_URL')
+  await enterprise.spec.account.prepare?.(enterprise.env, enterprise.antigravityChatAuth)
+  expect(existsSync(join(orcaPath, 'config', 'config.json'))).toBe(false)
 })

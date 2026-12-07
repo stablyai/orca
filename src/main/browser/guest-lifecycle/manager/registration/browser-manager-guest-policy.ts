@@ -174,6 +174,14 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
         this.mutedOffscreenPageIds.delete(browserPageId)
       }
     }
+    if (browserPageId && !this.offscreenGuestIds.has(guest.id)) {
+      // The window's tab strip takes it from the message below; main-written rows from here.
+      this.windowPageRows.setTabMuted(
+        this.workspaceIdByPageId.get(browserPageId) ?? browserPageId,
+        muted,
+        this.worktreeIdByTabId.get(browserPageId)
+      )
+    }
     if (browserPageId) {
       this.resolveRendererForBrowserTab(browserPageId)?.send('browser:audio-muted-changed', {
         browserPageId,

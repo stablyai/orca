@@ -361,6 +361,34 @@ describe("Orca's servers in agents' own MCP files", () => {
     expect(read(paths.cursor)).toBe(CURSOR_BEFORE)
     expect(read(paths.grok)).toBe(GROK_BEFORE)
   })
+  it('recovers a NUL-filled file from the rolling backup when the ledger record is gone', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    await syncMcpAgentFiles(app)
+    expect(read(`${paths.cursor}.bak`)).toBe(CURSOR_BEFORE)
+
+    // A crash NUL-fills the file and takes the ledger with it.
+    writeFileSync(paths.cursor, '\0'.repeat(300))
+    rmSync(join(folder, '.orca', 'agent-files-ledger.json'), { force: true })
+    await syncMcpAgentFiles(app)
+    const cursor = parse(read(paths.cursor))
+    expect(serverKeys(cursor, 'postgres')).toHaveLength(1)
+    expect(cursor.mcpServers.context7).toBeDefined()
+    expect(read(`${paths.cursor}.bak`)).toBe(CURSOR_BEFORE)
+
+    // The next material write replaces the backup only with text still holding the user's own.
+    await addMcpServers(
+      [{ name: 'redis', command: 'npx', args: ['-y', 'redis'] }],
+      { nameGiven: true },
+      folder
+    )
+    await syncMcpAgentFiles(app)
+    const next = parse(read(paths.cursor))
+    expect(serverKeys(next, 'redis')).toHaveLength(1)
+    expect(next.mcpServers.context7).toBeDefined()
+    expect(parse(read(`${paths.cursor}.bak`)).mcpServers.context7).toBeDefined()
+  })
   it('treats an emptied JSON file Orca wrote as none, so servers the user removed stay removed', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'orca'))

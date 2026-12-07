@@ -111,7 +111,7 @@ export function claudeAccountSwitchCopy(t: Translate = translate): AccountSwitch
     ),
     settingDescription: t(
       'accounts.claude.switchSessions.settingDescription',
-      'Restarting continues each terminal conversation on the new account. Busy sessions stop their current work.'
+      'Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.'
     ),
     updateFailed: t(
       'auto.components.settings.AccountsPane.2743cdc0af',
@@ -230,7 +230,7 @@ export function antigravityAccountSwitchCopy(t: Translate = translate): AccountS
     ),
     settingDescription: t(
       'accounts.antigravity.switchSessions.settingDescription',
-      "Restarting continues each terminal conversation on the new account, or starts a new one when Orca doesn't know it. Busy sessions stop their current work."
+      'Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.'
     ),
     updateFailed: t('accounts.antigravity.switchFailedToast', 'Antigravity account update failed.')
   }

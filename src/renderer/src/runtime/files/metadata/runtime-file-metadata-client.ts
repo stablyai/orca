@@ -1,3 +1,4 @@
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
@@ -6,8 +7,8 @@ import {
   localAccess
 } from '../runtime-file-routing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
+import type { PathStat } from '../../../../../shared/file-access/path-stat'
 
 export async function listRuntimeMarkdownDocuments(
   context: RuntimeFileOperationArgs,
@@ -34,7 +35,7 @@ export async function statRuntimePath(
   access?: LocalFileAccess,
   /** A user act; may start a stopped WSL distro. Local stats only. */
   options: { wakeWslDistro?: boolean } = {}
-): Promise<{ size: number; isDirectory: boolean; mtime: number }> {
+): Promise<PathStat> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
@@ -45,7 +46,7 @@ export async function statRuntimePath(
       ...(options.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
   }
-  return callRuntimeRpc<{ size: number; isDirectory: boolean; mtime: number }>(
+  return callRuntimeRpc<PathStat>(
     remoteArgs.target,
     'files.stat',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },

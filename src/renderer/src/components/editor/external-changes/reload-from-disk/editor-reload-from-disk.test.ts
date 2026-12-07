@@ -42,7 +42,10 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner-index', () => ({
 vi.mock('@/store/workspaces/catalog/workspace-record-fields', () => ({
   selectWorktreesByRepo: () => ({})
 }))
-vi.mock('../../autosave/editor-autosave', () => ({ notifyEditorExternalFileChange: mocks.notify }))
+vi.mock('../../autosave/editor-autosave', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  notifyEditorExternalFileChange: mocks.notify
+}))
 vi.mock('../editor-changed-on-disk-mark', () => ({ markFileChangedOnDisk: mocks.markChanged }))
 vi.mock('../editor-conflict-report-count', () => ({
   noteEditorConflictReport: () => {},

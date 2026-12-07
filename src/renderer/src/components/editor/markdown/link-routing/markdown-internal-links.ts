@@ -1,4 +1,5 @@
 import {
+  escapeLiteralPercent,
   filesystemPathHrefToFileUri,
   filesystemPathToFileUri,
   fileUriToFilesystemPath
@@ -73,6 +74,10 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
+function hasEmptyBasename(path: string): boolean {
+  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
+}
+
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -121,18 +126,13 @@ export function resolveMarkdownLinkTarget(
 
   // Leave non-line fragments such as heading anchors available to normal link handling.
   const hashParsed = parseLineHashFragment(resolved.hash)
-  let line = hashParsed?.line
-  let column = hashParsed?.column ?? undefined
-
-  let pathForClassification = rawAbsolutePath
-  if (line === undefined) {
-    const trailing = extractTrailingLineCol(rawAbsolutePath)
-    if (trailing.line !== undefined) {
-      pathForClassification = trailing.path
-      line = trailing.line
-      column = trailing.column
-    }
+  // Why: a #L fragment wins for line/column, but a trailing :line suffix must still leave the path.
+  const { path: pathForClassification, ...trailing } = extractTrailingLineCol(rawAbsolutePath)
+  if (trailing.line !== undefined && hasEmptyBasename(pathForClassification)) {
+    return null
   }
+  const line = hashParsed?.line ?? trailing.line
+  const column = hashParsed ? (hashParsed.column ?? undefined) : trailing.column
 
   if (
     worktreeRoot !== null &&
@@ -154,6 +154,8 @@ export function resolveMarkdownLinkTarget(
       ? computeRelativePath(pathForClassification, worktreeRoot)
       : undefined
 
+  // URL keeps a bare % from hrefs like 100%.md; the OS handoff needs it as %25.
+  resolved.pathname = escapeLiteralPercent(resolved.pathname)
   // Strip line anchors before OS handoff; trailing-colon syntax requires rebuilding the file URL from its stripped path.
   const cleanUri = line === undefined ? resolved.toString() : toFileUrl(pathForClassification)
   return {

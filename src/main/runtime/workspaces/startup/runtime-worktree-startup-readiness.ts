@@ -40,6 +40,7 @@ export type StartupFollowupPromptOptions = {
   signal?: AbortSignal
   agentLaunch?: boolean
   terminalCreation?: TerminalReadinessCreation
+  assertBeforePromptWrite?: () => void
 }
 
 /** A post-start agent's first prompt: its process in front can still drop typed text (#10336). */
@@ -50,7 +51,7 @@ export async function deliverStartupFollowupPrompt(
   { agent, prompt }: WorktreeStartupFollowup,
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
-  const { signal } = options
+  const { signal, assertBeforePromptWrite } = options
   try {
     assertAgentPromptRequestActive(signal)
     const ptyId = host.getPtyId(handle)
@@ -65,6 +66,7 @@ export async function deliverStartupFollowupPrompt(
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       if (!options.agentLaunch && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
         assertAgentPromptRequestActive(signal)
+        assertBeforePromptWrite?.()
         host.write(ptyId, `${prompt}\r`, 'launch')
         return true
       }
@@ -77,6 +79,7 @@ export async function deliverStartupFollowupPrompt(
       terminalCreation: options.terminalCreation,
       text: prompt,
       unprovableHost: 'write-if-shell-provable',
+      ...(assertBeforePromptWrite ? { assertBeforePromptWrite } : {}),
       ...(signal ? { signal } : {})
     })
   } catch (error) {

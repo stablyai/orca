@@ -1,4 +1,5 @@
-import { zstdDecompressSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -6,9 +7,27 @@ import {
   journalStoredTextJsonBytes,
   storeJournalItemOutput
 } from './journal-stored-output'
+import {
+  decodeStoredOutputExcerpt,
+  STORED_OUTPUT_EXCERPT_READ_BYTES
+} from './journal-stored-output-excerpt'
 
 // Escapes (control characters, quotes) restore at up to 6x their bytes; a lone surrogate must survive.
 const OUTPUT = `${'line\u0001"\\\n'.repeat(3_000)}é\ud800 tail`
+
+it('decodes a bounded JSON-string preview from the first block without splitting an emoji', () => {
+  const prefix = 'escaped\u0000"\\'.padEnd(511, 'x')
+  const variedText = createHash('shake256', { outputLength: 256 * 1024 })
+    .update('preview')
+    .digest('hex')
+  const original = `${prefix}🟢${variedText}`
+  const blob = Buffer.concat([Buffer.from([1]), zstdCompressSync(JSON.stringify(original))])
+  expect(blob.length).toBeGreaterThan(STORED_OUTPUT_EXCERPT_READ_BYTES)
+  expect(decodeStoredOutputExcerpt(blob.subarray(0, STORED_OUTPUT_EXCERPT_READ_BYTES))).toBe(
+    `${prefix}\n…`
+  )
+  expect(decodeStoredOutputExcerpt(blob.subarray(0, 12))).toBeNull()
+})
 
 /** Matches v1.4.265's hydrateJournalItemOutput (ignores payload.head and extra marker fields). */
 function hydrateV14265Shape<T extends AgentJournalRenderItem>(

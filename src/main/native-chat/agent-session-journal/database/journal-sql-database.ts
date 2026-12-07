@@ -56,7 +56,8 @@ export class JournalSqlDatabase {
           })
         }
       },
-      () => assertJournalChatReadable(this.readOnly)
+      () => assertJournalChatReadable(this.readOnly),
+      (sessionId, signal) => this.maintenance.completePromptEligibility(sessionId, signal)
     )
     this.conversions = new JournalSqlConversions(writer, this.readers, this.activity.waitForIdle)
     this.maintenance = createJournalSqlMaintenance(

@@ -5,6 +5,7 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   JournalContinuationBoundary,
+  JournalContinuationExcerpt,
   JournalContinuationSpill,
   JournalContinuationContext,
   JournalContinuedPayload
@@ -16,8 +17,7 @@ import { hasJournalStoredOutput, journalItemOutputPreview } from './journal-stor
 import {
   hasAcceptedOrdinarySubmissionAfter,
   hasJournalConversationHistorySinceClear,
-  hydrateContinuationRows,
-  readIndexedConversationFallbackRows
+  hydrateContinuationRows
 } from './journal-sql-history-existence'
 import {
   readAllContinuationSubmissions,
@@ -28,7 +28,10 @@ import {
   EXPORT_PAYLOAD,
   ITEM_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
+import { readHandoffContinuation } from './journal-sql-continuation-fallback'
+import { journalPromptEligibilityReady } from './database/journal-prompt-eligibility'
 import { EXPORT_STORED_BLOB, continuedPayload } from './journal-stored-output-continuation'
+import { readStoredOutputExcerpts } from './journal-stored-output-excerpt'
 
 const PAGE = 256
 const SPILL_WRITE_BYTES = 8 * 1024 * 1024
@@ -60,10 +63,12 @@ type JournalContinuationItemsPage = {
 
 export type JournalContinuationRead =
   | { kind: 'continuation-context'; boundary?: JournalContinuationBoundary }
+  | { kind: 'continuation-excerpts'; epoch: string; parts: readonly JournalContinuationExcerpt[] }
   | { kind: 'continuation-spill'; spill: JournalContinuationSpill }
 
 export type JournalContinuationReadResult =
   | { kind: 'continuation-context'; context: JournalContinuationContext }
+  | { kind: 'continuation-excerpts'; excerpts: readonly (string | null)[] }
   | { kind: 'continuation-spill'; bytes: number | null }
 
 export function readJournalDomainContinuation(
@@ -71,20 +76,29 @@ export function readJournalDomainContinuation(
   target: { sessionId: string; epoch: string },
   operation: JournalContinuationRead
 ): JournalContinuationReadResult {
-  return operation.kind === 'continuation-context'
-    ? {
-        kind: 'continuation-context',
+  switch (operation.kind) {
+    case 'continuation-context':
+      return {
+        kind: operation.kind,
         context: readJournalDomainContinuationContext(db, target, operation.boundary)
       }
-    : spillJournalDomainContinuation(db, target, operation.spill)
+    case 'continuation-excerpts':
+      return {
+        kind: operation.kind,
+        excerpts:
+          journalDomainContextHead(db, target).epoch === operation.epoch
+            ? readStoredOutputExcerpts(db, [target.sessionId, target.epoch], operation.parts)
+            : []
+      }
+    case 'continuation-spill':
+      return spillJournalDomainContinuation(db, target, operation.spill)
+  }
 }
 
 /**
  * An explicit export, one reader snapshot answered in one reply, so the reply limit bounds the
  * transcript items; a large tool output or patch counts only as its excerpt.
  */
-const DEFAULT_FILTERED_SCAN_LIMIT = 256
-
 function readJournalDomainContinuationContext(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -100,6 +114,19 @@ function readJournalDomainContinuationContext(
       WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
       .get(target.sessionId, target.epoch)?.sequence ?? 0
   )
+  if (
+    (boundary?.checkHistoryOnly || boundary?.excludeStatus) &&
+    !journalPromptEligibilityReady(db, target.sessionId)
+  ) {
+    return {
+      cursor,
+      items: [],
+      submissions: [],
+      continued: [],
+      truncated: false,
+      promptEligibilityPending: true
+    }
+  }
   if (boundary?.checkHistoryOnly) {
     return {
       cursor,
@@ -115,7 +142,7 @@ function readJournalDomainContinuationContext(
       )
     }
   }
-  if (boundary?.checkConsumedAfterSequence !== undefined) {
+  if (boundary?.checkConsumedAtOrAfterFence !== undefined) {
     return {
       cursor,
       items: [],
@@ -125,18 +152,24 @@ function readJournalDomainContinuationContext(
       handoffAlreadyConsumed: hasAcceptedOrdinarySubmissionAfter(
         db,
         target,
-        boundary.checkConsumedAfterSequence,
+        boundary.checkConsumedAtOrAfterFence,
         boundary.beforeFence,
         agentJournalSubmissionKey(boundary.excludeSubmission)
       )
     }
   }
+  if (boundary?.excludeStatus) {
+    const handoff = readHandoffContinuation(db, target, clear, boundary)
+    return {
+      cursor,
+      ...handoff,
+      submissions: readSelectedItemSubmissions(db, target, clear, boundary, handoff.items)
+    }
+  }
   const budget =
     boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
   const scanBudget =
-    boundary?.excludeStatus || boundary?.maxScanRows !== undefined
-      ? { remainingRows: boundary.maxScanRows ?? DEFAULT_FILTERED_SCAN_LIMIT }
-      : undefined
+    boundary?.maxScanRows !== undefined ? { remainingRows: boundary.maxScanRows } : undefined
   let truncated = false
   for (let after: SqliteBindings = []; ;) {
     const page = readJournalDomainContinuationItemsPage(
@@ -158,25 +191,6 @@ function readJournalDomainContinuationContext(
       break
     }
     after = page.next
-  }
-  // If >256 excluded status/reasoning rows filled the tail, fetch newest prompts + prose via O(log N) indexes.
-  if (boundary?.excludeStatus && items.length === 0 && truncated) {
-    const fallbackRows = readIndexedConversationFallbackRows(
-      db,
-      target,
-      clear,
-      boundary.beforeFence,
-      agentJournalSubmissionKey(boundary.excludeSubmission)
-    )
-    const fallback = hydrateContinuationRows(
-      db,
-      [target.sessionId, target.epoch],
-      fallbackRows,
-      budget,
-      0
-    )
-    continued.push(...fallback.continued)
-    items.push(...fallback.items)
   }
   if (budget) {
     items.reverse()
@@ -223,7 +237,6 @@ function readJournalDomainContinuationItemsPage(
   let last: SqliteRow | undefined
   let count = 0
   const result = hydrateContinuationRows(db, prefix, rows, budget, prior, {
-    excludeStatus: boundary?.excludeStatus,
     scanBudget,
     onRow: (row) => {
       last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
