@@ -48,11 +48,24 @@ export function registerAvatarGenerationHandlers(
   }
   const capability = (): Promise<AvatarGenerationCapability> => {
     if (!cached || Date.now() - cached.at > CAPABILITY_TTL_MS) {
-      cached = { at: Date.now(), value: probeAvatarGenerationCapability(envFor) }
-      // A failed probe must not stick for the whole TTL.
-      cached.value.catch(() => {
-        cached = null
-      })
+      const value = probeAvatarGenerationCapability(envFor)
+      cached = { at: Date.now(), value }
+      // A failed probe or one with signed-out agents must not stick for the whole TTL, so signing in takes effect on return.
+      void value.then(
+        (found) => {
+          if (
+            cached?.value === value &&
+            found.agents.some((entry) => entry.status === 'signed-out')
+          ) {
+            cached = null
+          }
+        },
+        () => {
+          if (cached?.value === value) {
+            cached = null
+          }
+        }
+      )
     }
     return cached.value
   }
