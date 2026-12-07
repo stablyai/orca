@@ -18,6 +18,7 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 import { settleJournalLazyOutputs } from './journal-stored-output'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import * as ReplyCredit from './journal-sql-reader-reply-credit'
+import { SlowSnapshotTimer } from './journal-read-snapshot-span'
 
 installWorkerSendLedger('orca-journal-sql-reader')
 
@@ -36,11 +37,13 @@ let fork: { id: number; preparation: JournalForkPreparation } | undefined
 const conversions = new Map<number, JournalDomainImport['pages']>()
 const replyCredit = creditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
+const snapshotTimer = new SlowSnapshotTimer()
 function reply(message: JournalSqlReaderReply): void {
+  const timed = snapshotTimer.attach(message)
   // No getter crosses to main: anything still lazy is restored before it is measured.
-  settleJournalLazyOutputs(message)
+  settleJournalLazyOutputs(timed)
   // An oversized reply fails its request instead of the receiving thread running out of memory.
-  const { reply: limited, bytes } = measureJournalReaderReply(message)
+  const { reply: limited, bytes } = measureJournalReaderReply(timed)
   // Releases free other readers' state, so they never wait behind credit.
   if (bytes === undefined || !replyCredit || limited.type === 'released') {
     port.postMessage(limited)
@@ -94,12 +97,9 @@ function takeJournalReaderReplyCredit(
 }
 
 function creditGrant(value: unknown): ReplyCredit.JournalReaderReplyCreditGrant | undefined {
-  if (typeof value !== 'object' || value === null || !('index' in value) || !('credit' in value)) {
-    return undefined
-  }
-  const { index, credit } = value
-  return typeof index === 'number' && credit instanceof SharedArrayBuffer
-    ? { index, credit }
+  const obj = value as Partial<ReplyCredit.JournalReaderReplyCreditGrant> | null
+  return typeof obj?.index === 'number' && obj.credit instanceof SharedArrayBuffer
+    ? { index: obj.index, credit: obj.credit }
     : undefined
 }
 try {
@@ -134,6 +134,7 @@ port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
 port.on('close', () => idleShrink.clear())
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
+  snapshotTimer.start(!operation.kind.startsWith('fork-'))
   try {
     if (!db) {
       throw new Error('journal SQL reader is unavailable')
@@ -288,10 +289,11 @@ function prepareEmptyConversion(
   if (!session) {
     return null
   }
-  for (const table of ['journal_rows', 'queued_messages', 'journal_outcome_epochs']) {
-    if (source.prepare(`SELECT 1 FROM ${table} WHERE session_id=? LIMIT 1`).get(sessionId)) {
-      return null
-    }
+  const hasRows = ['journal_rows', 'queued_messages', 'journal_outcome_epochs'].some((table) =>
+    source.prepare(`SELECT 1 FROM ${table} WHERE session_id=? LIMIT 1`).get(sessionId)
+  )
+  if (hasRows) {
+    return null
   }
   return {
     sessionId,
@@ -308,8 +310,6 @@ function prepareEmptyConversion(
       queueFailureBoundary: 0,
       queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
     },
-    pages: (function* () {
-      yield* []
-    })()
+    pages: (function* () {})()
   }
 }
