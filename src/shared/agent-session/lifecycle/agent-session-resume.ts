@@ -291,6 +291,7 @@ export function extractAgentProviderSession(
 
 export {
   terminalLaunchFacts,
+  type AntigravityTerminalAccountNotice,
   type SavedResumeDecision,
   type SavedResumeStartupSource,
   type TerminalLaunchResult

@@ -144,6 +144,9 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
     ...(!ctx.result.isReattach && ctx.effectiveLaunchConfig
       ? { launchConfig: ctx.effectiveLaunchConfig }
       : {}),
+    ...(!ctx.result.isReattach && ctx.antigravityAccountNotice
+      ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
+      : {}),
     ...(startupCwdFallback ? { startupCwdFallback } : {}),
     ...resumeDisposition(ctx)
   }

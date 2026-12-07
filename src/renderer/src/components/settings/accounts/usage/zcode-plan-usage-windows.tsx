@@ -1,6 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatResetDuration } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import {
+  formatResetDuration,
+  validResetAt
+} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -24,8 +27,9 @@ function windowLabel(kind: ZcodeUsageWindowKind, t: Translate = translate): stri
   return t('auto.components.settings.ZcodePlanAccountsSection.window.mcp', 'MCP monthly')
 }
 
-function formatWindowReset(window: RateLimitWindow, now: number): string | null {
-  if (!window.resetsAt) {
+export function formatWindowReset(window: RateLimitWindow, now: number): string | null {
+  // Why truthy: a zero reset has always meant none reported.
+  if (!window.resetsAt || validResetAt(window.resetsAt) === null) {
     return null
   }
   const remaining = window.resetsAt - now
