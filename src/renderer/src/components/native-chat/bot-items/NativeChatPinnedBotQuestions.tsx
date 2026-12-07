@@ -7,6 +7,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useBotItems } from '@/components/bots/items/use-bot-items'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { nativeChatPinsBotQuestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { NativeChatPinnedBotQuestion } from './NativeChatPinnedBotQuestion'
 import { pinnedBotQuestionItems } from './pinned-bot-questions'
@@ -36,6 +37,7 @@ function PinnedQuestions({
   // A snooze that ends brings its question back.
   const now = useNow(60_000)
   const [picked, setPicked] = useState<string | null>(null)
+  const [visited, setVisited] = useState<readonly string[]>([])
   const items = read ? pinnedBotQuestionItems(bot, sessionId, read.items, now) : []
   const found = items.findIndex((item) => item.uid === picked)
   const index = found === -1 ? 0 : found
@@ -43,30 +45,47 @@ function PinnedQuestions({
   if (!item) {
     return null
   }
+  // The one shown is the pick, so a question coming back from a snooze never takes its place.
+  if (picked !== item.uid) {
+    setPicked(item.uid)
+  }
+  if (!visited.includes(askKey(item))) {
+    setVisited([...visited, askKey(item)])
+  }
+  const stepper =
+    items.length > 1 ? (
+      <PinnedQuestionStepper
+        index={index}
+        total={items.length}
+        onStep={(step) => setPicked(items[index + step]?.uid ?? null)}
+      />
+    ) : undefined
   return (
     <div
       className="scrollbar-sleek max-h-1/2 min-h-0 shrink-[4] overflow-y-auto"
       data-native-chat-pinned-bot-questions=""
     >
       <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
-        <NativeChatPinnedBotQuestion
-          // Keyed by ask too: a new question starts with nothing typed or checked.
-          key={`${item.uid}:${item.question?.eventId}`}
-          bot={bot}
-          listed={item}
-          stepper={
-            items.length > 1 ? (
-              <PinnedQuestionStepper
-                index={index}
-                total={items.length}
-                onStep={(step) => setPicked(items[index + step]?.uid ?? null)}
+        {items.map((entry) =>
+          entry === item || visited.includes(askKey(entry)) ? (
+            // Once shown it stays mounted, so stepping away keeps what was checked or typed.
+            <div key={askKey(entry)} hidden={entry !== item}>
+              <NativeChatPinnedBotQuestion
+                bot={bot}
+                listed={entry}
+                stepper={entry === item ? stepper : undefined}
               />
-            ) : undefined
-          }
-        />
+            </div>
+          ) : null
+        )}
       </div>
     </div>
   )
+}
+
+/** By ask too: a new question starts with nothing typed or checked. */
+function askKey(item: BotItem): string {
+  return `${item.uid}:${item.question?.eventId}`
 }
 
 function PinnedQuestionStepper({

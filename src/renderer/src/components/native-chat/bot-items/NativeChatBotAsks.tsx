@@ -10,7 +10,7 @@ export function NativeChatBotAsks({
 }: {
   bot: Bot | null
   sessionId: string
-  /** The bot's server can't take an answer, so no question is offered. */
+  /** The chat's host is unreachable or stopped, so no question is offered. */
   down: boolean
 }): React.JSX.Element {
   return (

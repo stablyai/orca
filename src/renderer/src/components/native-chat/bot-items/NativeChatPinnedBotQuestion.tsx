@@ -93,7 +93,8 @@ export function NativeChatPinnedBotQuestion({
         </>
       }
     >
-      <div className="mt-2">
+      {/* Number keys pick a reply here; the chat would otherwise type them into the message box. */}
+      <div className="mt-2" data-native-chat-typing-redirect-ignore="true">
         <BotItemQuestionLines
           // The dock shows no body above, so the lines need no gap under one.
           shape={{ ...shape, body: '' }}
