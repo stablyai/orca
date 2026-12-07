@@ -3359,8 +3359,7 @@
         "workspaceSection": "워크스페이스",
         "noWorkspaceYet": "아직 없음",
         "issueDescriptionLabel": "이슈 설명",
-        "namedUserUpdatedIssue": "{{name}}님이 이슈를 업데이트함 · {{time}}",
-        "someoneUpdatedIssue": "누군가 이슈를 업데이트함 · {{time}}"
+        "issueUpdated": "{{time}} 업데이트됨"
       },
       "LinearItemDrawer": {
         "04008e6c46": "워크스페이스 시작",
@@ -20619,7 +20618,6 @@
         "botToolsNeedStatusHooks": "{{agent}} 봇에는 에이전트 상태 훅이 필요합니다. 봇의 도구는 이 훅을 통해 봇으로 동작합니다. 설정 → 에이전트에서 {{agent}}에 대해 켠 다음 새 채팅을 시작하세요.",
         "botToolsGatewayOutdated": "{{agent}}의 게이트웨이가 아직 이전 버전의 Orca 플러그인으로 실행 중이라 이 봇의 도구가 봇으로 동작할 수 없습니다. `hermes gateway stop`을 실행한 다음 새 채팅을 시작하세요.",
         "launchPreparationFailed": "Orca가 이 채팅을 실행하는 컴퓨터에서 {{agent}} 시작을 준비하지 못했습니다.",
-        "conversationOpenElsewhere": "Codex가 아직 이 대화를 열어 두고 있습니다. 잠시 후 다시 시도하거나 다른 Codex 터미널을 닫으세요.",
         "conversationOpenInTerminal": "{{agent}}이(가) 다른 터미널에서 이미 이 대화를 실행 중입니다. 그곳에서 {{agent}}을(를) 종료하거나 해당 터미널을 닫은 후 여기서 계속하세요.",
         "chooseClaudeAccount": "Claude 계정 설정에서 선택하거나 추가하세요.",
         "chooseClaudeAccountThenRunCommand": "Claude 계정 설정에서 선택하거나 추가한 다음 /{{command}}을(를) 다시 실행하세요.",
@@ -21271,6 +21269,7 @@
         "autoReviewApproveHint": "{{agent}}이(가) 이 작업을 정확히 한 번 다시 시도할 수 있습니다. 재시도도 리뷰를 거칩니다.",
         "truncatedResponse": "공급자 응답이 잘렸습니다(원래 크기: {{bytes}}바이트).",
         "accountSwitch": "이번 턴은 {{from}}에서 마무리합니다. 다음 메시지부터 {{to}}을(를) 사용합니다.",
+        "antigravityNativeAccountChanged": "Antigravity 자체 계정이 변경되었습니다. agy를 실행하기 전에 ‘AI 공급자 계정’에서 계정을 다시 선택하세요.",
         "accountNotMoved": "이 채팅을 {{to}}(으)로 옮기지 못했습니다: {{reason}}",
         "modelFallback": "Claude가 모델을 전환했습니다: {{from}} → {{to}}.",
         "forkedFrom": "분기 원본",
@@ -22571,9 +22570,7 @@
         "stepBlocked": "이미지를 넘기려면 메모를 닫거나 지우세요",
         "title": "메모",
         "undo": "실행 취소",
-        "zoom": "확대/축소",
         "zoomIn": "확대",
-        "zoomOut": "축소",
         "annotateTooLarge": "이 이미지는 너무 커서 메모를 그릴 수 없습니다(3,300만 화소 초과).",
         "imageNotReady": "이미지가 아직 준비되지 않았습니다.",
         "closeNoMessageBox": "메시지 입력란이 없습니다.",
@@ -26557,6 +26554,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "아직 업데이트 없음"
+    },
     "installOnQuit": {
       "title": "업데이트 설치 준비 완료",
       "summary": "Orca를 종료하세요. 설치가 끝나면 다시 여세요.",

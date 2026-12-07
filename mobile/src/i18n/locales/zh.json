@@ -486,7 +486,10 @@
       "triedList": "尝试列出",
       "triedRead": "尝试读取",
       "triedSearch": "尝试搜索",
-      "triedSearchWeb": "尝试搜索网页"
+      "triedSearchWeb": "尝试搜索网页",
+      "task": "任务",
+      "scheduling": "正在安排",
+      "scheduled": "已安排"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -515,6 +518,7 @@
       "autoReviewDenied": "{{agent}} 的自动审查已拒绝：{{action}}",
       "truncatedResponse": "提供方响应已截断（原始大小：{{bytes}} 字节）",
       "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
+      "antigravityNativeAccountChanged": "本机 Antigravity 账户已更改。请在“账户”中重新选择账户，再启动 agy。",
       "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
       "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
       "signIn": "登录",
@@ -3453,7 +3457,6 @@
       "compactionFailed": "压缩失败",
       "compactionFailedQuoted": "压缩失败：{{detail}}",
       "compactionUnconfirmed": "未确认压缩是否完成",
-      "conversationOpenElsewhere": "Codex 仍占用此对话。请稍后重试，或关闭其他 Codex 终端",
       "conversationOpenInTerminal": "{{agent}} 已在另一个终端中运行此对话。请退出那里的 {{agent}} 或关闭该终端，然后在这里继续",
       "couldNotRestart": "{{agent}} 无法重新启动",
       "couldNotStart": "{{agent}} 无法启动",
@@ -3813,7 +3816,9 @@
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
       "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
-      "chatNameEmpty": "聊天名称不能为空"
+      "chatNameEmpty": "聊天名称不能为空",
+      "chatRenameChangedElsewhere": "该聊天已在其他位置重命名。",
+      "chatRenameNotConfirmed": "请重试。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",
@@ -6453,6 +6458,7 @@
       "memberCount_one": "{{count}} 个 bot",
       "memberCount_other": "{{count}} 个 bot",
       "memberCount": "{{count}} 个 bot",
+      "memberAgents_other": "{{count}} 个智能体",
       "moreCount_one": "还有 {{count}} 个",
       "moreCount_other": "还有 {{count}} 个",
       "moreCount": "还有 {{count}} 个",

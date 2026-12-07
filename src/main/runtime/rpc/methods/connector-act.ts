@@ -1,11 +1,9 @@
 import type { ConnectorCloudFeature } from '../../../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CLOUD_POST_SCHEDULE_FEATURE,
-  CONNECTOR_CLOUD_REPLY_CARD_FEATURE,
   CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE
 } from '../../../../shared/connector-cloud-features'
-import type { ConnectorActErrorCode } from '../../../../shared/connector-action-contract'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
@@ -25,6 +23,7 @@ import { sessionCallerOf } from '../../orchestration/addressing/orchestration-ca
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { ConnectorActError, requireCardCapability } from './connector-act-error'
 import {
   hostNotSignedIn,
   orcaCloudNeedsSignIn,
@@ -32,15 +31,7 @@ import {
   type OrcaSignInServer
 } from '../../../../shared/bots/host-orca-sign-in'
 
-/** A refusal whose code the CLI reads and whose message a bot can act on. */
-export class ConnectorActError extends Error {
-  constructor(
-    readonly code: ConnectorActErrorCode,
-    message: string
-  ) {
-    super(message)
-  }
-}
+export { ConnectorActError } from './connector-act-error'
 
 /** `slack find --search` with no place searches the Slack workspace of the conversation the run
  *  answers (its id starts with the workspace); elsewhere the bot names one. */
@@ -139,6 +130,10 @@ export async function actAsBot(
   if (runtime.lookAround.botOfLook(sessionId) && !lookAroundConnectorVerbAllowed(verb, args)) {
     throw new ConnectorActError('look_around_reads_only', LOOK_AROUND_REFUSAL)
   }
+  const proactiveCard = verb === 'post' && args.card !== undefined
+  if (proactiveCard && args.postAt !== undefined) {
+    throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')
+  }
   const cloud = runtime.getConnectorCloud()
   const features = cloud?.cloudFeatures()
   const cloudStatus = cloud?.status()
@@ -218,11 +213,8 @@ export async function actAsBot(
       "Orca Cloud can't put buttons on a reply yet; nothing was posted. List the options in --text and ask them to answer in words."
     )
   }
-  if (args.card && !features.has(CONNECTOR_CLOUD_REPLY_CARD_FEATURE)) {
-    throw new ConnectorActError(
-      'cloud_lacks_reply_card',
-      "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
-    )
+  if (args.card) {
+    requireCardCapability(proactiveCard, features)
   }
   // A file's bytes go straight between the CLI and the source; an older cloud took them inline.
   if (
@@ -258,13 +250,10 @@ export async function actAsBot(
       "Orca Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Orca Cloud updates."
     )
   }
-  if (args.card && !cloud.cloudFeatures()?.has(CONNECTOR_CLOUD_REPLY_CARD_FEATURE)) {
-    throw new ConnectorActError(
-      'cloud_lacks_reply_card',
-      "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
-    )
+  if (args.card) {
+    requireCardCapability(proactiveCard, cloud.cloudFeatures())
   }
-  const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
+  const toSlack = proactiveCard || actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
   const staging = args.upload !== undefined || args.stage === true

@@ -3,7 +3,6 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type { OrcaChatDeleteResult } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
@@ -31,12 +30,12 @@ import {
   stopListedDedicatedProviderRelay
 } from '../../provider-relay/app-provider-relays'
 import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
-import { pooledRelayRunFromRecord } from '../../provider-relay/provider-relay-pooled-runs'
-import { stopKeptAcpSharedChat } from '../../acp/shared-server/acp-shared-server-relay-keep'
 import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { deleteAntigravitySessionSlot } from '../../antigravity/antigravity-session-store'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -222,26 +221,6 @@ async function stopChat(
         }
       }
     }
-    if (record.provider === 'antigravity') {
-      const current = host.deps.store.getRecord(sessionId) ?? record
-      const pooledRun = pooledRelayRunFromRecord(current)
-      if (pooledRun) {
-        const providerSessionId = agentSessionProviderHandleChainHead(current.providerHandleChain)
-          ?.handle.nativeId
-        const stopped = await stopKeptAcpSharedChat({
-          sessionId,
-          run: pooledRun,
-          providerSessionId
-        })
-        if (!stopped) {
-          console.warn(
-            '[chat-delete] could not stop kept Antigravity chat on shared server',
-            sessionId
-          )
-          return false
-        }
-      }
-    }
   }
   return true
 }
@@ -322,6 +301,9 @@ export async function deleteOrcaChat(
     dropListedProviderRelay(record.sessionId)
     // Drop hidden Git checkpoint refs and kept capture indexes owned by this chat.
     void host.deleteSessionCheckpoints(record.sessionId)
+    if (record.provider === 'antigravity') {
+      void deleteAntigravitySessionSlot(getProfileUserDataPath(), record.sessionId)
+    }
   }
   if (bot) {
     for (const record of chat.records) {

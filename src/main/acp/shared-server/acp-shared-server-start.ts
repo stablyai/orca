@@ -1,22 +1,11 @@
-import {
-  KeptProviderRelayUnreachableError,
-  providerRelayRouteInstalled,
-  setProviderRelayRunPlacement,
-  type KeptProviderRelay
-} from '../../provider-relay/app-provider-relays'
-import type { PooledRelayRun } from '../../provider-relay/provider-relay-pooled-runs'
+import { setProviderRelayRunPlacement } from '../../provider-relay/app-provider-relays'
 import {
   launchProviderRelayFrontPin,
   refuseUnrelayedFront
 } from '../../provider-relay/provider-relay-front-pins'
-import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpKeptAgent } from '../process/acp-kept-agent-state'
-import type { AcpKeptSession } from '../process/acp-kept-session'
-import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import {
   buildPooledSharedServerConfig,
-  resolveSharedServerOpenSpec,
   withSharedServerTempDirectory,
   type AcpSharedServerSpec
 } from './acp-shared-server-key'
@@ -32,24 +21,18 @@ import type {
 export type AcpSharedServerPoolConfig = Pick<
   AcpSharedServerConfig,
   'handshakeTimeoutMs' | 'sessionCloseTimeoutMs' | 'spawnProcess'
-> & { idleStopMs?: number; relayOwnership?: boolean | (() => boolean) }
+> & { idleStopMs?: number; relayOwnership?: boolean }
 
 export const antigravityRelayOwnershipEnabled = (agent: string): boolean =>
-  agent === 'antigravity' && process.platform !== 'win32' && providerRelayRouteInstalled()
-
-export const acpSpecUsesRelay = (spec: AcpLaunchSpec): boolean =>
-  acpSpecRelays(spec) ||
-  (Boolean(spec.sharedServer) && antigravityRelayOwnershipEnabled(spec.agent))
-
-export const isRelayOwnershipEnabled = (
-  relayOwnership: AcpSharedServerPoolConfig['relayOwnership']
-): boolean => (typeof relayOwnership === 'function' ? relayOwnership() : Boolean(relayOwnership))
+  agent === 'antigravity' &&
+  Boolean(process.env.ORCA_E2E_USER_DATA_DIR) &&
+  process.env.ORCA_E2E_AGY_RELAY_OWNERSHIP === '1'
 
 export function checkSharedRelayFrontPin(
-  relayOwnership: AcpSharedServerPoolConfig['relayOwnership'],
+  relayOwnership: boolean | undefined,
   input: Pick<AcpSharedServerOpenInput, 'sessionId' | 'launch'>
 ): void {
-  if (isRelayOwnershipEnabled(relayOwnership) && input.sessionId) {
+  if (relayOwnership && input.sessionId) {
     const chat = { chatKey: input.sessionId }
     refuseUnrelayedFront(chat, launchProviderRelayFrontPin(chat, input.launch.env), null)
   }
@@ -57,20 +40,9 @@ export function checkSharedRelayFrontPin(
 
 export function attachSharedServerLease(
   server: AcpSharedServer,
-  input: Pick<AcpSharedServerOpenInput, 'options' | 'sessionId' | 'resumeSessionId'>,
-  kept?: { keptSession: AcpKeptSession; workload: string; restored: boolean }
+  input: Pick<AcpSharedServerOpenInput, 'options' | 'sessionId'>
 ): AcpSharedServerLease {
-  const lease = server.attachLease(input.options, {
-    sessionId: input.sessionId,
-    ...(kept
-      ? {
-          kept: kept.keptSession,
-          workload: kept.workload,
-          restored: kept.restored,
-          claimedSessionId: input.resumeSessionId
-        }
-      : {})
-  })
+  const lease = server.attachLease(input.options)
   if (input.sessionId && server.relayPlacement && lease.leaseId) {
     setProviderRelayRunPlacement(input.sessionId, {
       ...server.relayPlacement,
@@ -102,12 +74,11 @@ export async function startAcpSharedServer(
   }
   const managedTemp = input.privateTempDirectory && !config.spawnProcess
   const relay =
-    managedTemp && isRelayOwnershipEnabled(config.relayOwnership)
+    managedTemp && config.relayOwnership
       ? await launchRelayedSharedServerProcess({
           ...input,
           launch: spec.launch,
           accountKey: spec.accountKey,
-          serverKey: spec.key,
           isCanceled: () => isClosed() || state.waiters <= 0 || state.retired,
           onUnproven
         })
@@ -141,13 +112,10 @@ export async function startAcpSharedServer(
     }
     server = new AcpSharedServer(
       { ...spec, launch: temp?.launch ?? spec.launch },
-      {
-        ...buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
-          ...serverHooks,
-          ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
-        }),
-        ...(relayed ? { relay: relayed } : {})
-      }
+      buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
+        ...serverHooks,
+        ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
+      })
     )
     if (!relayed) {
       register(server)
@@ -167,54 +135,4 @@ export async function startAcpSharedServer(
     await cleanup()
     throw error
   }
-}
-
-export async function reattachKeptSharedServer(
-  target: { spec: AcpSharedServerSpec; input: AcpSharedServerOpenInput; registerInPool?: boolean },
-  relay: KeptProviderRelay,
-  run: PooledRelayRun,
-  host: {
-    isClosed: () => boolean
-    register: (server: AcpSharedServer) => void
-    poolConfig: AcpSharedServerPoolConfig
-    serverHooks: Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'>
-  }
-): Promise<AcpSharedServer> {
-  const { spec, input, registerInPool = true } = target
-  const launched = await launchRelayedSharedServerProcess({
-    ...input,
-    launch: spec.launch,
-    accountKey: spec.accountKey,
-    attach: relay,
-    placement: { kind: 'relayed', relayId: run.relayId, daemon: run.daemon },
-    isCanceled: () => host.isClosed()
-  })
-  if (launched.kind !== 'relayed') {
-    throw new KeptProviderRelayUnreachableError(input.sessionId ?? run.relayId)
-  }
-  const keptVersion = acpKeptAgent(launched.child)?.initialize?.agentInfo?.version
-  const resolvedSpec = launched.serverKey
-    ? { ...spec, key: launched.serverKey }
-    : !input.version && keptVersion && input.launch.command
-      ? await resolveSharedServerOpenSpec(
-          { ...input, version: keptVersion },
-          spec.loginRevision,
-          spec.accountKey
-        )
-      : spec
-  const server = new AcpSharedServer(resolvedSpec, {
-    ...buildPooledSharedServerConfig(host.poolConfig, input, undefined, {
-      ...host.serverHooks,
-      managed: launched.managed,
-      relayPlacement: launched.placement
-    }),
-    relay: launched
-  })
-  input.launchGate?.retain(server)
-  input.onServerSpawned?.(server)
-  launched.adoptOwner()
-  if (registerInPool && !server.keep?.agentExited) {
-    host.register(server)
-  }
-  return server
 }

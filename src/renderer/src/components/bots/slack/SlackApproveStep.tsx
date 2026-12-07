@@ -2,7 +2,7 @@
 // A paired computer's app is made: open Slack's approval page on that computer, or copy its link
 // for another device. Slack returns to Orca Cloud, never to a computer, so either way finishes it.
 import React, { useId, useState } from 'react'
-import { Check, ChevronRight, Copy, ExternalLink, Loader2 } from 'lucide-react'
+import { Check, ChevronRight, Copy, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -14,7 +14,7 @@ export function SlackApproveStep({
   hostName,
   link,
   copied,
-  onOpen,
+  openAction,
   onCopy,
   onNewLink
 }: {
@@ -23,7 +23,7 @@ export function SlackApproveStep({
   link: SlackInstallLink
   /** Copy link was used: the dialog waits for Slack. */
   copied: boolean
-  onOpen: () => void
+  openAction?: React.ReactNode
   /** `byHand`: copied from the field, so the clipboard already has the link. */
   onCopy: (byHand?: boolean) => Promise<void>
   /** A fresh link while a copied one waits: a declined approval, or a link with no end time. */
@@ -62,14 +62,7 @@ export function SlackApproveStep({
       <p className="text-sm">
         {t('bots.slack.setup.ready', 'Your Slack app is ready. Approve it in Slack to finish.')}
       </p>
-      <Button autoFocus className="w-full min-w-0" onClick={onOpen}>
-        <ExternalLink />
-        <span className="truncate">
-          {hostName
-            ? t('bots.slack.approve.openOn', 'Open Slack on {{host}}', { host: hostName })
-            : t('bots.slack.setup.approve', 'Approve in Slack')}
-        </span>
-      </Button>
+      {openAction}
       <div>
         <Button
           type="button"

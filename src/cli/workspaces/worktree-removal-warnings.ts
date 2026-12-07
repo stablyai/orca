@@ -1,11 +1,13 @@
 import {
   formatArchiveHookOverride,
-  type ArchiveHookOverride
+  type ArchiveHookOverride,
+  type ArchiveHookSkipped
 } from '../../shared/worktree/removal/archive-hook-removal-gate'
 
 type HookWarningResult = {
   warning?: string
   archiveHookOverride?: ArchiveHookOverride
+  archiveHookSkipped?: ArchiveHookSkipped
 }
 
 type PreservedBranchResult = {
@@ -20,6 +22,14 @@ export function printHookWarning(result: HookWarningResult, json: boolean): void
   }
   if (result.warning) {
     console.error(`warning: ${result.warning}`)
+  } else if (result.archiveHookSkipped) {
+    const message =
+      result.archiveHookSkipped.reason === 'checkout-missing'
+        ? "archive script didn't run because the worktree checkout was already missing."
+        : result.archiveHookSkipped.reason === 'not-attempted'
+          ? "archive script didn't run because the unregistered worktree checkout was deleted directly; run the archive script manually from the repository if cleanup is still needed."
+          : "archive script didn't run; pass --run-hooks to run it, or run it manually from the repository."
+    console.error(`warning: ${message}`)
   }
   // A waived archive failure must remain visible after the checkout is deleted.
   if (result.archiveHookOverride) {

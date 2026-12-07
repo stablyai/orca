@@ -3301,7 +3301,7 @@
         "hideDetails": "Ocultar detalhes",
         "showDetails": "Mostrar detalhes",
         "hide": "Ocultar",
-        "details": "Detalhes",
+        "details": "Info",
         "copyDetails": "Copiar detalhes",
         "copied": "Copiado",
         "copyFailed": "Não foi possível copiar os detalhes.",
@@ -20685,8 +20685,7 @@
         "workspaceSection": "Espaço de Trabalho",
         "noWorkspaceYet": "Nenhum ainda",
         "issueDescriptionLabel": "Descrição da issue",
-        "namedUserUpdatedIssue": "{{name}} atualizou a issue · {{time}}",
-        "someoneUpdatedIssue": "Alguém atualizou a issue · {{time}}"
+        "issueUpdated": "Atualizado {{time}}"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Mover",
@@ -22489,6 +22488,7 @@
         "autoReviewApproveHint": "{{agent}} pode tentar esta mesma ação mais uma vez. A revisão dele ainda verifica a nova tentativa.",
         "truncatedResponse": "Resposta do provedor truncada (tamanho original: {{bytes}} bytes).",
         "accountSwitch": "Este turno termina em {{from}}. Sua próxima mensagem usará {{to}}.",
+        "antigravityNativeAccountChanged": "A conta nativa do Antigravity mudou. Selecione a conta novamente em “Contas de Provedores de IA” antes de iniciar o agy.",
         "accountNotMoved": "Não foi possível mover este chat para {{to}}: {{reason}}",
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
@@ -23206,7 +23206,6 @@
         "thenSendAgain": "Depois, envie sua mensagem novamente.",
         "runCommandWhenDone": "Execute /{{command}} quando terminar.",
         "commandAfterAnswer": "Responda à pergunta ou ao pedido de aprovação do agente e execute /{{command}}.",
-        "conversationOpenElsewhere": "O Codex ainda está mantendo esta conversa aberta. Tente novamente em instantes ou feche outros terminais do Codex.",
         "conversationOpenInTerminal": "{{agent}} já está executando esta conversa em outro terminal. Saia do {{agent}} lá ou feche esse terminal para continuar aqui.",
         "modelUnavailableUpdate": "{{agent}} não conseguiu usar {{detail}}. Atualize o {{agent}} para {{minimumVersion}} ou posterior para mantê-lo após reiniciar, ou selecione outro modelo e envie novamente.",
         "modelNotSelected": "{{agent}} não tem nenhum modelo selecionado. Verifique a seleção de modelo e o login do {{agent}} e envie novamente.",
@@ -24498,9 +24497,7 @@
         "stepBlocked": "Feche ou limpe as notas para trocar de imagem",
         "title": "Notas",
         "undo": "Desfazer",
-        "zoom": "Zoom",
         "zoomIn": "Aumentar zoom",
-        "zoomOut": "Diminuir zoom",
         "annotateTooLarge": "Esta imagem é grande demais para desenhar notas (mais de 33 megapixels).",
         "imageNotReady": "A imagem não está pronta.",
         "closeNoMessageBox": "Sem caixa de mensagem.",
@@ -26941,6 +26938,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Ainda sem atualização"
+    },
     "installOnQuit": {
       "title": "Atualização pronta para instalar",
       "summary": "Saia do Orca. Reabra após a instalação.",

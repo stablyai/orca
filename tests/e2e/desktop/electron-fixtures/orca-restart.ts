@@ -145,10 +145,7 @@ export function createRestartSession(
   const launch = async (options?: LaunchOptions): Promise<LaunchedOrca> => {
     runtimeWsPort ??= await reserveRestartRuntimeWsPort()
     const app = await electron.launch({
-      args: [
-        ...getOrcaElectronLaunchArgs(options?.appEntryPath ?? mainPath, headful),
-        ...(options?.extraArgs ?? [])
-      ],
+      args: [...getOrcaElectronLaunchArgs(mainPath, headful), ...(options?.extraArgs ?? [])],
       env: {
         ...homeIsolation.env,
         ...options?.extraEnv,
