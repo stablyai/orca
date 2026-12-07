@@ -12,15 +12,13 @@ export type NativeChatUsageLimitAutoContinueSettings = {
   nativeChatAutoContinueAfterUsageLimitDefaultedOn?: boolean
 }
 
+type UsageLimitContinueSettingsInput =
+  | (Partial<NativeChatUsageLimitAutoContinueSettings> & { automaticAccountSwitching?: boolean })
+  | null
+  | undefined
+
 /** A chat continues by itself after a usage limit when either auto-continue or automatic switching is on. */
-export function continuesAfterUsageLimit(
-  settings:
-    | (Partial<NativeChatUsageLimitAutoContinueSettings> & {
-        automaticAccountSwitching?: boolean
-      })
-    | null
-    | undefined
-): boolean {
+export function continuesAfterUsageLimit(settings: UsageLimitContinueSettingsInput): boolean {
   return (
     settings?.nativeChatAutoContinueAfterUsageLimit === true ||
     settings?.automaticAccountSwitching === true
