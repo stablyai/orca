@@ -194,8 +194,13 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
-  // With a titlebar above, the content column starts at the pane panel's top edge (main.css [data-shell-card-top]).
-  const contentStartsAtCardTop = !layout.leftTitlebarChromeLayout.shouldMount
+  // Without a left rail or open sidebar, inset the card's left edge so its rounded corners stay framed.
+  const insetCardLeft =
+    !layout.appRailVisible &&
+    !(layout.showSidebar && layout.sidebarOpen) &&
+    layout.activeView !== 'settings'
+  // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
+  const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
 
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
@@ -254,7 +259,8 @@ export function AppWorkspaceShell(props: {
             <div
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""
-              data-shell-card-top={contentStartsAtCardTop ? '' : undefined}
+              data-shell-card-inset-left={insetCardLeft ? '' : undefined}
+              data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (
