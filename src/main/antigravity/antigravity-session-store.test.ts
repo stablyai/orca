@@ -60,11 +60,13 @@ describe('antigravity per-chat session store', () => {
     await writeFile(join(canonical, 'plugin_data', 'state.json'), '{"ok":true}')
     await writeFile(join(canonical, 'mcp_oauth_tokens.json'), '{"srv":"tok1"}')
     const externalSettings = join(root, 'nix-settings.json')
-    await writeFile(externalSettings, '{"toolPermission":"always-proceed"}')
     if (process.platform !== 'win32') {
+      await writeFile(externalSettings, '{"toolPermission":"always-proceed"}')
       await chmod(externalSettings, 0o444)
+      await symlink(externalSettings, join(canonical, 'settings.json'))
+    } else {
+      await writeFile(join(canonical, 'settings.json'), '{"toolPermission":"always-proceed"}')
     }
-    await symlink(externalSettings, join(canonical, 'settings.json'))
     await writeFile(join(canonical, 'antigravity-oauth-token'), '{"access_token":"abc"}')
     const marker = join(canonical, 'cache', 'antigravity-keyring-unavailable')
     const expired = new Date('2025-01-01T00:00:00.000Z')
