@@ -15,6 +15,7 @@ import {
   withReportItems
 } from './mailbox-message-receipt'
 import { withRunCheckNext } from '../receipt-next'
+import { resolveCheckTerminalHandle } from './resolve-check-handle'
 import {
   ORCHESTRATION_UNBOUND_RUN_ID,
   orchestrationSkillRecoveryData
@@ -57,7 +58,12 @@ export const ORCHESTRATION_CHECK_METHODS = [
       }
     ) => {
       const db = runtime.getOrchestrationDb()
-      const handle = params.terminal ?? 'unknown'
+      const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
+      // Resolve a live terminal prefix for every check mode; an exact or already-deleted handle is
+      // left for the existing authority checks, so peek/all keep their empty result for dead mailboxes.
+      const handle = params.terminal
+        ? await resolveCheckTerminalHandle(runtime, params.terminal)
+        : 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
       // A restart can reissue a surviving worker PTY's handle; the woken worker still checks with its env
@@ -76,7 +82,6 @@ export const ORCHESTRATION_CHECK_METHODS = [
       })
       const paneKey = caller.paneKey ?? undefined
       const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
-      const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
       const reader = sessionCallerOf(orchestrationCaller)
       // Mail this check takes may still wait as a card in a chat's queue; that card must not run too.
       // The item line is read for this answer only; the check's recorded receipt never holds it.

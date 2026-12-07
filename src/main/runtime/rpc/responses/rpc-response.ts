@@ -156,6 +156,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'approval_option_missing',
   'approval_refused',
   'stale_delivery',
+  // Direct terminal mail has no Delivery; --ack names nothing it could acknowledge.
+  'invalid_ack',
   'invalid_argument',
   'incompatible_runtime',
   // Preserve archive-hook failure so callers can retry, waive or skip it (#19334).
