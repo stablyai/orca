@@ -2,6 +2,7 @@
 // workspaces one at a time, cloning and scanning the full session per key (39.1s freeze on an
 // 11.9 MB / 3,925-worktree / 8-partition profile; Finding 1 on multiwindow).
 
+import type { IpcMainInvokeEvent } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -473,14 +474,13 @@ describe('invalid-workspace-layout-purge performance contract', () => {
     cloneCounter.clones = 0
     const pruneGenBefore = getLocalWorktreeMetadataPruneInputsGeneration(sshRepoId)
 
-    const result: unknown = Reflect.apply(forgetHandler, undefined, [
-      undefined,
-      {
-        repoId: sshRepoId,
-        executionHostId: sshHostId,
-        worktreeIds: removedIds
-      }
-    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktrees:forgetRemovedForExecutionHost ignores the IPC invoke event parameter.
+    const ipcEvent = {} as IpcMainInvokeEvent
+    const result = forgetHandler(ipcEvent, {
+      repoId: sshRepoId,
+      executionHostId: sshHostId,
+      worktreeIds: removedIds
+    })
 
     const pruneGenDelta = getLocalWorktreeMetadataPruneInputsGeneration(sshRepoId) - pruneGenBefore
 
