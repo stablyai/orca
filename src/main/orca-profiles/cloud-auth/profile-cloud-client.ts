@@ -1,4 +1,4 @@
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { fetchCloudPost } from './profile-cloud-http'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
 import type {
@@ -206,7 +206,7 @@ async function readCloudErrorCode(response: Response): Promise<string | undefine
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
-  const response = await mainSessionFetch(url, {
+  const response = await fetchCloudPost(url, () => ({
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -217,7 +217,7 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
     // Redirects could leak rotating credentials; timeout bounds renderer IPC waits.
     redirect: 'error',
     signal: AbortSignal.timeout(options?.timeoutMs ?? CLOUD_REQUEST_TIMEOUT_MS)
-  })
+  }))
   if (!response.ok) {
     throw new OrcaCloudRequestError(response.status, await readCloudErrorCode(response))
   }
