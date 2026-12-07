@@ -69,6 +69,12 @@ it('fences retained storage authority at the worker boundary after grant, bindin
         operator
       )
     )
+    const status = {
+      operation: 'query' as const,
+      registryDirectory,
+      input: { operation: 'status' as const }
+    }
+    expect(await target.worker.call(status, owner)).toMatchObject({ folder: binding.folder })
     const catalog = z
       .object({ ontology: z.object({ fingerprint: z.string() }) })
       .parse(await target.worker.call({ operation: 'read', registryDirectory }, owner))
@@ -172,6 +178,7 @@ it('fences retained storage authority at the worker boundary after grant, bindin
         sessionKey: 'fixture-room:original-turn'
       }
     }
+    expect(await target.worker.call(status, conversation)).not.toHaveProperty('folder')
     const pinned = await pinKnowledgeStorageAuthority(target, conversation)
     expect(pinned.expectedAccess).toEqual({ vaultId: binding.vaultId, revision: 1, grant: 'read' })
     await expect(
@@ -187,7 +194,9 @@ it('fences retained storage authority at the worker boundary after grant, bindin
         pinned
       )
     ).toMatchObject({ record: { body: 'PRIVATE_ACCESS_SENTINEL' } })
+    expect(await target.worker.call(status, pinned)).not.toHaveProperty('folder')
     grants.prepare('DELETE FROM conversation_grants WHERE vault_id=?').run(binding.vaultId)
+    expect(await target.worker.call(status, conversation)).not.toHaveProperty('folder')
     await expect(
       target.worker.call(
         { operation: 'memoryContext', registryDirectory, input: { at: 0, includeIndex: false } },

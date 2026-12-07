@@ -114,6 +114,12 @@ session identity, with no bot, path, or scope argument. Owner turns consult
 private knowledge; other turns use isolated conversation partitions. Disabling
 the approved Knowledge plugin revokes session tool access.
 
+The `status` query also returns the configured absolute `folder` to owner-private
+sessions and the operator. This path belongs to the storage host, not necessarily
+the caller's computer. Conversation audiences do not receive it, even with a
+private-content grant. Sessions must continue using authorized Knowledge tools,
+not read the folder directly or confuse it with the separate `MEMORY.md` store.
+
 `remember` retains the supplied excerpt, verifies its descriptor on subsequent
 reads, deduplicates claims, and journals all inserted records as one publication.
 It never creates entity pages or accepts `agent_inference`.

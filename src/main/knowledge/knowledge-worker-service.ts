@@ -7,6 +7,7 @@ import type {
 } from '../../shared/knowledge/knowledge-worker-protocol'
 import { knowledgeConfigureSchema } from '../../shared/knowledge/knowledge-binding'
 import { knowledgeSavePageSchema } from '../../shared/knowledge/knowledge-save'
+import { boundedKnowledgeResponse } from './knowledge-query'
 import { KnowledgeRegistry } from './knowledge-registry'
 import { KnowledgeStore, type KnowledgeStoreAccess } from './knowledge-store'
 import { openKnowledgeStoreLocation } from './knowledge-store-location'
@@ -189,6 +190,18 @@ export class KnowledgeWorkerService {
                     ? await store.query(request.input, access)
                     : await store.savePage(knowledgeSavePageSchema.parse(request.input), access)
     access.assertCurrent()
+    if (
+      request.operation === 'query' &&
+      request.input.operation === 'status' &&
+      audience.kind !== 'conversation' &&
+      typeof result === 'object' &&
+      result !== null
+    ) {
+      return boundedKnowledgeResponse({
+        ...result,
+        folder: binding.folder
+      })
+    }
     return result
   }
 
