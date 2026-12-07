@@ -168,8 +168,16 @@ export function useNativeChatComposerKeyDown({
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
         if (!modified) {
-          // Cursor-style queue ergonomics: an empty composer sends the next queued card now.
-          if (!event.repeat && draft.trim() === '' && !hasAttachments && steerHead?.()) {
+          // Cursor-style queue ergonomics: a plain Enter in an empty composer sends the next card now.
+          if (
+            !event.repeat &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            draft.trim() === '' &&
+            !hasAttachments &&
+            steerHead?.()
+          ) {
             return
           }
           send()

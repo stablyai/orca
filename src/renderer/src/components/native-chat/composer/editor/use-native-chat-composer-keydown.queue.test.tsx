@@ -39,11 +39,13 @@ function Composer({
   return <textarea aria-label="Message" onKeyDown={onKeyDown} />
 }
 
-function pressEnter(repeat = false): void {
+function pressEnter(init: KeyboardEventInit = {}): void {
   act(() => {
     screen
       .getByRole('textbox', { name: 'Message' })
-      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true }))
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true, ...init })
+      )
   })
 }
 
@@ -74,7 +76,18 @@ it('does not dispatch more queued cards while Enter is held', () => {
   const send = vi.fn()
   render(<Composer draft="" steerHead={steerHead} send={send} />)
 
-  pressEnter(true)
+  pressEnter({ repeat: true })
+
+  expect(steerHead).not.toHaveBeenCalled()
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('leaves modified Enter on its existing paths', () => {
+  const steerHead = vi.fn(() => true)
+  const send = vi.fn()
+  render(<Composer draft="" steerHead={steerHead} send={send} />)
+
+  pressEnter({ altKey: true })
 
   expect(steerHead).not.toHaveBeenCalled()
   expect(send).toHaveBeenCalledTimes(1)
