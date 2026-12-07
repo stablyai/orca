@@ -204,6 +204,35 @@ describe('OpenCode background shell tasks', () => {
     expect(h.translator.backgroundTasks.runningIds.sort()).toEqual(['call_bg', 'sh_1'])
   })
 
+  it('keeps the command label on a shell pinned after a restart restate', () => {
+    // Orca restarted after end_turn: the saved call-keyed task is restated into a fresh translator.
+    const h = createHarness()
+    h.translator.backgroundTasks.restate(
+      {
+        type: 'background-task',
+        taskId: 'call_bg',
+        parentToolUseId: 'call_bg',
+        state: 'working',
+        kind: 'command',
+        label: 'gh run watch'
+      },
+      SESSION
+    )
+
+    const events = h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_bg',
+        status: 'completed',
+        rawOutput: { metadata: { status: 'running', shellID: 'sh_1' } }
+      },
+      100
+    )
+    expect(h.blocks(events)).toContainEqual(
+      expect.objectContaining({ taskId: 'sh_1', state: 'working', label: 'gh run watch' })
+    )
+  })
+
   it('does not settle pinned tasks on a dropped frame that minted no accepted wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)

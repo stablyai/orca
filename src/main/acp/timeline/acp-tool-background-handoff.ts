@@ -68,9 +68,13 @@ export class AcpToolBackgroundHandoff {
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restate(task: { taskId: string; parentToolUseId?: string }): void {
+  restate(task: { taskId: string; parentToolUseId?: string; label?: string }): void {
     if (task.parentToolUseId === task.taskId && !this.entries.has(task.taskId)) {
-      this.entries.set(task.taskId, { state: 'running', liveInTurn: false })
+      this.entries.set(task.taskId, {
+        state: 'running',
+        liveInTurn: false,
+        ...(task.label ? { label: task.label } : {})
+      })
     }
   }
 
