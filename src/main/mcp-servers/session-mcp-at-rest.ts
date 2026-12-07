@@ -25,7 +25,11 @@ import type { AgentMcpConfigName } from './agent-configs/agent-mcp-config-read'
 import { isMcpAgentBlocked } from './mcp-agent-problems'
 import { botToolsEpoch } from '../bots/bot-tools-revision'
 import { mcpHostListFolder } from './mcp-host-list-folder'
-import { mcpHostListAtEpoch, mcpServerEntriesForLaunch } from './mcp-host-list-launch'
+import {
+  mcpHostListAtEpoch,
+  mcpServerEntriesForLaunch,
+  type McpLaunchWorkspace
+} from './mcp-host-list-launch'
 import { peekSessionHostMcpDelivered, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 
 export type KnownMcpLaunch = {
@@ -268,7 +272,7 @@ function orcaMetaByName(
 export async function readRunningOrcaMcpMeta(
   sessionId: string,
   agent: string,
-  workspaceKey: string | null,
+  workspace: McpLaunchWorkspace,
   result: AgentSessionMcpResult
 ): Promise<ReadonlyMap<string, AgentSessionMcpOrcaServer> | undefined> {
   const names = peekSessionHostMcpDelivered(sessionId)
@@ -283,11 +287,8 @@ export async function readRunningOrcaMcpMeta(
   }
   const folder = mcpHostListFolder()
   const epoch = botToolsEpoch(folder)
-  const { entries } = await mcpServerEntriesForLaunch(
-    agent,
-    { key: workspaceKey },
-    folder,
-    (listFolder) => mcpHostListAtEpoch(listFolder, epoch)
+  const { entries } = await mcpServerEntriesForLaunch(agent, workspace, folder, (listFolder) =>
+    mcpHostListAtEpoch(listFolder, epoch)
   )
   const shown = entries.filter(({ server }) => matched.has(server.name))
   if (shown.length === 0) {

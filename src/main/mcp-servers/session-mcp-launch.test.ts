@@ -2,10 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
 import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
 import { setMcpServerAgentEnabled } from './mcp-host-list'
+import { mcpServerConnection } from './mcp-server-connection'
 import { deliverHostMcpServers, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 import {
   createSessionLaunchedToolsStore,
@@ -119,10 +121,126 @@ describe('the MCP servers a chat launches with', () => {
     expect((await launchBot(false)).tools.servers).toEqual([own])
 
     const opted = await launchBot(true)
-    // Bots follow `workspaces.later`, so repo-1-only postgres is excluded; its own notion wins.
+    // The bot's folder is named nowhere, so it follows `later`: repo-1-only postgres is excluded; its own notion wins.
     expect(opted.tools.servers.map((server) => server.name)).toEqual(['notion', 'linear', 'sentry'])
     expect(opted.tools.servers[0]).toEqual(own)
     expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
+  })
+
+  it('scopes host servers to the bot’s own folder first, falling back to its bound project', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    const onlyBot = { name: 'only-bot', command: 'npx', args: ['only-bot-mcp'] }
+    const notBot = { name: 'not-bot', command: 'npx', args: ['not-bot-mcp'] }
+    const onlyProject = { name: 'only-project', command: 'npx', args: ['only-project-mcp'] }
+    const blockedOnBot = { name: 'blocked-on-bot', command: 'npx', args: ['blocked-mcp'] }
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: onlyBot,
+        extras: { id: 'id-only-bot', workspaces: { later: false, on: ['folder:h'], off: [] } }
+      },
+      {
+        server: notBot,
+        extras: { id: 'id-not-bot', workspaces: { later: true, on: [], off: ['folder:h'] } }
+      },
+      {
+        server: onlyProject,
+        extras: { id: 'id-only-project', workspaces: { later: false, on: ['repo-1'], off: [] } }
+      },
+      {
+        server: blockedOnBot,
+        extras: {
+          id: 'id-blocked-on-bot',
+          workspaces: { later: false, on: ['repo-1'], off: ['folder:h'] }
+        }
+      }
+    ])
+
+    const botHome = tempDir('bot-home-')
+    // Opt-out bot never receives host servers even when explicitly allowlisted.
+    const optedOut = await sessionMcpLaunchTools(
+      { id: 'scout', hostMcpServers: false },
+      session('claude', 'folder:h'),
+      botHome,
+      { relay, hostFolder }
+    )
+    expect(optedOut.tools.servers).toEqual([])
+
+    // Standalone bot gets its explicitly allowlisted server and drops its explicitly excluded one.
+    const standalone = await sessionMcpLaunchTools(
+      { id: 'scout', hostMcpServers: true },
+      session('claude', 'folder:h'),
+      botHome,
+      { relay, hostFolder }
+    )
+    expect(standalone.tools.servers.map((server) => server.name)).toEqual(['only-bot'])
+
+    // Another bot does not receive `only-bot`, and follows `later: true` for `not-bot`.
+    const otherBot = await sessionMcpLaunchTools(
+      { id: 'other', hostMcpServers: true },
+      session('claude', 'folder:other'),
+      tempDir('other-bot-home-'),
+      { relay, hostFolder }
+    )
+    expect(otherBot.tools.servers.map((server) => server.name)).toEqual(['not-bot'])
+
+    // Project-bound bot keeps explicit per-bot on/off overrides and inherits project-scoped servers.
+    const bound = await sessionMcpLaunchTools(
+      { id: 'scout', hostMcpServers: true },
+      session('claude', 'folder:h'),
+      botHome,
+      { relay, hostFolder, projectWorkspaceKey: 'repo-1' }
+    )
+    expect(bound.tools.servers.map((server) => server.name)).toEqual(['only-bot', 'only-project'])
+
+    // Live project rebind detects newly available project servers and ignores no-op rebinds.
+    expect(
+      await sessionLaunchToolsChanged(standalone.launched!, undefined, {
+        key: 'folder:h',
+        fallbackKey: 'repo-unlisted'
+      })
+    ).toBe(false)
+    expect(
+      await sessionLaunchToolsChanged(standalone.launched!, undefined, {
+        key: 'folder:h',
+        fallbackKey: 'repo-1'
+      })
+    ).toBe(true)
+    expect(
+      await sessionHostMcpChanges(bound.launched!, new Set(['only-bot', 'only-project']), {
+        key: 'folder:h'
+      })
+    ).toEqual(new Map([['only-project', 'removed']]))
+
+    // `orca mcp connect` enforces the same per-bot scope and hostMcpServers opt-in boundary.
+    const scoutBot = {
+      id: 'scout',
+      name: 'Scout',
+      folder: 'scout',
+      folderWorkspaceId: 'h',
+      hostMcpServers: true
+    } as const
+    const runtime = {
+      bots: {
+        enabled: () => true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callerTarget only reads id, name, folder, folderWorkspaceId, hostMcpServers, and projectId.
+        list: () => [scoutBot] as unknown as Bot[]
+      },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-only-bot', agent: 'claude', workspaceId: 'folder:h' },
+        { relay, folder: hostFolder }
+      )
+    ).toEqual({ on: true, command: 'npx', args: ['only-bot-mcp'], env: {} })
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-not-bot', agent: 'claude', workspaceId: 'folder:h' },
+        { relay, folder: hostFolder }
+      )
+    ).toEqual({ on: false })
   })
 
   it('tracks bridged host servers as delivered so edits restart running chats and surface changes', async () => {

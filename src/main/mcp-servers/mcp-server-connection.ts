@@ -10,7 +10,7 @@ import type { BotController } from '../bots/bot-controller'
 import { botHomeFolder } from '../bots/bot-home'
 import type { BotLookAroundStore } from '../bots/bot-look-around-store'
 import { botOfCaller, botOfToken } from '../bots/bot-of-caller'
-import { resolveBotMcpWorkspaceKey } from '../bots/bot-project-session-context'
+import { resolveBotMcpWorkspaceFromRuntime } from '../bots/bot-project-session-context'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import {
   botToolRelay,
@@ -22,7 +22,7 @@ import { isAbsolute } from 'node:path'
 import { readAgentProjectMcpServerNames } from './agent-configs/agent-mcp-config-read'
 import { MCP_CONFIG_AGENTS } from './agent-configs/agent-mcp-config-locations'
 import { relayProcessUrl } from '../bots/tool-relay/bot-tool-relay-grants'
-import { mcpServerForLaunch } from './mcp-host-list-launch'
+import { mcpServerForLaunch, type McpLaunchWorkspace } from './mcp-host-list-launch'
 import { sharedMcpProcessServer } from './mcp-shared-process-servers'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
@@ -56,7 +56,7 @@ const notForCaller = (message: string): McpServersError =>
 function callerTarget(
   runtime: CallerRuntime,
   caller: McpConnectCaller
-): { workspace: { key: string | null }; relayOwner: string; botFolder: string | undefined } {
+): { workspace: McpLaunchWorkspace; relayOwner: string; botFolder: string | undefined } {
   if (caller.pairedDeviceId !== undefined) {
     throw notForCaller('Only agents on this host connect to its MCP servers.')
   }
@@ -85,9 +85,9 @@ function callerTarget(
     if (!bot.hostMcpServers) {
       throw notForCaller(`${bot.name} doesn’t use this host’s MCP servers.`)
     }
-    // Use the bound project's primary repo key when available; standalone bots follow `workspaces.later`.
+    // Bot chats scope by the bot's own home folder first, falling back to its bound project's primary repo.
     return {
-      workspace: { key: resolveBotMcpWorkspaceKey(bot, runtime) },
+      workspace: resolveBotMcpWorkspaceFromRuntime(bot, runtime),
       relayOwner: bot.id,
       botFolder: botHomeFolder(bot)
     }

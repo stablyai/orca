@@ -20,11 +20,12 @@ import {
   isMcpServerOnInWorkspace,
   normalizeMcpAgentId
 } from '../../../../../shared/mcp-servers/mcp-servers'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { openMcpServersSettings } from '../navigation/open-mcp-servers-settings'
 import { useMcpServers, useStableMcpTarget } from '../mcp-servers/use-mcp-servers'
 import { mcpAgentLabel, mcpAgentProblemText, mcpServerTitle } from '../mcp-servers/mcp-server-words'
 
-function useBotMcpWorkspaceKey(bot: Bot): string | null {
+function useBotProjectMcpWorkspaceKey(bot: Bot): string | null {
   const projects = useAppStore((state) => state.projects)
   const repos = useAppStore((state) => state.repos)
   const projectHostSetups = useAppStore((state) => state.projectHostSetups)
@@ -64,7 +65,8 @@ function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
   const { list } = useMcpServers(target)
-  const workspaceKey = useBotMcpWorkspaceKey(bot)
+  const botHomeKey = bot.folderWorkspaceId ? folderWorkspaceKey(bot.folderWorkspaceId) : null
+  const projectWorkspaceKey = useBotProjectMcpWorkspaceKey(bot)
   const agentId = normalizeMcpAgentId(bot.agent)
   const agentProblem = list?.agentProblems?.[agentId] ?? list?.agentProblems?.[bot.agent]
 
@@ -90,10 +92,12 @@ function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
     return <span className="block truncate text-xs text-muted-foreground" />
   }
 
-  // Servers enabled for this bot's agent and either global (`later: true`) or enabled for its bound project.
+  // Servers enabled for this bot's agent and matching its home folder, its bound project, or `later`.
   const agentAllowed = list.servers.filter((server) => !server.agentsOff.includes(agentId))
   const names = agentAllowed
-    .filter((server) => isMcpServerOnInWorkspace(server.workspaces, workspaceKey))
+    .filter((server) =>
+      isMcpServerOnInWorkspace(server.workspaces, botHomeKey, projectWorkspaceKey)
+    )
     .map((server) => mcpServerTitle(server.name))
 
   let text: string

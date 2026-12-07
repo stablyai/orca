@@ -42,7 +42,8 @@ import {
 } from './bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
-  getBotPrimaryProjectRepoId
+  getBotPrimaryProjectRepoId,
+  resolveBotMcpWorkspace
 } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -116,9 +117,9 @@ export function botStructuredSessionWiring(deps: {
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const botKey = (id: string): string | null | undefined => {
+  const botScope = (id: string) => {
     const bot = botById(launchedBotIds.get(id) ?? '')
-    return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+    return bot ? resolveBotMcpWorkspace(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
@@ -245,7 +246,7 @@ export function botStructuredSessionWiring(deps: {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
+        projectWorkspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {
@@ -258,7 +259,7 @@ export function botStructuredSessionWiring(deps: {
     launchTools: {
       changed: async (id) => {
         const l = launchedTools.get(id)
-        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
+        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botScope(id)) : false
       },
       outdated: (id) => {
         const l = launchedTools.get(id)
@@ -266,7 +267,7 @@ export function botStructuredSessionWiring(deps: {
       },
       hostChanges: async (id) => {
         const l = launchedTools.getWithServers(id)
-        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
+        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botScope(id)) : new Map()
       }
     },
     resolveSessionOwnSkills: async (record) => {

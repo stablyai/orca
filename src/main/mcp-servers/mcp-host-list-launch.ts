@@ -39,7 +39,8 @@ export function mcpServerSettingsOf(extras: Record<string, unknown>): McpServerS
   }
 }
 
-type LaunchWorkspace = { key: string | null } | 'any'
+export type McpLaunchWorkspace = { key: string | null; fallbackKey?: string | null }
+export type LaunchWorkspace = McpLaunchWorkspace | 'any'
 
 function isOnForLaunch(
   extras: Record<string, unknown>,
@@ -51,7 +52,8 @@ function isOnForLaunch(
   return (
     !settings.agentsOff.includes(normalized) &&
     !settings.agentsOff.includes(agent) &&
-    (workspace === 'any' || isMcpServerOnInWorkspace(settings.workspaces, workspace.key))
+    (workspace === 'any' ||
+      isMcpServerOnInWorkspace(settings.workspaces, workspace.key, workspace.fallbackKey ?? null))
   )
 }
 

@@ -7,6 +7,8 @@ import {
 } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { McpLaunchWorkspace } from '../mcp-servers/mcp-host-list-launch'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
@@ -68,20 +70,39 @@ export function getBotPrimaryProjectRepoId(
   return collectProjectLocalRepos(project, store)[0]?.id ?? project.sourceRepoIds[0] ?? null
 }
 
-/** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */
-export function resolveBotMcpWorkspaceKey(
-  bot: Pick<Bot, 'projectId'> | null | undefined,
+/**
+ * Shared resolver for a bot's host-list MCP workspace scope: its own home folder first,
+ * falling back to its bound project's primary repo.
+ */
+export function resolveBotMcpWorkspace(
+  bot: Pick<Bot, 'folderWorkspaceId' | 'projectId'> | null | undefined,
+  store: BotProjectRuntimeEnvStore | undefined
+): McpLaunchWorkspace {
+  if (!bot) {
+    return { key: null }
+  }
+  const key = bot.folderWorkspaceId ? folderWorkspaceKey(bot.folderWorkspaceId) : null
+  const fallbackKey = getBotPrimaryProjectRepoId(bot, store)
+  return fallbackKey ? { key, fallbackKey } : { key }
+}
+
+/** Shared resolver for runtime callers (`orca mcp connect`, MCP tray metadata). */
+export function resolveBotMcpWorkspaceFromRuntime(
+  bot: Pick<Bot, 'folderWorkspaceId' | 'projectId'> | null | undefined,
   runtime: {
     listRepos?: () => readonly Repo[]
     listProjects?: () => readonly Project[]
     listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
   }
-): string | null {
-  if (!bot?.projectId || !runtime.listProjects || !runtime.listRepos) {
-    return null
+): McpLaunchWorkspace {
+  if (!bot) {
+    return { key: null }
+  }
+  if (!bot.projectId || !runtime.listProjects || !runtime.listRepos) {
+    return resolveBotMcpWorkspace(bot, undefined)
   }
   const repos = runtime.listRepos()
-  return getBotPrimaryProjectRepoId(bot, {
+  return resolveBotMcpWorkspace(bot, {
     getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
     getProjects: () => [...(runtime.listProjects?.() ?? [])],
     getProjectHostSetups: () => [...(runtime.listVisibleProjectHostSetups?.() ?? [])]

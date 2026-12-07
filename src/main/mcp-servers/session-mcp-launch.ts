@@ -15,6 +15,7 @@ import { botToolRelay, type BotToolRelay } from '../bots/tool-relay/bot-tool-rel
 import {
   mcpHostListAtEpoch,
   mcpServersWithDigestsForLaunch,
+  type LaunchWorkspace,
   type McpHostListRead
 } from './mcp-host-list-launch'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -27,7 +28,17 @@ onMcpHostListSignInChanged(() => advanceBotToolsEpoch(mcpHostListFolder()))
 
 /** `sessionId`: a chat's, whose agent may keep its tools across a restart (absent: a check's). */
 type LaunchRecord = { sessionId?: string; provider: string; location: { workspaceId: string } }
-type HostWorkspace = { key: string | null } | 'any'
+type HostWorkspace = LaunchWorkspace
+
+function sameHostWorkspace(a: HostWorkspace, b: HostWorkspace): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a === 'any' || b === 'any') {
+    return false
+  }
+  return a.key === b.key && (a.fallbackKey ?? null) === (b.fallbackKey ?? null)
+}
 
 /** What a launch read of the host list: the server set this session resolved, and how to read it again. */
 export type HostLaunchedTools = {
@@ -94,7 +105,7 @@ export async function sessionMcpLaunchTools(
     /** Live check for whether the bot is still opted in to host MCP right before granting. */
     isHostMcpEnabled?: () => boolean
     /** Optional bound Project primary repo key so project-scoped host MCP servers apply to the bot. */
-    workspaceKey?: string | null
+    projectWorkspaceKey?: string | null
   } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
@@ -109,12 +120,16 @@ export async function sessionMcpLaunchTools(
           }
         }
       : {}
+  const sessionKey = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // Use the bound project's primary repo key when available; standalone bots follow the "later" workspace default.
+    // Bot chats scope by the bot's own home folder first, falling back to its bound project's primary repo.
+    const workspace: HostWorkspace = deps.projectWorkspaceKey
+      ? { key: sessionKey, fallbackKey: deps.projectWorkspaceKey }
+      : { key: sessionKey }
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, { key: deps.workspaceKey ?? null }, deps.hostFolder)
+      ? await hostServersFor(record.provider, workspace, deps.hostFolder)
       : undefined
     // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
     const stillEnabled =
@@ -138,8 +153,7 @@ export async function sessionMcpLaunchTools(
       launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
     }
   }
-  const key = mcpServerWorkspaceKeyOf(record.location.workspaceId)
-  const read = await hostServersFor(record.provider, { key }, deps.hostFolder)
+  const read = await hostServersFor(record.provider, { key: sessionKey }, deps.hostFolder)
   if (!read) {
     return { tools: SessionMcpTools.none, launched: null }
   }
@@ -180,7 +194,7 @@ export function sessionLaunchToolsOutdated(launched: SessionLaunchedTools): bool
 export async function sessionLaunchToolsChanged(
   launched: SessionLaunchedTools,
   delivered: ReadonlySet<string> | 'ignored' | undefined,
-  currentWorkspaceKey?: string | null
+  currentWorkspace?: HostWorkspace
 ): Promise<boolean> {
   if (
     launched.bot &&
@@ -192,12 +206,8 @@ export async function sessionLaunchToolsChanged(
   if (!host) {
     return false
   }
-  const targetWorkspace: HostWorkspace =
-    currentWorkspaceKey !== undefined ? { key: currentWorkspaceKey } : host.workspace
-  const workspaceChanged =
-    targetWorkspace !== 'any' &&
-    host.workspace !== 'any' &&
-    targetWorkspace.key !== host.workspace.key
+  const targetWorkspace: HostWorkspace = currentWorkspace ?? host.workspace
+  const workspaceChanged = !sameHostWorkspace(targetWorkspace, host.workspace)
   const epoch = botToolsEpoch(host.folder)
   if ((!workspaceChanged && epoch === host.epoch) || delivered === 'ignored') {
     host.epoch = epoch
@@ -215,6 +225,7 @@ export async function sessionLaunchToolsChanged(
   }
   // Not this session's: nothing to act on.
   host.epoch = epoch
+  host.workspace = targetWorkspace
   return false
 }
 
@@ -235,18 +246,14 @@ const comparedAt = new WeakMap<
 export function sessionHostMcpChanges(
   launched: SessionLaunchedTools,
   delivered: ReadonlySet<string> | 'ignored' | undefined,
-  currentWorkspaceKey?: string | null
+  currentWorkspace?: HostWorkspace
 ): Promise<HostChanges> {
   const host = launched.host
   if (!host || delivered === 'ignored') {
     return Promise.resolve(NO_CHANGES)
   }
-  const targetWorkspace: HostWorkspace =
-    currentWorkspaceKey !== undefined ? { key: currentWorkspaceKey } : host.workspace
-  const workspaceChanged =
-    targetWorkspace !== 'any' &&
-    host.workspace !== 'any' &&
-    targetWorkspace.key !== host.workspace.key
+  const targetWorkspace: HostWorkspace = currentWorkspace ?? host.workspace
+  const workspaceChanged = !sameHostWorkspace(targetWorkspace, host.workspace)
   const epoch = botToolsEpoch(host.folder)
   if (!workspaceChanged && epoch === host.epoch) {
     return Promise.resolve(NO_CHANGES)
