@@ -14,6 +14,7 @@ import {
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { buildPtyHostEnv } from '../host-env/assembly'
+import { resolveCodeBuddyCnWslGuestHome } from '../host-env/codebuddy-cn-config'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -91,13 +92,20 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const [agentsOnPath, wslHookRelay] = await Promise.all([
+    const [agentsOnPath, wslHookRelay, wslGuestHome] = await Promise.all([
       agentStatusHooksEnabled
         ? detectBareShellPluginAgentsOnPath(ptySettings)
         : Promise.resolve(undefined),
       ctx?.isWsl === true && agentStatusHooksEnabled
         ? loadWslHookRelayManager()
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      ctx?.isWsl === true && ctx.launchAgent === 'codebuddy-cn'
+        ? resolveCodeBuddyCnWslGuestHome({
+            launchAgent: ctx.launchAgent,
+            isWsl: true,
+            wslDistro: ctx.wslDistro ?? null
+          })
+        : Promise.resolve(undefined)
     ])
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
@@ -117,6 +125,7 @@ export function configureLocalPtyProvider(args: {
       shellPath: ctx?.shellPath,
       isWsl: ctx?.isWsl,
       wslDistro: ctx?.wslDistro ?? null,
+      ...(wslGuestHome !== undefined ? { wslGuestHome } : {}),
       agentStatusHooksEnabled,
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,

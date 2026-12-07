@@ -20,6 +20,7 @@ import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-start
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { buildPtyHostEnv } from './assembly'
+import { resolveCodeBuddyCnWslGuestHome } from './codebuddy-cn-config'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -247,11 +248,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchCommand
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const [agentsOnPath, wslHookRelay] = await Promise.all([
+    const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
+    const [agentsOnPath, wslHookRelay, wslGuestHome] = await Promise.all([
       agentStatusHooksEnabled
         ? detectBareShellPluginAgentsOnPath(ptySettings)
         : Promise.resolve(undefined),
-      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null)
+      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
+      isWsl && launchAgent === 'codebuddy-cn'
+        ? resolveCodeBuddyCnWslGuestHome({ launchAgent, isWsl, wslDistro })
+        : Promise.resolve(undefined)
     ])
     buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
@@ -262,10 +267,11 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       wslHookRelay,
       stripInheritedOrcaCodexHome: hostEnv.stripInheritedOrcaCodexHome,
       launchCommand,
-      launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
+      launchAgent,
       shellPath: args.shellOverride,
       isWsl,
       wslDistro,
+      ...(wslGuestHome !== undefined ? { wslGuestHome } : {}),
       agentStatusHooksEnabled,
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,

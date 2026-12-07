@@ -1,12 +1,21 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { applyCodeBuddyCnTerminalEnv } from '../ipc/pty/host-env/codebuddy-cn-config'
 import { agentSessionSignInAccountEnv } from '../runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-sign-in-env'
 import { resolveLaunchedAgent } from '../runtime/terminal/launch/runtime-agent-launch-resolution'
 import { CODEBUDDY_LAUNCH_SPEC } from './codebuddy-acp-launch-spec'
 import { CODEBUDDY_CN_LAUNCH_SPEC } from './codebuddy-cn-acp-launch-spec'
+
+beforeEach(() => {
+  vi.stubEnv('CODEBUDDY_CN_CONFIG_DIR', undefined)
+  vi.stubEnv('CODEBUDDY_CONFIG_DIR', undefined)
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('CODEBUDDY_CN_LAUNCH_SPEC', () => {
   it('isolates codebuddy-cn account resolution and child CODEBUDDY_CONFIG_DIR from codebuddy', async () => {
@@ -61,24 +70,85 @@ describe('CODEBUDDY_CN_LAUNCH_SPEC', () => {
     })
   })
 
-  it('preserves codebuddy-cn identity and isolates terminal CODEBUDDY_CONFIG_DIR', () => {
+  it('preserves codebuddy-cn identity and overrides inherited CODEBUDDY_CONFIG_DIR for terminal launches', () => {
     expect(resolveLaunchedAgent('codebuddy', 'codebuddy-cn')).toBe('codebuddy-cn')
     expect(resolveLaunchedAgent('codebuddy --dangerously-skip-permissions', 'codebuddy-cn')).toBe(
       'codebuddy-cn'
     )
     expect(resolveLaunchedAgent('codebuddy --print hello', 'codebuddy-cn')).toBeNull()
 
+    const defaultCnDir = join(homedir(), '.codebuddy-cn')
     const defaultEnv: Record<string, string> = {}
     applyCodeBuddyCnTerminalEnv(defaultEnv, { launchAgent: 'codebuddy-cn', isWsl: false })
-    expect(defaultEnv.CODEBUDDY_CONFIG_DIR).toBe(join(homedir(), '.codebuddy-cn'))
+    expect(defaultEnv.CODEBUDDY_CONFIG_DIR).toBe(defaultCnDir)
+
+    // An inherited international CODEBUDDY_CONFIG_DIR must be overridden for codebuddy-cn.
+    const inheritedIntlEnv: Record<string, string> = { CODEBUDDY_CONFIG_DIR: '/intl/codebuddy' }
+    applyCodeBuddyCnTerminalEnv(inheritedIntlEnv, { launchAgent: 'codebuddy-cn', isWsl: false })
+    expect(inheritedIntlEnv.CODEBUDDY_CONFIG_DIR).toBe(defaultCnDir)
 
     const overrideDir = join(homedir(), 'alt-codebuddy-cn')
-    const overrideEnv: Record<string, string> = { CODEBUDDY_CN_CONFIG_DIR: overrideDir }
+    const overrideEnv: Record<string, string> = {
+      CODEBUDDY_CONFIG_DIR: '/intl/codebuddy',
+      CODEBUDDY_CN_CONFIG_DIR: overrideDir
+    }
     applyCodeBuddyCnTerminalEnv(overrideEnv, { launchAgent: 'codebuddy-cn', isWsl: false })
     expect(overrideEnv.CODEBUDDY_CONFIG_DIR).toBe(overrideDir)
 
-    const intlEnv: Record<string, string> = {}
+    // International codebuddy must keep its inherited CODEBUDDY_CONFIG_DIR untouched.
+    const intlEnv: Record<string, string> = { CODEBUDDY_CONFIG_DIR: '/intl/codebuddy' }
     applyCodeBuddyCnTerminalEnv(intlEnv, { launchAgent: 'codebuddy', isWsl: false })
-    expect(intlEnv.CODEBUDDY_CONFIG_DIR).toBeUndefined()
+    expect(intlEnv.CODEBUDDY_CONFIG_DIR).toBe('/intl/codebuddy')
+  })
+
+  it('maps WSL codebuddy-cn terminal launches to the WSL guest home and forwards via WSLENV', () => {
+    const wslDefaultEnv: Record<string, string> = {
+      CODEBUDDY_CONFIG_DIR: '/intl/codebuddy'
+    }
+    applyCodeBuddyCnTerminalEnv(wslDefaultEnv, {
+      launchAgent: 'codebuddy-cn',
+      isWsl: true,
+      wslDistro: 'Ubuntu',
+      wslGuestHome: '\\\\wsl.localhost\\Ubuntu\\home\\alice'
+    })
+    expect(wslDefaultEnv.CODEBUDDY_CONFIG_DIR).toBe('/home/alice/.codebuddy-cn')
+    expect(wslDefaultEnv.WSLENV?.split(':')).toContain('CODEBUDDY_CONFIG_DIR/u')
+
+    // A Windows host path in CODEBUDDY_CN_CONFIG_DIR must not leak into the WSL guest.
+    const wslHostOverrideEnv: Record<string, string> = {
+      CODEBUDDY_CN_CONFIG_DIR: 'C:\\Users\\alice\\.codebuddy-cn'
+    }
+    applyCodeBuddyCnTerminalEnv(wslHostOverrideEnv, {
+      launchAgent: 'codebuddy-cn',
+      isWsl: true,
+      wslDistro: 'Ubuntu',
+      wslGuestHome: '/home/alice'
+    })
+    expect(wslHostOverrideEnv.CODEBUDDY_CONFIG_DIR).toBe('/home/alice/.codebuddy-cn')
+    expect(wslHostOverrideEnv.WSLENV?.split(':')).toContain('CODEBUDDY_CONFIG_DIR/u')
+
+    // A guest-valid override (POSIX, tilde, or same-distro UNC) is honored in WSL.
+    const wslLinuxOverrideEnv: Record<string, string> = {
+      CODEBUDDY_CN_CONFIG_DIR: '~/.custom-codebuddy-cn'
+    }
+    applyCodeBuddyCnTerminalEnv(wslLinuxOverrideEnv, {
+      launchAgent: 'codebuddy-cn',
+      isWsl: true,
+      wslDistro: 'Ubuntu',
+      wslGuestHome: '/home/alice'
+    })
+    expect(wslLinuxOverrideEnv.CODEBUDDY_CONFIG_DIR).toBe('/home/alice/.custom-codebuddy-cn')
+
+    // When the WSL guest home is unavailable, clear any inherited international dir rather than leaking it.
+    const wslUnavailableEnv: Record<string, string> = {
+      CODEBUDDY_CONFIG_DIR: '/intl/codebuddy'
+    }
+    applyCodeBuddyCnTerminalEnv(wslUnavailableEnv, {
+      launchAgent: 'codebuddy-cn',
+      isWsl: true,
+      wslDistro: 'Ubuntu',
+      wslGuestHome: null
+    })
+    expect(wslUnavailableEnv.CODEBUDDY_CONFIG_DIR).toBeUndefined()
   })
 })
