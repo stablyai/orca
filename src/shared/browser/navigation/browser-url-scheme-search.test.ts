@@ -14,11 +14,20 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
   expect(normalizeBrowserNavigationUrl('site:github.com orca', 'google')).toBe(
     'https://www.google.com/search?q=site%3Agithub.com%20orca'
   )
+  expect(normalizeBrowserNavigationUrl('site:https://github.com orca', 'google')).toBe(
+    'https://www.google.com/search?q=site%3Ahttps%3A%2F%2Fgithub.com%20orca'
+  )
+  expect(normalizeBrowserNavigationUrl('from:alice@example.com invoice', 'google')).toBe(
+    'https://www.google.com/search?q=from%3Aalice%40example.com%20invoice'
+  )
   expect(normalizeBrowserNavigationUrl('define: idempotent', 'google')).toBe(
     'https://www.google.com/search?q=define%3A%20idempotent'
   )
   expect(normalizeBrowserNavigationUrl('error:404 not found', 'google')).toBe(
     'https://www.google.com/search?q=error%3A404%20not%20found'
+  )
+  expect(normalizeBrowserNavigationUrl('error:404 не найдено', 'google')).toBe(
+    'https://www.google.com/search?q=error%3A404%20%D0%BD%D0%B5%20%D0%BD%D0%B0%D0%B9%D0%B4%D0%B5%D0%BD%D0%BE'
   )
   expect(normalizeBrowserNavigationUrl('JavaScript: The Good Parts', 'google')).toBe(
     'https://www.google.com/search?q=JavaScript%3A%20The%20Good%20Parts'
