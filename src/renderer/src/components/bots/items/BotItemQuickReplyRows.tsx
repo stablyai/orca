@@ -27,12 +27,12 @@ export const BOT_ITEM_OPEN_QUESTION_BLOCK =
 /** The open question's words, flush with the body above its rows. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-1.5 font-semibold [&_p]:font-semibold'
 
-function Key({ label, className }: { label: string; className?: string }): React.JSX.Element {
+function Key({ label }: { label: string }): React.JSX.Element {
   return (
     <ShortcutKeyCombo
       keys={[label]}
       size="compact"
-      className={cn('shrink-0', className)}
+      className="shrink-0"
       keyCapClassName="min-w-4.5"
     />
   )
@@ -289,7 +289,7 @@ export function BotItemQuickReplyRows({
           <div
             className={cn(
               ROW,
-              'cursor-text items-start focus-within:bg-foreground/5 hover:bg-foreground/5'
+              'cursor-text items-start py-[7.5px] focus-within:bg-foreground/5 hover:bg-foreground/5'
             )}
             onPointerDown={(event) => {
               if (event.target !== field.current) {
@@ -298,7 +298,7 @@ export function BotItemQuickReplyRows({
               }
             }}
           >
-            <Key label={String(otherKey)} className="mt-2" />
+            <Key label={String(otherKey)} />
             <ImeTextarea
               ref={field}
               rows={1}
@@ -310,7 +310,7 @@ export function BotItemQuickReplyRows({
                 'Shift+Enter answers in the comment box, to attach files'
               )}
               placeholder={t('bots.items.ask.other', 'Other…')}
-              className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-[7.5px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
+              className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
               onChange={(event) => {
                 const input = event.currentTarget
                 const next = input.value.replace(/[\r\n\u2028\u2029]/g, ' ')
@@ -345,7 +345,7 @@ export function BotItemQuickReplyRows({
               <button
                 type="button"
                 aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-                className="mt-2 shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 onClick={sendOther}
               >
                 <Key label="↵" />
