@@ -106,6 +106,7 @@ it('keeps a quiet reply silent when the page has only three characters left', ()
     author: { kind: 'owner' },
     text: 'Post',
     createdAt,
+    sequence: createdAt,
     turns
   })
   const page = presentPageAnswers([
