@@ -6,6 +6,7 @@ import type { BotToolProblem } from '../../../../../shared/bot-tools'
 import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import { newMcpProblemsRequestId } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   cancelMcpServerProblems,
@@ -204,8 +205,16 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
   useEffect(() => {
     setState(emptyState(hostId))
     reload()
-    return onMcpServersChanged(reload, hostId)
-  }, [hostId, reload])
+    const stopChanged = onMcpServersChanged(reload, hostId)
+    if (host.kind !== 'environment') {
+      return stopChanged
+    }
+    const stopContact = subscribeRuntimeHostContactRegained(host.environmentId, reload)
+    return () => {
+      stopChanged()
+      stopContact()
+    }
+  }, [host, hostId, reload])
 
   useEffect(() => {
     if (!withChecks) {

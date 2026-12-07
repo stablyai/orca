@@ -168,7 +168,7 @@ export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
 // The host appends CI result lines to chats that opened or pushed to a PR; older hosts write none.
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
-// The host supports switching harnesses in place within an existing chat via agentSession.switchProvider.
+// The host supports switching harnesses in place within an existing chat via targetSelection on agentSession.send.
 export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v1' as const
 
 // Individual client flags must not retain the unused host capability aggregate.

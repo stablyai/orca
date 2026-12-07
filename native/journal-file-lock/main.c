@@ -12,13 +12,41 @@
  * Exit codes: 0 done, 2 usage, 3 open/stat failed, 4 unsupported file or storage, 5 close
  * failed, 6 lock held by another process, 7 companions not removable (main kept), 8 removal
  * failed.
+ * On OS failure, stdout also carries "failed <step> <errno class>" without file details.
  */
+#include <stdio.h>
+
+static int fail(const char *step, const char *code, int status) {
+  printf("failed %s %s\n", step, code);
+  fflush(stdout);
+  return status;
+}
+
 #ifdef _WIN32
 #define _WIN32_WINNT 0x0602
 #include <windows.h>
-#include <stdio.h>
 #include <string.h>
 #include <wchar.h>
+
+static int fail_windows(const char *step, DWORD error, int status) {
+  switch (error) {
+    case ERROR_SHARING_VIOLATION:
+    case ERROR_LOCK_VIOLATION:
+    case ERROR_BUSY:
+    case ERROR_DELETE_PENDING:
+    case ERROR_USER_MAPPED_FILE: return fail(step, "EBUSY", status);
+    case ERROR_PRIVILEGE_NOT_HELD: return fail(step, "EPERM", status);
+    case ERROR_ACCESS_DENIED: return fail(step, "EACCES", status);
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND: return fail(step, "ENOENT", status);
+    case ERROR_WRITE_PROTECT: return fail(step, "EROFS", status);
+    case ERROR_IO_DEVICE: return fail(step, "EIO", status);
+    case ERROR_DISK_FULL:
+    case ERROR_HANDLE_DISK_FULL: return fail(step, "ENOSPC", status);
+    case ERROR_INVALID_PARAMETER: return fail(step, "EINVAL", status);
+    default: return fail(step, "other", status);
+  }
+}
 
 /* Returns 1 for "retire <bytes>", storing the WAL size the caller absorbed. */
 static int read_command(unsigned long long *wal) {
@@ -52,8 +80,10 @@ static int companion_ok(const wchar_t *main, const wchar_t *suffix, long long si
 
 static int remove_companion(const wchar_t *main, const wchar_t *suffix) {
   wchar_t name[32768];
-  if (swprintf(name, 32768, L"%ls%ls", main, suffix) < 0) return 0;
-  return DeleteFileW(name) || GetLastError() == ERROR_FILE_NOT_FOUND;
+  if (swprintf(name, 32768, L"%ls%ls", main, suffix) < 0) return fail("unlink", "other", 8);
+  if (DeleteFileW(name)) return 0;
+  DWORD error = GetLastError();
+  return error == ERROR_FILE_NOT_FOUND ? 0 : fail_windows("unlink", error, 8);
 }
 
 int wmain(int argc, wchar_t **argv) {
@@ -64,14 +94,19 @@ int wmain(int argc, wchar_t **argv) {
   HANDLE file = CreateFileW(argv[1], check ? FILE_READ_ATTRIBUTES : GENERIC_READ | DELETE,
                            check ? FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE : FILE_SHARE_DELETE,
                            NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
-  if (file == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_SHARING_VIOLATION ? 6 : 3;
+  if (file == INVALID_HANDLE_VALUE) {
+    DWORD error = GetLastError();
+    return error == ERROR_SHARING_VIOLATION ? fail_windows("lock", error, 6) :
+                                             fail_windows("open", error, 3);
+  }
   BY_HANDLE_FILE_INFORMATION info;
   wchar_t fs[32], volume[MAX_PATH], final[32768];
   DWORD final_length = GetFinalPathNameByHandleW(file, final, 32768, FILE_NAME_NORMALIZED);
-  if (!GetFileInformationByHandle(file, &info) || final_length == 0 || final_length >= 32768 ||
+  if (final_length == 0 || final_length >= 32768 || !GetFileInformationByHandle(file, &info) ||
       !GetVolumePathNameW(final, volume, MAX_PATH) ||
       !GetVolumeInformationByHandleW(file, NULL, 0, NULL, NULL, NULL, fs, 32)) {
-    CloseHandle(file); return 3;
+    DWORD error = final_length >= 32768 ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
+    CloseHandle(file); return fail_windows("stat", error, 3);
   }
   if (info.nNumberOfLinks != 1 ||
       (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
@@ -107,10 +142,11 @@ int wmain(int argc, wchar_t **argv) {
   /* The held handle is the only one, so closing it removes the file. */
   FILE_DISPOSITION_INFO disposition = { TRUE };
   if (!SetFileInformationByHandle(file, FileDispositionInfo, &disposition, sizeof disposition)) {
-    CloseHandle(file); return 8;
+    DWORD error = GetLastError();
+    CloseHandle(file); return fail_windows("unlink", error, 8);
   }
-  if (!CloseHandle(file)) return 8;
-  if (!remove_companion(argv[1], L"-wal") || !remove_companion(argv[1], L"-shm")) return 8;
+  if (!CloseHandle(file)) return fail_windows("close", GetLastError(), 8);
+  if (remove_companion(argv[1], L"-wal") || remove_companion(argv[1], L"-shm")) return 8;
   puts("retired"); fflush(stdout);
   return 0;
 }
@@ -119,7 +155,6 @@ int wmain(int argc, wchar_t **argv) {
 #include <fcntl.h>
 #include <libgen.h>
 #include <limits.h>
-#include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -128,6 +163,20 @@ int wmain(int argc, wchar_t **argv) {
 #else
 #include <sys/vfs.h>
 #endif
+
+static int fail_errno(const char *step, int error, int status) {
+  switch (error) {
+    case EBUSY: return fail(step, "EBUSY", status);
+    case EPERM: return fail(step, "EPERM", status);
+    case EACCES: return fail(step, "EACCES", status);
+    case ENOENT: return fail(step, "ENOENT", status);
+    case EROFS: return fail(step, "EROFS", status);
+    case EIO: return fail(step, "EIO", status);
+    case ENOSPC: return fail(step, "ENOSPC", status);
+    case EINVAL: return fail(step, "EINVAL", status);
+    default: return fail(step, "other", status);
+  }
+}
 
 /* Returns 1 for "retire <bytes>", storing the WAL size the caller absorbed. */
 static int read_command(unsigned long long *wal) {
@@ -156,21 +205,26 @@ static int companion_ok(const char *main, const char *suffix, long long size) {
 
 static int remove_companion(const char *main, const char *suffix) {
   char name[PATH_MAX];
-  if (snprintf(name, sizeof name, "%s%s", main, suffix) >= (int)sizeof name) return 0;
-  return unlink(name) == 0 || errno == ENOENT;
+  if (snprintf(name, sizeof name, "%s%s", main, suffix) >= (int)sizeof name) {
+    return fail("unlink", "other", 8);
+  }
+  if (unlink(name) == 0 || errno == ENOENT) return 0;
+  return fail_errno("unlink", errno, 8);
 }
 
 static int sync_directory(const char *main) {
   char copy[PATH_MAX];
-  if (snprintf(copy, sizeof copy, "%s", main) >= (int)sizeof copy) return 0;
+  if (snprintf(copy, sizeof copy, "%s", main) >= (int)sizeof copy) return fail("sync", "other", 8);
   int dir = open(dirname(copy), O_RDONLY | O_CLOEXEC);
-  if (dir < 0) return 0;
+  if (dir < 0) return fail_errno("sync", errno, 8);
 #ifdef __APPLE__
   int synced = fcntl(dir, F_FULLFSYNC) == 0 || fsync(dir) == 0;
 #else
   int synced = fsync(dir) == 0;
 #endif
-  return close(dir) == 0 && synced;
+  int sync_error = synced ? 0 : errno;
+  if (close(dir) != 0) return fail_errno("close", errno, 8);
+  return synced ? 0 : fail_errno("sync", sync_error, 8);
 }
 
 int main(int argc, char **argv) {
@@ -178,11 +232,14 @@ int main(int argc, char **argv) {
   int check = argc == 3 && strcmp(argv[2], "--check") == 0;
   if (argc == 3 && !check) return 2;
   int fd = open(argv[1], (check ? O_RDONLY : O_RDWR) | O_CLOEXEC | O_NOFOLLOW);
-  if (fd < 0) return 3;
+  if (fd < 0) return fail_errno("open", errno, 3);
   struct stat info, named;
   struct statfs volume;
   int local = 0;
-  if (fstatfs(fd, &volume) != 0) { close(fd); return 3; }
+  if (fstatfs(fd, &volume) != 0) {
+    int error = errno;
+    close(fd); return fail_errno("stat", error, 3);
+  }
   {
 #ifdef __APPLE__
     local = strcmp(volume.f_fstypename, "apfs") == 0 || strcmp(volume.f_fstypename, "hfs") == 0;
@@ -195,7 +252,10 @@ int main(int argc, char **argv) {
   struct flock lock = {0};
   lock.l_type = F_WRLCK; lock.l_whence = SEEK_SET;
   lock.l_start = 0x40000000; lock.l_len = 512;
-  if (fstat(fd, &info) || lstat(argv[1], &named)) { close(fd); return 3; }
+  if (fstat(fd, &info) || lstat(argv[1], &named)) {
+    int error = errno;
+    close(fd); return fail_errno("stat", error, 3);
+  }
   if (!local || !S_ISREG(info.st_mode) || info.st_nlink != 1 ||
       info.st_dev != named.st_dev || info.st_ino != named.st_ino) {
     close(fd); return 4;
@@ -204,7 +264,10 @@ int main(int argc, char **argv) {
     puts("eligible"); fflush(stdout);
     return close(fd) == 0 ? 0 : 5;
   }
-  if (fcntl(fd, F_SETLK, &lock)) { close(fd); return 6; }
+  if (fcntl(fd, F_SETLK, &lock)) {
+    int error = errno;
+    close(fd); return fail_errno("lock", error == EAGAIN ? EBUSY : error, 6);
+  }
   if (lstat(argv[1], &named) || info.st_dev != named.st_dev || info.st_ino != named.st_ino) {
     close(fd); return 4;
   }
@@ -229,12 +292,15 @@ int main(int argc, char **argv) {
       close(fd); return 7;
     }
   }
-  if (unlink(argv[1]) != 0) { close(fd); return 8; }
-  if (!remove_companion(argv[1], "-wal") || !remove_companion(argv[1], "-shm") ||
-      !sync_directory(argv[1])) {
+  if (unlink(argv[1]) != 0) {
+    int error = errno;
+    close(fd); return fail_errno("unlink", error, 8);
+  }
+  if (remove_companion(argv[1], "-wal") || remove_companion(argv[1], "-shm") ||
+      sync_directory(argv[1])) {
     close(fd); return 8;
   }
   puts("retired"); fflush(stdout);
-  return close(fd) == 0 ? 0 : 5;
+  return close(fd) == 0 ? 0 : fail_errno("close", errno, 5);
 }
 #endif

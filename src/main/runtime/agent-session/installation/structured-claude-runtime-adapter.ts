@@ -25,6 +25,10 @@ import {
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import { prewarmClaudeCliFlags } from '../../../claude/cli-capabilities/claude-cli-flag-prewarm'
 import { ClaudeModPaneHub } from '../../../claude/mod-panes/claude-mod-pane-hub'
+import {
+  claudeCliLaunchOf,
+  learnClaudeMcpServersDeliveryRefusal
+} from '../../../claude/structured/launch/claude-structured-launch-flags'
 
 export type StructuredClaudeRuntimeAdapterDeps = {
   store: AgentSessionRecordStore
@@ -180,22 +184,14 @@ export function openClaudeConnectionOf(
   }
   const open = deps.openClaudeConnection ?? openClaudeStreamJsonConnection
   return {
-    openConnection: (launch, handlers = {}, ...rest) =>
-      open(
+    openConnection: async (launch, handlers = {}, ...rest) => {
+      const connection = await open(
         launch,
         {
           ...handlers,
           // Every argument passes through, so one the connection adds later still reaches the session.
           onExit: (...args) => {
-            support.observeExit(
-              {
-                command: launch.pathToClaudeCodeExecutable,
-                prefixArgs: launch.prefixArgs,
-                cwd: launch.cwd,
-                env: launch.env ?? {}
-              },
-              args[0]
-            )
+            support.observeExit(claudeCliLaunchOf(launch), args[0])
             if (claudeManagedSettingsRefuse(args[0], CLAUDE_MCP_CONFIG_FLAG.option)) {
               noteClaudeMcpConfigRefused(true)
             }
@@ -204,5 +200,8 @@ export function openClaudeConnectionOf(
         },
         ...rest
       )
+      learnClaudeMcpServersDeliveryRefusal(support, launch, connection)
+      return connection
+    }
   }
 }
