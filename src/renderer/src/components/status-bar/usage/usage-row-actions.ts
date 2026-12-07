@@ -1,6 +1,9 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getUsageDetailWindowSections,
+  getUsageWindowSections
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
@@ -85,7 +88,7 @@ export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
   ) {
     return false
   }
-  const hasStaleWindow = getUsageWindowSections(p).some(({ window }) => {
+  const hasStaleWindow = getUsageDetailWindowSections(p).some(({ window }) => {
     if (!window) {
       return false
     }
