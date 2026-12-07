@@ -2733,7 +2733,7 @@
       "filesNote": "Dosyalar diskte kalır; projeyi daha sonra yeniden ekleyebilirsiniz.",
       "failed": "Proje kaldırılamadı",
       "needsUpdate": "Telefondan proje kaldırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
-      "unreachable": "{{host}} şu anda erişilemiyor."
+      "unreachable": "{{host}} adlı cihaza şu anda erişilemiyor."
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "“{{name}}” ({{branch}}) silinsin mi?",

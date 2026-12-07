@@ -148,7 +148,15 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
               hostName={actionHostName}
               onCancel={() => setRemoveProjectTarget(null)}
               onRemove={() => {
-                void actions.removeProject(actionTarget, actionHostName, t)
+                void actions.removeProject(
+                  actionTarget,
+                  {
+                    hostName: actionHostName,
+                    desktopName: hostDisplay.title,
+                    serverCapabilities: actionServer.server?.gates.hostCapabilities ?? null
+                  },
+                  t
+                )
                 closeActionSheet()
               }}
             />

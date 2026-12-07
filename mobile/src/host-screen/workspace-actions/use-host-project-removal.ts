@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import * as z from 'zod'
 import { MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -24,36 +24,59 @@ const repoRemove = bindDeferredRpcOperation(
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
+/** Who the removal reaches: the row's owner, and for a server row the paired desktop that relays it. */
+export type ProjectRemovalTarget = {
+  hostName: string
+  desktopName: string
+  /** A server row's own capabilities; null for the desktop's own rows. */
+  serverCapabilities: readonly string[] | null
+}
+
 /** Desktop's Remove project for a phone row's project: Orca forgets it on that host; files stay on disk. */
 export function useHostProjectRemoval(args: {
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: () => Promise<void>
   hostCapabilities: readonly string[]
+  hostId: string | undefined
   state: HostScreenState
 }) {
-  const { clientForRow, fetchWorktrees, hostCapabilities, state } = args
+  const { clientForRow, fetchWorktrees, hostCapabilities, hostId, state } = args
   const { setActionError, setLastKnownWorktrees, setServerWorkspaces, setWorktrees } = state
-  // The desktop admits the phone's repo.rm; a relayed server's own repo.rm predates phones.
-  const canRemoveProject = hostCapabilities.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY)
+  const desktopAdmits = hostCapabilities.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY)
+  // A late answer must not land on the screen of a host the user switched to meanwhile.
+  const currentHostId = useRef(hostId)
+  useEffect(() => {
+    currentHostId.current = hostId
+  }, [hostId])
 
   const removeProject = useCallback(
-    async (row: Worktree, hostName: string, t: Translate) => {
+    async (row: Worktree, target: ProjectRemovalTarget, t: Translate) => {
+      // The desktop admits the phone's call, and a relayed server checks it again against its own list.
+      const serverAdmits =
+        target.serverCapabilities?.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY) ?? true
+      const outdatedHost = !desktopAdmits
+        ? target.desktopName
+        : !serverAdmits
+          ? target.hostName
+          : null
       const rowClient = clientForRow(row)
-      if (!canRemoveProject || !rowClient) {
+      if (outdatedHost !== null || !rowClient) {
         triggerError()
         setActionError(
-          canRemoveProject
-            ? t('hostScreen.removeProject.unreachable', '{{host}} can’t be reached right now.', {
-                host: hostName
-              })
-            : t(
+          outdatedHost !== null
+            ? t(
                 'hostScreen.removeProject.needsUpdate',
                 'Update Orca on {{host}} to remove projects from your phone.',
-                { host: hostName }
+                { host: outdatedHost }
               )
+            : t('hostScreen.removeProject.unreachable', '{{host}} can’t be reached right now.', {
+                host: target.hostName
+              })
         )
         return
       }
+      const startedOn = currentHostId.current
+      const stillHere = () => currentHostId.current === startedOn
       try {
         repoRemove.interpret(
           await repoRemove.request(
@@ -62,6 +85,9 @@ export function useHostProjectRemoval(args: {
             { timeoutMs: REMOVE_PROJECT_TIMEOUT_MS }
           )
         )
+        if (!stillHere()) {
+          return
+        }
         triggerMediumImpact()
         const sameProject = (entry: Worktree) =>
           entry.repoId === row.repoId && entry.hostId === row.hostId
@@ -70,16 +96,21 @@ export function useHostProjectRemoval(args: {
         setLastKnownWorktrees(drop)
         setServerWorkspaces((prev) => ({ ...prev, worktrees: drop(prev.worktrees) }))
       } catch (error) {
+        if (!stillHere()) {
+          return
+        }
         triggerError()
         const reason = error instanceof Error ? error.message : String(error)
         setActionError(
           `${t('hostScreen.removeProject.failed', 'Failed to remove project')}: ${reason}`
         )
       } finally {
-        void fetchWorktrees()
+        if (stillHere()) {
+          void fetchWorktrees()
+        }
       }
     },
-    [canRemoveProject, clientForRow, fetchWorktrees]
+    [desktopAdmits, clientForRow, fetchWorktrees]
   )
 
   return { removeProject }
