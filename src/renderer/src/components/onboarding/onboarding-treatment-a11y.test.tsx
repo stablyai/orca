@@ -60,6 +60,19 @@ it('offers Chat or Terminal as one radio group that arrow keys switch', async ()
   expect(onSelect).toHaveBeenCalledWith('terminal')
 })
 
+it('still picks the checked card when it is clicked, as a replay does to choose Chat again', () => {
+  const onSelect = vi.fn()
+  render(
+    <AgentSurfaceTreatment agentSurface="chat" onSelect={onSelect} noChatAgentDetected={false} />
+  )
+  fireEvent.click(screen.getAllByRole('radio')[0]!)
+  expect(onSelect).toHaveBeenCalledTimes(1)
+  expect(onSelect).toHaveBeenCalledWith('chat')
+  fireEvent.click(screen.getAllByRole('radio')[1]!)
+  expect(onSelect).toHaveBeenCalledTimes(2)
+  expect(onSelect).toHaveBeenLastCalledWith('terminal')
+})
+
 it('counts a step as viewed only once the settings it waits on have loaded', () => {
   const agentSurface = STEPS[0]
   const args = {

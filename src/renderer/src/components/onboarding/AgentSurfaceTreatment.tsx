@@ -56,6 +56,13 @@ export function AgentSurfaceTreatment({
             <button
               type="button"
               data-agent-surface-card
+              // Why: Radix skips onValueChange for the checked card, but a replay's click on it still
+              // picks that surface (Chat then selects a Chat agent).
+              onClick={() => {
+                if (value === agentSurface) {
+                  onSelect(value)
+                }
+              }}
               className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card text-left text-card-foreground hover:border-foreground/30"
             >
               <span data-agent-surface-preview className="block w-full" aria-hidden="true">
