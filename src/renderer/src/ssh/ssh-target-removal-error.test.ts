@@ -45,6 +45,7 @@ describe('SSH removal refusal display', () => {
     } catch (error) {
       return error
     }
+    return undefined
   }
 
   it('localizes a single IPC refusal after its structured clone', async () => {
