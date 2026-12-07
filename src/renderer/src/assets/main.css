@@ -1749,6 +1749,12 @@ body[data-modal-overlay-open]
 
 /* App-rail shell (AppWorkspaceShell [data-shell-card]): rail, header row, list, right sidebar and status bar share
    the frame color; the workspace content sits inside it as a rounded card flush at the top edge. */
+/* Windows 10 rounds no window corners, so the card fills the square window instead of notching a frame (#58997). */
+:root[data-square-window-corners] {
+  --shell-card-radius: 0px;
+  --shell-card-inset: 0px;
+}
+
 .app-shell-frame[data-shell-card] {
   padding-right: var(--shell-card-inset);
   background-color: var(--shell-frame);
