@@ -28209,13 +28209,11 @@
         "many": "現在、{{bots}} が GitHub で応答しています。@{{login}} としてもう一度サインインするまで停止します。"
       },
       "pill": {
-        "on": "<name/> · GitHub 接続済み",
         "saved": "GitHub が変更を保存しました",
         "addedRepositories_other": "{{count}} 個のリポジトリを追加しました",
         "added": "{{names}} を追加しました",
         "adding": "<name/> を GitHub に追加中",
         "stop": "{{name}} の GitHub への追加を中止",
-        "review": "確認",
         "expand": "展開",
         "stopTip": "停止"
       },

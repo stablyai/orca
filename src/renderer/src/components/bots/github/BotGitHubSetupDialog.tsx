@@ -17,7 +17,11 @@ import {
 } from '@/lib/bot-github-install-record'
 import { readBots, updateBot } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
+import {
+  cancelConnectorConnect,
+  useConnectorConnect,
+  useResumeAfterConnect
+} from '@/lib/connector-connect-state'
 import { BotHostSignInButton } from '../BotHostSignInButton'
 import { useBotHostLabel } from '../use-bot-host-label'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -378,12 +382,15 @@ export function BotGitHubSetupDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const open = record.surface === 'dialog'
+  const connect = useConnectorConnect(bot.hostId, 'github')
+  const pending = record.waiting || connect.status === 'waiting'
+  // Keep the setup available only while GitHub still has a trip in progress.
+  const dismiss = pending ? minimizeGitHubInstall : closeGitHubInstall
   const title = record.wasOn
     ? t('bots.github.setup.titleOn', '{{name}} in GitHub', { name: bot.name })
     : t('bots.github.setup.addTitle', 'Add {{name}}', { name: bot.name })
   return (
-    // Escape and a click outside minimize to the pill; Cancel, Done, the pill's ✕ and the corner × end setup.
-    <Dialog open={open} onOpenChange={(next) => (next ? undefined : minimizeGitHubInstall())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? undefined : dismiss())}>
       {/* It ends on who signed in and who gets access: a trust decision. */}
       <DialogContent
         surface="security"

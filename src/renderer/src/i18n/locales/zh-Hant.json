@@ -28068,13 +28068,11 @@
         "many": "{{bots}} 目前會在 GitHub 上回覆。再次以 @{{login}} 登入前，將暫停在 GitHub 上回覆。"
       },
       "pill": {
-        "on": "<name/> 已在 GitHub 上啟用",
         "saved": "GitHub 已儲存你的變更",
         "addedRepositories_other": "已新增 {{count}} 個存放庫",
         "added": "已新增 {{names}}",
         "adding": "正在將 <name/> 新增到 GitHub",
         "stop": "停止將 {{name}} 新增到 GitHub",
-        "review": "檢視",
         "expand": "展開",
         "stopTip": "停止"
       },

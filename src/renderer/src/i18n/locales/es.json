@@ -29024,7 +29024,6 @@
         "many": "{{bots}} responden en GitHub ahora. Se detienen hasta que vuelvas a iniciar sesión como @{{login}}."
       },
       "pill": {
-        "on": "<name/> está en GitHub",
         "saved": "GitHub guardó tus cambios",
         "addedRepositories_one": "Se agregó {{count}} repositorio",
         "addedRepositories_other": "Se agregaron {{count}} repositorios",
@@ -29032,7 +29031,6 @@
         "added": "Agregado: {{names}}",
         "adding": "Agregando <name/> a GitHub",
         "stop": "Dejar de agregar {{name}} a GitHub",
-        "review": "Revisar",
         "expand": "Expandir",
         "stopTip": "Detener"
       },

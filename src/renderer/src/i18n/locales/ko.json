@@ -28504,13 +28504,11 @@
         "many": "현재 {{bots}}이(가) GitHub에서 응답하고 있습니다. @{{login}}(으)로 다시 로그인할 때까지 모두 중지됩니다."
       },
       "pill": {
-        "on": "<name/> · GitHub 연결됨",
         "saved": "GitHub에서 변경 사항을 저장했습니다",
         "addedRepositories_other": "저장소 {{count}}개를 추가했습니다",
         "added": "{{names}}을(를) 추가했습니다",
         "adding": "GitHub에 <name/> 추가 중",
         "stop": "GitHub에 {{name}} 추가 중지",
-        "review": "리뷰",
         "expand": "확장",
         "stopTip": "중지"
       },

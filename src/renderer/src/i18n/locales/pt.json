@@ -28824,9 +28824,7 @@
       "howToAsk": "Mencione <code>{{mention}} {{handle}} …</code> em uma issue ou um pull request.",
       "pill": {
         "expand": "Expandir",
-        "review": "Revisar",
         "stopTip": "Parar",
-        "on": "<name/> está no GitHub",
         "saved": "O GitHub salvou suas alterações",
         "addedRepositories_one": "{{count}} repositório adicionado",
         "addedRepositories_other": "{{count}} repositórios adicionados",

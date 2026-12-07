@@ -30013,14 +30013,12 @@
         "many": "{{bots}} answer on GitHub now. They stop until you sign in as @{{login}} again."
       },
       "pill": {
-        "on": "<name/> is on GitHub",
         "saved": "GitHub saved your changes",
         "addedRepositories_one": "Added {{count}} repository",
         "addedRepositories_other": "Added {{count}} repositories",
         "added": "Added {{names}}",
         "adding": "Adding <name/> to GitHub",
         "stop": "Stop adding {{name}} to GitHub",
-        "review": "Review",
         "expand": "Expand",
         "stopTip": "Stop"
       },

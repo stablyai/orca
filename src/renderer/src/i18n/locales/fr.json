@@ -31194,7 +31194,6 @@
         "many": "{{bots}} répondent actuellement sur GitHub. Ils s’arrêtent tant que vous ne vous reconnectez pas en tant que @{{login}}."
       },
       "pill": {
-        "on": "<name/> est sur GitHub",
         "saved": "GitHub a enregistré vos modifications",
         "addedRepositories_one": "{{count}} dépôt ajouté",
         "addedRepositories_other": "{{count}} dépôts ajoutés",
@@ -31202,7 +31201,6 @@
         "added": "Ajouts : {{names}}",
         "adding": "Ajout de <name/> à GitHub",
         "stop": "Arrêter l’ajout de {{name}} à GitHub",
-        "review": "Examiner",
         "expand": "Développer",
         "stopTip": "Arrêter"
       },
