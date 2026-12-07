@@ -131,7 +131,7 @@ export function collapseGroupLayout(
   }
 }
 
-/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry. */
+/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry. Focus moves only when the active group is the closed one or unset. */
 export function collapseWorktreeGroupLayout<A extends string | undefined>(
   currentLayout: TabGroupLayoutNode,
   currentActiveGroupId: A,
@@ -141,7 +141,9 @@ export function collapseWorktreeGroupLayout<A extends string | undefined>(
   return {
     layout: removeGroupLayoutLeaf(currentLayout, groupId),
     activeGroupId:
-      findSiblingGroupId(currentLayout, groupId) ?? fallbackGroupId ?? currentActiveGroupId
+      currentActiveGroupId === undefined || currentActiveGroupId === groupId
+        ? (findSiblingGroupId(currentLayout, groupId) ?? fallbackGroupId ?? currentActiveGroupId)
+        : currentActiveGroupId
   }
 }
 
