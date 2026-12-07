@@ -163,7 +163,7 @@ export function RetainedPluginPanels({
     }
     // Keep only reasons for panels still hidden: a panel's own effect can name one in the same
     // flush, just before this runs, for a close that commits next.
-    for (const tabKey of [...reasons.keys()]) {
+    for (const tabKey of reasons.keys()) {
       if (!retention.some((entry) => entry.tabKey === tabKey && entry.hiddenAt !== null)) {
         reasons.delete(tabKey)
       }
