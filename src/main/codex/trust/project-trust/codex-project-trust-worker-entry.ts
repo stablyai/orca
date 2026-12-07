@@ -4,7 +4,10 @@ import {
   toTransportedError
 } from '../../hooks/installation/codex-hook-pass-worker'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
-import { writeFileAtomicallyIfUnchanged } from '../../../filesystem/atomic-file-publication'
+import {
+  recoverInterruptedGuardedFileOperation,
+  writeFileAtomicallyIfUnchanged
+} from '../../../filesystem/atomic-file-publication'
 import {
   grantCodexProjectTrust,
   listCodexProjectTrustOwnedConfigs,
@@ -28,6 +31,9 @@ export function handleCodexProjectTrustRequest(
         )
       case 'grant':
         grantCodexProjectTrust(request.configFiles, request.workspacePath, request.ledgerPath)
+        return { id: request.id, ok: true }
+      case 'recoverSqliteHome':
+        recoverInterruptedGuardedFileOperation(request.configPath)
         return { id: request.id, ok: true }
       case 'publishSqliteHome':
         return {

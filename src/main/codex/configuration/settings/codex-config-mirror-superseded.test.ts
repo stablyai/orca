@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { getCodexSettingsBaselinePath } from './config-settings-baseline'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 
 vi.mock('electron', () => ({ app: {} }))
 vi.mock('node:fs', async (importOriginal) => {
@@ -28,6 +29,77 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 const fs = await vi.importActual<typeof NodeFs>('node:fs')
+
+it('leaves the config and the held file alone while the history worker publishes', async () => {
+  const runtimeHomePath = mkdtempSync(join(tmpdir(), 'orca-codex-held-config-'))
+  const runtimeConfig = join(runtimeHomePath, 'config.toml')
+  const heldPath = `${runtimeConfig}.orca-guarded`
+  const systemHomePath = join(runtimeHomePath, 'system')
+  const homes = { runtimeHomePath, systemHomePath, guestHome: true }
+  const runOutsideLane = AsyncLocalStorage.snapshot()
+  try {
+    mkdirSync(systemHomePath)
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "from-system"\n')
+    writeFileSync(heldPath, 'model = "previous"\n')
+    writeFileSync(runtimeConfig, 'model = "previous"\nsqlite_home = "/store"\n')
+
+    await runExclusivelyForCodexTrustConfig(runtimeConfig, async () => {
+      expect(runOutsideLane(() => syncSystemConfigIntoManagedCodexHome(homes))).toBe(false)
+      expect(readFileSync(heldPath, 'utf8')).toBe('model = "previous"\n')
+      expect(readFileSync(runtimeConfig, 'utf8')).toBe(
+        'model = "previous"\nsqlite_home = "/store"\n'
+      )
+    })
+  } finally {
+    rmSync(runtimeHomePath, { force: true, recursive: true })
+  }
+})
+
+it('keeps a newer mirror baseline when another mirror would record its older snapshot', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-codex-baseline-'))
+  const runtimeHomePath = join(dir, 'managed')
+  const systemHomePath = join(dir, 'system')
+  const runtimeConfig = join(runtimeHomePath, 'config.toml')
+  const systemConfig = join(systemHomePath, 'config.toml')
+  const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+  const homes = { runtimeHomePath, systemHomePath, guestHome: true }
+  const runOutsideLane = AsyncLocalStorage.snapshot()
+
+  try {
+    mkdirSync(runtimeHomePath)
+    mkdirSync(systemHomePath)
+    writeFileSync(runtimeConfig, 'model = "old"\n')
+    writeFileSync(systemConfig, 'model = "old"\n')
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+
+    await runExclusivelyForCodexTrustConfig(runtimeConfig, async () => {
+      const runOnLane = AsyncLocalStorage.snapshot()
+      const publishNewerBaseline = () => {
+        writeFileSync(runtimeConfig, 'model = "new"\n')
+        expect(runOnLane(() => syncSystemConfigIntoManagedCodexHome(homes))).toBe(true)
+      }
+      let baselineReads = 0
+      vi.mocked(openSync).mockImplementation((...args) => {
+        if (args[0] === baselinePath && ++baselineReads === 2) {
+          vi.mocked(openSync).mockImplementation(fs.openSync)
+          publishNewerBaseline()
+        }
+        return fs.openSync(...args)
+      })
+      if (!runOutsideLane(() => syncSystemConfigIntoManagedCodexHome(homes))) {
+        vi.mocked(openSync).mockImplementation(fs.openSync)
+        publishNewerBaseline()
+      }
+    })
+
+    writeFileSync(runtimeConfig, 'model = "newer"\n')
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf8')).toBe('model = "newer"\n')
+  } finally {
+    vi.mocked(openSync).mockImplementation(fs.openSync)
+    rmSync(dir, { force: true, recursive: true })
+  }
+})
 
 it('promotes a tab save from either side of the mirror publication on the next pass', () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-config-mirror-'))
@@ -118,3 +190,4 @@ it('retries the mirror when a save prevents the daemon guard from reaching the m
     rmSync(dir, { force: true, recursive: true })
   }
 })
+import { AsyncLocalStorage } from 'node:async_hooks'

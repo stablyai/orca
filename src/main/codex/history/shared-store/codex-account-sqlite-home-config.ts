@@ -32,12 +32,17 @@ export async function writeSharedSqliteHome(
     configPath: string,
     current: string | null,
     next: string
-  ) => Promise<boolean> = publishGuestConfig
+  ) => Promise<boolean> = publishGuestConfig,
+  recover?: (configPath: string) => Promise<void>
 ): Promise<void> {
   const configPath = join(accountHome, 'config.toml')
   // A mirror writing meanwhile wins the race; the line is then applied to its content.
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const current = await readConfig(configPath)
+    let current = await readConfig(configPath)
+    if (current === null && recover) {
+      await recover(configPath)
+      current = await readConfig(configPath)
+    }
     const next = applyCodexSharedSqliteHome(current ?? '', sqliteHome)
     if (next === (current ?? '') || (await publish(configPath, current, next))) {
       return

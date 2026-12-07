@@ -27,6 +27,7 @@ import {
   resolveCodexConfigMirrorHomes
 } from './codex-config-mirror-source'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
+import { isCodexTrustConfigMutationBusy } from '../../trust/toml/codex-trust-config-mutation-queue'
 
 function publishRuntimeConfig(path: string, current: string | null, next: string): boolean {
   // Mirrored MCP environment tokens require owner-only writes.
@@ -39,6 +40,10 @@ export function syncSystemConfigIntoManagedCodexHome(
     systemHomePath: getSystemCodexHomePath()
   }
 ): boolean {
+  // The worker can temporarily hold this file under the guarded publisher's recovery name.
+  if (isCodexTrustConfigMutationBusy(join(homes.runtimeHomePath, 'config.toml'))) {
+    return false
+  }
   const result = mirrorSystemConfigIntoManagedCodexHome(homes)
   if (!result.ran) {
     // Apply the daemon guard even on mirror stalls so long home paths can still launch Codex.
@@ -68,15 +73,6 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
   } catch (error) {
     // Latch mirror failures too, so the user sees their cause without repeated generic logging.
     reportCodexConfigSyncOutcome(homes.runtimeHomePath, getCodexConfigSyncStatus(homes), error)
-    return { ran: false, complete: false }
-  }
-  if (mirrorResult.status === 'refused-indeterminate') {
-    // Keep the baseline unchanged on indeterminate reads so unmirrored changes can retry.
-    reportCodexConfigSyncOutcome(
-      homes.runtimeHomePath,
-      getCodexConfigSyncStatus(homes),
-      mirrorResult.error
-    )
     return { ran: false, complete: false }
   }
   if (mirrorResult.status === 'superseded') {
@@ -114,8 +110,12 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
 }
 
 export function ensureCodexDaemonSocketGuard(runtimeHomePath: string): void {
+  const configPath = join(runtimeHomePath, 'config.toml')
+  if (isCodexTrustConfigMutationBusy(configPath)) {
+    return
+  }
   try {
-    const observation = observeAgentStateFile(join(runtimeHomePath, 'config.toml'))
+    const observation = observeAgentStateFile(configPath)
     if (observation.kind !== 'indeterminate') {
       writeDaemonSocketGuard(
         runtimeHomePath,
@@ -148,6 +148,9 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
   }
 ): void {
   const runtimeConfigPath = join(homes.runtimeHomePath, 'config.toml')
+  if (isCodexTrustConfigMutationBusy(runtimeConfigPath)) {
+    return
+  }
   recoverInterruptedGuardedFileOperation(runtimeConfigPath)
   const systemConfigObservation = observeAgentStateFile(join(homes.systemHomePath, 'config.toml'))
   if (systemConfigObservation.kind === 'indeterminate') {
@@ -217,7 +220,6 @@ function readLegacySharedHomeMcpOwnership(
 type CodexConfigMirrorResult =
   | { status: 'skipped-missing-source'; runtimeConfig: string }
   | { status: 'superseded' }
-  | { status: 'refused-indeterminate'; error: unknown }
   | {
       status: 'mirrored'
       runtimeConfig: string
@@ -236,13 +238,13 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
   // Distinguish unavailable paths from absent ones to avoid replacing an unreadable runtime as fresh.
   const systemConfigObservation = observeAgentStateFile(systemConfigPath)
   if (systemConfigObservation.kind === 'indeterminate') {
-    return { status: 'refused-indeterminate', error: systemConfigObservation.error }
+    throw systemConfigObservation.error
   }
   let runtimeConfig = promotionPlan.runtimeConfig
   if (runtimeConfig === undefined) {
     const observation = observeAgentStateFile(runtimeConfigPath)
     if (observation.kind === 'indeterminate') {
-      return { status: 'refused-indeterminate', error: observation.error }
+      throw observation.error
     }
     runtimeConfig = observation.kind === 'present' ? observation.value : null
   }

@@ -1,8 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -23,6 +26,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...fs, rename: vi.fn(fs.rename) }
 })
 const fs = await vi.importActual<typeof NodeFsPromises>('node:fs/promises')
+const runOutsideConfigLane = AsyncLocalStorage.snapshot()
 
 let mirrorBeforePublish: (() => void) | undefined
 vi.mock('../../trust/project-trust/codex-project-trust-worker-spawn', async () => {
@@ -62,7 +66,7 @@ it('keeps the launch mirror settings when sharing Codex history during its write
 
     mirrorBeforePublish = () => {
       mirrorBeforePublish = undefined
-      expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+      runOutsideConfigLane(() => syncSystemConfigIntoManagedCodexHome(homes))
     }
     vi.mocked(rename).mockImplementation(async (from, to) => {
       if (to === configPath) {
@@ -75,12 +79,42 @@ it('keeps the launch mirror settings when sharing Codex history during its write
       sharedHomes: () => [runtimeHomePath],
       wslHomeCount: () => 0
     }).run(runtimeHomePath, true, { forLaunch: true })
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
     const config = readFileSync(configPath, 'utf8')
     expect(config).toContain('model = "from-mirror"')
     expect(config).toContain(`sqlite_home = ${JSON.stringify(systemHomePath)}`)
   } finally {
     mirrorBeforePublish = undefined
     vi.mocked(rename).mockImplementation(fs.rename)
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    rmSync(root, { force: true, recursive: true })
+  }
+})
+
+it('restores an interrupted config publication before completing an unshare', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-sqlite-home-recovery-'))
+  const runtimeHomePath = join(root, 'account')
+  const configPath = join(runtimeHomePath, 'config.toml')
+  const heldPath = `${configPath}.orca-guarded`
+  try {
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'data'))
+    vi.spyOn(homePaths, 'getSystemCodexHomePath').mockReturnValue(join(root, 'store'))
+    mkdirSync(runtimeHomePath)
+    writeFileSync(
+      configPath,
+      'model = "keep"\nsqlite_home = "/store" # orca: Codex history shared across accounts\n'
+    )
+    renameSync(configPath, heldPath)
+
+    await new CodexAccountHistoryPasses({ sharedHomes: () => null, wslHomeCount: () => 0 }).run(
+      runtimeHomePath,
+      false,
+      { forLaunch: true }
+    )
+    expect(existsSync(heldPath)).toBe(false)
+    expect(readFileSync(configPath, 'utf8')).toBe('model = "keep"\n')
+  } finally {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
     rmSync(root, { force: true, recursive: true })
