@@ -2077,7 +2077,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> est défini. Saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) pour qu’Orca envoie votre jeton uniquement à votre hôte Gitea.",
-        "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Saisissez une URL de serveur Gitea valide commençant par http:// ou https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL du serveur Gitea",
+        "saveServerUrl": "Enregistrer",
+        "saveFailed": "Impossible d’enregistrer l’URL du serveur Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> est définie dans cet environnement et remplace l’URL enregistrée dans les Paramètres.",
+        "remoteHostUnsupported": "Mettez à jour Orca sur cet hôte ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> pour configurer l’URL du serveur Gitea.",
+        "loadFailed": "Impossible de charger l’URL du serveur Gitea enregistrée pour cet hôte.",
+        "retryLoad": "Réessayer"
       }
     }
   },
@@ -21212,7 +21221,6 @@
         "botToolsNeedStatusHooks": "Les bots {{agent}} ont besoin des Hooks de statut des agents : c'est grâce à eux que les outils d'un bot agissent en tant que ce bot. Activez-les pour {{agent}} dans Paramètres → Agents, puis démarrez une nouvelle discussion.",
         "botToolsGatewayOutdated": "La passerelle de {{agent}} exécute encore une ancienne version du plugin Orca, donc les outils de ce bot ne peuvent pas agir en tant que ce bot. Exécutez `hermes gateway stop`, puis démarrez une nouvelle discussion.",
         "launchPreparationFailed": "Orca n'a pas pu préparer le démarrage de {{agent}} sur l'ordinateur qui exécute ce chat.",
-        "conversationOpenElsewhere": "Codex maintient encore cette conversation ouverte. Réessayez dans un instant ou fermez les autres terminaux Codex.",
         "conversationOpenInTerminal": "{{agent}} exécute déjà cette conversation dans un autre terminal. Quittez {{agent}} là-bas ou fermez ce terminal pour continuer ici.",
         "chooseClaudeAccount": "Choisissez-en un ou ajoutez-en un dans les paramètres Comptes Claude.",
         "chooseClaudeAccountThenRunCommand": "Choisissez-en un ou ajoutez-en un dans les paramètres Comptes Claude, puis relancez /{{command}}.",
@@ -26910,17 +26918,7 @@
       "addEmoji": "Ajouter un emoji",
       "addEmojiTooltip": "Ajouter un emoji (ou tapez :)",
       "noEmojiFound": "Aucun emoji trouvé",
-      "labels": "Libellés : {{labels}}",
-      "peek": {
-        "closed": "fermée",
-        "open": "ouverte",
-        "merged": "fusionnée",
-        "draft": "brouillon",
-        "failing": "en échec",
-        "running": "en attente",
-        "cancelled": "annulés",
-        "passing": "réussis"
-      }
+      "labels": "Libellés : {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",
@@ -31378,8 +31376,6 @@
         "note": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil ; Orca Cloud transmet l’approbation à {{host}}.",
         "noteUntilHere": "Valable une fois, jusqu’à {{time}}. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
         "noteHere": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
-        "openOn": "Ouvrir Slack sur {{host}}",
-        "otherDevice": "Approuver sur un autre appareil",
         "linkLabel": "Lien d’approbation Slack",
         "copied": "Copié"
       }

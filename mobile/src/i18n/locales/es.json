@@ -3598,7 +3598,6 @@
       "compactionFailed": "La compactación falló.",
       "compactionFailedQuoted": "La compactación falló: {{detail}}.",
       "compactionUnconfirmed": "No se confirmó que la compactación haya terminado.",
-      "conversationOpenElsewhere": "Codex sigue manteniendo abierta esta conversación. Inténtalo de nuevo en un momento o cierra otras terminales de Codex.",
       "conversationOpenInTerminal": "{{agent}} ya está ejecutando esta conversación en otra terminal. Sal de {{agent}} allí o cierra esa terminal para continuar aquí.",
       "couldNotRestart": "{{agent}} no pudo reiniciarse.",
       "couldNotStart": "{{agent}} no pudo iniciarse.",

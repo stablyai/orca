@@ -3492,7 +3492,6 @@
       "compactionFailed": "Die Komprimierung ist fehlgeschlagen.",
       "compactionFailedQuoted": "Die Komprimierung ist fehlgeschlagen: {{detail}}.",
       "compactionUnconfirmed": "Der Abschluss der Komprimierung ist nicht bestätigt.",
-      "conversationOpenElsewhere": "Codex hält diese Unterhaltung noch offen. In einem Moment erneut versuchen oder andere Codex-Terminals schließen.",
       "conversationOpenInTerminal": "{{agent}} führt diese Unterhaltung bereits in einem anderen Terminal aus. Dort {{agent}} beenden oder das Terminal schließen, um hier fortzufahren.",
       "couldNotRestart": "{{agent}} konnte nicht neu gestartet werden.",
       "couldNotStart": "{{agent}} konnte nicht gestartet werden.",
