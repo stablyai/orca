@@ -149,34 +149,30 @@ export function turnOnUsageLimitAutoContinue(): void {
   void useAppStore.getState().updateSettings({ nativeChatAutoContinueAfterUsageLimit: true })
 }
 
-/** Turns automatic account switching on globally; switching implies continuing after a usage limit. */
-export async function turnOnAutomaticAccountSwitching(): Promise<boolean> {
+async function saveSetting(
+  patch: { automaticAccountSwitching?: boolean; nativeChatAutoContinueAfterUsageLimit?: boolean },
+  key: string,
+  fallback: string
+): Promise<boolean> {
   try {
-    await useAppStore.getState().updateSettingsOrThrow({ automaticAccountSwitching: true })
+    await useAppStore.getState().updateSettingsOrThrow(patch)
     return true
   } catch {
-    toast.error(
-      translate('accounts.automaticSwitch.saveFailed', 'Could not save automatic account switching')
-    )
+    toast.error(translate(key, fallback))
     return false
   }
 }
 
-/** Selects waiting for the usage reset globally, turning automatic account switching off. */
-export async function selectResumeOnUsageReset(): Promise<boolean> {
-  try {
-    await useAppStore.getState().updateSettingsOrThrow({
-      nativeChatAutoContinueAfterUsageLimit: true,
-      automaticAccountSwitching: false
-    })
-    return true
-  } catch {
-    toast.error(
-      translate(
-        'components.native-chat.usageLimitAutoContinue.resumeFailed',
-        "Couldn't re-enable automatic continuation. Try again."
-      )
-    )
-    return false
-  }
-}
+export const turnOnAutomaticAccountSwitching = (): Promise<boolean> =>
+  saveSetting(
+    { automaticAccountSwitching: true },
+    'accounts.automaticSwitch.saveFailed',
+    'Could not save automatic account switching'
+  )
+
+export const selectResumeOnUsageReset = (): Promise<boolean> =>
+  saveSetting(
+    { nativeChatAutoContinueAfterUsageLimit: true, automaticAccountSwitching: false },
+    'components.native-chat.usageLimitAutoContinue.resumeFailed',
+    "Couldn't re-enable automatic continuation. Try again."
+  )
