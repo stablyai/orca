@@ -132,11 +132,13 @@ Never:
   evidence, open blockers.
 - Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`
   shows mail `check` already handled.
-- `check` replays an unacknowledged Delivery until it is acknowledged, whatever
-  its age. Run plain `check` repeatedly to work through an inherited backlog: each
-  consuming check returns one Delivery, up to 50 messages, so handle each batch
-  before the next. Do not `--ack` a Delivery you have not read: `--ack --wait`
-  acknowledges it first and returns only later mail.
+- For Run and worker mailboxes, `check` replays an unacknowledged Delivery until it
+  is acknowledged, whatever its age. Run plain `check` repeatedly to work through
+  an inherited backlog: each consuming check returns one Delivery of up to 50
+  messages, so handle each batch before the next. Do not `--ack` a Delivery you
+  have not read: `--ack --wait` acknowledges it first and returns only later mail.
+- Direct terminal mail has no Delivery; a consuming check marks the messages it
+  returns as read.
 
 Finished workers close on their own unless `worker-list` gives one a `next`; follow
 it. Kept-open workers, including new-workspace ones, stay open for the user.
