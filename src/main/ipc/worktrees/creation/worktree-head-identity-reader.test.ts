@@ -91,6 +91,16 @@ describe('readGitCommonHeadIdentities', () => {
     })
   })
 
+  it('treats a HEAD on a ref outside refs/heads as detached', async () => {
+    const commonDir = await makeCommonDir()
+    await writeFile(join(commonDir, 'HEAD'), 'ref: refs/custom/head\n')
+    await writeLooseRef(commonDir, 'refs/custom/head', OID_A)
+
+    expect(await readIdentities(commonDir)).toEqual([
+      { worktreePath: dirname(commonDir), head: OID_A, branch: null }
+    ])
+  })
+
   it('rejects traversal-shaped symrefs instead of reading outside the common dir', async () => {
     const commonDir = await makeCommonDir()
     // Crafted HEAD ref names must not traverse through Windows backslash separators.

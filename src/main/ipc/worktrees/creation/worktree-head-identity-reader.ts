@@ -130,7 +130,8 @@ async function readHeadIdentity(
     if (!oid) {
       return null
     }
-    return { worktreePath, head: oid, branch: ref }
+    // Only local branches count; a HEAD on any other ref is treated as detached.
+    return { worktreePath, head: oid, branch: ref.startsWith('refs/heads/') ? ref : null }
   }
   const detachedOid = asObjectId(head)
   return detachedOid ? { worktreePath, head: detachedOid, branch: null } : null
