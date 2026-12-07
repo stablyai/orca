@@ -1,0 +1,213 @@
+// Types and concise text formatting for `orca bot context`.
+import type {
+  RuntimeRepoList,
+  RuntimeWorktreePsResult,
+  RuntimeWorktreePsSummary
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { formatRepoList } from '../projects/repo-format'
+import {
+  formatListingHostScope,
+  type WithAnnotatedHostScope
+} from '../hosts/omitted-host-scope-selectors'
+import { agentStateWords, worktreePsOpenAgent } from '../workspaces/worktree-ps-format'
+import {
+  formatWorkerListScope,
+  type WorkerListRunScope
+} from '../orchestration/workers/worker-list-run-scope'
+import type { WORKER_LIST_VIEW } from '../orchestration/workers/worker-agent-views'
+import { formatFieldPairs } from '../orchestration/agent-view'
+import { formatBotItemList, type BotItemListView } from './bot-items-format'
+
+export type BotContextRepoSummary = {
+  id: string
+  displayName: string
+  path: string
+  kind?: 'git' | 'folder'
+  worktreeBaseRef?: string
+  hidden?: true
+}
+
+export type BotContextWorktreeAgentSummary = {
+  agentType: string | null
+  state: string
+  address?: string
+  updatedAt: number
+  taskTitle: string | null
+}
+
+export type BotContextWorktreeSummary = {
+  worktreeId: string
+  repoId: string
+  repo: string
+  displayName: string
+  branch: string
+  path: string
+  workspaceKind?: 'git' | 'folder-workspace'
+  hostId?: string
+  status: string
+  isActive: boolean
+  isMainWorktree: boolean
+  bot?: string
+  parentWorktreeId: string | null
+  liveTerminalCount: number
+  terminalVerdict: 'live' | 'unverifiable' | 'none'
+  linkedPR?: { number: number; state: string; url?: string }
+  linkedIssue?: number
+  linkedLinearIssue?: string
+  lastActivityAt?: number
+  agents: BotContextWorktreeAgentSummary[]
+}
+
+export type BotContextWorkerRow = ReturnType<typeof WORKER_LIST_VIEW.fields>['workers'][number]
+
+export type BotContextResult = {
+  bot: { id: string; name: string }
+  repos: BotContextRepoSummary[]
+  worktrees: {
+    items: BotContextWorktreeSummary[]
+    totalCount: number
+    truncated: boolean
+    hostScope?: WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope']
+  }
+  workers: {
+    items: BotContextWorkerRow[]
+    counts: Record<string, number>
+    scope: WorkerListRunScope
+    nextCursor?: string
+  }
+  items: {
+    items: unknown[]
+    counts: Record<string, unknown>
+    nextCursor?: string
+  }
+  warnings?: string[]
+}
+
+export function summarizeWorktreeRow(
+  row: RuntimeWorktreePsSummary & { terminalVerdict: 'live' | 'unverifiable' | 'none' }
+): BotContextWorktreeSummary {
+  return {
+    worktreeId: row.worktreeId,
+    repoId: row.repoId,
+    repo: row.repo,
+    displayName: row.displayName,
+    branch: row.branch,
+    path: row.path,
+    ...(row.workspaceKind === 'folder-workspace' ? { workspaceKind: row.workspaceKind } : {}),
+    ...(row.hostId ? { hostId: row.hostId } : {}),
+    status: row.status,
+    isActive: row.isActive,
+    isMainWorktree: row.isMainWorktree,
+    ...(row.bot ? { bot: row.bot } : {}),
+    parentWorktreeId: row.parentWorktreeId,
+    liveTerminalCount: row.liveTerminalCount,
+    terminalVerdict: row.terminalVerdict,
+    ...(row.linkedPR
+      ? {
+          linkedPR: {
+            number: row.linkedPR.number,
+            state: row.linkedPR.state,
+            ...(row.linkedPR.url ? { url: row.linkedPR.url } : {})
+          }
+        }
+      : {}),
+    ...(row.linkedIssue !== null ? { linkedIssue: row.linkedIssue } : {}),
+    ...(row.linkedLinearIssue ? { linkedLinearIssue: row.linkedLinearIssue } : {}),
+    ...(row.lastActivityAt !== undefined ? { lastActivityAt: row.lastActivityAt } : {}),
+    agents: row.agents.map((agent) => ({
+      agentType: agent.agentType,
+      state: agent.state,
+      ...(agent.address ? { address: agent.address } : {}),
+      updatedAt: agent.updatedAt,
+      taskTitle: agent.taskTitle
+    }))
+  }
+}
+
+function formatWorktreeContextRow(row: RuntimeWorktreePsSummary): string {
+  const openAgent = worktreePsOpenAgent(row)
+  const agentPart = openAgent
+    ? `agent ${openAgent.agentType ?? 'unknown'} ${agentStateWords(openAgent.state)}`
+    : row.agents.length > 0
+      ? `${row.agents.length} agent${row.agents.length === 1 ? '' : 's'}`
+      : 'no agent open'
+  const prPart = row.linkedPR
+    ? `PR #${row.linkedPR.number} ${row.linkedPR.state.toLowerCase()}`
+    : null
+  const branchPart =
+    row.workspaceKind !== 'folder-workspace' && row.branch ? `branch ${row.branch}` : null
+  const ownerPart = row.bot ? `under bot ${row.bot}` : null
+  return [
+    `${row.displayName || row.branch}`,
+    `${row.repo}${row.workspaceKind === 'folder-workspace' ? ' (folder)' : ''}`,
+    `--worktree id:${row.worktreeId}`,
+    agentPart,
+    ...(branchPart ? [branchPart] : []),
+    ...(prPart ? [prPart] : []),
+    ...(ownerPart ? [ownerPart] : [])
+  ].join(' · ')
+}
+
+export function formatBotContextText(
+  input: {
+    botName: string
+    repos: RuntimeRepoList
+    worktrees: RuntimeWorktreePsSummary[]
+    worktreeTotalCount: number
+    worktreeTruncated: boolean
+    worktreeHostScope?: WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope']
+    workers: BotContextWorkerRow[]
+    workerCounts: Record<string, number>
+    workerScope: WorkerListRunScope
+    workerNextCursor?: string
+    itemsView: BotItemListView
+    warnings: string[]
+  },
+  now = Date.now()
+): string {
+  const sections: string[] = [`Bot: ${input.botName}`]
+
+  sections.push(`Repos (${input.repos.repos.length}):\n${formatRepoList(input.repos)}`)
+
+  const worktreeLines =
+    input.worktrees.length === 0
+      ? ['No active worktrees.']
+      : input.worktrees.map(formatWorktreeContextRow)
+  if (input.worktreeTruncated) {
+    worktreeLines.push(
+      `truncated: showing ${input.worktrees.length} of ${input.worktreeTotalCount}`
+    )
+  }
+  const omittedHosts = input.worktreeHostScope?.omittedHostIds ?? []
+  if (omittedHosts.length > 0) {
+    worktreeLines.push(formatListingHostScope(input.worktreeHostScope))
+  }
+  sections.push(`Worktrees (${input.worktrees.length}):\n${worktreeLines.join('\n')}`)
+
+  const workerLines =
+    input.workers.length === 0
+      ? ['No active workers.']
+      : input.workers.map((worker) => formatFieldPairs(worker))
+  const countSummary = Object.entries(input.workerCounts)
+    .filter(([, count]) => count > 0)
+    .map(([state, count]) => `${state}=${count}`)
+    .join(' ')
+  if (countSummary) {
+    workerLines.push(`Terminals: ${countSummary}`)
+  }
+  workerLines.push(formatWorkerListScope(input.workerScope))
+  if (input.workerNextCursor) {
+    workerLines.push(`More: --cursor ${input.workerNextCursor}`)
+  }
+  sections.push(`Workers (${input.workers.length}):\n${workerLines.join('\n')}`)
+
+  sections.push(
+    `Items (${input.itemsView.items.length}):\n${formatBotItemList(input.itemsView, now)}`
+  )
+
+  if (input.warnings.length > 0) {
+    sections.push(`Warnings:\n${input.warnings.map((w) => `Warning: ${w}`).join('\n')}`)
+  }
+
+  return sections.join('\n\n')
+}
