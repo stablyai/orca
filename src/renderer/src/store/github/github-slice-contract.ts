@@ -286,7 +286,10 @@ export type GitHubSlice = {
   fetchProjectViewTable: (
     sourceTarget: RuntimeClientTarget,
     args: GetProjectViewTableArgs,
-    options?: FetchOptions
+    options?: FetchOptions & {
+      /** Open or focus reread: keep the cached board, and wait out an overlapping field write. */
+      background?: boolean
+    }
   ) => Promise<GetProjectViewTableResult>
   updateProjectFieldValue: (
     cacheKey: string,

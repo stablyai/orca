@@ -2,14 +2,10 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { useAppStore } from '@/store/index'
 import { projectViewRequestKey } from '@/store/github/cache/cache-identity'
-import {
-  inflightProjectViewRequests,
-  projectViewFetchAttemptAt
-} from '@/store/github/requests/request-coordination'
+import { projectViewBackgroundRefetchBlocked } from '@/store/github/projects/project-view-show-refetch'
 import type { GitHubProjectSettings } from '../../../../../shared/github/projects/project-types'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
-import { shouldRefetchProjectViewOnShow } from './project-view-focus-refetch'
 
 type ActiveProject = NonNullable<GitHubProjectSettings['activeProject']>
 
@@ -23,7 +19,8 @@ export function useProjectViewFocusRefetch(input: {
   doFetch: (
     selection: ResolvedProjectSelection,
     force?: boolean,
-    queryOverride?: string
+    queryOverride?: string,
+    options?: { background?: boolean }
   ) => Promise<void>
 }): void {
   const { activeProject, viewId, sourceScope, currentCacheKey, currentAppliedOverride, doFetch } =
@@ -42,36 +39,31 @@ export function useProjectViewFocusRefetch(input: {
       return
     }
     const host = githubProjectHost(activeProject.host)
-    const request = {
-      owner: activeProject.owner,
-      ownerType: activeProject.ownerType,
-      projectNumber: activeProject.number,
-      host,
-      viewId,
-      ...(currentAppliedOverride !== undefined ? { queryOverride: currentAppliedOverride } : {})
-    }
-    const requestKey = projectViewRequestKey(request, sourceScope)
-    if (
-      !shouldRefetchProjectViewOnShow({
-        now: Date.now(),
-        cacheFetchedAt: entry.fetchedAt,
-        attemptAt: projectViewFetchAttemptAt.get(requestKey) ?? null,
-        inFlight: inflightProjectViewRequests.has(requestKey)
-      })
-    ) {
+    const requestKey = projectViewRequestKey(
+      {
+        owner: activeProject.owner,
+        ownerType: activeProject.ownerType,
+        projectNumber: activeProject.number,
+        host,
+        viewId,
+        ...(currentAppliedOverride !== undefined ? { queryOverride: currentAppliedOverride } : {})
+      },
+      sourceScope
+    )
+    if (projectViewBackgroundRefetchBlocked(requestKey)) {
       return
     }
-    // Same forced read as the toolbar refresh, after the interval and in-flight checks above.
     void doFetch(
       {
-        owner: request.owner,
-        ownerType: request.ownerType,
-        projectNumber: request.projectNumber,
+        owner: activeProject.owner,
+        ownerType: activeProject.ownerType,
+        projectNumber: activeProject.number,
         host,
         viewId
       },
       true,
-      currentAppliedOverride
+      currentAppliedOverride,
+      { background: true }
     )
   })
 

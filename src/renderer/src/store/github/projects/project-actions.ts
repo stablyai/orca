@@ -15,10 +15,11 @@ import {
   inflightProjectViewRequests,
   nextProviderRequestId,
   ownsInflightRequest,
-  projectViewFetchAttemptAt,
   releaseProviderRequestSlot as releaseWorkItemSlot
 } from '../requests/request-coordination'
 import { createProjectFieldActions } from './project-field-mutations'
+import { backgroundProjectSnapshotDeferred } from './project-view-field-writes'
+import { noteProjectViewProviderRead } from './project-view-show-refetch'
 
 export const createProjectActions = (
   set: Parameters<StateCreator<AppState>>[0],
@@ -26,127 +27,145 @@ export const createProjectActions = (
 ): Pick<
   GitHubSlice,
   'fetchProjectViewTable' | 'updateProjectFieldValue' | 'clearProjectFieldValue'
-> => ({
-  fetchProjectViewTable: async (target, args, options) => {
-    const sourceScope = projectViewSourceScope(target)
-    const requestKey = projectViewRequestKey(args, sourceScope)
+> => {
+  const fields = createProjectFieldActions(set, get)
+  return {
+    fetchProjectViewTable: async (target, args, options) => {
+      const sourceScope = projectViewSourceScope(target)
+      const requestKey = projectViewRequestKey(args, sourceScope)
 
-    // Fast path: a caller-supplied `viewId` gives the resolved cache key up front, so serve a fresh entry directly.
-    const maybeKnownKey = args.viewId
-      ? projectViewCacheKey(
-          args.ownerType,
-          args.owner,
-          args.projectNumber,
-          args.viewId,
-          args.queryOverride,
-          sourceScope,
-          args.host
-        )
-      : null
-    if (!options?.force && maybeKnownKey) {
-      const cached = get().projectViewCache[maybeKnownKey]
-      if (cached?.data && Date.now() - cached.fetchedAt < WORK_ITEMS_CACHE_TTL) {
-        return { ok: true, data: cached.data }
-      }
-    }
-
-    let waitedForUpgrade = false
-    for (;;) {
-      const existing = inflightProjectViewRequests.get(requestKey)
-      if (!existing) {
-        break
-      }
-      // Forced callers must await weaker in-flight work then refetch, like fetchWorkItems.
-      if (!options?.force || existing.force) {
-        return existing.promise
-      }
-      // Wait only once for weaker work so peers share upgrades without starvation.
-      if (waitedForUpgrade) {
-        break
-      }
-      waitedForUpgrade = true
-      await existing.promise.catch(() => {})
-    }
-
-    const requestId = nextProviderRequestId()
-    const request = (async (): Promise<GetProjectViewTableResult> => {
-      await acquireWorkItemSlot()
-      try {
-        const envelope =
-          target.kind === 'environment'
-            ? await callRuntimeRpc<GetProjectViewTableResult>(
-                target,
-                'github.project.viewTable',
-                args,
-                { timeoutMs: 60_000 }
-              )
-            : await window.api.gh.getProjectViewTable(args)
-        if (envelope.ok) {
-          // Board rows are partial and unversioned: they can only ask task records to verify.
-          get().githubTaskCache.observeProject(envelope.data, target)
-        }
-        // Bounded waits may overlap stronger requests; late non-OK results must not overwrite their newer data/errors.
-        if (!ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
-          return envelope
-        }
-        if (envelope.ok) {
-          const table = envelope.data
-          const key = projectViewCacheKey(
-            table.project.ownerType,
-            table.project.owner,
-            table.project.number,
-            table.selectedView.id,
+      // Fast path: a caller-supplied `viewId` gives the resolved cache key up front, so serve a fresh entry directly.
+      const maybeKnownKey = args.viewId
+        ? projectViewCacheKey(
+            args.ownerType,
+            args.owner,
+            args.projectNumber,
+            args.viewId,
             args.queryOverride,
             sourceScope,
-            table.project.host
+            args.host
           )
-          set((s) => ({
-            projectViewCache: withBoundedCacheEntry(s.projectViewCache, key, {
-              data: table,
-              fetchedAt: Date.now()
-            })
-          }))
-        } else if (maybeKnownKey) {
-          // Why: only stamp the error when we have a resolved key; without one there's nowhere to write it and the renderer classifies from the envelope.
-          set((s) => ({
-            projectViewCache: withBoundedCacheEntry(s.projectViewCache, maybeKnownKey, {
-              data: s.projectViewCache[maybeKnownKey]?.data ?? null,
-              fetchedAt: Date.now(),
-              error: envelope.error
-            })
-          }))
+        : null
+      if (!options?.force && maybeKnownKey) {
+        const cached = get().projectViewCache[maybeKnownKey]
+        if (cached?.data && Date.now() - cached.fetchedAt < WORK_ITEMS_CACHE_TTL) {
+          return { ok: true, data: cached.data }
         }
-        return envelope
-      } catch (err) {
-        // Classify unexpected IPC failures into the same envelope so renderer handles one error shape.
-        console.error('Failed to fetch GitHub project view:', err)
-        return {
-          ok: false,
-          error: {
-            type: 'unknown',
-            message:
-              err instanceof Error
-                ? err.message
-                : translate('projectViews.picker.viewFailed', 'Failed to fetch project view')
+      }
+
+      let waitedForUpgrade = false
+      for (;;) {
+        const existing = inflightProjectViewRequests.get(requestKey)
+        if (!existing) {
+          break
+        }
+        // Forced callers must await weaker in-flight work then refetch, like fetchWorkItems.
+        if (!options?.force || existing.force) {
+          return existing.promise
+        }
+        // Wait only once for weaker work so peers share upgrades without starvation.
+        if (waitedForUpgrade) {
+          break
+        }
+        waitedForUpgrade = true
+        await existing.promise.catch(() => {})
+      }
+
+      const requestId = nextProviderRequestId()
+      const watchedKey = maybeKnownKey
+      const generationAtStart = watchedKey ? fields.fieldWrites.generation(watchedKey) : 0
+      const request = (async (): Promise<GetProjectViewTableResult> => {
+        await acquireWorkItemSlot()
+        try {
+          const envelope =
+            target.kind === 'environment'
+              ? await callRuntimeRpc<GetProjectViewTableResult>(
+                  target,
+                  'github.project.viewTable',
+                  args,
+                  { timeoutMs: 60_000 }
+                )
+              : await window.api.gh.getProjectViewTable(args)
+          // Bounded waits may overlap stronger requests; late non-OK results must not overwrite their newer data/errors.
+          if (!ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
+            return envelope
           }
+          if (envelope.ok) {
+            const table = envelope.data
+            const key = projectViewCacheKey(
+              table.project.ownerType,
+              table.project.owner,
+              table.project.number,
+              table.selectedView.id,
+              args.queryOverride,
+              sourceScope,
+              table.project.host
+            )
+            if (
+              key === watchedKey &&
+              backgroundProjectSnapshotDeferred({
+                background: options?.background === true,
+                generationAtStart,
+                generationNow: fields.fieldWrites.generation(key),
+                pending: fields.fieldWrites.hasPending(key)
+              })
+            ) {
+              // The snapshot was taken around a field write. Apply a later read once that write settles.
+              void fields.fieldWrites.whenSettled(key).then(() => {
+                void get().fetchProjectViewTable(target, args, options)
+              })
+              return envelope
+            }
+            // Board rows are partial and unversioned: they can only ask task records to verify.
+            get().githubTaskCache.observeProject(table, target)
+            set((s) => ({
+              projectViewCache: withBoundedCacheEntry(s.projectViewCache, key, {
+                data: table,
+                fetchedAt: Date.now()
+              })
+            }))
+          } else if (maybeKnownKey) {
+            // Why: only stamp the error when we have a resolved key; without one there's nowhere to write it and the renderer classifies from the envelope.
+            set((s) => ({
+              projectViewCache: withBoundedCacheEntry(s.projectViewCache, maybeKnownKey, {
+                data: s.projectViewCache[maybeKnownKey]?.data ?? null,
+                fetchedAt: Date.now(),
+                error: envelope.error
+              })
+            }))
+          }
+          return envelope
+        } catch (err) {
+          // Classify unexpected IPC failures into the same envelope so renderer handles one error shape.
+          console.error('Failed to fetch GitHub project view:', err)
+          return {
+            ok: false,
+            error: {
+              type: 'unknown',
+              message:
+                err instanceof Error
+                  ? err.message
+                  : translate('projectViews.picker.viewFailed', 'Failed to fetch project view')
+            }
+          }
+        } finally {
+          releaseWorkItemSlot()
         }
-      } finally {
-        releaseWorkItemSlot()
-      }
-    })().finally(() => {
-      if (ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
-        inflightProjectViewRequests.delete(requestKey)
-      }
-    })
+      })().finally(() => {
+        if (ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
+          inflightProjectViewRequests.delete(requestKey)
+        }
+      })
 
-    projectViewFetchAttemptAt.set(requestKey, Date.now())
-    inflightProjectViewRequests.set(requestKey, {
-      promise: request,
-      requestId,
-      force: Boolean(options?.force)
-    })
-    return request
-  },
-
-  ...createProjectFieldActions(set, get)
-})
+      noteProjectViewProviderRead(requestKey)
+      inflightProjectViewRequests.set(requestKey, {
+        promise: request,
+        requestId,
+        force: Boolean(options?.force)
+      })
+      return request
+    },
+    updateProjectFieldValue: fields.updateProjectFieldValue,
+    clearProjectFieldValue: fields.clearProjectFieldValue
+  }
+}

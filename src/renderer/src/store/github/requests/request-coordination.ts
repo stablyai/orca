@@ -65,8 +65,6 @@ export const inflightChecksRequests = new Map<string, InflightChecks>()
 export const inflightCommentsRequests = new Map<string, InflightComments>()
 export const inflightWorkItemsRequests = new Map<string, InflightWorkItems>()
 export const inflightProjectViewRequests = new Map<string, InflightProjectView>()
-/** Last start time of a project-view fetch, keyed like `inflightProjectViewRequests`. Kept after the flight ends so a remount still honors the show-refetch cooldown. */
-export const projectViewFetchAttemptAt = new Map<string, number>()
 export const prRequestGenerations = new Map<string, number>()
 export const prRefreshStartedHostedReviewEntries = new Map<
   string,

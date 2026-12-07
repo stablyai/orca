@@ -12,11 +12,15 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { projectViewCacheKeyTarget, projectViewSourceScope } from '../cache/cache-identity'
 import { applyRowPatch, optimisticFieldValueFromMutation } from './project-cache'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
+import { createProjectViewFieldWriteTracker } from './project-view-field-writes'
 
 export function createProjectFieldActions(
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
-): Pick<GitHubSlice, 'updateProjectFieldValue' | 'clearProjectFieldValue'> {
+): Pick<GitHubSlice, 'updateProjectFieldValue' | 'clearProjectFieldValue'> & {
+  fieldWrites: ReturnType<typeof createProjectViewFieldWriteTracker>
+} {
+  const fieldWrites = createProjectViewFieldWriteTracker()
   // Serialize each field so rapid board moves reach GitHub in user order.
   type FieldWrite = {
     tail: Promise<GitHubProjectMutationResult> | null
@@ -144,7 +148,9 @@ export function createProjectFieldActions(
       write.confirmed = current
     }
     write.baselineViewsByCache.set(cacheKey, table?.selectedView)
+    fieldWrites.note(cacheKey)
     const request = mutate(cacheKey, rowId, fieldId, value, write)
+    fieldWrites.track(cacheKey, request)
     write.tail = request
     pending.set(key, write)
     const cleanup = (): void => {
@@ -156,6 +162,7 @@ export function createProjectFieldActions(
     return request
   }
   return {
+    fieldWrites,
     updateProjectFieldValue: (cacheKey, rowId, fieldId, value) =>
       enqueue(cacheKey, rowId, fieldId, value),
     clearProjectFieldValue: (cacheKey, rowId, fieldId) => enqueue(cacheKey, rowId, fieldId, null)
