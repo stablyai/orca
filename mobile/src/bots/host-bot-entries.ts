@@ -5,7 +5,6 @@ import {
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
 import type { WorkspaceSortBy } from '../../../src/shared/workspace-view/workspace-view-options'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
@@ -50,6 +49,7 @@ import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
 import { hostBotListingActivityAt, hostBotListingEntryActivity } from './host-bot-listing-activity'
+import type { HostBotListingEntryActivity } from './host-bot-listing-activity'
 
 export type HostBotSectionInputs = {
   sortBy?: WorkspaceSortBy
@@ -83,7 +83,7 @@ export type DrawnBotEntry = {
     | { kind: 'group'; group: { name: string } }
   items: WorkspaceListItem[]
   preview?: NonNullable<Section['botPreview']>[number]
-  activity: BotSidebarEntryActivity
+  activity: HostBotListingEntryActivity
   /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
   live: boolean
 }

@@ -1,4 +1,5 @@
 import { isHome } from '../../../src/shared/bots/bot-homes'
+import { mobileAgentActivity } from './host-bot-listing-activity'
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW,
@@ -184,7 +185,8 @@ export function buildHostBotSections(
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,
-    ({ drawn: entry }) => entry.activity
+    ({ drawn: entry }) =>
+      inputs.sortBy === 'smart' ? mobileAgentActivity(entry.activity) : entry.activity
   ).map(({ drawn: entry }) => entry)
   // Matching paused bots the options hide are counted, as the desktop's search does.
   const pausedMatches =
