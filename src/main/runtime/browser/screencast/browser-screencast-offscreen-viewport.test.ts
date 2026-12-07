@@ -434,10 +434,11 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
     }
   })
 
-  it('rejects or retries viewport confirmation when main-frame navigation or renderer loss invalidates metrics mid-apply (STA-21763)', async () => {
+  it('rejects or retries viewport confirmation when main-frame navigation or renderer loss invalidates metrics mid-apply (STA-21763, STA-21968)', async () => {
     let remainingNavInvalidations = 0
     let remainingRendererGone = 0
     let emitInPlaceNav = false
+    let emitSubframeNav = false
     let fireGuestEvent: ((event: string, ...args: unknown[]) => void) | null = null
     const {
       page,
@@ -454,13 +455,28 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
         if (method === 'Emulation.setDeviceMetricsOverride') {
           if (remainingNavInvalidations > 0) {
             remainingNavInvalidations -= 1
-            fireGuestEvent?.('did-start-navigation', {}, 'https://example.com/nav', false, true)
+            fireGuestEvent?.('did-start-navigation', {
+              url: 'https://example.com/nav',
+              isSameDocument: false,
+              isMainFrame: true
+            })
           } else if (remainingRendererGone > 0) {
             remainingRendererGone -= 1
             fireGuestEvent?.('render-process-gone', {}, { reason: 'crashed' })
           } else if (emitInPlaceNav) {
             emitInPlaceNav = false
-            fireGuestEvent?.('did-start-navigation', {}, 'https://example.com/#hash', true, true)
+            fireGuestEvent?.('did-start-navigation', {
+              url: 'https://example.com/#hash',
+              isSameDocument: true,
+              isMainFrame: true
+            })
+          } else if (emitSubframeNav) {
+            emitSubframeNav = false
+            fireGuestEvent?.('did-start-navigation', {
+              url: 'https://example.com/iframe',
+              isSameDocument: false,
+              isMainFrame: false
+            })
           }
         }
         return undefined
@@ -548,7 +564,127 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
         metricsBeforeInPlace
     ).toBe(1)
 
+    // Subframe navigation mid-apply must not invalidate or force a retry.
+    emitSubframeNav = true
+    const metricsBeforeSubframe = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+    sendUpdateViewport({ viewportWidth: 1080, viewportHeight: 780, requestId: 85 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1080,
+        viewportHeight: 780,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 85
+      })
+    })
+    expect(
+      commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length -
+        metricsBeforeSubframe
+    ).toBe(1)
+
     leaveScreencastPage(page, 'sub-desktop', session)
     await session.done
+  })
+
+  it('settles viewport updates on the 8s budget timer when blocked behind a serialized update queue, rolls back unapplied metrics, and allows fresh retries (STA-21967)', async () => {
+    vi.useFakeTimers()
+    try {
+      const firstBudgetRestart = createDeferred<unknown>()
+      const secondBudgetRestart = createDeferred<unknown>()
+      let startScreencastCalls = 0
+      let gateStartScreencast = false
+      const { page, session, commands, emitted, sentFrames, sendUpdateViewport } =
+        await setupPageWithBinaryControl({
+          isOffscreen: false,
+          onSendCommand: (method) => {
+            if (method === 'Page.startScreencast' && gateStartScreencast) {
+              startScreencastCalls += 1
+              return startScreencastCalls === 1
+                ? firstBudgetRestart.promise
+                : secondBudgetRestart.promise
+            }
+            return undefined
+          }
+        })
+
+      const metricsBefore = commands.filter(
+        (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+      ).length
+      gateStartScreencast = true
+      const budget1 = session.firstLane.updateFrameBudget({
+        ...DESKTOP_BUDGET,
+        maxWidth: 1920
+      })
+      const budget2 = session.firstLane.updateFrameBudget({
+        ...DESKTOP_BUDGET,
+        maxWidth: 1600
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      sendUpdateViewport({ viewportWidth: 1100, viewportHeight: 750, requestId: 91 })
+
+      // Advance 6s, release budget1 so budget2 holds pendingUpdate past the 8s viewport deadline.
+      await vi.advanceTimersByTimeAsync(6_000)
+      firstBudgetRestart.resolve({})
+      await vi.advanceTimersByTimeAsync(2_000)
+
+      // At t=8s, the queued viewport update must fail closed via its budget timer while pendingUpdate is still blocked.
+      expect(emitted).toContainEqual(
+        expect.objectContaining({ type: 'viewportUpdateFailed', requestId: 91 })
+      )
+      expect(
+        commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
+      ).toBe(metricsBefore)
+
+      // Drain pendingUpdate before retrying: the timed-out 1100x750 must never be applied and rolled-back options must keep clean frames at 800x600.
+      await vi.advanceTimersByTimeAsync(2_000)
+      secondBudgetRestart.resolve({})
+      await Promise.all([budget1, budget2])
+      await vi.advanceTimersByTimeAsync(300)
+
+      const widthsAfterDrain = commands
+        .filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride')
+        .slice(metricsBefore)
+        .map((cmd) => cmd.params?.width)
+      expect(widthsAfterDrain).not.toContain(1100)
+      expect(emitted.some((event) => event.type === 'viewportUpdated')).toBe(false)
+
+      session.emitCleanFrame(94)
+      await vi.advanceTimersByTimeAsync(0)
+      const cleanFrameAfterTimeout = sentFrames
+        .map((bytes) => decodeBrowserScreencastFrame(bytes))
+        .find((frame) => frame?.metadata.cleanMark === 94)
+      expect(cleanFrameAfterTimeout?.metadata).toMatchObject({
+        deviceWidth: 800,
+        deviceHeight: 600,
+        cleanMark: 94
+      })
+
+      // A fresh retry after timeout must get a new batch and confirm 1140x760.
+      sendUpdateViewport({ viewportWidth: 1140, viewportHeight: 760, requestId: 92 })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1140,
+        viewportHeight: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 92
+      })
+      const appliedWidths = commands
+        .filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride')
+        .slice(metricsBefore)
+        .map((cmd) => cmd.params?.width)
+      expect(appliedWidths).not.toContain(1100)
+      expect(appliedWidths.at(-1)).toBe(1140)
+
+      leaveScreencastPage(page, 'sub-desktop', session)
+      await vi.advanceTimersByTimeAsync(0)
+      await session.done
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
