@@ -189,7 +189,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
-    read: '--read                 Mark the workspace read, clearing the unread dot'
+    read: '--read                 Mark the workspace read, clearing the unread dot',
+    pin: '--pin                  Pin the workspace to the top of the sidebar',
+    unpin: '--unpin                Unpin the workspace from the top of the sidebar'
+  },
+  'worktree sleep': {
+    now: '--now                  Sleep immediately without waiting for the current agent turn to finish'
   },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',

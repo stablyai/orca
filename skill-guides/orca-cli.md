@@ -2,11 +2,13 @@
 name: orca-cli
 description: >-
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
+  comments, and Orca's embedded browser through the `orca` CLI, including self-managing your own
+  session and workspace (putting your own session/workspace to sleep after finishing a task,
+  pinning/unpinning, renaming chats, marking status or read/unread). Use when the user says
   "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
-  "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
-  "ask/tell/message another agent" (including an agent on a paired Orca server), or
-  "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
+  "read/wait/send Orca terminal", "sleep this session/workspace", "handoff" / "handover" /
+  "give this to another agent", "ask/tell/message another agent" (including an agent on a paired
+  Orca server), or "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
   external web page renders while working in Orca, unless the user or project names another
   browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
   worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only
@@ -156,6 +158,11 @@ ORCA worktree set --worktree id:<repoId>::<worktreePath> --display-name "My Task
 ORCA worktree set --worktree active --comment "reproduced bug; testing fix" --json
 ORCA worktree set --worktree active --workspace-status in-review --json
 ORCA worktree set --worktree active --unread --json
+ORCA worktree set --worktree active --pin --json
+ORCA worktree sleep --json
+ORCA worktree sleep --worktree branch:fix-login --json
+ORCA worktree activate --worktree branch:fix-login --json
+ORCA chat rename --name "Fix login timeout" --json
 ORCA worktree set --worktree id:<repoId>::<worktreePath> --parent-worktree id:<parentRepoId>::<parentPath> --json
 ORCA worktree set --worktree id:<repoId>::<worktreePath> --no-parent --json
 ORCA worktree set --worktree id:<repoId>::<worktreePath> --parent-worktree folder:<folderId> --json
@@ -164,7 +171,12 @@ ORCA worktree set --worktree active --pr null --gitlab-mr null --json
 ORCA worktree rm --worktree id:<repoId>::<worktreePath> --force --json
 ```
 
-`repo add` defaults to Git. Use `--kind folder` for an ordinary directory or a parent of separate Git repositories; worktrees attached to a folder workspace appear in its Source Control panel, one section each. With `--environment`, pass an absolute path on that server.
+Self-managing your workspace and session:
+
+- `ORCA worktree sleep --json` puts the current workspace (its terminals, chats, and recipe VM) to sleep. Pass `--worktree <selector>` to sleep another workspace (required with `--environment`). When you sleep your own workspace from inside a chat or terminal, Orca automatically waits until your current turn finishes before putting the workspace to sleep (`scheduled: "after_turn"`), so finish your work first (for example, merge into main and update status), run `ORCA worktree sleep --json`, and then write your final reply to the user. Pass `--now` only if you explicitly want to sleep immediately without waiting for the turn to end.
+- `ORCA worktree set --worktree current --workspace-status completed --read --unpin --json` updates your workspace's board status, read/unread state (`--read` / `--unread`), pin state (`--pin` / `--unpin`), display name (`--display-name`), or note (`--comment`).
+- `ORCA chat rename --name "<title>" --json` renames your current chat tab.
+  `repo add` defaults to Git. Use `--kind folder` for an ordinary directory or a parent of separate Git repositories; worktrees attached to a folder workspace appear in its Source Control panel, one section each. With `--environment`, pass an absolute path on that server.
 
 Ports: `ORCA ports --json` lists the listening ports Orca tied to the current workspace (`--worktree <selector>` for another one, `--all` for every listener on that workspace's host). Each row has `port`, `pid`, `processName`, `connectHost`, `protocol`, and `kind` (`workspace`, `container`, or `external`). Only `workspace` rows have `owner` (with `owner.confidence`: `cwd` or `command`) and, when the dev server printed one in an Orca terminal, `advertisedUrl`. Use this to find a dev server's port instead of running `lsof` yourself. If `unavailableReason` is set, the scan could not run on that host. Native folder workspaces need `--all`, because Orca does not tie ports to them. SSH workspaces opened directly from this app report `unavailableReason` for now; a workspace on a managed Orca server is scanned on that server.
 

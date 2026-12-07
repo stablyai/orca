@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { StructuredAgentSessionTurnCompletionSubscriber } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-turn-completion-feed'
+import { WorkspaceDeferredSelfSleep } from './workspace-deferred-self-sleep'
+
+describe('WorkspaceDeferredSelfSleep', () => {
+  it('waits for the caller chat turn to complete, then sleeps after settle unless a new turn starts', async () => {
+    vi.useFakeTimers()
+    try {
+      let status: 'working' | 'idle' = 'working'
+      const subscribers = new Map<string, StructuredAgentSessionTurnCompletionSubscriber>()
+      const sleepWorktree = vi.fn(async () => undefined)
+      const deferred = new WorkspaceDeferredSelfSleep({
+        getStructuredHost: () => ({
+          readStatusSummary: () => ({ status }),
+          subscribeTurnCompletions: (sub) => {
+            subscribers.set(sub.id, sub)
+            return () => subscribers.delete(sub.id)
+          }
+        }),
+        sleepWorktree,
+        chatSettleMs: 100
+      })
+
+      expect(
+        deferred.schedule(
+          'repo::/wt',
+          { kind: 'chat', sessionId: 'sess-1' },
+          { markChatsAsleep: true }
+        )
+      ).toBe('after_turn')
+      expect(sleepWorktree).not.toHaveBeenCalled()
+      expect(subscribers.size).toBe(1)
+
+      // Unrelated session completion does not trigger sleep.
+      for (const sub of subscribers.values()) {
+        sub.emit({
+          type: 'completion',
+          completion: { sessionId: 'other-sess', turnId: 't1', outcome: 'completed' }
+        } as never)
+      }
+      await vi.advanceTimersByTimeAsync(200)
+      expect(sleepWorktree).not.toHaveBeenCalled()
+
+      // Caller session completes, then stays idle through the settle window -> sleeps once.
+      status = 'idle'
+      for (const sub of Array.from(subscribers.values())) {
+        sub.emit({
+          type: 'completion',
+          completion: { sessionId: 'sess-1', turnId: 't2', outcome: 'completed' }
+        } as never)
+      }
+      expect(subscribers.size).toBe(0)
+      await vi.advanceTimersByTimeAsync(99)
+      expect(sleepWorktree).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(sleepWorktree).toHaveBeenCalledTimes(1)
+      expect(sleepWorktree).toHaveBeenCalledWith('repo::/wt', { markChatsAsleep: true })
+
+      // If a new turn starts during the settle window, sleep is aborted.
+      status = 'working'
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'chat', sessionId: 'sess-1' },
+        { markChatsAsleep: true }
+      )
+      status = 'idle'
+      for (const sub of Array.from(subscribers.values())) {
+        sub.emit({
+          type: 'completion',
+          completion: { sessionId: 'sess-1', turnId: 't3', outcome: 'completed' }
+        } as never)
+      }
+      status = 'working'
+      await vi.advanceTimersByTimeAsync(200)
+      expect(sleepWorktree).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits for a working terminal pane to finish and cancels cleanly on wake', async () => {
+    vi.useFakeTimers()
+    try {
+      let phase: AgentPhase = 'working'
+      const listeners = new Set<(change: AgentPaneChange) => void>()
+      const sleepWorktree = vi.fn(async () => undefined)
+      const deferred = new WorkspaceDeferredSelfSleep({
+        getStructuredHost: () => null,
+        agentTransitions: {
+          phaseOf: () => phase,
+          subscribe: (listener) => {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          }
+        },
+        sleepWorktree,
+        terminalSettleMs: 100
+      })
+
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'terminal', paneKey: 'pane-1' },
+        { markChatsAsleep: true }
+      )
+      expect(listeners.size).toBe(1)
+
+      // Explicit cancel (e.g. wake) removes listener and prevents sleep.
+      deferred.cancel('repo::/wt')
+      expect(listeners.size).toBe(0)
+
+      // Reschedule and transition to done -> sleeps after settle.
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'terminal', paneKey: 'pane-1' },
+        { markChatsAsleep: true }
+      )
+      phase = 'done'
+      for (const listener of Array.from(listeners)) {
+        listener({
+          kind: 'moved',
+          paneKey: 'pane-1',
+          from: 'working',
+          to: 'done'
+        } as AgentPaneChange)
+      }
+      await vi.advanceTimersByTimeAsync(100)
+      expect(sleepWorktree).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
