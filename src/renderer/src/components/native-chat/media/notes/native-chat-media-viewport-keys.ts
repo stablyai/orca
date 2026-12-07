@@ -1,6 +1,51 @@
 import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
-import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import type {
+  PanZoomCursor,
+  PanZoomViewport
+} from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
+import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+
+export const MEDIA_VIEWER_CURSOR_CLASS: Record<PanZoomCursor, string> = {
+  'zoom-in': 'cursor-zoom-in',
+  'zoom-out': 'cursor-zoom-out',
+  grab: 'cursor-grab',
+  grabbing: 'cursor-grabbing'
+}
+
+export type NativeChatMediaViewerStep = {
+  previous: (() => void) | null
+  next: (() => void) | null
+  index: number
+  count: number
+  blockedReason: string | null
+}
+
+/** Builds gallery step actions; stepping waits while notes are in progress so none are dropped. */
+export function buildNativeChatMediaViewerStep({
+  position,
+  onPrevious,
+  onNext,
+  canStep,
+  blockedReason
+}: {
+  position?: { index: number; count: number }
+  onPrevious?: (() => void) | null
+  onNext?: (() => void) | null
+  canStep: boolean
+  blockedReason: string
+}): NativeChatMediaViewerStep | null {
+  if (!position || position.count <= 1 || (onPrevious === undefined && onNext === undefined)) {
+    return null
+  }
+  return {
+    previous: canStep ? (onPrevious ?? null) : null,
+    next: canStep ? (onNext ?? null) : null,
+    ...position,
+    blockedReason: canStep ? null : blockedReason
+  }
+}
 
 const PAN_STEP_PX = 60
 /** Shift+arrow pans this many ordinary steps at once. */
@@ -60,6 +105,108 @@ export function handleNativeChatMediaViewportKey(
     return true
   }
   return false
+}
+
+/** Dialog-level Escape unwind: confirm prompt → open note editor → annotate mode → close viewer. */
+export function handleNativeChatMediaEscape(
+  event: KeyboardEvent,
+  {
+    editor,
+    annotating,
+    showPanel,
+    focusMedia,
+    finishAnnotating,
+    close
+  }: {
+    editor: Pick<
+      NativeChatNotesEditor,
+      'confirm' | 'setConfirm' | 'pending' | 'editing' | 'hasUnadded' | 'closeEditor'
+    >
+    annotating: boolean
+    showPanel: () => void
+    focusMedia: () => void
+    finishAnnotating: () => void
+    close: () => void
+  }
+): void {
+  event.preventDefault()
+  if (editor.confirm) {
+    editor.setConfirm(null)
+  } else if (editor.pending || editor.editing) {
+    if (editor.hasUnadded) {
+      showPanel()
+      editor.setConfirm({ reason: 'cancel' })
+    } else {
+      editor.closeEditor()
+      focusMedia()
+    }
+  } else if (annotating) {
+    finishAnnotating()
+  } else {
+    close()
+  }
+}
+
+/** Dialog-level shortcuts: undo/redo, C to annotate, ←/→ to step, Shift+C to hide/show notes. */
+export function handleNativeChatMediaDialogKey(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  {
+    editor,
+    annotating,
+    canAnnotate,
+    step,
+    startAnnotating,
+    finishAnnotating,
+    togglePanel
+  }: {
+    editor: Pick<NativeChatNotesEditor, 'undo' | 'redo'>
+    annotating: boolean
+    canAnnotate: boolean
+    step: { previous: (() => void) | null; next: (() => void) | null } | null
+    startAnnotating: () => void
+    finishAnnotating: () => void
+    togglePanel: () => void
+  }
+): void {
+  const typing =
+    event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
+  if (typing) {
+    return
+  }
+  if (event.key.toLowerCase() === 'z' && (isMacPlatform() ? event.metaKey : event.ctrlKey)) {
+    if (event.shiftKey ? editor.redo() : editor.undo()) {
+      event.preventDefault()
+    }
+    return
+  }
+  if (event.key === 'c' && !event.metaKey && !event.ctrlKey && !event.altKey && canAnnotate) {
+    event.preventDefault()
+    if (annotating) {
+      finishAnnotating()
+    } else {
+      startAnnotating()
+    }
+    return
+  }
+  if (step && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const go = event.key === 'ArrowLeft' ? step.previous : step.next
+    if (go && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault()
+      go()
+    }
+    return
+  }
+  if (
+    event.key === 'C' &&
+    event.shiftKey &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    annotating
+  ) {
+    event.preventDefault()
+    togglePanel()
+  }
 }
 
 /** The middle of the viewport in media coordinates (0–1), clamped to the media. */

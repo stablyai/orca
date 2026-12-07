@@ -24,7 +24,7 @@ function Controlled({ onOther }: { onOther: (words: string) => void }): React.JS
 it('leaves a controlled Other… field to its owner, so a refused answer keeps its words', () => {
   const onOther = vi.fn()
   render(<Controlled onOther={onOther} />)
-  const field = screen.getByRole<HTMLInputElement>('textbox')
+  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
   fireEvent.keyDown(field, { key: 'Enter' })
   expect(onOther).toHaveBeenCalledWith('a long answer')
   expect(field.value).toBe('a long answer')
@@ -41,7 +41,7 @@ it('clears its own Other… field once the answer goes', () => {
       onAnswerInBox={() => {}}
     />
   )
-  const field = screen.getByRole<HTMLInputElement>('textbox')
+  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
   fireEvent.change(field, { target: { value: 'my words' } })
   fireEvent.keyDown(field, { key: 'Enter' })
   expect(onOther).toHaveBeenCalledWith('my words')

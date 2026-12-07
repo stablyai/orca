@@ -34,7 +34,8 @@ function eventItem(delivery: PRPendingDelivery) {
       kind: 'status' as const,
       presentation: PULL_REQUEST_EVENT_PRESENTATION,
       tone: delivery.verdict,
-      text: pullRequestEventText(delivery.verdict, { ...pr, headSha: delivery.headSha })
+      text: pullRequestEventText(delivery.verdict, { ...pr, headSha: delivery.headSha }),
+      ciResultAt: delivery.completedAt
     }
   }
 }

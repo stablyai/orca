@@ -1,6 +1,13 @@
 import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
 import React from 'react'
 
+export const InsideMarkdownAnchorContext = React.createContext(false)
+
+type FallbackLinkClickHandler = (
+  event: React.MouseEvent<HTMLElement>,
+  href: string | undefined
+) => void
+
 export function isGitHubUserAttachmentUrl(href: string | undefined): href is string {
   if (!href) {
     return false
@@ -31,18 +38,33 @@ export function isGitHubUserAttachmentVideoLink(
 
 export function AttachmentFallbackLink({
   href,
-  children
+  children,
+  onLinkClick
 }: {
   href: string
   children: React.ReactNode
+  onLinkClick?: FallbackLinkClickHandler
 }): React.ReactElement {
+  const insideAnchor = React.useContext(InsideMarkdownAnchorContext)
+  if (insideAnchor) {
+    return <span className="break-all">{children}</span>
+  }
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
       className="break-all text-primary underline underline-offset-2 hover:text-primary/80"
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onLinkClick?.(e, href)
+      }}
+      onAuxClick={(e) => {
+        if (e.button === 1) {
+          e.stopPropagation()
+          onLinkClick?.(e, href)
+        }
+      }}
     >
       {children}
     </a>
@@ -51,15 +73,21 @@ export function AttachmentFallbackLink({
 
 export function GitHubUserAttachmentVideo({
   href,
-  children
+  children,
+  onLinkClick
 }: {
   href: string
   children: React.ReactNode
+  onLinkClick?: FallbackLinkClickHandler
 }): React.ReactElement {
   const [failed, setFailed] = React.useState(false)
 
   if (failed) {
-    return <AttachmentFallbackLink href={href}>{children}</AttachmentFallbackLink>
+    return (
+      <AttachmentFallbackLink href={href} onLinkClick={onLinkClick}>
+        {children}
+      </AttachmentFallbackLink>
+    )
   }
 
   return (
@@ -81,23 +109,35 @@ export function GitHubUserAttachmentVideo({
 
 export function GitHubUserAttachmentImage({
   src,
-  alt
+  alt,
+  onLinkClick
 }: {
   src: string
   alt: string | undefined
+  onLinkClick?: FallbackLinkClickHandler
 }): React.ReactElement {
   const imageUrls = React.useContext(GitHubBodyImageUrlsContext)
-  return <AttachmentImage key={src} src={src} candidate={imageUrls?.[src] ?? src} alt={alt} />
+  return (
+    <AttachmentImage
+      key={src}
+      src={src}
+      candidate={imageUrls?.[src] ?? src}
+      alt={alt}
+      onLinkClick={onLinkClick}
+    />
+  )
 }
 
 function AttachmentImage({
   src,
   candidate,
-  alt
+  alt,
+  onLinkClick
 }: {
   src: string
   candidate: string
   alt: string | undefined
+  onLinkClick?: FallbackLinkClickHandler
 }): React.ReactElement {
   const [loadedSource, setLoadedSource] = React.useState<string | null>(null)
   const [failedSource, setFailedSource] = React.useState<string | null>(null)
@@ -109,7 +149,11 @@ function AttachmentImage({
   const label = alt?.trim() || src
 
   if (failedSource === displaySrc || (!loadedSource && failedSource && candidate === src)) {
-    return <AttachmentFallbackLink href={src}>{label}</AttachmentFallbackLink>
+    return (
+      <AttachmentFallbackLink href={src} onLinkClick={onLinkClick}>
+        {label}
+      </AttachmentFallbackLink>
+    )
   }
 
   return (

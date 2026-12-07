@@ -9,7 +9,7 @@ export type PairingNetworkInterface = {
 // Why: known bridge labels are host-local, while vEthernet needs positive route evidence because
 // External Switch management adapters are reachable; subnets overlap real corporate LANs.
 const VIRTUAL_BRIDGE_INTERFACE_PATTERN =
-  /^(?:docker|br-|virbr|vmnet|vboxnet|veth|lxcbr|cni|flannel|cali|bridge)|VMware Network Adapter|VirtualBox Host-Only/i
+  /^(?:docker|podman|br-|virbr|vmnet|vboxnet|veth|v[ebz]-|lxcbr|lxdbr|incusbr|cni|flannel|cali|cilium|kube-|tunl|bridge)|\.cali(?:co)?$|VMware Network Adapter|VirtualBox Host-Only/i
 const HYPER_V_INTERFACE_PATTERN = /^vEthernet /i
 const HOST_LOCAL_HYPER_V_INTERFACE_PATTERN =
   /^vEthernet \((?:Default Switch|WSL(?: \(Hyper-V firewall\))?)\)$/i
