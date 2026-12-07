@@ -66,3 +66,34 @@ describe('strips a trailing :line when the fragment carries a line', () => {
     expect(resolveMarkdownLinkTarget(href, source, root)).toEqual(expected)
   })
 })
+
+it('reads a bare % in a link path as a literal', () => {
+  expect(resolveMarkdownLinkTarget('100%.md', '/repo/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/100%.md',
+    relativePath: '100%.md',
+    line: undefined,
+    column: undefined
+  })
+  expect(resolveMarkdownLinkTarget('growth-50%.png', '/repo/README.md', '/repo')).toEqual({
+    kind: 'file',
+    uri: 'file:///repo/growth-50%25.png',
+    absolutePath: '/repo/growth-50%.png',
+    relativePath: 'growth-50%.png',
+    line: undefined,
+    column: undefined
+  })
+})
+
+it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling', () => {
+  const expected = {
+    kind: 'file',
+    uri: 'file:///C:/Users/John%20Smith/a.ts',
+    absolutePath: 'C:/Users/John Smith/a.ts',
+    line: 3,
+    column: undefined
+  }
+  for (const href of ['C:/Users/John%20Smith/a.ts#L3', '/C:/Users/John%20Smith/a.ts#L3']) {
+    expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
+  }
+})

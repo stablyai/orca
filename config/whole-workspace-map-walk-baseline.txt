@@ -71,7 +71,7 @@
 2 src/renderer/src/runtime/hosted-terminals/actions/web-runtime-terminal-rename.ts
 1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts
 1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-dirty-workspaces.ts
-1 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-candidates.ts # walks layouts by tab id; a tab counts only through the own-workspace tab index
+2 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-candidates.ts # builds and reuses the layouts-by-tab-id index; a tab counts only through the own-workspace tab index
 1 src/renderer/src/runtime/sync-runtime-graph/sync-projections.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/identity/mirror-row-ownership.ts
 1 src/renderer/src/startup/active-workspace-ssh-targets.ts

@@ -27,6 +27,7 @@ import type {
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
+import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -142,6 +143,8 @@ export type AcpDialectNotification =
         AcpTurnEnding,
         'stopReason' | 'failureDetail' | 'failureFrame' | 'usageLimit' | 'notSignedIn'
       >
+      /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
+      provisionalFailure?: true
       usage?: AgentSessionContextUsage
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
@@ -169,10 +172,12 @@ export type AcpTurnEnding = {
   hookBlock?: AcpHookBlock
   /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
   cancel?: AcpPromptCancel
+  /** The concurrent steer opening synchronously after this turn yields, keeping live tasks in the dock. */
+  nextTurn?: string
 }
 
-/** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
-export type AcpPromptCancel = 'stop' | 'steer'
+/** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
+export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
@@ -310,8 +315,8 @@ export type AcpDialect = {
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
-  /** Context tokens left after a compaction, as its reply states them. */
-  compactedContextTokens?(reply: string): number | undefined
+  /** Context tokens before and after a compaction, as its reply states them. */
+  compactionReplyTokens?(reply: string): AgentSessionCompactionTokens | undefined
   /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
@@ -322,9 +327,12 @@ export type AcpDialect = {
   chatModelIds?: ReadonlyMap<string, string>
   /** The CLI's `model#variant` is `model/variant` on the chat server's model option. */
   chatModelSplitsVariant?: true
-  /** Resolves a CLI model id the chat server does not list to a listed model plus its effort,
-   *  thinking and Fast; null if none. */
-  unlistedChatModel?(value: string, listed: readonly string[]): AcpListedChatModel | null
+  /** Resolves a CLI model id or name the chat server does not list to a listed model plus its
+   *  effort, thinking and Fast; null if none. */
+  unlistedChatModel?(
+    value: string,
+    listed: readonly { id: string; label: string }[]
+  ): AcpListedChatModel | null
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
   /** The agent's own model command resolves selections its model option cannot name. */

@@ -1,4 +1,4 @@
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { SessionParseReadRequirement } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
 import {
   requiresWholeRead,
@@ -40,7 +40,7 @@ export function sessionSearchReadDecision(args: {
     // Replaced files and incomplete prefixes cannot safely continue an append.
     return 'whole'
   }
-  const size = file.sizeBytes
+  const size = fileVersionStamp(file)
   if (typeof size === 'number' && cursor.byteOffset !== null && cursor.byteOffset > size) {
     return 'whole'
   }
@@ -60,8 +60,9 @@ function heldOut(row: SessionSearchFileRow, mtimeMs: number): boolean {
 }
 
 function statMatches(row: SessionSearchFileRow, file: SessionFileCandidate['file']): boolean {
+  const stamp = fileVersionStamp(file)
   return (
     row.mtimeMs === file.mtimeMs &&
-    (row.sizeBytes === null || file.sizeBytes === undefined || row.sizeBytes === file.sizeBytes)
+    (row.sizeBytes === null || stamp === undefined || row.sizeBytes === stamp)
   )
 }

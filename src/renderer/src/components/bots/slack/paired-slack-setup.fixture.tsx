@@ -325,12 +325,12 @@ export const handingOff = scene(
   }
 )
 
-// The install step: Open Slack on the server, the link for another device folded away.
+// The install step with the browser picker and the copy-link disclosure closed.
 export const ready = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
   async () => {
     await whenShown('Continue setup', 'Continue setup')
-    await whenShown('Open Slack on build-box')
+    await whenShown('Approve in Slack')
   }
 )
 
@@ -338,7 +338,7 @@ export const readyOtherDevice = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
   async () => {
     await whenShown('Continue setup', 'Continue setup')
-    await whenShown('Open Slack on build-box', 'Approve on another device')
+    await whenShown('Approve in Slack', 'Approve on another device')
   }
 )
 
@@ -347,7 +347,7 @@ export const waitingCopied = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
   async () => {
     await whenShown('Continue setup', 'Continue setup')
-    await whenShown('Open Slack on build-box', 'Approve on another device')
+    await whenShown('Approve in Slack', 'Approve on another device')
     await whenShown('Copy link', 'Copy link')
     await whenShown('Copied')
   }
@@ -365,7 +365,7 @@ export const otherUser = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1', oauthFailure: 'other_user' } },
   async () => {
     await whenShown('Continue setup', 'Continue setup')
-    await whenShown('Open Slack on build-box', 'Approve on another device')
+    await whenShown('Approve in Slack', 'Approve on another device')
     await whenShown('Copy link', 'Copy link')
     await whenShown('different Slack account')
   }

@@ -10,8 +10,11 @@ import { botHostTakes } from '@/components/bots/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemGroupOf } from '../../../../../shared/bots/bot-item-groups'
+import {
+  botItemEventId,
+  isBotItemSnoozed,
+  type BotItem
+} from '../../../../../shared/bots/bot-items'
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
@@ -64,18 +67,50 @@ export function withBotItemsNeedingYou(
 }
 
 /**
- * A bot's read list as the inbox takes it: `items`, its Needs you group (what its Home counts: not snoozed, not
- * stale), which the inbox lists; `open`, every item still in Needs you, whose marks are kept.
+ * `items` is the visible Needs you group. `open` includes snoozed items for mark pruning.
  */
 export function botItemsInNeedsYou(
   read: readonly BotItem[],
-  staleDays: number | null,
   now: number
-): { items: BotItem[]; open: BotItem[] } {
-  return {
-    items: read.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you'),
-    open: read.filter((item) => item.status === 'needs_you')
+): { items: BotItem[]; open: BotItem[]; deadline: number | null } {
+  const items: BotItem[] = []
+  const open: BotItem[] = []
+  let nextWake = Infinity
+  for (const item of read) {
+    if (item.status !== 'needs_you') {
+      continue
+    }
+    open.push(item)
+    if (item.snoozedUntil !== null && item.snoozedUntil > now) {
+      nextWake = Math.min(nextWake, item.snoozedUntil)
+    } else {
+      items.push(item)
+    }
   }
+  return { items, open, deadline: nextWake < Infinity ? nextWake : null }
+}
+
+/**
+ * Whether a fresh read of the bot's items, from a host live now, shows the item out of Needs you: not listed,
+ * another status, or snoozed. A kept, behind or failed read, or an offline host's last one (it may have changed
+ * since), shows nothing, so a kept row keeps its question.
+ */
+export function botItemLeftNeedsYou(
+  list: {
+    read: { items: readonly BotItem[] } | null
+    landed: boolean
+    pending: boolean
+    refreshFailed: boolean
+  },
+  uid: string,
+  now: number,
+  hostLive: boolean
+): boolean {
+  if (!hostLive || !list.read || !list.landed || list.pending || list.refreshFailed) {
+    return false
+  }
+  const item = list.read.items.find((candidate) => candidate.uid === uid)
+  return !item || item.status !== 'needs_you' || isBotItemSnoozed(item, now)
 }
 
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
@@ -99,7 +134,8 @@ export function buildBotItemEntries(
     for (const item of items ?? []) {
       const key = itemEntryKey(bot, item)
       const mark = readBotItemMark(marks, bot, item)
-      if (!todo && isBotItemCleared(mark, item) && openedKey !== key) {
+      const cleared = !todo && isBotItemCleared(mark, item)
+      if (cleared && openedKey !== key) {
         continue
       }
       entries.push({
@@ -109,6 +145,7 @@ export function buildBotItemEntries(
         bot,
         item,
         read: !isBotItemUnread(item, seen, mark),
+        ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})
       })
     }

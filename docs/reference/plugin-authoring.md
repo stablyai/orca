@@ -109,6 +109,23 @@ Aborting the `signal` rejects the call with `cancelled`. Treat an error `code` y
 `action_failed`. Params are strict: a field the running Orca does not know is refused with
 `invalid_params`, so check `orca.host.has` or `orca.api.minor` before using a newer one.
 
+#### When a panel is hidden
+
+An html panel's page closes when another sidebar tab is picked or the sidebar is closed, and loads
+again when the panel is shown, so keep anything that must outlast it in storage or the worker. To
+keep the page running instead (a long form, a view that is slow to rebuild), set
+`"whenHidden": "keep"` on the panel (needs `engines.orca` `>=1.4.291`; older releases refuse the
+manifest, and a strict manifest has no fallback). A `components` panel ignores `"keep"`, with a
+warning. It is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make
+room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or
+its page crashes.
+
+A closed page gets no notice. In an isolated frame (the desktop default) a hidden page is expected to
+see `document.visibilityState` `hidden` and slower timers, so save what matters and pause polling and
+animation on `visibilitychange` to `hidden`. This has not yet been confirmed inside a plugin frame,
+so do not rely on it alone. With isolated frames turned off, or in a browser client, the page gets no
+such signal, so save as you go. A kept page holds its memory the whole time it is hidden.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,
@@ -210,7 +227,8 @@ environment, so `git` credential helpers (such as libsecret) and ssh-agent can r
 Orca started in. `ORCA_USER_DATA_PATH` names the profile Orca runs from, and on Windows the
 worker also keeps `APPDATA` and `LOCALAPPDATA`, so the `orca` CLI reaches the running app. `GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking
 for a password. TLS trust settings (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`,
-`SSL_CERT_DIR`) pass through when Orca's launch environment sets them.
+`SSL_CERT_DIR`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`) pass
+through when Orca's launch environment sets them.
 This filter only keeps secrets held in Orca's environment out of plugins; it is not a sandbox. A
 worker runs as you and can read your files, saved logins and SSH keys like any other program.
 

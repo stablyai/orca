@@ -57,6 +57,7 @@ export const WorktreeCardMetaBadges = React.forwardRef<
     automationProvenance,
     cliProvenance,
     bot,
+    wrapLinear,
     className,
     ...props
   },
@@ -86,6 +87,31 @@ export const WorktreeCardMetaBadges = React.forwardRef<
     referenceItems?.filter(
       (item) => item.type === 'issue' && item.provider !== 'linear' && item.provider !== 'jira'
     ) ?? []
+
+  // Why: the lone Linear icon opens its details hover, so keyboard focus must reach it too.
+  const linearTrigger = (identifier: string | undefined, badge: React.ReactNode) => (
+    <span
+      role="img"
+      tabIndex={0}
+      aria-label={t(
+        'auto.components.sidebar.WorktreeCardMeta.b105fd3057',
+        'Linked Linear {{value0}}',
+        { value0: identifier }
+      )}
+      className="inline-flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {badge}
+    </span>
+  )
+  const linearBadge = linearIssue ? (
+    <MetaIconBadge
+      label={t('auto.components.sidebar.WorktreeCardMeta.b105fd3057', 'Linked Linear {{value0}}', {
+        value0: linearIssue.identifier
+      })}
+    >
+      <LinearIcon className="text-muted-foreground" />
+    </MetaIconBadge>
+  ) : null
 
   return (
     // Radix asChild needs trigger props/ref forwarded to the DOM node for attachment-only hover.
@@ -175,21 +201,23 @@ export const WorktreeCardMetaBadges = React.forwardRef<
           className="inline-flex shrink-0 items-center gap-1.5"
           data-workspace-reference-groups=""
         >
-          <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+          {linearItems.length === 1 && wrapLinear ? (
+            wrapLinear(
+              linearTrigger(
+                linearItems[0].identifier ?? linearItems[0].linearIdentifier,
+                <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+              ),
+              linearItems[0]
+            )
+          ) : (
+            <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+          )}
           <WorktreeReferenceStack items={reviewItems} details={referenceDetails} />
         </span>
+      ) : linearBadge && wrapLinear ? (
+        wrapLinear(linearTrigger(linearIssue?.identifier, linearBadge), null)
       ) : (
-        linearIssue && (
-          <MetaIconBadge
-            label={t(
-              'auto.components.sidebar.WorktreeCardMeta.b105fd3057',
-              'Linked Linear {{value0}}',
-              { value0: linearIssue.identifier }
-            )}
-          >
-            <LinearIcon className="text-muted-foreground" />
-          </MetaIconBadge>
-        )
+        linearBadge
       )}
       {!reviewItems.length && review && (
         <MetaIconBadge

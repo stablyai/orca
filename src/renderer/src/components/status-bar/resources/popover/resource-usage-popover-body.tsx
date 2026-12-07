@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
+  RuntimeHostResourceSample,
   UnifiedProjectGroup,
   UnifiedWorktreeRow,
   UnifiedSessionRow
@@ -32,6 +33,7 @@ export function renderResourceUsagePopoverBody(
     unifiedRepos,
     teammateRows,
     resourceSnapshot,
+    memoryUnavailable,
     sortOption,
     setSortOption,
     memoryMetricCopy,
@@ -49,12 +51,14 @@ export function renderResourceUsagePopoverBody(
     appCollapsed,
     setAppCollapsed,
     daemonUnreachable,
-    runtimeHostNotices
+    runtimeHostNotices,
+    runtimeHostResources = []
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
     unifiedRepos: UnifiedProjectGroup[]
     teammateRows: UnifiedWorktreeRow[] | null
     resourceSnapshot: MemorySnapshot | null
+    memoryUnavailable: boolean
     sortOption: SortOption
     setSortOption: Dispatch<SetStateAction<SortOption>>
     memoryMetricCopy: ReturnType<typeof getResourceMemoryMetricCopy>
@@ -73,6 +77,7 @@ export function renderResourceUsagePopoverBody(
     setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
     runtimeHostNotices: readonly RuntimeHostResourceNotice[]
+    runtimeHostResources?: readonly RuntimeHostResourceSample[]
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -87,6 +92,16 @@ export function renderResourceUsagePopoverBody(
     browserProcesses === null &&
     runtimeHostNotices.length === 0 &&
     !teammateRows
+  const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
+  const pairedUnattributedTerminals = runtimeHostResources.flatMap((host) =>
+    host.unattributedTerminalCount && host.unattributedTerminalCount > 0
+      ? [{ hostId: host.hostId, hostLabel: host.hostLabel, count: host.unattributedTerminalCount }]
+      : []
+  )
+  const unmeasuredNoteLineCount =
+    (unattributedTerminalCount > 0 ? 1 : 0) + pairedUnattributedTerminals.length
+  const hasUnattributedTerminals = unmeasuredNoteLineCount > 0
+  const unmeasuredNotesCanOverflow = unmeasuredNoteLineCount > 3
   return (
     <div
       ref={setPopoverBodyNode}
@@ -169,15 +184,50 @@ export function renderResourceUsagePopoverBody(
         )}
 
         {!resourceSnapshot && !daemonUnreachable && (
-          <div className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}>
-            <ResourceRowLead level={0}>
-              {t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
-            </ResourceRowLead>
+          <div
+            role="status"
+            className="flex h-7 shrink-0 items-center px-2 text-xs text-muted-foreground"
+          >
+            {memoryUnavailable
+              ? t('resourceManager.memoryUnavailable', 'Memory unavailable')
+              : t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
           </div>
         )}
       </div>
+
+      {hasUnattributedTerminals && (
+        <div
+          role="region"
+          aria-label={t('resourceManager.unmeasuredTerminals', 'Unmeasured terminals')}
+          tabIndex={unmeasuredNotesCanOverflow ? 0 : undefined}
+          className="scrollbar-sleek max-h-20 shrink-0 space-y-0.5 overflow-y-auto px-3 py-1.5 text-2xs text-muted-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {unattributedTerminalCount > 0 && (
+            <p className="shrink-0 truncate">
+              {formatUnmeasuredTerminals(unattributedTerminalCount, t)}
+            </p>
+          )}
+          {pairedUnattributedTerminals.map((host) => (
+            <p key={host.hostId} className="flex min-w-0 shrink-0 items-center gap-1">
+              <span className="min-w-0 truncate" title={host.hostLabel}>
+                {host.hostLabel}
+              </span>
+              <span className="shrink-0 whitespace-nowrap">
+                {`· ${formatUnmeasuredTerminals(host.count, t)}`}
+              </span>
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   )
+}
+
+function formatUnmeasuredTerminals(count: number, t: Translate): string {
+  return t('resourceManager.terminalsNotMeasured', '{{count}} terminals not measured', {
+    count,
+    defaultValue_one: '{{count}} terminal not measured'
+  })
 }
 
 /** A sortable column label; the sorted column shows a down arrow rather than bold text. */

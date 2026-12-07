@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatDiffCard } from './NativeChatDiffCard'
+import { warmNativeChatDiffHighlighter } from './native-chat-diff-worker-pool'
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
@@ -81,6 +82,9 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
             path: file.path
           })}
           onClick={() => setOpen(!open)}
+          // Its patches open with the row, before a card of theirs could load the grammar.
+          onPointerEnter={() => warmNativeChatDiffHighlighter(file.path)}
+          onFocus={() => warmNativeChatDiffHighlighter(file.path)}
         >
           <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
         </Button>

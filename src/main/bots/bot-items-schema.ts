@@ -8,10 +8,11 @@ import {
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import {
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   BOT_ITEMS_REASSIGN_STEP,
   ensureItemsAccountsColumn,
-  returnPreviewAccountsStep,
+  NEEDS_YOU_COVERING_INDEXES_SQL,
   SHARING_PREVIEW_CATCHUP_STEP
 } from './bot-items-accounts-column'
 import type {
@@ -156,24 +157,21 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   }
 ]
 
-/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files. */
+/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
+ *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts. */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ...BOT_ITEMS_STEPS_THROUGH_4,
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
-  SHARING_PREVIEW_CATCHUP_STEP
+  SHARING_PREVIEW_CATCHUP_STEP,
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
 // to the previous release. Cross-bot queries read live items of one status from the index alone.
 const BOT_ITEMS_INDEX_SQL = `
   DROP INDEX IF EXISTS idx_items_needs_you;
-  CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
-    ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
-    WHERE status = 'needs_you';
-  CREATE INDEX IF NOT EXISTS idx_items_needs_you_snoozed
-    ON items(owner_bot_id, snoozed_until, last_activity_at, others_last_event_id)
-    WHERE status = 'needs_you' AND snoozed_until IS NOT NULL;
+  ${NEEDS_YOU_COVERING_INDEXES_SQL}
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
   CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed
@@ -264,7 +262,6 @@ const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
 /** Runs the steps a file lacks. A newer build's file gets none of this build's open-time DDL: its
  *  schema is that build's, and an older trigger or index would undo it. */
 export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
-  returnPreviewAccountsStep(db, BOT_ITEMS_MIGRATIONS.length)
   const access = migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS)
   if (access === 'current') {
     ensureItemsAccountsColumn(db)
