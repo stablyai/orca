@@ -35,6 +35,7 @@ import {
   finishFilesystemListingProcesses,
   type FilesystemListingProcess
 } from './filesystem-listing-process-cleanup'
+import { listTrackedIgnoredFiles } from './filesystem-tracked-ignored-files'
 import { createListingAccumulator } from './filesystem-listing-accumulator'
 import {
   createListingNameMatcher,
@@ -55,9 +56,14 @@ export async function listQuickOpenFiles(
 ): Promise<string[]> {
   listingCancellation.throwIfFileListingCancelled(signal)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
+  const localGitWslDistro = getLocalGitOptionsForRegisteredWorktree(
+    store,
+    rootPath,
+    authorizedRootPath
+  ).wslDistro
   const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
     authorizedRootPath,
-    getLocalGitOptionsForRegisteredWorktree(store, rootPath, authorizedRootPath).wslDistro,
+    localGitWslDistro,
     { followSymlinks: options.followSymlinks }
   )
 
@@ -252,6 +258,20 @@ export async function listQuickOpenFiles(
   try {
     if (options.includeIgnored === false) {
       await runRg(primary)
+      if (accumulator.hasBudgetLeft()) {
+        // rg hides tracked files that match .gitignore; the explorer shows them, so list them too.
+        const tracked = await listTrackedIgnoredFiles(authorizedRootPath, {
+          include: includePath,
+          followSymlinks: options.followSymlinks,
+          wslDistro: localGitWslDistro,
+          signal
+        })
+        tracked.some((relPath) => accumulator.add(relPath))
+        const capacityError = accumulator.capacityError()
+        if (capacityError) {
+          throw capacityError
+        }
+      }
     } else if (
       options.candidatePaths !== undefined ||
       (maxResults === undefined && maxSerializedBytes === undefined)
