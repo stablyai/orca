@@ -57,7 +57,8 @@ export function createTables(this: OrchestrationDb): void {
     ['remote_dispatches', 'creator_turn_source'],
     ['remote_dispatches', 'worktree_id'],
     ['remote_dispatches', 'progress_note'],
-    ['remote_dispatches', 'progress_updated_at']
+    ['remote_dispatches', 'progress_updated_at'],
+    ['remote_dispatches', 'follow_up_of']
   ] as const) {
     if (!this.hasColumn(table, column)) {
       this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)

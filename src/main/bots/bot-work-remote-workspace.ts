@@ -5,11 +5,17 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { FederatedDispatchRow } from '../runtime/orchestration/db/orchestration-records'
 import { resolvePinnedFederatedServer } from '../runtime/orchestration/legacy-remote-home/pinned-federated-server'
 import type { BotWorkWorker, BotWorkWorkspace } from './bot-work-types'
+import {
+  ownerServerLinkOf,
+  readWorkspaceOnOwningServer,
+  type OwnerServerRuntime
+} from './bot-work-owner-server-read'
 
 export type BotWorkRemoteRuntime = Pick<
   OrcaRuntimeService,
   'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
->
+> &
+  Partial<Pick<OwnerServerRuntime, 'readMachineName' | 'getRuntimeId' | 'notifyMessageArrived'>>
 
 // Within the turn note's wait, so a slow server only drops the read.
 const REMOTE_READ_TIMEOUT_MS = 10_000
@@ -38,17 +44,21 @@ async function pinnedServerCall(
 
 /** The workspace on its server, or null when the Dispatch, server or workspace can't be read; a
  *  remote read never proves a deletion. `cache` deduplicates identical pinned worktree reads across
- *  one batch. */
+ *  one batch; no call starts after `deadline`. */
 export async function readRemoteWorkspace(
   runtime: BotWorkRemoteRuntime,
   worker: BotWorkWorker,
-  cache?: Map<string, Promise<BotWorkWorkspace | null>>
+  cache?: Map<string, Promise<BotWorkWorkspace | null>>,
+  deadline = Number.POSITIVE_INFINITY
 ): Promise<BotWorkWorkspace | null> {
   const federated = worker.worktreeId
     ? runtime.getOrchestrationDb().getFederatedDispatch(worker.dispatchId)
     : undefined
-  if (!federated || !worker.worktreeId) {
+  if (!worker.worktreeId) {
     return null
+  }
+  if (!federated) {
+    return readServerOwnedWorkspace(runtime, worker, cache, deadline)
   }
   const cacheKey = `${federated.environment_id}\0${federated.peer_fingerprint}\0${worker.worktreeId}`
   const existing = cache?.get(cacheKey)
@@ -58,6 +68,9 @@ export async function readRemoteWorkspace(
   const worktreeId = worker.worktreeId
   const read = (async (): Promise<BotWorkWorkspace | null> => {
     const pinned = await pinnedServerCall(runtime, federated, worktreeId)
+    if (Date.now() >= deadline) {
+      return null
+    }
     const { worktree } = await pinned.call<{
       worktree: Pick<Worktree, 'displayName' | 'branch' | 'head'>
     }>('worktree.show', { worktree: `id:${pinned.worktreeId}` })
@@ -69,6 +82,37 @@ export async function readRemoteWorkspace(
       pullRequest: null
     }
   })()
+  cache?.set(cacheKey, read)
+  return read
+}
+
+/** A worker the server runs as its own (worker-start --on): its workspace and PR read there. */
+function readServerOwnedWorkspace(
+  runtime: BotWorkRemoteRuntime,
+  worker: BotWorkWorker,
+  cache?: Map<string, Promise<BotWorkWorkspace | null>>,
+  deadline = Number.POSITIVE_INFINITY
+): Promise<BotWorkWorkspace | null> {
+  const { readMachineName, getRuntimeId, notifyMessageArrived } = runtime
+  if (!readMachineName || !getRuntimeId || !notifyMessageArrived) {
+    return Promise.resolve(null)
+  }
+  // Each worker's own Run link: two links can name the same workspace, and a closed one reads nothing.
+  const link = ownerServerLinkOf(runtime, worker)
+  if (!link) {
+    return Promise.resolve(null)
+  }
+  const cacheKey = `${worker.host}\0owned\0${link.conversation_id}\0${worker.worktreeId}`
+  const existing = cache?.get(cacheKey)
+  if (existing) {
+    return existing
+  }
+  const read = readWorkspaceOnOwningServer(
+    { ...runtime, readMachineName, getRuntimeId, notifyMessageArrived },
+    worker,
+    link,
+    deadline
+  )
   cache?.set(cacheKey, read)
   return read
 }
