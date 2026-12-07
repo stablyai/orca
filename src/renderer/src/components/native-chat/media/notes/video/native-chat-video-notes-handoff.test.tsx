@@ -235,3 +235,45 @@ it('Open in editor with a blocked message box stays open; Discard then goes to t
   expect(onOpenChange).toHaveBeenCalledWith(false)
   expect(openInEditor).toHaveBeenCalledTimes(1)
 })
+
+it('Open in editor asked while Close is adding the notes opens the editor once they are added', async () => {
+  const { opener } = chat()
+  const onOpenChange = vi.fn()
+  const openInEditor = vi.fn()
+  let draw!: () => void
+  const drawn = new Promise<void>((resolve) => (draw = resolve))
+  const slow = vi.fn(async (time: number | undefined) => {
+    await drawn
+    return frame(time)
+  })
+  const viewer = renderHook(() => {
+    const editor = useNativeChatNotesEditor({ notes: [note('a', 1, 2)] })
+    return useNativeChatNotesDelivery({
+      opener: { current: opener },
+      loaded: { size: { width: 640, height: 360 }, frame: slow },
+      editor,
+      title: 'demo.mp4',
+      onOpenChange,
+      showPanel: () => {},
+      onRestored: () => {}
+    })
+  })
+  let closing!: Promise<void>
+  act(() => {
+    closing = viewer.result.current.close()
+  })
+  await vi.waitFor(() => expect(slow).toHaveBeenCalled())
+  // Open in editor, then × again, while the first Close is still adding the notes.
+  await act(async () => {
+    await viewer.result.current.close(openInEditor)
+    await viewer.result.current.close()
+  })
+  expect(openInEditor).not.toHaveBeenCalled()
+  await act(async () => {
+    draw()
+    await closing
+  })
+  expect(readNativeChatComposerDraft(SCOPE).images).toHaveLength(1)
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+  expect(openInEditor).toHaveBeenCalledTimes(1)
+})

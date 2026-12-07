@@ -239,6 +239,10 @@ export function focusNativeChatMediaViewportSoon(viewport: HTMLElement | null): 
 export function nativeChatFitOnlyPanZoom(panZoom: PanZoomViewport): PanZoomViewport {
   return {
     ...panZoom,
+    // A click on the picture places a mark, or does nothing while a frame is captured; it never
+    // zooms. Fitted and contained, there is nothing to drag to.
+    canvasHandlers: {},
+    cursor: null,
     zoomBy: () => {},
     showActualSize: () => {},
     canZoomIn: false,

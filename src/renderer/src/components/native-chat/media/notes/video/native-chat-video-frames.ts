@@ -102,6 +102,27 @@ export async function seekNativeChatVideo(video: HTMLVideoElement, time: number)
   await nextVideoFrame(video)
 }
 
+/** Resolves once a seek in progress has its frame ready: true, or false if the video failed or was
+ *  replaced instead. Resolves at once when no seek is pending. */
+export function nativeChatVideoSeekSettled(video: HTMLVideoElement): Promise<boolean> {
+  if (!video.seeking) {
+    return Promise.resolve(true)
+  }
+  return new Promise((resolve) => {
+    const settle = (ready: boolean) => (): void => {
+      video.removeEventListener('seeked', seeked)
+      video.removeEventListener('error', failed)
+      video.removeEventListener('emptied', failed)
+      resolve(ready)
+    }
+    const seeked = settle(true)
+    const failed = settle(false)
+    video.addEventListener('seeked', seeked)
+    video.addEventListener('error', failed)
+    video.addEventListener('emptied', failed)
+  })
+}
+
 /** Resolves once the video's current frame has been presented. */
 export function nextVideoFrame(video: HTMLVideoElement): Promise<void> {
   return new Promise((resolve) => {

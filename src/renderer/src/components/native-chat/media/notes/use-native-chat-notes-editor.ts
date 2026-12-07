@@ -237,9 +237,21 @@ export function useNativeChatNotesEditor(initial: {
     }
   }, [])
 
+  // The video frames Undo or Redo can bring notes back on: their captures are kept too.
+  const historyTimes = useMemo(
+    () => [
+      ...new Set(
+        [...past, ...future].flatMap((state) =>
+          state.flatMap((note) => (note.time === undefined ? [] : [note.time]))
+        )
+      )
+    ],
+    [future, past]
+  )
   return useMemo(
     () => ({
       notes,
+      historyTimes,
       pending,
       editing,
       draftText,
@@ -265,6 +277,7 @@ export function useNativeChatNotesEditor(initial: {
     }),
     [
       notes,
+      historyTimes,
       pending,
       editing,
       draftText,

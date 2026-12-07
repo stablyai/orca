@@ -2,6 +2,10 @@ import { useCallback, useMemo, type RefObject } from 'react'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
+import {
+  mapTerminalFilePath,
+  terminalLinkWslDistro
+} from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import type { ExplicitFileOpenDestination } from '@/components/terminal-pane/links/files/terminal-file-open-failure'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
@@ -140,20 +144,28 @@ export function useNativeChatFileLinkClick(
       const openInEditor = (): void =>
         openNativeChatFileHref(href, context, { openWithSystemDefault: event.shiftKey })
       const resolved = resolveNativeChatFileLink(href, context)
+      // The path on this computer, as the editor route maps it (a WSL worktree's POSIX path).
+      const videoPath = !resolved
+        ? null
+        : mapTerminalFilePath(
+            resolved.absolutePath,
+            context.worktreePath,
+            terminalLinkWslDistro(undefined, context.runtimeEnvironmentId)
+          )
       // A video opens where notes can be made on its frames; Shift keeps the default app.
       const videoRoute =
-        resolved && !event.shiftKey
+        videoPath && !event.shiftKey
           ? nativeChatVideoLinkRoute(state, {
-              absolutePath: resolved.absolutePath,
+              absolutePath: videoPath,
               worktreeId: context.worktreeId,
               runtimeEnvironmentId: context.runtimeEnvironmentId
             })
           : null
       const openVideo = (): boolean =>
-        resolved !== null &&
+        videoPath !== null &&
         openNativeChatVideoLink({
           route: videoRoute,
-          absolutePath: resolved.absolutePath,
+          absolutePath: videoPath,
           anchor,
           openInEditor
         })

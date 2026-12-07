@@ -32,6 +32,8 @@ function setup(keepTimes: readonly number[] = []) {
   Object.defineProperty(video, 'duration', { value: 4 })
   let paused = true
   Object.defineProperty(video, 'paused', { get: () => paused })
+  let seeking = false
+  Object.defineProperty(video, 'seeking', { get: () => seeking })
   const layer = document.createElement('div')
   layer.getBoundingClientRect = () =>
     DOMRect.fromRect({ x: 10.4, y: 20.6, width: 640, height: 360 })
@@ -44,7 +46,12 @@ function setup(keepTimes: readonly number[] = []) {
       }),
     { initialProps: { keep: keepTimes } }
   )
-  return { video, hook, play: () => (paused = false) }
+  return {
+    video,
+    hook,
+    play: () => (paused = false),
+    seek: (to: boolean) => (seeking = to)
+  }
 }
 
 it('captures each frame once, from the picture’s whole pixels', async () => {
@@ -56,9 +63,15 @@ it('captures each frame once, from the picture’s whole pixels', async () => {
   // Inset to whole pixels so no letterbox edge is in the frame.
   expect(captureFrame).toHaveBeenCalledWith({ x: 11, y: 21, width: 639, height: 359 })
   await act(async () => {
-    expect(await hook.result.current.ensure(1.01)).toBe('held')
+    expect(await hook.result.current.ensure(1)).toBe('held')
   })
   expect(captureFrame).toHaveBeenCalledTimes(1)
+  // The next frame of a 60 fps video is its own frame, with its own capture.
+  video.currentTime = 1.017
+  await act(async () => {
+    expect(await hook.result.current.ensure(1.017)).toBe('held')
+  })
+  expect(captureFrame).toHaveBeenCalledTimes(2)
 })
 
 it('keeps no capture when the video moved or played while it was read', async () => {
@@ -82,6 +95,25 @@ it('keeps no capture when the video moved or played while it was read', async ()
   })
   // Nothing was published for that time: drawing it fails rather than use the wrong picture.
   await expect(hook.result.current.frame(1)).rejects.toThrow('not held')
+})
+
+it('waits for a seek still decoding before it reads the frame', async () => {
+  const { video, hook, seek } = setup()
+  video.currentTime = 3
+  seek(true)
+  let result!: Promise<string>
+  act(() => {
+    result = hook.result.current.ensure(3)
+  })
+  // The previous picture is still on screen: nothing is read yet.
+  await act(async () => {})
+  expect(captureFrame).not.toHaveBeenCalled()
+  seek(false)
+  await act(async () => {
+    video.dispatchEvent(new Event('seeked'))
+    expect(await result).toBe('held')
+  })
+  expect(captureFrame).toHaveBeenCalledTimes(1)
 })
 
 it('a second click waits for the first capture and finds its frame held', async () => {

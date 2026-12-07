@@ -6,6 +6,7 @@ import {
 import {
   NativeChatVideoSnapshots,
   nativeChatSameVideoFrame,
+  nativeChatVideoSeekSettled,
   nextVideoFrame,
   type NativeChatVideoSnapshot
 } from './native-chat-video-frames'
@@ -43,12 +44,18 @@ async function captureVideoFrame({
     return alive.current &&
       element &&
       element.paused &&
+      !element.seeking &&
       nativeChatSameVideoFrame(element.currentTime, time)
       ? element
       : null
   }
   try {
     return await queueNativeChatMediaWork(async () => {
+      // A seek still decoding shows the previous picture: the capture waits for the new one.
+      const seeking = video.current
+      if (seeking && !(await nativeChatVideoSeekSettled(seeking))) {
+        return 'failed'
+      }
       const element = onFrame()
       const target = layer.current
       if (!captureFrame || !element || !target) {

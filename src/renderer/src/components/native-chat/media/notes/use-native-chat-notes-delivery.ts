@@ -208,9 +208,12 @@ export function useNativeChatNotesDelivery({
     return handed
   }
 
-  /** Close as the user asked it: × and Esc go nowhere after, Open in editor goes to the editor. */
+  /** Close as the user asked it: × and Esc go nowhere after, Open in editor goes to the editor.
+   *  Asked while notes are being handed off, Open in editor runs once that hand-off closes the
+   *  viewer, and a × or Esc meanwhile doesn't cancel it. If the hand-off fails the viewer stays
+   *  with the error, and Discard still goes to the editor. */
   const close = (then: (() => void) | null = null): Promise<void> => {
-    if (!busyRef.current && !settled.current && !gone.current) {
+    if (!settled.current && !gone.current && (then || !busyRef.current)) {
       afterClose.current = then
     }
     return resumeClose()

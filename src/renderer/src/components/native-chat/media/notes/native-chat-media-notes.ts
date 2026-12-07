@@ -69,14 +69,13 @@ export function renumberNativeChatNotes<T extends NativeChatMediaNote>(
   return notes.map((note, index) => ({ ...note, number: offset + index + 1 }))
 }
 
-/** Video notes this close in time are on the same frame: one marked image, one capture. */
-export const NATIVE_CHAT_SAME_FRAME_SECONDS = 0.02
-
-/** Whether two note times are the same frame; two images (no time) are the same media. */
+/** Whether two note times are the same frame; two images (no time) are the same media. A note's
+ *  time is the paused playhead to the millisecond, so that millisecond is the frame's identity:
+ *  the same for every check, never shared by two frames even at high frame rates, and transitive,
+ *  so a capture, its notes' group and the marks shown on it always agree. */
 export function nativeChatSameNoteFrame(a: number | undefined, b: number | undefined): boolean {
   return (
-    a === b ||
-    (a !== undefined && b !== undefined && Math.abs(a - b) < NATIVE_CHAT_SAME_FRAME_SECONDS)
+    a === b || (a !== undefined && b !== undefined && Math.round(a * 1000) === Math.round(b * 1000))
   )
 }
 

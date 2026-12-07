@@ -54,14 +54,17 @@ export function useNativeChatVideoNotes({
   }
   const player = useNativeChatVideoPlayer(active ? src : null, editor.editing?.time)
   const layerRef = useRef<HTMLDivElement | null>(null)
-  const { notes, pending } = editor
-  // The frames notes are on, a note still being written included, are never let go.
+  const { notes, pending, historyTimes } = editor
+  // The frames notes are on, a note still being written and notes Undo or Redo can bring back
+  // included, are never let go.
   const keepTimes = useMemo(
-    () =>
-      [...notes, ...(pending ? [pending] : [])].flatMap((note) =>
+    () => [
+      ...[...notes, ...(pending ? [pending] : [])].flatMap((note) =>
         note.time === undefined ? [] : [note.time]
       ),
-    [notes, pending]
+      ...historyTimes
+    ],
+    [historyTimes, notes, pending]
   )
   const frames = useNativeChatVideoFrames({ video: player.videoRef, layer: layerRef, keepTimes })
   const noteTimes = useMemo(
@@ -121,9 +124,10 @@ export function useNativeChatVideoNotes({
     [active, frames.frame, player.broken, player.size, src]
   )
 
-  /** The notes and the note being written that are on the frame shown. */
+  /** The notes and the note being written that are on the frame shown. None while it plays: the
+   *  recorded time trails the picture, so a mark could linger on frames it isn't on. */
   const onShownFrame = <T extends NativeChatMediaNote>(list: readonly T[]): T[] =>
-    list.filter((note) => nativeChatSameVideoFrame(note.time, player.time))
+    player.playing ? [] : list.filter((note) => nativeChatSameVideoFrame(note.time, player.time))
 
   return {
     player,

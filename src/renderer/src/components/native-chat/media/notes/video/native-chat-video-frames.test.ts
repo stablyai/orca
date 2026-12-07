@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { groupNativeChatNotesByFrame } from '../native-chat-media-notes'
 import {
   NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES,
   NativeChatVideoSnapshots,
@@ -10,11 +11,29 @@ import {
 const snap = (time: number) => ({ time, png: new Blob(['png']), width: 4, height: 3 })
 
 describe('video note times', () => {
-  it('keeps the playhead to the millisecond and treats a few hundredths apart as one frame', () => {
+  it('keeps the playhead to the millisecond, which is the frame it names', () => {
     expect(nativeChatVideoNoteTime(2.123456)).toBe(2.123)
-    expect(nativeChatSameVideoFrame(2, 2.015)).toBe(true)
-    expect(nativeChatSameVideoFrame(2, 2.05)).toBe(false)
+    expect(nativeChatSameVideoFrame(2, 2.0004)).toBe(true)
+    // Neighbouring frames of a 60 fps video stay apart.
+    expect(nativeChatSameVideoFrame(2, 2.017)).toBe(false)
     expect(nativeChatSameVideoFrame(undefined, 2)).toBe(false)
+  })
+
+  it('groups notes by the same frame identity a capture is found by', () => {
+    const at = (id: string, time: number) => ({
+      id,
+      number: 1,
+      text: id,
+      time,
+      mark: { kind: 'pin' as const, x: 0.5, y: 0.5 }
+    })
+    const groups = groupNativeChatNotesByFrame([at('a', 1.015), at('b', 1.03), at('c', 1.015)])
+    expect(groups.map((group) => group.map((note) => note.id))).toEqual([['a', 'c'], ['b']])
+    const frames = new NativeChatVideoSnapshots()
+    frames.add(snap(1), [1])
+    frames.add(snap(1.015), [1, 1.015])
+    expect(frames.find(1.015)?.time).toBe(1.015)
+    expect(frames.find(1.03)).toBeUndefined()
   })
 
   it('takes notes only on a video whose length is known', () => {
