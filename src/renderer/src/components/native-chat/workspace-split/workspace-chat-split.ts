@@ -19,8 +19,8 @@ export type WorkspaceChatSplitPane = {
 }
 
 export type WorkspaceChatSplit = {
-  panes: readonly [WorkspaceChatSplitPane, WorkspaceChatSplitPane]
-  direction: 'horizontal' | 'vertical'
+  panes: readonly WorkspaceChatSplitPane[]
+  layout: 'horizontal' | 'vertical' | 'grid'
 }
 
 export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | null }>()(() => ({
@@ -51,7 +51,7 @@ export function createWorkspaceChatSplitSelector(split: WorkspaceChatSplit | nul
   let ownerInputs: WorktreeRuntimeOwnerState | null = null
   let entries: readonly ShownNativeChatSurfaceEntry[] | null = null
   return (state: AppState): readonly ShownNativeChatSurfaceEntry[] | null => {
-    if (!split) {
+    if (!split || split.panes.length < 2) {
       return null
     }
     const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)

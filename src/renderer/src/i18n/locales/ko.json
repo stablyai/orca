@@ -1,6 +1,9 @@
 {
   "workspaceChatSplit": {
     "open": "대화 나란히 보기",
+    "add": "분할 보기에 대화 추가",
+    "remove": "분할 보기에서 대화 빼기",
+    "grid": "대화 격자로 배치",
     "sideBySide": "대화 좌우로 배치",
     "stacked": "대화 상하로 배치",
     "close": "분할 보기 닫기"

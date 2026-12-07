@@ -6,7 +6,11 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
-import { selectedWorkspaceChat, useWorkspaceChatSplitStore } from './workspace-chat-split'
+import {
+  createWorkspaceChatSplitSelector,
+  selectedWorkspaceChat,
+  useWorkspaceChatSplitStore
+} from './workspace-chat-split'
 
 export function startWorkspaceChatSplit(worktreeId: string, owner: ExecutionHostId): void {
   const state = useAppStore.getState()
@@ -22,10 +26,45 @@ export function startWorkspaceChatSplit(worktreeId: string, owner: ExecutionHost
   const first = selectedWorkspaceChat(state, activeId)
   const second = selectedWorkspaceChat(state, worktreeId)
   if (first && second && second.owner === owner) {
+    const { split } = useWorkspaceChatSplitStore.getState()
+    if (split && createWorkspaceChatSplitSelector(split)(state)) {
+      if (split.panes.some((pane) => pane.worktreeId === worktreeId)) {
+        return
+      }
+      useWorkspaceChatSplitStore.setState({
+        split: {
+          panes: [...split.panes, second],
+          layout: split.panes.length === 2 ? 'grid' : split.layout
+        }
+      })
+      return
+    }
     useWorkspaceChatSplitStore.setState({
-      split: { panes: [first, second], direction: 'horizontal' }
+      split: { panes: [first, second], layout: 'horizontal' }
     })
   }
+}
+
+export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): void {
+  const { split } = useWorkspaceChatSplitStore.getState()
+  const entries = createWorkspaceChatSplitSelector(split)(useAppStore.getState())
+  const index = entries?.findIndex((pane) => pane.anchorGroupId === entry.anchorGroupId) ?? -1
+  if (!split || !entries || index < 0) {
+    return
+  }
+  const remaining = entries.filter((_, paneIndex) => paneIndex !== index)
+  if (entries[index]!.isFocusedGroup) {
+    focusWorkspaceChatSplitPane(remaining[Math.min(index, remaining.length - 1)]!)
+    if (useWorkspaceChatSplitStore.getState().split !== split) {
+      return
+    }
+  }
+  useWorkspaceChatSplitStore.setState({
+    split:
+      remaining.length > 1
+        ? { ...split, panes: split.panes.filter((_, paneIndex) => paneIndex !== index) }
+        : null
+  })
 }
 
 export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): void {

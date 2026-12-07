@@ -5,7 +5,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { createWorkspaceChatSplitSelector, type WorkspaceChatSplit } from './workspace-chat-split'
 
 const split: WorkspaceChatSplit = {
-  direction: 'horizontal',
+  layout: 'horizontal',
   panes: [
     { worktreeId: 'first', tabId: 'chat-a', owner: 'local' },
     { worktreeId: 'folder:second', tabId: 'chat-b', owner: 'local' }
@@ -98,7 +98,7 @@ describe('workspace chat split ownership', () => {
 
   it('keeps a remote chat on its recorded host while the other pane is local', () => {
     const state = makeState()
-    const remote = { ...split.panes[1], tabId: 'chat-a', owner: 'runtime:server' as const }
+    const remote = { ...split.panes[1]!, tabId: 'chat-a', owner: 'runtime:server' as const }
     const tab = state.unifiedTabsByWorktree[remote.worktreeId]![0]!
     state.unifiedTabsByWorktree[remote.worktreeId] = [
       { ...tab, id: remote.tabId, executionHostId: remote.owner }
@@ -110,7 +110,7 @@ describe('workspace chat split ownership', () => {
         tabOrder: [remote.tabId]
       }
     ]
-    const select = createWorkspaceChatSplitSelector({ ...split, panes: [split.panes[0], remote] })
+    const select = createWorkspaceChatSplitSelector({ ...split, panes: [split.panes[0]!, remote] })
     expect(select(state)?.map((entry) => entry.owner)).toEqual(['local', 'runtime:server'])
     const entries = select(state)!
     expect(entries[0]!.anchorGroupId).not.toBe(entries[1]!.anchorGroupId)
