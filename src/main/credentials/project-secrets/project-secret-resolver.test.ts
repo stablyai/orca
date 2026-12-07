@@ -306,4 +306,52 @@ describe('ProjectSecretResolver', () => {
     expect((await optional).ready).toBe(true)
     expect((await required).ready).toBe(false)
   })
+
+  it('keeps resolves over a replaced binding from serving or caching the old source', async () => {
+    const gates = new Map(
+      ['op://Eng/api/old', 'op://Eng/api/new'].map((ref) => [ref, Promise.withResolvers<void>()])
+    )
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      onePasswordBatchRunner: async (queries) => {
+        await gates.get(queries[0].reference)?.promise
+        return {
+          resolved: new Map(queries.map((q) => [q.name, `resolved:${q.reference}`])),
+          errors: new Map()
+        }
+      }
+    })
+    const argsFor = (reference: string) => ({
+      projectId: 'proj_op',
+      declarations: [{ name: 'TOKEN', required: true }],
+      bindings: [
+        {
+          projectId: 'proj_op',
+          hostId: 'local',
+          name: 'TOKEN',
+          value: { kind: 'onepassword' as const, reference },
+          updatedAt: 1
+        }
+      ]
+    })
+
+    const oldArgs = argsFor('op://Eng/api/old')
+    const newArgs = argsFor('op://Eng/api/new')
+    const newEnv = { TOKEN: 'resolved:op://Eng/api/new' }
+
+    const startedBeforeUpdate = resolver.resolve(oldArgs)
+    resolver.invalidate('proj_op')
+    const current = resolver.resolve(newArgs)
+    gates.get('op://Eng/api/new')?.resolve()
+    expect((await current).resolvedEnv).toEqual(newEnv)
+    gates.get('op://Eng/api/old')?.resolve()
+    await startedBeforeUpdate
+    expect((await resolver.resolve(newArgs)).resolvedEnv).toEqual(newEnv)
+
+    resolver.invalidate('proj_op')
+    // Read the bindings before an update but reached the resolver after it.
+    const readBeforeUpdate = resolver.resolve(oldArgs)
+    expect((await resolver.resolve(newArgs)).resolvedEnv).toEqual(newEnv)
+    await readBeforeUpdate
+  })
 })
