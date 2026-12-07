@@ -171,11 +171,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         ? buildCreatedBotItemReceipt(createdItem, {
             outcome: await cancelCreatedBotItemAfterStartFailure(client, createdItem)
           })
-        : isLiveWorkerStart(result.result)
-          ? buildCreatedBotItemReceipt(createdItem, { linkedToStartedWorker: true })
-          : buildCreatedBotItemReceipt(createdItem, {
-              status: await refreshRetainedBotItemStatus(client, createdItem)
-            })
+        : buildCreatedBotItemReceipt(createdItem, {
+            status: await refreshRetainedBotItemStatus(client, createdItem)
+          })
       : undefined
     if (result.result.state !== 'ready') {
       process.exitCode = 1
