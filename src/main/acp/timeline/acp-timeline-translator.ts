@@ -222,9 +222,7 @@ export class AcpTimelineTranslator {
       (update !== undefined && ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate)) ||
       extension?.end !== undefined ||
       extension?.started === true
-    const canMint = providerTurn === undefined && open === undefined
-    const mintedTurn = canMint ? this.agentTurns.mint(opens, at, update) : undefined
-    const offeredTurn = providerTurn ?? open ?? mintedTurn
+    const offeredTurn = this.agentTurns.wakeTurn(opens, providerTurn ?? open, at, update)
     const operation = this.ownership.operation()
     const owner = update
       ? this.ownership.messages.owner(offeredTurn, update, operation.settled)
@@ -247,7 +245,7 @@ export class AcpTimelineTranslator {
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
     // Settle wake-pinned tasks only on the frame whose mint opened the wake turn: a later frame of
     // that turn proves nothing, and a minted-but-dropped frame was no wake.
-    if (mintedTurn !== undefined) {
+    if (offeredTurn !== undefined && providerTurn === undefined && open === undefined) {
       events.push(...this.agentTurns.takeWakeSettlements(join))
     }
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext))

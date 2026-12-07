@@ -20,6 +20,16 @@ export class AcpAgentTurns {
     private readonly backgroundTasks: AcpBackgroundTaskTimeline
   ) {}
 
+  /** A substantive frame mints the wake turn only when nothing else supplied one. */
+  wakeTurn(
+    substantive: boolean,
+    offered: string | undefined,
+    at: number,
+    update?: SessionUpdate
+  ): string | undefined {
+    return offered ?? this.mint(substantive, at, update)
+  }
+
   /** A new turn for substantive frames arriving while none is open; a backgrounded call's
    *  own report updates its task in place. */
   mint(opens: boolean, at: number, update?: SessionUpdate): string | undefined {
