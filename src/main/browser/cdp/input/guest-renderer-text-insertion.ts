@@ -9,8 +9,10 @@ import {
   readString,
   settle,
   settleWithin,
+  type FrameSessionOwner,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
+import { resolveFocusedFrameRoute } from './guest-focused-frame-route'
 
 const INSERT_TIMEOUT_MS = 10_000
 const INSERT_WORLD_NAME = 'orca-guest-text-insertion'
@@ -105,8 +107,28 @@ async function insertionWorld(send: GuestSessionCdpSender): Promise<number> {
   return contextId
 }
 
+export async function prepareFocusedFieldPaste(
+  owner: FrameSessionOwner,
+  send: GuestSessionCdpSender
+) {
+  const route = await resolveFocusedFrameRoute(owner, send)
+  if (route.kind === 'unknown') {
+    throw new BrowserError('browser_input_target_unavailable', 'The focused frame is unavailable.')
+  }
+  const sessionId = route.kind === 'session' ? route.sessionId : undefined
+  const frameSend: GuestSessionCdpSender = (method, params) => send(method, params, sessionId)
+  return (paste: BrowserPasteRequest, assertTarget: () => void | Promise<void>) =>
+    pasteIntoFocusedField(
+      frameSend,
+      paste,
+      assertTarget,
+      route.contextId,
+      sessionId !== undefined || route.contextId !== undefined
+    )
+}
+
 /** Capture and compare the DOM node in an isolated world, including before each paste chunk. */
-export async function pasteIntoFocusedField(
+async function pasteIntoFocusedField(
   send: GuestSessionCdpSender,
   paste: BrowserPasteRequest,
   assertTarget: () => void | Promise<void>,

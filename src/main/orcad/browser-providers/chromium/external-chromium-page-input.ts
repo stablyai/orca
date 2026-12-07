@@ -1,5 +1,5 @@
 import { BrowserPaste } from '../../../../shared/rpc-contract/browser/browser-params'
-import { pasteIntoFocusedField } from '../../../browser/cdp/input/guest-renderer-text-insertion'
+import { prepareFocusedFieldPaste } from '../../../browser/cdp/input/guest-renderer-text-insertion'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -282,9 +282,10 @@ export async function runExternalChromiumPageInput(
       if (paste !== 'capture') {
         await assertClipboardTextWriteWithinLimitWithYield(paste.text)
       }
-      return cdpContext.withPageCdp((send) =>
-        pasteIntoFocusedField(send, paste, () => cdpContext.verifyExpectedUrl?.())
-      )
+      return cdpContext.withPageCdp(async (send) => {
+        const pasteIntoField = await prepareFocusedFieldPaste(send, send)
+        return pasteIntoField(paste, () => cdpContext.verifyExpectedUrl?.())
+      })
     }
     case 'browserFill': {
       const value = String(params.value ?? '')

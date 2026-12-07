@@ -1,6 +1,5 @@
 import type { BrowserPasteRequest } from '../../../../shared/rpc-contract/browser/browser-params'
-import { pasteIntoFocusedField } from '../../cdp/input/guest-renderer-text-insertion'
-import { resolveFocusedFrameRoute } from '../../cdp/input/guest-focused-frame-route'
+import { prepareFocusedFieldPaste } from '../../cdp/input/guest-renderer-text-insertion'
 import { withAgentInputInjection } from '../../cdp/input/agent-input-injection'
 import type {
   BrowserKeypressResult,
@@ -88,25 +87,10 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
           try {
             const send: GuestSessionCdpSender = (method, params, sessionId) =>
               sendGuestCdpCommand(wc, method, params, sessionId)
-            const route = await resolveFocusedFrameRoute(wc, send)
-            if (route.kind === 'unknown') {
-              throw new BrowserError(
-                'browser_input_target_unavailable',
-                'The focused frame is unavailable.'
-              )
-            }
-            const frameSend: GuestSessionCdpSender = (method, params) =>
-              send(method, params, route.kind === 'session' ? route.sessionId : undefined)
+            const paste = await prepareFocusedFieldPaste(wc, send)
             return await withAgentInputInjection(
               wc,
-              () =>
-                pasteIntoFocusedField(
-                  frameSend,
-                  input.paste,
-                  assertExpectedPageUrlForStep,
-                  route.contextId,
-                  route.kind === 'session' || route.contextId !== undefined
-                ),
+              () => paste(input.paste, assertExpectedPageUrlForStep),
               { keyboard: false }
             )
           } finally {

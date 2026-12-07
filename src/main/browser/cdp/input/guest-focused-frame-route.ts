@@ -1,4 +1,3 @@
-import type { WebContents } from 'electron'
 import {
   isCrossSiteFrameTarget,
   forgetFrameSession,
@@ -6,6 +5,7 @@ import {
   readRecord,
   readString,
   settle,
+  type FrameSessionOwner,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
 
@@ -113,7 +113,7 @@ function routeFor(at: ProbeSite, focusedElement: boolean): FocusedFrameRoute {
 
 /** Follow focus through same-site contexts and cross-site sessions. */
 export async function resolveFocusedFrameRoute(
-  webContents: WebContents,
+  owner: FrameSessionOwner,
   send: GuestSessionCdpSender
 ): Promise<FocusedFrameRoute> {
   let at: ProbeSite = {}
@@ -124,9 +124,9 @@ export async function resolveFocusedFrameRoute(
       const deadSession = probe.outcome === 'failed' && at.contextId === undefined
       if (deadSession && at.sessionId && at.targetId && !reattached) {
         // Debugger reattachment invalidates cached sessions; retry once with a fresh attach.
-        forgetFrameSession(webContents, at.sessionId)
+        forgetFrameSession(owner, at.sessionId)
         reattached = true
-        const fresh = await frameSessionFor(webContents, send, at.targetId)
+        const fresh = await frameSessionFor(owner, send, at.targetId)
         if (!fresh) {
           return { kind: 'unknown' }
         }
@@ -142,8 +142,8 @@ export async function resolveFocusedFrameRoute(
     if (!probe.frameId) {
       return routeFor(at, probe.focusedElement)
     }
-    if (await isCrossSiteFrameTarget(webContents, send, probe.frameId)) {
-      const sessionId = await frameSessionFor(webContents, send, probe.frameId)
+    if (await isCrossSiteFrameTarget(owner, send, probe.frameId)) {
+      const sessionId = await frameSessionFor(owner, send, probe.frameId)
       if (!sessionId) {
         return { kind: 'unknown' }
       }

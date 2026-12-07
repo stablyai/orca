@@ -90,9 +90,10 @@ export function useMobileBrowserLiveTyping({
   const fieldRef = useRef('')
 
   const clipboard = useClipboardReader()
-  const pasteTarget = useRef(0)
+  const pasteTarget = useRef<{ cancelWait?: () => void }>({})
   const invalidatePaste = useCallback(() => {
-    pasteTarget.current++
+    pasteTarget.current.cancelWait?.()
+    pasteTarget.current = {}
   }, [])
   useLayoutEffect(() => invalidatePaste, [pageId, url, disabled, pageInput, invalidatePaste])
 
@@ -186,24 +187,37 @@ export function useMobileBrowserLiveTyping({
     }
     const target = pasteTarget.current
     // Start the clipboard read inside the tap, but deliver in order with the other keystrokes.
-    const delivery = pageInput.preparePaste()
-    const pending = clipboard.readText().catch(() => null)
+    const delivery = pageInput.preparePaste().catch(() => null)
+    const prepared = clipboard
+      .readText()
+      .catch(() => null)
+      .then(async (text) => ({
+        text,
+        insert: text ? await delivery : null
+      }))
     send([
       ...liveTypingSteps(sentRef.current, fieldRef.current),
       {
         paste: async () => {
-          const text = await pending
           if (target !== pasteTarget.current) {
             return true
           }
-          if (text === null) {
-            onClipboardError()
-          }
-          if (!text) {
+          // Only the paste at the front of the input queue can be waiting on this target.
+          const cancelled = new Promise<void>((resolve) => {
+            target.cancelWait = resolve
+          })
+          const ready = await Promise.race([prepared, cancelled])
+          delete target.cancelWait
+          if (!ready || target !== pasteTarget.current) {
             return true
           }
-          const insert = await delivery
-          return target !== pasteTarget.current || insert(text)
+          if (ready.text === null) {
+            onClipboardError()
+          }
+          if (!ready.text) {
+            return true
+          }
+          return ready.insert ? ready.insert(ready.text) : false
         }
       }
     ])
