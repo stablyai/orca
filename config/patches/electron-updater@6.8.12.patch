@@ -2,7 +2,7 @@ diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
 index 452e93f819eaeb5e6532a831255adc70d854df4b..ff4c4a0387faccdc2165e27b69c958d7aab8ab98 100644
 --- a/out/AppImageUpdater.js
 +++ b/out/AppImageUpdater.js
-@@ -104,8 +104,28 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+@@ -104,8 +104,34 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
              APPIMAGE_SILENT_INSTALL: "true",
          };
          if (options.isForceRunAfter) {
@@ -15,13 +15,19 @@ index 452e93f819eaeb5e6532a831255adc70d854df4b..ff4c4a0387faccdc2165e27b69c958d7
 +            const waitForOldProcess = [
 +                "remaining=300",
 +                "while :; do",
-+                "  IFS= read -r stat < /proc/self/stat || exit 1",
++                "  [ -r /proc/self/stat ] || break",
++                "  IFS= read -r stat < /proc/self/stat || break",
 +                "  stat=${stat##*) }",
 +                "  stat=${stat#* }",
 +                '  [ "${stat%% *}" = "$1" ] || break',
-+                '  [ "$remaining" -gt 0 ] || exit 1',
-+                "  remaining=$((remaining - 1))",
-+                "  sleep 0.1 || exit 1",
++                '  [ "$remaining" -gt 0 ] || break',
++                "  if sleep 0.1 2>/dev/null; then",
++                "    remaining=$((remaining - 1))",
++                "  elif sleep 1 2>/dev/null; then",
++                "    remaining=$((remaining - 10))",
++                "  else",
++                "    break",
++                "  fi",
 +                "done",
 +                "shift",
 +                'exec "$@"',
