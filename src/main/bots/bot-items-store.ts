@@ -18,6 +18,19 @@ import { agentSessionAttachmentReferences } from '../native-chat/agent-session-a
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import type { BotItemListQuery } from './bot-items-reads'
+import type {
+  BotItemContextBindingFilter,
+  BotItemContextBindingInput,
+  BotItemContextBindingState
+} from '../../shared/bots/bot-item-context-bindings'
+import {
+  closeItemContextBindings,
+  detachItemContextBindings,
+  listItemContextBindings,
+  rebindItemContextBindings,
+  switchCurrentItemContextBinding,
+  upsertItemContextBinding
+} from './bot-item-context-bindings'
 
 export { BotItemError }
 
@@ -93,6 +106,26 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+
+  upsertContextBinding = (input: BotItemContextBindingInput, now = Date.now()) =>
+    this.transaction(() => upsertItemContextBinding(this.db, input, now))
+  switchCurrentContextBinding = (
+    input: Omit<BotItemContextBindingInput, 'role'>,
+    now = Date.now()
+  ) => this.transaction(() => switchCurrentItemContextBinding(this.db, input, now))
+  detachContextBindings = (
+    filter: Pick<BotItemContextBindingFilter, 'tabId' | 'sessionId' | 'groupId'>,
+    now = Date.now()
+  ) => this.transaction(() => detachItemContextBindings(this.db, filter, now))
+  rebindContextBindings = (
+    filter: Pick<BotItemContextBindingFilter, 'tabId' | 'sessionId'>,
+    now = Date.now()
+  ) => this.transaction(() => rebindItemContextBindings(this.db, filter, now))
+  closeContextBindings = (itemUid: string, now = Date.now()) =>
+    this.transaction(() => closeItemContextBindings(this.db, itemUid, now))
+  listContextBindings = (
+    filter: BotItemContextBindingFilter & { state?: BotItemContextBindingState } = {}
+  ) => listItemContextBindings(this.db, filter)
 
   shrinkMemory(): void {
     if (!this.db.isTransaction) {
