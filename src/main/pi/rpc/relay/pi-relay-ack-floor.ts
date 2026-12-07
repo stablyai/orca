@@ -80,7 +80,8 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
   let openMessage: number | null = null
   const tools = new Map<string, number>()
   /** Range of open tool starts evicted past `MAX_OPEN_ITEMS`, held until `agent_end` or `released`. */
-  let overflowTools: { min: number; max: number } | null = null
+  let overflowToolMin: number | null = null
+  let overflowToolMax: number | null = null
   /** Ended items still held until the reader passes `stop`, because `observe` sees pushed lines ahead of it. */
   const closed: { start: number; maxStart: number; stop: number }[] = []
 
@@ -103,11 +104,12 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
       if (openMessage !== null && openMessage <= seq) {
         openMessage = null
       }
-      if (overflowTools !== null) {
-        if (overflowTools.max <= seq) {
-          overflowTools = null
-        } else if (overflowTools.min <= seq) {
-          overflowTools.min = seq + 1
+      if (overflowToolMin !== null && overflowToolMax !== null) {
+        if (overflowToolMax <= seq) {
+          overflowToolMin = null
+          overflowToolMax = null
+        } else if (overflowToolMin <= seq) {
+          overflowToolMin = seq + 1
         }
       }
       for (const [id, start] of tools) {
@@ -145,13 +147,11 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
           const oldest = tools.entries().next().value
           if (oldest !== undefined) {
             tools.delete(oldest[0])
-            overflowTools =
-              overflowTools === null
-                ? { min: oldest[1], max: oldest[1] }
-                : {
-                    min: Math.min(overflowTools.min, oldest[1]),
-                    max: Math.max(overflowTools.max, oldest[1])
-                  }
+            const evicted = oldest[1]
+            overflowToolMin =
+              overflowToolMin === null ? evicted : Math.min(overflowToolMin, evicted)
+            overflowToolMax =
+              overflowToolMax === null ? evicted : Math.max(overflowToolMax, evicted)
           }
         }
         tools.set(event.toolCallId, seq)
@@ -166,9 +166,10 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
           pushClosed(openMessage, seq)
           openMessage = null
         }
-        if (overflowTools !== null) {
-          pushClosed(overflowTools.min, seq, overflowTools.max)
-          overflowTools = null
+        if (overflowToolMin !== null && overflowToolMax !== null) {
+          pushClosed(overflowToolMin, seq, overflowToolMax)
+          overflowToolMin = null
+          overflowToolMax = null
         }
         for (const start of tools.values()) {
           pushClosed(start, seq)
@@ -192,8 +193,8 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
       if (openMessage !== null && openMessage <= cutoff) {
         min = Math.min(min, openMessage)
       }
-      if (overflowTools !== null && overflowTools.min <= cutoff) {
-        min = Math.min(min, overflowTools.min)
+      if (overflowToolMin !== null && overflowToolMin <= cutoff) {
+        min = Math.min(min, overflowToolMin)
       }
       for (const start of tools.values()) {
         if (start <= cutoff && start < min) {
