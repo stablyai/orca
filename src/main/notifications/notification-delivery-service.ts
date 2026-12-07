@@ -196,6 +196,9 @@ export function createNotificationDeliveryService(
           reason: !settings.enabled ? 'disabled' : hostMuted ? 'host-muted' : 'source-disabled'
         }
       }
+      if (request.suppressDesktop === true) {
+        return { delivered: false, reason: 'hidden-project' }
+      }
 
       const browserWindow = deps.findActiveWindow()
       if (

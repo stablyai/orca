@@ -1,6 +1,8 @@
 /** Share delivery, success sound and blocked-permission fallback across surfaces; callers own message content. Main applies banner preferences after mobile fanout, so callers cannot promise a banner. */
 import { playDesktopNotificationSound } from '@/lib/notifications/desktop-notification-sound'
 import { showBlockedNotificationFallbackToast } from '@/lib/notifications/blocked-notification-fallback'
+import { useAppStore } from '@/store/index'
+import { shouldMuteHiddenProjectNotification } from './hidden-project-notification-mute'
 import type {
   NotificationDispatchRequest,
   NotificationDispatchResult
@@ -16,8 +18,9 @@ export function deliverAgentAttentionNotification(
   sound: AgentAttentionNotificationSound,
   onResult?: (result: NotificationDispatchResult | null) => void
 ): void {
+  const suppressDesktop = shouldMuteHiddenProjectNotification(useAppStore.getState(), request)
   void window.api.notifications
-    .dispatch(request)
+    .dispatch(suppressDesktop ? { ...request, suppressDesktop } : request)
     .then((result) => {
       onResult?.(result)
       if (result.delivered) {

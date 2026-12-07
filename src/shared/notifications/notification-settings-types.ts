@@ -39,6 +39,8 @@ export type NotificationSettings = {
   mutedNotificationSourceIds: NotificationSourceId[]
   /** Off silences every notification from a workspace the sidebar's Filters switches hide. Local only. */
   notifyHiddenWorkspaces: boolean
+  /** Mute desktop banners and sounds for projects hidden on this client. */
+  muteHiddenProjects: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
 }
@@ -130,6 +132,8 @@ export type NotificationDispatchRequest = {
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean
+  /** The receiving client opted out of desktop alerts for this project. */
+  suppressDesktop?: boolean
 }
 
 export type NotificationDispatchResult = {
@@ -139,6 +143,7 @@ export type NotificationDispatchResult = {
     | 'disabled'
     | 'source-disabled'
     | 'host-muted'
+    | 'hidden-project'
     | 'suppressed-focus'
     | 'cooldown'
     | 'not-supported'

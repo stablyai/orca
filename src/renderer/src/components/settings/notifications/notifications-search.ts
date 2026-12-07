@@ -127,6 +127,27 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute')
     ]
   },
+  ...(isWebClientLocation()
+    ? []
+    : [
+        {
+          title: translate(
+            'settings.notifications.muteHiddenProjects.label',
+            'Mute hidden projects'
+          ),
+          description: translate(
+            'settings.notifications.muteHiddenProjects.description',
+            'Silence banners and sounds on this computer for projects you hide or filter out of the sidebar.'
+          ),
+          keywords: [
+            ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute'),
+            ...translateSearchKeyword(
+              'auto.components.settings.notifications.search.4ada6bfde9',
+              'filtering'
+            )
+          ]
+        }
+      ]),
   {
     title: translate(
       'auto.components.settings.notifications.search.8eeee85a4f',
