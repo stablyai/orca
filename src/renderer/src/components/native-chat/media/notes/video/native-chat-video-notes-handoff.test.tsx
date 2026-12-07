@@ -19,7 +19,11 @@ import type {
   NativeChatGeneratedImageBytes
 } from '../../../composer/native-chat-composer-types'
 import { insertImageReferences } from '../../../composer/editor/native-chat-composer-image-references'
-import { attachNativeChatNotes, NativeChatNotesBusyError } from '../native-chat-notes-handoff'
+import {
+  attachNativeChatNotes,
+  NativeChatNotesBusyError,
+  type NativeChatNotesFrameSource
+} from '../native-chat-notes-handoff'
 import {
   NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES,
   nativeChatMediaBytesHeld,
@@ -330,7 +334,7 @@ function deliveryFor(
   opener: HTMLElement,
   view: ReturnType<typeof viewerWindow>,
   notes: NativeChatMediaNote[],
-  frameSource = frame
+  frameSource: NativeChatNotesFrameSource = frame
 ) {
   return renderHook(() => {
     const editor = useNativeChatNotesEditor({ notes })
