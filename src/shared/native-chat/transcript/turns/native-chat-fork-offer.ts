@@ -9,6 +9,7 @@ import type { NativeChatTurnJournal } from './native-chat-turn-membership'
 import type { AgentSessionOptionsResult } from '../../../agent-session/options/protocol/agent-session-options-result'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
 import { nativeChatTurnMembership } from './native-chat-turn-membership'
+import { nativeChatRowsInDrawOrder, nativeChatTurnDrawOrder } from './native-chat-turn-grouping'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 /** What a chat can fork: nothing, not yet known (drawn disabled), or through which turns. */
@@ -165,49 +166,53 @@ export function nativeChatUserRowForkTarget(
     turnKeyOf: (messageId: string) => string | undefined
     liveTurnKey: string | undefined
     latestTurnKey: string | undefined
+    drawOrder?: readonly number[] | null
     agentWorking: boolean
     hasOlder: boolean
   },
-  chat: {
-    support: NativeChatForkSupport
-    contextFloorSequence: number
-    forkableItemIds: ReadonlySet<string>
-    inheritedThroughSequence?: number
-  }
+  chat: Parameters<typeof nativeChatRowOffersFork>[1]
 ): NativeChatUserForkTarget | null {
   const { message, messages } = row
-  const sequence = message.journalPosition?.sequence
+  const seq = message.journalPosition?.sequence
   if (
     chat.support.kind === 'none' ||
     message.role !== 'user' ||
     message.source !== 'transcript' ||
     row.turnKey !== message.id ||
-    message.queued === true ||
-    message.unsent === true ||
+    message.queued ||
+    message.unsent ||
     message.command !== undefined ||
     message.sentAs !== undefined ||
     message.from !== undefined ||
     message.asker !== undefined ||
     message.automationRun !== undefined ||
     !isRootAgentJournalItem(message) ||
-    sequence === undefined ||
-    sequence <= chat.contextFloorSequence
+    seq === undefined ||
+    seq <= chat.contextFloorSequence
   ) {
     return null
   }
-  const index = messages.findIndex((candidate) => candidate.id === message.id)
+  const turnKeys = messages.map((m) => row.turnKeyOf(m.id))
+  const openers = new Set(
+    messages.filter((m, i) => m.role === 'user' && turnKeys[i] === m.id).map((m) => m.id)
+  )
+  const ordered = nativeChatRowsInDrawOrder(
+    messages,
+    row.drawOrder ?? nativeChatTurnDrawOrder(messages, turnKeys, openers)
+  )
+  const index = ordered.findIndex((c) => c.id === message.id)
   if (index === -1) {
     return null
   }
   let sawPriorAssistant = false
   for (let j = index - 1; j >= 0; j -= 1) {
-    const candidate = messages[j]
-    const candidateSeq = candidate?.journalPosition?.sequence
-    if (candidateSeq !== undefined && candidateSeq <= chat.contextFloorSequence) {
+    const candidate = ordered[j]
+    const cSeq = candidate?.journalPosition?.sequence
+    if (cSeq !== undefined && cSeq <= chat.contextFloorSequence) {
       break
     }
-    const candidateTurnKey = candidate ? row.turnKeyOf(candidate.id) : undefined
-    if (!candidate || !isRootAgentJournalItem(candidate) || candidateTurnKey === message.id) {
+    const cTurnKey = candidate ? row.turnKeyOf(candidate.id) : undefined
+    if (!candidate || !isRootAgentJournalItem(candidate) || cTurnKey === message.id) {
       continue
     }
     if (
@@ -219,25 +224,21 @@ export function nativeChatUserRowForkTarget(
       if (!chat.forkableItemIds.has(candidate.id)) {
         continue
       }
+      const turnWorking =
+        row.agentWorking && (cTurnKey === undefined || cTurnKey === row.liveTurnKey)
+      const inLatestTurn = cTurnKey !== undefined && cTurnKey === row.latestTurnKey
       const offered = nativeChatRowOffersFork(
-        {
-          message: candidate,
-          inSubagentSection: false,
-          turnWorking:
-            row.agentWorking &&
-            (candidateTurnKey === undefined || candidateTurnKey === row.liveTurnKey),
-          inLatestTurn: candidateTurnKey !== undefined && candidateTurnKey === row.latestTurnKey
-        },
+        { message: candidate, inSubagentSection: false, turnWorking, inLatestTurn },
         chat
       )
       return offered ? { kind: 'checkpoint', throughMessage: candidate } : null
     }
     if (
       candidate.role === 'user' &&
-      candidate.unsent !== true &&
-      candidate.queued !== true &&
+      !candidate.unsent &&
+      !candidate.queued &&
       candidate.command === undefined &&
-      candidateTurnKey === candidate.id
+      cTurnKey === candidate.id
     ) {
       return null
     }

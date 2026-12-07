@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,7 +40,6 @@ import {
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
-import { applyQueuedMobileCreatedSessionDraft } from './mobile-created-chat-draft'
 
 const NO_PENDING_MESSAGES: MobileNativeChatPendingMessage[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
@@ -123,10 +121,6 @@ export function useMobileNativeChatDrafts(args: {
   useEffect(() => {
     void loadMobileNativeChatDrafts(hostId, worktreeId)
   }, [hostId, worktreeId])
-
-  useLayoutEffect(() => {
-    applyQueuedMobileCreatedSessionDraft(hostId, worktreeId, sessionId, tabId)
-  }, [hostId, worktreeId, sessionId, tabId])
 
   const { readSeededLaunchDraft, readSeededLaunchDraftSeed } = useMobileNativeChatLaunchDraftSeed({
     draftKey,

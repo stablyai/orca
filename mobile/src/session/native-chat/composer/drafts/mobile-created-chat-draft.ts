@@ -13,9 +13,9 @@ import {
 export type MobileCreatedSessionMessageDraft = {
   attachmentIdPrefix: string
   blocks: MobileReturnedMessageBlocks
+  uncopyableImages?: number
 }
 
-const MAX_QUEUED_SESSION_DRAFTS = 16
 const queuedSessionDrafts = new Map<string, MobileCreatedSessionMessageDraft>()
 
 /** Prefills a newly created structured chat's composer without overwriting text the user already typed. */
@@ -37,13 +37,7 @@ export async function seedMobileCreatedChatDraft(
   await flushMobileNativeChatDraftSave(scope).catch(() => {})
 }
 
-export function seedMobileCreatedChatMessageDraft(
-  hostId: string | undefined,
-  worktreeId: string,
-  tabId: string | undefined,
-  draft: MobileCreatedSessionMessageDraft
-): void {
-  const scope = hostId && tabId ? mobileNativeChatScopeKey(hostId, worktreeId, tabId) : null
+function seedDraft(scope: string | null, draft: MobileCreatedSessionMessageDraft): void {
   if (
     !scope ||
     readMobileNativeChatDraftText(scope) !== '' ||
@@ -55,40 +49,37 @@ export function seedMobileCreatedChatMessageDraft(
   void flushMobileNativeChatDraftSave(scope).catch(() => {})
 }
 
-export function queueMobileCreatedSessionDraft(
+export function attachMobileCreatedChatDraft(
   hostId: string | undefined,
   worktreeId: string,
-  sessionId: string,
+  tabId: string | undefined,
+  targetId: string,
   draft: MobileCreatedSessionMessageDraft
 ): void {
-  if (!hostId || !sessionId) {
+  if (tabId) {
+    return seedDraft(hostId ? mobileNativeChatScopeKey(hostId, worktreeId, tabId) : null, draft)
+  }
+  if (!hostId || !targetId) {
     return
   }
-  const key = `${hostId}\0${worktreeId}\0${sessionId}`
+  const key = `${hostId}\0${worktreeId}\0${targetId}`
   queuedSessionDrafts.delete(key)
   queuedSessionDrafts.set(key, draft)
-  if (queuedSessionDrafts.size > MAX_QUEUED_SESSION_DRAFTS) {
-    const oldest = queuedSessionDrafts.keys().next().value
-    if (oldest !== undefined) {
-      queuedSessionDrafts.delete(oldest)
-    }
+  if (queuedSessionDrafts.size > 16) {
+    queuedSessionDrafts.delete(queuedSessionDrafts.keys().next().value!)
   }
 }
 
 export function applyQueuedMobileCreatedSessionDraft(
   hostId: string | undefined,
   worktreeId: string,
-  sessionId: string | null | undefined,
+  targetId: string | null | undefined,
   tabId: string | null | undefined
 ): void {
-  if (!hostId || !sessionId || !tabId) {
-    return
+  const key = hostId && targetId && tabId ? `${hostId}\0${worktreeId}\0${targetId}` : null
+  const draft = key ? queuedSessionDrafts.get(key) : undefined
+  if (key && draft && hostId && tabId) {
+    queuedSessionDrafts.delete(key)
+    seedDraft(mobileNativeChatScopeKey(hostId, worktreeId, tabId), draft)
   }
-  const key = `${hostId}\0${worktreeId}\0${sessionId}`
-  const draft = queuedSessionDrafts.get(key)
-  if (!draft) {
-    return
-  }
-  queuedSessionDrafts.delete(key)
-  seedMobileCreatedChatMessageDraft(hostId, worktreeId, tabId, draft)
 }

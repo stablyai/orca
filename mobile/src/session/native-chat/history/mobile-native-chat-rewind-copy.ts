@@ -96,41 +96,33 @@ export function sayMobileNativeChatRewind(notice: AgentSessionRewindNotice): str
   return copy[notice]()
 }
 
-const unavailableCopy: Partial<Record<AgentSessionRewindNotice, (t: typeof translate) => string>> =
-  {
-    'history-not-paginated': (t) =>
-      t(
-        'chat.rewind.historyNotPaginated',
-        "This older Codex chat can't go back to an earlier message. Start a new chat to use Rewind to here."
-      ),
-    unavailable: (t) => t('chat.rewind.unavailable', 'Wait for the chat to finish connecting.'),
-    'outcome-unknown': (t) =>
-      t(
-        'chat.rewind.outcomeUnknown',
-        "Orca couldn't confirm whether the conversation went back to an earlier message. It checks before your next message is sent."
-      ),
-    'history-limit': (t) =>
-      t(
-        'chat.rewind.historyLimit',
-        'This conversation is too long to go back in. Nothing was changed.'
-      ),
-    refused: (t) =>
-      t(
-        'chat.rewind.refused',
-        "Orca couldn't go back to this message. Check the conversation before continuing."
-      )
-  }
-
-/** Reactive render-path copy for why Edit & resend / Rewind is unavailable on a message. */
-export function sayMobileNativeChatRewindUnavailable(
+export const sayMobileNativeChatRewindUnavailable = (
   notice: AgentSessionRewindNotice,
   t: typeof translate = translate
-): string {
-  return (
-    unavailableCopy[notice]?.(t) ??
-    t('chat.rewind.unsupported', "This chat can't go back to an earlier message.")
-  )
-}
+): string =>
+  notice === 'history-not-paginated'
+    ? t(
+        'chat.rewind.historyNotPaginated',
+        "This older Codex chat can't go back to an earlier message. Start a new chat to use Rewind to here."
+      )
+    : notice === 'unavailable'
+      ? t('chat.rewind.unavailable', 'Wait for the chat to finish connecting.')
+      : notice === 'outcome-unknown'
+        ? t(
+            'chat.rewind.outcomeUnknown',
+            "Orca couldn't confirm whether the conversation went back to an earlier message. It checks before your next message is sent."
+          )
+        : notice === 'history-limit'
+          ? t(
+              'chat.rewind.historyLimit',
+              'This conversation is too long to go back in. Nothing was changed.'
+            )
+          : notice === 'refused'
+            ? t(
+                'chat.rewind.refused',
+                "Orca couldn't go back to this message. Check the conversation before continuing."
+              )
+            : t('chat.rewind.unsupported', "This chat can't go back to an earlier message.")
 
 export function sayMobileNativeChatRewindCheckpointUnavailable(
   reason: AgentSessionRewindCheckpointUnavailableReason,

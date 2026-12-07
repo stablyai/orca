@@ -21,9 +21,11 @@ import {
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import {
   MobileNativeChatRewindContext,
-  MobileNativeChatRewindUnavailableContext,
   type MobileNativeChatRewindUnavailable
 } from './mobile-native-chat-rewind-context'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { sayMobileNativeChatRewindUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
 
@@ -47,7 +49,20 @@ export function MobileNativeChatRowOverlaysHost({
   rewindUnavailable?: MobileNativeChatRewindUnavailable | null
   children?: React.ReactNode
 }): React.JSX.Element {
-  const { openRewind, dialog, close: closeRewind } = useMobileNativeChatRewindDialog(rewind)
+  const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
+  const unavailableLine =
+    rewindUnavailable?.kind === 'host-update'
+      ? hostUpdateLine
+      : sayMobileNativeChatRewindUnavailable(
+          rewindUnavailable?.kind === 'notice' ? rewindUnavailable.notice : 'unsupported',
+          t
+        )
+  const {
+    openRewind,
+    dialog,
+    close: closeRewind
+  } = useMobileNativeChatRewindDialog(rewind, unavailableLine)
   // Keep pressed message text with its conversation so streaming cannot rewrite an open sheet.
   const [shown, setShown] = useMobileNativeChatConversationState<{
     image?: MobileNativeChatViewedImage
@@ -95,20 +110,19 @@ export function MobileNativeChatRowOverlaysHost({
       <MobileNativeChatMessageActionsSheet
         message={shown.actionsFor.message}
         rewindable={shown.actionsFor.rewindable}
+        rewindUnavailableMessage={unavailableLine}
         onClose={close}
       />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, onOpenUrlInOrca])
+  }, [shown, setShown, onOpenUrlInOrca, unavailableLine])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
         <MobileNativeChatRewindContext.Provider value={rewind}>
-          <MobileNativeChatRewindUnavailableContext.Provider value={rewindUnavailable}>
-            {children}
-            {opened}
-          </MobileNativeChatRewindUnavailableContext.Provider>
+          {children}
+          {opened}
         </MobileNativeChatRewindContext.Provider>
       </MarkdownLinkHandlerContext.Provider>
       {dialog ? <MobileNativeChatRewindDialog dialog={dialog} onClose={closeRewind} /> : null}

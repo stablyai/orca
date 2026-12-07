@@ -212,16 +212,15 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     if (!args.enabled || !connected) {
       return { kind: 'notice', notice: 'unavailable' }
     }
-    if (args.hostSupport != null && !offered) {
-      return { kind: 'host-update' }
-    }
-    if (rewindSupport?.support.supported === false) {
-      return {
-        kind: 'notice',
-        notice: agentSessionRewindReasonNotice(rewindSupport.support.reason)
-      }
-    }
-    return { kind: 'notice', notice: 'unavailable' }
+    return args.hostSupport != null && !offered
+      ? { kind: 'host-update' }
+      : {
+          kind: 'notice',
+          notice:
+            rewindSupport?.support.supported === false
+              ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
+              : 'unavailable'
+        }
   }, [args.enabled, args.hostSupport, connected, offered, rewindSupport, surface])
   const { send } = args
   const sendWithOutcome = useCallback(

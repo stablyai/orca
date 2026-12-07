@@ -2,88 +2,67 @@ import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
 import { nativeChatUserRowForkTarget, type NativeChatForkSupport } from './native-chat-fork-offer'
 
-const msg = (id: string, role: 'user' | 'assistant', sequence: number): NativeChatMessage => ({
+const msg = (id: string, role: 'user' | 'assistant', seq: number): NativeChatMessage => ({
   id,
   role,
   source: 'transcript',
-  timestamp: sequence * 1000,
+  timestamp: seq * 1000,
   blocks: [{ type: 'text', text: id }],
-  journalPosition: { sequence, index: sequence }
+  journalPosition: { sequence: seq, index: seq }
 })
-
-const CHECKPOINT: NativeChatForkSupport = { kind: 'known', fork: 'checkpoint' }
-const TIP_ONLY: NativeChatForkSupport = { kind: 'known', fork: 'tip', inheritedOriginal: false }
+const CP: NativeChatForkSupport = { kind: 'known', fork: 'checkpoint' }
+const TIP: NativeChatForkSupport = { kind: 'known', fork: 'tip', inheritedOriginal: false }
+const cp = (throughMessage: NativeChatMessage) => ({ kind: 'checkpoint', throughMessage })
+const turnOf = (id: string) => ({ a1: 'u1', c1: 'u1', f1: 'u1', a2: 'u2', st: 'u3' })[id] ?? id
 
 describe('nativeChatUserRowForkTarget', () => {
-  it('resolves preceding checkpoint, fresh first opener, and active-turn fork', () => {
-    const u1 = msg('u1', 'user', 1)
-    const a1 = msg('a1', 'assistant', 2)
-    const u2 = msg('u2', 'user', 3)
-    const a2 = msg('a2', 'assistant', 4)
-    const keys: Record<string, string> = { u1: 'u1', a1: 'u1', u2: 'u2', a2: 'u2' }
-    const run = (message: NativeChatMessage, agentWorking = false) =>
-      nativeChatUserRowForkTarget(
-        {
-          messages: [u1, a1, u2, a2],
-          message,
-          turnKey: keys[message.id],
-          turnKeyOf: (id) => keys[id],
-          liveTurnKey: 'u2',
-          latestTurnKey: 'u2',
-          agentWorking,
-          hasOlder: false
-        },
-        { support: CHECKPOINT, contextFloorSequence: 0, forkableItemIds: new Set(['a1', 'a2']) }
-      )
-    expect(run(u1)).toEqual({ kind: 'fresh' })
-    expect(run(u2)).toEqual({ kind: 'checkpoint', throughMessage: a1 })
-    expect(run(u2, true)).toEqual({ kind: 'checkpoint', throughMessage: a1 })
-  })
-
-  it('respects /clear floor, older pages, unanswered turns, steers, and tip-only agents', () => {
+  it('resolves checkpoints, fresh openers, interleaved turns, floors, and exclusions', () => {
     const u1 = msg('u1', 'user', 10)
     const a1 = msg('a1', 'assistant', 11)
+    const f1 = msg('f1', 'assistant', 13)
     const u2 = msg('u2', 'user', 15)
-    const uAgent: NativeChatMessage = {
-      ...msg('uAgent', 'user', 15),
+    const a2 = msg('a2', 'assistant', 16)
+    const u3 = msg('u3', 'user', 17)
+    const st = msg('st', 'user', 18)
+    const ua: NativeChatMessage = {
+      ...msg('ua', 'user', 15),
       from: { kind: 'agent', senders: [], orchestration: null }
     }
-    const u3 = msg('u3', 'user', 16)
-    const steer = msg('steer', 'user', 17)
-    const keys: Record<string, string> = {
-      u1: 'u1',
-      a1: 'u1',
-      u2: 'u2',
-      uAgent: 'uAgent',
-      u3: 'u3',
-      steer: 'u3'
-    }
     const run = (
+      messages: NativeChatMessage[],
       message: NativeChatMessage,
-      floor = 12,
-      hasOlder = true,
-      support = CHECKPOINT,
-      messages = [u1, a1, u2, u3, steer]
+      floor = 0,
+      hasOlder = false,
+      support = CP,
+      working = false,
+      live = 'u2',
+      forkable = ['a1', 'a2', 'f1']
     ) =>
       nativeChatUserRowForkTarget(
         {
           messages,
           message,
-          turnKey: keys[message.id],
-          turnKeyOf: (id) => keys[id],
-          liveTurnKey: 'u3',
-          latestTurnKey: 'u3',
-          agentWorking: false,
+          turnKey: turnOf(message.id),
+          turnKeyOf: turnOf,
+          liveTurnKey: live,
+          latestTurnKey: live,
+          agentWorking: working,
           hasOlder
         },
-        { support, contextFloorSequence: floor, forkableItemIds: new Set(['a1']) }
+        { support, contextFloorSequence: floor, forkableItemIds: new Set(forkable) }
       )
-    expect(run(u1)).toBeNull()
-    expect(run(u2)).toEqual({ kind: 'fresh' })
-    expect(run(u3)).toBeNull()
-    expect(run(u3, 12, false, CHECKPOINT, [u1, a1, uAgent, u3])).toBeNull()
-    expect(run(steer)).toBeNull()
-    expect(run(u1, 0)).toBeNull()
-    expect(run(u2, 0, false, TIP_ONLY, [u1, a1, u2])).toBeNull()
+    expect(run([u1, a1, u2, a2], u1)).toEqual({ kind: 'fresh' })
+    expect(run([u1, a1, u2, a2], u2)).toEqual(cp(a1))
+    expect(run([u1, a1, u2, a2], u2, 0, false, CP, true)).toEqual(cp(a1))
+    expect(run([u1, a1, u2, f1, a2], u2)).toEqual(cp(f1))
+    expect(run([u1, u2, f1, a2], u2)).toEqual(cp(f1))
+    const all = [u1, a1, u2, u3, st]
+    expect(run(all, u1, 12, true, CP, false, 'u3', ['a1'])).toBeNull()
+    expect(run(all, u2, 12, true, CP, false, 'u3', ['a1'])).toEqual({ kind: 'fresh' })
+    expect(run(all, u3, 12, true, CP, false, 'u3', ['a1'])).toBeNull()
+    expect(run([u1, a1, ua, u3], u3, 12, false, CP, false, 'u3', ['a1'])).toBeNull()
+    expect(run(all, st, 12, true, CP, false, 'u3', ['a1'])).toBeNull()
+    expect(run(all, u1, 0, true, CP, false, 'u3', ['a1'])).toBeNull()
+    expect(run([u1, a1, u2], u2, 0, false, TIP, false, 'u3', ['a1'])).toBeNull()
   })
 })

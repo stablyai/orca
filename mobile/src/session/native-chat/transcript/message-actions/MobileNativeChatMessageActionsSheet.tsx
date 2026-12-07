@@ -15,7 +15,6 @@ import {
   type ActionSheetAction
 } from '../../../../components/sheets/ActionSheetModal'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
@@ -29,10 +28,7 @@ import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
 import { sayMobileNativeChatRewindUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
-import {
-  MobileNativeChatRewindContext,
-  MobileNativeChatRewindUnavailableContext
-} from './mobile-native-chat-rewind-context'
+import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
 const NO_SUBSCRIBE = () => () => {}
@@ -40,17 +36,18 @@ const NO_SUBSCRIBE = () => () => {}
 type Props = {
   message: NativeChatMessage
   rewindable?: true
+  rewindUnavailableMessage?: string
   onClose: () => void
 }
 
 export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
+  rewindUnavailableMessage,
   onClose
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
-  const hostUpdateLine = useHostUpdateToast().message
   const [sheetVisible, setSheetVisible] = useState(true)
   const [selecting, setSelecting] = useState(false)
   // Wait for the drawer to unmount before presenting another native modal (select text or rewind confirm).
@@ -62,7 +59,6 @@ export function MobileNativeChatMessageActionsSheet({
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
   const fork = useContext(MobileNativeChatForkContext)
   const rewind = useContext(MobileNativeChatRewindContext)
-  const rewindUnavailable = useContext(MobileNativeChatRewindUnavailableContext)
   const { openRewind } = useContext(MobileNativeChatRowOverlaysContext)
   const isOwnUserMessage = message.role === 'user' && !message.from
   // Whether Fork is listed is read once, so rows never move under the finger; its enabled state stays live.
@@ -70,14 +66,9 @@ export function MobileNativeChatMessageActionsSheet({
     const offer = fork?.offerFor(message)
     return offer === 'available' || offer === 'disabled'
   })
-  const forkOffer = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
-    () => fork?.offerFor(message) ?? 'hidden'
-  )
-  const forkPending = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
-    () => fork?.isPending() ?? false
-  )
+  const sub = fork?.subscribe ?? NO_SUBSCRIBE
+  const forkOffer = useSyncExternalStore(sub, () => fork?.offerFor(message) ?? 'hidden')
+  const freshOffer = useSyncExternalStore(sub, () => fork?.freshChatOffer() ?? 'hidden')
   const showEditAndResend = isOwnUserMessage && rewindable === true
   const rewindDisabledReason = !showEditAndResend
     ? null
@@ -85,21 +76,17 @@ export function MobileNativeChatMessageActionsSheet({
       ? !rewind.eligibleItemIds.has(message.id)
         ? sayMobileNativeChatRewindUnavailable('unsupported', t)
         : rewind.disabledReason
-      : rewindUnavailable?.kind === 'host-update'
-        ? hostUpdateLine
-        : sayMobileNativeChatRewindUnavailable(
-            rewindUnavailable?.kind === 'notice' ? rewindUnavailable.notice : 'unsupported',
-            t
-          )
+      : (rewindUnavailableMessage ?? sayMobileNativeChatRewindUnavailable('unsupported', t))
   // Capture fallback row visibility once on open so rows never jump under the finger.
   const [showFallbackNewChat] = useState(
     () =>
-      showEditAndResend &&
-      rewindDisabledReason !== null &&
+      isOwnUserMessage &&
+      (!showEditAndResend || rewindDisabledReason !== null) &&
       !forkListed &&
       text.length > 0 &&
-      fork?.canStartNewChatWithMessage() === true
+      fork?.freshChatOffer() !== 'hidden'
   )
+  const editAndResendLabel = t('chat.messageActionsSheet.editAndResend', 'Edit & resend')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
   const day = message.timestamp != null ? time.dayLabel(message.timestamp) : ''
@@ -125,8 +112,7 @@ export function MobileNativeChatMessageActionsSheet({
           const next = afterCloseAction.current
           afterCloseAction.current = null
           if (next === 'select') {
-            setSelecting(true)
-            return
+            return setSelecting(true)
           }
           onClose()
           if (next === 'rewind') {
@@ -147,11 +133,15 @@ export function MobileNativeChatMessageActionsSheet({
               ? [
                   {
                     id: 'editAndResend',
-                    label: t('chat.messageActionsSheet.editAndResend', 'Edit & resend'),
+                    label: editAndResendLabel,
                     icon: Pencil,
                     disabled: rewindDisabledReason !== null,
                     ...(rewindDisabledReason !== null
-                      ? { hint: rewindDisabledReason, hintLines: 4 }
+                      ? {
+                          hint: rewindDisabledReason,
+                          hintLines: 4,
+                          accessibilityLabel: `${editAndResendLabel}, ${rewindDisabledReason}`
+                        }
                       : {}),
                     onPress: () => {
                       afterCloseAction.current = 'rewind'
@@ -169,11 +159,12 @@ export function MobileNativeChatMessageActionsSheet({
                       'Copy & start new chat'
                     ),
                     icon: MessageSquarePlus,
-                    disabled: forkPending || !fork.canStartNewChatWithMessage(),
-                    onPress: () => {
-                      void clipboard.writeText(text).catch(() => {})
-                      fork.startNewChatWithMessage(message)
-                    }
+                    disabled: freshOffer !== 'available',
+                    onPress: () =>
+                      fork.startNewChatWithMessage(
+                        message,
+                        (full) => void clipboard.writeText(full).catch(() => {})
+                      )
                   }
                 ]
               : []),
