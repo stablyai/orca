@@ -1,11 +1,13 @@
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionHandoverContext,
   StructuredAgentSessionHostDeps
 } from '../host/structured-agent-session-host-types'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
