@@ -102,6 +102,7 @@ export type RuntimeStore = {
   applyLayoutCommand?: Store['applyLayoutCommand']
   applyTabRenames?: Store['applyTabRenames']
   applyChatTabBatch?: Store['applyChatTabBatch']
+  getLoadValidRepoIds?: Store['getLoadValidRepoIds']
   moveTerminalLeafToNewTab?: Store['moveTerminalLeafToNewTab']
   moveTabToWorkspaceAcrossPartitions?: Store['moveTabToWorkspaceAcrossPartitions']
   applyEditorFileRenamesAcrossPartitions?: Store['applyEditorFileRenamesAcrossPartitions']

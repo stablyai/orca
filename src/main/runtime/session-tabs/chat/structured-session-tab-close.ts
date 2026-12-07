@@ -22,10 +22,10 @@ import { applyBrowserSessionTabSelection } from '../../browser/tabs/browser-sess
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
-import { createChatTabLayoutQueue } from './agent-session-tab-layout-queue'
-import { applyQueuedChatTabBatch, applyWindowlessChatTabEntries } from './startup-chat-tab-batch'
+import * as StartupChatTabBatch from './startup-chat-tab-batch'
 import type * as LayoutCommands from '../../terminal/layout/runtime-layout-apply'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
   captureStructuredSessionPresentation,
@@ -59,6 +59,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     command: LayoutCommands.WindowLayoutCommand,
     run?: Pick<LayoutCommands.LayoutCommandRunOptions, 'admit'>
   ): Promise<LayoutApplyReply>
+
+  protected ownerPlacementVisibilityFor?: (
+    command: LayoutCommands.WindowLayoutCommand
+  ) => LayoutClientVisibility | undefined
 
   abstract answerLayoutWrite<T extends object>(
     request: () => Promise<T>,
@@ -305,7 +309,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     entries: readonly { worktreeId: string; changes: readonly ChatTabChange[] }[],
     eligible?: (change: ChatTabChange) => boolean
   ): Promise<void> {
-    return applyWindowlessChatTabEntries(entries, eligible, {
+    return StartupChatTabBatch.applyWindowlessChatTabEntries(entries, eligible, {
       queue: (queued) => this.queueChatTabChanges(queued),
       hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
       sessionFor: (id) => this.getWorkspaceSessionForWorktree(id),
@@ -314,17 +318,14 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     })
   }
 
-  private readonly queueChatTabChanges = createChatTabLayoutQueue({
-    sessionOf: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-    hostIdOf: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
-    cacheOwner: () => this.store,
+  private readonly queueChatTabChanges = StartupChatTabBatch.createRuntimeChatTabLayoutQueue({
+    store: () => this.store,
+    sessionOf: (id) => this.getWorkspaceSessionForWorktree(id),
+    hostIdOf: (id) => this.getWorkspaceSessionHostIdForWorktree(id),
+    hostIdsForTab: (id, tabId) => this.getWorkspaceSessionHostIdsForTab(id, tabId),
+    tryHostIdForWorktree: (id) => this.tryGetWorkspaceSessionHostIdForWorktree(id),
+    ownerPlacementVisibilityFor: (command) => this.ownerPlacementVisibilityFor?.(command),
     apply: (command, run) => this.applyLayoutCommand(command, run),
-    applyBatch: (changes) =>
-      applyQueuedChatTabBatch(changes, {
-        store: this.store,
-        hostIdsForTab: (id, tabId) => this.getWorkspaceSessionHostIdsForTab(id, tabId),
-        tryHostIdForWorktree: (id) => this.tryGetWorkspaceSessionHostIdForWorktree(id),
-        answerLayoutWrite: (request) => this.answerLayoutWrite(request)
-      })
+    answerLayoutWrite: (request) => this.answerLayoutWrite(request)
   })
 }

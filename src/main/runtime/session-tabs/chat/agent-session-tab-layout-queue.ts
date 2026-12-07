@@ -104,7 +104,6 @@ export function createChatTabLayoutQueue(deps: {
             handled = await deps.applyBatch(actionable)
           } catch (error) {
             console.warn('[agent-session-tabs] a chat tab batch failed:', error)
-            handled = true
           }
           if (handled) {
             for (const queued of actionable) {

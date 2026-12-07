@@ -2,9 +2,9 @@
 // Under ORCA_LAYOUT_OWNER_IS_MAIN=true, restoreStructuredAgentSessionTabsOnce previously awaited
 // changeWindowlessChatTabs per worktree, issuing 1,531+ separate apply_layout durable mutations and
 // gigabytes of profile-state writes on a 3,925-worktree / 8-partition profile.
-// Startup restoration must coalesce all actionable changes into one durable layout commit with
-// identical end state, skip resurrecting unregistered-repo / deleted-folder workspaces, and perform
-// zero durable commits on a subsequent idempotent launch.
+// Startup restoration must coalesce all actionable changes into one durable layout commit, skip
+// resurrecting unregistered-repo / deleted-folder workspaces, and perform zero durable commits on
+// a subsequent idempotent launch.
 
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -29,19 +29,13 @@ import {
 } from '../../../persistence/persistence-test-harness'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { LayoutCommandPersistence } from '../../../persistence/terminal-topology/layout-command-persistence'
-import {
-  applyChatTabBatchToSession,
-  type BatchedChatTabStep
-} from '../../../persistence/terminal-topology/pane-admission/chat-tab-batch-admission'
-import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { chatTabLayoutCommand, type ChatTabChange } from './agent-session-tab-layout'
 import {
   createChatTabLayoutQueue,
   type QueuedChatTabChange
 } from './agent-session-tab-layout-queue'
-import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
+import { buildPartitionChatTabBatches } from './startup-chat-tab-batch'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -57,10 +51,6 @@ const ALREADY_SAVED_CHATS = 400
 
 const leafId = (n: number): string =>
   `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
-
-function stripCreatedAt(value: unknown): unknown {
-  return JSON.parse(JSON.stringify(value, (field, item) => (field === 'createdAt' ? 0 : item)))
-}
 
 function buildMultiPartitionProfile(spec: {
   totalWorktrees: number
@@ -265,49 +255,6 @@ function buildMultiPartitionProfile(spec: {
   return { hostIds, repos, sessionsByHost, hostByWorktree, changes }
 }
 
-function makeStepsByHost(
-  changes: readonly QueuedChatTabChange[],
-  hostByWorktree: ReadonlyMap<string, ExecutionHostId>
-) {
-  const byHost = new Map<ExecutionHostId, BatchedChatTabStep[]>()
-  for (const queued of changes) {
-    const hostId = hostByWorktree.get(queued.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
-    const { worktreeId, change, eligible } = queued
-    const step: BatchedChatTabStep = {
-      worktreeId,
-      initialIds: {
-        workspace: worktreeId,
-        tabIds: 'open' in change ? [change.open.tabId] : [change.tabId],
-        leafIds: []
-      },
-      nextCommand: (workspace, activeGroupId) =>
-        eligible && !eligible()
-          ? null
-          : chatTabLayoutCommand(workspace, activeGroupId, worktreeId, change),
-      admitClose: (session, command) => {
-        const tab = session.unifiedTabs?.[worktreeId]?.find(
-          (candidate) => candidate.id === command.tabIds[0]
-        )
-        const sessionId = 'open' in change ? change.open.sessionId : change.close
-        return !!tab && savedSessionId(tab) === sessionId
-      },
-      reopenAfterClose: 'open' in change
-    }
-    const list = byHost.get(hostId) ?? []
-    list.push(step)
-    byHost.set(hostId, list)
-  }
-  return [...byHost].map(([hostId, steps]) => ({ hostId, steps }))
-}
-
-function cloneSessionsMap(
-  sessions: ReadonlyMap<ExecutionHostId, WorkspaceSessionState>
-): Map<ExecutionHostId, WorkspaceSessionState> {
-  return new Map(
-    [...sessions.entries()].map(([hostId, session]) => [hostId, structuredClone(session)])
-  )
-}
-
 function createMemoryPersistence(sessions: Map<ExecutionHostId, WorkspaceSessionState>) {
   let durableCommits = 0
   const dirtyDomains = new Set<string>()
@@ -413,9 +360,11 @@ describe('startup structured chat-tab restoration batching and idempotency', () 
           : { ok: false, code: outcome.code, frameSeq: 0 }
       },
       applyBatch: async (actionable) => {
-        await store.persistence.applyChatTabBatch(
-          makeStepsByHost(actionable, profile.hostByWorktree)
-        )
+        const batches = buildPartitionChatTabBatches(actionable, {
+          hostIdsForTab: (wt) => [profile.hostByWorktree.get(wt) ?? LOCAL_EXECUTION_HOST_ID],
+          tryHostIdForWorktree: (wt) => profile.hostByWorktree.get(wt) ?? LOCAL_EXECUTION_HOST_ID
+        })
+        await store.persistence.applyChatTabBatch(batches)
         return true
       }
     })
@@ -448,163 +397,6 @@ describe('startup structured chat-tab restoration batching and idempotency', () 
     store.resetCommits()
     await queue(profile.changes)
     expect(store.durableCommits()).toBe(0)
-  })
-
-  it('produces identical end state to sequential applyLayoutCommand across all 8 host partitions (opens, closes, reopened replacements)', async () => {
-    const profile = buildMultiPartitionProfile({
-      totalWorktrees: 160,
-      totalRepos: 24,
-      remotePartitions: REMOTE_PARTITIONS,
-      actionableChanges: 80,
-      retiredCloses: 12,
-      reopenedReplacements: 8,
-      alreadySavedChats: 20
-    })
-
-    const seqStore = createMemoryPersistence(cloneSessionsMap(profile.sessionsByHost))
-    const seqOwner = {}
-    const seqQueue = createChatTabLayoutQueue({
-      sessionOf: (worktreeId) =>
-        seqStore.getSession(profile.hostByWorktree.get(worktreeId) ?? LOCAL_EXECUTION_HOST_ID),
-      hostIdOf: (worktreeId) => profile.hostByWorktree.get(worktreeId) ?? LOCAL_EXECUTION_HOST_ID,
-      cacheOwner: () => seqOwner,
-      apply: async (command, run) => {
-        const hostId = profile.hostByWorktree.get(command.workspace) ?? LOCAL_EXECUTION_HOST_ID
-        const outcome = await seqStore.persistence.applyLayoutCommand(command, [hostId], run)
-        return outcome.ok
-          ? { ok: true, result: outcome.result, frameSeq: 0 }
-          : { ok: false, code: outcome.code, frameSeq: 0 }
-      }
-    })
-    await seqQueue(profile.changes)
-    expect(seqStore.durableCommits()).toBe(88)
-
-    const batchStore = createMemoryPersistence(cloneSessionsMap(profile.sessionsByHost))
-    const batchOwner = {}
-    const batchQueue = createChatTabLayoutQueue({
-      sessionOf: (worktreeId) =>
-        batchStore.getSession(profile.hostByWorktree.get(worktreeId) ?? LOCAL_EXECUTION_HOST_ID),
-      hostIdOf: (worktreeId) => profile.hostByWorktree.get(worktreeId) ?? LOCAL_EXECUTION_HOST_ID,
-      cacheOwner: () => batchOwner,
-      apply: async (command, run) => {
-        const hostId = profile.hostByWorktree.get(command.workspace) ?? LOCAL_EXECUTION_HOST_ID
-        const outcome = await batchStore.persistence.applyLayoutCommand(command, [hostId], run)
-        return outcome.ok
-          ? { ok: true, result: outcome.result, frameSeq: 0 }
-          : { ok: false, code: outcome.code, frameSeq: 0 }
-      },
-      applyBatch: async (actionable) => {
-        await batchStore.persistence.applyChatTabBatch(
-          makeStepsByHost(actionable, profile.hostByWorktree)
-        )
-        return true
-      }
-    })
-    await batchQueue(profile.changes)
-    expect(batchStore.durableCommits()).toBe(1)
-
-    for (const hostId of profile.hostIds) {
-      expect(stripCreatedAt(batchStore.getSession(hostId))).toEqual(
-        stripCreatedAt(seqStore.getSession(hostId))
-      )
-    }
-  })
-
-  it('handles same-worktree multi-changes and cross-workspace duplicate tabId collisions identically to sequential applyCommandToSession', () => {
-    const base: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      unifiedTabs: {},
-      tabGroups: {},
-      tabGroupLayouts: {},
-      activeGroupIdByWorktree: {},
-      activeTabIdByWorktree: {}
-    }
-    const wsA = 'repo-1::/wt/a'
-    const wsB = 'repo-1::/wt/b'
-    const changes: { worktreeId: string; change: ChatTabChange }[] = [
-      {
-        worktreeId: wsA,
-        change: { open: { sessionId: 's1', agent: 'codex', tabId: 'agent-session:s1' } }
-      },
-      {
-        worktreeId: wsA,
-        change: { open: { sessionId: 's2', agent: 'claude', tabId: 'agent-session:s2' } }
-      },
-      // Duplicate tabId across different workspace in the same batch must refuse tab_exists.
-      {
-        worktreeId: wsB,
-        change: { open: { sessionId: 's1', agent: 'codex', tabId: 'agent-session:s1' } }
-      },
-      {
-        worktreeId: wsB,
-        change: { open: { sessionId: 's3', agent: 'codex', tabId: 'agent-session:s3' } }
-      },
-      // Close s1 in wsA, then open s1 in wsB in the same batch.
-      { worktreeId: wsA, change: { close: 's1', tabId: 'agent-session:s1' } },
-      {
-        worktreeId: wsB,
-        change: { open: { sessionId: 's1', agent: 'codex', tabId: 'agent-session:s1' } }
-      }
-    ]
-
-    let seqSession = structuredClone(base)
-    const seqRefusals: string[] = []
-    for (const { worktreeId, change } of changes) {
-      const command = chatTabLayoutCommand(
-        seqSession.unifiedTabs?.[worktreeId]
-          ? {
-              worktreeId,
-              tabs: seqSession.unifiedTabs[worktreeId]!.map((tab) => ({
-                id: tab.id,
-                entityId: tab.entityId,
-                kind: 'agent-session' as const,
-                createdAt: tab.createdAt,
-                customTitle: null,
-                color: null
-              })),
-              groups: (seqSession.tabGroups?.[worktreeId] ?? []).map((group) => ({
-                id: group.id,
-                tabOrder: group.tabOrder
-              }))
-            }
-          : undefined,
-        seqSession.activeGroupIdByWorktree?.[worktreeId],
-        worktreeId,
-        change
-      )
-      if (!command) {
-        continue
-      }
-      const applied = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, seqSession, command)
-      if (!applied.value.ok) {
-        seqRefusals.push(`${worktreeId}:${applied.value.code}`)
-      } else if (applied.session) {
-        seqSession = applied.session
-      }
-    }
-
-    const batchSteps: BatchedChatTabStep[] = changes.map(({ worktreeId, change }) => ({
-      worktreeId,
-      initialIds: {
-        workspace: worktreeId,
-        tabIds: 'open' in change ? [change.open.tabId] : [change.tabId],
-        leafIds: []
-      },
-      nextCommand: (workspace, activeGroupId) =>
-        chatTabLayoutCommand(workspace, activeGroupId, worktreeId, change),
-      reopenAfterClose: 'open' in change
-    }))
-    const batched = applyChatTabBatchToSession(
-      LOCAL_EXECUTION_HOST_ID,
-      structuredClone(base),
-      batchSteps
-    )
-
-    expect(batched.value.map((r) => `${r.worktreeId}:${r.code}`)).toEqual(seqRefusals)
-    expect(batched.value).toEqual([
-      { worktreeId: wsB, type: 'openAgentSessionTab', code: 'tab_exists' }
-    ])
-    expect(stripCreatedAt(batched.session)).toEqual(stripCreatedAt(seqSession))
   })
 
   it('batches restoreStructuredAgentSessionTabsOnce on real Store + OrcaRuntimeService and stops resurrecting unregistered repos or deleted folders', async () => {

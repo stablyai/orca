@@ -46,6 +46,7 @@ import {
   repairDuplicatePtyPanesMutation,
   type DuplicatePtyPaneTransfer
 } from './pane-ownership/duplicate-pty-pane-repair'
+import { loadValidRepoIds } from '../restoring-sessions/valid-load-repo-ids'
 
 /** Scope publication so readers reload only changed partitions. */
 function writingOnly<T>(
@@ -173,6 +174,12 @@ export class LayoutCommandPersistence {
         applyLayoutRenames(resolved, topologyCommitContext(context))
       )
     )
+  }
+
+  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos). */
+  getLoadValidRepoIds(): ReadonlySet<string> {
+    const { state } = this[layoutCommandPersistenceContext].runtime
+    return loadValidRepoIds(state.repos, state)
   }
 
   /** Persist many chat-tab opens/closes across partitions in one durable write. */
