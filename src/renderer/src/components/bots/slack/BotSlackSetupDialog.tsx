@@ -77,8 +77,12 @@ function BotSlackSetupFlow({
     void setup.submitToken(token)
   }
   const { approved } = setup
+  // The clipboard refused the last copy: the field's button offers Copy link again, not Copied.
+  const [copyFailed, setCopyFailed] = useState(false)
   const copyLink = async (byHand?: boolean): Promise<void> => {
-    if (!(await setup.copyLink(byHand))) {
+    const copied = await setup.copyLink(byHand)
+    setCopyFailed(!copied)
+    if (!copied) {
       toast.error(
         t(
           'bots.slack.approve.copyFailed',
@@ -296,6 +300,7 @@ function BotSlackSetupFlow({
               hostName={hostName}
               link={step.link}
               copied
+              copyFailed={copyFailed}
               openAction={approve(step.link.authorizeUrl, true)}
               onCopy={copyLink}
               onNewLink={() => void setUp(step.teamId)}

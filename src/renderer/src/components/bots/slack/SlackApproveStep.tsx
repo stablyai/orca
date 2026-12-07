@@ -2,7 +2,7 @@
 // A paired computer's app is made: open Slack's approval page in a browser, or copy its link for
 // another device. Slack returns to Orca Cloud, never to a computer, so either way finishes it.
 import React from 'react'
-import { Check, Loader2 } from 'lucide-react'
+import { Check, Copy, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -13,6 +13,7 @@ export function SlackApproveStep({
   hostName,
   link,
   copied,
+  copyFailed = false,
   openAction,
   onCopy,
   onNewLink
@@ -22,6 +23,8 @@ export function SlackApproveStep({
   link: SlackInstallLink
   /** Copy link was used: the dialog waits for Slack. */
   copied: boolean
+  /** The clipboard refused the copy: the link waits in the field to copy by hand. */
+  copyFailed?: boolean
   /** Opens the link in a browser; its menu's Copy link calls `onCopy`. */
   openAction?: React.ReactNode
   /** `byHand`: copied from the field, so the clipboard already has the link. */
@@ -74,8 +77,10 @@ export function SlackApproveStep({
               onCopy={() => void onCopy(true)}
             />
             <Button type="button" variant="outline" onClick={() => void onCopy()}>
-              <Check />
-              {t('bots.slack.approve.copied', 'Copied')}
+              {copyFailed ? <Copy /> : <Check />}
+              {copyFailed
+                ? t('bots.slack.setup.copyLink', 'Copy link')
+                : t('bots.slack.approve.copied', 'Copied')}
             </Button>
           </div>
           <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
