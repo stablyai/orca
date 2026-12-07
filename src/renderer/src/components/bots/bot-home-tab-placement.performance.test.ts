@@ -7,16 +7,14 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { installBotHomeTabPlacement } from './bot-home-tab-placement'
 import type * as BotHomeTabModule from '../../../../shared/bots/bot-home-tab'
 
-const BOT_COUNT = 6
-
-const homeLookups = vi.hoisted(() => {
+const { BOT_COUNT, homeLookups } = vi.hoisted(() => {
   const workspaces: string[] = []
-  return { workspaces }
+  return { BOT_COUNT: 6, homeLookups: { workspaces } }
 })
 
 vi.mock('@/lib/bot-catalog', () => ({
   readBots: () =>
-    Array.from({ length: 6 }, (_, index) => ({
+    Array.from({ length: BOT_COUNT }, (_, index) => ({
       id: `bot-${index}`,
       hostId: 'local',
       chatSessionId: `home-${index}`,
