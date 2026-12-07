@@ -262,7 +262,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       githubFallback={fallback.pending}
       githubFailedFallback={fallback.failed}
       retryKey={GITHUB_RETRY_KEY}
-      overPopover
     >
       {line}
     </NativeChatLinkPeek>

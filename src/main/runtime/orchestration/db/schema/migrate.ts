@@ -1,4 +1,5 @@
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
+import { DROP_CACHE_REVISION_TRIGGERS_SQL } from '../cache-revisions/orchestration-cache-revision-schema'
 import { SCHEMA_VERSION } from '../contract-constants'
 import type { OrchestrationDb } from '../orchestration-db'
 import { applySchemaMigrationsV13ToV30 } from './migrate-v13-v30'
@@ -43,6 +44,7 @@ export function migrate(this: OrchestrationDb): void {
     )
     // Why: their bodies name columns a step may drop or rebuild; the open after migrate recreates them.
     this.db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
+    this.db.exec(DROP_CACHE_REVISION_TRIGGERS_SQL)
     applySchemaMigrationsV2ToV12.call(this, current)
     applySchemaMigrationsV13ToV30.call(this, current)
     migrateMailboxPointerEnterV33.call(this, current)

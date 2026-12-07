@@ -190,9 +190,10 @@ it('treats an external file-store account switch as a direct login change, but i
     expect(antigravityChatSignIn.get().revision).toBeGreaterThan(signInBefore)
     expect(agentModelCatalogStore.failure(hostFingerprint!)).toBeNull()
 
-    // Logout removes the token file: retires pooled direct shared servers and bumps
-    // directSharedServerRevision without bumping directLoginRevision or releasing quota holds.
+    // Logout removes the token file: retires pooled direct shared servers, drops signedIn auth
+    // to unknown, and bumps directSharedServerRevision without bumping directLoginRevision.
     const countAfterSwitch = revisions.length
+    antigravityChatSignIn.set({ auth: 'signedIn', flow: null })
     const signInBeforeLogout = antigravityChatSignIn.get().revision
     await rm(tokenPath)
     await vi.waitFor(() => expect(revisions.length).toBeGreaterThan(countAfterSwitch), {
@@ -202,6 +203,7 @@ it('treats an external file-store account switch as a direct login change, but i
     expect(agyDirectSharedServerRevision()).toBe(2)
     expect(retireScopes).toEqual(['direct', 'direct'])
     expect(antigravityChatSignIn.get().revision).toBeGreaterThan(signInBeforeLogout)
+    expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
 
     // Logging back in (even to the same account with a fresh refresh_token) bumps once.
     const countAfterLogout = revisions.length
@@ -508,13 +510,19 @@ it('retires direct shared servers on sign-out without bumping directLoginRevisio
     expect(retireScopes).toEqual(['direct'])
     expect(antigravityChatSignIn.get().revision).toBeGreaterThan(signInBeforeLogout)
 
-    // Subsequent signed-out observations are a no-op.
+    // Subsequent signed-out or unreadable observations do not flip signedOut to unknown.
+    antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
     const signInAfterLogout = antigravityChatSignIn.get().revision
     await publishAgyLoginStoreChange(signedOutSnap, () => true)
+    await publishAgyLoginStoreChange(
+      { contents: 'unreadable', grantId: null, readable: false, uncertain: false },
+      () => true
+    )
     expect(agyDirectLoginRevision()).toBe(0)
     expect(agyDirectSharedServerRevision()).toBe(1)
     expect(retireScopes).toEqual(['direct'])
     expect(antigravityChatSignIn.get().revision).toBe(signInAfterLogout)
+    expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
   } finally {
     stopRetire()
   }

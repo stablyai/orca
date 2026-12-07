@@ -354,4 +354,38 @@ describe('resolveAntigravityAccountView', () => {
     expect(view.showsLiveInSection).toBe(false)
     expect(view.rows[0]?.usage).toEqual({ kind: 'fetching' })
   })
+
+  it('reconciles custom Antigravity display names from streamed snapshots including clears', () => {
+    const renamedSnap = makeSnapshot({
+      antigravityAccounts: [
+        {
+          accountId: 'acc-1',
+          email: 'one@example.com',
+          displayName: 'Work Pro',
+          active: true,
+          selected: true,
+          rateLimits: null
+        },
+        {
+          accountId: 'acc-2',
+          email: 'two@example.com',
+          active: false,
+          rateLimits: null
+        }
+      ]
+    })
+    const renamedView = resolveAntigravityAccountView({
+      listedState: makeListedState({
+        accounts: [
+          { id: 'acc-1', email: 'one@example.com' },
+          { id: 'acc-2', email: 'two@example.com', displayName: 'Stale Name' }
+        ]
+      }),
+      snapshot: renamedSnap,
+      pendingSwitch: null
+    })
+
+    expect(renamedView.rows[0]?.displayName).toBe('Work Pro')
+    expect(renamedView.rows[1]?.displayName).toBeUndefined()
+  })
 })

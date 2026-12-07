@@ -130,6 +130,15 @@ function enclosingWorkspaceOwners(
   return [...owners.values()]
 }
 
+/** More than one workspace owns cwd, so only the caller's own workspace can pick between them. */
+export function hasEnclosingOwnerTie(
+  catalog: readonly CatalogRow[],
+  cwd: string,
+  hostId: ExecutionHostId
+): boolean {
+  return enclosingWorkspaceOwners(catalog, cwd, hostId).length > 1
+}
+
 /** Workspace ownership stays separate from project inference: siblings can share a checkout. */
 export function selectEnclosingWorktreeSelectionOnHost(
   catalog: readonly CatalogRow[],

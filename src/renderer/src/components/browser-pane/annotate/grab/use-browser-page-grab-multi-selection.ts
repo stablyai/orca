@@ -1,5 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import type { BrowserDomNavDirection } from '../../../../../../shared/browser/element-grab/browser-dom-navigation'
 import {
   isBrowserAnnotationPageFull,
@@ -49,8 +50,11 @@ export function useBrowserPageGrabMultiSelection({
     feature: 'browser-grab' | 'browser-annotations'
   ) => void | Promise<void>
 }) {
+  const mountedRef = useMountedRef()
   const [selectedPayloads, setSelectedPayloadsState] = useState<BrowserGrabPayload[]>([])
   const selectedPayloadsRef = useRef<BrowserGrabPayload[]>(selectedPayloads)
+  const grabStateRef = useRef(grab.state)
+  const grabPayloadRef = useRef(grab.payload)
   const lastHandledAdditiveSeqRef = useRef<number>(0)
   const navigateInFlightTokenRef = useRef<number | null>(null)
 
@@ -65,7 +69,9 @@ export function useBrowserPageGrabMultiSelection({
 
   useLayoutEffect(() => {
     selectedPayloadsRef.current = selectedPayloads
-  }, [selectedPayloads])
+    grabStateRef.current = grab.state
+    grabPayloadRef.current = grab.payload
+  }, [grab.payload, grab.state, selectedPayloads])
 
   // Leaving the picker clears accumulated multi-selection so stale boxes never outlive the session.
   if (grab.state === 'idle' && selectedPayloads.length > 0) {
@@ -119,17 +125,33 @@ export function useBrowserPageGrabMultiSelection({
     if (targets.length === 0) {
       return false
     }
+    const cutOperationToken = grab.getOperationToken()
+    const cutToolTargetId = toolTargetIdRef.current
+    const selectedAtCut = selectedPayloadsRef.current
+    const pendingAtCut = pendingAnnotationPayloadRef.current
+    const grabPayloadAtCut = grabPayloadRef.current
     copyGrabPayloadsText(
       targets,
       showGrabToast,
       cutElementsGrabToastMessage(targets.length),
       () => {
+        // Clipboard IPC is async; skip clearing if the session or selection moved on meanwhile.
+        if (
+          !mountedRef.current ||
+          toolTargetIdRef.current !== cutToolTargetId ||
+          grab.getOperationToken() !== cutOperationToken ||
+          selectedPayloadsRef.current !== selectedAtCut ||
+          pendingAnnotationPayloadRef.current !== pendingAtCut ||
+          grabPayloadRef.current !== grabPayloadAtCut
+        ) {
+          return
+        }
         setSelectedPayloads([])
         if (pendingAnnotationPayloadRef.current) {
           pendingAnnotationPayloadRef.current = null
           setPendingAnnotationPayload(null)
         }
-        if (grab.state === 'confirming') {
+        if (grabStateRef.current === 'confirming') {
           grab.rearm()
         }
       }
@@ -139,11 +161,13 @@ export function useBrowserPageGrabMultiSelection({
   }, [
     activeTargets,
     grab,
+    mountedRef,
     pendingAnnotationPayloadRef,
     recordFeatureInteraction,
     setPendingAnnotationPayload,
     setSelectedPayloads,
-    showGrabToast
+    showGrabToast,
+    toolTargetIdRef
   ])
 
   const handleRemoveSelectedElement = useCallback(
@@ -267,6 +291,8 @@ export function useBrowserPageGrabMultiSelection({
     handleCutSelectedElements,
     handleRemoveSelectedElement,
     handleClearSelectedElements,
-    handleNavigateGrabSelection
+    handleNavigateGrabSelection: grab.transport.navigateGrabSelection
+      ? handleNavigateGrabSelection
+      : undefined
   }
 }

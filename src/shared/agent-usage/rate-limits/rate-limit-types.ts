@@ -1,4 +1,6 @@
+import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
 import type { UsageHistoryByWindow } from './usage-window-history'
+export type * from './claude-reset-grants'
 
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
@@ -115,6 +117,8 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
+  unsupportedUsage?: boolean
 }
 
 export type ProviderRateLimits = {
@@ -146,7 +150,7 @@ export type ProviderRateLimits = {
   prepaidBalance?: PrepaidAccountBalance | null
   /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
-  /** Available earned Codex rate-limit reset credits, if reported. */
+  /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
   rateLimitResetCredits?: {
     availableCount: number
     /** Total earned reset credits, including spent or expired credits, if reported. */
@@ -159,6 +163,8 @@ export type ProviderRateLimits = {
       grantedAt: number | null
     }[]
   } | null
+  /** Active-account Claude reset grants read while a usage window is at 100%. */
+  claudeResetGrants?: ClaudeResetGrantsState | null
   /** Subscription plan tier for the active account (Codex `plan_type`, e.g. "plus"). */
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
@@ -178,6 +184,11 @@ export type CodexRateLimitResetResult = {
   state: RateLimitState
 }
 
+export type ClaudeRateLimitResetResult = {
+  outcome: ClaudeRateLimitResetOutcome
+  state?: RateLimitState
+}
+
 export type RateLimitRuntimeTarget = {
   runtime: 'host' | 'wsl'
   wslDistro: string | null
@@ -194,6 +205,8 @@ export type InactiveAccountUsage = {
 export type AntigravityAccountUsage = {
   accountId: string
   email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
   active: boolean
   /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
   selected?: boolean
@@ -205,6 +218,8 @@ export type GrokAccountStatus = {
   email: string | null
   teamId: string | null
   tokenFresh: boolean
+  /** False when signed in via Grok Build 2.0 (`cursor::session`), whose usage endpoint is not yet supported. */
+  usageSupported?: boolean
   error: string | null
 }
 

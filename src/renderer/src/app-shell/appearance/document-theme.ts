@@ -116,6 +116,7 @@ export function applyDocumentTheme(
 
 type PluginThemeRoot = {
   style: Pick<CSSStyleDeclaration, 'setProperty' | 'removeProperty'>
+  toggleAttribute?: (name: string, force?: boolean) => boolean
 }
 
 export type CachedPluginAppTheme = {
@@ -154,6 +155,8 @@ function setPluginTokens(root: PluginThemeRoot, tokens: Record<string, string>):
     root.style.setProperty(token, value)
   }
   appliedPluginTokens.set(root, Object.keys(tokens))
+  // Why: main.css keeps pane-matched tab strips off plugin themes, whose tab contrast is checked over --tab-bar/--card.
+  root.toggleAttribute?.('data-plugin-app-theme', Object.keys(tokens).length > 0)
 }
 
 function documentBuiltIns(): Record<string, string> {
@@ -217,6 +220,8 @@ function paintPluginTokens(
   setPluginTokens(root, {
     // Why: plugin themes keep the strip canvas on --card, the surface the tab contrast check judges.
     '--app-canvas': 'var(--tab-bar, var(--card))',
+    // Why: the theme contrast check judges tab text over --card, so the pill keeps mixing into it, not the frame.
+    '--tab-active-base': 'var(--tab-bar, var(--card))',
     ...withFloatingSurfaces(safe),
     [HOST_PILL_OUTLINE_MIX_TOKEN]: `${hostPillOutlineMix(safe, base, builtIns, probe)}%`,
     [CHAT_SELECTION_MIX_TOKEN]: `${chatSelectionMix(safe, base, builtIns, probe)}%`,
