@@ -170,6 +170,8 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
       receiveLine(current, line)
     }
   }
+  agy.stdout.setEncoding('utf8')
+  agy.stderr.setEncoding('utf8')
   agy.stdout.on('data', read)
   agy.stderr.on('data', read)
   agy.stdin.on('error', () => {})

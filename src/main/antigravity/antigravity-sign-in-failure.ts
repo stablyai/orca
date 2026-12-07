@@ -18,12 +18,21 @@ const OPAQUE_BLOB_MIN_CHARS = 64
 // and parens in the authority/path) so percent-encoded or custom OAuth params cannot bypass it.
 const SENSITIVE_URL_PATTERN = /https?:\/\/[^\s"'<>]*[?#][^\s"'<>]*/gi
 const GOOGLE_SECRET_PATTERN =
-  /(?<![A-Za-z0-9._-])(?:ya29\.[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{20,})(?![A-Za-z0-9._-])|(?<![A-Za-z0-9/_-])(?:1\/\/[A-Za-z0-9._-]{16,}|4\/[0-9A-Za-z_-]{15,})(?![A-Za-z0-9/_-])|(?<![\w-])(?:auth(?:orization)?[-_]?code|oauth[-_]?code)\s*[:=]\s*\S+/gi
-// Exclude semver specs like `antigravity-cli@1.5.24`; allow trailing sentence punctuation.
+  /(?<![A-Za-z0-9._-])(?:ya29\.[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{20,})(?![A-Za-z0-9._-])|(?<![A-Za-z0-9/_-])(?:1\/\/[A-Za-z0-9._-]{16,}|4\/[0-9A-Za-z_-]{15,})(?![A-Za-z0-9/_-])|(?<![\w-])["']?(?:auth(?:orization)?[-_]?code|oauth[-_]?code)["']?\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|\S+)/gi
+// Exclude semver specs like `antigravity-cli@1.5.24`; allow trailing punctuation and numeric domains.
 const EMAIL_PATTERN =
-  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
+  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
+const NON_PATH_TOKEN_PATTERN =
+  /(?<![A-Za-z0-9._~+=/\\@-])[A-Za-z0-9._~+=-]{48,}(?![A-Za-z0-9._~+=/\\@-])/g
 const REDACTED_TAG_PATTERN = /\[redacted(?::[^\]]+)?\]/g
 const STACK_FRAME_PATTERN = /^(?:at\s|File\s"|Traceback\b)/i
+
+function isOpaqueSecretToken(token: string): boolean {
+  return (
+    /^[0-9a-fA-F]{48,}$/.test(token) ||
+    (/[A-Z]/.test(token) && /[a-z]/.test(token) && /\d/.test(token))
+  )
+}
 
 /** Strips ANSI/control chars and redacts tokens, sensitive URLs, and emails from agy output. */
 function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
@@ -36,6 +45,7 @@ function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
   return redactString(plain.replace(SENSITIVE_URL_PATTERN, '[redacted]'))
     .replace(GOOGLE_SECRET_PATTERN, '[redacted]')
     .replace(EMAIL_PATTERN, '[redacted]')
+    .replace(NON_PATH_TOKEN_PATTERN, (token) => (isOpaqueSecretToken(token) ? '[redacted]' : token))
     .replace(REDACTED_TAG_PATTERN, '[redacted]')
 }
 

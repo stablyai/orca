@@ -75,11 +75,25 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
   }
   expect(shown).toContain('Unable to sign in as [redacted].')
 
-  // IPv6 URLs with percent-encoded params are redacted; single opaque non-path blobs fall back in UI.
+  // IPv6 URLs with percent-encoded params, quoted JSON OAuth codes, numeric-domain emails, and
+  // prefixed opaque tokens are redacted; paths and full semver specs stay intact.
   const ipv6Url = 'http://[::1]/oauth-callback?%63ode=secretCode12345&%73tate=stateVal99'
   expect(agyLoginLogSummary(`Failed: ${ipv6Url}`)).toBe('Failed: [redacted]')
   expect(agyLoginFailure(`Failed: ${ipv6Url}`, { beforeLink: true })).toBe(
     'Could not start Antigravity sign-in: Failed: [redacted]'
+  )
+  const quotedJsonCode = 'Failed: {"authorization_code":"my-secret-auth-code-123"}'
+  expect(agyLoginLogSummary(quotedJsonCode)).toBe('Failed: {[redacted]}')
+  expect(agyLoginFailure(quotedJsonCode, { beforeLink: true })).toBe(
+    'Could not start Antigravity sign-in: Failed: {[redacted]}'
+  )
+  expect(agyLoginLogSummary('account alice@123.45.example.com blocked')).toBe(
+    'account [redacted] blocked'
+  )
+  const prefixedOpaque = `Error: ${'AbCdEf0123456789'.repeat(3)}`
+  expect(agyLoginLogSummary(prefixedOpaque)).toBe('Error: [redacted]')
+  expect(agyLoginFailure(prefixedOpaque, { beforeLink: true })).toBe(
+    'Could not start Antigravity sign-in: Error: [redacted]'
   )
   expect(agyLoginFailure(`${'AbCdEf0123456789'.repeat(7)}:`, { beforeLink: true })).toBe(
     SIGN_IN_FAILED
