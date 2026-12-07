@@ -61,12 +61,13 @@ export function desktopWslHostGaps(
   }
   const listing = new Set(rows.map((row) => row.hostId))
   return hosts.flatMap((host) => {
-    if (host.health === 'connecting' || listing.has(host.hostId)) {
+    const flagged = serverHostDesktopReach(host)
+    // A stopped or unconnected host has no status on the desktop, so it always reads 'connecting'.
+    if (listing.has(host.hostId) || (!flagged && host.health === 'connecting')) {
       return []
     }
     const reason =
-      serverHostDesktopReach(host) ??
-      (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
+      flagged ?? (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
     if (!reason) {
       return []
     }

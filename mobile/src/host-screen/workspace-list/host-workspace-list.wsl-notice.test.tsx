@@ -38,7 +38,11 @@ vi.mock('../../components/feedback/MobileStateView', () => ({
 }))
 vi.mock('../../components/feedback/TransientToast', () => ({ TransientToast: () => null }))
 vi.mock('../../components/host-connection/DesktopLinkPairingBanner', () => ({
-  DesktopLinkPairingBanner: () => null
+  DesktopLinkPairingBanner: () => createElement('DesktopLinkPairingBanner')
+}))
+// Chats hidden: the desktop-link banner is due whenever the phone is connected.
+vi.mock('../../components/host-connection/host-protocol-gates-context', () => ({
+  useOptionalHostProtocolGates: () => ({ agentSessionsHidden: true })
 }))
 vi.mock('../../worktree/execution-hosts/desktop-wsl-host-notice', () => ({
   DesktopWslHostNoticeLine: (props: Record<string, unknown>) =>
@@ -73,7 +77,7 @@ vi.mock('../catalog/host-repo-looks', () => ({ useRepoLookById: () => new Map() 
 const stoppedWslHost: MobileRelayHost = {
   hostId: 'runtime:env-wsl',
   label: 'Ubuntu (WSL)',
-  health: 'disconnected',
+  health: 'connecting',
   relay: 'unavailable',
   stoppedOnDesktop: true,
   wsl: { distro: 'Ubuntu' }
@@ -158,6 +162,22 @@ describe('HostWorkspaceList WSL host notice', () => {
     expect(noticeHostIds(controllerWith([stoppedWslHost], false, { search: 'api' }))).toEqual([
       'runtime:env-wsl'
     ])
+  })
+
+  function drawsLinkBanner(controller: HostScreenController): boolean {
+    act(() => {
+      renderer = create(createElement(HostWorkspaceList, { controller, bottomBarHeight: 0 }))
+    })
+    return (
+      (renderer?.root.findAll((node) => String(node.type) === 'DesktopLinkPairingBanner').length ??
+        0) > 0
+    )
+  }
+
+  it('draws the desktop-link banner only while the phone is connected', () => {
+    expect(drawsLinkBanner(controllerWith([], true))).toBe(true)
+    act(() => renderer?.unmount())
+    expect(drawsLinkBanner(controllerWith([], true, { connState: 'reconnecting' }))).toBe(false)
   })
 
   it('draws no notice while the phone is offline', () => {
