@@ -1,8 +1,9 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import { installLazyEditableContextMenu } from '../editing/lazy-editable-context-menu'
+import { installRendererFocusMirror } from '../renderer-focus-mirror'
 import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-window-contracts'
 import { browserRouteWebContentsRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import {
@@ -37,65 +38,15 @@ export function installMainWindowFocusLifecycle(args: {
   const { isWindowClosing, mainWindow, opts, reloadMainWindow, rendererWebContentsId } = args
   // Capture once: the BrowserWindow getter throws after close, but late IPC and webContents events can still arrive.
   const rendererWebContents = mainWindow.webContents
-  // Mirror TipTap focus before main shortcut resolution so bare Cmd/Ctrl+B remains bold (docs/markdown-cmd-b-bold-design.md).
-  let markdownEditorFocused = false
-  let terminalInputFocused = false
-  // Terminal-input focus selects keybinding context; panel focus is the broader routing owner.
-  let floatingTerminalInputFocused = false
-  let floatingPanelFocused = false
-  let shortcutRecorderFocused = false
-
-  const markdownFocusChannel = 'ui:setMarkdownEditorFocused'
-  // Check sender and strict boolean so guests/malformed payloads cannot disable sidebar shortcuts.
-  const onMarkdownEditorFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    markdownEditorFocused = focused === true
-  }
-  ipcMain.on(markdownFocusChannel, onMarkdownEditorFocused)
-  const terminalInputFocusChannel = 'ui:setTerminalInputFocused'
-  // Main resolves before renderer keydown; mirror xterm focus so Terminal-first leaves shell chords alone.
-  const onTerminalInputFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    terminalInputFocused = focused === true
-  }
-  ipcMain.on(terminalInputFocusChannel, onTerminalInputFocused)
-  const floatingFocusChannel = 'ui:setFloatingFocus'
-  // Publish both focus bits atomically; terminal selects keybinding context and implies panel routing ownership.
-  const onFloatingFocus = (event: Electron.IpcMainEvent, state: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    const payload = (state ?? {}) as { panelFocused?: unknown; terminalFocused?: unknown }
-    const terminal = payload.terminalFocused === true
-    floatingTerminalInputFocused = terminal
-    // Re-assert the invariant defensively in case a sender ever emits panel=false with terminal=true.
-    floatingPanelFocused = payload.panelFocused === true || terminal
-  }
-  ipcMain.on(floatingFocusChannel, onFloatingFocus)
-  const shortcutRecorderFocusChannel = 'ui:setShortcutRecorderFocused'
-  // Shortcut recording must receive the keys before main consumes their existing bindings.
-  const onShortcutRecorderFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    shortcutRecorderFocused = focused === true
-  }
-  ipcMain.on(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
+  // Mirror focus carve-outs before main shortcut resolution (TipTap Cmd/Ctrl+B, terminal-first, floating, shortcut recorder).
+  const focusMirror = installRendererFocusMirror(rendererWebContents)
 
   const editableContextMenu = installLazyEditableContextMenu(mainWindow, rendererWebContents)
 
   // Dead renderers cannot clear focus mirrors; reset carve-outs so later lifecycles retain app shortcuts.
   const resetAllFocus = (): void => {
     editableContextMenu.reset()
-    markdownEditorFocused = false
-    terminalInputFocused = false
-    floatingTerminalInputFocused = false
-    floatingPanelFocused = false
-    shortcutRecorderFocused = false
+    focusMirror.reset()
   }
   let rendererProcessGone = false
   registerRendererDocumentNavigation(rendererWebContents, () => {
@@ -251,19 +202,16 @@ export function installMainWindowFocusLifecycle(args: {
     clearRendererRecoveryTimer()
     recoveryReloadWatchdog.clear()
     editableContextMenu.dispose()
-    ipcMain.removeListener(markdownFocusChannel, onMarkdownEditorFocused)
-    ipcMain.removeListener(terminalInputFocusChannel, onTerminalInputFocused)
-    ipcMain.removeListener(floatingFocusChannel, onFloatingFocus)
-    ipcMain.removeListener(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
+    focusMirror.dispose()
   }
   return {
     dispose,
-    isFloatingPanelFocused: () => floatingPanelFocused,
-    isFloatingTerminalInputFocused: () => floatingTerminalInputFocused,
-    isMarkdownEditorFocused: () => markdownEditorFocused,
+    isFloatingPanelFocused: focusMirror.isFloatingPanelFocused,
+    isFloatingTerminalInputFocused: focusMirror.isFloatingTerminalInputFocused,
+    isMarkdownEditorFocused: focusMirror.isMarkdownEditorFocused,
     isRendererProcessGone: () => rendererProcessGone,
-    isShortcutRecorderFocused: () => shortcutRecorderFocused,
-    isTerminalInputFocused: () => terminalInputFocused,
+    isShortcutRecorderFocused: focusMirror.isShortcutRecorderFocused,
+    isTerminalInputFocused: focusMirror.isTerminalInputFocused,
     notifySystemResume: recoveryReloadWatchdog.notifySystemResume
   }
 }

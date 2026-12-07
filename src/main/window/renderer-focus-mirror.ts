@@ -1,0 +1,130 @@
+import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
+
+type RendererFocusState = {
+  markdownEditorFocused: boolean
+  terminalInputFocused: boolean
+  floatingTerminalInputFocused: boolean
+  floatingPanelFocused: boolean
+  shortcutRecorderFocused: boolean
+}
+
+export type RendererFocusMirror = {
+  isFloatingPanelFocused: () => boolean
+  isFloatingTerminalInputFocused: () => boolean
+  isMarkdownEditorFocused: () => boolean
+  isShortcutRecorderFocused: () => boolean
+  isTerminalInputFocused: () => boolean
+  reset: () => void
+  dispose: () => void
+}
+
+const MARKDOWN_FOCUS_CHANNEL = 'ui:setMarkdownEditorFocused'
+const TERMINAL_INPUT_FOCUS_CHANNEL = 'ui:setTerminalInputFocused'
+const FLOATING_FOCUS_CHANNEL = 'ui:setFloatingFocus'
+const SHORTCUT_RECORDER_FOCUS_CHANNEL = 'ui:setShortcutRecorderFocused'
+
+const stateBySender = new Map<WebContents, RendererFocusState>()
+let sharedListenersInstalled = false
+
+function onMarkdownEditorFocused(event: IpcMainEvent, focused: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (state) {
+    state.markdownEditorFocused = focused === true
+  }
+}
+
+function onTerminalInputFocused(event: IpcMainEvent, focused: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (state) {
+    state.terminalInputFocused = focused === true
+  }
+}
+
+function onFloatingFocus(event: IpcMainEvent, rawState: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (!state) {
+    return
+  }
+  const hasPayload = typeof rawState === 'object' && rawState !== null
+  const terminal = hasPayload && 'terminalFocused' in rawState && rawState.terminalFocused === true
+  const panel = hasPayload && 'panelFocused' in rawState && rawState.panelFocused === true
+  state.floatingTerminalInputFocused = terminal
+  // Terminal focus implies panel routing ownership even if a sender reports panel=false.
+  state.floatingPanelFocused = panel || terminal
+}
+
+function onShortcutRecorderFocused(event: IpcMainEvent, focused: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (state) {
+    state.shortcutRecorderFocused = focused === true
+  }
+}
+
+function ensureSharedListenersInstalled(): void {
+  if (sharedListenersInstalled || typeof ipcMain?.on !== 'function') {
+    return
+  }
+  sharedListenersInstalled = true
+  // Single listener per channel keyed by sender avoids MaxListenersExceeded as windows open.
+  ipcMain.on(MARKDOWN_FOCUS_CHANNEL, onMarkdownEditorFocused)
+  ipcMain.on(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
+  ipcMain.on(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
+  ipcMain.on(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
+}
+
+function uninstallSharedListenersIfEmpty(): void {
+  if (!sharedListenersInstalled || stateBySender.size > 0) {
+    return
+  }
+  sharedListenersInstalled = false
+  if (typeof ipcMain?.removeListener === 'function') {
+    ipcMain.removeListener(MARKDOWN_FOCUS_CHANNEL, onMarkdownEditorFocused)
+    ipcMain.removeListener(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
+    ipcMain.removeListener(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
+    ipcMain.removeListener(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
+  }
+}
+
+/** Mirror a full-window renderer's focus carve-outs for main-process shortcut routing. */
+export function installRendererFocusMirror(contents: WebContents): RendererFocusMirror {
+  const state: RendererFocusState = {
+    markdownEditorFocused: false,
+    terminalInputFocused: false,
+    floatingTerminalInputFocused: false,
+    floatingPanelFocused: false,
+    shortcutRecorderFocused: false
+  }
+  stateBySender.set(contents, state)
+  ensureSharedListenersInstalled()
+
+  const reset = (): void => {
+    state.markdownEditorFocused = false
+    state.terminalInputFocused = false
+    state.floatingTerminalInputFocused = false
+    state.floatingPanelFocused = false
+    state.shortcutRecorderFocused = false
+  }
+
+  let disposed = false
+  const dispose = (): void => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    reset()
+    if (stateBySender.get(contents) === state) {
+      stateBySender.delete(contents)
+    }
+    uninstallSharedListenersIfEmpty()
+  }
+
+  return {
+    isFloatingPanelFocused: () => state.floatingPanelFocused,
+    isFloatingTerminalInputFocused: () => state.floatingTerminalInputFocused,
+    isMarkdownEditorFocused: () => state.markdownEditorFocused,
+    isShortcutRecorderFocused: () => state.shortcutRecorderFocused,
+    isTerminalInputFocused: () => state.terminalInputFocused,
+    reset,
+    dispose
+  }
+}

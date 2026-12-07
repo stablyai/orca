@@ -8,6 +8,7 @@ import {
 } from '../../shared/ui-chrome/window-chrome-ui-state'
 import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
+import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
@@ -87,6 +88,10 @@ export function registerUIHandlers(
           windowUIStore.update(senderWindow.windowKey, perWindow)
           if ('statusBarVisible' in perWindow) {
             scheduleRebuildAppMenu()
+          }
+          if ('uiZoomLevel' in perWindow) {
+            // Undo Electron copying the secondary window's UI zoom onto its embedded browser webviews.
+            browserSiteDisplayController.reapplyZoom(senderWindow.webContentsId)
           }
         }
         if (Object.keys(shared).length > 0) {

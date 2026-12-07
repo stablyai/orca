@@ -8,6 +8,7 @@ import { keybindingMatchesAction } from '../../shared/keybindings/matching'
 import type {
   KeybindingActionId,
   KeybindingInput,
+  KeybindingMatchOptions,
   KeybindingOverrides
 } from '../../shared/keybindings/types'
 
@@ -17,15 +18,14 @@ const ZOOM_SHORTCUTS: readonly [KeybindingActionId, UIZoomDirection][] = [
   ['zoom.reset', 'reset']
 ]
 
-function resolveZoomShortcut(
+export function resolveZoomShortcutDirection(
   input: KeybindingInput,
-  keybindings: KeybindingOverrides | undefined
+  keybindings: KeybindingOverrides | undefined,
+  options: KeybindingMatchOptions = { context: 'app' }
 ): UIZoomDirection | null {
   // This runs per keydown; inspect only zoom shortcuts.
   for (const [actionId, direction] of ZOOM_SHORTCUTS) {
-    if (
-      keybindingMatchesAction(actionId, input, process.platform, keybindings, { context: 'app' })
-    ) {
+    if (keybindingMatchesAction(actionId, input, process.platform, keybindings, options)) {
       return direction
     }
   }
@@ -47,7 +47,7 @@ export function installCompanionWindowZoom(
     if (event.defaultPrevented || input.type !== 'keyDown') {
       return
     }
-    const direction = resolveZoomShortcut(input, getKeybindings?.())
+    const direction = resolveZoomShortcutDirection(input, getKeybindings?.())
     if (direction) {
       event.preventDefault()
       zoomCompanionWindow(window, direction)

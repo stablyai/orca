@@ -62,6 +62,8 @@ vi.mock('../menu/app-menu-rebuild-scheduler', () => ({
   }
 }))
 
+import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
+import { configureBrowserSiteDisplayStore } from '../browser/site-settings/display/browser-site-display-store'
 import { installStatusBarUsagePolicySync } from '../providers/accounts/provider-account-services'
 import {
   registerAppWindow,
@@ -518,5 +520,80 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(wsBUI.markdownTocPanelWidth).toBe(210)
 
     session2.dispose()
+  })
+
+  it('re-applies browser guest page zoom only for the secondary window whose uiZoomLevel changed', async () => {
+    configureBrowserSiteDisplayStore(profileDir)
+    const store = createFakeStore()
+    const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    await coordinator.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: coordinator.ui })
+
+    const mainWin = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const secondaryWin = openRegisteredWindow('workspace', 'ws-browser-zoom')
+    invokeGetUI(mainWin)
+    invokeGetUI(secondaryWin)
+
+    class FakeBrowserGuest extends EventEmitter {
+      readonly id = nextWebContentsId++
+      zoomLevel = 0
+      zoomMode = 'default'
+      constructor(
+        readonly hostWebContents: FakeWebContents,
+        private readonly url: string
+      ) {
+        super()
+      }
+      isDestroyed = (): boolean => false
+      getURL = (): string => this.url
+      getZoomLevel = (): number => this.zoomLevel
+      setZoomLevel = (level: number): void => {
+        this.zoomLevel = level
+      }
+      setZoomMode = (mode: string): void => {
+        this.zoomMode = mode
+      }
+    }
+
+    const secondaryGuest = new FakeBrowserGuest(
+      secondaryWin.webContents,
+      'https://example.com/docs'
+    )
+    const mainGuest = new FakeBrowserGuest(mainWin.webContents, 'https://other.example.com/')
+
+    try {
+      browserSiteDisplayController.onGuestRegistered(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeBrowserGuest implements the WebContents surface used by BrowserSiteDisplayController zoom tracking
+        secondaryGuest as unknown as Electron.WebContents,
+        'default'
+      )
+      browserSiteDisplayController.onGuestRegistered(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeBrowserGuest implements the WebContents surface used by BrowserSiteDisplayController zoom tracking
+        mainGuest as unknown as Electron.WebContents,
+        'default'
+      )
+
+      // Give the secondary window's browser page its own saved site zoom (110%).
+      const savedSiteZoom = browserSiteDisplayController.zoomPage(
+        secondaryGuest.id,
+        'in'
+      )?.zoomLevel
+      expect(savedSiteZoom).toBeCloseTo(Math.log(1.1) / Math.log(1.2), 6)
+      expect(secondaryGuest.getZoomLevel()).toBe(savedSiteZoom)
+
+      // Simulate Electron copying the secondary window's UI zoom onto its embedded webview,
+      // while main's guest carries an unrelated live zoom that must not be touched.
+      secondaryGuest.setZoomLevel(2)
+      mainGuest.setZoomLevel(1.5)
+
+      invokeSetUI(secondaryWin, { uiZoomLevel: 2 })
+
+      expect(secondaryGuest.getZoomLevel()).toBe(savedSiteZoom)
+      expect(mainGuest.getZoomLevel()).toBe(1.5)
+    } finally {
+      browserSiteDisplayController.onGuestRetired(secondaryGuest.id)
+      browserSiteDisplayController.onGuestRetired(mainGuest.id)
+      coordinator.dispose()
+    }
   })
 })

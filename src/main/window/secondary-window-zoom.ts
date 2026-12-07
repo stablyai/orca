@@ -1,16 +1,7 @@
-import { ipcMain, type BrowserWindow } from 'electron'
-import {
-  clampUIZoomLevel,
-  type UIZoomDirection
-} from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import type { BrowserWindow } from 'electron'
+import { clampUIZoomLevel } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { normalizeTerminalShortcutPolicy } from '../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../shared/keybindings/matching'
-import type {
-  KeybindingActionId,
-  KeybindingInput,
-  KeybindingMatchOptions,
-  KeybindingOverrides
-} from '../../shared/keybindings/types'
+import type { KeybindingMatchOptions, KeybindingOverrides } from '../../shared/keybindings/types'
 import {
   getWindowShortcutActionId,
   nativeZoomCommandMatchesKeybindings,
@@ -18,25 +9,8 @@ import {
 } from '../../shared/keybindings/window-shortcut-policy'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { mainWindow } from './app-window-registry'
-
-const ZOOM_SHORTCUTS: readonly [KeybindingActionId, UIZoomDirection][] = [
-  ['zoom.in', 'in'],
-  ['zoom.out', 'out'],
-  ['zoom.reset', 'reset']
-]
-
-function resolveZoomDirection(
-  input: KeybindingInput,
-  keybindings: KeybindingOverrides | undefined,
-  options: KeybindingMatchOptions
-): UIZoomDirection | null {
-  for (const [actionId, direction] of ZOOM_SHORTCUTS) {
-    if (keybindingMatchesAction(actionId, input, process.platform, keybindings, options)) {
-      return direction
-    }
-  }
-  return null
-}
+import { resolveZoomShortcutDirection } from './companion-window-zoom'
+import { installRendererFocusMirror } from './renderer-focus-mirror'
 
 /** Main window's live zoom level when loaded, else its persisted UI zoom setting. */
 export function resolveMainWindowZoomLevel(
@@ -69,43 +43,20 @@ export function installSecondaryFullWindowZoomRouting(
 ): () => void {
   const { nativeSettings, getKeybindings } = options
   const contents = window.webContents
-  let terminalInputFocused = false
-  let floatingTerminalInputFocused = false
+  const focusMirror = installRendererFocusMirror(contents)
 
-  const onTerminalInputFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== contents) {
-      return
-    }
-    terminalInputFocused = focused === true
-  }
-  const onFloatingFocus = (event: Electron.IpcMainEvent, state: unknown): void => {
-    if (event.sender !== contents) {
-      return
-    }
-    floatingTerminalInputFocused =
-      typeof state === 'object' &&
-      state !== null &&
-      'terminalFocused' in state &&
-      state.terminalFocused === true
-  }
-  const resetFocus = (): void => {
-    terminalInputFocused = false
-    floatingTerminalInputFocused = false
-  }
-
-  if (typeof ipcMain?.on === 'function') {
-    ipcMain.on('ui:setTerminalInputFocused', onTerminalInputFocused)
-    ipcMain.on('ui:setFloatingFocus', onFloatingFocus)
-  }
-  contents.on('render-process-gone', resetFocus)
+  contents.on('render-process-gone', focusMirror.reset)
   contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     if (isMainFrame && !isInPlace) {
-      resetFocus()
+      focusMirror.reset()
     }
   })
 
   const getShortcutContext = (): KeybindingMatchOptions => ({
-    context: terminalInputFocused || floatingTerminalInputFocused ? 'terminal' : 'app',
+    context:
+      focusMirror.isTerminalInputFocused() || focusMirror.isFloatingTerminalInputFocused()
+        ? 'terminal'
+        : 'app',
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
       nativeSettings?.getSettings().terminalShortcutPolicy
     )
@@ -116,7 +67,7 @@ export function installSecondaryFullWindowZoomRouting(
       return
     }
     const shortcutContext = getShortcutContext()
-    const direction = resolveZoomDirection(input, getKeybindings?.(), shortcutContext)
+    const direction = resolveZoomShortcutDirection(input, getKeybindings?.(), shortcutContext)
     if (!direction) {
       return
     }
@@ -153,16 +104,5 @@ export function installSecondaryFullWindowZoomRouting(
     contents.send('terminal:zoom', zoomDirection)
   })
 
-  let disposed = false
-  return () => {
-    if (disposed) {
-      return
-    }
-    disposed = true
-    resetFocus()
-    if (typeof ipcMain?.removeListener === 'function') {
-      ipcMain.removeListener('ui:setTerminalInputFocused', onTerminalInputFocused)
-      ipcMain.removeListener('ui:setFloatingFocus', onFloatingFocus)
-    }
-  }
+  return focusMirror.dispose
 }
