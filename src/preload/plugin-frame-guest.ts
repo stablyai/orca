@@ -21,6 +21,25 @@ const { contextBridge, ipcRenderer } = electron
 const admitSend = createPluginFrameSendBudget()
 const gestures = createPluginFrameGestureTracker()
 let receiver: ((message: unknown) => void) | null = null
+let awaitedPingId: number | null = null
+
+function heartbeatId(message: unknown, event: 'ping' | 'pong'): number | null {
+  if (typeof message !== 'object' || message === null) {
+    return null
+  }
+  return 'orca' in message &&
+    message.orca === 1 &&
+    'kind' in message &&
+    message.kind === 'evt' &&
+    'event' in message &&
+    message.event === event &&
+    'payload' in message &&
+    typeof message.payload === 'number' &&
+    Number.isSafeInteger(message.payload) &&
+    message.payload >= 0
+    ? message.payload
+    : null
+}
 
 // Capture listeners in the isolated world see every real input first; page script can neither
 // forge `isTrusted` nor stop these from running.
@@ -76,6 +95,18 @@ if (process.isMainFrame && document.contentType === 'text/html') {
       PRELOAD_PLUGIN_FRAME_TRANSPORT_GLOBAL,
       // The gesture is read here, in the isolated world, so page script cannot forge it.
       (message: unknown) => {
+        const pongId = heartbeatId(message, 'pong')
+        if (pongId !== null && pongId === awaitedPingId) {
+          // One canonical reply per host ping; extra fields cannot bypass the data budget.
+          awaitedPingId = null
+          ipcRenderer.sendToHost(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, {
+            orca: 1,
+            kind: 'evt',
+            event: 'pong',
+            payload: pongId
+          })
+          return
+        }
         const refusal = admitSend(message)
         if (refusal) {
           refuse(message, refusal)
@@ -87,9 +118,13 @@ if (process.isMainFrame && document.contentType === 'text/html') {
       },
       (receive: (message: unknown) => void) => {
         receiver = receive
-        ipcRenderer.on(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, (_event, message: unknown) =>
+        ipcRenderer.on(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, (_event, message: unknown) => {
+          const pingId = heartbeatId(message, 'ping')
+          if (pingId !== null) {
+            awaitedPingId = pingId
+          }
           receive(message)
-        )
+        })
       }
     ]
   })
