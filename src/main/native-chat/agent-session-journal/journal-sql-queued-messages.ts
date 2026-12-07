@@ -57,6 +57,7 @@ export type JournalSqlQueueWrite =
         /** A card moved from another chat keeps whatever hold it had there. */
         holdReason?: string
         options?: AgentSessionExecutionOptions
+        optionsAgent?: string
         targetSelection?: StructuredAgentSessionTargetSelection
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean

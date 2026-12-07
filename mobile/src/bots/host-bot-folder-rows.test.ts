@@ -56,7 +56,7 @@ function botEntry(hostId: ExecutionHostId, id: string): DrawnBotEntry {
     hostKey: `${hostId}/${id}`,
     entry: { kind: 'bot', id, bot: { name: id, paused: false } },
     items: [item(`${hostId}/${id}`)],
-    activity: { needsYou: false, activityAt: 0 },
+    activity: { signal: null, activityAt: 0, asleep: false },
     live: false
   }
 }
@@ -77,7 +77,7 @@ function groupEntry(hostId: ExecutionHostId, value: BotGroup): DrawnBotEntry {
         }
       }
     ],
-    activity: { needsYou: false, activityAt: 0 },
+    activity: { signal: null, activityAt: 0, asleep: false },
     live: false
   }
 }

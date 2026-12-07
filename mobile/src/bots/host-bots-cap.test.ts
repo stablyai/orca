@@ -117,7 +117,7 @@ function unit(
     hostKey: `local/${key}`,
     entry: { kind: 'bot', id: key, bot: { name: key, paused: false } },
     items: [{ row: row(key, opts.active ? { isActive: true } : {}), view: {} }],
-    activity: { needsYou: opts.needsYou === true, activityAt: 0 },
+    activity: { signal: opts.needsYou === true ? 'attention' : null, activityAt: 0, asleep: false },
     live: false
   }
   return {

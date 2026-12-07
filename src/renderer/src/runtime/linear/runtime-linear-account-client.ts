@@ -1,19 +1,10 @@
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
-import { captureRuntimeEnvironmentRequestRevision } from '../rpc/environment-revisions/runtime-environment-revision'
+import type { IntegrationHostWritePin } from '../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LinearConnectionStatus } from '../../../../shared/linear/workspace-types'
 import type { LinearConnectResult } from './runtime-linear-client'
 
 // Linear access on a host named by the caller (the Settings Host menu), never the focused default.
-
-/** The pairing the card's host was checked under; a write is not sent to a host re-paired since. */
-export type LinearHostWritePin = { expectedEnvironmentPairingRevision: number | undefined }
-
-export function linearHostWritePin(environmentId: string): LinearHostWritePin {
-  return {
-    expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId)
-  }
-}
 
 /** `leaving` withdraws a read not yet sent; one already sent still completes. */
 export async function linearStatusOfHost(
@@ -31,7 +22,7 @@ export async function linearStatusOfHost(
 export async function linearConnectForTarget(
   target: RuntimeClientTarget,
   apiKey: string,
-  pin?: LinearHostWritePin
+  pin?: IntegrationHostWritePin
 ): Promise<LinearConnectResult> {
   return target.kind === 'environment'
     ? callRuntimeRpc<LinearConnectResult>(
@@ -46,7 +37,7 @@ export async function linearConnectForTarget(
 export async function linearTestConnectionForTarget(
   target: RuntimeClientTarget,
   workspaceId: string,
-  pin?: LinearHostWritePin
+  pin?: IntegrationHostWritePin
 ): Promise<LinearConnectResult> {
   return target.kind === 'environment'
     ? callRuntimeRpc<LinearConnectResult>(
@@ -61,7 +52,7 @@ export async function linearTestConnectionForTarget(
 export async function linearDisconnectForTarget(
   target: RuntimeClientTarget,
   workspaceId: string,
-  pin?: LinearHostWritePin
+  pin?: IntegrationHostWritePin
 ): Promise<void> {
   if (target.kind === 'environment') {
     await callRuntimeRpc<{ ok: true }>(

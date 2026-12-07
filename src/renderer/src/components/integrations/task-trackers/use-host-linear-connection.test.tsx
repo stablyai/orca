@@ -10,7 +10,7 @@ import type {
   LinearWorkspace
 } from '../../../../../shared/linear/workspace-types'
 import { clearRuntimeEnvironmentConnectionGenerations } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { useHostLinearConnection } from './use-host-linear-connection'
+import { useHostLinearConnection } from './task-tracker-host-adapters'
 
 type HostCall = { environmentId: string; method: string }
 

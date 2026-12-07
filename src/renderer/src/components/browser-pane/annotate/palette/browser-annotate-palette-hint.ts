@@ -19,7 +19,8 @@ export function browserAnnotatePaletteHint({
   hasPendingAnnotation,
   selectedElementsCount = 0,
   browserAnnotationsLength,
-  drawWaitingForPage = false
+  drawWaitingForPage = false,
+  canNavigateDom = true
 }: {
   t: Translate
   activeTool: BrowserAnnotateTool
@@ -30,6 +31,7 @@ export function browserAnnotatePaletteHint({
   browserAnnotationsLength: number
   /** Draw was chosen while the page is still loading. */
   drawWaitingForPage?: boolean
+  canNavigateDom?: boolean
 }): { text: string; isError: boolean; keepWhenCompact?: boolean } {
   if (activeTool === 'draw' && drawWaitingForPage) {
     return {
@@ -68,10 +70,15 @@ export function browserAnnotatePaletteHint({
       return { text: '', isError: false }
     }
     return {
-      text: t(
-        'browser.annotatePalette.annotateHint',
-        'Click an element · Shift+click for multiple · ↑↓ navigate DOM'
-      ),
+      text: canNavigateDom
+        ? t(
+            'browser.annotatePalette.annotateHint',
+            'Click an element · Shift+click for multiple · ↑↓ navigate DOM'
+          )
+        : t(
+            'browser.annotatePalette.annotateHintNoNav',
+            'Click an element · Shift+click for multiple'
+          ),
       isError: false
     }
   }
@@ -80,10 +87,15 @@ export function browserAnnotatePaletteHint({
     return { text: '', isError: false }
   }
   return {
-    text: t(
-      'browser.annotatePalette.grabHint',
-      'Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot'
-    ),
+    text: canNavigateDom
+      ? t(
+          'browser.annotatePalette.grabHint',
+          'Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot'
+        )
+      : t(
+          'browser.annotatePalette.grabHintNoNav',
+          'Click or hover · Shift+click for multiple · C copy · S screenshot'
+        ),
     isError: false,
     // The only place the C/S keys are named, so a compacted palette keeps it.
     keepWhenCompact: true

@@ -271,6 +271,7 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   // Grok queues its own task-completed turn when a background task finishes.
   wakesOnBackgroundExit: true,
   injectedPromptIdentity: true,
+  diffNullOldTextIsNewFile: true,
   toolName: (update) => {
     const parsed = toolMetaSchema.safeParse(update._meta)
     return parsed.success ? parsed.data['x.ai/tool'].name : undefined

@@ -14,6 +14,8 @@ const COPY = {
 export type BotTurnLinkedSkills = {
   projects: (botId: string) => readonly string[] | null
   launchScanned: (sessionId: string) => readonly string[] | null
+  disabledSkills?: (botId: string) => ReadonlySet<string> | undefined
+  launchDisabledSkills?: (sessionId: string) => ReadonlySet<string> | undefined
   listed: (botId: string, projects: readonly string[], sessionId: string) => Promise<string | null>
 }
 
@@ -33,8 +35,19 @@ export type BotTurnSkills = {
   skillProjects: string | null
 }
 
-export const linkedProjectsKey = (ids: readonly string[] | null): string | null =>
-  ids ? JSON.stringify([...ids].sort()) : null
+export const linkedProjectsKey = (
+  ids: readonly string[] | null,
+  disabledSkills?: ReadonlySet<string>
+): string | null => {
+  if (!ids) {
+    return null
+  }
+  const sortedIds = [...ids].sort()
+  const sortedDisabled = disabledSkills && disabledSkills.size > 0 ? [...disabledSkills].sort() : []
+  return sortedDisabled.length > 0
+    ? JSON.stringify({ ids: sortedIds, disabled: sortedDisabled })
+    : JSON.stringify(sortedIds)
+}
 
 /** The linked-skills replacement the agent still needs: what it was given against what it should
  *  have now. An empty list is a replacement too, so an unlinked project's skills stop applying. */
@@ -57,7 +70,7 @@ export async function relinkedSkills(
   entry: BotTurnSkills
 ): Promise<Pick<BotTurnSkills, 'skillProjects' | 'skillsNow'> | null> {
   const ids = linkedSkills.projects(entry.botId)
-  const skillProjects = linkedProjectsKey(ids)
+  const skillProjects = linkedProjectsKey(ids, linkedSkills.disabledSkills?.(entry.botId))
   if (skillProjects === entry.skillProjects) {
     return null
   }

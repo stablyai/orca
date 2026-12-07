@@ -8,6 +8,7 @@ import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/
 import type { RemoteRuntimeSubscriptionOptions } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 
 export type PairedRuntimeBrowserHostLeaseOptions = {
+  environmentId?: string
   connection: PairedRuntimeConnection
   authorityRuntimeId: string
   browserHostClientId: string

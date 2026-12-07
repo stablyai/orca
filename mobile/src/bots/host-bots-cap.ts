@@ -1,4 +1,5 @@
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
+import { visibleWithOverflow } from '../../../src/shared/list-overflow'
 import type { MobileBotTreeUnit } from './host-bot-folder-rows'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
@@ -25,7 +26,7 @@ export function capHostBotEntries(
     const { drawn } = entry
     if (
       drawn &&
-      (drawn.activity.needsYou ||
+      (drawn.activity.signal === 'attention' ||
         (drawn.preview !== undefined &&
           mobileBotRowNeedsYou(drawn.preview.needs.line, drawn.preview.needs.agents, now) > 0) ||
         drawn.live ||
@@ -39,13 +40,15 @@ export function capHostBotEntries(
       entry.parentKeys.forEach((key) => keptKeys.add(key))
     }
   }
-  const kept = entries.filter((entry) => keptKeys.has(entry.key))
-  const hidden = entries.length - kept.length
-  // One hidden row shows instead, as every list-overflow cut does.
-  if (hidden <= 1) {
+  const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
+    entries,
+    HOST_BOTS_SHOWN,
+    (entry) => keptKeys.has(entry.key)
+  )
+  if (hidden === 0) {
     return null
   }
-  const first = entries.find((entry) => entry.items.length > 0)?.items[0]
+  const first = kept.find((entry) => entry.items.length > 0)?.items[0]
   if (!first) {
     return null
   }

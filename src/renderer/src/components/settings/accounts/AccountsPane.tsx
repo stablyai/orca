@@ -350,10 +350,6 @@ export function AccountsPane({
       : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
-    // A paired web client can't change its server's setting yet.
-    !isWebClientLocation()
-      ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
-      : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
       <AntigravityAccountsSection
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
@@ -366,6 +362,10 @@ export function AccountsPane({
         ownerPlatform={accountOwnerPlatform}
       />
     ) : null,
+    // A paired web client can't change its server's setting yet.
+    !isWebClientLocation()
+      ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
+      : null,
     localSection(getAccountsGrokSearchEntries(), <GrokAccountsSection key="grok" />),
     managedDataShown ? (
       <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
@@ -380,6 +380,7 @@ export function AccountsPane({
       isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
       usageCredentialHost,
+      usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
       usageHostSettings,
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope

@@ -1,5 +1,12 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { isRustPtyHostEnabled, resolveRustPtyHostBinary } from './rust-pty-binary-path'
+import {
+  isRustPtyHostEnabled,
+  probeRustPtyHostBinary,
+  resolveRustPtyHostBinary
+} from './rust-pty-binary-path'
 import { getSharedRustPtyHostClient, shutdownSharedRustPtyHostClient } from './pty-backend'
 import {
   KIND_EVT_DATA,
@@ -55,36 +62,65 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     }
   })
 
-  it('enforces default-off, experimental opt-in, and ORCA_USE_RUST_PTY_HOST env overrides', async () => {
+  it('is enabled by default and honors ORCA_USE_RUST_PTY_HOST=0 opt-out', async () => {
     delete process.env.ORCA_USE_RUST_PTY_HOST
-    expect(isRustPtyHostEnabled()).toBe(false)
-    expect(isRustPtyHostEnabled(false)).toBe(false)
-    expect(isRustPtyHostEnabled(true)).toBe(true)
-    expect(await resolveRustPtyHostBinary()).toBeNull()
+    expect(isRustPtyHostEnabled()).toBe(true)
 
     process.env.ORCA_USE_RUST_PTY_HOST = '0'
-    expect(isRustPtyHostEnabled(true)).toBe(false)
-    expect(await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })).toBeNull()
+    expect(isRustPtyHostEnabled()).toBe(false)
+    expect(await resolveRustPtyHostBinary()).toBeNull()
 
     process.env.ORCA_USE_RUST_PTY_HOST = '1'
-    expect(isRustPtyHostEnabled(false)).toBe(true)
+    expect(isRustPtyHostEnabled()).toBe(true)
     delete process.env.ORCA_USE_RUST_PTY_HOST
+  })
+
+  it('requires --version handshake in probeRustPtyHostBinary instead of trusting file access', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rust-pty-probe-'))
+    try {
+      const validBin = join(dir, 'valid-host')
+      writeFileSync(validBin, '#!/bin/sh\necho "orca-terminal-host 0.1.0"\n')
+      chmodSync(validBin, 0o755)
+
+      const bogusBin = join(dir, 'bogus-host')
+      writeFileSync(bogusBin, '#!/bin/sh\necho "not-orca-host 1.0.0"\n')
+      chmodSync(bogusBin, 0o755)
+
+      const failingBin = join(dir, 'failing-host')
+      writeFileSync(failingBin, '#!/bin/sh\nexit 1\n')
+      chmodSync(failingBin, 0o755)
+
+      const hangingBin = join(dir, 'hanging-host')
+      writeFileSync(hangingBin, '#!/bin/sh\nexec sleep 30\n')
+      chmodSync(hangingBin, 0o755)
+
+      expect(await probeRustPtyHostBinary(validBin)).toBe('ready')
+      expect(await probeRustPtyHostBinary(bogusBin)).toBe('failed')
+      expect(await probeRustPtyHostBinary(failingBin)).toBe('failed')
+      expect(await probeRustPtyHostBinary(join(dir, 'missing'))).toBe('failed')
+      // A probe that never answered proves nothing, so it must not read as a broken binary.
+      expect(await probeRustPtyHostBinary(hangingBin, 200)).toBe('unanswered')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('spawns fast-exit and interactive PTYs with exact output, UTF-8, resize, and exit codes', async () => {
     delete process.env.ORCA_USE_RUST_PTY_HOST
-    const bin = await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })
+    const bin = await resolveRustPtyHostBinary()
     if (!bin) {
       // Native Rust binary is built and tested by rust-native.yml; JS-only CI shards skip the live bridge check.
       return
     }
-    const client = await getSharedRustPtyHostClient({ useRustPtyHost: true })
+    const client = await getSharedRustPtyHostClient()
     expect(client).toBeTruthy()
     if (!client) {
       return
     }
-    // Disabling the flag stops routing new terminals to the live shared client without tearing it down.
-    expect(await getSharedRustPtyHostClient({ useRustPtyHost: false })).toBeNull()
+    // Setting ORCA_USE_RUST_PTY_HOST=0 stops routing new terminals to the live shared client without tearing it down.
+    process.env.ORCA_USE_RUST_PTY_HOST = '0'
+    expect(await getSharedRustPtyHostClient()).toBeNull()
+    delete process.env.ORCA_USE_RUST_PTY_HOST
 
     // Fast-exit command verifies early-event buffering never drops immediate exit frames.
     const fast = await client.spawnPty('/bin/sh', ['-c', 'printf "FAST_UTF8_🐳"; exit 3'], {

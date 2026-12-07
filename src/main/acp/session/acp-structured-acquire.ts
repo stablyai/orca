@@ -89,26 +89,32 @@ export async function acquireAcpStructuredSession(input: {
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
-  const { connection, relayed, sharedTools, launchPermission, releaseSpawnWindow } =
-    await spawnAcpStructuredConnection({
-      deps,
-      acquire,
-      run,
-      launch,
-      sessionId,
-      now,
-      abandoned: input.abandoned,
-      closedBeforeSpawn,
-      slot,
-      whenLane,
-      options,
-      prompts,
-      getSession: () => session,
-      onConnectionLost: input.onConnectionLost,
-      onExit: input.onExit,
-      track: input.track,
-      ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
-    })
+  const {
+    connection,
+    launch: spawnedLaunch,
+    relayed,
+    sharedTools,
+    launchPermission,
+    releaseSpawnWindow
+  } = await spawnAcpStructuredConnection({
+    deps,
+    acquire,
+    run,
+    launch,
+    sessionId,
+    now,
+    abandoned: input.abandoned,
+    closedBeforeSpawn,
+    slot,
+    whenLane,
+    options,
+    prompts,
+    getSession: () => session,
+    onConnectionLost: input.onConnectionLost,
+    onExit: input.onExit,
+    track: input.track,
+    ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
+  })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
@@ -173,7 +179,7 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
-      launch,
+      launch: spawnedLaunch,
       lane,
       providerSessionId,
       attaching,
@@ -221,7 +227,7 @@ export async function acquireAcpStructuredSession(input: {
         signal,
         deps,
         generation,
-        launch,
+        launch: spawnedLaunch,
         connection,
         options,
         prompts,
@@ -260,7 +266,9 @@ export async function acquireAcpStructuredSession(input: {
       process,
       acquisitionGeneration: generation,
       // The chat keeps the home this launch moved it to.
-      ...(launch.launchedAccountHome ? { movedAccountHome: launch.launchedAccountHome } : {})
+      ...(spawnedLaunch.launchedAccountHome
+        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
+        : {})
     },
     session: child
   }

@@ -27,7 +27,6 @@ import { queueBatchCompatibility } from '../../../../shared/agent-session/view/s
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionJournalPosition } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 
 export type QueuePublication = {
@@ -157,9 +156,7 @@ export function queueBatchSourceList(cards: AgentSessionQueuedMessage[]) {
 const batchMemos = new WeakMap<
   AgentSessionQueuedMessage[],
   {
-    paused: boolean
-    switchedAt: AgentSessionJournalPosition | undefined
-    pickAgent: string | undefined
+    key: string
     compatibility: AgentSessionQueueBatchBlock | undefined
     block: AgentSessionQueueBatchBlock | undefined
     list: AgentSessionQueuedMessage[]
@@ -169,23 +166,19 @@ const batchMemos = new WeakMap<
 function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
-  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAt'> | null,
+  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
   currentBlock: AgentSessionQueueBatchBlock | undefined
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
   if (!first?.batchRevision) {
     return list
   }
-  const switchedAt = record?.providerSwitchedAt
-  // Picks keep cards out of a batch only while switching is released.
-  const pickAgent = isAgentSessionProviderSwitchReleased() ? record?.provider : undefined
+  const currentAgent = record?.provider
+  const picksApply = isAgentSessionProviderSwitchReleased()
+  const switchedAtFence = record?.providerSwitchedAtFence
+  const key = `${Number(paused)}:${currentAgent ?? ''}:${Number(picksApply)}:${switchedAtFence ?? ''}`
   const prior = batchMemos.get(list)
-  const same =
-    prior &&
-    prior.paused === paused &&
-    prior.pickAgent === pickAgent &&
-    prior.switchedAt?.epoch === switchedAt?.epoch &&
-    prior.switchedAt?.sequence === switchedAt?.sequence
+  const same = prior?.key === key
   let compatibility = prior?.compatibility
   if (!same) {
     const shown = new Set(
@@ -197,8 +190,9 @@ function publishBatchBlock(
     )
     compatibility = queueBatchCompatibility(
       rows.filter((row) => shown.has(row.messageId)),
-      switchedAt,
-      pickAgent
+      currentAgent,
+      picksApply,
+      switchedAtFence
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -213,7 +207,7 @@ function publishBatchBlock(
   if (next !== list) {
     batchSourceLists.set(next, list)
   }
-  batchMemos.set(list, { paused, switchedAt, pickAgent, compatibility, block, list: next })
+  batchMemos.set(list, { key, compatibility, block, list: next })
   return next
 }
 

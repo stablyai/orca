@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -138,8 +139,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
           .sessions.get(SESSION)!
           .journal.queuedMessages.get(messageId)
       ).toMatchObject({
-        state: 'waiting',
-        holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+        state: 'returned',
         targetSelection: { agent: 'codex' }
       })
     )
@@ -383,23 +383,25 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(await listHarnessSwitchDividers(current)).toEqual([])
   })
 
-  it('steers through the running agent and ignores its target selection', async () => {
+  it('queues a steer targeting another agent and switches once the running turn ends', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
-      hostDeps: { isProviderSwitchReleased: () => true }
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
     })
     rig = current
 
     const runningId = await current.workingSend()
-    const steered = current.send('Steer Claude', undefined, { targetSelection: { agent: 'codex' } })
-    expect(await steered.result).toMatchObject({ ok: true })
-    // This rig's agent cannot steer, so the message waits for the running turn, without its target.
+    const steered = current.send('Steer Codex', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await steered.result).toMatchObject({ ok: true, value: { queued: {} } })
     await eventually(async () => expect(await current.drafts()).toHaveLength(1))
     await current.settleAccepted(runningId, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
-    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(await listHarnessSwitchDividers(current)).toEqual([])
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
   })
 
   it('preserves the new handoff when an already-accepted pre-switch receipt repeats', async () => {
@@ -539,21 +541,23 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     )
     await current.settleAccepted(firstCodex.id, 'codex-1')
     await waitForIdleLoop(current)
-    // Release the resting Codex lease cleanly, then simulate a crash before divider append & handoff clear.
+    // Simulate a crash after the first Codex turn was accepted in the journal, before handoff was cleared on the record.
     await current.crashRestartHostFromDisk()
     await current.host.collaboratorsForTests().runtimeState.reconcileLeases(SESSION)
-    await current.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: {
-        provider: 'codex',
-        accountHome: codexHome,
-        handoff: {
-          ...recAfterSwitch.providerHandoff!,
-          dividerItemId: 'harness-switch:healed-divider'
-        },
-        switchedAtPosition: recAfterSwitch.providerSwitchedAt,
-        now: recAfterSwitch.updatedAt + 50
+    await withTestAgentSessionDatabase(current.root, (db) => {
+      const row = db
+        .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
+        .get(SESSION)
+      const persisted = JSON.parse(String(row!.record_json))
+      persisted.providerHandoff = {
+        ...recAfterSwitch.providerHandoff!,
+        dividerItemId: 'harness-switch:healed-divider'
       }
+      persisted.providerSwitchedAtFence = recAfterSwitch.providerSwitchedAtFence
+      db.prepare('UPDATE agent_session_records SET record_json = ? WHERE session_id = ?').run(
+        JSON.stringify(persisted),
+        SESSION
+      )
     })
 
     await current.crashRestartHostFromDisk()

@@ -1,9 +1,11 @@
 // Holding the lock means re-proving it on every heartbeat, not only at acquisition.
 import { dirname, relative, isAbsolute } from 'node:path'
-import { statSync, unlinkSync } from 'node:fs'
+import { unlinkSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { refreshOrcadLockTimestamp } from './orcad-lock-timestamp'
 import { startOrcadLockHeartbeat } from './orcad-lock-clone-machine'
-import { readBoundedLockFile } from './orcad-instance-lock-reclaim'
+import { readBoundedLockFile, readBoundedLockFileAsync } from './orcad-instance-lock-reclaim'
+import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   describeLockHolder,
   parseOrcadInstanceLockRecord,
@@ -38,24 +40,28 @@ export function ownsOrcadProfileDirectory(directory: string): boolean {
 
 type OrcadLockBeat = 'held' | 'lost' | 'unproven'
 
-function lockIsAbsent(lockPath: string): boolean {
+async function lockIsAbsent(lockPath: string): Promise<boolean> {
   try {
-    return !statSync(lockPath, { throwIfNoEntry: false })
-  } catch {
-    // Unstattable (e.g. a Windows delete-pending file) proves nothing; the next beat retries.
+    await stat(lockPath)
     return false
+  } catch (error) {
+    // Unstattable (e.g. a Windows delete-pending file) proves nothing; the next beat retries.
+    return hasErrorCode(error, 'ENOENT')
   }
 }
 
-/** Re-assert ownership: a removed lock lets the next starter in, so re-publish it or yield to its new holder. */
-function beatOrcadInstanceLock(
+/**
+ * Re-assert ownership: a removed lock lets the next starter in, so re-publish it or yield to its new holder.
+ * A release can land at any await, so a released beat neither restores nor judges the lock.
+ */
+async function beatOrcadInstanceLock(
   lockPath: string,
   record: OrcadLockRecord,
   publish: () => boolean,
   isHeld: () => boolean
-): OrcadLockBeat {
-  let current = readBoundedLockFile(lockPath)
-  if (current === null && lockIsAbsent(lockPath)) {
+): Promise<OrcadLockBeat> {
+  let current = await readBoundedLockFileAsync(lockPath)
+  if (current === null && (await lockIsAbsent(lockPath)) && isHeld()) {
     try {
       if (publish()) {
         console.warn(
@@ -68,7 +74,10 @@ function beatOrcadInstanceLock(
       return 'unproven'
     }
     // Another starter published between the read and the restore.
-    current = readBoundedLockFile(lockPath)
+    current = await readBoundedLockFileAsync(lockPath)
+  }
+  if (!isHeld()) {
+    return 'unproven'
   }
   const holder = parseOrcadInstanceLockRecord(current ?? '')
   if (!holder) {
@@ -105,13 +114,25 @@ export function holdOrcadInstanceLock(
   ownedProfileLocks.set(lockPath, record)
   let released = false
   let lost = false
+  let beating = false
   const isHeld = (): boolean => !released && !lost
   const stopHeartbeat = startOrcadLockHeartbeat(() => {
-    if (beatOrcadInstanceLock(lockPath, record, publish, isHeld) === 'lost') {
-      lost = true
-      stopHeartbeat()
-      onExclusivityLost()
+    // A beat still waiting on a slow disk is not stacked; the next tick after it re-proves ownership.
+    if (beating) {
+      return
     }
+    beating = true
+    void beatOrcadInstanceLock(lockPath, record, publish, isHeld)
+      .then((beat) => {
+        if (beat === 'lost' && isHeld()) {
+          lost = true
+          stopHeartbeat()
+          onExclusivityLost()
+        }
+      })
+      .finally(() => {
+        beating = false
+      })
   })
   return {
     path: lockPath,
