@@ -119,3 +119,41 @@ function barFixture(uiLanguage: 'en' | 'zh', width: number) {
 export const barEnglish = barFixture('en', 360)
 export const barChinese = barFixture('zh', 360)
 export const barChineseNarrow = barFixture('zh', 200)
+
+const FABLE_SPENT = provider('claude', {
+  session: win(15, 300, 3 * HOUR),
+  weekly: win(70, 10_080, 4 * DAY),
+  fableWeekly: win(100, 10_080, 4 * DAY)
+})
+
+export const fableSpent = defineFixture({
+  width: 600,
+  render: () => (
+    <div className="flex flex-col gap-2 bg-background p-3 text-xs">
+      {(['remaining', 'used'] as const).map((display) => (
+        <div key={display} className="flex items-center gap-3 whitespace-nowrap">
+          <span className="w-32 shrink-0 text-muted-foreground">{`Detailed · ${display}`}</span>
+          <ProviderSegment
+            p={FABLE_SPENT}
+            display={display}
+            mode="verbose"
+            countdownActive={false}
+          />
+        </div>
+      ))}
+      <div className="flex items-center gap-3 whitespace-nowrap">
+        <span className="w-32 shrink-0 text-muted-foreground">Compact · remaining</span>
+        <ProviderSegment
+          p={FABLE_SPENT}
+          display="remaining"
+          mode="compact"
+          countdownActive={false}
+        />
+      </div>
+      <div className="flex items-center gap-3 whitespace-nowrap">
+        <span className="w-32 shrink-0 text-muted-foreground">Fable only · used</span>
+        <ProviderSegment p={FABLE_ONLY} display="used" mode="verbose" countdownActive={false} />
+      </div>
+    </div>
+  )
+})

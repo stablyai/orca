@@ -359,6 +359,14 @@ export function ProviderSegment({
       ? createPoolGroupLabelIndex(p.buckets)
       : undefined
 
+  // Fable has its own label in Detailed view; the Claude bar represents ordinary usage.
+  const barSection =
+    !template && mode === 'verbose' && !compact
+      ? p.provider === 'claude'
+        ? (getTightestUsageSection(p, t, 'primary') ?? tightest)
+        : tightest
+      : null
+
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
     mode === 'compact' && (tightest || p.prepaidBalance) && !measuring
@@ -368,8 +376,8 @@ export function ProviderSegment({
   return (
     <span className={chipClass} title={compactTitle}>
       <ProviderIcon provider={provider} size={12} />
-      {!template && mode === 'verbose' && tightest && !compact ? (
-        <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
+      {barSection ? (
+        <MiniBar usedPct={clampUsedPercent(barSection.window.usedPercent)} display={display} />
       ) : null}
       {template ? (
         <CustomUsageText template={template} limits={p} display={display} now={now} />
