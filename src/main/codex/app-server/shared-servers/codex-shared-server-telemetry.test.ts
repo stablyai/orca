@@ -55,10 +55,14 @@ describe('shared Codex server isolation and telemetry', () => {
     expect(conn.closed).toBe(true)
 
     const earlyExitPool = withKnownVersion(
-      new CodexSharedServerPool(async (_l, h) => {
-        h?.onExit?.(new Error('ENOENT'), { expected: false })
-        throw new Error('ENOENT')
-      })
+      new CodexSharedServerPool(
+        async (_l, h) => {
+          h?.onExit?.(new Error('ENOENT'), { expected: false })
+          throw new Error('ENOENT')
+        },
+        undefined,
+        () => undefined
+      )
     )
     await expect(
       earlyExitPool.open(launch(), chat().handlers, { sessionId: 'c1b', skillRoots: [] })
@@ -89,10 +93,14 @@ describe('shared Codex server isolation and telemetry', () => {
     // 3. Unproven stop reports stop_unproven.
     const base = fakeCodex()
     const unprovenPool = withKnownVersion(
-      new CodexSharedServerPool(async (l, h) => {
-        const inner = await base.connect(l, h)
-        return { ...inner, close: async () => false }
-      })
+      new CodexSharedServerPool(
+        async (l, h) => {
+          const inner = await base.connect(l, h)
+          return { ...inner, close: async () => false }
+        },
+        undefined,
+        () => undefined
+      )
     )
     const connUnproven = await unprovenPool.open(launch(), chat().handlers, {
       sessionId: 'c3',
