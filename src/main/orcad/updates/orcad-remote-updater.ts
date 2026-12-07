@@ -58,6 +58,16 @@ export type OrcadRemoteUpdaterController = {
 }
 type Operation = { kind: 'checking' | 'downloading' | 'installing'; settled: Promise<void> }
 
+function requireUpdatePin(version: string | undefined): string {
+  const pin = version?.trim()
+  if (!pin) {
+    throw new Error(
+      'This server update must come from a desktop that holds the team update policy.'
+    )
+  }
+  return pin
+}
+
 export async function createOrcadRemoteUpdaterController(
   options: OrcadRemoteUpdaterSetupOptions
 ): Promise<OrcadRemoteUpdaterController> {
@@ -118,11 +128,11 @@ export async function createOrcadRemoteUpdaterController(
     }
   }
 
-  const runCheck = async (checkOptions?: UpdateCheckOptions): Promise<void> => {
+  const runCheck = async (targetTag: string): Promise<void> => {
     try {
       await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
       await assertStoreWritable()
-      const resolved = await resolveRelease({ arch, targetTag: checkOptions?.targetTag, signal })
+      const resolved = await resolveRelease({ arch, targetTag, signal })
       signal.throwIfAborted()
       if (
         !resolved.available ||
@@ -244,12 +254,11 @@ export async function createOrcadRemoteUpdaterController(
   return {
     getSnapshot,
     check: (runtimeId, checkOptions) => {
+      const targetTag = requireUpdatePin(checkOptions?.targetTag)
       assertIdle()
       status = { state: 'checking', userInitiated: true }
-      own('checking', runCheck(checkOptions))
-      const targetTag = checkOptions?.targetTag?.trim()
-      const snapshot = getSnapshot(runtimeId)
-      return targetTag ? { ...snapshot, pinnedVersion: normalizeTagToVersion(targetTag) } : snapshot
+      own('checking', runCheck(targetTag))
+      return { ...getSnapshot(runtimeId), pinnedVersion: normalizeTagToVersion(targetTag) }
     },
     download: (runtimeId) => {
       assertIdle()
@@ -265,6 +274,7 @@ export async function createOrcadRemoteUpdaterController(
       return getSnapshot(runtimeId)
     },
     install: async (runtimeId, installOptions) => {
+      const expectedVersion = requireUpdatePin(installOptions?.expectedVersion)
       assertIdle()
       const candidate = stagedCandidate
       if (
@@ -275,11 +285,7 @@ export async function createOrcadRemoteUpdaterController(
         throw new Error('remote_update_not_downloaded')
       }
       // Same tick as admission: nothing can swap the staged build between the check and the claim.
-      assertExpectedRemoteUpdateVersion(
-        installOptions?.expectedVersion,
-        status.version,
-        candidate.appVersion
-      )
+      assertExpectedRemoteUpdateVersion(expectedVersion, status.version, candidate.appVersion)
       const fromVersion = getAppVersion()
       const installing = runInstall(candidate, fromVersion)
       own('installing', installing)
