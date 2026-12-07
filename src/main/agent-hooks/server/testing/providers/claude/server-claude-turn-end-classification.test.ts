@@ -160,6 +160,50 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
       true
     )
 
+    // Promptless wakeup after an already-announced held turn (owed shell, cron/monitor, or multi-shell) must not announce at lease expiry.
+    const hNoPromptOwed = mk(pane('tab-noprompt', 12))
+    startMonitored(hNoPromptOwed)
+    vi.advanceTimersByTime(20_000)
+    expect(
+      hNoPromptOwed.send(stop(P2, { background_tasks: [] }))?.payload.turnCompletedAt
+    ).toBeUndefined()
+    vi.advanceTimersByTime(CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS + 1_000)
+    expect(hNoPromptOwed.published.at(-1)?.payload).toMatchObject({
+      state: 'done',
+      claudeUnannouncedTurnEnd: true
+    })
+    expect(hNoPromptOwed.published.at(-1)?.payload.turnCompletedAt).toBeUndefined()
+
+    const hNoPromptCron = mk(pane('tab-noprompt-cron', 13))
+    hNoPromptCron.send(ask(P1, 'watch cron'))
+    expect(
+      hNoPromptCron.send(stop(P1, { session_crons: [{ id: 'c1' }] }))?.payload.turnCompletedAt
+    ).toBeTypeOf('number')
+    vi.advanceTimersByTime(20_000)
+    const noPromptCronStop = hNoPromptCron.send(stop(P2, { session_crons: [] }))
+    expect(noPromptCronStop?.payload).toMatchObject({
+      state: 'done',
+      claudeUnannouncedTurnEnd: true
+    })
+    vi.advanceTimersByTime(CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS + 1_000)
+    expect(hNoPromptCron.published.at(-1)?.payload.turnCompletedAt).toBeUndefined()
+    expect(hNoPromptCron.published.at(-1)?.payload.claudeUnannouncedTurnEnd).toBe(true)
+
+    const hNoPromptTwo = mk(pane('tab-noprompt-two', 14))
+    hNoPromptTwo.send(ask(P1, 'two sleeps'))
+    hNoPromptTwo.send(bgShell(P1, 's1'))
+    hNoPromptTwo.send(bgShell(P1, 's2'))
+    expect(
+      hNoPromptTwo.send(stop(P1, { background_tasks: [shell('s1'), shell('s2')] }))?.payload
+        .turnCompletedAt
+    ).toBeTypeOf('number')
+    vi.advanceTimersByTime(10_000)
+    expect(
+      hNoPromptTwo.send(stop(P2, { background_tasks: [shell('s2')] }))?.payload.turnCompletedAt
+    ).toBeUndefined()
+    vi.advanceTimersByTime(CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS + 1_000)
+    expect(hNoPromptTwo.published.at(-1)?.payload.turnCompletedAt).toBeUndefined()
+
     // Unannounced Turn 1 (subagent or fast owed shell) -> wakeup Turn 2 announces once.
     const hAgent = mk(pane('tab-agent', 4))
     hAgent.send(ask(P1, 'spawn helper'))
@@ -201,15 +245,16 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
     vi.advanceTimersByTime(1)
     expect(hExp.published.at(-1)?.payload.turnCompletedAt).toBeTypeOf('number')
 
+    // Late person prompt arriving before lease expiry still promotes an unclassified plain done after an announced held turn.
     const hPlain = mk(pane('tab-plain', 7))
     hPlain.send(ask(P1, 'start cron'))
     hPlain.send(stop(P1, { session_crons: [{ id: 'c1' }] }))
     expect(hPlain.send(stop(P2, { session_crons: [] }))?.payload.claudeUnannouncedTurnEnd).toBe(
       true
     )
-    vi.advanceTimersByTime(CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS)
-    expect(hPlain.published.at(-1)?.payload.claudeUnannouncedTurnEnd).toBeUndefined()
-    expect(hPlain.published.at(-1)?.payload.turnCompletedAt).toBeTypeOf('number')
+    const promoted = hPlain.send(ask(P2, 'follow-up question'))
+    expect(promoted?.payload.claudeUnannouncedTurnEnd).toBeUndefined()
+    expect(promoted?.payload.turnCompletedAt).toBeTypeOf('number')
 
     const hCancel = mk(pane('tab-cancel', 8))
     hCancel.send(ask(P1, 'work'))

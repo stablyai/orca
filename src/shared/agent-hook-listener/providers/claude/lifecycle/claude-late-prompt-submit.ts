@@ -52,6 +52,8 @@ export function settleLateClaudePromptSubmit(
       own.turnCompletedAt = heldEnd
       own.unannouncedTurnEnd = undefined
       own.heldTurnAnnounced = claudePaneHasRunningChildWork(state, paneKey) ? true : undefined
+    } else {
+      own.heldTurnAnnounced = undefined
     }
   }
   resolvePrompt(state, paneKey, promptText)

@@ -96,7 +96,7 @@ export function unclassifiedClaudeTurnEndDeadline(
     : undefined
 }
 
-/** Promote an unclassified turn end once its lease expires without a late prompt. */
+/** Promote an unclassified turn end once its lease expires without a late prompt; promptless wakeups after an announced held turn stay silent. */
 export function settleExpiredUnclassifiedClaudeTurnEnd(
   state: HookListenerState,
   paneKey: string,
@@ -104,16 +104,37 @@ export function settleExpiredUnclassifiedClaudeTurnEnd(
 ): boolean {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
   const own = lead?.stateBeforeWait ?? lead
-  if (
-    own?.state !== 'done' ||
-    own.unclassifiedTurnCompletedAt === undefined ||
-    own.unclassifiedTurnCompletedAt + CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS > now
-  ) {
+  if (own?.state !== 'done') {
     return false
   }
-  own.turnCompletedAt = own.unclassifiedTurnCompletedAt
-  own.unclassifiedTurnCompletedAt = undefined
-  own.unannouncedTurnEnd = undefined
-  own.heldTurnAnnounced = claudePaneHasRunningChildWork(state, paneKey) ? true : undefined
-  return true
+  const hasRunningChildWork = claudePaneHasRunningChildWork(state, paneKey)
+  if (
+    own.unclassifiedTurnCompletedAt !== undefined &&
+    own.unclassifiedTurnCompletedAt + CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS <= now
+  ) {
+    if (own.heldTurnAnnounced) {
+      own.unclassifiedTurnCompletedAt = undefined
+      if (!hasRunningChildWork) {
+        own.unannouncedTurnEnd = true
+        own.heldTurnAnnounced = undefined
+      }
+      return false
+    }
+    own.turnCompletedAt = own.unclassifiedTurnCompletedAt
+    own.unclassifiedTurnCompletedAt = undefined
+    own.unannouncedTurnEnd = undefined
+    own.heldTurnAnnounced = hasRunningChildWork ? true : undefined
+    return true
+  }
+  // Promptless wakeup held by an owed notification after an announced held turn settles silently on owed expiry.
+  if (
+    own.heldTurnAnnounced &&
+    own.turnCompletedAt === undefined &&
+    own.outcome !== 'failure' &&
+    !hasRunningChildWork
+  ) {
+    own.unannouncedTurnEnd = true
+    own.heldTurnAnnounced = undefined
+  }
+  return false
 }
