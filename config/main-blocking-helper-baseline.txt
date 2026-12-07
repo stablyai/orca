@@ -1115,10 +1115,9 @@
 4 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
 2 src/main/runtime/orca-runtime-bots.ts
 1 src/main/runtime/orca-runtime.ts
-1 src/main/runtime/orchestration/crew/orchestration-projection-debt.ts # scoped revision lookup replaces database-wide data_version invalidation
-1 src/main/runtime/orchestration/crew/orchestration-projection-facts.ts # readProjectionDebt already queried SQLite and now checks a scoped revision
+1 src/main/runtime/orchestration/crew/orchestration-projection-debt.ts # scoped revision and the existing TEMP debt share a read
 16 src/main/runtime/orchestration/db/attach-orchestration-db-methods.ts
-14 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-shot O(1) revision table/trigger install at DB open plus single-row WITHOUT ROWID PK revision read replacing PRAGMA data_version
+17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 1 src/main/runtime/orchestration/db/database-file-permissions.ts
 2 src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts
 8 src/main/runtime/orchestration/db/dispatch-context/attempt-task-settlement.ts

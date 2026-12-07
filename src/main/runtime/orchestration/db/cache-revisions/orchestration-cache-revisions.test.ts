@@ -255,6 +255,19 @@ it('refreshes completion membership after a watched write commits past the pinne
       expect(snapshot.version).not.toBe(initial.version)
       expect(completions()).toEqual(['late'])
     })
+
+    writer.exec(`UPDATE orchestration_cache_revisions
+      SET projection_facts = 1e20, agent_sender_history = 1e20 WHERE id = 1`)
+    const corrupt = withPresentationCompletionSource(main.db, now, (snapshot) => snapshot)
+    const sender = readAgentSenderExternalVersions(main.db)
+    expect(corrupt.version).toMatch(/^fallback:/)
+    expect(sender.history).toMatch(/^fallback:/)
+    writer.exec("UPDATE dispatch_contexts SET completed_at = NULL WHERE id = 'late'")
+    withPresentationCompletionSource(main.db, now, (snapshot) => {
+      expect(snapshot.version).not.toBe(corrupt.version)
+      expect(completions()).toEqual([])
+    })
+    expect(readAgentSenderExternalVersions(main.db).history).not.toBe(sender.history)
   } finally {
     writer.close()
     main.close()

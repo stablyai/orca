@@ -1,4 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
+import type { SqliteRow } from '../../../../sqlite/sqlite-statement'
 import {
   CACHE_REVISIONS_TABLE_SQL,
   CACHE_REVISION_TRIGGER_PREFIX,
@@ -157,12 +158,12 @@ function formatScopeVersion(
   return `rev:${ext}:${sv}:${state.behindEpoch[scope]}`
 }
 
-function scopeReadSql(scope: OrchestrationCacheRevisionScope): string {
+function scopeReadSql(scope: OrchestrationCacheRevisionScope, extra = ''): string {
   return `SELECT
     r.${scope} AS rev,
     o.${scope} AS own,
     (SELECT data_version FROM pragma_data_version) AS dv,
-    (SELECT schema_version FROM pragma_schema_version) AS sv
+    (SELECT schema_version FROM pragma_schema_version) AS sv${extra}
    FROM main.orchestration_cache_revisions r
    JOIN temp.orchestration_cache_own_revisions o ON o.id = 1
    WHERE r.id = 1`
@@ -186,8 +187,47 @@ const READ_AGENT_SENDER_SCOPES_SQL = `SELECT
  JOIN temp.orchestration_cache_own_revisions o ON o.id = 1
  WHERE r.id = 1`
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
+function isRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function readScopeRow(db: Database.Database, sql: string): SqliteRow | undefined {
+  if (!ensureOwnRevisionTracker(db)) {
+    return undefined
+  }
+  try {
+    return db.prepare(sql).get()
+  } catch {
+    return undefined
+  }
+}
+
+function scopeVersion(
+  db: Database.Database,
+  scope: OrchestrationCacheRevisionScope,
+  row: SqliteRow | undefined
+): string {
+  const state = stateFor(db)
+  if (row && typeof row.dv === 'number' && typeof row.sv === 'number') {
+    try {
+      if (isRevision(row.rev) && isRevision(row.own) && triggersAreIntact(db, state, row.sv)) {
+        return formatScopeVersion(state, scope, row.rev, row.own, row.sv)
+      }
+    } catch {
+      return fallbackKey(db)
+    }
+    return `fallback:${row.dv}:${row.sv}`
+  }
+  return fallbackKey(db)
+}
+
+export function createProjectionDebtReader(debtSql: string) {
+  const sql = scopeReadSql('projection_facts', `, (${debtSql}) AS queued`)
+  return (db: Database.Database): { queued: boolean; version: string } => {
+    const row = readScopeRow(db, sql)
+    const queued = row?.queued ?? db.prepare(debtSql).get()?.queued
+    return { queued: queued === 1, version: scopeVersion(db, 'projection_facts', row) }
+  }
 }
 
 /**
@@ -201,28 +241,7 @@ export function readOrchestrationCacheExternalVersion(
   db: Database.Database,
   scope: OrchestrationCacheRevisionScope
 ): string {
-  const state = stateFor(db)
-  if (!ensureOwnRevisionTracker(db)) {
-    return fallbackKey(db)
-  }
-  try {
-    const row = db.prepare(READ_SCOPE_SQL[scope]).get()
-    if (
-      !row ||
-      !isFiniteNumber(row.rev) ||
-      !isFiniteNumber(row.own) ||
-      typeof row.dv !== 'number' ||
-      typeof row.sv !== 'number'
-    ) {
-      return fallbackKey(db)
-    }
-    if (!triggersAreIntact(db, state, row.sv)) {
-      return `fallback:${row.dv}:${row.sv}`
-    }
-    return formatScopeVersion(state, scope, row.rev, row.own, row.sv)
-  } catch {
-    return fallbackKey(db)
-  }
+  return scopeVersion(db, scope, readScopeRow(db, READ_SCOPE_SQL[scope]))
 }
 
 /** Reads both agent-sender scopes (`history` and `principals`) in one consistent SQLite query. */
@@ -239,10 +258,10 @@ export function readAgentSenderExternalVersions(db: Database.Database): {
     const row = db.prepare(READ_AGENT_SENDER_SCOPES_SQL).get()
     if (
       !row ||
-      !isFiniteNumber(row.h_rev) ||
-      !isFiniteNumber(row.h_own) ||
-      !isFiniteNumber(row.p_rev) ||
-      !isFiniteNumber(row.p_own) ||
+      !isRevision(row.h_rev) ||
+      !isRevision(row.h_own) ||
+      !isRevision(row.p_rev) ||
+      !isRevision(row.p_own) ||
       typeof row.dv !== 'number' ||
       typeof row.sv !== 'number'
     ) {

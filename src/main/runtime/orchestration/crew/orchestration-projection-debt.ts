@@ -1,4 +1,4 @@
-import { readOrchestrationCacheExternalVersion } from '../db/cache-revisions/orchestration-cache-revisions'
+import { createProjectionDebtReader } from '../db/cache-revisions/orchestration-cache-revisions'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 const state = 'orchestration_projection_state'
@@ -21,13 +21,13 @@ export function projectionNeedsRebuild(db: OrchestrationDb): boolean {
   return db.db.prepare(`SELECT rebuild FROM temp.${state} WHERE id = 1`).get()?.rebuild === 1
 }
 
+const readDebt = createProjectionDebtReader(
+  `SELECT (SELECT rebuild FROM temp.${state} WHERE id = 1) IS 1
+    OR EXISTS (SELECT 1 FROM temp.${dirty}) AS queued`
+)
+
 export function readProjectionDebt(db: OrchestrationDb): { queued: boolean; version: string } {
-  const version = readOrchestrationCacheExternalVersion(db.db, 'projection_facts')
-  const row = db.db
-    .prepare(`SELECT (SELECT rebuild FROM temp.${state} WHERE id = 1) AS rebuild,
-      EXISTS (SELECT 1 FROM temp.${dirty}) AS queued`)
-    .get()
-  return { queued: row?.rebuild === 1 || row?.queued === 1, version }
+  return readDebt(db.db)
 }
 
 /** Retire debt only after current source facts have loaded successfully. */
