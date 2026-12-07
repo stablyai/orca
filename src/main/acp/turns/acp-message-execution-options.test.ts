@@ -242,3 +242,66 @@ it('avoids reading option catalogs on restored sessions without unlistedChatMode
   ).resolves.toBe(true)
   expect(cursorWrites).toEqual([`model=${listedModel}`, 'effort=high'])
 })
+
+it('switches Copilot Build/Plan interactionMode via mode without disturbing allow_all permissions', async () => {
+  const copilotSpec = acpLaunchSpecFor('copilot')!
+  const options = new AcpStructuredOptions(copilotSpec.dialect)
+  const agentMode = 'https://agentclientprotocol.com/protocol/session-modes#agent'
+  const planMode = 'https://agentclientprotocol.com/protocol/session-modes#plan'
+  const makeConfig = (modeValue: string): SessionConfigOption[] => [
+    {
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      type: 'select',
+      currentValue: modeValue,
+      options: [
+        { value: agentMode, name: 'Agent' },
+        { value: planMode, name: 'Plan' }
+      ]
+    },
+    {
+      id: 'allow_all',
+      name: 'Permissions',
+      category: 'permissions',
+      type: 'select',
+      currentValue: 'auto',
+      options: [
+        { value: 'off', name: 'Manual' },
+        { value: 'auto', name: 'Assisted' },
+        { value: 'on', name: 'Allow All' }
+      ]
+    }
+  ]
+  options.adoptSession({ configOptions: makeConfig(agentMode) }, 'new')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: makeConfig(value) }
+    },
+    setModel: async () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec: copilotSpec, options } as AcpStructuredSession
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, {
+      agent: copilotSpec.agent,
+      timeoutMs: 1000,
+      key,
+      value
+    })
+  }
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'plan' }, setOption, () => true)
+  ).resolves.toBe(true)
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'plan' }, setOption, () => true)
+  ).resolves.toBe(true)
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'default' }, setOption, () => true)
+  ).resolves.toBe(true)
+  expect(writes).toEqual([`mode=${planMode}`, `mode=${agentMode}`])
+  expect(options.reportedPermissionMode(copilotSpec.permissionModeConfig?.values)).toBe('auto')
+})

@@ -72,6 +72,31 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     this.workspaceActivityFacts.refreshWorkspace(worktreeId)
   }
 
+  protected override emitAbsorbedMobileSessionAliases(
+    absorbedAliases: ReadonlyMap<string, readonly string[]>,
+    changedWorktrees: Set<string>
+  ): void {
+    super.emitAbsorbedMobileSessionAliases(absorbedAliases, changedWorktrees)
+    for (const worktreeId of absorbedAliases.keys()) {
+      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+    }
+  }
+
+  protected override emitChangedMobileSessionTabWorktrees(
+    worktreeIds: Iterable<string>,
+    delivery?: 'reconciliation',
+    desktopChatOnly?: boolean
+  ): void {
+    super.emitChangedMobileSessionTabWorktrees(worktreeIds, delivery, desktopChatOnly)
+    // Version-only desktop chat repairs do not change runtime tab membership or sidebar facts.
+    if (delivery === 'reconciliation' && desktopChatOnly) {
+      return
+    }
+    for (const worktreeId of worktreeIds) {
+      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+    }
+  }
+
   override onPtyExit(...args: Parameters<Runtime['onPtyExit']>): ReturnType<Runtime['onPtyExit']> {
     // Read first: the exit may prune the PTY's record.
     const worktreeIds = this.ptyWorktreeIds(args[0])

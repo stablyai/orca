@@ -1,15 +1,12 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { checkRunDetailsOwnerScope } from '../../source-control/checks/check-run-details-owner-scope'
 import type { Tab } from '../tab-groups/tab-types'
+import { normalizeLegacyChatGroupReferences } from './legacy-chat-tab-group-references'
 import { normalizeTerminalLayoutPtyOwnership } from '../terminal-topology/terminal-layout-pty-ownership'
 import { sanitizeTerminalLayoutPaneTitles } from '../terminal-topology/terminal-pane-title-sanitization'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { childRecord, pickStoredFields } from './stored-record-fields'
-import {
-  readCanonicalPtyOwners,
-  resolveCanonicalPtyClaim
-} from '../terminal-topology/legacy-terminal-row-claims'
 import { resolveGroupOrder, type OrderCandidate } from './workspace-layout-load-order'
 import { resolveTabGroupOwners } from '../tab-groups/tab-group-owners'
 import {
@@ -17,13 +14,13 @@ import {
   loadEditorFiles,
   resolveWorktreeId
 } from './workspace-layout-load-records'
+import { loadContentTab, loadTerminalTab } from './workspace-layout-load-tabs'
 import {
-  duplicateEditorTabAliases,
-  loadContentTab,
-  loadTerminalTab
-} from './workspace-layout-load-tabs'
+  readStoredGroupViews,
+  readStoredTerminalRowFacts,
+  resolveStoredWorkspaceTabs
+} from './workspace-layout-stored-views'
 import type { WorkspaceLoadArgs } from './workspace-layout-load-types'
-import { restoresSavedContentTab } from '../editor-tabs/saved-editor-tab-restore'
 import type { LayoutTab, LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
 import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
 import { placeHeldEmptyGroups } from '../tab-groups/held-empty-groups'
@@ -86,21 +83,7 @@ function loadTabs(args: WorkspaceReadArgs): {
   aliases: ReadonlyMap<string, string>
 } {
   const { session, key } = args
-  const aliases = duplicateEditorTabAliases(session.unifiedTabs?.[key] ?? [])
-  const rows = takeRows(args)
-  const rowByEntity = new Map(rows.map((row) => [row.id, row]))
-  const merged = new Set<string>()
-  const savedEditFilePaths = new Set(
-    (session.openFilesByWorktree?.[key] ?? []).map((file) => file.filePath)
-  )
-  // Prune transient tabs only when loading with main’s views; loads without views retain all stored tabs.
-  const viewsOf = ORCA_LAYOUT_OWNER_IS_MAIN ? args.context.editorViewsOf : undefined
-  const heldViews = viewsOf?.(key) ?? {}
-  const viewedEntities = new Set(
-    (session.unifiedTabs?.[key] ?? []).flatMap((entry) =>
-      heldViews[entry.id] ? [entry.entityId] : []
-    )
-  )
+  const resolved = resolveStoredWorkspaceTabs(session, key, takeRows(args), args.context)
   const tabs: LayoutTab[] = []
   const candidates: OrderCandidate[] = []
   const tabIds = new Set<string>()
@@ -109,14 +92,9 @@ function loadTabs(args: WorkspaceReadArgs): {
     if (tabIds.has(tab.id)) {
       tab.id = args.context.mintId(`tab:${row.id}`)
     }
-    merged.add(row.id)
     tabIds.add(tab.id)
     tabs.push(tab)
-    // Prefer the live tab-bar label over the row’s often-stale title.
-    args.facts.terminalRows[row.id] = {
-      title: entry?.label ?? row.title,
-      ...pickStoredFields(row, ['generation'])
-    }
+    args.facts.terminalRows[row.id] = readStoredTerminalRowFacts(row, entry)
     candidates.push({
       id: tab.id,
       groupId: entry?.groupId,
@@ -125,45 +103,26 @@ function loadTabs(args: WorkspaceReadArgs): {
       createdAt: tab.createdAt
     })
   }
-  for (const entry of session.unifiedTabs?.[key] ?? []) {
-    if (tabIds.has(entry.id) || aliases.has(entry.id)) {
-      continue
-    }
-    if (
-      viewsOf &&
-      entry.contentType !== 'terminal' &&
-      !restoresSavedContentTab(entry, savedEditFilePaths, () => viewedEntities.has(entry.entityId))
-    ) {
-      continue
-    }
-    if (entry.contentType === 'terminal') {
-      const row = rowByEntity.get(entry.entityId)
-      if (!row || merged.has(row.id)) {
-        continue
-      }
-      addTerminal(row, entry)
+  for (const item of resolved.unified) {
+    if (item.kind === 'terminal') {
+      addTerminal(item.row, item.entry)
     } else {
-      tabs.push(loadContentTab({ ...entry, contentType: entry.contentType }))
-      tabIds.add(entry.id)
+      tabs.push(loadContentTab(item.entry))
+      tabIds.add(item.entry.id)
       candidates.push({
-        id: entry.id,
-        groupId: entry.groupId,
-        tabBarSortOrder: entry.sortOrder,
-        createdAt: entry.createdAt
+        id: item.entry.id,
+        groupId: item.entry.groupId,
+        tabBarSortOrder: item.entry.sortOrder,
+        createdAt: item.entry.createdAt
       })
+      childRecord(args.facts.tabLabels, key)[item.entry.id] = item.entry.label
     }
-    if (entry.contentType !== 'terminal') {
-      childRecord(args.facts.tabLabels, key)[entry.id] = entry.label
-    }
-    if (entry.lastFocusedAt !== undefined) {
-      childRecord(args.view.lastFocusedAt, key)[entry.id] = entry.lastFocusedAt
+    if (item.entry.lastFocusedAt !== undefined) {
+      childRecord(args.view.lastFocusedAt, key)[item.entry.id] = item.entry.lastFocusedAt
     }
   }
   // Match window browser hydration: append orphaned browser records to the retained active group so the window never invents an unknown ID.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const browserEntities = new Set(
-      tabs.flatMap((tab) => (tab.kind === 'browser' ? [tab.entityId] : []))
-    )
+  if (resolved.orphanBrowsers.length > 0) {
     const storedGroups = session.tabGroups?.[key] ?? []
     const heldGroupIds = new Set(resolveTabGroupOwners(candidates, storedGroups).values())
     const savedActive = session.activeGroupIdByWorktree?.[key]
@@ -171,11 +130,7 @@ function loadTabs(args: WorkspaceReadArgs): {
       savedActive && heldGroupIds.has(savedActive)
         ? savedActive
         : storedGroups.find((group) => heldGroupIds.has(group.id))?.id
-    for (const record of session.browserTabsByWorktree?.[key] ?? []) {
-      if (browserEntities.has(record.id)) {
-        continue
-      }
-      const id = args.context.mintId(`browser-tab:${record.id}`)
+    for (const { id, record } of resolved.orphanBrowsers) {
       tabs.push({
         id,
         kind: 'browser',
@@ -184,7 +139,6 @@ function loadTabs(args: WorkspaceReadArgs): {
         customTitle: null,
         color: null
       })
-      browserEntities.add(record.id)
       tabIds.add(id)
       childRecord(args.facts.tabLabels, key)[id] = record.title
       candidates.push({
@@ -194,20 +148,13 @@ function loadTabs(args: WorkspaceReadArgs): {
       })
     }
   }
-  // A row outside the tab bar whose every terminal a tab-bar tab holds is a stale copy of it.
-  const canonical = readCanonicalPtyOwners(session, key, rows)
-  for (const row of rows) {
-    if (merged.has(row.id)) {
-      continue
-    }
-    const claim = resolveCanonicalPtyClaim(session, row, canonical)
-    if (claim.kind === 'subsumed') {
-      args.canonicalTabIdBySubsumedTabId.set(row.id, claim.canonicalTabId)
-    } else {
-      addTerminal(row, undefined)
-    }
+  for (const { rowId, canonicalTabId } of resolved.subsumed) {
+    args.canonicalTabIdBySubsumedTabId.set(rowId, canonicalTabId)
   }
-  return { tabs, candidates, aliases }
+  for (const row of resolved.unmergedTerminals) {
+    addTerminal(row, undefined)
+  }
+  return { tabs, candidates, aliases: resolved.aliases }
 }
 
 export function loadWorkspace(
@@ -216,18 +163,15 @@ export function loadWorkspace(
 ): WorkspaceLayout {
   const { session, key, view } = args
   const worktreeId = resolveWorktreeId(args)
-  const { tabs, candidates, aliases } = loadTabs({ ...args, recordedLeafId })
-  const storedGroups = session.tabGroups?.[key] ?? []
-  const kept = (tabId: string): string => aliases.get(tabId) ?? tabId
-  for (const group of storedGroups) {
-    const recent =
-      aliases.size > 0 && group.recentTabIds
-        ? { recentTabIds: group.recentTabIds.map(kept) }
-        : group
-    childRecord(view.groups, key)[group.id] ??= {
-      activeTabId: group.activeTabId && kept(group.activeTabId),
-      ...pickStoredFields(recent, ['recentTabIds'])
-    }
+  const loadedTabs = loadTabs({ ...args, recordedLeafId })
+  const { tabs, aliases } = loadedTabs
+  const { storedGroups, candidates } = normalizeLegacyChatGroupReferences(
+    tabs,
+    loadedTabs.candidates,
+    session.tabGroups?.[key] ?? []
+  )
+  if (storedGroups.length > 0) {
+    readStoredGroupViews(storedGroups, aliases, childRecord(view.groups, key))
   }
   const groups = resolveGroupOrder({
     storedGroups,
@@ -285,8 +229,8 @@ export function loadWorkspace(
   return placeHeldEmptyGroups(workspace, heldEmpty).workspace
 }
 
-function loadEditorViews(
-  args: WorkspaceLoadArgs,
+export function loadEditorViews(
+  args: Pick<WorkspaceLoadArgs, 'context' | 'key'>,
   tabs: WorkspaceLayout['tabs']
 ): WorkspaceLayout['editorViews'] {
   const held = args.context.editorViewsOf?.(args.key)

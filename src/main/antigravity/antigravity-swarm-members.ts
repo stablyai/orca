@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
+import { isMissingFsError } from './antigravity-brain-paths'
 
 const MAX_MEMBERS_BYTES = 256 * 1024
 
@@ -33,33 +34,49 @@ export type SwarmMemberSnapshot = {
   state: NativeChatSubagentState
 }
 
+export type SwarmMembersReadResult =
+  | { kind: 'unchanged' | 'missing' | 'invalid' | 'error' }
+  | {
+      kind: 'snapshot'
+      stat: { mtimeMs: number; size: number }
+      members: SwarmMemberSnapshot[]
+    }
+
 export async function readSwarmMembersFile(
   membersPath: string,
   prevStat: { mtimeMs: number; size: number },
   forceRead = false
-): Promise<{ stat: { mtimeMs: number; size: number }; members: SwarmMemberSnapshot[] } | null> {
+): Promise<SwarmMembersReadResult> {
   let st
   try {
     st = await stat(membersPath)
-  } catch {
-    return null
+  } catch (error) {
+    return { kind: isMissingFsError(error) ? 'missing' : 'error' }
   }
-  if (
-    !st.isFile() ||
-    st.size > MAX_MEMBERS_BYTES ||
-    (!forceRead && st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size)
-  ) {
-    return null
+  if (!st.isFile()) {
+    return { kind: 'missing' }
+  }
+  if (!forceRead && st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size) {
+    return { kind: 'unchanged' }
+  }
+  if (st.size > MAX_MEMBERS_BYTES) {
+    return { kind: 'invalid' }
+  }
+  let text: string
+  try {
+    text = await readFile(membersPath, 'utf8')
+  } catch {
+    return { kind: 'error' }
   }
   let raw: unknown
   try {
-    raw = JSON.parse(await readFile(membersPath, 'utf8'))
+    raw = JSON.parse(text)
   } catch {
-    return null
+    return { kind: 'invalid' }
   }
   const parsed = membersFileSchema.safeParse(raw)
   if (!parsed.success || !parsed.data.members) {
-    return null
+    return { kind: 'invalid' }
   }
   const members: SwarmMemberSnapshot[] = []
   for (const [name, member] of Object.entries(parsed.data.members)) {
@@ -80,11 +97,14 @@ export async function readSwarmMembersFile(
       phase === 'STOPPED' ||
       desired === 'STOPPED'
         ? 'stopped'
-        : wakeMode === 'mentions' || wakeMode === 'all' || wakeMode === 'any'
+        : wakeMode === 'mentions' ||
+            wakeMode === 'anything' ||
+            wakeMode === 'all' ||
+            wakeMode === 'any'
           ? 'idle'
           : 'working'
     const model = member.applied_model || member.model || member.desired_model
     members.push({ id, label: model ? `${name} (${model})` : name, state })
   }
-  return { stat: { mtimeMs: st.mtimeMs, size: st.size }, members }
+  return { kind: 'snapshot', stat: { mtimeMs: st.mtimeMs, size: st.size }, members }
 }

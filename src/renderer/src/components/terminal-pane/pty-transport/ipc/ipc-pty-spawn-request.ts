@@ -132,8 +132,8 @@ export async function spawnIpcPty(
     agentLaunch
   } = transportOptions
   const resumesAgent = Boolean(connectOptions.resumeProviderSession ?? resumeProviderSession)
-  const spawnIntent =
-    resumesAgent && !admittedSessionId ? connectOptions.resumeSpawnIntent : undefined
+  // Live reattaches return before the daemon's spawn gate; dead-session cold restores still spawn and must declare intent.
+  const spawnIntent = resumesAgent ? connectOptions.resumeSpawnIntent : undefined
   // Why: a reattach under an admitted session id must never stop the PTY it is reattaching.
   const replacesPtyId = admittedSessionId ? null : (connectOptions.claimReplacedPtyId?.() ?? null)
   return window.api.pty.spawn({

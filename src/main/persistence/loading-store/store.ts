@@ -5,6 +5,7 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
 import { normalizePersistedPaneIdentityState } from '../restoring-sessions/workspace-pane-normalization'
 import { moveChatReadMarksAtLoad } from '../restoring-sessions/chat-read-mark-move-at-load'
+import { migrateGroupByHostFromHostFilterAtLoad } from './profile-loading/normalize-loaded-ui-state'
 import { nameEmptyPersistedTerminalLayoutRoots } from '../restoring-sessions/empty-terminal-layout-root-repair'
 import { StoreRuntimeState, type StoreRuntimeOptions } from './store-runtime-state'
 import {
@@ -18,6 +19,7 @@ import type { PersistedState } from '../../../shared/orca-profiles/persisted-sta
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
+import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
@@ -76,7 +78,6 @@ export class Store {
   private readonly runtime: StoreRuntimeState
   private readonly domains: StoreDomains
   private readonly state: PersistedState
-  readonly profileBornThisLoad: boolean
 
   constructor(options: StoreOptions = {}) {
     if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
@@ -132,20 +133,20 @@ export class Store {
       }
     )
     const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
-    let initialState = movedReadMarks
+    const migratedUi = migrateGroupByHostFromHostFilterAtLoad(movedReadMarks)
+    this.state = migratedUi
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
     if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      initialState = createInitialHomeWorkspaceState(initialState)
+      this.state = createInitialHomeWorkspaceState(this.state)
       this.runtime.loadNeedsSave = true
     }
-    this.profileBornThisLoad = !imported && !profileDocumentExisted
-    this.runtime.state = this.state = initialState
+    this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
       this.state.ui?.activeView
     )
-    const adaptedProjectGroups = this.domains.adaptation.adaptFlatFolderScanProjectGroups()
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
+    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
@@ -174,10 +175,11 @@ export class Store {
         sweptRepoIds.length > 0
       ) {
         scheduleFullProfileSave(this.domains.scheduling)
-      } else if (movedReadMarks !== normalized.state) {
+      } else if (migratedUi !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
     }
+    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */

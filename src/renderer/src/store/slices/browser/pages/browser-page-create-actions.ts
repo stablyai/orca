@@ -35,14 +35,16 @@ export function createBrowserPageCreateActions(
       if (!workspace) {
         return null
       }
-      assertBrowserPageIdUnused(get(), options?.browserPageId)
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        assertBrowserPageIdUnused(get(), options?.browserPageId)
+      }
       const page = buildBrowserPage(
         workspaceId,
         workspace.worktreeId,
         url,
         options?.title,
         options?.browserRuntimeEnvironmentId,
-        options?.browserPageId,
+        ORCA_LAYOUT_OWNER_IS_MAIN ? options?.browserPageId : undefined,
         options?.docLocation
       )
       if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {

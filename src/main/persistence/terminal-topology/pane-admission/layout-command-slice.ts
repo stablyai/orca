@@ -1,21 +1,26 @@
 // The ids a layout command names, so main loads only the workspaces it can read. Null keeps a whole-partition load:
 // a command that reads ids the slice does not tie (browser pages, renamed editor files, live terminals) or several workspaces.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
 import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
-import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
+import {
+  isReplayingFullSlicedOracle,
+  noteSliceUsedForOracle,
+  oracleNow
+} from './sliced-command-load-oracle'
 
 function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
   const { workspace } = command
@@ -74,13 +79,20 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
         leafIds: [],
         groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId]
       }
+    // A chat open reads its own workspace and checks its drawn id against every workspace's tabs.
+    case 'openAgentSessionTab':
+      return {
+        workspace,
+        tabIds: [command.tabId, command.afterTabId],
+        leafIds: [],
+        groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId]
+      }
     case 'promotePreviewTab':
       return { workspace, tabIds: [command.tabId], leafIds: [] }
     case 'applyDefaultTabs':
     case 'closeBrowserPage':
     case 'movePaneToNewTab':
     case 'moveTabToWorkspace':
-    case 'openAgentSessionTab':
     case 'openBrowserPage':
     case 'openBrowserTab':
     case 'openRoomTab':
@@ -100,7 +112,7 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
 
 /** Main-owned layouts load only the workspaces the command can read, so its cost does not grow with the partition. */
 export function loadLayoutCommand(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
@@ -153,4 +165,21 @@ export function withSliceViews(
     delete next[key]
   }
   return Object.assign(next, changed)
+}
+
+export function pruneClosedTabTombstonesForCommand(
+  command: LayoutCommand,
+  session: WorkspaceSessionState
+): { session: WorkspaceSessionState; pruned: boolean } {
+  if (command.type !== 'closeTabs' || !command.recordClose) {
+    return { session, pruned: false }
+  }
+  const records = session.closedTerminalTabTombstonesByTabId
+  const now =
+    import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleNow() : Date.now()
+  const kept = pruneClosedTerminalTabTombstones(records, now)
+  return {
+    session: { ...session, closedTerminalTabTombstonesByTabId: kept },
+    pruned: Object.keys(kept).length !== Object.keys(records ?? {}).length
+  }
 }

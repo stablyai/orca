@@ -1,7 +1,7 @@
 // Persist runtime pane membership before spawning through the same layout model used by client commands.
 
 import { randomUUID } from 'node:crypto'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { locatePane } from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type {
@@ -22,15 +22,21 @@ import {
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { recordCleanCommittedSlice } from './committed-slice-projection'
 import {
   followRemoteSessionAfterPaneClose,
   followRemoteSessionAfterPaneDetach
 } from '../pane-moves/pane-remote-session-follow'
-import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { closedIds, heldTabAdmission, takenIds } from './held-tab-pane-admission'
 import { loadPaneChange } from './pane-admission-change'
-import { loadLayoutCommand, slicedRecords, withSliceViews } from './layout-command-slice'
+import {
+  loadLayoutCommand,
+  pruneClosedTabTombstonesForCommand,
+  slicedRecords,
+  withSliceViews
+} from './layout-command-slice'
 import {
   heldLayoutLoadContext,
   heldLayoutOfModel,
@@ -68,8 +74,31 @@ export type LayoutLiveContext = Pick<
   'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed'
 >
 
+function applyPaneMutation(
+  hostId: WorkspaceSessionPartitionId,
+  loaded: LoadedWorkspaceLayout,
+  sliced: boolean,
+  command: LayoutCommand,
+  write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
+): PaneLayoutChange<LayoutApplyOutcome> {
+  let committedModel: WorkspaceLayoutModel | null = null
+  const change = applyToSession(loaded, command, false, {}, (after, model) => {
+    committedModel = model
+    return write ? write(after) : after
+  })
+  if (sliced) {
+    recordCleanCommittedSlice(
+      change.session,
+      hostId,
+      Object.keys(loaded.layout.workspaces),
+      committedModel
+    )
+  }
+  return change
+}
+
 export function admitPaneToSession(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   admission: TerminalPaneAdmission
 ): PaneLayoutChange<TerminalPaneAdmissionOutcome> {
@@ -84,7 +113,7 @@ export function admitPaneToSession(
     )
   }
   const leafId = admission.type === 'createTerminalTab' ? admission.leafId : admission.newLeafId
-  const { loaded, write } = loadPaneChange(hostId, session, {
+  const { loaded, sliced, write } = loadPaneChange(hostId, session, {
     workspace: admission.workspace,
     tabIds: [admission.tabId],
     leafIds: admission.type === 'createTerminalTab' ? [leafId] : [admission.leafId, leafId],
@@ -101,12 +130,12 @@ export function admitPaneToSession(
   if (held) {
     return { value: held, session: null }
   }
-  const change = applyToSession(loaded, admission, false, {}, write)
+  const change = applyPaneMutation(hostId, loaded, sliced, admission, write)
   return { ...change, value: change.value.ok ? 'admitted' : change.value.code }
 }
 
 export function withdrawPaneFromSession(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   pane: CommandOf<'closePane'>
 ): PaneLayoutChange<LayoutRefusalCode | null> {
@@ -118,12 +147,12 @@ export function withdrawPaneFromSession(
       withdrawPaneFromSession(hostId, session, pane)
     )
   }
-  const { loaded, write } = loadPaneChange(hostId, session, {
+  const { loaded, sliced, write } = loadPaneChange(hostId, session, {
     workspace: pane.workspace,
     tabIds: [pane.tabId],
     leafIds: [pane.leafId]
   })
-  const change = applyToSession(loaded, pane, false, {}, write)
+  const change = applyPaneMutation(hostId, loaded, sliced, pane, write)
   return { ...change, value: change.value.ok ? null : change.value.code }
 }
 
@@ -138,7 +167,7 @@ function touchedRecords(
 
 /** Mint IDs in main and rewrite only changed records, preserving unnormalized untouched rows. */
 export function applyCommandToSession(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   command: LayoutCommand,
   /** In-memory views absent from saved sessions. */
@@ -162,31 +191,50 @@ export function applyCommandToSession(
     return { value: taken, session: null }
   }
   let prunedElsewhere = false
-  const change = applyToSession(loaded, command, views !== undefined, live, (after) => {
+  let committedModel: WorkspaceLayoutModel | null = null
+  let patchedSession: WorkspaceSessionState | null = null
+  const change = applyToSession(loaded, command, views !== undefined, live, (after, model) => {
     const patched = sliced
       ? slicedRecords(session, loaded, after)
       : touchedRecords(session, loaded, after)
     if (!patched) {
       return null
     }
-    const pruned = prunedOnRecord(command, patched)
+    const pruned = pruneClosedTabTombstonesForCommand(command, patched)
     prunedElsewhere = pruned.pruned
-    return followRemoteSessionAfterPaneDetach(
+    const next = followRemoteSessionAfterPaneDetach(
       command,
       followRemoteSessionAfterPaneClose(command, session, pruned.session)
     )
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && sliced && !pruned.pruned && next !== patched) {
+      noteSlicedSessionPatch(patched, next, [])
+    }
+    if (sliced && !pruned.pruned && next === pruned.session) {
+      committedModel = model
+      patchedSession = patched
+    }
+    return next
   })
   const withViews =
     sliced && views && change.views
       ? { ...change, views: withSliceViews(views, loaded.layout, change.views) }
       : change
+  if (!prunedElsewhere) {
+    recordCleanCommittedSlice(
+      withViews.session,
+      hostId,
+      Object.keys(loaded.layout.workspaces),
+      committedModel,
+      patchedSession
+    )
+  }
   // Pruned closed-tab records can belong to any workspace.
   return prunedElsewhere ? { ...withViews, workspaces: undefined } : withViews
 }
 
 /** Apply renames on one partition load; return each refused rename and code. */
 export function applyRenamesToSession(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   renames: readonly CommandOf<'renameTab'>[]
 ): PaneLayoutChange<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
@@ -219,7 +267,10 @@ function applyToSession(
   command: LayoutCommand,
   keepsViews: boolean,
   live: LayoutLiveContext,
-  write: (after: WorkspaceSessionState) => WorkspaceSessionState | null = (after) => after
+  write: (
+    after: WorkspaceSessionState,
+    model: WorkspaceLayoutModel
+  ) => WorkspaceSessionState | null = (after) => after
 ): PaneLayoutChange<LayoutApplyOutcome> {
   const closed = closedIds(loaded.layout, command)
   if (closed) {
@@ -237,11 +288,13 @@ function applyToSession(
     droppedLeafReason: 'live-edit'
   })
   // An unchanged model writes, publishes and reloads nothing; its effects (a live start) still run.
-  const changed = applied.ok && applied.model !== loaded.layout
+  const changed = applied.ok && (!ORCA_LAYOUT_OWNER_IS_MAIN || applied.model !== loaded.layout)
   return applied.ok
     ? {
         value: { ok: true, result: applied.result },
-        session: changed ? write(saveWorkspaceLayout({ ...loaded, layout: applied.model })) : null,
+        session: changed
+          ? write(saveWorkspaceLayout({ ...loaded, layout: applied.model }), applied.model)
+          : null,
         effects: applied.effects,
         workspaces: replacedWorkspaces(loaded.layout, applied.model),
         ...(keepsViews && changed ? { views: heldLayoutOfModel(applied.model) } : {})
@@ -264,21 +317,4 @@ function replacedWorkspaces(
     }
   }
   return keys
-}
-
-function prunedOnRecord(
-  command: LayoutCommand,
-  session: WorkspaceSessionState
-): { session: WorkspaceSessionState; pruned: boolean } {
-  if (command.type !== 'closeTabs' || !command.recordClose) {
-    return { session, pruned: false }
-  }
-  const records = session.closedTerminalTabTombstonesByTabId
-  const now =
-    import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleNow() : Date.now()
-  const kept = pruneClosedTerminalTabTombstones(records, now)
-  return {
-    session: { ...session, closedTerminalTabTombstonesByTabId: kept },
-    pruned: Object.keys(kept).length !== Object.keys(records ?? {}).length
-  }
 }

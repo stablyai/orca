@@ -1,3 +1,4 @@
+import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { RuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
 import {
@@ -22,13 +23,28 @@ type BrowserTabCreatePublicationBridge = Pick<
 
 export type BrowserTabCreatePublicationHost = {
   getAgentBrowserBridge(): BrowserTabCreatePublicationBridge | null
-  getRuntimeBrowserPageRegistry(): Pick<RuntimeBrowserPageRegistry, 'yieldSelection'>
+  getRuntimeBrowserPageRegistry(): Pick<RuntimeBrowserPageRegistry, 'yieldSelection' | 'getPage'>
   markHeadlessBrowserSessionTabActive?(
     worktreeId: string | undefined,
     browserPageId: string,
     options: BrowserSessionTabSelectionOptions
   ): Promise<void>
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
+  notifyBrowserPageList(page: ClientPageList): void
+}
+
+/** A client page's tab changed: the list that holds the page hears; an engine tab's, its workspace. */
+function notifyPublishedTab(
+  host: BrowserTabCreatePublicationHost,
+  browserPageId: string,
+  worktreeId: string
+): void {
+  const page = host.getRuntimeBrowserPageRegistry().getPage(browserPageId)
+  if (page) {
+    host.notifyBrowserPageList(page)
+  } else {
+    host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
+  }
 }
 
 export type BrowserSessionTabSelectionOptions = {
@@ -114,6 +130,8 @@ export function resolveBrowserTabCreateFocus(request: {
   activate?: boolean
   navigation?: RuntimeNavigationTarget
   clientKind?: 'mobile' | 'runtime'
+  /** False for a teammate in a list not theirs: the host's active page stays the host's. */
+  selectsHostList?: boolean
 }): BrowserTabCreateFocusResolution {
   const navigation = resolveRuntimeNavigationTarget({
     navigation: request.navigation,
@@ -124,7 +142,8 @@ export function resolveBrowserTabCreateFocus(request: {
     navigation,
     selects,
     focusesHost: selects && navigationTargetsHost(navigation),
-    startsActive: browserTabCreateClientPageStartsActive(request.activate)
+    startsActive:
+      request.selectsHostList !== false && browserTabCreateClientPageStartsActive(request.activate)
   }
 }
 
@@ -176,7 +195,7 @@ export async function publishSwitchedBrowserSessionTab(
 ): Promise<void> {
   const rules = BROWSER_TAB_SWITCH_PUBLICATION_RULES[publication.placementKind]
   if (rules.notifiesSessionTabsChanged && publication.worktreeId !== undefined) {
-    host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
+    notifyPublishedTab(host, publication.browserPageId, publication.worktreeId)
   }
   if (rules.marksSessionTabFocus && browserTabSwitchTakesFocus(publication.focus)) {
     // Only the CLI asks a switch for focus, and it has no screen: every screen shows the tab.
@@ -199,7 +218,7 @@ export async function publishCreatedBrowserSessionTab(
     (rules.notifiesSessionTabsChanged || (rules.activatesBridgeTab && leavesAgentTab)) &&
     publication.worktreeId !== undefined
   ) {
-    host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
+    notifyPublishedTab(host, publication.browserPageId, publication.worktreeId)
   }
   if (rules.activatesBridgeTab && !leavesAgentTab) {
     const bridge = host.getAgentBrowserBridge()

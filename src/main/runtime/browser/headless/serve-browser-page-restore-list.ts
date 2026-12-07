@@ -29,7 +29,7 @@ export function startableSavedPages(
     const shown = tab.activePageId ?? tab.pageIds?.[0]
     const pageIds = allPages && tab.pageIds?.length ? tab.pageIds : shown ? [shown] : []
     return pageIds.flatMap((pageId) => {
-      const page = findSavedBrowserPage(session, worktreeId, pageId)?.page
+      const page = session.browserPagesByWorkspace?.[tab.id]?.find((entry) => entry.id === pageId)
       // A document page is one desktop's; a remote page belongs to the host that ran it.
       if (!page || page.docLocation || page.remoteBrowserPageId) {
         return []

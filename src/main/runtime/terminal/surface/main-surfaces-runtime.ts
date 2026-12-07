@@ -5,6 +5,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
 import { mainTerminalSurfaces, startedMainTerminalSurfaces } from './main-terminal-surfaces'
+import { createMainRowExternalChangeReader } from './main-owned-session-rows'
 import { savedSessionTabsOf } from './terminal-surface-index'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
@@ -44,7 +45,16 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return graph
     }
+    const ownedBefore = this.activeScopedTitleAuthority
+      ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
+      : null
     const composed = this.mainSurfaces().withMainSurfaces(windowId, graph)
+    if (ownedBefore && this.activeScopedTitleAuthority) {
+      this.activeScopedTitleAuthority.recordOwnershipChange(
+        ownedBefore,
+        this.mainSurfaces().ownedWorkspaces()
+      )
+    }
     if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
       const generation = 'rendererGeneration' in graph ? graph.rendererGeneration : null
       const { reset } = this.viewReports.recordWindow(
@@ -94,6 +104,21 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   private readBrowserTabLiveRow: BrowserTabLiveRowReader = () => NO_LIVE_PAGE
+  private readExternalRowChanges: ReturnType<typeof createMainRowExternalChangeReader> | null = null
+
+  private externalRowChanges(since: unknown) {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      throw new Error('layout_owner_disabled')
+    }
+    this.readExternalRowChanges ??= createMainRowExternalChangeReader({
+      store: () => this.store,
+      viewReports: this.viewReports,
+      heldRows: this.mobileSessionTabsByWorktree,
+      hasHostWindow: () => this.hasHostWindow(),
+      rendererGeneration: () => this.rendererGeneration
+    })
+    return this.readExternalRowChanges(since)
+  }
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
   setBrowserTabLiveRowReader(reader: BrowserTabLiveRowReader): void {
@@ -179,9 +204,19 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       store: () => this.store,
       reads: () => this.workspaceLayoutReads,
       homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+      routeListingToken: () => this.resolvedWorktrees.peek()?.worktrees,
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
       // Certified exit only: a dropped relay leaves records disconnected but unverifiable.
       exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
+      isLeafBoundToPty: (tabId, leafId, ptyId) => {
+        const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
+        return (
+          leaf !== undefined &&
+          leaf.ptyId === ptyId &&
+          leaf.connected &&
+          leaf.writable === (this.graphStatus === 'ready')
+        )
+      },
       paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
       publish: (publisher, next) => {
@@ -193,12 +228,14 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         }
       },
       heldRows: () => this.mobileSessionTabsByWorktree,
-      replaceHeldRows: (worktreeId, next) => {
+      replaceHeldRows: (worktreeId, next, projectedOrder) => {
         const before = this.mobileSessionTabsByWorktree.get(worktreeId)
         // A store that keeps the rows it holds has nothing new for clients.
-        if (this.storeMobileSessionSnapshot(worktreeId, next) !== before) {
+        const changed = this.storeMobileSessionSnapshot(worktreeId, next, projectedOrder) !== before
+        if (changed) {
           this.scheduleMobileSessionTabsChanged(worktreeId)
         }
+        return changed
       },
       fenceRows: (rows) => {
         this.nativeChatDraftResolutions.reconcile(rows)
@@ -213,7 +250,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
-      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId)
+      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
+      externalRowChanges: (since) => this.externalRowChanges(since)
     })
     return mainTerminalSurfaces(this, host)
   }
@@ -224,7 +262,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     }
     const ids = new Set(
       getRuntimeBrowserPageRegistry(this)
-        .listPages(worktreeId)
+        .pagesOf(worktreeId)
         .map((page) => page.browserPageId)
     )
     const backend = this.offscreenBrowserBackend

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { useAppStore } from '@/store/index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -26,36 +27,39 @@ afterEach(() => {
 })
 
 describe('followWorkspaceSleep reopen during sleep', () => {
-  it('remounts slept tabs without remounting a tab that has a live PTY', async () => {
-    const sleptTab = makeTab('tab-slept', 'pty-slept', 0)
-    const liveTab = makeTab('tab-live', 'pty-live', 1)
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'remounts slept tabs without remounting a tab that has a live PTY',
+    async () => {
+      const sleptTab = makeTab('tab-slept', 'pty-slept', 0)
+      const liveTab = makeTab('tab-live', 'pty-live', 1)
 
-    useAppStore.setState({
-      activeWorktreeId: WT,
-      tabsByWorktree: { [WT]: [sleptTab] },
-      ptyIdsByTabId: { [sleptTab.id]: ['pty-slept'] }
-    })
+      useAppStore.setState({
+        activeWorktreeId: WT,
+        tabsByWorktree: { [WT]: [sleptTab] },
+        ptyIdsByTabId: { [sleptTab.id]: ['pty-slept'] }
+      })
 
-    followWorkspaceSleep({ worktreeId: WT, phase: 'started' }, { keepBrowserTabs: true })
-    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+      followWorkspaceSleep({ worktreeId: WT, phase: 'started' }, { keepBrowserTabs: true })
+      expect(useAppStore.getState().activeWorktreeId).toBeNull()
 
-    // User reopens the workspace and opens a live tab before the sleep commits.
-    useAppStore.setState((current) => ({
-      activeWorktreeId: WT,
-      tabsByWorktree: { ...current.tabsByWorktree, [WT]: [sleptTab, liveTab] },
-      ptyIdsByTabId: { ...current.ptyIdsByTabId, [liveTab.id]: ['pty-live'] }
-    }))
+      // User reopens the workspace and opens a live tab before the sleep commits.
+      useAppStore.setState((current) => ({
+        activeWorktreeId: WT,
+        tabsByWorktree: { ...current.tabsByWorktree, [WT]: [sleptTab, liveTab] },
+        ptyIdsByTabId: { ...current.ptyIdsByTabId, [liveTab.id]: ['pty-live'] }
+      }))
 
-    await followWorkspaceSleep(
-      { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: null, records: null },
-      { keepBrowserTabs: true }
-    )
+      await followWorkspaceSleep(
+        { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: null, records: null },
+        { keepBrowserTabs: true }
+      )
 
-    const tabs = useAppStore.getState().tabsByWorktree[WT] ?? []
-    expect(tabs.find((tab) => tab.id === sleptTab.id)?.generation).toBe(1)
-    expect(tabs.find((tab) => tab.id === liveTab.id)?.generation).toBe(0)
-    expect(tabs.find((tab) => tab.id === liveTab.id)?.pendingActivationSpawn).toBeUndefined()
-  })
+      const tabs = useAppStore.getState().tabsByWorktree[WT] ?? []
+      expect(tabs.find((tab) => tab.id === sleptTab.id)?.generation).toBe(1)
+      expect(tabs.find((tab) => tab.id === liveTab.id)?.generation).toBe(0)
+      expect(tabs.find((tab) => tab.id === liveTab.id)?.pendingActivationSpawn).toBeUndefined()
+    }
+  )
 
   it('leaves tabs untouched on an ended notice when every tab already has a live PTY', async () => {
     const liveTab = makeTab('tab-live', 'pty-live', 0)

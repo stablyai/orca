@@ -19,6 +19,8 @@
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
 1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
+1 src/renderer/src/components/bots/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
+1 src/renderer/src/components/bots/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
@@ -45,7 +47,7 @@
 1 src/renderer/src/components/integrations/source-control/source-control-preflight-card-status.ts
 2 src/renderer/src/components/integrations/source-control/token-source-control-integration-cards.tsx
 1 src/renderer/src/components/integrations/task-trackers/jira-connect-dialog.tsx
-3 src/renderer/src/components/integrations/task-trackers/jira-integration-card.tsx
+2 src/renderer/src/components/integrations/task-trackers/jira-integration-card.tsx
 1 src/renderer/src/components/integrations/task-trackers/linear-api-key-dialog.tsx
 2 src/renderer/src/components/integrations/task-trackers/linear-integration-card.tsx
 1 src/renderer/src/components/native-chat/media/visuals/NativeChatVisualFrame.tsx

@@ -1,8 +1,12 @@
 // Write a pane admission's change back: a sliced load patches key by key, a whole load keeps its build's write.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import {
+  loadWorkspaceLayoutWithoutReport,
+  workspaceKeys
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
@@ -49,13 +53,17 @@ export function patchSlicedSession(
     const map = fields[field]
     return isRecord(map) && Object.keys(map).length === 0
   })
+  const sliceKeys = [...new Set([...workspaceKeys(from), ...workspaceKeys(to)])]
   if (dropped.length === 0) {
+    noteSlicedSessionPatch(stored, patched, sliceKeys)
     return patched
   }
   const trimmed: Record<string, unknown> = { ...patched }
   dropped.forEach((field) => delete trimmed[field])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the patched session minus empty maps.
-  return trimmed as unknown as WorkspaceSessionState
+  const result = trimmed as unknown as WorkspaceSessionState
+  noteSlicedSessionPatch(stored, result, sliceKeys)
+  return result
 }
 
 /**
@@ -64,11 +72,12 @@ export function patchSlicedSession(
  * (workspace-layout-record-patch.ts).
  */
 export function loadPaneChange(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   ids: PaneCommandIds
 ): {
   loaded: LoadedWorkspaceLayout
+  sliced: boolean
   write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 } {
   const { loaded, slice } =
@@ -82,11 +91,13 @@ export function loadPaneChange(
   if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice !== undefined) {
     noteSliceUsedForOracle()
   }
+  const sliced = slice !== undefined
   if (!slice && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { loaded }
+    return { loaded, sliced }
   }
   return {
     loaded,
+    sliced,
     write: (after) => {
       const before = saveWorkspaceLayout(loaded)
       const patched = !slice

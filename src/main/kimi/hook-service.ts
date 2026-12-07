@@ -49,8 +49,6 @@ function getKimiHome(): string {
   return process.env.KIMI_CODE_HOME?.trim() || join(homedir(), '.kimi-code')
 }
 
-export { getConfigPath as getKimiHookConfigPath }
-
 function getConfigPath(): string {
   return join(getKimiHome(), 'config.toml')
 }
@@ -72,7 +70,6 @@ function getManagedScriptPath(): string {
 }
 
 export function getManagedCommand(scriptPath: string): string {
-  // Forward slashes preserve ownership matching against still-escaped TOML literals.
   return process.platform === 'win32'
     ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)

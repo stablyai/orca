@@ -87,16 +87,25 @@ describe('host layout owner', () => {
             : [['orca']]
           for (const argv of argvs) {
             const settled = runBanner({ argv, env, flag, buildEnabled })
-            expect(
-              settled.ORCA_LAYOUT_OWNER_RESOLVED,
-              JSON.stringify({ argv, flag, env, buildEnabled })
-            ).toBe(expected)
+            if (buildEnabled) {
+              expect(
+                settled.ORCA_LAYOUT_OWNER_RESOLVED,
+                JSON.stringify({ argv, flag, env, buildEnabled })
+              ).toBe(expected)
+            } else {
+              // Shipped switch-off builds emit no banner and leave process.env untouched.
+              expect(settled, JSON.stringify({ argv, flag, env, buildEnabled })).toEqual(env)
+            }
           }
           if (server) {
             const orcadEnv = { ...env }
             settleServerLayoutOwnerEnv(orcadEnv, buildEnabled)
-            expect(orcadEnv.ORCA_LAYOUT_OWNER_RESOLVED).toBe(expected)
-            expect(orcadEnv.ORCA_LAYOUT_OWNER).toBeUndefined()
+            if (buildEnabled) {
+              expect(orcadEnv.ORCA_LAYOUT_OWNER_RESOLVED).toBe(expected)
+              expect(orcadEnv.ORCA_LAYOUT_OWNER).toBeUndefined()
+            } else {
+              expect(orcadEnv).toEqual(env)
+            }
           }
         }
       }
@@ -111,13 +120,36 @@ describe('host layout owner', () => {
     ).toBe('window')
   })
 
-  it('resolves before index.js loads any chunk that could hold the switch module', () => {
-    const banner = createMainEntryPostBanner(
-      { fileName: 'index.js', moduleIds: [MAIN_BUILD_ENTRY_POINTS.index] },
-      () => ''
-    )
-    expect(resolvesLayoutOwnerBeforeModules(`${banner}require("./chunks/shared.js")`)).toBe(true)
-    expect(resolvesLayoutOwnerBeforeModules(`require("./chunks/shared.js")\n${banner}`)).toBe(false)
+  it('resolves before index.js loads any chunk in switch-on builds and omits the banner in switch-off builds', () => {
+    const previous = process.env.ORCA_LAYOUT_OWNER
+    try {
+      process.env.ORCA_LAYOUT_OWNER = 'main'
+      const switchOnBanner = createMainEntryPostBanner(
+        { fileName: 'index.js', moduleIds: [MAIN_BUILD_ENTRY_POINTS.index] },
+        () => ''
+      )
+      expect(
+        resolvesLayoutOwnerBeforeModules(`${switchOnBanner}require("./chunks/shared.js")`)
+      ).toBe(true)
+      expect(
+        resolvesLayoutOwnerBeforeModules(`require("./chunks/shared.js")\n${switchOnBanner}`)
+      ).toBe(false)
+
+      delete process.env.ORCA_LAYOUT_OWNER
+      const switchOffBanner = createMainEntryPostBanner(
+        { fileName: 'index.js', moduleIds: [MAIN_BUILD_ENTRY_POINTS.index] },
+        () => ''
+      )
+      expect(
+        resolvesLayoutOwnerBeforeModules(`${switchOffBanner}require("./chunks/shared.js")`)
+      ).toBe(false)
+    } finally {
+      if (previous === undefined) {
+        delete process.env.ORCA_LAYOUT_OWNER
+      } else {
+        process.env.ORCA_LAYOUT_OWNER = previous
+      }
+    }
   })
 
   it('settles in orcad before anything imports the switch module', () => {

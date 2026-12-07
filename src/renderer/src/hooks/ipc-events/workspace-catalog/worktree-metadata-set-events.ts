@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { applyHostSleptTerminals } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { applyHostWorktreeTerminalSleepState } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
 import {
@@ -89,7 +90,9 @@ export function applyHostWorkspaceRowEvent(
 ): boolean {
   if (event.type === 'worktreeTerminalSleepState') {
     applyHostWorktreeTerminalSleepState(environmentId, event)
-    applyHostSleptTerminals(environmentId, event)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      applyHostSleptTerminals(environmentId, event)
+    }
     return true
   }
   if (event.type === 'workspaceMetadataSet') {

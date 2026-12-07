@@ -17,7 +17,7 @@ import {
 export type DispatchCreatorTurnSource = NonNullable<DispatchContextRow['creator_turn_source']>
 
 /** The system root is internal host-local coordinator code; never let callers select it to bypass depth. */
-export type DispatchCreator =
+export type DispatchCreator = (
   | { kind: 'system' }
   | {
       kind: 'terminal'
@@ -31,6 +31,10 @@ export type DispatchCreator =
     }
   /** A structured session with no terminal handle, identified by its Orca session id alone. */
   | { kind: 'session'; orcaSessionId: OrcaSessionId; turnSource?: DispatchCreatorTurnSource }
+) & {
+  /** Whose work a Dispatch it creates is (`DispatchStarter`), stamped on the row once. */
+  starter?: string
+}
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
 export function recordedCreatorIdentity(creator: DispatchCreator): {
@@ -38,13 +42,16 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
   creatorPaneKey: string | null
   creatorOrcaSessionId: OrcaSessionId | null
   creatorTurnSource: DispatchCreatorTurnSource | null
+  creatorStarter: string | null
 } {
+  const creatorStarter = creator.starter ?? null
   if (creator.kind === 'system') {
     return {
       creatorHandle: null,
       creatorPaneKey: null,
       creatorOrcaSessionId: null,
-      creatorTurnSource: null
+      creatorTurnSource: null,
+      creatorStarter
     }
   }
   const creatorTurnSource = creator.turnSource ?? null
@@ -53,14 +60,16 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorHandle: null,
       creatorPaneKey: null,
       creatorOrcaSessionId: creator.orcaSessionId,
-      creatorTurnSource
+      creatorTurnSource,
+      creatorStarter
     }
   }
   return {
     creatorHandle: creator.handle,
     creatorPaneKey: creator.paneKey ?? null,
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
-    creatorTurnSource
+    creatorTurnSource,
+    creatorStarter
   }
 }
 

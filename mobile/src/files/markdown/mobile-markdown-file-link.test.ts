@@ -27,9 +27,36 @@ describe('Markdown preview file links', () => {
     })
   })
 
-  it.each(['../../private.md', '/private.md', 'C:\\private.md', '\\\\host\\file.md', '', 'a\0b'])(
-    'refuses paths outside the workspace: %s',
-    (path) => expect(mobileMarkdownFileLink(params, path)).toBeNull()
+  it.each([
+    ['src/a.ts:30#L10-L20', 'docs/src/a.ts'],
+    ['src/a.ts:30:5#L10-L20', 'docs/src/a.ts'],
+    ['notes/b.md:12#L10', 'docs/notes/b.md']
+  ])('lets a #L fragment replace a :line path suffix: %s', (href, relativePath) => {
+    const link = routeMarkdownHref(href)
+    if (link.kind !== 'file') {
+      throw new Error('Expected file link')
+    }
+    expect(mobileMarkdownFileLink(params, link.pathText)?.params).toEqual({
+      hostId: 'remote-host',
+      worktreeId: 'folder-workspace',
+      worktreeName: 'Project',
+      source: 'worktree',
+      relativePath,
+      line: '10'
+    })
+  })
+
+  it.each([
+    '../../private.md',
+    '/private.md',
+    '~/private.md',
+    'C:\\private.md',
+    'C:private.md',
+    '\\\\host\\file.md',
+    '',
+    'a\0b'
+  ])('refuses paths outside the workspace: %s', (path) =>
+    expect(mobileMarkdownFileLink(params, path)).toBeNull()
   )
 
   it('does not reuse terminal artifact grants for another file', () => {

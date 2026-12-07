@@ -4,7 +4,7 @@ import {
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { WorkerDispatchState } from '../orchestration-records'
 import { dispatchCompletionEpoch } from '../dispatch-context/dispatch-completion-epoch'
-import type { OrchestrationDb } from '../orchestration-db'
+import type { OrchestrationDbConnection } from '../orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 
@@ -43,7 +43,7 @@ export const WORKER_DISPATCH_WORKTREE_INDEX_SQL = `
 
 /** Workspaces a worker start created, keyed by worktree id. Pass `worktreeIds` to seek only those targets. */
 export function listWorkerCreatedWorktrees(
-  db: OrchestrationDb,
+  db: OrchestrationDbConnection,
   worktreeIds?: readonly string[]
 ): Map<string, WorkerCreatedWorktree> {
   const scopedWorktreeIds = worktreeIds ? [...new Set(worktreeIds)] : null
@@ -87,7 +87,7 @@ export function listWorkerCreatedWorktrees(
 }
 
 function readWorkerWorktreeUseRows(
-  db: OrchestrationDb,
+  db: OrchestrationDbConnection,
   scopedWorktreeIds: readonly string[] | null
 ): WorkerWorktreeUseRow[] {
   if (scopedWorktreeIds === null) {
@@ -123,7 +123,7 @@ function readWorkerWorktreeUseRows(
 }
 
 function readWorkerTerminalRows(
-  db: OrchestrationDb,
+  db: OrchestrationDbConnection,
   scopedWorktreeIds: readonly string[] | null,
   useRows: readonly WorkerWorktreeUseRow[]
 ): WorkerTerminalRow[] {
@@ -179,7 +179,7 @@ function readWorkerTerminalRows(
 }
 
 function readWorkerTerminals(
-  db: OrchestrationDb,
+  db: OrchestrationDbConnection,
   scopedWorktreeIds: readonly string[] | null,
   useRows: readonly WorkerWorktreeUseRow[]
 ): {

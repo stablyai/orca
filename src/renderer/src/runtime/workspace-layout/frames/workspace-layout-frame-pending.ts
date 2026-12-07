@@ -1,6 +1,8 @@
 // Accumulate per-record changes until flush. Bindings/live titles apply alone; other records require a workspace build.
 
+import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
+import { liveTitleUpdates } from './workspace-layout-frame-changes'
 import {
   sameJson,
   sameJsonExcluding
@@ -100,12 +102,12 @@ function notePendingRecordChange(
 export function notePendingRecordsFrame(
   pending: Map<string, PendingWorkspaceChanges>,
   shown: Set<string>,
-  before: WorkspaceLayoutCache,
+  previous: ReadonlyMap<string, PublishedWorkspaceLayout | undefined>,
   after: WorkspaceLayoutCache,
   frame: WorkspaceLayoutRecordsFrame
 ): void {
   for (const change of frame.workspaces) {
-    const shownLayout = before[change.key]
+    const shownLayout = previous.get(change.key)
     const next = after[change.key]
     if (change.change !== 'records' || !shownLayout || !next) {
       shown.delete(change.key)
@@ -138,12 +140,12 @@ export function syncUnshownKeys(
   }
 }
 
-/** Update `shown`, `unshown`, and `pending` for a frame against the cache copy it applied to. */
+/** Update `shown`, `unshown`, and `pending` for a frame against the prior entries it changed. */
 export function noteWorkspaceLayoutFrame(
   pending: Map<string, PendingWorkspaceChanges>,
   shown: Set<string>,
   unshown: Set<string>,
-  before: WorkspaceLayoutCache,
+  previous: ReadonlyMap<string, PublishedWorkspaceLayout | undefined>,
   after: WorkspaceLayoutCache,
   frame: WorkspaceLayoutChangeFrame,
   snapshotReceived: boolean
@@ -165,9 +167,9 @@ export function noteWorkspaceLayoutFrame(
       pending.delete(frame.key)
       break
     case 'records':
-      notePendingRecordsFrame(pending, shown, before, after, frame)
+      notePendingRecordsFrame(pending, shown, previous, after, frame)
       for (const change of frame.workspaces) {
-        if (change.key in after) {
+        if (Object.hasOwn(after, change.key)) {
           if (!shown.has(change.key)) {
             unshown.add(change.key)
           }
@@ -189,11 +191,71 @@ export function collectFlushCandidates(
   unshown: ReadonlySet<string>,
   pending: ReadonlyMap<string, PendingWorkspaceChanges>
 ): Set<string> {
-  const candidates = new Set<string>([...pending.keys(), ...unshown])
+  const candidates = new Set<string>(unshown)
+  for (const key of pending.keys()) {
+    candidates.add(key)
+  }
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyRendererUnshownTracking(cache, shown, unshown, 'before-flush', pending, candidates)
   }
   return candidates
+}
+
+export type ClassifiedFlushWorkspaces = {
+  changed: string[]
+  fullBuilt: string[]
+  workspaceBuilt: string[]
+  rebound: string[]
+  titleUpdates: TerminalTabTitleUpdate[]
+}
+
+/** Partition flush candidates into full builds, workspace rebuilds, rebinds, and live title updates. */
+export function classifyFlushWorkspaces(
+  cache: WorkspaceLayoutCache,
+  shown: Set<string>,
+  unshown: Set<string>,
+  pending: Map<string, PendingWorkspaceChanges>,
+  drawn: (key: string) => boolean,
+  activeLeafIdOf: (tabId: string) => string | null | undefined
+): ClassifiedFlushWorkspaces {
+  const changed: string[] = []
+  const fullBuilt: string[] = []
+  const workspaceBuilt: string[] = []
+  const rebound: string[] = []
+  const titleUpdates: TerminalTabTitleUpdate[] = []
+  for (const key of collectFlushCandidates(cache, shown, unshown, pending)) {
+    const layout = Object.hasOwn(cache, key) ? cache[key] : undefined
+    if (!layout) {
+      shown.delete(key)
+      unshown.delete(key)
+      continue
+    }
+    const changes = pending.get(key)
+    if (!drawn(key)) {
+      if (changes) {
+        shown.delete(key)
+        unshown.add(key)
+      }
+      continue
+    }
+    if (shown.has(key) && !changes) {
+      unshown.delete(key)
+      continue
+    }
+    changed.push(key)
+    if (!shown.has(key)) {
+      fullBuilt.push(key)
+    } else if (changes?.rebuild) {
+      workspaceBuilt.push(key)
+    } else if (changes) {
+      titleUpdates.push(...liveTitleUpdates(changes.titled, layout, activeLeafIdOf))
+      if (changes.rebound) {
+        rebound.push(key)
+      }
+    }
+  }
+  pending.clear()
+  return { changed, fullBuilt, workspaceBuilt, rebound, titleUpdates }
 }
 
 export function markWorkspacesShown(

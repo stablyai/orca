@@ -20,11 +20,15 @@ import {
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { LAYOUT_OWNER_ENV_KEYS } from '../../../../shared/workspace-layout/layout-owner-startup'
+
+/** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
+declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
 
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
 export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
@@ -38,7 +42,10 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ...AGENT_HOOK_RUNTIME_ENV_KEYS,
   // Orca's own layout path, as in terminals (build-mode-env.ts).
-  ...LAYOUT_OWNER_ENV_KEYS
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
+  ...(typeof ORCA_LAYOUT_OWNER !== 'undefined' && ORCA_LAYOUT_OWNER === 'main'
+    ? LAYOUT_OWNER_ENV_KEYS
+    : [])
 ]
 
 export type SealedStructuredSessionChild = {
@@ -157,4 +164,40 @@ export function sealSharedToolProcessChild(
   const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
   applyThisAppCli(sealed)
   return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
+}
+
+/** Layer session-scoped project env under agent env without resurrecting scrubbed keys. */
+export function mergeSessionEnvironment(
+  sessionEnv: Readonly<Record<string, string>> | null,
+  agentEnv: Record<string, string>,
+  inheritedEnvToDelete: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): { env: Record<string, string>; inheritedEnvToDelete: readonly string[] } {
+  if (!sessionEnv || Object.keys(sessionEnv).length === 0) {
+    return { env: agentEnv, inheritedEnvToDelete }
+  }
+  const caseInsensitive = platform === 'win32'
+  const normalize = (key: string): string => (caseInsensitive ? key.toUpperCase() : key)
+  const shadowed = new Set(Object.keys(agentEnv).map(normalize))
+  const blocked = new Set(inheritedEnvToDelete.map(normalize))
+  const filtered: Record<string, string> = {}
+  const deletedKeys = new Set<string>(inheritedEnvToDelete)
+  for (const [key, value] of Object.entries(sessionEnv)) {
+    if (!isValidEnvironmentVariableName(key)) {
+      continue
+    }
+    const normalized = normalize(key)
+    if (shadowed.has(normalized)) {
+      continue
+    }
+    if (blocked.has(normalized)) {
+      deletedKeys.add(key)
+      continue
+    }
+    filtered[key] = value
+  }
+  return {
+    env: { ...filtered, ...agentEnv },
+    inheritedEnvToDelete: [...deletedKeys]
+  }
 }

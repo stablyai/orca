@@ -17,7 +17,7 @@ import { verifiesHere, verifyCredential } from './verify'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
-import { KEEPALIVE_PROBE_MS, SWEEP_AT_KEY, type Session } from './host-relay-base'
+import { KEEPALIVE_PROBE_MS } from './host-relay-base'
 import { HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
@@ -45,6 +45,7 @@ export class HostRelay extends HostRelayDirector {
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
     const result = await this.store.applyAssignment(body)
+    this.pushedCache = null
     if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.
       for (const ws of this.ctx.getWebSockets('control')) { this.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved') }
@@ -84,8 +85,7 @@ export class HostRelay extends HostRelayDirector {
     if (this.liveControls().length > 0 || this.store.activeBases() > 0) { return { outcome: 'busy' } }
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
-    this.storeCache = null
-    this.backendCache = null
+    this.resetMemoryCaches()
     return { outcome: 'erased' }
   }
 
@@ -149,7 +149,7 @@ export class HostRelay extends HostRelayDirector {
       this.ctx.abort('spike reset')
     }
     if (kind === 'info' && this.env.SPIKE_DEBUG === '1') {
-      const session = await this.ctx.storage.get<Session>('session')
+      const session = await this.readSession()
       return Response.json({
         version: this.env.EDGE_VERSION ?? 'dev',
         generation: session?.generation ?? null,
@@ -251,13 +251,13 @@ export class HostRelay extends HostRelayDirector {
         await this.onSocketGone(ws, 1006, '')
       }
     }
-    const session = await this.ctx.storage.get<Session>('session')
+    const session = await this.readSession()
     if (session?.orphanedAt != null && !this.activeControl() && now - session.orphanedAt >= this.config.orphanGraceMs) {
       await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
-      await this.ctx.storage.put<Session>('session', { ...session, orphanedAt: null })
+      await this.saveSession({ ...session, orphanedAt: null })
     }
     if (this.config.backend === 'object') {
-      const sweepAt = await this.ctx.storage.get<number>(SWEEP_AT_KEY)
+      const sweepAt = await this.readSweepAt()
       if (sweepAt !== undefined && sweepAt <= now && (await this.sweep(now)) === 'wiped') { return }
     }
     await this.flushUserIndex(now)
@@ -274,13 +274,12 @@ export class HostRelay extends HostRelayDirector {
     if (left && this.ctx.getWebSockets().length === 0) {
       await this.ctx.storage.deleteAlarm()
       await this.ctx.storage.deleteAll()
-      this.storeCache = null
-      this.backendCache = null
+      this.resetMemoryCaches()
       metric(this.env, 'sweep', 1, 'wiped')
       return 'wiped'
     }
     await new RelayCredentialStore(this.store.database, () => now).cleanup()
-    await this.ctx.storage.put(SWEEP_AT_KEY, now + this.config.sweepIntervalMs)
+    await this.saveSweepAt(now + this.config.sweepIntervalMs)
     metric(this.env, 'sweep', 1, 'swept')
     return 'swept'
   }

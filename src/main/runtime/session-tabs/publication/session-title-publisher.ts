@@ -1,7 +1,12 @@
 import { OrcaRuntimeWithStopTerminalsForProject } from '../../terminal/stop/project-terminal-stop'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { windowOwns } from '../person/person-workspace-target'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
 import { verifyTitleSurfacesCache } from '../../terminal/surface/terminal-surface-oracle'
+import { verifyScopedSessionTitleAuthority } from '../../terminal/surface/graph-sync-cache-oracle'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 
 export type SessionTitlePublisher = {
   windowId: number
@@ -39,6 +44,11 @@ function titleSurfacesOf(rows: {
 
 export type ScopedSessionTitleAuthority = {
   record: (worktreeId: string) => void
+  /** Record worktrees whose main-owned status flipped, reading prior authority under the old owner. */
+  recordOwnershipChange: (
+    previousOwned: ReadonlySet<string>,
+    nextOwned: ReadonlySet<string>
+  ) => void
   republish: (alreadyChanged?: ReadonlySet<string>) => void
 }
 
@@ -99,6 +109,7 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
 
   protected isSessionTitlePublisher(worktreeId: string, surfaceId: string): boolean {
     return !!(
+      windowOwns(worktreeId) &&
       this.hasAuthoritativeWindow() &&
       this.currentSessionTitlePublisher(worktreeId)?.surfaceIds.has(surfaceId)
     )
@@ -140,10 +151,17 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
       this.authoritativeWindowId === null ||
       this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID ||
       windowId !== this.authoritativeWindowId ||
-      (rendererGeneration !== undefined && rendererGeneration !== this.rendererGeneration)
+      (rendererGeneration !== undefined && rendererGeneration !== this.rendererGeneration) ||
+      (ORCA_LAYOUT_OWNER_IS_MAIN && !startedMainTerminalSurfaces(this))
     ) {
       return null
     }
+    const oracleBefore =
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled() &&
+      this.mobileSessionTabsByWorktree.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+        ? this.captureSessionTitleAuthority()
+        : null
     const before = new Map<string, ReadonlySet<string> | undefined>()
     return {
       record: (worktreeId) => {
@@ -151,16 +169,57 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
           before.set(worktreeId, this.currentSessionTitlePublisher(worktreeId)?.surfaceIds)
         }
       },
+      recordOwnershipChange: (previousOwned, nextOwned) => {
+        if (previousOwned === nextOwned) {
+          return
+        }
+        for (const worktreeId of previousOwned) {
+          if (!nextOwned.has(worktreeId) && !before.has(worktreeId)) {
+            before.set(worktreeId, this.currentSessionTitlePublisher(worktreeId, true)?.surfaceIds)
+          }
+        }
+        for (const worktreeId of nextOwned) {
+          if (!previousOwned.has(worktreeId) && !before.has(worktreeId)) {
+            before.set(worktreeId, this.currentSessionTitlePublisher(worktreeId, false)?.surfaceIds)
+          }
+        }
+      },
       republish: (alreadyChanged = new Set()) => {
-        for (const [worktreeId, previous] of before) {
-          if (alreadyChanged.has(worktreeId)) {
-            continue
+        const touched = oracleBefore ? new Set<string>() : null
+        if (before.size > 0) {
+          const mainWrites = this.captureMainOwnership()
+          for (const [worktreeId, previous] of before) {
+            if (alreadyChanged.has(worktreeId)) {
+              continue
+            }
+            const next = this.currentSessionTitlePublisher(
+              worktreeId,
+              mainWrites(worktreeId)
+            )?.surfaceIds
+            if (surfaceIdsDiffer(previous, next)) {
+              // Retained rows can stay identical while their publisher stops resolving titles. Title
+              // publishers are the host's windows, whose snapshots are the host's list.
+              this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
+              touched?.add(worktreeId)
+            }
           }
-          const next = this.currentSessionTitlePublisher(worktreeId)?.surfaceIds
-          if (surfaceIdsDiffer(previous, next)) {
-            // Retained rows can stay identical while their publisher stops resolving titles.
-            this.touchMobileSessionTabsForWorktree(worktreeId)
+        }
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          oracleBefore &&
+          touched
+        ) {
+          const oracleAfter = this.captureSessionTitleAuthority()
+          const expected = new Set<string>()
+          for (const worktreeId of new Set([...oracleBefore.keys(), ...oracleAfter.keys()])) {
+            if (
+              !alreadyChanged.has(worktreeId) &&
+              surfaceIdsDiffer(oracleBefore.get(worktreeId), oracleAfter.get(worktreeId))
+            ) {
+              expected.add(worktreeId)
+            }
           }
+          verifyScopedSessionTitleAuthority(touched, expected)
         }
       }
     }
@@ -176,8 +235,9 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
         !alreadyChanged.has(worktreeId) &&
         surfaceIdsDiffer(before.get(worktreeId), after.get(worktreeId))
       ) {
-        // Retained rows can stay identical while their publisher stops resolving titles.
-        this.touchMobileSessionTabsForWorktree(worktreeId)
+        // Retained rows can stay identical while their publisher stops resolving titles. Title
+        // publishers are the host's windows, whose snapshots are the host's list.
+        this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
       }
     }
   }

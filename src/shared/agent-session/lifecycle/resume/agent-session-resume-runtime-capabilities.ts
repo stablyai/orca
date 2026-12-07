@@ -19,6 +19,9 @@ export const AGENT_SESSION_QODER_RESUME_RUNTIME_CAPABILITY =
   'agent-session.qoder-resume.v1' as const
 export const AGENT_SESSION_ZCODE_RESUME_RUNTIME_CAPABILITY =
   'agent-session.zcode-resume.v1' as const
+// Hosts from the release that dropped Gemini CLI still advertise the generic probe.
+export const AGENT_SESSION_GEMINI_RESUME_RUNTIME_CAPABILITY =
+  'agent-session.gemini-resume.v1' as const
 export const AGENT_SESSION_FREEHAND_RESUME_RUNTIME_CAPABILITY =
   'agent-session.freehand-resume.v1' as const
 
@@ -35,5 +38,6 @@ export const AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_QWEN_CODE_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_CODEBUDDY_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_ZCODE_RESUME_RUNTIME_CAPABILITY,
+  AGENT_SESSION_GEMINI_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_FREEHAND_RESUME_RUNTIME_CAPABILITY
 ] as const

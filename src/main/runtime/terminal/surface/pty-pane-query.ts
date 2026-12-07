@@ -105,16 +105,15 @@ export function captureMainTerminalPaneLookup(
   registered: (ptyId: string) => BoundTerminal | null
 ): (ptyId: string) => { worktreeId: string; tabId: string; leafId: string } | null {
   const terminals = new Map<string, BoundTerminal | null>()
-  for (const leaf of surfaces.leaves) {
-    if (leaf.ptyId && !terminals.has(leaf.ptyId)) {
-      const terminal = registered(leaf.ptyId)
-      terminals.set(
-        leaf.ptyId,
-        terminal ? { worktreeId: terminal.worktreeId, incarnationId: terminal.incarnationId } : null
-      )
+  return (ptyId) => {
+    let terminal = terminals.get(ptyId)
+    if (terminal === undefined && !terminals.has(ptyId)) {
+      const found = registered(ptyId)
+      terminal = found ? { worktreeId: found.worktreeId, incarnationId: found.incarnationId } : null
+      terminals.set(ptyId, terminal)
     }
+    return findMainPaneForPty(surfaces, ptyId, terminal ?? null)
   }
-  return (ptyId) => findMainPaneForPty(surfaces, ptyId, terminals.get(ptyId) ?? null)
 }
 
 /** The pane main's surfaces bind the terminal to; null when none holds it. */

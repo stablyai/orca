@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url)
 const {
   ORCAD_SERVER_ENTRY_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
-const { turnedOnDarkBuildDefines } = require('../../../dark-build-switches.cjs')
+const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
 
 export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
 export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
@@ -50,6 +50,8 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   codexProjectTrust: 'src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts',
   claudeConversationFork: 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts',
   usageScanWorker: 'src/main/usage/scan-worker/usage-scan-worker-entry.ts',
+  workspaceSpaceScanWorker:
+    'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
   googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts'
@@ -74,8 +76,8 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   define: {
     'import.meta.url': '__orcadModuleUrl',
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
-    // Why only when on: an undeclared switch already reads as off, so other builds keep their bytes.
-    ...turnedOnDarkBuildDefines()
+    // Define every dark switch explicitly so shipped orcad builds fold ORCA_LAYOUT_OWNER_IS_MAIN to false.
+    ...darkBuildDefines()
   },
   logOverride: { 'empty-import-meta': 'error' }
 }
@@ -119,11 +121,43 @@ const claudeSdkAsciiDeviceNames = {
   }
 }
 
+const LAYOUT_OWNER_SWITCH_IMPORT_RE =
+  /^import\s*\{\s*ORCA_LAYOUT_OWNER_IS_MAIN\s*\}\s*from\s*['"][^'"]*\/layout-owner-switch(?:\.ts)?['"];?\r?$/gm
+
+// esbuild does not cross-module inline imported constants; replace switch-off imports with a compile-time define so dead branches tree-shake.
+const foldOffLayoutOwnerSwitch = {
+  name: 'fold-off-layout-owner-switch',
+  setup(pluginBuild) {
+    if (darkBuildDefines().ORCA_LAYOUT_OWNER !== '"window"') {
+      return
+    }
+    pluginBuild.initialOptions.define = {
+      ...pluginBuild.initialOptions.define,
+      ORCA_LAYOUT_OWNER_IS_MAIN: 'false'
+    }
+    pluginBuild.onLoad({ filter: /[\\/]src[\\/].*\.ts$/ }, async ({ path }) => {
+      if (path.endsWith('layout-owner-switch.ts')) {
+        return null
+      }
+      const source = await readFile(path, 'utf8')
+      if (!source.includes('ORCA_LAYOUT_OWNER_IS_MAIN')) {
+        return null
+      }
+      const contents = source.replace(LAYOUT_OWNER_SWITCH_IMPORT_RE, '')
+      if (contents === source) {
+        return null
+      }
+      return { contents, loader: 'ts', resolveDir: dirname(path) }
+    })
+  }
+}
+
 // Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
 export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
-  claudeSdkAsciiDeviceNames
+  claudeSdkAsciiDeviceNames,
+  foldOffLayoutOwnerSwitch
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.

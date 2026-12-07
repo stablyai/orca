@@ -43,6 +43,7 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ github.sha }}
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   build-mac:
     needs: qualification-template
@@ -277,10 +278,17 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Gate runtime file-watcher process isolation
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
         run: |
+          set -euo pipefail
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
-          node config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
-          ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
+          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
+          node "$HARNESS"
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
 
       - name: Abort if the parent release-cut run was cancelled
         if: ${{ !inputs.qualification_only }}

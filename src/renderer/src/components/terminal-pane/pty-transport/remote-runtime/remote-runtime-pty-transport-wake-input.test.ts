@@ -13,6 +13,12 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/re
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn() } }))
+const layoutOwner = vi.hoisted(() => ({ isMain: true }))
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  get ORCA_LAYOUT_OWNER_IS_MAIN() {
+    return layoutOwner.isMain
+  }
+}))
 
 let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'
@@ -121,6 +127,7 @@ async function openPaneTypingBeforeBind() {
 
 describe('keys typed while a server pane opens onto a different terminal', () => {
   beforeEach(async () => {
+    layoutOwner.isMain = true
     resetRemoteRuntimeTransport()
     ;(await import('./attachment/host-slept-terminals')).resetHostSleptTerminalsForTests()
   })
@@ -221,6 +228,7 @@ describe('keys typed while a server pane opens onto a different terminal', () =>
 
 describe("a server pane's wake", () => {
   beforeEach(async () => {
+    layoutOwner.isMain = true
     resetRemoteRuntimeTransport()
     ;(await import('./attachment/host-slept-terminals')).resetHostSleptTerminalsForTests()
   })
@@ -338,6 +346,7 @@ describe("a server pane's wake", () => {
 describe('a server pane against a host that sleeps it', () => {
   let fake: ReturnType<typeof installFakeServerPaneHost>
   beforeEach(async () => {
+    layoutOwner.isMain = true
     resetRemoteRuntimeTransport()
     ;(await import('./attachment/host-slept-terminals')).resetHostSleptTerminalsForTests()
     fake = installFakeServerPaneHost(
@@ -457,5 +466,230 @@ describe('a server pane against a host that sleeps it', () => {
     await advanceUntil(() => fake.received('terminal-2').length >= 7, 5_000)
     await vi.advanceTimersByTimeAsync(1_000)
     expect(fake.received('terminal-2')).toBe('echo B\r')
+  })
+})
+
+describe('layout-owner switch off restores 1.4.287 behaviour (STA-22534, STA-22535)', () => {
+  const UNAVAILABLE_RPC = {
+    ok: false,
+    error: {
+      code: 'remote_runtime_unavailable',
+      message: 'Remote Orca runtime is not connected.'
+    }
+  }
+
+  beforeEach(async () => {
+    layoutOwner.isMain = false
+    resetRemoteRuntimeTransport()
+    resolvedPaneHandle = 'terminal-1'
+    ;(await import('./attachment/host-slept-terminals')).resetHostSleptTerminalsForTests()
+    vi.restoreAllMocks()
+  })
+
+  it('STA-22534: gates applyHostSleptTerminals and drops held typing on handle change across attach and reconnect', async () => {
+    const { applyHostWorkspaceRowEvent } =
+      await import('@/hooks/ipc-events/workspace-catalog/worktree-metadata-set-events')
+    const { isHostSleptTerminal } = await import('./attachment/host-slept-terminals')
+    const commitSleep = (): void => {
+      applyHostWorkspaceRowEvent('env-1', {
+        type: 'worktreeTerminalSleepState',
+        worktreeId: 'wt-1',
+        generation: 1,
+        phase: 'committed',
+        ptyIds: ['pty-1'],
+        terminalHandles: ['terminal-1']
+      })
+    }
+    commitSleep()
+    expect(isHostSleptTerminal('env-1', 'terminal-1')).toBe(false)
+
+    // Attach path: held typing for slept terminal-1 must be discarded when the host resolves terminal-3.
+    const { state } = recordActivations()
+    let releaseAttach = (): void => {}
+    state.gate = new Promise<void>((resolve) => {
+      releaseAttach = resolve
+    })
+    const attaching = await createServerPaneTransport()
+    resolvedPaneHandle = 'terminal-3'
+    attaching.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    attaching.sendInput('rm -rf /intended-for-A\r', 'driving')
+    expect(attaching.hasUndeliveredInput?.()).toBe(true)
+    state.gate = null
+    releaseAttach()
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(attaching.isConnected()).toBe(true))
+    await vi.waitFor(() => expect(attaching.hasUndeliveredInput?.()).toBe(false))
+    expect(sentText()).toBe('')
+    attaching.sendInput('echo after-attach\r', 'driving')
+    await vi.waitFor(() => expect(sentText()).toBe('echo after-attach\r'))
+    attaching.destroy?.()
+
+    // Reconnect path: mounted pane sees host sleep + handle change and discards held typing.
+    resetRemoteRuntimeTransport()
+    resolvedPaneHandle = 'terminal-1'
+    const mounted = await createServerPaneTransport()
+    mounted.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(mounted.isConnected()).toBe(true))
+    subscriptionSendBinary.mockClear()
+
+    commitSleep()
+    const reconnect = recordActivations()
+    let releaseReconnect = (): void => {}
+    reconnect.state.gate = new Promise<void>((resolve) => {
+      releaseReconnect = resolve
+    })
+    subscriptionCallbacks?.onClose?.()
+    await vi.waitFor(() => expect(reconnect.intents).toEqual(['automatic']))
+    mounted.sendInput('echo typed-at-A\r', 'driving')
+    resolvedPaneHandle = 'terminal-3'
+    reconnect.state.gate = null
+    releaseReconnect()
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(mounted.isConnected()).toBe(true))
+    await vi.waitFor(() => expect(mounted.hasUndeliveredInput?.()).toBe(false))
+    expect(sentText()).toBe('')
+    mounted.sendInput('echo after-reconnect\r', 'driving')
+    await vi.waitFor(() => expect(sentText()).toBe('echo after-reconnect\r'))
+  })
+
+  it('STA-22535: keeps 1.4.287 reconnect backoff and post-deadline latch while typing during an outage', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { RemoteRuntimePtyRecoveryState } =
+      await import('./recovery/remote-runtime-pty-recovery-state')
+    const retryNow = vi.spyOn(RemoteRuntimePtyRecoveryState.prototype, 'retryNow')
+
+    let activateCalls = 0
+    const baseImpl = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (
+        request.method === 'session.tabs.activate' ||
+        request.method === 'session.tabs.list' ||
+        request.method === 'terminal.resolvePane'
+      ) {
+        if (request.method === 'session.tabs.activate') {
+          activateCalls += 1
+        }
+        return UNAVAILABLE_RPC
+      }
+      return baseImpl(request)
+    })
+
+    const transport = await createServerPaneTransport()
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+
+    const baseline = activateCalls
+    for (let i = 0; i < 20; i++) {
+      if (i % 2 === 0) {
+        transport.sendInput('a', 'driving')
+      } else {
+        void transport.sendInputAccepted?.('b', 'driving')
+      }
+      if (i === 5) {
+        transport.wakeForUse?.()
+      }
+      await vi.advanceTimersByTimeAsync(200)
+    }
+
+    expect(retryNow).not.toHaveBeenCalled()
+    expect(activateCalls - baseline).toBe(4)
+
+    // Advance past the 180.75s auto-recovery deadline: typing must not re-open a new epoch.
+    await vi.advanceTimersByTimeAsync(200_000)
+    expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+    const callsAtDisconnect = activateCalls
+    transport.sendInput('c', 'driving')
+    void transport.sendInputAccepted?.('d', 'driving')
+    transport.wakeForUse?.()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+    expect(retryNow).not.toHaveBeenCalled()
+    expect(activateCalls).toBe(callsAtDisconnect)
+  })
+
+  it('two clients: sleep, wake, then restart drops held typing on every handle change with switch off', async () => {
+    const { applyHostWorkspaceRowEvent } =
+      await import('@/hooks/ipc-events/workspace-catalog/worktree-metadata-set-events')
+    const { isHostSleptTerminal } = await import('./attachment/host-slept-terminals')
+
+    // Client A connects to terminal-1 while host sleeps it.
+    resolvedPaneHandle = 'terminal-1'
+    const clientA = await createServerPaneTransport()
+    clientA.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(clientA.isConnected()).toBe(true))
+    subscriptionSendBinary.mockClear()
+
+    // Host announces sleep of terminal-1; switch-off ignores the sleep registry.
+    applyHostWorkspaceRowEvent('env-1', {
+      type: 'worktreeTerminalSleepState',
+      worktreeId: 'wt-1',
+      generation: 1,
+      phase: 'committed',
+      ptyIds: ['pty-1'],
+      terminalHandles: ['terminal-1']
+    })
+    expect(isHostSleptTerminal('env-1', 'terminal-1')).toBe(false)
+
+    // Client A wakes onto terminal-2 (same handle-change path during reconnect): held keys are dropped.
+    const wakeReconnect = recordActivations()
+    let releaseWake = (): void => {}
+    wakeReconnect.state.gate = new Promise<void>((resolve) => {
+      releaseWake = resolve
+    })
+    subscriptionCallbacks?.onClose?.()
+    await vi.waitFor(() => expect(wakeReconnect.intents).toEqual(['automatic']))
+    clientA.sendInput('echo wake-typed\r', 'driving')
+    resolvedPaneHandle = 'terminal-2'
+    wakeReconnect.state.gate = null
+    releaseWake()
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(clientA.isConnected()).toBe(true))
+    await vi.waitFor(() => expect(clientA.hasUndeliveredInput?.()).toBe(false))
+    expect(sentText()).toBe('')
+    clientA.destroy?.()
+
+    // Client B restarts the woken terminal into terminal-3 while remounted Client A holds keys typed at terminal-2.
+    resetRemoteRuntimeTransport()
+    resolvedPaneHandle = 'terminal-3'
+    const clientAAfterRestart = await createServerPaneTransport()
+    clientAAfterRestart.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-2', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    clientAAfterRestart.sendInput('echo restart-typed\r', 'driving')
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(clientAAfterRestart.isConnected()).toBe(true))
+    await vi.waitFor(() => expect(clientAAfterRestart.hasUndeliveredInput?.()).toBe(false))
+    expect(sentText()).toBe('')
+    clientAAfterRestart.sendInput('echo live-on-3\r', 'driving')
+    await vi.waitFor(() => expect(sentText()).toBe('echo live-on-3\r'))
   })
 })

@@ -38,6 +38,9 @@ export function migrateRestoredEditorFileOwner(
   route: RuntimeWorkspaceFileRoute,
   runtimeEnvironmentId: string | null
 ): Promise<RestoredEditorOwnerMigrationResult> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return migrateOnce(fileId, route, runtimeEnvironmentId)
+  }
   const running = inFlight.get(fileId)
   if (running) {
     return running

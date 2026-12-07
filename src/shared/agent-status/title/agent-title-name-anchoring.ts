@@ -8,6 +8,7 @@ import { isCursorAgentTitle } from './agent-title-core'
 import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoration'
 import type { TerminalAgent } from '../identity/terminal-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 
 /** Names matched as whole tokens, paired with the agent each identifies. */
 const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
@@ -16,9 +17,11 @@ const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
   ['codex', 'codex'],
   ['copilot', 'copilot'],
   ['cursor', 'cursor'],
+  ['gemini', 'gemini'],
   ['antigravity', 'antigravity'],
   ['opencode', 'opencode'],
   ['mimo', 'mimo-code'],
+  ['minimax code', 'minimax-code'],
   ['openclaw', 'openclaw'],
   ['aider', 'aider'],
   ['grok', 'grok'],
@@ -37,6 +40,7 @@ const PATTERN_NAMES: readonly (readonly [RegExp, TerminalAgent])[] = [
 const EMITTED_DISPLAY_LABEL_AGENTS = [
   'claude-agent-teams',
   'mimo-code',
+  'minimax-code',
   'prime-agent',
   'command-code',
   'copilot'
@@ -47,6 +51,7 @@ const DISPLAY_LABELS = [
     (agent) => [TUI_AGENT_DISPLAY_NAMES[agent].toLowerCase(), agent] as const
   ),
   ['claude code', 'claude'],
+  ['gemini cli', 'gemini'],
   ['agent teams', 'claude-agent-teams']
 ] satisfies readonly (readonly [string, TerminalAgent])[]
 
@@ -100,6 +105,10 @@ function agentForBareName(text: string): TerminalAgent | null {
 
 export function agentForWholeTitle(text: string): TerminalAgent | null {
   const trimmed = text.trim()
+  // MCode's app-name suffix owns its title even when the session name is a path.
+  if (isMCodeTerminalTitle(trimmed)) {
+    return 'minimax-code'
+  }
   if (!trimmed || /[\\/]/.test(trimmed)) {
     return null
   }

@@ -9,6 +9,7 @@ import type {
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
+import { geminiHookService } from '../../gemini/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
@@ -37,8 +38,6 @@ export type RemoteManagedHookInstallOptions = {
   claudeVersion?: string
   /** Cancellation stops the next installer; individual mutations remain atomic. */
   signal?: AbortSignal
-  /** Live per-agent check before each installer, so a decline mid-batch skips the rest. */
-  shouldContinue?: (agent: AgentHookTarget) => boolean
   /** Only positively detected, enabled agents may mutate configs; omitted/empty installs nothing. */
   agents?: readonly AgentHookTarget[]
 }
@@ -69,6 +68,7 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
         deferTrustUntilConfigToml: options?.deferTrustUntilConfigToml
       })
   ],
+  ['gemini', (sftp, remoteHome) => geminiHookService.installRemote(sftp, remoteHome)],
   ['qoder', (sftp, remoteHome) => qoderHookService.installRemote(sftp, remoteHome)],
   ['qoder-cn', (sftp, remoteHome) => qoderCnHookService.installRemote(sftp, remoteHome)],
   ['qwen-code', (sftp, remoteHome) => qwenCodeHookService.installRemote(sftp, remoteHome)],
@@ -114,7 +114,7 @@ export async function installRemoteManagedAgentHooks(
   }
   const results: AgentHookInstallStatus[] = []
   for (const [agent, install] of REMOTE_MANAGED_HOOK_INSTALLERS) {
-    if (!allowedAgents.has(agent) || options?.shouldContinue?.(agent) === false) {
+    if (!allowedAgents.has(agent)) {
       continue
     }
     // Stop further config mutations when the owning relay request disappears.

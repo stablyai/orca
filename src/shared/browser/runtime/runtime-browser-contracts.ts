@@ -67,6 +67,7 @@ export type BrowserPasskeyRequest = { origin: string }
 export type BrowserSnapshotResult = {
   browserPageId: string
   snapshot: string | BrowserSnapshotDelta
+  domFallback?: string
   refs: BrowserSnapshotRef[]
   url: string
   title: string

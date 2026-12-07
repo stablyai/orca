@@ -212,6 +212,11 @@ export function startFailureCopy(t: Translate) {
         'The selected Claude account could not be set up. Try again or choose another account.',
         values
       ),
+    codexSystemHomeMissing: () =>
+      t(
+        'session.failure.codexSystemHomeMissing',
+        AGENT_SESSION_FAILURE_COPY.codexSystemHomeMissing
+      ),
     agentCommandNotRunnable: (values) =>
       t(
         'session.failure.agentCommandNotRunnable',
@@ -263,7 +268,7 @@ export function startFailureCopy(t: Translate) {
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',
-        'Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.',
+        'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
         values
       ),
     conversationOpenInTerminal: (values) =>
