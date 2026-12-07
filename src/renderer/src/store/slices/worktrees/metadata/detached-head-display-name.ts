@@ -15,6 +15,7 @@ export function deriveGitIdentityDisplayName(
   identityBranch: string | null | undefined
 ): string {
   const currentBranchName = branchName(worktree.branch)
+  const nextBranchName = branchName(nextBranch)
   const wasAutoDerived =
     worktree.displayNameMode === 'automatic' ||
     (worktree.displayNameMode === undefined &&
@@ -22,14 +23,16 @@ export function deriveGitIdentityDisplayName(
       worktree.displayName === currentBranchName)
   const wasDetachedAutoDerived =
     worktree.displayNameMode !== 'fixed' &&
-    worktree.branch === '' &&
-    nextBranch !== '' &&
+    currentBranchName === '' &&
+    nextBranchName !== '' &&
     detachedHeadAutoDerivedDisplayNames.get(worktreeId) === worktree.displayName
   const nextDisplayName =
-    (wasAutoDerived || wasDetachedAutoDerived) && nextBranch
-      ? branchName(nextBranch)
+    (wasAutoDerived || wasDetachedAutoDerived) && nextBranchName
+      ? nextBranchName
       : worktree.displayName
-  if (identityBranch === null && wasAutoDerived) {
+  // A symbolic ref outside refs/heads has no local name, same as a detached HEAD.
+  const landedOnNonBranchRef = nextBranch !== '' && nextBranchName === ''
+  if ((identityBranch === null || landedOnNonBranchRef) && wasAutoDerived) {
     detachedHeadAutoDerivedDisplayNames.set(worktreeId, worktree.displayName)
   } else if (identityBranch !== undefined) {
     detachedHeadAutoDerivedDisplayNames.delete(worktreeId)
