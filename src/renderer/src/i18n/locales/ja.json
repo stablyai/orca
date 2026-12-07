@@ -23182,7 +23182,9 @@
           "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
           "keepIgnoredFilesDescription": ".env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
           "alwaysKeptLabel": "常に保持",
-          "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。"
+          "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。",
+          "unattendedDeletion": "スケジュールされたクリーンアップでワークスペースの削除を許可",
+          "unattendedDeletionDescription": "オフ: 起動時、アップデート後、毎時、ルール変更後の実行では、ルールに一致するものを一覧表示するだけです。「今すぐルールを実行」では引き続き削除されます。"
         },
         "keep": {
           "folderWorkspaceSibling": "このワークスペースの別のリポジトリが使用中",
@@ -23199,6 +23201,7 @@
           "recentlyActive": "過去 1 時間以内に使用",
           "removing": "削除処理中",
           "rulesOff": "有効なルールなし",
+          "unattendedDeletionOff": "自動削除はオフです",
           "terminalRunning": "ターミナルでプロセスが実行中",
           "terminalUnknown": "ターミナルの状態が不明",
           "uncommittedChanges": "未コミットの変更",

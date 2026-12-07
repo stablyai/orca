@@ -23833,7 +23833,9 @@
           "keepIgnoredFiles": "有 Git 忽略的檔案時保留工作區",
           "keepIgnoredFilesDescription": ".env 和本機設定之類的檔案無法復原。node_modules 和建置輸出不算在內。",
           "alwaysKeptLabel": "一律保留",
-          "alwaysKeptList": "已固定的工作區、執行中的代理程式或終端機、編輯器中未儲存的變更、未提交的變更、未推送的提交。"
+          "alwaysKeptList": "已固定的工作區、執行中的代理程式或終端機、編輯器中未儲存的變更、未提交的變更、未推送的提交。",
+          "unattendedDeletion": "允許排程清理刪除工作區",
+          "unattendedDeletionDescription": "關閉時：啟動時、更新後、每小時以及變更規則後的執行只會列出規則符合的項目。「立即執行規則」仍會刪除。"
         },
         "activity": {
           "loadFailed": "無法載入活動記錄：{{error}}",
@@ -23895,6 +23897,7 @@
           "notRemovable": "主工作區或資料夾專案",
           "projectOff": "此專案已關閉清理",
           "rulesOff": "未開啟任何規則",
+          "unattendedDeletionOff": "自動刪除已關閉",
           "withDetail": "{{cause}} · {{detail}}"
         },
         "trigger": {

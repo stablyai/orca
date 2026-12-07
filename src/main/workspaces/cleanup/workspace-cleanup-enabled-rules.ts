@@ -16,6 +16,7 @@ import type {
   WorkspaceCleanupRowDetails,
   WorkspaceCleanupRun,
   WorkspaceCleanupRunRow,
+  WorkspaceCleanupRunTrigger,
   WorkspaceCleanupWorkspaceRef
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
@@ -27,6 +28,7 @@ import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import { mayDeleteWorkspacesOnTrigger } from './workspace-cleanup-unattended-guard'
 
 export type DecidedCleanupWorkspace = {
   workspace: WorkspaceCleanupWorkspace
@@ -34,18 +36,45 @@ export type DecidedCleanupWorkspace = {
   evaluation: WorkspaceCleanupEvaluation
 }
 
-/** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused. */
-export function partitionDecidedWorkspaceCleanups(decided: readonly DecidedCleanupWorkspace[]): {
+type PartitionedRemoval = DecidedCleanupWorkspace & {
+  reason: WorkspaceCleanupRuleReason
+  mayDelete: () => boolean
+}
+
+/** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused.
+ * A run nobody started keeps every would-be removal unless the person opted in. */
+export function partitionDecidedWorkspaceCleanups(
+  decided: readonly DecidedCleanupWorkspace[],
+  store: Pick<RuntimeStore, 'getSettings'>,
+  trigger: WorkspaceCleanupRunTrigger
+): {
   keptRows: WorkspaceCleanupRunRow[]
   keptIds: string[]
-  removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[]
+  removals: PartitionedRemoval[]
 } {
   const keptRows: WorkspaceCleanupRunRow[] = []
   const keptIds: string[] = []
-  const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
+  const removals: PartitionedRemoval[] = []
+  // Read after evaluation, so turning the safety switch off mid-pass still holds this run.
+  const mayDeleteNow = () =>
+    mayDeleteWorkspacesOnTrigger({ settings: store.getSettings(), trigger })
+  const mayDelete = mayDeleteNow()
   for (const { workspace, ref, evaluation } of decided) {
+    if (evaluation.action === 'delete' && !mayDelete) {
+      // Not a reusable keep: the next run must re-read this workspace before it may delete it.
+      const { reason } = evaluation
+      keptRows.push({ ...ref, outcome: 'kept', reason, keepCause: 'unattended-deletion-off' })
+      continue
+    }
     if (evaluation.action === 'delete') {
-      removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
+      // Re-read before each deletion: the switch can go off while a long batch is still running.
+      removals.push({
+        workspace,
+        ref,
+        evaluation,
+        reason: evaluation.reason,
+        mayDelete: mayDeleteNow
+      })
       continue
     }
     keptRows.push({ ...ref, ...keptRunOutcome(evaluation) })
@@ -104,6 +133,8 @@ export async function evaluateWorkspaceCleanupPass(args: {
   })
 }
 
+// workspaceCleanupUnattendedDeletion is left out on purpose: turning it on deletes nothing
+// until the next scheduled run, so the switch never removes work the moment it is flipped.
 const CLEANUP_SETTINGS_KEYS = new Set([
   'workspaceCleanupPolicy',
   'deleteAgentTranscriptsWithWorkspace',
@@ -156,7 +187,13 @@ export function shouldRecordWorkspaceCleanupRun(
     run.counts.removed === 0 &&
     run.counts.archived === 0 &&
     run.counts.failed === 0 &&
-    run.rows.every((row) => row.outcome === 'kept' && row.reason === undefined)
+    // A removal the safety switch held is no receipt either: on a bot-only host it would
+    // record every hourly run. Hosts with a general rule on still record each run, as before.
+    run.rows.every(
+      (row) =>
+        row.outcome === 'kept' &&
+        (row.reason === undefined || row.keepCause === 'unattended-deletion-off')
+    )
   return (
     !isScheduled ||
     run.error !== undefined ||

@@ -168,6 +168,27 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           })
         ]
       },
+      unattendedDeletion: {
+        title: translate(
+          'components.settings.workspaceCleanup.protection.unattendedDeletion',
+          'Let scheduled cleanup delete workspaces'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.protection.unattendedDeletionDescription',
+          'Off: runs at launch, after updates, every hour and after a rule change only list what your rules match. Run rules now still deletes.'
+        ),
+        keywords: [
+          ...cleanupKeywords(),
+          ...translateSearchKeyword(
+            'components.settings.workspaceCleanup.search.protection',
+            'protection'
+          ),
+          ...translateSearchKeyword(
+            'components.settings.workspaceCleanup.search.automatic',
+            'automatic'
+          )
+        ]
+      },
       activity: {
         title: translate('components.settings.workspaceCleanup.activity.title', 'Activity'),
         description: translate(

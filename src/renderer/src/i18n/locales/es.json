@@ -23641,7 +23641,9 @@
           "keepIgnoredFiles": "Conservar espacios de trabajo con archivos ignorados",
           "keepIgnoredFilesDescription": "Los archivos como .env y la configuración local no se pueden recuperar. node_modules y la salida de compilación no cuentan.",
           "alwaysKeptLabel": "Siempre se conservan",
-          "alwaysKeptList": "Espacios de trabajo fijados, agentes o terminales en ejecución, cambios sin guardar en el editor, cambios sin confirmar y confirmaciones sin enviar."
+          "alwaysKeptList": "Espacios de trabajo fijados, agentes o terminales en ejecución, cambios sin guardar en el editor, cambios sin confirmar y confirmaciones sin enviar.",
+          "unattendedDeletion": "Permitir que la limpieza programada elimine espacios de trabajo",
+          "unattendedDeletionDescription": "Desactivado: las ejecuciones al iniciar, tras actualizaciones, cada hora y tras cambiar una regla solo enumeran lo que coincide con tus reglas. «Ejecutar reglas ahora» sigue eliminando."
         },
         "activity": {
           "loadFailed": "No se pudo cargar la actividad: {{error}}",
@@ -23713,6 +23715,7 @@
           "notRemovable": "Espacio de trabajo principal o proyecto de carpeta",
           "projectOff": "Limpieza desactivada para este proyecto",
           "rulesOff": "Ninguna regla activada",
+          "unattendedDeletionOff": "Eliminación automática desactivada",
           "withDetail": "{{cause}} · {{detail}}"
         },
         "trigger": {

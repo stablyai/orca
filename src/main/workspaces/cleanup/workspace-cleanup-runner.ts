@@ -26,7 +26,7 @@ import {
   hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
-  partitionDecidedWorkspaceCleanups,
+  partitionDecidedWorkspaceCleanups as partitionDecided,
   shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
@@ -277,7 +277,8 @@ export class WorkspaceCleanupRunner {
         this.enabledRules.size > 0
           ? await this.evaluate(this.globalRules(), startedAt, passAutomationIndex.read, pass)
           : []
-      const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
+      // The trigger holds removals of a run nobody started unless the safety switch allows them.
+      const { keptRows, keptIds, removals } = partitionDecided(decided, this.deps.store, trigger)
       rows.push(...keptRows)
       pass.commit(keptIds)
       await measureRemovalSizes(removals, this.abort.signal)

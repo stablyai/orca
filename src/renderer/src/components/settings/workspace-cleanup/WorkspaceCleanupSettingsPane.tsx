@@ -25,6 +25,7 @@ import { WorkspaceCleanupAutomaticSection } from './workspace-cleanup-automatic-
 import { WorkspaceCleanupManualSection } from './workspace-cleanup-manual-section'
 import { WorkspaceCleanupActivitySection } from './workspace-cleanup-activity-section'
 import { WorkspaceCleanupProtectionSection } from './workspace-cleanup-protection-section'
+import { WorkspaceCleanupUnattendedDeletionRow } from './workspace-cleanup-unattended-deletion-row'
 import { newRemovals, summarizeMatches } from './workspace-cleanup-preview-matches'
 import {
   WorkspaceCleanupRuleRows,
@@ -348,7 +349,10 @@ export function WorkspaceCleanupSettingsPane({
     search.automationRuns,
     search.orchestrationWorkers
   ])
-  const showProtection = matchesSettingsSearch(query, [search.keepIgnoredFiles])
+  const showProtection = matchesSettingsSearch(query, [
+    search.keepIgnoredFiles,
+    search.unattendedDeletion
+  ])
   const showActivity = matchesSettingsSearch(query, [search.activity])
 
   const ruleRows = (
@@ -418,7 +422,13 @@ export function WorkspaceCleanupSettingsPane({
                 : { kind: 'disable-ignored-files', ruleTitle: search.keepIgnoredFiles.title }
             )
           }}
-        />
+        >
+          <WorkspaceCleanupUnattendedDeletionRow
+            hostScope={hostScope}
+            settings={settings}
+            updateSettings={updateSettings}
+          />
+        </WorkspaceCleanupProtectionSection>
       ) : null}
       {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
       {changeDialog}

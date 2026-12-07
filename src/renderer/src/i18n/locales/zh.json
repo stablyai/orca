@@ -23179,7 +23179,9 @@
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
           "keepIgnoredFilesDescription": ".env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内",
           "alwaysKeptLabel": "始终保留",
-          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
+          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交",
+          "unattendedDeletion": "允许计划清理删除工作区",
+          "unattendedDeletionDescription": "关闭时：启动时、更新后、每小时以及更改规则后的运行只列出规则匹配的内容。“立即运行规则”仍会删除。"
         },
         "activity": {
           "loadFailed": "无法加载活动记录：{{error}}",
@@ -23240,6 +23242,7 @@
           "notRemovable": "主工作区或文件夹项目",
           "projectOff": "此项目已关闭清理",
           "rulesOff": "未开启任何规则",
+          "unattendedDeletionOff": "自动删除已关闭",
           "withDetail": "{{cause}} · {{detail}}",
           "folderWorkspaceSibling": "此工作区中的另一个仓库仍在使用中"
         },
