@@ -1,6 +1,6 @@
 import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { codexRolloutThreadId, rolloutNames, rolloutStem } from './codex-rollout-names'
+import { codexRolloutThreadId, resolveRolloutStem, rolloutNames } from './codex-rollout-names'
 import {
   checkFoundRolloutNamesEligible,
   finalizeDeletedRollout,
@@ -86,7 +86,7 @@ async function deleteRollout(
     ctx.signal?.throwIfAborted()
     const listed = await ctx.listHomes()
     const { homes } = listed
-    const stem = rolloutStem(homes, target.filePath)
+    const stem = resolveRolloutStem(homes, target.filePath)
     if (!stem) {
       ctx.kept.invalidStem += 1
       ctx.result.failed += 1
@@ -242,7 +242,7 @@ export async function deleteCodexRolloutsPermanently(
       historyModes,
       sweepReferences,
       isOpen: async (homes, filePath) => {
-        const stem = rolloutStem(homes, filePath)
+        const stem = resolveRolloutStem(homes, filePath)
         return !stem || writerLocks.isOpen(homes, stem, options.signal)
       },
       createBackfillReferences: () =>
