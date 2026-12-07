@@ -2182,6 +2182,40 @@ html.native-shell .app-layout {
   );
 }
 
+/* A tab-group seam grabs on one side only (see .tab-group-split-grab), so it tints its grab pieces instead of a centered
+   band: what lights up is what a press resizes, never a neighbor's scrollbar or a carved-out tab row. The accent line
+   stays centered on the seam. */
+.panel-drag-handle.is-gutter:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band {
+  background-color: transparent;
+}
+
+.panel-drag-handle.is-gutter > .tab-group-split-grab {
+  border-radius: 4px;
+  transition: background-color 120ms ease;
+}
+
+.panel-drag-handle.is-gutter:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .tab-group-split-grab {
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-band-mix),
+    transparent
+  );
+}
+
 .panel-drag-handle:hover > .panel-drag-handle-band::before,
 .panel-drag-handle:focus-visible > .panel-drag-handle-band::before,
 .panel-drag-handle.is-dragging > .panel-drag-handle-band::before,
