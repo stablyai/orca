@@ -11,6 +11,7 @@ import type {
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
 import {
+  copyCompanionIncludedFiles,
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
@@ -259,8 +260,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         ...(!existingBranch ? { createdBranch: branchName } : {})
       })
 
-      const includePaths = await readWorktreeIncludeFromOrcaYaml(companion.sourcePath)
-      await copyWorktreeIncludedFiles(companion.sourcePath, checkoutPath, includePaths)
+      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
 
       const rawGitDir = (
         await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
