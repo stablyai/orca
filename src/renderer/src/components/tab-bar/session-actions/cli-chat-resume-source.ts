@@ -1,5 +1,9 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeStatuses,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStore } from '@/store/index'
 
 import {
   collectAgentPaneConversations,
@@ -8,6 +12,7 @@ import {
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   adoptsCliConversations,
+  CLI_CONVERSATION_ADOPTING_AGENTS,
   type CliConversationRowAgent
 } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { resolvePaneResumeInNewChatOffer } from './tab-session-history-switch'
@@ -21,6 +26,69 @@ export type CliChatResumeSource = {
   executionHostId: ExecutionHostId
   /** The host predates chat resume: show the action disabled and ask for an update. */
   hostUpdateRequired?: true
+}
+
+const ANTIGRAVITY_CALLBACK_SETTLE_MS = 450
+const settlingPanes = new Set<string>()
+const settlingPaneKey = (s: CliChatResumeSource) => `${s.executionHostId}\0${s.paneKey}`
+const readCurrentSource = (s: CliChatResumeSource) =>
+  resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
+    tab: { id: s.tabId, worktreeId: s.workspaceId },
+    paneKey: s.paneKey
+  })
+
+export const isCliChatResumePaneSettling = (source: CliChatResumeSource): boolean =>
+  settlingPanes.has(settlingPaneKey(source))
+
+export function isCliChatResumeSourceCurrent(source: CliChatResumeSource): boolean {
+  const current = readCurrentSource(source)
+  return (
+    !!current &&
+    current.executionHostId === source.executionHostId &&
+    current.providerSessionId === source.providerSessionId &&
+    CLI_CONVERSATION_ADOPTING_AGENTS[current.agent] ===
+      CLI_CONVERSATION_ADOPTING_AGENTS[source.agent]
+  )
+}
+
+/** Wait briefly for a throttled agy title/statusLine callback after /resume; resolves early on switch. */
+export async function settleCliChatResumeSource(
+  source: CliChatResumeSource,
+  onSettlingChanged: () => void,
+  maxWaitMs = ANTIGRAVITY_CALLBACK_SETTLE_MS
+): Promise<CliChatResumeSource | null> {
+  if (source.agent !== 'antigravity') {
+    return source
+  }
+  const paneLock = settlingPaneKey(source)
+  settlingPanes.add(paneLock)
+  onSettlingChanged()
+  try {
+    const readMatched = () => {
+      const c = readCurrentSource(source)
+      return c?.agent === source.agent && c.executionHostId === source.executionHostId ? c : null
+    }
+    const immediate = readMatched()
+    if (!immediate || immediate.providerSessionId !== source.providerSessionId) {
+      return immediate
+    }
+    return await new Promise<CliChatResumeSource | null>((resolve) => {
+      const finish = (value: CliChatResumeSource | null) => {
+        clearTimeout(timer)
+        stop()
+        resolve(value)
+      }
+      const stop = useAppStore.subscribe(() => {
+        const next = readMatched()
+        if (!next || next.providerSessionId !== source.providerSessionId) {
+          finish(next)
+        }
+      })
+      const timer = setTimeout(() => finish(readMatched()), maxWaitMs)
+    })
+  } finally {
+    settlingPanes.delete(paneLock)
+  }
 }
 
 export function resolveCliChatResumeSource(

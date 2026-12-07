@@ -1,5 +1,7 @@
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { agentLabel } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { structuredChatUnavailableToast } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
@@ -134,20 +136,36 @@ export async function admitCliChatResumeClose(
   // folder; asked now, this terminal stays open. Its own panes are left out: the close stops them
   // before create.
   const support = await waitForPromiseWithSignal(
-    admitStructuredLaunchOnHost(target, toRuntimeWorktreeSelector(source.workspaceId), agent, {
-      providerSessionId: source.providerSessionId,
-      closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
-    }),
+    admitStructuredLaunchOnHost(
+      target,
+      toRuntimeWorktreeSelector(source.workspaceId),
+      agent,
+      {
+        providerSessionId: source.providerSessionId,
+        closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
+      },
+      agent === 'antigravity' ? { signal, localWaitMs: 15_000 } : { signal }
+    ),
     signal
   )
   if (!isCurrent()) {
     return null
   }
   if (support.kind === 'refused') {
+    const isIdentityRefusal = support.refusal.code === 'agent_session_identity_required'
     toast.error(
-      support.refusal.code === 'agent_session_identity_required'
-        ? agentSessionWriteFailureText(agentSessionRefusalFailure(support.refusal), 'read-history')
-        : cliConversationExitGuidance(source.agent)
+      isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
+        ? translate(
+            'components.native-chat.resumeInNewChat.notSavedYet',
+            "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
+            { agent: agentLabel(source.agent) }
+          )
+        : isIdentityRefusal
+          ? agentSessionWriteFailureText(
+              agentSessionRefusalFailure(support.refusal),
+              'read-history'
+            )
+          : cliConversationExitGuidance(source.agent)
     )
     return null
   }

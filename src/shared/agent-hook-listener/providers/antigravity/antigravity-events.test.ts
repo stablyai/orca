@@ -6,6 +6,66 @@ import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../agent-status/tra
 import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeAntigravityEvent } from './antigravity-events'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './antigravity-event-rules'
+
+it('tracks idle TUI conversation switches, drops replays/non-idle ticks, strips bogus transcript paths, and guards completed transcripts', () => {
+  const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
+  const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const transcriptA = '/tmp/agy-completed-a/transcript.jsonl'
+  const state = createHookListenerState()
+  const send = (
+    id: string,
+    opts: { agentState?: string; isReplay?: boolean; path?: string } = {}
+  ) =>
+    normalizeHookPayload(
+      state,
+      'antigravity',
+      {
+        paneKey,
+        env: 'production',
+        launchToken: 't',
+        agentProcess: { pid: 123, platform: 'darwin', startTime: 'Mon Dec 7 02:34:39 2026' },
+        hook_event_name: ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+        payload: {
+          conversation_id: id,
+          agent_state: opts.agentState ?? 'idle',
+          ...(opts.path ? { transcript_path: opts.path } : {})
+        }
+      },
+      'production',
+      { isReplay: opts.isReplay }
+    )
+  expect(send(a, { agentState: 'working' })).toBeNull()
+  expect(send('not-a-uuid')).toBeNull()
+  const first = send(a, { path: `/brain/${a}/t.jsonl` })
+  expect(first?.providerSession).toEqual({ key: 'conversation_id', id: a })
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    first!,
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+  state.lastPromptByPaneKey.set(paneKey, 'Earlier prompt')
+  state.antigravityCompletedTranscriptByPaneKey.set(paneKey, transcriptA)
+  expect(send(a)).toBeNull()
+  expect(send(b, { isReplay: true })).toBeNull()
+  const switched = send(b, { path: `/brain/${b}/t.jsonl` })
+  expect(switched).toMatchObject({
+    providerSession: { key: 'conversation_id', id: b },
+    payload: { state: 'done', prompt: '', sessionBoundary: true }
+  })
+  expect(switched?.providerSession?.transcriptPath).toBeUndefined()
+  expect(state.lastPromptByPaneKey.has(paneKey)).toBe(false)
+  expect(state.antigravityCompletedTranscriptByPaneKey.get(paneKey)).toBe(transcriptA)
+  expect(
+    normalizeAntigravityEvent(state, 'PostToolUse', '', paneKey, {
+      conversationId: a,
+      transcriptPath: transcriptA,
+      toolCall: { name: 'read_file', args: {} }
+    })
+  ).toBeNull()
+})
 
 it('distinguishes a quota stop from a successful turn that mentions the same error', () => {
   const state = createHookListenerState()
