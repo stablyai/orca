@@ -22,6 +22,7 @@ import type { ScopedWorktreeReads } from '../runtime/workspaces/catalog/scoped-w
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readWorkers } from './bot-work-workers-read'
 import { readRemoteWorkspace } from './bot-work-remote-workspace'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { getRemoteDispatch } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import {
   isLocalWorkspaceGone,
@@ -61,6 +62,9 @@ export function botWorkHostOf(db: OrchestrationDb, dispatchId: string): BotWorkH
   )
 }
 
+// One wait for every paired-server read of a list: past it, those rows go without workspace or PR.
+export const BOT_WORK_REMOTE_READ_BUDGET_MS = 8_000
+
 /** One batch's workspace reader; `reads`: its repo reads, `exists`: its path checks, both shared
  *  across every workspace in the batch so duplicate paths and worktrees are probed at most once. */
 export function workspaceReader(
@@ -79,6 +83,7 @@ export function workspaceReader(
   const repoCommonDirCache: RepoCommonDirCache = new Map()
   let cachedRepos: readonly BotWorkRepo[] | null = null
   const reposById = new Map<string, BotWorkRepo>()
+  const remoteDeadline = Date.now() + BOT_WORK_REMOTE_READ_BUDGET_MS
   let cachedPrCache: object | null = null
   let openKeys: string[] = []
   let anyKeys: string[] = []
@@ -159,9 +164,19 @@ export function workspaceReader(
 
   return async (worker, options) => {
     if (worker.host !== 'local') {
-      return options?.openPrOnly || options?.prOnly
-        ? null
-        : readRemoteWorkspace(runtime, worker, remoteCache)
+      // A finished worker's server is not asked again: the row shows what this Orca knows.
+      if (
+        options?.openPrOnly ||
+        options?.prOnly ||
+        (worker.state !== 'working' && worker.state !== 'unverifiable')
+      ) {
+        return null
+      }
+      return withTimeout(
+        readRemoteWorkspace(runtime, worker, remoteCache),
+        Math.max(0, remoteDeadline - Date.now()),
+        null
+      )
     }
     if (!worker.worktreeId) {
       return null

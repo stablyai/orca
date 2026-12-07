@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { createRootDispatch } from '../runtime/orchestration/db/root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../runtime/orchestration/federation/environment-transport'
@@ -14,6 +14,11 @@ import { newestFollowUpOf } from '../runtime/rpc/methods/orchestration/worker/ob
 import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import { readWorkerOnOwningServer, type OwnerServerRuntime } from './bot-work-owner-server-read'
 import { readRemoteWorkspace } from './bot-work-remote-workspace'
+import {
+  BOT_WORK_REMOTE_READ_BUDGET_MS,
+  workspaceReader,
+  type BotWorkRuntime
+} from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
 const SERVER: OrchestrationWorkerServer = {
@@ -266,6 +271,50 @@ describe('a bot work row for a worker a paired server runs', () => {
     })
     expect(methods).toEqual(['worktree.show', 'hostedReview.forBranch'])
   })
+
+  it("holds a list no longer than its budget, and never asks about a finished worker's workspace", async () => {
+    home.db
+      .prepare(
+        `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status)
+         VALUES ('ctx_silentsrv001', ?, ?, 'env_server', ?, 'dispatched')`
+      )
+      .run(link.conversation_id, link.run_id, TASK)
+    const methods: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a remote workspace read uses only these members.
+    const read = workspaceReader({
+      ...runtime(),
+      readMachineName: () => 'home',
+      getRuntimeId: () => 'runtime_home',
+      notifyMessageArrived: () => undefined,
+      // A server that never answers.
+      callOrchestrationWorkerServer: (_environment: string, method: string) => {
+        methods.push(method)
+        return new Promise<never>(() => {})
+      }
+    } as unknown as BotWorkRuntime)
+    const worker = (state: BotWorkWorker['state']) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only these fields.
+      ({
+        dispatchId: 'ctx_silentsrv001',
+        host: 'env_server',
+        worktreeId: 'repo::/w',
+        state
+      }) as BotWorkWorker
+
+    expect(await read(worker('completed'))).toBeNull()
+    expect(methods).toEqual([])
+
+    vi.useFakeTimers()
+    try {
+      const working = read(worker('working'))
+      await vi.advanceTimersByTimeAsync(BOT_WORK_REMOTE_READ_BUDGET_MS)
+      expect(await working).toBeNull()
+      expect(methods).toEqual(['worktree.show'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('follows a follow-up that starts while the lineage is read', async () => {
     const first = startOnServer(TASK, 'repo::/first')
     importQueue()
