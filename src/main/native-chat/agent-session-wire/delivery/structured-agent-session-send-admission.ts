@@ -1,4 +1,3 @@
-import { withPickAccountHome } from '../operations/structured-agent-session-queued-target-commit'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -137,8 +136,6 @@ export async function admitStructuredAgentSessionSend(
         {}
     }
   }
-  // Dispatch reads the pick's account from the card and never looks one up.
-  targetSelection = await withPickAccountHome(context.deps, ctx.sessionId, targetSelection)
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
   const captured =
     staleOptionsAgent || staleSwitchFence

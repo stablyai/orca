@@ -56,4 +56,5 @@ it('claims nothing when the chat closes while its owed work is being read', asyn
   await eventually(() =>
     expect(JSON.stringify(warn.mock.calls)).toContain('draining queued messages failed')
   )
+  expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
 })

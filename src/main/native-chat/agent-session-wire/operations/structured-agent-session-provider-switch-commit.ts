@@ -97,6 +97,8 @@ export async function commitProviderSwitchOnRecord(
     permissionMode?: string
   }
 ): Promise<AgentSessionRecord> {
+  // An earlier switch's divider lands first, so a new switch never replaces one still owed.
+  await writeOwedProviderSwitchDivider(session.journal, record)
   const now = context.now()
   const hasHistory = await hasConversationHistorySinceClear(
     session.journal,

@@ -64,7 +64,14 @@ export function tellPickedMessageAdmitted(
   joinsRunningTurn: boolean
 ): void {
   const workspaceId = ctx.record?.()?.location.workspaceId
-  if (submission.targetSelection && submission.handedOverAt === undefined && workspaceId) {
+  // As for any card, a person's Send now or Retry of a queued one brings no notice.
+  const sentNow = submission.queuedMessageId !== undefined && submission.origin === 'client'
+  if (
+    submission.targetSelection &&
+    submission.handedOverAt === undefined &&
+    !sentNow &&
+    workspaceId
+  ) {
     ctx.onMessageAdmitted?.({
       sessionId: ctx.sessionId,
       workspaceId,

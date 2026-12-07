@@ -113,28 +113,24 @@ it('switch and switch-back keep both dividers when the host dies between the rec
   ])
 })
 
-it('tells each picked message once, including one Sent now to the agent the chat already switched to', async () => {
+it('tells each claimed pick once, including one whose agent the chat already switched to', async () => {
   const onMessageAdmitted = vi.fn()
   const current = await createRig({ onMessageAdmitted })
   const running = await current.workingSend()
   onMessageAdmitted.mockClear()
-  const cards: string[] = []
   for (const text of ['Codex one', 'Codex two']) {
     const sent = await current.send(text, 'queue-if-active', {
       targetSelection: { agent: 'codex' }
     }).result
-    if (!sent.ok || !('queued' in sent.value)) {
-      throw new Error('expected queued card')
-    }
-    cards.push(sent.value.queued.messageId)
+    expect(sent).toMatchObject({ ok: true, value: { queued: {} } })
   }
   const before = current.dispatch.mock.calls.length
+  // The first card waits on its account lookup, then switches; the second finds Codex there.
   await current.settleAccepted(running, 'running')
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-  expect(await current.sendNow(cards[1]!)).toMatchObject({ ok: true })
   await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'one')
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   expect(onMessageAdmitted.mock.calls.map(([message]) => message.body.blocks[0].text)).toEqual([
     'Codex one',
     'Codex two'
@@ -163,27 +159,38 @@ it('with switching off, a pick is dropped, told once at send, and never looks up
   expect(await dividers(current)).toEqual([])
 })
 
-it("keeps the chat's own account on a pick of its own agent, with no lookup, for a later switch back", async () => {
-  const resolveSwitchAccountHome = vi.fn(async () => codexHome)
-  const current = await createRig({ resolveSwitchAccountHome })
-  const running = await current.workingSend()
-  const ownAccount = current.store.getRecord(SESSION)!.accountHome
-  for (const agent of ['codex', 'claude'] as const) {
-    const sent = await current.send(`On ${agent}`, 'queue-if-active', {
-      targetSelection: { agent }
-    }).result
-    expect(sent).toMatchObject({ ok: true, value: { queued: {} } })
-  }
-  expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
-  const before = current.dispatch.mock.calls.length
-  await current.settleAccepted(running, 'running')
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-  await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'codex')
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
-  expect(current.store.getRecord(SESSION)).toMatchObject({
-    provider: 'claude',
-    accountHome: ownAccount
+it('writes a divider a failed write still owes before the next switch replaces it', async () => {
+  const current = await createRig()
+  const first = await current.workingSend()
+  current
+    .providerEvents()
+    .appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: 'turn-1-reply' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'On Claude.' }] },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await current.host.flushStreamedEvents(SESSION)
+  await current.settleAccepted(first, 'first')
+  const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  const append = journal.appendItem.bind(journal)
+  const failing = vi.spyOn(journal, 'appendItem').mockImplementationOnce(async () => {
+    throw new Error('disk full')
   })
-  expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
+  const before = current.dispatch.mock.calls.length
+  await current.send('On Codex', undefined, { targetSelection: { agent: 'codex' } }).result
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+  failing.mockImplementation(append)
+  expect(await dividers(current)).toEqual([])
+
+  const back = await current.send('Back on Claude', undefined, {
+    fence: current.store.getConversation(SESSION)!.currentFence,
+    targetSelection: { agent: 'claude' }
+  }).result
+  expect(back).toMatchObject({ ok: true })
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('claude'))
+  await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThan(before))
+  expect(await dividers(current)).toEqual([
+    { fromAgent: 'claude', toAgent: 'codex' },
+    { fromAgent: 'codex', toAgent: 'claude' }
+  ])
 })

@@ -137,7 +137,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
   const switchDeps = { ...input, startFlights, reconcileLeases, openConversation }
   const { clearProviderHandoff } = createHostProviderSwitchHooks(switchDeps)
-  const switchHooks = createHostSwitchHandoverHooks(switchDeps)
+  const switchHooks = createHostSwitchHandoverHooks({
+    ...switchDeps,
+    wakeDelivery: (id) => void loop.wake(id)
+  })
   const loop = new StructuredAgentSessionDeliveryLoop({
     activityChanged: (id) => sessions.get(id)?.workChanged?.(),
     sessions,
@@ -276,6 +279,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   return {
     loop,
     closed: (sessionId) => {
+      switchHooks.clearSession(sessionId)
       keptOpens.closed(sessionId)
     },
     afterCommit,
@@ -293,6 +297,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         retire: retireOutgrownChild
       }),
     dispose: () => {
+      switchHooks.dispose()
       loop.dispose()
       stopResettling()
       keptOpens.dispose()

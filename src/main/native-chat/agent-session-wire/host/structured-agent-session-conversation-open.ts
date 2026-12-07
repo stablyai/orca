@@ -164,7 +164,7 @@ export async function openStructuredAgentSessionConversationJournal(
     })
   }
   // A switch that committed before its divider row landed gets the row now.
-  const switched = !options.acquisition && !kept ? store?.getRecord?.(sessionId) : null
+  const switched = keptWriter ? null : store?.getRecord?.(sessionId)
   if (switched?.providerSwitchDivider) {
     try {
       await writeOwedProviderSwitchDivider(journal, switched)
