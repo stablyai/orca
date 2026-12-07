@@ -333,7 +333,8 @@ describe('RewindCheckpointService', () => {
     const ref = turnCheckpointRef('sess-pruned', 'orca:send:p1')
     expect(await hasGitCheckpointRef({ cwd: repo }, ref)).toBe(true)
 
-    await rm(await git(worktree, ['rev-parse', '--absolute-git-dir']), {
+    // Pruning the only worktree also removes the now-empty `worktrees/` directory.
+    await rm(path.dirname(await git(worktree, ['rev-parse', '--absolute-git-dir'])), {
       recursive: true,
       force: true
     })

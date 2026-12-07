@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   checkpointWslDistro,
@@ -176,6 +176,19 @@ async function probeLocalGitRepo(cwd: string): Promise<LocalGitRepoProbe> {
   return { kind: 'none' }
 }
 
+/** True when `gitDir` was `<commonDir>/worktrees/<name>`; compares real paths since prune may remove `worktrees/`. */
+async function isPrunedWorktreeOf(gitDir: string, commonDir: string): Promise<boolean> {
+  const worktreesDir = path.dirname(gitDir)
+  if (path.basename(worktreesDir) !== 'worktrees') {
+    return false
+  }
+  const [owner, recorded] = await Promise.all([
+    realpath(path.dirname(worktreesDir)).catch(() => null),
+    realpath(commonDir).catch(() => null)
+  ])
+  return owner !== null && owner === recorded
+}
+
 /** Delete checkpoint refs in one batched `update-ref --stdin -z` call; throws on Git error so callers retain cleanup debt. */
 export async function deleteGitCheckpointRefs(
   target: CheckpointGitTarget,
@@ -206,8 +219,7 @@ export async function deleteGitCheckpointRefs(
       } else if (
         local.kind === 'pruned' &&
         resolvedCommonDir &&
-        path.dirname(local.gitDir) === path.join(path.resolve(resolvedCommonDir), 'worktrees') &&
-        (await statIfPresent(resolvedCommonDir))
+        (await isPrunedWorktreeOf(local.gitDir, resolvedCommonDir))
       ) {
         // A pruned linked worktree's submodule gitdirs went with it, so its refs remain only in the common dir.
         gitTarget = { ...target, cwd: resolvedCommonDir }
