@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/agent-hook-listener/request-body'
 import { isHookRequestTruncatedError } from '../../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { respondAfterAgentToolPluginHooks } from '../../tool-events/agent-tool-plugin-hooks'
+import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -306,5 +307,65 @@ describe('readRequestBody', () => {
       bigDeclaredError = error
     }
     expect(isHookRequestTruncatedError(bigDeclaredError)).toBe(true)
+  })
+
+  it('short-circuits plugin interest checks on rejected and accepted hooks when before is wanted', async () => {
+    const wantsEvents: string[] = []
+    const runEvents: string[] = []
+    setPluginHookRunner({
+      wants: (event) => {
+        wantsEvents.push(event)
+        return event === 'agent.tool.before'
+      },
+      run: async (event, payload) => {
+        runEvents.push(event)
+        return { kind: 'continue', payload }
+      }
+    })
+    const httpServer = createServer((req, res) => {
+      const accepted = req.url === '/accepted'
+      void respondAfterAgentToolPluginHooks(
+        res,
+        'claude',
+        {
+          payload: {
+            hook_event_name: 'PreToolUse',
+            tool_name: 'Bash',
+            tool_input: { command: 'ls' }
+          }
+        },
+        req.headers,
+        accepted ? { paneKey: PANE, worktreeId: 'wt-1', hookEventName: 'PreToolUse' } : null
+      )
+    })
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = httpServer.address()
+      if (!address || typeof address !== 'object') {
+        throw new Error('Expected TCP address')
+      }
+      const rejected = await fetch(`http://127.0.0.1:${address.port}/rejected`, {
+        method: 'POST',
+        headers: { Connection: 'close' }
+      })
+      expect(rejected.status).toBe(204)
+      expect(rejected.headers.get('x-orca-tool-hooks')).toBe('1')
+      expect(wantsEvents).toEqual(['agent.tool.before'])
+      expect(runEvents).toEqual([])
+
+      wantsEvents.length = 0
+      const accepted = await fetch(`http://127.0.0.1:${address.port}/accepted`, {
+        method: 'POST',
+        headers: { Connection: 'close' }
+      })
+      expect(accepted.status).toBe(204)
+      expect(accepted.headers.get('x-orca-tool-hooks')).toBe('1')
+      // One interest check in respondAfterAgentToolPluginHooks, one inside notifyPluginHook; never queries agent.tool.after.
+      expect(wantsEvents).toEqual(['agent.tool.before', 'agent.tool.before'])
+      expect(runEvents).toEqual(['agent.tool.before'])
+    } finally {
+      setPluginHookRunner(null)
+      httpServer.close()
+    }
   })
 })

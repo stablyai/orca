@@ -35,10 +35,10 @@ export async function answerAgentToolPluginHooks(
   body: unknown,
   headers: IncomingHttpHeaders,
   owner: AgentToolCallOwner,
-  wanted?: { before: boolean; after: boolean }
+  wanted?: { before: boolean; any: boolean }
 ): Promise<string | null> {
   const wantsBefore = wanted ? wanted.before : pluginHookWanted('agent.tool.before')
-  if (!wantsBefore && !(wanted ? wanted.after : pluginHookWanted('agent.tool.after'))) {
+  if (!(wanted ? wanted.any : wantsBefore || pluginHookWanted('agent.tool.after'))) {
     return null
   }
   const call = readAgentToolCall(source, body, owner)
@@ -101,8 +101,7 @@ export function respondAfterAgentToolPluginHooks(
 ): Promise<void> | void {
   // The usual case: no plugin listens, so answer at once without reading the call.
   const wantsBefore = pluginHookWanted('agent.tool.before')
-  const wantsAfter = pluginHookWanted('agent.tool.after')
-  const wantsToolHooks = wantsBefore || wantsAfter
+  const wantsToolHooks = wantsBefore || pluginHookWanted('agent.tool.after')
   if (!owner || !wantsToolHooks) {
     res.writeHead(204, wantsToolHooks ? TOOL_HOOKS_ENABLED_HEADERS : TOOL_HOOKS_DISABLED_HEADERS)
     res.end()
@@ -112,7 +111,7 @@ export function respondAfterAgentToolPluginHooks(
   res.socket?.setTimeout(0)
   return answerAgentToolPluginHooks(source, body, headers, owner, {
     before: wantsBefore,
-    after: wantsAfter
+    any: true
   }).then((answer) => {
     if (answer) {
       res.writeHead(200, {
