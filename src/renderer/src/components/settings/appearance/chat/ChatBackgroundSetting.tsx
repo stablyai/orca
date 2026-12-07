@@ -7,6 +7,7 @@ import {
   resolveNativeChatAppearanceSettings,
   type NativeChatAppearanceSettings
 } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { mix } from '../../../../../../shared/color/rgba-contrast'
 import { isTerminalBackgroundLight } from '../../../../../../shared/terminal-themes/terminal-title-contrast'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
@@ -20,17 +21,17 @@ function themeChatCanvasHex(dark: boolean): string {
   if (typeof document === 'undefined') {
     return fallback
   }
-  const root = document.documentElement
-  const styles = getComputedStyle(root)
-  // Why the source background: --chat-canvas already carries any chosen override.
-  const value = root.style.getPropertyValue('--chat-background-override')
-    ? styles.getPropertyValue('--background')
-    : styles.getPropertyValue('--chat-canvas')
-  const rgba = browserColorProbe(value.trim())
-  if (!rgba) {
+  // Why these tokens: a chosen color only sets --chat-background-override and --chat-canvas-lift,
+  // so the theme's canvas reads the same before and after the paint effect runs.
+  const styles = getComputedStyle(document.documentElement)
+  const background = browserColorProbe(styles.getPropertyValue('--background').trim())
+  const foreground = browserColorProbe(styles.getPropertyValue('--foreground').trim())
+  const lift = Number.parseFloat(styles.getPropertyValue('--chat-canvas-mix'))
+  if (!background || !foreground) {
     return fallback
   }
-  return `#${rgba
+  const canvas = mix(foreground, background, Number.isFinite(lift) ? lift : 0)
+  return `#${canvas
     .slice(0, 3)
     .map((channel) => Math.round(channel).toString(16).padStart(2, '0'))
     .join('')}`

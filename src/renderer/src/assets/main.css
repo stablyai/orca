@@ -1047,7 +1047,7 @@ body[data-modal-overlay-open]
   --chat-source-muted-foreground: var(--muted-foreground);
   --chat-canvas: color-mix(
     in srgb,
-    var(--chat-source-foreground) var(--chat-canvas-mix),
+    var(--chat-source-foreground) var(--chat-canvas-lift, var(--chat-canvas-mix)),
     var(--chat-source-background)
   );
   /* Full-bleed strips; clear where the chat root alone paints over a theme image (native-chat-appearance.css). */
