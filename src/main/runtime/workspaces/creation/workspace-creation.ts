@@ -20,7 +20,6 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
-import { resolvePairedCreateBotOwner } from '../lineage/runtime-bot-created-lineage'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -118,7 +117,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     const createRoute = resolveWorktreeCreateRoute(repo)
     if (isFolderRepo(repo)) {
       const botOwner =
-        (await resolvePairedCreateBotOwner(args.botOwner)) ??
+        args.botOwner ??
         (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
           ?.botOwner
       const { createRuntimeFolderWorktree } = await import('./runtime-folder-worktree-create')
@@ -160,8 +159,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         throw error
       }
     )
-    const stampedBotOwner =
-      (await resolvePairedCreateBotOwner(args.botOwner)) ?? lineageResolution.botOwner
+    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
     const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
