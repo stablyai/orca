@@ -30,6 +30,7 @@ export const webRuntimeState: {
   worktreeCardV2RuntimeEnvironmentId: string | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
+  activeClientPairingRevision: number | null
   cachedDetectedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
 } = {
   activeEnvironment: null,
@@ -41,6 +42,7 @@ export const webRuntimeState: {
   worktreeCardV2RuntimeEnvironmentId: null,
   activeClient: null,
   activeClientEnvironmentId: null,
+  activeClientPairingRevision: null,
   cachedDetectedWorktrees: null
 }
 
@@ -66,9 +68,13 @@ export async function observeWebRuntimeStatus(
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
-  const existing = webRuntimeState.activeClient?.statusOwner
-  if (existing) {
-    return existing.refresh({ timeoutMs, observeOnly: true, ...(force ? { force } : {}) })
+  if (webRuntimeState.activeClient) {
+    // Why: an observe must not be answered by a client built for a replaced pairing.
+    const client = cachedClientFor(environment) ?? getClientForEnvironment(environment)
+    const owner = client.statusOwner
+    if (owner) {
+      return owner.refresh({ timeoutMs, observeOnly: true, ...(force ? { force } : {}) })
+    }
   }
   const transient = new WebRuntimeClient(getPreferredWebRuntimeConnection(environment), {
     reconnect: false,
@@ -101,31 +107,28 @@ export function getClientForEnvironment(
   if (!isActivePairing(environment)) {
     throw new Error(PAIRING_CHANGED_MESSAGE)
   }
-  if (
-    !webRuntimeState.activeClient ||
-    webRuntimeState.activeClientEnvironmentId !== environment.id
-  ) {
+  let client = cachedClientFor(environment)
+  if (!client) {
     webRuntimeState.activeClient?.close()
-    webRuntimeState.activeClient = new WebRuntimeClient(
-      getPreferredWebRuntimeConnection(environment),
-      {
-        credential: credentialFor(environment),
-        allowKeyMigration: true,
-        status: {
-          environmentId: environment.id,
-          pairingRevision: environment.pairingRevision ?? environment.createdAt,
-          publish: (snapshot) => {
-            for (const listener of statusListeners) {
-              listener(snapshot)
-            }
-          },
-          verified: (response) => updateEnvironmentFromResponse(environment, response)
-        }
+    client = new WebRuntimeClient(getPreferredWebRuntimeConnection(environment), {
+      credential: credentialFor(environment),
+      allowKeyMigration: true,
+      status: {
+        environmentId: environment.id,
+        pairingRevision: environment.pairingRevision ?? environment.createdAt,
+        publish: (snapshot) => {
+          for (const listener of statusListeners) {
+            listener(snapshot)
+          }
+        },
+        verified: (response) => updateEnvironmentFromResponse(environment, response)
       }
-    )
+    })
+    webRuntimeState.activeClient = client
     webRuntimeState.activeClientEnvironmentId = environment.id
+    webRuntimeState.activeClientPairingRevision = pairingRevisionOf(environment)
   }
-  return webRuntimeState.activeClient
+  return client
 }
 
 function credentialFor(environment: StoredWebRuntimeEnvironment) {
@@ -141,7 +144,15 @@ function credentialFor(environment: StoredWebRuntimeEnvironment) {
     // Why not close clients here: the transport is mid-verdict and moves itself to auth-failed.
     forgetPairing: () => {
       if (isActivePairing(environment)) {
-        clearStoredWebRuntimeEnvironment()
+        const stored = readStoredWebRuntimeEnvironment()
+        // Why: a stale tab must not erase a pairing another tab saved since this one loaded.
+        if (
+          !stored ||
+          (stored.id === environment.id &&
+            pairingRevisionOf(stored) === pairingRevisionOf(environment))
+        ) {
+          clearStoredWebRuntimeEnvironment()
+        }
         webRuntimeState.activeEnvironment = null
       }
     }
@@ -152,6 +163,7 @@ export function closeActiveRuntimeClients(): void {
   webRuntimeState.activeClient?.close()
   webRuntimeState.activeClient = null
   webRuntimeState.activeClientEnvironmentId = null
+  webRuntimeState.activeClientPairingRevision = null
   invalidateRuntimeWorktreeCaches()
 }
 
@@ -218,6 +230,15 @@ export function assertActiveEnvironment(environmentId: string): void {
 
 function pairingRevisionOf(environment: StoredWebRuntimeEnvironment): number {
   return environment.pairingRevision ?? environment.createdAt
+}
+
+function cachedClientFor(environment: StoredWebRuntimeEnvironment): WebRuntimeClient | null {
+  const client = webRuntimeState.activeClient
+  return client !== null &&
+    webRuntimeState.activeClientEnvironmentId === environment.id &&
+    webRuntimeState.activeClientPairingRevision === pairingRevisionOf(environment)
+    ? client
+    : null
 }
 
 /** Re-pairing the same server keeps its id, so only the revision tells the pairings apart. */
