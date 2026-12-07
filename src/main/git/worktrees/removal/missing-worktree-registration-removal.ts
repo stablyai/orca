@@ -21,6 +21,9 @@ import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-remo
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
+import { preserveDetachedHeadAfterWorktreeRemoval } from './detached-worktree-head-preservation'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
@@ -184,6 +187,35 @@ export async function verifyRegistrationRemovedFromGit(
   ) {
     throw new Error(`Git still reports the worktree registration after cleanup: ${worktreePath}`)
   }
+}
+
+export async function preserveStagedWorktreeDetachedHead(
+  stagedDir: string | null,
+  repoPath: string,
+  worktreePath: string,
+  fallback: { branch: string; head: string },
+  options: GitWorktreeExecOptions
+): Promise<RemoveWorktreeResult | undefined> {
+  const raw = stagedDir
+    ? (await readGitAdminFile(join(stagedDir, 'HEAD'), options.signal).catch(() => null))?.trim()
+    : null
+  const head =
+    raw && !raw.startsWith('ref:') ? raw : !raw && !fallback.branch ? fallback.head.trim() : null
+  if (!head || !isFullGitObjectId(head) || /^0+$/.test(head)) {
+    return undefined
+  }
+  const preserved = await preserveDetachedHeadAfterWorktreeRemoval(
+    repoPath,
+    worktreePath,
+    head,
+    options
+  )
+  if (preserved.unsavedDetachedHead) {
+    throw new Error(
+      preserved.warning ?? `Failed to preserve detached HEAD ${head} before unregistering.`
+    )
+  }
+  return preserved
 }
 
 export class MissingCheckoutReappearedError extends Error {
