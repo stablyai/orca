@@ -163,6 +163,13 @@ export async function createWorkerWorktree(args: {
   const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
+      // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
+      db.recordWorkerStage({
+        dispatchId,
+        stage: 'worktree_creating',
+        terminalHandle: terminal.handle,
+        effects
+      })
     },
     repoSelector: target.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),

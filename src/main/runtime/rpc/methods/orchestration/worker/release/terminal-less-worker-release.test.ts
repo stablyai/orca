@@ -11,6 +11,7 @@ import { dispatchCompletionEpoch } from '../../../../../orchestration/db/dispatc
 import { listWorkerCreatedWorktrees } from '../../../../../orchestration/db/worker-dispatch/worker-created-worktrees'
 import { bindWorkerTerminal } from '../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 import { releaseRemoteAttachment } from '../../../../../orchestration/legacy-remote/federated-worker-release-host'
+import { createWorkerWorktree } from '../start/placement/worker-worktree-creation'
 import {
   createWorkerReleaseFixture,
   type WorkerReleaseFixture
@@ -52,6 +53,17 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
   const release = (dispatch: string) => fixture.call('orchestration.workerRelease', { dispatch })
   const expectRetained = (dispatch: string, reason = 'no_owned_resource') =>
     expect(release(dispatch)).resolves.toMatchObject({ state: 'retained', reason })
+  const expectState = (
+    actual: Promise<unknown>,
+    dispatchId: string,
+    state: 'released' | 'already_released'
+  ) => expect(actual).resolves.toEqual({ dispatchId, state, processAction: 'none', archive: null })
+  const worktreeOf = (wt: string) => listWorkerCreatedWorktrees(db, [wt]).get(wt)
+  const cleanupLookup = (wt: string, createdAt: number) =>
+    createWorkspaceCleanupReleasedWorkerLookup(stubStore, () => db, [wt])(
+      stubWorktree(wt, createdAt),
+      []
+    )
 
   function startDispatch(wt: string, startOptions: Record<string, unknown> = {}) {
     const task = db.createTask({ spec: wt, runId: activeRunId })
@@ -120,8 +132,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       .prepare('UPDATE dispatch_contexts SET completed_at = ? WHERE id = ?')
       .run(completedAt, dispatchId)
     await release(dispatchId)
-    const lookup = createWorkspaceCleanupReleasedWorkerLookup(stubStore, () => db, [wt])
-    return lookup(stubWorktree(wt, probeMs), [])
+    return cleanupLookup(wt, probeMs)
   }
 
   it('releases a local failed terminal-less worker and matches workspace cleanup across slow creation and historical rows', async () => {
@@ -145,19 +156,9 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     })
     db.failWorkerStart(dispatchId, 'terminal_create', 'spawn failed')
 
-    expect(listWorkerCreatedWorktrees(db, [wt]).get(wt)).toEqual({
-      workerStartedAt: wtMs,
-      released: false
-    })
-    const before = createWorkspaceCleanupReleasedWorkerLookup(stubStore, () => db, [wt])
-    await expect(before(stubWorktree(wt, wtMs), [])).resolves.toBeUndefined()
-
-    await expect(release(dispatchId)).resolves.toEqual({
-      dispatchId,
-      state: 'released',
-      processAction: 'none',
-      archive: null
-    })
+    expect(worktreeOf(wt)).toEqual({ workerStartedAt: wtMs, released: false })
+    await expect(cleanupLookup(wt, wtMs)).resolves.toBeUndefined()
+    await expectState(release(dispatchId), dispatchId, 'released')
     expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
       state: 'failed',
       stage: 'released',
@@ -168,23 +169,13 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       workerStartedAt: wtMs,
       released: true
     })
+    await expect(cleanupLookup(wt, wtMs)).resolves.toEqual({ coordinatorBranch: null })
+    await expect(cleanupLookup(wt, wtMs + 3_600_000)).resolves.toBeUndefined()
+    await expectState(release(dispatchId), dispatchId, 'already_released')
 
-    const after = createWorkspaceCleanupReleasedWorkerLookup(stubStore, () => db, [wt])
-    await expect(after(stubWorktree(wt, wtMs), [])).resolves.toEqual({ coordinatorBranch: null })
-    await expect(after(stubWorktree(wt, wtMs + 3_600_000), [])).resolves.toBeUndefined()
-    await expect(release(dispatchId)).resolves.toEqual({
-      dispatchId,
-      state: 'already_released',
-      processAction: 'none',
-      archive: null
-    })
-
-    // Historical rows: quick settle (6s) uses completed_at; slow settle (10m) falls back to created_at.
     await expect(
       checkHistorical('repo::/wt/pre-fix-fast', '2026-10-01T00:00:06.000Z', wtMs)
-    ).resolves.toEqual({
-      coordinatorBranch: null
-    })
+    ).resolves.toEqual({ coordinatorBranch: null })
     await expect(
       checkHistorical('repo::/wt/pre-fix-slow', '2026-10-01T00:10:00.000Z', baseMs + 5 * 60_000)
     ).resolves.toBeUndefined()
@@ -249,26 +240,17 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     setStructuredAgentSessionHost(mockHost as unknown as StructuredAgentSessionHost)
 
     await expectRetained(dispatchId, 'identity_unproven')
-    expect(listWorkerCreatedWorktrees(db, [wt]).get(wt)?.released).toBe(false)
+    expect(worktreeOf(wt)?.released).toBe(false)
 
     closeShouldFail = false
-    await expect(release(dispatchId)).resolves.toEqual({
-      dispatchId,
-      state: 'released',
-      processAction: 'none',
-      archive: null
-    })
+    await expectState(release(dispatchId), dispatchId, 'released')
     expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
       state: 'failed',
       stage: 'released',
       agent_terminal_handle: null
     })
-    expect(listWorkerCreatedWorktrees(db, [wt]).get(wt)?.released).toBe(true)
-    await expect(release(dispatchId)).resolves.toMatchObject({
-      state: 'already_released',
-      processAction: 'none',
-      archive: null
-    })
+    expect(worktreeOf(wt)?.released).toBe(true)
+    await expectState(release(dispatchId), dispatchId, 'already_released')
   })
 
   it('enforces multi-dispatch hold invariants for null-worktree terminals and non-creating terminal-less follow-ups', async () => {
@@ -297,12 +279,10 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     })
     db.db
       .prepare(
-        `INSERT INTO worker_terminal_resources (
-           id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, ownership_state, release_state
-         ) VALUES ('res_sib_null_wt', ?, ?, NULL, 'term_sib', 'owned', 'retained')`
+        "INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, ownership_state, release_state) VALUES ('res_sib_null_wt', ?, ?, NULL, 'term_sib', 'owned', 'retained')"
       )
       .run(sibId, sibId)
-    expect(listWorkerCreatedWorktrees(db, [heldWt]).get(heldWt)?.released).toBe(false)
+    expect(worktreeOf(heldWt)?.released).toBe(false)
 
     const cleanWt = 'repo::/wt/non-creating-followup'
     const { dispatchId: origId } = startLocal(cleanWt, 1_700_000_005_000)
@@ -310,10 +290,10 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     await release(origId)
     const { dispatchId: fuId } = startDispatch(cleanWt, { resolvedWorktreeId: cleanWt })
     db.failWorkerStart(fuId, 'terminal_create', 'non-creating retry failed')
-    expect(listWorkerCreatedWorktrees(db, [cleanWt]).get(cleanWt)?.released).toBe(true)
+    expect(worktreeOf(cleanWt)?.released).toBe(true)
   })
 
-  it('preserves fencing, liveness, abandon, and host-scope safety invariants', async () => {
+  it('preserves fencing, liveness, abandon, post-spawn PTY leak, and host-scope safety invariants', async () => {
     setup()
     const { dispatchId: startingId } = startLocal('repo::/wt/still-starting')
     await expect(release(startingId)).rejects.toThrow(/only a settled worker/i)
@@ -326,6 +306,41 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     db.abandonWorkerDispatch(abandonedId, 'epoch-1')
     await expectRetained(abandonedId)
 
+    // Post-spawn provisioning failure inside createManagedWorktree persists the spawned PTY handle so release stays retained.
+    const { dispatchId: postSpawnId } = startDispatch('repo::/wt/post-spawn-fail')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createWorkerWorktree reads only repo hookSettings and host fields.
+    vi.spyOn(runtime, 'showRepo').mockResolvedValue({
+      id: 'repo',
+      path: '/repo',
+      displayName: 'repo',
+      badgeColor: '#000',
+      addedAt: 0
+    } as never)
+    vi.spyOn(runtime, 'createManagedWorktree').mockImplementation((args) => {
+      args.onStartupTerminalCreated?.({
+        handle: 'term_leaked_pty',
+        worktreeId: 'repo::/wt/post-spawn-fail',
+        title: 'agent'
+      })
+      return Promise.reject(new Error('pasteDraft failed after spawn'))
+    })
+    await expect(
+      createWorkerWorktree({
+        runtime,
+        db,
+        dispatchId: postSpawnId,
+        requestedWorktree: 'new-top-level',
+        target: { repoSelector: 'repo' },
+        params: { name: 'post-spawn-fail', from: 'term_coord' },
+        agent: 'codex',
+        withAgentTerminal: true,
+        effects: []
+      })
+    ).rejects.toThrow(/pasteDraft failed/)
+    db.failWorkerStart(postSpawnId, 'worktree_create', 'pasteDraft failed after spawn')
+    expect(db.getWorkerDispatch(postSpawnId)?.agent_terminal_handle).toBe('term_leaked_pty')
+    await expectRetained(postSpawnId)
+
     const { dispatchId: legacyId } = startLocal('repo::/wt/legacy')
     db.db
       .prepare(
@@ -334,18 +349,6 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       .run(legacyId)
     db.failWorkerStart(legacyId, 'agent_readiness', 'legacy failure')
     await expectRetained(legacyId)
-
-    const orphanWt = 'repo::/wt/orphan-pty'
-    const { dispatchId: orphanId, effects: orphanEffects } = startLocal(orphanWt)
-    db.recordWorkerStage({
-      dispatchId: orphanId,
-      stage: 'terminal_readying',
-      worktreeId: orphanWt,
-      terminalHandle: 'term_orphan',
-      effects: orphanEffects
-    })
-    db.failWorkerStart(orphanId, 'agent_readiness', 'orphan pty')
-    await expectRetained(orphanId)
 
     const { dispatchId: priorId } = await fixture.startSettledWorker()
     const { dispatchId: succId } = startDispatch('successor', { terminal: 'term_worker' })
@@ -370,11 +373,10 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     db.completeDispatch(unsup.id)
     await expectRetained(unsup.id)
 
-    // Failed SSH creator neither claims its own id nor holds a local checkout sharing that id.
     const sshWt = 'repo::/wt/ssh-effect'
     const { dispatchId: sshId } = startLocal(sshWt, 1_700_000_005_000, SSH_SCOPE)
     db.failWorkerStart(sshId, 'terminal_create', 'ssh failed')
-    expect(listWorkerCreatedWorktrees(db, [sshWt]).has(sshWt)).toBe(false)
+    expect(worktreeOf(sshWt)).toBeUndefined()
 
     const sharedWt = 'repo::/wt/shared-local-ssh'
     const { dispatchId: localId } = startLocal(sharedWt, 1_700_000_005_000, LOCAL_SCOPE)
@@ -382,10 +384,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
     await release(localId)
     const { dispatchId: sshSharedId } = startLocal(sharedWt, 1_700_000_006_000, SSH_SCOPE)
     db.failWorkerStart(sshSharedId, 'terminal_create', 'ssh failed')
-    expect(listWorkerCreatedWorktrees(db, [sharedWt]).get(sharedWt)).toEqual({
-      workerStartedAt: 1_700_000_005_000,
-      released: true
-    })
+    expect(worktreeOf(sharedWt)).toEqual({ workerStartedAt: 1_700_000_005_000, released: true })
 
     const fedWt = 'repo::/wt/federated-shadow'
     const { dispatchId: fedId } = startLocal(fedWt, 1_700_000_005_000)
@@ -395,7 +394,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       )
       .run(fedId)
     db.failWorkerStart(fedId, 'remote_attach', 'remote failed')
-    expect(listWorkerCreatedWorktrees(db, [fedWt]).has(fedWt)).toBe(false)
+    expect(worktreeOf(fedWt)).toBeUndefined()
   })
 
   it('releases a terminal-less failed remote attachment on a paired server and exposes its worktree as released', async () => {
@@ -415,10 +414,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
 
     expect(() => db.requestRemoteAttachmentTerminalRelease(id)).toThrow(/only a settled worker/i)
     db.failRemoteAttachment(id, 'terminal_create', 'launch failed', false)
-    expect(listWorkerCreatedWorktrees(db, [wt]).get(wt)).toEqual({
-      workerStartedAt: wtMs,
-      released: false
-    })
+    expect(worktreeOf(wt)).toEqual({ workerStartedAt: wtMs, released: false })
     expect(db.requestRemoteAttachmentTerminalRelease(id, 'recovery')).toEqual({
       disposition: 'retained',
       resource: null,
@@ -431,24 +427,10 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
         attachment: db.getRemoteDispatchAttachment(dispatchId)!,
         observation: MISSING_OBS
       })
-    await expect(releaseRemote(id)).resolves.toEqual({
-      dispatchId: id,
-      state: 'released',
-      processAction: 'none',
-      archive: null
-    })
-    expect(listWorkerCreatedWorktrees(db, [wt]).get(wt)).toEqual({
-      workerStartedAt: wtMs,
-      released: true
-    })
-    await expect(releaseRemote(id)).resolves.toEqual({
-      dispatchId: id,
-      state: 'already_released',
-      processAction: 'none',
-      archive: null
-    })
+    await expectState(releaseRemote(id), id, 'released')
+    expect(worktreeOf(wt)).toEqual({ workerStartedAt: wtMs, released: true })
+    await expectState(releaseRemote(id), id, 'already_released')
 
-    // Orphan created PTY on remote attachment stays retained; pre-fix attachment falls back to created_at.
     const orphanId = 'ctx_remote_orphan_pty'
     const orphanWt = 'repo::/wt/remote-orphan-pty'
     startRemote(
@@ -467,7 +449,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       state: 'retained',
       reason: 'no_owned_resource'
     })
-    expect(listWorkerCreatedWorktrees(db, [orphanWt]).get(orphanWt)).toEqual({
+    expect(worktreeOf(orphanWt)).toEqual({
       workerStartedAt: dispatchCompletionEpoch(
         db.getRemoteDispatchAttachment(orphanId)!.created_at
       ),

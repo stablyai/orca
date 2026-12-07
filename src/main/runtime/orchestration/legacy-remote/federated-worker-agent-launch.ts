@@ -86,6 +86,12 @@ export async function launchFederatedWorkerAgent(args: {
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
+            // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
+            db.recordRemoteAttachmentStage({
+              dispatchId: params.dispatchId,
+              stage: 'worktree_creating',
+              terminalHandle: terminal.handle
+            })
           },
           repoSelector: repo,
           ...(await resolveWorkerWorktreeName(runtime, repo, params.name)),
