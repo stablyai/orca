@@ -11,8 +11,9 @@ export function gitOptionalLocksDisabledEnv(
   }
 }
 
-/** Git 2.44+ skips partial-clone lazy fetches; older Git is refused every transport. */
-export const OFFLINE_GIT_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' }
+/** Git 2.45+ skips partial-clone lazy fetches. On any Git an empty allow list names no transport,
+ * so an older Git's lazy fetch child is refused before it connects or scans alternates. */
+export const OFFLINE_GIT_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' }
 
 /** For reads that must never reach a remote. */
 export function offlineGitEnv(

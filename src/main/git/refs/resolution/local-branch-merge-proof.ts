@@ -37,12 +37,26 @@ export async function localBranchHasNoUnmergedChanges(args: {
   const options = routeLocalGitOptions({ ...args.options, cwd })
   const quarantine = createLocalGitObjectQuarantine(cwd, options)
   const runGit = (argv: string[], execOptions?: GitBranchCleanupExecOptions) => {
-    const run = (quarantineEnv: NodeJS.ProcessEnv | undefined) => {
+    // Quarantined runs are always offline; only unquarantined runs (the target refresh) may reach a remote.
+    const run = (
+      quarantineEnv: NodeJS.ProcessEnv | undefined,
+      observeQuarantinedTermination?: (terminated: Promise<void>) => void
+    ) => {
       const env = refreshRemoteTargets ? quarantineEnv : offlineGitEnv(quarantineEnv)
+      const execOptionsForCwd = gitExecOptions(cwd, options)
+      const callerObserver = execOptionsForCwd.observeChildTermination
       return gitExecFileAsync(argv, {
-        ...gitExecOptions(cwd, options),
+        ...execOptionsForCwd,
         ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
-        ...(env ? { env } : {})
+        ...(env ? { env } : {}),
+        ...(observeQuarantinedTermination
+          ? {
+              observeChildTermination: (terminated: Promise<void>, writes: boolean) => {
+                callerObserver?.(terminated, writes)
+                observeQuarantinedTermination(terminated)
+              }
+            }
+          : {})
       })
     }
     return execOptions?.discardWrittenObjects ? quarantine.run(run) : run(undefined)
