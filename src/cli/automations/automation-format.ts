@@ -278,8 +278,8 @@ export function formatAutomationRun(
     `status: ${result.run.status}`,
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
-    ...(result.run.startedAt != null
-      ? [`startedAt: ${new Date(result.run.startedAt).toISOString()}`]
+    ...(result.run.launchedAt != null
+      ? [`launchedAt: ${new Date(result.run.launchedAt).toISOString()}`]
       : []),
     ...(result.run.workspaceId ? [`workspaceId: ${result.run.workspaceId}`] : []),
     ...(result.run.terminalSessionId ? [`terminalSessionId: ${result.run.terminalSessionId}`] : []),
@@ -320,7 +320,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.startedAt != null ? `\nstartedAt: ${new Date(run.startedAt).toISOString()}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.launchedAt != null ? `\nlaunchedAt: ${new Date(run.launchedAt).toISOString()}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
     )
     .join('\n\n')
 }

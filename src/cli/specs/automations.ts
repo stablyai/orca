@@ -17,6 +17,8 @@ const AUTOMATION_SCHEDULE_FLAGS = ['trigger', 'schedule', 'time', 'day', 'timezo
 const AUTOMATION_PRECHECK_FLAGS = ['precheck', 'precheck-timeout']
 const AUTOMATION_STATE_SWITCHES = ['enabled', 'disabled', 'reuse-session', 'fresh-session']
 const AUTOMATION_STATE_FLAGS = [...AUTOMATION_STATE_SWITCHES, 'missed-run-grace-minutes']
+const AUTOMATION_LAUNCHED_AT_NOTE =
+  'In text output, launchedAt is when dispatch began for a recorded launch, not when the agent opened.'
 
 export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -199,7 +201,8 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Use the full automation UUID from orca automations list; shortened prefixes are not accepted.',
       'Like Run now in Orca, this manually starts a run without executing the precheck; prechecks gate scheduled runs only.',
-      'A queued or dispatching run has been accepted but may not have a workspace or terminal yet. Use orca automations runs --id <automation-id> to follow its progress.'
+      'A queued or dispatching run has been accepted but may not have a workspace or terminal yet. Use orca automations runs --id <automation-id> to follow its progress.',
+      AUTOMATION_LAUNCHED_AT_NOTE
     ],
     examples: [
       'orca automations run 497bafa9-5a97-4f85-9e48-2b211b8f31fa',
@@ -226,7 +229,8 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit', 'cursor'],
     notes: [
       'Without --limit or --cursor, reads the whole history in pages, so a large history from a paired server still fits in its replies.',
-      'With --limit or --cursor, prints one page (newest first, at most 100 runs) and its nextCursor; pass that as --cursor for the next page.'
+      'With --limit or --cursor, prints one page (newest first, at most 100 runs) and its nextCursor; pass that as --cursor for the next page.',
+      AUTOMATION_LAUNCHED_AT_NOTE
     ],
     examples: [
       'orca automations runs',
