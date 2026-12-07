@@ -3,14 +3,15 @@ import { retireOutgrownStructuredAgentSessionChild } from './structured-agent-se
 
 type Session = NonNullable<Parameters<typeof retireOutgrownStructuredAgentSessionChild>[1]>
 
-function usageLimitedSession(): { session: Session; write: () => void } {
+function usageLimitedSession() {
   let sequence = 1
+  let physicalEpoch = 'e'
   const session = {
     child: { phase: 'ready', fence: 1 },
     operationalRevision: 0,
     journal: {
       cursor: () => ({ epoch: 'e', sequence }),
-      physicalCursor: () => ({ epoch: 'e', sequence }),
+      physicalCursor: () => ({ epoch: physicalEpoch, sequence }),
       reads: {
         outgrownChild: async () => ({
           signedOut: false,
@@ -21,22 +22,31 @@ function usageLimitedSession(): { session: Session; write: () => void } {
       }
     }
   } as unknown as Session
-  return { session, write: () => (sequence += 1) }
+  return {
+    session,
+    write: () => (sequence += 1),
+    replacePhysicalEpoch: () => (physicalEpoch = 'replaced')
+  }
 }
 
-async function retire(session: Session, duringWorkRead: () => void): Promise<boolean> {
+async function retire(
+  session: Session,
+  race: { duringWorkRead?: () => void; childWorkOpensBeforeStop?: boolean } = {}
+): Promise<boolean> {
   let stopped = false
+  let childWorkOpen = false
   await retireOutgrownStructuredAgentSessionChild('s1', session, {
     work: {
       currentWork: async () => {
-        duringWorkRead()
+        race.duringWorkRead?.()
         return { activeTurn: false, actionablePrompt: false } as never
       },
       childWork: () => [],
-      childWorkOpen: () => false,
+      childWorkOpen: () => childWorkOpen,
       providerHoldsDispatch: () => false
     },
     stopAgent: async (_id, onlyIf) => {
+      childWorkOpen = race.childWorkOpensBeforeStop === true
       stopped = !onlyIf || onlyIf()
     },
     logger: { warn: vi.fn() } as never
@@ -47,20 +57,32 @@ async function retire(session: Session, duringWorkRead: () => void): Promise<boo
 describe('retireOutgrownStructuredAgentSessionChild', () => {
   it('retires a usage-limited agent that stayed idle', async () => {
     const { session } = usageLimitedSession()
-    expect(await retire(session, () => {})).toBe(true)
+    expect(await retire(session)).toBe(true)
   })
 
   it('keeps the agent when the journal moves after its work was read', async () => {
     const { session, write } = usageLimitedSession()
-    expect(await retire(session, write)).toBe(false)
+    expect(await retire(session, { duringWorkRead: write })).toBe(false)
+  })
+
+  it('keeps the agent when the journal is replaced after its work was read', async () => {
+    const { session, replacePhysicalEpoch } = usageLimitedSession()
+    expect(await retire(session, { duringWorkRead: replacePhysicalEpoch })).toBe(false)
   })
 
   it('keeps the agent when its generation changes after its work was read', async () => {
     const { session } = usageLimitedSession()
     expect(
-      await retire(session, () => {
-        session.operationalRevision = 1
+      await retire(session, {
+        duringWorkRead: () => {
+          session.operationalRevision = 1
+        }
       })
     ).toBe(false)
+  })
+
+  it('keeps the agent when child work opens just before the stop decides', async () => {
+    const { session } = usageLimitedSession()
+    expect(await retire(session, { childWorkOpensBeforeStop: true })).toBe(false)
   })
 })
