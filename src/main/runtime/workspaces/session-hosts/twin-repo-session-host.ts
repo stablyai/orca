@@ -94,7 +94,7 @@ export function resolveTwinRepoSessionHostId(
   return runtimeOwners.length === 1 ? runtimeOwners[0]! : LOCAL_EXECUTION_HOST_ID
 }
 
-const NO_TWIN_REPOS_ROUTE_TOKEN = 'no-twin-repos'
+const NO_TWIN_LISTINGS_ROUTE_TOKEN = 'no-twin-listings'
 const twinListingTokenCache = new WeakMap<
   readonly CachedWorktreeHost[],
   { twinKey: string; token: string }
@@ -107,12 +107,15 @@ export function twinRepoRouteListingToken(
   } | null,
   cachedWorktrees: readonly CachedWorktreeHost[] | null | undefined
 ): unknown {
+  if (!cachedWorktrees || cachedWorktrees.length === 0) {
+    return NO_TWIN_LISTINGS_ROUTE_TOKEN
+  }
   const repos = store?.getRepos?.()
   if (!repos) {
     return cachedWorktrees
   }
   if (repos.length < 2) {
-    return NO_TWIN_REPOS_ROUTE_TOKEN
+    return NO_TWIN_LISTINGS_ROUTE_TOKEN
   }
   const seen = new Set<string>()
   const twins = new Set<string>()
@@ -124,10 +127,7 @@ export function twinRepoRouteListingToken(
     }
   }
   if (twins.size === 0) {
-    return NO_TWIN_REPOS_ROUTE_TOKEN
-  }
-  if (!cachedWorktrees || cachedWorktrees.length === 0) {
-    return 'twins:empty'
+    return NO_TWIN_LISTINGS_ROUTE_TOKEN
   }
   const twinKey = [...twins].sort().join('\u0000')
   const cached = twinListingTokenCache.get(cachedWorktrees)
@@ -150,10 +150,13 @@ export function twinRepoRouteListingToken(
     }
     hosts.add(hostId)
   }
-  const entries = [...hostsByWorktreeId.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([id, hosts]) => `${id}=${[...hosts].sort().join(',')}`)
-  const token = `twins:${entries.join('\u0001')}`
+  const token =
+    hostsByWorktreeId.size === 0
+      ? NO_TWIN_LISTINGS_ROUTE_TOKEN
+      : `twins:${[...hostsByWorktreeId.entries()]
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([id, hosts]) => `${id}=${[...hosts].sort().join(',')}`)
+          .join('\u0001')}`
   twinListingTokenCache.set(cachedWorktrees, { twinKey, token })
   return token
 }
