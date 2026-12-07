@@ -47,6 +47,10 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | read-only / timeout / header   | 唯讀 / 逾時 / 標頭                  |
 | generate / sample / DM         | 產生 / 範例 / 私訊                  |
 | connector / push with lease    | 連接器 / 使用 lease 推送            |
+| user / client / command        | 使用者 / 用戶端 / 命令              |
+| slash command / quit           | 斜線指令 / 結束                     |
+| discard / disconnect / publish | 捨棄 / 中斷連線 / 發布              |
+| plan mode / plan (verb)        | 計畫模式 / 規劃                     |
 
 ## Style
 
