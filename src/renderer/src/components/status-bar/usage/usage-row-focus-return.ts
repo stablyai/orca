@@ -99,7 +99,8 @@ export type RowDialogOperation = {
   readonly menu: HTMLElement
   readonly rosterOpening: symbol
   readonly ownsRosterOpening: () => boolean
-  content: HTMLElement | null
+  readonly content: HTMLElement | null
+  readonly bindContent: (content: HTMLElement) => void
   revoked: boolean
   settled: boolean
   readonly dispose: () => void
@@ -118,6 +119,7 @@ export function beginRowDialogOperation(
     return null
   }
   const doc = group.ownerDocument
+  let dialogContent = content?.isConnected ? content : null
   const rosterOpening = Symbol('usage-roster-opening')
   let currentRosterOpening: symbol | null = rosterOpening
   const invalidateClosedOpening = (records: MutationRecord[]): void => {
@@ -157,7 +159,14 @@ export function beginRowDialogOperation(
       invalidateClosedOpening(observer.takeRecords())
       return currentRosterOpening === rosterOpening
     },
-    content: content?.isConnected ? content : null,
+    get content() {
+      return dialogContent
+    },
+    bindContent: (content) => {
+      if (dialogContent === null) {
+        dialogContent = content
+      }
+    },
     revoked: false,
     settled: false,
     dispose: () => {

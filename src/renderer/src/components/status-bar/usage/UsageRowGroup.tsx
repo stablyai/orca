@@ -141,13 +141,8 @@ export function useUsageRowDialogFocusReturn(open: boolean): {
       contentRef.current = node
     },
     onOpenAutoFocus: (event) => {
-      if (
-        operation &&
-        operationRef.current === operation &&
-        operation.content === null &&
-        event.target instanceof HTMLElement
-      ) {
-        operation.content = event.target
+      if (operation && operationRef.current === operation && event.target instanceof HTMLElement) {
+        operation.bindContent(event.target)
       }
     },
     onCloseAutoFocus: (event) => {
