@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 
@@ -26,12 +27,12 @@ export const BOT_ITEM_OPEN_QUESTION_BLOCK =
 /** The open question's words, flush with the body above its rows. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-1.5 font-semibold [&_p]:font-semibold'
 
-function Key({ label }: { label: string }): React.JSX.Element {
+function Key({ label, className }: { label: string; className?: string }): React.JSX.Element {
   return (
     <ShortcutKeyCombo
       keys={[label]}
       size="compact"
-      className="shrink-0"
+      className={cn('shrink-0', className)}
       keyCapClassName="min-w-4.5"
     />
   )
@@ -88,7 +89,7 @@ export function BotItemQuickReplyRows({
   const setOther = onOtherChange ?? setOwnOther
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
-  const field = useRef<HTMLInputElement | null>(null)
+  const field = useRef<HTMLTextAreaElement | null>(null)
   const replies = orderedReplies(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
@@ -286,7 +287,10 @@ export function BotItemQuickReplyRows({
         <>
           {/* Clicking anywhere on the row types into it, as on a field. */}
           <div
-            className={cn(ROW, 'cursor-text focus-within:bg-foreground/5 hover:bg-foreground/5')}
+            className={cn(
+              ROW,
+              'cursor-text items-start focus-within:bg-foreground/5 hover:bg-foreground/5'
+            )}
             onPointerDown={(event) => {
               if (event.target !== field.current) {
                 event.preventDefault()
@@ -294,9 +298,11 @@ export function BotItemQuickReplyRows({
               }
             }}
           >
-            <Key label={String(otherKey)} />
-            <input
+            <Key label={String(otherKey)} className="mt-2" />
+            <ImeTextarea
               ref={field}
+              rows={1}
+              dir="auto"
               value={other}
               aria-label={t('bots.items.ask.otherLabel', 'Other answer')}
               title={t(
@@ -304,8 +310,17 @@ export function BotItemQuickReplyRows({
                 'Shift+Enter answers in the comment box, to attach files'
               )}
               placeholder={t('bots.items.ask.other', 'Other…')}
-              className="h-[34px] min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-              onChange={(event) => setOther(event.target.value)}
+              className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-[7.5px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
+              onChange={(event) => {
+                const input = event.currentTarget
+                const next = input.value.replace(/[\r\n\u2028\u2029]/g, ' ')
+                if (next !== input.value) {
+                  const caret = input.selectionEnd
+                  input.value = next
+                  input.setSelectionRange(caret, caret)
+                }
+                setOther(next)
+              }}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
                   return
@@ -314,7 +329,7 @@ export function BotItemQuickReplyRows({
                 if (event.shiftKey || event.altKey) {
                   // The words go after the box's own draft, which stays.
                   sendToBox()
-                } else {
+                } else if (!event.repeat) {
                   sendOther()
                 }
               }}
@@ -323,7 +338,7 @@ export function BotItemQuickReplyRows({
               <button
                 type="button"
                 aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-                className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="mt-2 shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 onClick={sendOther}
               >
                 <Key label="↵" />
