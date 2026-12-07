@@ -1,0 +1,173 @@
+// Connects Antigravity ACP launch and fork/copy hooks to per-chat `--app-data-dir` session slots.
+
+import { randomUUID } from 'node:crypto'
+import * as fs from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  isLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { antigravityOrcaHomeFolder } from './antigravity-agy-orca-home'
+import { savedChatAuthOverridesAgyHost, savedChatAuthUsesAgyLogin } from './antigravity-chat-route'
+import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
+import { stageAntigravitySessionMigration } from './antigravity-session-migration'
+import {
+  antigravityCanonicalAppDataDir,
+  deleteAntigravitySessionSlot,
+  prepareAntigravitySessionStore,
+  resolveAntigravitySessionSlot
+} from './antigravity-session-store'
+
+function resolveAgyStoreContext(
+  accountHome: AgentSessionAccountHome | undefined,
+  env: Readonly<Record<string, string>>,
+  antigravityChatAuth?: AntigravityChatAuthConfig
+) {
+  const userHome = antigravityUserHome(env)
+  const isOrcaOwnedHome = Boolean(accountHome && antigravityOrcaHomeFolder(accountHome))
+  const geminiDir =
+    isOrcaOwnedHome && accountHome && isLegacyAgentSessionAccountHome(accountHome)
+      ? accountHome.path
+      : join(userHome, '.gemini')
+  return {
+    userHome,
+    isOrcaOwnedHome,
+    geminiDir,
+    canonicalAppDataDir: antigravityCanonicalAppDataDir(geminiDir, isOrcaOwnedHome),
+    isGoogleLogin: !antigravityChatAuth || savedChatAuthUsesAgyLogin(antigravityChatAuth),
+    clearOverrideAuthState: !isOrcaOwnedHome && !savedChatAuthOverridesAgyHost(antigravityChatAuth)
+  }
+}
+
+/** Stages a conversation copy or chat fork into an isolated slot without touching a live parent slot. */
+export async function prepareAntigravityCopySlot(input: {
+  dataDirectory: string
+  sourceSessionId: string
+  targetSessionId?: string
+  providerSessionId: string
+  geminiDir: string
+  isOrcaOwnedHome: boolean
+  userHome: string
+  isGoogleLogin: boolean
+  clearOverrideAuthState: boolean
+  assertCurrent?: () => void
+  platform?: NodeJS.Platform
+}): Promise<{
+  args: string[]
+  slotDir: string
+  finalize: (copiedSessionId: string) => Promise<void>
+  cleanup: () => Promise<void>
+}> {
+  const plat = input.platform ?? process.platform
+  const canonical = antigravityCanonicalAppDataDir(input.geminiDir, input.isOrcaOwnedHome)
+  const parentSlot = resolveAntigravitySessionSlot(
+    input.dataDirectory,
+    input.sourceSessionId,
+    input.geminiDir
+  ).slotDir
+  const parentHasDb =
+    isSafeAntigravityConversationId(input.providerSessionId) &&
+    (await fs
+      .lstat(join(parentSlot, 'conversations', `${input.providerSessionId}.db`))
+      .then((st) => st.isFile())
+      .catch(() => false))
+  const slotSessionId = input.targetSessionId ?? `copy-${randomUUID()}`
+  const { appDataArg, slotDir } = resolveAntigravitySessionSlot(
+    input.dataDirectory,
+    slotSessionId,
+    input.geminiDir
+  )
+  await prepareAntigravitySessionStore({
+    dataDirectory: input.dataDirectory,
+    sessionId: slotSessionId,
+    geminiDir: input.geminiDir,
+    canonicalAppDataDir: canonical,
+    isOrcaOwnedHome: input.isOrcaOwnedHome,
+    userHome: input.userHome,
+    isGoogleLogin: input.isGoogleLogin,
+    clearOverrideAuthState: input.clearOverrideAuthState,
+    resumeNativeId: input.providerSessionId,
+    sourceSlotDir: parentHasDb ? parentSlot : canonical,
+    moveSource: false,
+    assertCurrent: input.assertCurrent,
+    platform: plat
+  })
+  let finalized = false
+  const removeParentCopy = async () => {
+    if (!isSafeAntigravityConversationId(input.providerSessionId)) {
+      return
+    }
+    const base = join(slotDir, 'conversations', `${input.providerSessionId}.db`)
+    await Promise.all([
+      ...['', '-wal', '-shm', '-journal'].map((s) =>
+        fs.rm(`${base}${s}`, { force: true }).catch(() => undefined)
+      ),
+      fs
+        .rm(join(slotDir, 'brain', input.providerSessionId), { recursive: true, force: true })
+        .catch(() => undefined)
+    ])
+  }
+  return {
+    args: ['--app-data-dir', appDataArg],
+    slotDir,
+    finalize: async (copiedSessionId: string) => {
+      finalized = true
+      if (input.targetSessionId) {
+        await removeParentCopy()
+        return
+      }
+      await stageAntigravitySessionMigration(
+        slotDir,
+        canonical,
+        copiedSessionId,
+        false,
+        plat,
+        input.assertCurrent
+      )
+    },
+    cleanup: async () => {
+      if (!input.targetSessionId) {
+        await deleteAntigravitySessionSlot(input.dataDirectory, slotSessionId, {
+          userHome: input.userHome,
+          platform: plat
+        })
+      } else if (!finalized) {
+        await removeParentCopy()
+      }
+    }
+  }
+}
+
+export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
+  AcpLaunchSpec,
+  'prepareSessionStore' | 'prepareCopyStore'
+> = {
+  prepareSessionStore: async ({
+    sessionId,
+    dataDirectory,
+    accountHome,
+    env,
+    antigravityChatAuth,
+    resumeNativeId,
+    assertCurrent
+  }) => {
+    const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
+    const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
+    const { commitMigration } = await prepareAntigravitySessionStore({
+      ...ctx,
+      dataDirectory,
+      sessionId,
+      resumeNativeId,
+      assertCurrent
+    })
+    return { args: ['--app-data-dir', appDataArg], commitMigration }
+  },
+  prepareCopyStore: ({ accountHome, env, antigravityChatAuth, ...rest }) =>
+    prepareAntigravityCopySlot({
+      ...resolveAgyStoreContext(accountHome, env, antigravityChatAuth),
+      ...rest
+    })
+}

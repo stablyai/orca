@@ -13,7 +13,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import { resolveAntigravityBrainDir } from './antigravity-brain-paths'
+import { prepareAntigravityCopySlot } from './antigravity-session-store-hooks'
 import {
   antigravityCanonicalAppDataDir,
   antigravitySessionSlotDir,
@@ -322,5 +324,79 @@ describe('antigravity per-chat session store', () => {
       'live-replacement'
     )
     expect(await readFile(join(canonical, 'conversations', `${convB}.db`), 'utf8')).toBe('canon-b')
+  })
+
+  it('wires unpooled ANTIGRAVITY_LAUNCH_SPEC slots, last-flag brain dir, and isolated fork/CLI copy', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-fork-')
+    expect('sharedServer' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)
+    expect('sharedToolProcess' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)
+
+    // Go flag semantics: last --app-data-dir wins when Orca-home args precede per-chat slot args.
+    const slotArgs = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
+      sessionId: 'chat-parent',
+      dataDirectory: dataDir,
+      env: { HOME: userHome },
+      assertCurrent: () => undefined
+    })
+    expect(slotArgs?.args[0]).toBe('--app-data-dir')
+    const parentSlot = antigravitySessionSlotDir(dataDir, 'chat-parent')
+    expect(
+      resolveAntigravityBrainDir({
+        args: ['acp', '--app-data-dir', 'antigravity-acp', ...(slotArgs?.args ?? [])],
+        env: { HOME: userHome }
+      })
+    ).toBe(join(parentSlot, 'brain'))
+
+    // Seed parent slot DB and fork into child slot without modifying parent slot.
+    const parentConv = '11111111-6007-4ca0-8b42-e3223c31ac7b'
+    const childConv = '22222222-6007-4ca0-8b42-e3223c31ac7b'
+    const cliConv = '33333333-6007-4ca0-8b42-e3223c31ac7b'
+    await writeFile(join(parentSlot, 'conversations', `${parentConv}.db`), 'parent-db')
+
+    const forkSlot = await prepareAntigravityCopySlot({
+      dataDirectory: dataDir,
+      sourceSessionId: 'chat-parent',
+      targetSessionId: 'chat-child',
+      providerSessionId: parentConv,
+      geminiDir,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    expect(
+      await readFile(join(forkSlot.slotDir, 'conversations', `${parentConv}.db`), 'utf8')
+    ).toBe('parent-db')
+    await writeFile(join(forkSlot.slotDir, 'conversations', `${childConv}.db`), 'child-fork-db')
+    await forkSlot.finalize(childConv)
+    await forkSlot.cleanup()
+    await expect(
+      lstat(join(forkSlot.slotDir, 'conversations', `${parentConv}.db`))
+    ).rejects.toThrow()
+    expect(await readFile(join(forkSlot.slotDir, 'conversations', `${childConv}.db`), 'utf8')).toBe(
+      'child-fork-db'
+    )
+    expect(await readFile(join(parentSlot, 'conversations', `${parentConv}.db`), 'utf8')).toBe(
+      'parent-db'
+    )
+
+    // CLI copy runs in temp slot, copies new DB into canonical, and deletes temp slot.
+    const cliSlot = await prepareAntigravityCopySlot({
+      dataDirectory: dataDir,
+      sourceSessionId: 'chat-parent',
+      providerSessionId: parentConv,
+      geminiDir,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    await writeFile(join(cliSlot.slotDir, 'conversations', `${cliConv}.db`), 'cli-copy-db')
+    await cliSlot.finalize(cliConv)
+    await cliSlot.cleanup()
+    await expect(lstat(cliSlot.slotDir)).rejects.toThrow()
+    expect(await readFile(join(canonical, 'conversations', `${cliConv}.db`), 'utf8')).toBe(
+      'cli-copy-db'
+    )
   })
 })
