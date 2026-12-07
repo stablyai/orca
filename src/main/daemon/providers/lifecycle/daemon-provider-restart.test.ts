@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   describeTerminalExitCause,
   resolveUnreportedExitCause,
   type TerminalExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { restartDaemon } from './daemon-provider-restart'
 
 const exits: { code: number; cause?: TerminalExitCause }[] = []
 const adapter = {
@@ -11,9 +13,18 @@ const adapter = {
   fanoutSyntheticExits: (code: number, exit: { cause?: TerminalExitCause }) =>
     exits.push({ code, ...exit })
 }
+const ensureRunning = vi.fn(async () => {
+  throw new Error('stop after cleanup')
+})
+const cleanupDaemonForProtocol = vi.fn()
+const shutdownLazyRelayClient = vi.fn(async () => {})
 
 vi.mock('./daemon-provider-state', () => ({
-  getDaemonSpawner: () => ({ resetRespawnWindow: () => {} }),
+  getDaemonSpawner: () => ({
+    resetRespawnWindow: () => {},
+    resetHandle: () => {},
+    ensureRunning
+  }),
   getDaemonProvider: () => adapter,
   replaceDaemonProvider: () => {}
 }))
@@ -24,20 +35,27 @@ vi.mock('../../launch/daemon-launch-paths', () => ({
 vi.mock('../../executable-host/macos/macos-retired-daemon-recovery', () => ({
   recoverRetiredMacDaemonJobs: async () => {}
 }))
+vi.mock('../../provider-relay/lazy-relay-daemon-host', () => ({
+  relayRuntimeDirFor: (dir: string) => `${dir}/relay`,
+  shutdownLazyRelayClient: () => shutdownLazyRelayClient()
+}))
 vi.mock('../../../ipc/pty/provider/listener-lifecycle', () => ({
   unbindLocalProviderListeners: () => {},
   rebindLocalProviderListeners: () => {}
 }))
 // Stop the restart once its sessions have been ended.
 vi.mock('../../launch/daemon-protocol-cleanup', () => ({
-  cleanupDaemonForProtocol: async () => {
-    throw new Error('stop after fan-out')
-  }
+  cleanupDaemonForProtocol: (...args: unknown[]) => cleanupDaemonForProtocol(...args)
 }))
 
 describe('daemon restart', () => {
+  beforeEach(() => {
+    exits.length = 0
+    vi.clearAllMocks()
+  })
+
   it('ends its sessions as host loss, not as a stop that was never confirmed', async () => {
-    const { restartDaemon } = await import('./daemon-provider-restart')
+    cleanupDaemonForProtocol.mockRejectedValueOnce(new Error('stop after fan-out'))
     await expect(restartDaemon()).rejects.toThrow('stop after fan-out')
     expect(exits).toHaveLength(1)
     // As the runtime reads it: a missing cause falls back to the bare code.
@@ -45,5 +63,13 @@ describe('daemon restart', () => {
     expect(describeTerminalExitCause(exit.cause ?? resolveUnreportedExitCause(exit.code))).toBe(
       'Agent process lost; its terminal host or session is gone'
     )
+  })
+
+  it('disconnects lazy relay clients and cleans up <runtimeDir>/relay on full restart', async () => {
+    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0, killedRelayCount: 1 })
+    await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
+    expect(shutdownLazyRelayClient).toHaveBeenCalledTimes(1)
+    expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime', PROTOCOL_VERSION, undefined)
+    expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime/relay', PROTOCOL_VERSION)
   })
 })

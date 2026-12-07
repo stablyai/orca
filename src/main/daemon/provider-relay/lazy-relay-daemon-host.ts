@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
+import { relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { probeDaemonSocket } from '../launch/daemon-launch-paths'
 import { createOutOfProcessLauncher } from '../launch/daemon-out-of-process-launcher'
 import {
@@ -15,7 +16,6 @@ import { createLegacyClientRetirementMonitor } from '../providers/routing/daemon
 import { DaemonClient } from '../transport/client/daemon-client'
 
 const RELAY_CONNECT_TIMEOUT_MS = 5_000
-const RELAY_SUBDIR = 'relay'
 
 let activeRuntimeDir: string | null = null
 const adoptedClients = new Map<number, DaemonClient>()
@@ -35,9 +35,7 @@ const createLegacyRetirementMonitor = () =>
 
 let legacyRetirement = createLegacyRetirementMonitor()
 
-export function relayRuntimeDirFor(primaryRuntimeDir: string): string {
-  return join(primaryRuntimeDir, RELAY_SUBDIR)
-}
+export { relayRuntimeDirFor }
 
 function dropClient(client: DaemonClient): void {
   legacyRetirement.forget(client)
@@ -242,15 +240,18 @@ export async function ensureLazyRelayClient(
       }
       cachedHandle = handle
       const client = await connectRelayClient(relayRuntimeDir, PROTOCOL_VERSION, epoch)
+      handle.releaseAdoptionLease?.()
       if (epoch !== shutdownEpoch) {
         if (cachedHandle === handle) {
           cachedHandle = null
         }
-        handle.releaseAdoptionLease?.()
         if (lastShutdownKillDaemon) {
           await handle.shutdown().catch(() => {})
         }
         return null
+      }
+      if (!client && cachedHandle === handle) {
+        cachedHandle = null
       }
       return client
     } catch (error) {
@@ -269,12 +270,17 @@ export async function ensureLazyRelayClient(
 }
 
 /** Disconnects all clients to lazy relay daemons without killing live relays on ordinary quit. */
-export async function shutdownLazyRelayClient(options?: { killDaemon?: boolean }): Promise<void> {
+export async function shutdownLazyRelayClient(options?: {
+  killDaemon?: boolean
+  primaryRuntimeDir?: string | null
+}): Promise<void> {
   shutdownEpoch += 1
   lastShutdownKillDaemon = Boolean(options?.killDaemon)
   const clients = [...adoptedClients.entries()]
   const handle = cachedHandle
-  const runtimeDir = activeRuntimeDir
+  const runtimeDir =
+    activeRuntimeDir ??
+    (options?.primaryRuntimeDir ? relayRuntimeDirFor(options.primaryRuntimeDir) : null)
   legacyRetirement.dispose()
   legacyRetirement = createLegacyRetirementMonitor()
   adoptedClients.clear()
@@ -292,14 +298,23 @@ export async function shutdownLazyRelayClient(options?: { killDaemon?: boolean }
     const kills: Promise<void>[] = []
     if (handle) {
       kills.push(handle.shutdown().catch(() => {}))
-    } else if (runtimeDir) {
+    } else if (
+      runtimeDir &&
+      (await probeDaemonSocket(getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION)))
+    ) {
       kills.push(killAdoptedRelayDaemon(runtimeDir, PROTOCOL_VERSION))
     }
     if (runtimeDir) {
-      for (const [version] of clients) {
-        if (version !== PROTOCOL_VERSION) {
-          kills.push(killAdoptedRelayDaemon(runtimeDir, version))
-        }
+      const legacyVersions = new Set(
+        clients.map(([version]) => version).filter((version) => version !== PROTOCOL_VERSION)
+      )
+      for (const endpoint of await discoverLegacyDaemonEndpoints(runtimeDir, {
+        skipVersions: legacyVersions
+      })) {
+        legacyVersions.add(endpoint.protocolVersion)
+      }
+      for (const version of legacyVersions) {
+        kills.push(killAdoptedRelayDaemon(runtimeDir, version))
       }
     }
     await Promise.all(kills)

@@ -48,6 +48,10 @@ import {
 import { clearSeveredDaemon } from './daemon-host-image-state'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
+import {
+  relayRuntimeDirFor,
+  shutdownLazyRelayClient
+} from '../../provider-relay/lazy-relay-daemon-host'
 
 // Restart only the current protocol, preserving legacy adapter instances.
 export async function restartDaemon(
@@ -121,6 +125,14 @@ async function runRestartDaemon(
     killedRelayCount =
       (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid))
         .killedRelayCount ?? 0
+    if (expectedDaemonPid === undefined) {
+      await shutdownLazyRelayClient()
+      const relayCleanup = await cleanupDaemonForProtocol(
+        relayRuntimeDirFor(runtimeDir),
+        PROTOCOL_VERSION
+      )
+      killedRelayCount += relayCleanup.killedRelayCount ?? 0
+    }
 
     // Reuse the spawner captured by long-lived respawn closures.
     currentSpawner.resetHandle()

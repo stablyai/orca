@@ -17,6 +17,54 @@ import {
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
 
+function extractExecutableToken(commandLine: string): string {
+  const trimmed = commandLine.trimStart()
+  if (trimmed.length === 0) {
+    return ''
+  }
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+    const quote = trimmed[0]
+    const closingQuote = trimmed.indexOf(quote, 1)
+    return closingQuote === -1 ? trimmed.slice(1) : trimmed.slice(1, closingQuote)
+  }
+  const nulIndex = trimmed.indexOf('\0')
+  if (nulIndex !== -1) {
+    return trimmed.slice(0, nulIndex)
+  }
+  // Unquoted Windows absolute executable paths may contain spaces (e.g., C:\Program Files\...).
+  if (/^[a-z]:\\/i.test(trimmed)) {
+    const exeMatch = /^([a-z]:\\(?:(?!\s+[-/]).)*?\.exe)(?=\s|$)/i.exec(trimmed)
+    if (exeMatch) {
+      return exeMatch[1]
+    }
+  }
+  // Unquoted macOS `ps` output may contain spaces inside `.app/` bundle paths before CLI flags.
+  if (trimmed.startsWith('/')) {
+    const argIndex = trimmed.search(/\s+(?:-|\/)/)
+    const candidate = (argIndex === -1 ? trimmed : trimmed.slice(0, argIndex)).trimEnd()
+    if (!/\s/.test(candidate) || candidate.includes('.app/')) {
+      return candidate
+    }
+  }
+  const spaceIndex = trimmed.search(/\s/)
+  return spaceIndex === -1 ? trimmed : trimmed.slice(0, spaceIndex)
+}
+
+function isRustTerminalHostExecutable(commandLine: string): boolean {
+  const executable = extractExecutableToken(commandLine)
+  if (!executable) {
+    return false
+  }
+  const normalized = executable.toLowerCase()
+  if (normalized.startsWith('\\\\?\\pipe\\') || normalized.startsWith('\\\\.\\pipe\\')) {
+    return false
+  }
+  const basename = normalized.slice(
+    Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\')) + 1
+  )
+  return basename === 'orca-terminal-host' || basename === 'orca-terminal-host.exe'
+}
+
 export function commandLineMatchesDaemon(
   commandLine: string,
   socketPath: string,
@@ -27,7 +75,7 @@ export function commandLineMatchesDaemon(
   const isDaemonBinary =
     commandLine.includes('daemon-entry') ||
     commandLine.includes('daemon-relay-entry') ||
-    commandLine.includes('orca-terminal-host')
+    isRustTerminalHostExecutable(commandLine)
   if (!isDaemonBinary) {
     return false
   }
