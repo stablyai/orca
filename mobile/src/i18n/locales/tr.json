@@ -3622,6 +3622,7 @@
       "photos": "Fotoğraflar",
       "skills": "Beceriler",
       "workspaceFile": "Çalışma alanı dosyası",
+      "videos": "Videolar",
       "plan": "Önce planla",
       "goal": "Hedef belirle"
     },
@@ -4215,6 +4216,10 @@
       "skip": "Atla",
       "stop": "Durdur",
       "yes": "Evet"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "Bu yapıştırma {{max}} MB üzerinde, bu yüzden eklenemiyor",
+      "terminalFileReference": "Telefonumdan dosya, bu bilgisayara {{path}} olarak kaydedildi"
     },
     "terminalInputActions": {
       "attach": "Fotoğraf veya dosya ekle"

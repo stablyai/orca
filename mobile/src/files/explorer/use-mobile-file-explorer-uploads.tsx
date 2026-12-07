@@ -1,14 +1,16 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react'
 import { CopyPlus, X } from 'lucide-react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY } from '../../../../src/shared/file-write/staged-file-save'
+import {
+  STAGED_FILE_SAVE_LIMITS,
+  STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY
+} from '../../../../src/shared/file-write/staged-file-save'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ActionSheetContent } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
-  MOBILE_PICKED_FILE_MAX_BYTES,
   MobileFileTooLargeError,
   MobilePickedFilesBusyError
 } from '../../platform/media-picking/media-picker-contract'
@@ -26,6 +28,8 @@ import {
   setClashPromptClosed,
   useUploadRows
 } from './mobile-file-explorer-upload-queue'
+
+const UPLOAD_MAX_BYTES = STAGED_FILE_SAVE_LIMITS.maxBytesPerSave
 
 function folderName(parent: string, t: ReturnType<typeof useMobileTranslation>): string {
   return parent
@@ -69,14 +73,20 @@ export function useMobileFileExplorerUploads(args: {
           let files
           try {
             files = await pickStagedFiles()
+            // The shell stages chat attachments past what a folder save takes; refuse those before queuing.
+            const oversized = files.filter((file) => file.byteLength > UPLOAD_MAX_BYTES)
+            if (oversized.length > 0) {
+              await Promise.all(files.map((file) => file.release().catch(() => {})))
+              throw new MobileFileTooLargeError(oversized[0]!.name, UPLOAD_MAX_BYTES)
+            }
           } catch (error) {
             triggerError()
             showToast(
-              error instanceof MobileFileTooLargeError
+              error instanceof MobileFileTooLargeError && error.maxBytes !== null
                 ? t(
                     'files.fileExplorerUpload.tooLarge',
                     "Files over {{max}} MB can't be uploaded from the phone yet.",
-                    { max: Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024)) }
+                    { max: Math.floor(UPLOAD_MAX_BYTES / (1024 * 1024)) }
                   )
                 : error instanceof MobilePickedFilesBusyError
                   ? t(

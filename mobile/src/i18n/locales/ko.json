@@ -3627,7 +3627,8 @@
       "files": "파일",
       "photos": "사진",
       "skills": "스킬",
-      "workspaceFile": "워크스페이스 파일"
+      "workspaceFile": "워크스페이스 파일",
+      "videos": "동영상"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "터미널에서 계속"
@@ -4222,6 +4223,10 @@
       "hint": "모든 탭 표시",
       "needYou_one": "확인 필요 {{count}}개",
       "needYou_other": "확인 필요 {{count}}개"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "붙여 넣은 텍스트가 {{max}}MB를 넘어 첨부할 수 없습니다",
+      "terminalFileReference": "내 휴대폰의 파일, 이 컴퓨터에 {{path}}(으)로 저장됨"
     },
     "terminalChatContinuation": {
       "busy": "다른 채팅이나 터미널을 여는 중입니다. 잠시 후 다시 시도하세요.",
