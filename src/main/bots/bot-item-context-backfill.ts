@@ -1,31 +1,12 @@
 import type SyncDatabase from '../sqlite/sync-database'
-import type { BotGroup } from '../../shared/bots/bot-group-record-schema'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
-import type {
-  BotItemContextBindingState,
-  BotItemContextTabKind
+import {
+  buildGroupSessionMap,
+  type BotItemContextBindingState,
+  type BotItemContextTabKind
 } from '../../shared/bots/bot-item-context-bindings'
 
-export function buildGroupSessionMap(groups: readonly BotGroup[]): Record<string, string> {
-  const map: Record<string, string> = {}
-  for (const group of groups) {
-    for (const member of group.members) {
-      map[member.sessionId] = group.id
-    }
-    for (const former of group.formerSessionIds ?? []) {
-      map[former] = group.id
-    }
-    for (const thread of group.threads ?? []) {
-      for (const member of thread.members) {
-        map[member.sessionId] = group.id
-      }
-      for (const former of thread.formerSessionIds ?? []) {
-        map[former] = group.id
-      }
-    }
-  }
-  return map
-}
+export { buildGroupSessionMap }
 
 type MissingItemRow = {
   uid: string

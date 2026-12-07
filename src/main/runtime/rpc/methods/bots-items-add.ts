@@ -14,7 +14,7 @@ import {
   type BotItemLinkInput
 } from '../../../bots/bot-items-input'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
-import { buildGroupSessionMap } from '../../../bots/bot-item-context-backfill'
+import { buildGroupSessionMap } from '../../../../shared/bots/bot-item-context-bindings'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'

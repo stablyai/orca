@@ -7,7 +7,7 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
-import { buildGroupSessionMap } from './bot-item-context-backfill'
+import { buildGroupSessionMap } from '../../shared/bots/bot-item-context-bindings'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   disposePrRefreshPool,

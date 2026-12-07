@@ -46,3 +46,36 @@ export type BotItemContextBindingFilter = {
   groupId?: string
   itemUid?: string
 }
+
+export type BotGroupSessionShape = {
+  id: string
+  members: readonly { sessionId: string }[]
+  formerSessionIds?: readonly string[]
+  threads?: readonly {
+    members: readonly { sessionId: string }[]
+    formerSessionIds?: readonly string[]
+  }[]
+}
+
+export function buildGroupSessionMap(
+  groups: readonly BotGroupSessionShape[]
+): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const group of groups) {
+    for (const member of group.members) {
+      map[member.sessionId] = group.id
+    }
+    for (const former of group.formerSessionIds ?? []) {
+      map[former] = group.id
+    }
+    for (const thread of group.threads ?? []) {
+      for (const member of thread.members) {
+        map[member.sessionId] = group.id
+      }
+      for (const former of thread.formerSessionIds ?? []) {
+        map[former] = group.id
+      }
+    }
+  }
+  return map
+}

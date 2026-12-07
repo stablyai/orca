@@ -3,7 +3,6 @@
 import { randomUUID } from 'node:crypto'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
-import { upsertItemContextBinding } from './bot-item-context-bindings'
 import {
   assertBotItemAddable,
   assertBotItemCloseForceArgs,
@@ -95,8 +94,8 @@ export class BotItemsEdits extends BotItemsReads {
       tabId: initial?.tabId ?? null,
       tabKind: initial?.tabKind ?? (initial?.groupId ? 'group_room' : 'chat')
     } as const
-    upsertItemContextBinding(this.db, { ...bindingBase, role: 'origin' }, now)
-    upsertItemContextBinding(this.db, { ...bindingBase, role: 'current' }, now)
+    this.upsertContextBindingRow({ ...bindingBase, role: 'origin' }, now)
+    this.upsertContextBindingRow({ ...bindingBase, role: 'current' }, now)
     return { uid, eventId, created: true }
   }
 
