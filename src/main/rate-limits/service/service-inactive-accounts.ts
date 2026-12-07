@@ -253,9 +253,18 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.pushToRenderer()
   }
 
+  protected codexResetSignal(): AbortSignal {
+    return AbortSignal.any([
+      this.providerUsageAbortSignal('codex'),
+      this.codexBackendSettingsAbortController.signal
+    ])
+  }
+
   // Readings and reset credits from the old mode must not outlive a switch flip.
   async applyCodexBackendUsageSetting(): Promise<void> {
     this.abortProviderUsage('codex')
+    this.codexBackendSettingsAbortController.abort()
+    this.codexBackendSettingsAbortController = new AbortController()
     this.codexFetchGeneration += 1
     this.inactiveCodexAccountsGeneration += 1
     this.inactiveCodexCache.clear()

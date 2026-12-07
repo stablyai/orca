@@ -169,6 +169,8 @@ export abstract class RateLimitServiceState {
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected codexBackendUsageEnabledResolver: CodexBackendUsageEnabledResolver | null = null
+  // Aborted on every backend switch flip, even for reads that bypass the provider gate.
+  protected codexBackendSettingsAbortController = new AbortController()
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }

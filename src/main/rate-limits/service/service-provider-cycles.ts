@@ -16,7 +16,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
     const codexProviderSignal = this.providerUsageAbortSignal('codex')
-    const codexSignal = allowDisabled ? signal : AbortSignal.any([signal, codexProviderSignal])
+    const codexBackendSettingsSignal = this.codexBackendSettingsAbortController.signal
+    const codexSignal = AbortSignal.any([
+      signal,
+      codexBackendSettingsSignal,
+      ...(allowDisabled ? [] : [codexProviderSignal])
+    ])
     const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration
     const codexHome = await this.resolveCodexHome(codexTarget)
@@ -70,6 +75,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
     if (
       signal.aborted ||
+      codexBackendSettingsSignal.aborted ||
       (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
     ) {
       return
@@ -78,6 +84,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const latestCodexHome = await this.resolveCodexHome(codexTarget)
     if (
       signal.aborted ||
+      codexBackendSettingsSignal.aborted ||
       (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
     ) {
       return

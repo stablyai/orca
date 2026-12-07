@@ -1,5 +1,6 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
+import { withoutCodexResetCredits } from '../providers/codex/codex-rate-limit-fetch-result'
 import {
   isSystemDefaultClaudeAuth,
   type MiniMaxResolvedConfig,
@@ -118,7 +119,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     target: NormalizedCodexAccountSelectionTarget,
     codexHomePath: string | null,
     stateBeforeReset: RateLimitState,
-    outcome: CodexRateLimitResetOutcome
+    { outcome, signal }: { outcome: CodexRateLimitResetOutcome; signal: AbortSignal }
   ): Promise<RateLimitState> {
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
@@ -136,6 +137,9 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       if (attempt > 0) {
         await waitForCodexResetRefresh()
       }
+      if (signal.aborted) {
+        break
+      }
       const controller = this.beginFetchCycle()
       try {
         const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
@@ -143,7 +147,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
           codexHomePath,
           backendRequestsDisabled: !this.isCodexBackendUsageEnabled(),
           networkProxySettings: this.networkProxySettingsResolver?.(),
-          signal: controller.signal
+          signal: AbortSignal.any([controller.signal, signal])
         })
       } catch (error) {
         fresh = {
@@ -160,6 +164,15 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       if (outcome !== 'reset' || codexResetUsageVisible(fresh, stateBeforeReset.codex)) {
         break
       }
+    }
+    // A switch flip superseded this refresh; its own refetch owns the published state.
+    if (signal.aborted) {
+      const previous = stateBeforeReset.codex
+      const codex =
+        previous && !this.isCodexBackendUsageEnabled()
+          ? withoutCodexResetCredits(previous)
+          : previous
+      return { ...stateBeforeReset, codex, codexTarget: target }
     }
 
     const currentCodexHome = await this.resolveCodexHome(target)
