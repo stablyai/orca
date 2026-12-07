@@ -24661,7 +24661,8 @@
           "uncommittedFiles_other": "{{count}} uncommitted files",
           "couldntCheck": "Couldn't check for changes",
           "activityLabel": "Activity",
-          "activityUnknownUnreachable": "Activity unknown · Remote unavailable"
+          "activityUnknownUnreachable": "Activity unknown · Remote unavailable",
+          "activityUnknownGitError": "Activity unknown · Git status unavailable"
         },
         "group": {
           "empty": "No workspaces here.",

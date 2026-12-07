@@ -105,6 +105,7 @@ export function useWorkspaceCleanupGitEvidence({
       ...inFlightWorktreeIdsRef.current
     ])
     const checksSettled =
+      enabledRef.current &&
       evaluatedSnapshotKeyRef.current !== null &&
       evaluatedSnapshotKeyRef.current === snapshotKeyRef.current &&
       pendingWorktreeIds.size === 0
@@ -197,13 +198,16 @@ export function useWorkspaceCleanupGitEvidence({
             inFlightIdentitiesRef.current.delete(identity)
             attemptedIdentitiesRef.current.add(identity)
           }
-          // Flush merged Git evidence once per batch and persist only identities that returned a candidate; failed reads retry on reopen.
+          // Flush merged Git evidence once per batch; persist only completed Git checks so failed reads retry on reopen.
           if (batchScannedAt !== null && batchAcceptedByIdentity.size > 0) {
+            const completedIdentities = [...batchAcceptedByIdentity]
+              .filter(([, candidate]) => hasWorkspaceCleanupGitEvidence(candidate))
+              .map(([identity]) => identity)
             mergeGitEvidence({
               revision: batchRevision,
               scannedAt: batchScannedAt,
               candidates: [...batchAcceptedByIdentity.values()],
-              attemptedIdentities: [...batchAcceptedByIdentity.keys()]
+              attemptedIdentities: completedIdentities
             })
           }
         }
@@ -221,7 +225,7 @@ export function useWorkspaceCleanupGitEvidence({
     snapshotMetaRef.current = { scanRevision, scannedAt }
 
     const closing = wasEnabled && !enabled
-    if (closing || (enabled && snapshotChanged)) {
+    if (closing || snapshotChanged) {
       generationRef.current += 1
       const activeScanId = activeScanIdRef.current
       if (activeScanId) {
@@ -234,18 +238,19 @@ export function useWorkspaceCleanupGitEvidence({
       inFlightIdentitiesRef.current.clear()
       inFlightIdentitiesByWorktreeIdRef.current.clear()
       totalRef.current = 0
-      // Closing keeps evidence/attempts for reopen; only a new snapshot clears them.
-      if (!closing) {
+      if (closing) {
+        evaluatedSnapshotKeyRef.current = null
+      }
+      // Closing keeps evidence for the exit animation; any snapshot change (even while closed) clears it.
+      if (snapshotChanged) {
         evidenceRef.current.clear()
         attemptedIdentitiesRef.current = readPersistedAttemptedIdentities(scanRevision, scannedAt)
       }
       publishDirtyRef.current = true
       publish()
     } else if (enabled && !wasEnabled) {
-      // Reopening the same snapshot reuses resolved evidence and persisted attempts.
-      for (const identity of readPersistedAttemptedIdentities(scanRevision, scannedAt)) {
-        attemptedIdentitiesRef.current.add(identity)
-      }
+      // Reopening replaces in-memory attempts with persisted completed ones so failed reads retry.
+      attemptedIdentitiesRef.current = readPersistedAttemptedIdentities(scanRevision, scannedAt)
     }
     if (!enabled) {
       return

@@ -24752,7 +24752,8 @@
           "justNow": "Agora mesmo",
           "minutesAgo": "há {{value0}}m",
           "hoursAgo": "há {{value0}}h",
-          "daysAgo": "há {{value0}}d"
+          "daysAgo": "há {{value0}}d",
+          "unknown": "Atividade desconhecida"
         },
         "host": {
           "label": "Host: {{value0}}",

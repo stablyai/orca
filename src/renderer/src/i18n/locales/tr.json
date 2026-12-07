@@ -23618,7 +23618,8 @@
           "justNow": "Az önce",
           "minutesAgo": "{{value0}}dk önce",
           "hoursAgo": "{{value0}}sa önce",
-          "daysAgo": "{{value0}}g önce"
+          "daysAgo": "{{value0}}g önce",
+          "unknown": "Etkinlik bilinmiyor"
         },
         "host": {
           "label": "Ana makine: {{value0}}",

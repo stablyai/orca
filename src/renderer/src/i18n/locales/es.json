@@ -23081,7 +23081,8 @@
           "justNow": "Ahora mismo",
           "minutesAgo": "hace {{value0}} min",
           "hoursAgo": "hace {{value0}} h",
-          "daysAgo": "hace {{value0}} d"
+          "daysAgo": "hace {{value0}} d",
+          "unknown": "Actividad desconocida"
         },
         "stopAgents": {
           "descriptionOne": "La eliminación detendrá el trabajo actual del agente.",

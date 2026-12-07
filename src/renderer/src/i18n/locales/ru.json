@@ -25012,7 +25012,8 @@
           "justNow": "Только что",
           "minutesAgo": "{{value0}} мин назад",
           "hoursAgo": "{{value0}} ч назад",
-          "daysAgo": "{{value0}} дн. назад"
+          "daysAgo": "{{value0}} дн. назад",
+          "unknown": "Активность неизвестна"
         },
         "host": {
           "label": "Компьютер: {{value0}}",

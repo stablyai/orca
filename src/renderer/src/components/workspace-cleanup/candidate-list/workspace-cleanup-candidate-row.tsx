@@ -116,7 +116,12 @@ export const CandidateRow = React.memo(function CandidateRow({
                   'components.workspace.cleanup.row.activityUnknownUnreachable',
                   'Activity unknown · Remote unavailable'
                 )
-              : lastActivityLabel
+              : candidate.blockers.includes('git-status-error')
+                ? t(
+                    'components.workspace.cleanup.row.activityUnknownGitError',
+                    'Activity unknown · Git status unavailable'
+                  )
+                : lastActivityLabel
           }
         ]
       : []),

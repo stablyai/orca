@@ -46,6 +46,7 @@ export type WorkspaceCleanupMergeGitEvidenceArgs = {
 }
 
 const unverifiedRemovalConsentByStore = new WeakMap<() => AppState, Map<string, string>>()
+const localRefreshTokenByStore = new WeakMap<() => AppState, number>()
 
 export type WorkspaceCleanupSlice = {
   workspaceCleanupScan: WorkspaceCleanupScanResult | null
@@ -121,28 +122,22 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
       }
       let nextCandidates = scan.candidates
       if (candidates.length > 0) {
-        const evidenceByIdentity = new Map<string, WorkspaceCleanupCandidate>()
-        for (const candidate of candidates) {
-          evidenceByIdentity.set(getWorkspaceCleanupCandidateIdentity(candidate), candidate)
-        }
+        const evidenceByIdentity = new Map(
+          candidates.map((c) => [getWorkspaceCleanupCandidateIdentity(c), c] as const)
+        )
         const merged = applyWorkspaceCleanupGitEvidence(scan.candidates, evidenceByIdentity)
-        const changed = merged.some((candidate, index) => candidate !== scan.candidates[index])
-        if (changed) {
+        if (merged.some((candidate, index) => candidate !== scan.candidates[index])) {
           nextCandidates = [...merged]
         }
       }
       let nextAttempted = state.workspaceCleanupGitAttempted
       if (attemptedIdentities && attemptedIdentities.length > 0) {
         const existing =
-          state.workspaceCleanupGitAttempted?.revision === revision &&
-          state.workspaceCleanupGitAttempted.scannedAt === scannedAt
-            ? state.workspaceCleanupGitAttempted.identities
+          nextAttempted?.revision === revision && nextAttempted.scannedAt === scannedAt
+            ? nextAttempted.identities
             : []
-        const mergedSet = new Set(existing)
-        for (const identity of attemptedIdentities) {
-          mergedSet.add(identity)
-        }
-        if (mergedSet.size !== existing.length || state.workspaceCleanupGitAttempted === null) {
+        const mergedSet = new Set([...existing, ...attemptedIdentities])
+        if (mergedSet.size !== existing.length || nextAttempted === null) {
           nextAttempted = { revision, scannedAt, identities: [...mergedSet] }
         }
       }
@@ -155,42 +150,40 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
       return {
         workspaceCleanupScan:
           nextCandidates === scan.candidates ? scan : { ...scan, candidates: nextCandidates },
-        workspaceCleanupScanSettledAt:
-          nextCandidates === scan.candidates ? state.workspaceCleanupScanSettledAt : Date.now(),
         workspaceCleanupGitAttempted: nextAttempted
       }
     })
   },
   refreshWorkspaceCleanupLocalEvidence: async () => {
-    const startState = get()
-    const scan = startState.workspaceCleanupScan
-    const revision = startState.workspaceCleanupScanRevision
-    if (scan === null || startState.workspaceCleanupLoading) {
+    const { workspaceCleanupScan: scan, workspaceCleanupScanRevision: revision } = get()
+    if (scan === null || get().workspaceCleanupLoading) {
       return
     }
+    const requestId = (localRefreshTokenByStore.get(get) ?? 0) + 1
+    localRefreshTokenByStore.set(get, requestId)
     const enriched = await enrichWorkspaceCleanupCandidates(scan.candidates, get())
     set((state) => {
+      const liveScan = state.workspaceCleanupScan
       if (
+        localRefreshTokenByStore.get(get) !== requestId ||
         state.workspaceCleanupLoading ||
-        state.workspaceCleanupScan === null ||
+        liveScan === null ||
         state.workspaceCleanupScanRevision !== revision ||
-        state.workspaceCleanupScan.scannedAt !== scan.scannedAt
+        liveScan.scannedAt !== scan.scannedAt
       ) {
         return state
       }
-      // Preserve any Git evidence merged while local enrichment awaited terminal probes.
+      // Preserve concurrent Git evidence and never resurrect rows removed while local probes ran.
       const currentByIdentity = new Map(
-        state.workspaceCleanupScan.candidates.map((candidate) => [
-          getWorkspaceCleanupCandidateIdentity(candidate),
-          candidate
-        ])
+        liveScan.candidates.map((c) => [getWorkspaceCleanupCandidateIdentity(c), c] as const)
       )
-      const reconciled = applyWorkspaceCleanupGitEvidence(enriched, currentByIdentity).map(
+      const liveEnriched = enriched.filter((c) =>
+        currentByIdentity.has(getWorkspaceCleanupCandidateIdentity(c))
+      )
+      const reconciled = applyWorkspaceCleanupGitEvidence(liveEnriched, currentByIdentity).map(
         (candidate) => applyWorkspaceCleanupDismissal(candidate, state.workspaceCleanupDismissals)
       )
-      return {
-        workspaceCleanupScan: { ...state.workspaceCleanupScan, candidates: reconciled }
-      }
+      return { workspaceCleanupScan: { ...liveScan, candidates: reconciled } }
     })
   },
   markWorkspaceCleanupCandidateViewed: (candidate) => {

@@ -22541,7 +22541,8 @@
           "justNow": "ちょうど今",
           "minutesAgo": "{{value0}}分前",
           "hoursAgo": "{{value0}}時間前",
-          "daysAgo": "{{value0}}日前"
+          "daysAgo": "{{value0}}日前",
+          "unknown": "アクティビティ不明"
         },
         "host": {
           "label": "ホスト: {{value0}}",

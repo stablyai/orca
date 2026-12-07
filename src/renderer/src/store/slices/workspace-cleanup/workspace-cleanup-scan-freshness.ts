@@ -19,17 +19,36 @@ export type WorkspaceCleanupFreshnessState = Pick<
   AppState,
   'workspaceCleanupScan' | 'workspaceCleanupError' | 'workspaceCleanupScanFleetSignature'
 > &
-  Partial<
-    Pick<
-      AppState,
-      | 'workspaceCleanupScanSettledAt'
-      | 'repos'
-      | 'worktreesByRepo'
-      | 'detectedWorktreesByRepo'
-      | 'folderWorkspaces'
-      | 'runtimeStatusByEnvironmentId'
+  Partial<Pick<AppState, 'workspaceCleanupScanSettledAt' | 'runtimeStatusByEnvironmentId'>> & {
+    repos?: readonly {
+      id: string
+      path: string
+      kind?: 'git' | 'folder'
+      connectionId?: string | null
+      executionHostId?: ExecutionHostId | null
+    }[]
+    worktreesByRepo?: Record<
+      string,
+      readonly { id: string; path: string; hostId?: ExecutionHostId; isPinned?: boolean }[]
     >
-  > & {
+    detectedWorktreesByRepo?: Record<
+      string,
+      {
+        worktrees?: readonly {
+          id: string
+          path: string
+          hostId?: ExecutionHostId
+          isPinned?: boolean
+        }[]
+      }
+    >
+    folderWorkspaces?: readonly {
+      id: string
+      folderPath: string
+      connectionId?: string | null
+      executionHostId?: ExecutionHostId | null
+      isPinned?: boolean
+    }[]
     runtimeEnvironments?: readonly { id: string; pairingRevision?: number }[]
     sshConnectionStates?: ReadonlyMap<string, { status: string; connectionGeneration?: number }>
   }
@@ -61,7 +80,9 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     const fallbackHost = fallbackRepoHostId(repoId)
     for (const worktree of worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
-      worktreeKeySet.add(`${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}`)
+      worktreeKeySet.add(
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}`
+      )
     }
   }
   const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(state) ?? {}
@@ -69,7 +90,9 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     const fallbackHost = fallbackRepoHostId(repoId)
     for (const worktree of entry?.worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
-      worktreeKeySet.add(`${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}`)
+      worktreeKeySet.add(
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}`
+      )
     }
   }
   const worktreeKeys = [...worktreeKeySet].sort()
@@ -81,7 +104,7 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
         (folder.connectionId?.trim()
           ? toSshExecutionHostId(folder.connectionId.trim())
           : LOCAL_EXECUTION_HOST_ID)
-      return `${hostId}\0${folder.id}\0${folder.folderPath}`
+      return `${hostId}\0${folder.id}\0${folder.folderPath}\0${folder.isPinned === true ? '1' : '0'}`
     })
     .sort()
 
