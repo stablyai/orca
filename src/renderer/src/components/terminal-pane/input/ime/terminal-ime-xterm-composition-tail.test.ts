@@ -101,6 +101,18 @@ describe('xterm IME composition tail', () => {
     expect(renderedTail(term)).toBe('foo   bar')
   })
 
+  it('ends the tail at padding that paints the same colour through another encoding', async () => {
+    // The field is blue as a 16-colour background; its padding is inverse 256-colour blue.
+    const term = await openTerminal(
+      '$ \x1b[44mfoo\x1b[0m\x1b[7;38;5;4m      \x1b[0mbar',
+      '$ '.length
+    )
+
+    compose(term, 'ni')
+
+    expect(renderedTail(term)).toBe('foo')
+  })
+
   it('does not end the tail at a gap in another background', async () => {
     // The padding is painted blue, so it is not this field's padding.
     const term = await openTerminal('$ echo foo\x1b[44m      \x1b[49mbar', '$ echo '.length)

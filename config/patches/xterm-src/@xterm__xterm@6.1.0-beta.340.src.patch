@@ -194,10 +194,10 @@ index 18c275ccbe583f48ccb5c5f66cd26d0bd8621e39..2dc0ef346d3ce07b3d0b5f03fd72c4f5
      if (diff !== 0) {
        this._latestYDisp = newRow;
 diff --git a/src/browser/input/CompositionHelper.ts b/src/browser/input/CompositionHelper.ts
-index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c19321a15a56 100644
+index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..55c8223a9fce432bff58c687a4c6c7e87f3bdcf5 100644
 --- a/src/browser/input/CompositionHelper.ts
 +++ b/src/browser/input/CompositionHelper.ts
-@@ -1,17 +1,79 @@
+@@ -1,17 +1,92 @@
 +/// <reference lib="es2022.intl" />
  /**
   * Copyright (c) 2016 The xterm.js authors. All rights reserved.
@@ -258,11 +258,24 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
 +  nextCompositionStart?: number;
 +}
 +
-+/** What a blank cell paints: its background, or its foreground when inverse. */
++/**
++ * The colour a blank cell paints, its background or its foreground when inverse, keyed so that
++ * encodings of one colour compare equal: a 16-colour slot keys as the same 256-colour slot. The
++ * defaults stay apart, since an inverse default paints the theme foreground.
++ */
 +function blankFill(cell: ICellData): number {
-+  return cell.isInverse()
-+    ? (cell.fg & (Attributes.CM_MASK | Attributes.RGB_MASK)) | FgFlags.INVERSE
-+    : cell.bg & (Attributes.CM_MASK | Attributes.RGB_MASK);
++  const inverse = cell.isInverse();
++  const mode = inverse ? cell.getFgColorMode() : cell.getBgColorMode();
++  const value = inverse ? cell.getFgColor() : cell.getBgColor();
++  switch (mode) {
++    case Attributes.CM_P16:
++    case Attributes.CM_P256:
++      return Attributes.CM_P256 | value;
++    case Attributes.CM_RGB:
++      return Attributes.CM_RGB | value;
++    default:
++      return inverse ? FgFlags.INVERSE : 0;
++  }
 +}
 +
 +/** A cell that draws nothing but its fill; a styled space such as an underlined field is not. */
@@ -279,7 +292,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
  /**
   * Encapsulates the logic for handling compositionstart, compositionupdate and compositionend
   * events, displaying the in-progress composition to the UI and forwarding the final composition
-@@ -24,6 +86,15 @@ export class CompositionHelper {
+@@ -24,6 +99,15 @@ export class CompositionHelper {
     */
    private _isComposing: boolean;
    public get isComposing(): boolean { return this._isComposing; }
@@ -295,7 +308,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
  
    /**
     * The position within the input textarea's value of the current composition.
-@@ -36,52 +107,205 @@ export class CompositionHelper {
+@@ -36,52 +120,205 @@ export class CompositionHelper {
     */
    private _compositionSuffix: string;
  
@@ -511,7 +524,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
    }
  
    /**
-@@ -89,22 +313,98 @@ export class CompositionHelper {
+@@ -89,22 +326,98 @@ export class CompositionHelper {
     * @param ev The event.
     */
    public compositionupdate(ev: Pick<CompositionEvent, 'data'>): void {
@@ -619,7 +632,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
    }
  
    /**
-@@ -113,10 +413,33 @@ export class CompositionHelper {
+@@ -113,10 +426,33 @@ export class CompositionHelper {
     * @returns Whether the Terminal should continue processing the keydown event.
     */
    public keydown(ev: KeyboardEvent): boolean {
@@ -654,7 +667,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
          return false;
        }
        if (ev.keyCode === 16 || ev.keyCode === 17 || ev.keyCode === 18) {
-@@ -128,6 +451,10 @@ export class CompositionHelper {
+@@ -128,6 +464,10 @@ export class CompositionHelper {
        this._finalizeComposition(false);
      }
  
@@ -665,7 +678,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
      if (ev.keyCode === 229) {
        // If the "composition character" is used but gets to this point it means a non-composition
        // character (eg. numbers and punctuation) was pressed when the IME was active.
-@@ -138,6 +465,135 @@ export class CompositionHelper {
+@@ -138,6 +478,135 @@ export class CompositionHelper {
      return true;
    }
  
@@ -801,7 +814,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
    /**
     * Finalizes the composition, resuming regular input actions. This is called when a composition
     * is ending.
-@@ -146,23 +602,52 @@ export class CompositionHelper {
+@@ -146,23 +615,52 @@ export class CompositionHelper {
     *   compositionend event is triggered, such as enter, so that the composition is sent before
     *   the command is executed.
     */
@@ -865,7 +878,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
  
        // Since composition* events happen before the changes take place in the textarea on most
        // browsers, use a setTimeout with 0ms time to allow the native compositionend event to
-@@ -172,37 +657,315 @@ export class CompositionHelper {
+@@ -172,35 +670,313 @@ export class CompositionHelper {
        // - The last compositionupdate event's data property does not always accurately describe
        //   the character, a counter example being Korean where an ending consonsant can move to
        //   the following character if the following input is a vowel.
@@ -899,7 +912,8 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
 +        pending.finalizerTimer = undefined;
 +        if (this._compositionTransactionId === pending.transactionId) {
 +          this._isAwaitingCompositionEnd = false;
-+        }
+         }
+-      }, 0);
 +        if (this._pendingComposition === pending) {
 +          this._sendPendingComposition(pending, true);
 +        }
@@ -982,7 +996,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
 +    let overlap = Math.min(candidate.length, observed.length);
 +    while (overlap > 0 && !candidate.endsWith(observed.substring(0, overlap))) {
 +      overlap--;
-+    }
+     }
 +    return candidate + observed.substring(overlap);
 +  }
 +
@@ -1094,8 +1108,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
 +          id: pending.transactionId,
 +          data: input,
 +          dataPendingReconciliation: true
-         }
--      }, 0);
++        }
 +      }
 +    ));
 +  }
@@ -1103,9 +1116,9 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
 +  private _dispatchCompositionSessionEvent(event: CustomEvent): void {
 +    if (typeof this._textarea.dispatchEvent === 'function') {
 +      this._textarea.dispatchEvent(event);
-     }
-   }
- 
++    }
++  }
++
 +  private _dispatchCompositionTransactionSettled(): void {
 +    this._dispatchCompositionSessionEvent(new CustomEvent(
 +      'xterm-composition-transaction-settled',
@@ -1203,12 +1216,10 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
 +    }
 +    clearTimeout(timer);
 +    this._compositionTimers.delete(timer);
-+  }
-+
+   }
+ 
    /**
-    * Apply any changes made to the textarea after the current event chain is allowed to complete.
-    * This should be called when not currently composing but a keydown event with the "composition
-@@ -222,6 +985,9 @@ export class CompositionHelper {
+@@ -222,6 +998,9 @@ export class CompositionHelper {
  
          const diff = newValue.replace(oldValue, '');
  
@@ -1218,7 +1229,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
          this._dataAlreadySent = diff;
  
          if (newValue.length > oldValue.length) {
-@@ -236,6 +1002,400 @@ export class CompositionHelper {
+@@ -236,6 +1015,400 @@ export class CompositionHelper {
      }, 0);
    }
  
@@ -1619,7 +1630,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
    /**
     * Positions the composition view on top of the cursor and the textarea just below it (so the
     * IME helper dialog is positioned correctly).
-@@ -243,10 +1403,26 @@ export class CompositionHelper {
+@@ -243,10 +1416,26 @@ export class CompositionHelper {
     *   necessary as the IME events across browsers are not consistently triggered.
     */
    public updateCompositionElements(dontRecurse?: boolean): void {
@@ -1647,7 +1658,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..1b6fca89183f85d77ae9ff886c97c193
      if (this._bufferService.buffer.isCursorInViewport) {
        const cursorX = Math.min(this._bufferService.buffer.x, this._bufferService.cols - 1);
  
-@@ -254,31 +1430,244 @@ export class CompositionHelper {
+@@ -254,31 +1443,244 @@ export class CompositionHelper {
        const cursorTop = this._bufferService.buffer.y * this._renderService.dimensions.css.cell.height;
        const cursorLeft = cursorX * this._renderService.dimensions.css.cell.width;
  
