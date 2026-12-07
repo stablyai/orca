@@ -11,6 +11,8 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useEffect, useMemo } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
+import { emulatorPaneBindingOfTab } from '../../../../shared/emulator/emulator-pane-binding'
+import { useEmulatorPaneSplitAction } from './session/use-emulator-pane-split-action'
 
 type EmulatorPaneProps = {
   tab?: Tab
@@ -22,6 +24,8 @@ type EmulatorPaneProps = {
 export default function EmulatorPane({ tab, worktreeId, isActive = true }: EmulatorPaneProps) {
   const t = useTranslate()
   useUiLanguageRevision()
+  const pane = emulatorPaneBindingOfTab(tab)
+  const openAnotherPane = useEmulatorPaneSplitAction(worktreeId, tab?.id)
   const {
     devices,
     selectedUdid,
@@ -46,12 +50,14 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   } = useEmulatorPaneSession({
     worktreeId,
     tabId: tab?.id,
+    pane,
     autoAttachOnMount: isActive
   })
   const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
     isLive ? (previewUrl ?? null) : null,
-    streamKey
+    streamKey,
+    pane
   )
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
@@ -86,6 +92,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}
         onRotate={() => void sendRotate()}
+        onOpenAnotherPane={openAnotherPane}
       />
 
       {selectionRequired && (
@@ -114,6 +121,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           ) : null}
           <EmulatorDeviceFrame
             worktreeId={worktreeId}
+            pane={pane}
             deviceId={deviceId}
             previewUrl={previewUrl}
             wsUrl={wsUrl}

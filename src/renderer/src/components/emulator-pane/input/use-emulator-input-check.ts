@@ -12,7 +12,8 @@ const INTERACTION_RECHECK_MS = 5_000
 export function useEmulatorInputCheck(
   worktreeId: string,
   liveTarget: string | null,
-  attachKey: string | undefined
+  attachKey: string | undefined,
+  pane?: string
 ) {
   const [blocked, setBlocked] = useState<{ target: string; message: string } | null>(null)
   const lastCheckAtRef = useRef(0)
@@ -27,7 +28,8 @@ export function useEmulatorInputCheck(
     let next: { target: string; message: string } | null = null
     try {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.checkInput', {
-        worktree: worktreeId
+        worktree: worktreeId,
+        ...(pane ? { pane } : {})
       })
     } catch (error) {
       if (!hasRuntimeRpcErrorCode(error, 'emulator_input_blocked')) {
@@ -42,7 +44,7 @@ export function useEmulatorInputCheck(
     if (checkId === latestCheckRef.current) {
       setBlocked(next)
     }
-  }, [liveTarget, worktreeId])
+  }, [liveTarget, pane, worktreeId])
 
   useEffect(() => {
     void runCheck()

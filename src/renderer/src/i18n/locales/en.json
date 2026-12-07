@@ -18731,7 +18731,8 @@
                 "81b3571a07": "Connect",
                 "868c0f2938": "Working…",
                 "statusConnected": "Connected",
-                "statusNotConnected": "Not connected"
+                "statusNotConnected": "Not connected",
+                "openAnotherPane": "Open another emulator beside this one"
               }
             },
             "screen": {

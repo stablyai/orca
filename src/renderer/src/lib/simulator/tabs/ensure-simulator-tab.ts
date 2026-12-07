@@ -23,6 +23,10 @@ import {
 } from './simulator-tab-layout-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
+import {
+  EMULATOR_PANE_BINDING_ENTITY_PREFIX,
+  emulatorPaneBindingOfTab
+} from '../../../../../shared/emulator/emulator-pane-binding'
 
 type EnsureSimulatorTabOptions = {
   targetGroupId?: string
@@ -74,8 +78,9 @@ export function getSimulatorTabForWorktree(
   const activeWorktree = worktrees.find((worktree) =>
     activeExecutionHostId ? isExecutionHostAliasForWorktree(activeExecutionHostId, worktree) : false
   )
+  // Extra panes stream their own devices; the workspace's simulator tab is its primary one.
   const simulatorTabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
-    (tab) => tab.contentType === 'simulator'
+    (tab) => tab.contentType === 'simulator' && !emulatorPaneBindingOfTab(tab)
   )
   if (worktrees.length === 0) {
     if (executionHostId) {
@@ -216,4 +221,39 @@ function surfaceCreatedSimulatorTab(worktreeId: string, tabId: string): void {
   if (groupId) {
     store.focusGroup(worktreeId, groupId)
   }
+}
+
+/** Opens another simulator pane beside `sourceTabId` that binds its own device, so two panes can
+ *  show an iPhone and an Android emulator at once. */
+export function openIndependentEmulatorPane(
+  worktreeId: string,
+  sourceTabId: string
+): string | null {
+  const store = useAppStore.getState()
+  const source = store.getTab(sourceTabId)
+  if (store.settings?.mobileEmulatorEnabled === false || !source || ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
+  const id = createBrowserUuid()
+  const init = {
+    id,
+    entityId: `${EMULATOR_PANE_BINDING_ENTITY_PREFIX}${id}`,
+    label: SIMULATOR_DEFAULT_TAB_LABEL,
+    ...hostOf(source.executionHostId)
+  }
+  const splitTab = store.createUnifiedTabInSplit(
+    worktreeId,
+    'simulator',
+    { sourceGroupId: source.groupId, splitDirection: 'right' },
+    { ...init, activate: true }
+  )
+  if (!splitTab) {
+    store.createUnifiedTab(worktreeId, 'simulator', {
+      ...init,
+      targetGroupId: source.groupId,
+      activate: true
+    })
+  }
+  surfaceCreatedSimulatorTab(worktreeId, id)
+  return id
 }

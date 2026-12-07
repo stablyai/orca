@@ -14,6 +14,7 @@ import { shouldShutdownSimulatorForPaneUnmountFromTabs } from './simulator-tab-s
 type SimulatorTabReference = {
   id: string
   contentType: string
+  entityId?: string
 }
 
 type SimulatorPaneShutdownOptions = {
@@ -116,4 +117,44 @@ export function scheduleSimulatorPaneManagedShutdown(
   }, delayMs)
   pendingShutdownTimersByWorktree.set(worktreeId, timer)
   return true
+}
+
+const pendingPaneShutdownTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function paneTabExists(worktreeId: string, tabId: string): boolean {
+  return getUnifiedTabsForWorktree(worktreeId).some((tab) => tab.id === tabId)
+}
+
+/** Stops an extra pane's own device once its tab is gone; the workspace's other panes keep theirs. */
+export async function shutdownEmulatorPaneBindingIfClosed(
+  worktreeId: string,
+  pane: string
+): Promise<boolean> {
+  if (paneTabExists(worktreeId, pane)) {
+    return false
+  }
+  await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.shutdown', {
+    worktree: worktreeId,
+    pane,
+    managedOnly: true
+  }).catch(() => {})
+  return true
+}
+
+export function cancelPendingEmulatorPaneBindingShutdown(pane: string): void {
+  const timer = pendingPaneShutdownTimers.get(pane)
+  if (timer) {
+    clearTimeout(timer)
+    pendingPaneShutdownTimers.delete(pane)
+  }
+}
+
+export function scheduleEmulatorPaneBindingShutdown(worktreeId: string, pane: string): void {
+  cancelPendingEmulatorPaneBindingShutdown(pane)
+  // A move between groups remounts the pane; only a closed tab gives up its device.
+  const timer = setTimeout(() => {
+    pendingPaneShutdownTimers.delete(pane)
+    void shutdownEmulatorPaneBindingIfClosed(worktreeId, pane)
+  }, DEFAULT_SHUTDOWN_GRACE_MS)
+  pendingPaneShutdownTimers.set(pane, timer)
 }

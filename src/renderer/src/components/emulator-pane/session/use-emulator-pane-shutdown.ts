@@ -19,6 +19,7 @@ type UseEmulatorPaneShutdownArgs = {
   setLoading: Dispatch<SetStateAction<boolean>>
   tabId?: string
   worktreeId: string
+  pane?: string
 }
 
 export function useEmulatorPaneShutdown({
@@ -28,7 +29,8 @@ export function useEmulatorPaneShutdown({
   setError,
   setLoading,
   tabId,
-  worktreeId
+  worktreeId,
+  pane
 }: UseEmulatorPaneShutdownArgs) {
   return useCallback(
     async (deviceTarget?: string) => {
@@ -47,7 +49,11 @@ export function useEmulatorPaneShutdown({
         const res = await callRuntimeRpc<{ deviceUdid?: string } | null>(
           target,
           'emulator.shutdown',
-          { ...(deviceTarget ? { device: deviceTarget } : {}), worktree: worktreeId }
+          {
+            ...(deviceTarget ? { device: deviceTarget } : {}),
+            worktree: worktreeId,
+            ...(pane ? { pane } : {})
+          }
         )
         if (started) {
           noteEmulatorSessionStopped(worktreeId, started.generation)
@@ -58,7 +64,7 @@ export function useEmulatorPaneShutdown({
         const shutdownTarget = res?.deviceUdid || deviceTarget
         window.dispatchEvent(
           new CustomEvent(EMULATOR_LOCAL_SHUTDOWN_EVENT, {
-            detail: { worktreeId, deviceUdid: shutdownTarget }
+            detail: { worktreeId, deviceUdid: shutdownTarget, ...(pane ? { pane } : {}) }
           })
         )
         void refreshDevices()
@@ -70,6 +76,6 @@ export function useEmulatorPaneShutdown({
         }
       }
     },
-    [loading, mountedRef, refreshDevices, setError, setLoading, tabId, worktreeId]
+    [loading, mountedRef, pane, refreshDevices, setError, setLoading, tabId, worktreeId]
   )
 }

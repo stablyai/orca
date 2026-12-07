@@ -16,6 +16,7 @@ import type { EmulatorActiveSession } from '../../emulator/emulator-types'
 import type { SimulatorDevice } from '../../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { emulatorBindingKey } from '../../../shared/emulator/emulator-pane-binding'
 
 type EmulatorHostSettings = Pick<
   GlobalSettings,
@@ -39,6 +40,7 @@ export type RuntimeEmulatorCommandHost = {
 }
 
 type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
+type PaneParam = { pane?: string }
 
 export class RuntimeEmulatorCommands {
   private readonly attachCommands: RuntimeEmulatorAttach
@@ -70,22 +72,23 @@ export class RuntimeEmulatorCommands {
   private static readonly OK = { ok: true as const }
 
   async emulatorTap(
-    params: EmulatorTargetParams & { x: number; y: number }
+    params: EmulatorTargetParams & PaneParam & { x: number; y: number }
   ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    const worktreeId = await this.resolveBindingId(params.worktree, params.pane)
     await bridge.tap(params.x, params.y, { device: params.device ?? params.emulator, worktreeId })
     return RuntimeEmulatorCommands.OK
   }
 
   async emulatorGesture(params: {
     points: EmulatorGesturePoint[]
+    pane?: string
     device?: string
     emulator?: string
     worktree?: string
   }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    const worktreeId = await this.resolveBindingId(params.worktree, params.pane)
     await bridge.gesture(params.points, { device: params.device ?? params.emulator, worktreeId })
     return RuntimeEmulatorCommands.OK
   }
@@ -93,12 +96,13 @@ export class RuntimeEmulatorCommands {
   async emulatorType(params: {
     text: string
     paste?: boolean
+    pane?: string
     device?: string
     emulator?: string
     worktree?: string
   }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    const worktreeId = await this.resolveBindingId(params.worktree, params.pane)
     const target = { device: params.device ?? params.emulator, worktreeId }
     await bridge.type(params.text, target, params.paste === true)
     return RuntimeEmulatorCommands.OK
@@ -106,24 +110,26 @@ export class RuntimeEmulatorCommands {
 
   async emulatorButton(params: {
     name: string
+    pane?: string
     device?: string
     emulator?: string
     worktree?: string
   }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    const worktreeId = await this.resolveBindingId(params.worktree, params.pane)
     await bridge.button(params.name, { device: params.device ?? params.emulator, worktreeId })
     return RuntimeEmulatorCommands.OK
   }
 
   async emulatorRotate(params: {
     orientation: string
+    pane?: string
     device?: string
     emulator?: string
     worktree?: string
   }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    const worktreeId = await this.resolveBindingId(params.worktree, params.pane)
     await bridge.rotate(params.orientation, {
       device: params.device ?? params.emulator,
       worktreeId
@@ -134,15 +140,16 @@ export class RuntimeEmulatorCommands {
   // The pane sends physical keys only once the simulator's hardware layout matches the Mac's.
   async emulatorSyncKeyboardLayout(params: {
     worktree?: string
+    pane?: string
   }): Promise<{ physicalKeys: boolean }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    const worktreeId = await this.resolveBindingId(params.worktree, params.pane)
     return { physicalKeys: await bridge.syncKeyboardLayout({ worktreeId }) }
   }
 
   // Pane touches skip main, so the pane asks whether the active simulator still accepts input.
-  async emulatorCheckInput(params: { worktree?: string }): Promise<{ ok: true }> {
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
+  async emulatorCheckInput(params: { worktree?: string; pane?: string }): Promise<{ ok: true }> {
+    const worktreeId = await this.resolveBindingId(params.worktree, params.pane)
     await assertWorktreeInputNotShadowedByDeviceHub(this.requireEmulatorBridge(), worktreeId)
     return RuntimeEmulatorCommands.OK
   }
@@ -202,6 +209,11 @@ export class RuntimeEmulatorCommands {
 
   private async resolveCleanupWorktreeId(worktree?: string): Promise<string | undefined> {
     return worktree ? await this.host.resolveEmulatorCleanupWorkspaceId(worktree) : undefined
+  }
+
+  private async resolveBindingId(worktree?: string, pane?: string): Promise<string | undefined> {
+    const worktreeId = await this.resolveWorktreeId(worktree)
+    return worktreeId ? emulatorBindingKey(worktreeId, pane) : undefined
   }
 
   async emulatorInstall(
@@ -281,9 +293,11 @@ export class RuntimeEmulatorCommands {
     worktree?: string
     managedOnly?: boolean
     activeDevice?: string
+    pane?: string
   }): Promise<{ ok: true; deviceUdid?: string }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
+    const cleanupId = await this.resolveCleanupWorktreeId(params.worktree)
+    const worktreeId = cleanupId ? emulatorBindingKey(cleanupId, params.pane) : undefined
     if (params.managedOnly && worktreeId && !params.device && !params.emulator) {
       const active = bridge.getActiveForWorktree(worktreeId)
       if (params.activeDevice && active && active.deviceUdid !== params.activeDevice) {

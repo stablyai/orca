@@ -16,15 +16,15 @@ import {
   type EmulatorPaneSession,
   type UseEmulatorPaneSessionArgs
 } from './emulator-pane-types'
-import { markSimulatorDeviceShutdown } from '../devices/emulator-device-state'
+import { useEmulatorPaneClearSession } from './use-emulator-pane-clear-session'
 import { useEmulatorPaneControls } from './use-emulator-pane-controls'
 import { useEmulatorPaneSessionEvents } from './use-emulator-pane-session-events'
 import {
-  consumePrelaunchedSimulatorSession,
-  isManualSimulatorLaunchPending
-} from '@/lib/simulator/launch/simulator-launch-coordination'
-import { shutdownManagedSimulatorIfNoPane } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
-import { buildPrelaunchedEmulatorSessionState } from './emulator-prelaunched-session'
+  cleanupAttachAfterUnmount,
+  rememberPaneDevice,
+  rememberedPaneDevice
+} from './emulator-pane-binding-session'
+import { useInitialEmulatorPaneState } from './emulator-prelaunched-session'
 import { useEmulatorPaneManualLaunchEvents } from './use-emulator-pane-manual-launch-events'
 import { buildEmulatorPaneSessionView } from './emulator-pane-session-view'
 import { attachWithAvdFallback } from './emulator-attach-target'
@@ -40,23 +40,15 @@ import { useTranslate } from '@/i18n/use-translate'
 export function useEmulatorPaneSession({
   worktreeId,
   tabId,
+  pane,
   autoAttachOnMount
 }: UseEmulatorPaneSessionArgs) {
   const t = useTranslate()
   const configuredDefaultUdid = useConfiguredDefaultEmulatorUdid(worktreeId)
-  // Consume the handoff only at mount; useRef(expr) would consume and discard later prelaunches on rerender.
-  const [prelaunchedSession] = useState<EmulatorPaneSession['info'] | null>(() =>
-    consumePrelaunchedSimulatorSession(worktreeId)
-  )
-  const prelaunchedState = buildPrelaunchedEmulatorSessionState(
-    prelaunchedSession,
-    configuredDefaultUdid
-  )
+  const prelaunchedState = useInitialEmulatorPaneState(worktreeId, pane, configuredDefaultUdid)
   const [selectedUdid, setSelectedUdid] = useState<string | null>(prelaunchedState.selectedUdid)
   const [session, setSession] = useState<EmulatorPaneSession | null>(prelaunchedState.session)
-  const [loading, setLoading] = useState(
-    !prelaunchedState.session && isManualSimulatorLaunchPending(worktreeId)
-  )
+  const [loading, setLoading] = useState(prelaunchedState.loading)
   const [selectionRequired, setSelectionRequired] = useState<EmulatorSelectionRequired | null>(null)
   const attachRequestRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
@@ -65,7 +57,8 @@ export function useEmulatorPaneSession({
   const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
   const { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted } =
     useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
-  const suppressAutoAttachRef = useRef(false)
+  // A new extra pane waits for a device choice instead of taking the workspace's last-used one.
+  const suppressAutoAttachRef = useRef(Boolean(pane && !rememberedPaneDevice(pane)))
   const refreshStreamKey = useCallback(() => setStreamKey(String(Date.now())), [])
   const {
     sendTap,
@@ -74,7 +67,7 @@ export function useEmulatorPaneSession({
     sendRotate,
     visualOrientation,
     resetVisualOrientation
-  } = useEmulatorPaneControls(worktreeId, refreshStreamKey)
+  } = useEmulatorPaneControls(worktreeId, pane, refreshStreamKey)
 
   const applySession = useCallback(
     (info: EmulatorPaneSession['info'], attached = true, deviceRows = devices) => {
@@ -91,6 +84,9 @@ export function useEmulatorPaneSession({
       const enriched = { ...info, displayName, state: attached ? 'Booted' : info?.state }
       setSession({ attached, info: enriched })
       liveTargetRef.current = attached ? target || null : null
+      if (attached && target) {
+        rememberPaneDevice(pane, target)
+      }
       setLoading(false)
       if (attached) {
         setSelectionRequired(null)
@@ -107,30 +103,24 @@ export function useEmulatorPaneSession({
         useAppStore.getState().setTabLabel(tabId, displayName)
       }
     },
-    [devices, markDeviceBooted, resetVisualOrientation, tabId]
+    [devices, markDeviceBooted, pane, resetVisualOrientation, tabId]
   )
 
-  const clearSessionAfterShutdown = useCallback(
-    (deviceTarget?: string | null) => {
-      if (!mountedRef.current) {
-        return
-      }
-      const target =
-        deviceTarget || session?.info?.deviceUdid || session?.info?.device || selectedUdid
-      setDevices((current) => markSimulatorDeviceShutdown(current, target))
-      setSession(null)
-      liveTargetRef.current = null
-      suppressAutoAttachRef.current = true
-      setStreamKey(null)
-      resetVisualOrientation()
-      setError(null)
-      if (tabId) {
-        const row = devices.find((device) => device.udid === target || device.name === target)
-        useAppStore.getState().setTabLabel(tabId, row?.name || SIMULATOR_DEFAULT_TAB_LABEL)
-      }
-    },
-    [devices, resetVisualOrientation, selectedUdid, session, setDevices, tabId]
-  )
+  const clearSessionAfterShutdown = useEmulatorPaneClearSession({
+    mountedRef,
+    liveTargetRef,
+    suppressAutoAttachRef,
+    session,
+    selectedUdid,
+    devices,
+    setDevices,
+    setSession,
+    setStreamKey,
+    setError,
+    resetVisualOrientation,
+    tabId,
+    pane
+  })
 
   // Unlike iOS MJPEG, a dead Android stream never reconnects itself; show it disconnected so Connect restarts it.
   const markStreamLost = useCallback(() => {
@@ -170,6 +160,7 @@ export function useEmulatorPaneSession({
         }
         const target =
           deviceTarget ||
+          (automatic ? rememberedPaneDevice(pane) : undefined) ||
           (!automatic ? (selectedUdid ?? configuredDefaultUdid ?? undefined) : undefined)
         requestedTarget = target
         assertEmulatorDeviceShownHere(runtimeTarget, list, target)
@@ -188,6 +179,7 @@ export function useEmulatorPaneSession({
             {
               ...(device ? { device } : {}),
               ...(supportsPreferences ? { userInitiated: true } : {}),
+              ...(pane ? { pane } : {}),
               focus: false
             },
             runtimeTarget
@@ -198,7 +190,7 @@ export function useEmulatorPaneSession({
         }
         if (!mountedRef.current) {
           // Attach may finish after unmount cleanup ran before the session was registered.
-          await shutdownManagedSimulatorIfNoPane(worktreeId, tabId)
+          await cleanupAttachAfterUnmount(worktreeId, tabId, pane)
           return
         }
         if (res.selectionRequired) {
@@ -246,6 +238,7 @@ export function useEmulatorPaneSession({
       configuredDefaultUdid,
       devices,
       loading,
+      pane,
       refreshDevices,
       resetVisualOrientation,
       selectedUdid,
@@ -266,10 +259,11 @@ export function useEmulatorPaneSession({
     setError,
     setLoading,
     tabId,
-    worktreeId
+    worktreeId,
+    pane
   })
 
-  useEmulatorPaneLifecycle({ mountedRef, refreshDevices, tabId, worktreeId })
+  useEmulatorPaneLifecycle({ mountedRef, refreshDevices, tabId, worktreeId, pane })
 
   useEffect(() => {
     if (!autoAttachOnMount || session || loading || suppressAutoAttachRef.current) {
@@ -280,6 +274,8 @@ export function useEmulatorPaneSession({
 
   useEmulatorPaneSessionEvents({
     worktreeId,
+    pane,
+    liveTargetRef,
     applySession,
     refreshDevices,
     clearSessionAfterShutdown
@@ -287,6 +283,7 @@ export function useEmulatorPaneSession({
 
   useEmulatorPaneManualLaunchEvents({
     worktreeId,
+    pane,
     tabId,
     session,
     mountedRef,

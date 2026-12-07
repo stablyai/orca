@@ -5,12 +5,14 @@ import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-
 export async function typeEmulatorText(
   worktreeId: string,
   text: string,
-  paste = false
+  paste = false,
+  pane?: string
 ): Promise<unknown> {
   return callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.type', {
     ...(paste ? { paste: true } : {}),
     text,
-    worktree: worktreeId
+    worktree: worktreeId,
+    ...(pane ? { pane } : {})
   })
 }
 
@@ -20,7 +22,8 @@ export type SimulatorKeyboardLayout = { physicalKeys: boolean; printableAsText: 
  *  server's simulator is left alone: the sync would apply that Mac's layout, not this keyboard's,
  *  so its printable keys go as typed text. */
 export async function syncSimulatorKeyboardLayout(
-  worktreeId: string
+  worktreeId: string,
+  pane?: string
 ): Promise<SimulatorKeyboardLayout> {
   const target = emulatorRuntimeTarget(worktreeId)
   if (target.kind !== 'local') {
@@ -29,7 +32,7 @@ export async function syncSimulatorKeyboardLayout(
   const result = await callRuntimeRpc<{ physicalKeys: boolean }>(
     target,
     'emulator.syncKeyboardLayout',
-    { worktree: worktreeId }
+    { worktree: worktreeId, ...(pane ? { pane } : {}) }
   )
   return { physicalKeys: result.physicalKeys === true, printableAsText: false }
 }

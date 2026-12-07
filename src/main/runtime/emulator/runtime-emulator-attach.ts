@@ -13,12 +13,15 @@ import {
   getEmulatorOpeningMode,
   type EmulatorSelectionRequired
 } from '../../../shared/emulator/emulator-opening-preferences'
+import { emulatorBindingKey } from '../../../shared/emulator/emulator-pane-binding'
 
 export type RuntimeEmulatorAttachParams = {
   device?: string
   /** Only devices of this backend; a paired desktop shows a server's iOS simulators only. */
   backend?: EmulatorBackendKind
   worktree?: string
+  /** An extra pane's own binding: it switches and stops only its device and notifies no window. */
+  pane?: string
   focus?: boolean
   userInitiated?: boolean
 }
@@ -69,10 +72,17 @@ export class RuntimeEmulatorAttach {
     params: RuntimeEmulatorAttachParams,
     { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
   ): Promise<Result> {
-    const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
-      showsHostWindow
-        ? this.notify(worktreeId, info, focus)
-        : this.notify(worktreeId, info, false, false)
+    const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void => {
+      // The pane that asked takes its result directly; a worktree event would redirect the others.
+      if (params.pane) {
+        return
+      }
+      if (showsHostWindow) {
+        this.notify(worktreeId, info, focus)
+      } else {
+        this.notify(worktreeId, info, false, false)
+      }
+    }
     const settings = this.host.getSettings()
     assertEmulatorEnabled(settings)
     const ofBackend = (item: { backend?: EmulatorBackendKind }) =>
@@ -81,11 +91,13 @@ export class RuntimeEmulatorAttach {
       params.userInitiated && params.device ? ++this.choiceGeneration : undefined
     const bridge = this.requireBridge()
     const ticket = params.userInitiated ? Symbol() : undefined
+    const pendingKey =
+      params.worktree === undefined ? undefined : emulatorBindingKey(params.worktree, params.pane)
     if (ticket) {
-      this.pendingByWorkspace.set(params.worktree, ticket)
+      this.pendingByWorkspace.set(pendingKey, ticket)
     }
     const assertCurrent = () => {
-      if (ticket && this.pendingByWorkspace.get(params.worktree) !== ticket) {
+      if (ticket && this.pendingByWorkspace.get(pendingKey) !== ticket) {
         throw new EmulatorError(
           'emulator_attach_superseded',
           'A newer device selection replaced this connection.'
@@ -114,16 +126,17 @@ export class RuntimeEmulatorAttach {
       const worktreeId = params.worktree
         ? await this.host.resolveEmulatorWorkspaceId(params.worktree)
         : undefined
+      const bindingId = worktreeId ? emulatorBindingKey(worktreeId, params.pane) : undefined
       assertCurrent()
       let device = params.device
-      if (!device && worktreeId) {
+      if (!device && worktreeId && bindingId) {
         // Another backend's session is someone else's (an agent's attach, say), streaming or not;
         // never switch it away.
-        const current = bridge.getActiveForWorktree(worktreeId)
+        const current = bridge.getActiveForWorktree(bindingId)
         if (current && !ofBackend(current)) {
           throw otherBackendError(current.backend)
         }
-        const active = await bridge.getReusableActiveForWorktree(worktreeId)
+        const active = await bridge.getReusableActiveForWorktree(bindingId)
         assertCurrent()
         if (active) {
           notify(worktreeId, active, params.focus)
@@ -146,9 +159,7 @@ export class RuntimeEmulatorAttach {
         const devices = all.filter(ofBackend)
         assertCurrent()
         if (!device) {
-          const current = worktreeId
-            ? bridge.getActiveForWorktree(worktreeId)?.deviceUdid
-            : undefined
+          const current = bindingId ? bridge.getActiveForWorktree(bindingId)?.deviceUdid : undefined
           const selection = resolveEmulatorOpeningPreference(settings, devices, current)
           if ('selectionRequired' in selection) {
             // A saved device of a backend this caller can't show is still there, not missing.
@@ -174,7 +185,7 @@ export class RuntimeEmulatorAttach {
         device ??= await resolveDefaultAttachDevice(
           { listAllDevices },
           {
-            current: worktreeId ? bridge.getActiveForWorktree(worktreeId)?.deviceUdid : undefined,
+            current: bindingId ? bridge.getActiveForWorktree(bindingId)?.deviceUdid : undefined,
             // The configured device skips the device list, so a backend-limited attach ignores it.
             configured:
               !params.backend && getEmulatorOpeningMode(settings) === 'specific'
@@ -189,8 +200,8 @@ export class RuntimeEmulatorAttach {
           emulatorFailureText('noDeviceSpecified')
         )
       }
-      if (worktreeId) {
-        const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
+      if (worktreeId && bindingId) {
+        const reusable = await bridge.getReusableActiveForWorktree(bindingId, device)
         assertCurrent()
         if (reusable) {
           remember()
@@ -198,11 +209,11 @@ export class RuntimeEmulatorAttach {
           return { attached: true, info: reusable }
         }
         // An agent may have attached another backend since the check above; never switch it away.
-        const switching = bridge.getActiveForWorktree(worktreeId)
+        const switching = bridge.getActiveForWorktree(bindingId)
         if (!params.device && switching && !ofBackend(switching)) {
           throw otherBackendError(switching.backend)
         }
-        await bridge.stopActiveForSwitch(worktreeId)
+        await bridge.stopActiveForSwitch(bindingId)
         assertCurrent()
       }
       const lease = await bridge.acquireHelperForDevice(device)
@@ -224,8 +235,8 @@ export class RuntimeEmulatorAttach {
         }
         throw error
       }
-      if (worktreeId) {
-        bridge.registerActiveEmulator(worktreeId, info, { managed: true })
+      if (bindingId) {
+        bridge.registerActiveEmulator(bindingId, info, { managed: true })
       }
       await lease.release()
       assertCurrent()
@@ -235,8 +246,8 @@ export class RuntimeEmulatorAttach {
       }
       return { attached: true, info }
     } finally {
-      if (ticket && this.pendingByWorkspace.get(params.worktree) === ticket) {
-        this.pendingByWorkspace.delete(params.worktree)
+      if (ticket && this.pendingByWorkspace.get(pendingKey) === ticket) {
+        this.pendingByWorkspace.delete(pendingKey)
       }
     }
   }

@@ -1,5 +1,5 @@
 import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
-import { Home, Power, RotateCw, Smartphone } from 'lucide-react'
+import { Columns2, Home, Power, RotateCw, Smartphone } from 'lucide-react'
 import { EmulatorDevicePicker } from './emulator-device-picker'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,6 +19,8 @@ type EmulatorPaneToolbarProps = {
   onShutdown: () => void
   onHome: () => void
   onRotate: () => void
+  /** Opens a pane beside this one that streams its own device. */
+  onOpenAnotherPane?: () => void
 }
 
 export function EmulatorPaneToolbar({
@@ -32,9 +34,14 @@ export function EmulatorPaneToolbar({
   onAttach,
   onShutdown,
   onHome,
-  onRotate
+  onRotate,
+  onOpenAnotherPane
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
+  const openAnotherPaneLabel = t(
+    'auto.components.emulator.pane.emulator.pane.toolbar.openAnotherPane',
+    'Open another emulator beside this one'
+  )
   // Show preview/control connection state rather than CoreSimulator boot state.
   const statusLabel = isLive
     ? t('auto.components.emulator.pane.emulator.pane.toolbar.statusConnected', 'Connected')
@@ -109,6 +116,25 @@ export function EmulatorPaneToolbar({
           {t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
         </TooltipContent>
       </Tooltip>
+      {onOpenAnotherPane ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              className="size-7"
+              onClick={onOpenAnotherPane}
+              aria-label={openAnotherPaneLabel}
+            >
+              <Columns2 className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>
+            {openAnotherPaneLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {isLive ? (
         <Tooltip>
           <TooltipTrigger asChild>

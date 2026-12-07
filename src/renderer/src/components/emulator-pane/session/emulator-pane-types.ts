@@ -38,6 +38,8 @@ export type EmulatorPaneAttachResult = {
 export type UseEmulatorPaneSessionArgs = {
   worktreeId: string
   tabId?: string
+  /** An extra pane's own binding (its tab id); undefined for the workspace's primary pane. */
+  pane?: string
   autoAttachOnMount: boolean
 }
 
