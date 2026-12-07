@@ -151,11 +151,14 @@ export function MobileNativeChatEventRow({
           </MobileNativeChatEventIcon>
         </View>
         {words ? (
+          // Remounts with new words, so no width measured for the old ones applies to them.
           <EventRowWords
+            key={`${words.name}\n${words.after ?? ''}`}
             words={words}
             type={type}
+            line={line}
             toggles={toggles}
-            action={action ? <View style={[styles.action, line]}>{action}</View> : null}
+            action={action}
           />
         ) : (
           // box-none keeps a subtitle's own buttons tappable over the row's button.
@@ -199,60 +202,77 @@ export function MobileNativeChatEventRow({
 type EventRowWordsProps = {
   words: { before: string; name: string; after?: string }
   type: ReturnType<typeof mobileNativeChatEventRowType>
+  line: { height: number }
   toggles: boolean
   action: ReactNode
 }
 
-/** The name's width when the words overflow, as the desktop row shares it: name and subject split the room
+type EventRowWordsSize = {
+  row: number
+  before: number
+  action: number
+  name: number
+  after: number
+}
+
+/** The name's width once the words overflow, as the desktop row shares it: name and subject split the room
  *  left after the heading evenly, and one that needs less than half leaves the rest to the other. */
-function eventRowNameShare(name: number, after: number, room: number): number | undefined {
+function eventRowNameShare(size: EventRowWordsSize, hasAction: boolean): number | undefined {
   const gap = spacing.xs
-  if (name + gap + after <= room + 0.5) {
+  const room = size.row - size.before - gap - (hasAction ? size.action + gap : 0)
+  if (size.name + gap + size.after <= room) {
     return undefined
   }
-  const half = (room - gap) / 2
-  return name <= half ? name : after <= half ? room - gap - after : half
+  const half = Math.max(0, (room - gap) / 2)
+  return size.name <= half ? size.name : size.after <= half ? room - gap - size.after : half
 }
 
 /** A row's words as heading · name · subject; the action follows them, the heading never shrinks. */
-function EventRowWords({ words, type, toggles, action }: EventRowWordsProps): React.JSX.Element {
+function EventRowWords({
+  words,
+  type,
+  line,
+  toggles,
+  action
+}: EventRowWordsProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  // Full widths come from an unseen copy: React Native has no fit-content cap to share by.
-  const [size, setSize] = useState<{ name?: number; after?: number; room?: number }>({})
-  const measure =
-    (key: 'name' | 'after' | 'room') =>
-    (event: LayoutChangeEvent): void => {
-      // A point over a text's width, as the web reports it in whole pixels and would cut it.
-      const width = Math.ceil(event.nativeEvent.layout.width) + (key === 'room' ? 0 : 1)
-      setSize((last) => (last[key] === width ? last : { ...last, [key]: width }))
-    }
-  const share =
-    words.after && size.name !== undefined && size.after !== undefined && size.room !== undefined
-      ? eventRowNameShare(size.name, size.after, size.room)
+  // Measured from parts that don't change with the share, and an unseen full copy of the name and
+  // subject: React Native has no fit-content cap to share by.
+  const [size, setSize] = useState<Partial<EventRowWordsSize>>({})
+  const measure = (key: keyof EventRowWordsSize) =>
+    words.after
+      ? (event: LayoutChangeEvent): void => {
+          const width = Math.ceil(event.nativeEvent.layout.width)
+          setSize((last) => (last[key] === width ? last : { ...last, [key]: width }))
+        }
       : undefined
+  const measured = size as EventRowWordsSize
+  const ready =
+    words.after &&
+    [size.row, size.before, size.name, size.after, action ? size.action : 0].every(
+      (width) => width !== undefined
+    )
+  const share = ready ? eventRowNameShare(measured, Boolean(action)) : undefined
   const nameShare =
     share === undefined
       ? styles.shrink
       : // A cut name's ellipsis leaves room of its own, so it reaches half into the gap.
-        share < (size.name ?? 0)
+        share < measured.name
         ? { width: share + spacing.xxs, flexShrink: 0, marginRight: -spacing.xxs }
-        : { width: share, flexShrink: 0 }
+        : // A point over, as the web reports whole pixels and would cut it a fraction short.
+          { width: share + 1, flexShrink: 0 }
   return (
-    <View pointerEvents="box-none" style={styles.split}>
+    <View pointerEvents="box-none" style={styles.split} onLayout={measure('row')}>
       <Text
         pointerEvents={toggles ? 'none' : 'auto'}
         numberOfLines={1}
         accessibilityLabel={[words.before, words.name, words.after].filter(Boolean).join(' ')}
+        onLayout={measure('before')}
         style={[styles.words, styles.before, type]}
       >
         {words.before}
       </Text>
-      {/* Overflowing, it already fills its room; growing keeps that room from following the cuts. */}
-      <View
-        pointerEvents="none"
-        style={[styles.shares, share !== undefined && styles.fill]}
-        onLayout={measure('room')}
-      >
+      <View pointerEvents="none" style={styles.shares}>
         <Text aria-hidden numberOfLines={1} style={[styles.name, nameShare, type]}>
           {words.name}
         </Text>
@@ -262,13 +282,27 @@ function EventRowWords({ words, type, toggles, action }: EventRowWordsProps): Re
           </Text>
         ) : null}
       </View>
-      {action}
+      {action ? (
+        <View onLayout={measure('action')} style={[styles.action, line]}>
+          {action}
+        </View>
+      ) : null}
       {words.after ? (
         <View aria-hidden pointerEvents="none" style={styles.measure}>
-          <Text onLayout={measure('name')} numberOfLines={1} style={[styles.name, type]}>
+          <Text
+            selectable={false}
+            onLayout={measure('name')}
+            numberOfLines={1}
+            style={[styles.name, type]}
+          >
             {words.name}
           </Text>
-          <Text onLayout={measure('after')} numberOfLines={1} style={[styles.words, type]}>
+          <Text
+            selectable={false}
+            onLayout={measure('after')}
+            numberOfLines={1}
+            style={[styles.words, type]}
+          >
             {words.after}
           </Text>
         </View>
@@ -325,7 +359,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   before: { flexShrink: 0 },
   shares: { flexShrink: 1, minWidth: 0, flexDirection: 'row', gap: spacing.xs },
   shrink: { flexShrink: 1, minWidth: 0 },
-  fill: { flexGrow: 1 },
   // Bounded by the row, which still tells whether a part needs more than half.
   measure: {
     position: 'absolute',
