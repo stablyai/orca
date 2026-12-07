@@ -172,11 +172,11 @@ export function workspaceReader(
       ) {
         return null
       }
-      return withTimeout(
-        readRemoteWorkspace(runtime, worker, remoteCache),
-        Math.max(0, remoteDeadline - Date.now()),
-        null
-      )
+      const remaining = remoteDeadline - Date.now()
+      if (remaining <= 0) {
+        return null
+      }
+      return withTimeout(readRemoteWorkspace(runtime, worker, remoteCache), remaining, null)
     }
     if (!worker.worktreeId) {
       return null

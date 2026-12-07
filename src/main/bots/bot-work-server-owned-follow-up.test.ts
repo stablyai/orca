@@ -280,18 +280,20 @@ describe('a bot work row for a worker a paired server runs', () => {
       )
       .run(link.conversation_id, link.run_id, TASK)
     const methods: string[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a remote workspace read uses only these members.
-    const read = workspaceReader({
-      ...runtime(),
-      readMachineName: () => 'home',
-      getRuntimeId: () => 'runtime_home',
-      notifyMessageArrived: () => undefined,
-      // A server that never answers.
-      callOrchestrationWorkerServer: (_environment: string, method: string) => {
-        methods.push(method)
-        return new Promise<never>(() => {})
-      }
-    } as unknown as BotWorkRuntime)
+    const reader = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a remote workspace read uses only these members.
+      workspaceReader({
+        ...runtime(),
+        readMachineName: () => 'home',
+        getRuntimeId: () => 'runtime_home',
+        notifyMessageArrived: () => undefined,
+        // A server that never answers.
+        callOrchestrationWorkerServer: (_environment: string, method: string) => {
+          methods.push(method)
+          return new Promise<never>(() => {})
+        }
+      } as unknown as BotWorkRuntime)
+    const read = reader()
     const worker = (state: BotWorkWorker['state']) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only these fields.
       ({
@@ -309,6 +311,11 @@ describe('a bot work row for a worker a paired server runs', () => {
       const working = read(worker('working'))
       await vi.advanceTimersByTimeAsync(BOT_WORK_REMOTE_READ_BUDGET_MS)
       expect(await working).toBeNull()
+      expect(methods).toEqual(['worktree.show'])
+
+      const late = reader()
+      await vi.advanceTimersByTimeAsync(BOT_WORK_REMOTE_READ_BUDGET_MS)
+      expect(await late(worker('working'))).toBeNull()
       expect(methods).toEqual(['worktree.show'])
     } finally {
       vi.useRealTimers()
