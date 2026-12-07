@@ -27,8 +27,13 @@ async function liveReferencedLaunchFiles(): Promise<Set<string>> {
   return referenced
 }
 
+/** Where this host's per-launch files go, on this host. */
+export function terminalMcpLaunchDir(): string {
+  return join(getAppEnvironment().getPath('userData'), DIR)
+}
+
 async function launchDir(): Promise<string> {
-  const dir = join(getAppEnvironment().getPath('userData'), DIR)
+  const dir = terminalMcpLaunchDir()
   // Made again each time: removing it while Orca runs mustn't stop later launches.
   await mkdir(dir, { recursive: true, mode: 0o700 })
   let sweep = swept.get(dir)

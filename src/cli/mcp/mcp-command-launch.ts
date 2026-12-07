@@ -81,18 +81,11 @@ function resolveWindowsExtensionlessPath(path: string): string {
   return path
 }
 
-export function prepareMcpCommandLaunch(
-  server: McpCommandLaunchInput,
-  cwd: string,
-  options: {
-    platform?: NodeJS.Platform
-    baseEnv?: NodeJS.ProcessEnv
-    homeDir?: string
-  } = {}
-): { program: string; args: string[]; env: NodeJS.ProcessEnv } {
-  const platform = options.platform ?? process.platform
-  const baseEnv = options.baseEnv ?? process.env
-  const homeDir = options.homeDir ?? homedir()
+/** The env the caller of this CLI had: without what Orca's launchers set, with what they moved aside. */
+export function launcherFreeEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
   const cleaned: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(baseEnv)) {
     const isLauncher =
@@ -113,11 +106,24 @@ export function prepareMcpCommandLaunch(
   if (nodeRepl) {
     restored.NODE_REPL_EXTERNAL_MODULE = nodeRepl
   }
-  const withRestored =
-    Object.keys(restored).length > 0
-      ? overlayEnvironmentVariables(cleaned, restored, platform)
-      : cleaned
-  const env = overlayEnvironmentVariables(withRestored, server.env, platform)
+  return Object.keys(restored).length > 0
+    ? overlayEnvironmentVariables(cleaned, restored, platform)
+    : cleaned
+}
+
+export function prepareMcpCommandLaunch(
+  server: McpCommandLaunchInput,
+  cwd: string,
+  options: {
+    platform?: NodeJS.Platform
+    baseEnv?: NodeJS.ProcessEnv
+    homeDir?: string
+  } = {}
+): { program: string; args: string[]; env: NodeJS.ProcessEnv } {
+  const platform = options.platform ?? process.platform
+  const baseEnv = options.baseEnv ?? process.env
+  const homeDir = options.homeDir ?? homedir()
+  const env = overlayEnvironmentVariables(launcherFreeEnv(baseEnv, platform), server.env, platform)
   const expanded =
     server.command.startsWith('~/') || (platform === 'win32' && server.command.startsWith('~\\'))
       ? join(homeDir, server.command.slice(2))

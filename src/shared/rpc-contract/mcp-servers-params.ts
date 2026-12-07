@@ -122,6 +122,18 @@ export const McpServerConnect = lazyZodSchema(() =>
   })
 )
 
+// `orca agent exec`: an agent typed at an Orca terminal's prompt, as its PATH shim found it.
+export const McpServerTerminalExec = lazyZodSchema(() =>
+  z.strictObject({
+    agent: Agent,
+    executable: z.string().min(1).max(4096),
+    args: z.array(z.string().max(131_072)).max(4096),
+    cwd: z.string().min(1).max(4096),
+    env: z.record(z.string(), z.string()),
+    terminal: z.string().min(1).max(512)
+  })
+)
+
 export const McpServerSetAgentEnabled = lazyZodSchema(() =>
   z.object({
     id: ServerId,

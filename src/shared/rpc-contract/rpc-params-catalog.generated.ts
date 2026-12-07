@@ -728,6 +728,7 @@ import {
   McpServerSignInStart,
   McpServerSignInWait,
   McpServerTarget,
+  McpServerTerminalExec,
   McpServerUpdate,
   McpServersList
 } from './mcp-servers-params'
@@ -2084,6 +2085,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.signIn.start': McpServerSignInStart,
   'mcpServers.signIn.wait': McpServerSignInWait,
   'mcpServers.signOut': McpServerTarget,
+  'mcpServers.terminalExec': McpServerTerminalExec,
   'mcpServers.update': McpServerUpdate,
   'mobileRelay.hosts.list': null,
   'mobileRelay.hosts.unwatchRows': null,

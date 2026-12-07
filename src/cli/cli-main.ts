@@ -76,6 +76,14 @@ export async function runCliMain(
     await runClaudeTeams(argv.slice(1), cwd)
     return
   }
+  if (argv[0] === 'agent' && argv[1] === 'exec') {
+    if (argv.length === 3 && (argv[2] === '--help' || argv[2] === '-h')) {
+      printHelp(COMMAND_SPECS, ['agent', 'exec'])
+      return
+    }
+    await runAgentExec(argv.slice(2), cwd)
+    return
+  }
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
@@ -271,6 +279,20 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
     })
   } catch (error) {
     reportCliError(error, false, { commandPath: ['claude-teams'] })
+    process.exitCode = 1
+  }
+}
+
+async function runAgentExec(argv: string[], cwd: string): Promise<void> {
+  try {
+    // A foreign pane's handle names no terminal here; the shim then runs the agent as typed.
+    const fence = await import('./runtime/connection/runtime-source-fence.js')
+    fence.dropForeignTerminalHandle(process.env)
+    // This host's own Orca only: the answer is for a terminal on this computer.
+    const client = new (await loadRuntimeClientClass())(undefined, undefined, null, null)
+    await dispatch(['agent', 'exec'], { flags: new Map(), client, cwd, json: false, rawArgs: argv })
+  } catch (error) {
+    reportCliError(error, false, { commandPath: ['agent', 'exec'] })
     process.exitCode = 1
   }
 }

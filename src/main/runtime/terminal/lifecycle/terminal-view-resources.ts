@@ -28,6 +28,7 @@ import type { createAgentStatusOscProcessor } from '../../../../shared/agent-sta
 import { RuntimeTerminalViewSubscribers } from '../view/runtime-terminal-view-subscribers'
 import { MainDaemonAttachments } from './main-daemon-attachments'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import {
   advancePartialEscapeTailWithState,
@@ -59,6 +60,26 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     const ptyId = this.handles.get(handle)?.ptyId ?? this.terminalIdentity.firstReversePtyId(handle)
     return ptyId ? teammateOfPtyId(ptyId, this.ptysById.get(ptyId)) : null
   }
+  /** The live native terminal on this host a handle names, for `orca agent exec`; null for an SSH,
+   *  WSL or another host's terminal, which keep their agents' plain launch. */
+  localTerminalMcpPty(handle: string): { ptyId: string; worktreeId: string | null } | null {
+    const ptyId = this.handles.get(handle)?.ptyId ?? this.terminalIdentity.firstReversePtyId(handle)
+    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+    if (
+      !pty?.connected ||
+      pty.connectionId !== null ||
+      isRemoteRuntimePtyId(pty.ptyId) ||
+      pty.isWsl ||
+      pty.wslDistro
+    ) {
+      return null
+    }
+    return {
+      ptyId: pty.ptyId,
+      worktreeId: pty.worktreeInferredFromCwd ? null : pty.worktreeId || null
+    }
+  }
+
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
   protected readonly handleByPtyId = this.terminalIdentity.reverse
   protected readonly handleByPtyIncarnation = this.terminalIdentity.incarnations
