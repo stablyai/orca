@@ -1,6 +1,7 @@
 import { CodexAppServerRequestError } from '../codex-app-server-request-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-session'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../codex-app-server-connection'
+import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
 import {
   codexChildThreadIdsInHistory,
   codexOpenedThreadId,
@@ -110,12 +111,17 @@ export async function sendCodexLeaseRequest(
     method,
     opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
     {
-      // Opens and turn/starts are timed here, not by the transport, so a late answer still settles them.
-      timeoutMs: callerTimed
+      // Opens stay untimed at the transport; turn/starts keep a 120 s ceiling so heard-but-unanswered
+      // starts cannot retain dispatcher waiters or lease closures indefinitely.
+      timeoutMs: opensThread
         ? null
-        : options.timeoutMs === undefined
-          ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
-          : options.timeoutMs,
+        : turnThreadId !== null
+          ? typeof options.timeoutMs === 'number' && options.timeoutMs > CODEX_SHARED_SERVER_HUNG_MS
+            ? options.timeoutMs
+            : CODEX_SHARED_SERVER_HUNG_MS
+          : options.timeoutMs === undefined
+            ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
+            : options.timeoutMs,
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null

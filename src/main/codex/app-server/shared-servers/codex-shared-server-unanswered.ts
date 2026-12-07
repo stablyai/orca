@@ -1,3 +1,4 @@
+import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import { providerRelayQuitting } from '../../../provider-relay/app-provider-relays'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
 
@@ -75,7 +76,12 @@ export class CodexSharedServerUnanswered {
     const clear = (): void => {
       this.drop(entry)
     }
-    request.then(clear, clear)
+    request.then(clear, (error: unknown) => {
+      // The transport's 120 s ceiling frees the dispatcher waiter; it is not an answer from Codex.
+      if (!(error instanceof CodexAppServerTimeoutError)) {
+        this.drop(entry)
+      }
+    })
   }
 
   heard(threadId: string): void {

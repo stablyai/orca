@@ -248,6 +248,64 @@ it('clears both watchdog timers when closing a silent process that never reports
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('keeps a newer unanswered retry pending when an older timed-out turn/start replies and completes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { connA, threadA } = await openPair(relayedPool(async () => true))
+  const relay = scriptedRelays()[0]!
+  const replyA = Promise.withResolvers<void>()
+  const replyB = Promise.withResolvers<void>()
+  let starts = 0
+  relay.replyAfter = (method) => {
+    if (method !== 'turn/start') {
+      return undefined
+    }
+    starts += 1
+    return starts === 1 ? replyA.promise : replyB.promise
+  }
+  const emit = (method: string, params: unknown) =>
+    relay.channel.emit(JSON.stringify({ method, params }))
+
+  const first = connA.request('turn/start', { threadId: threadA }).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(await first).toBeInstanceOf(CodexAppServerTimeoutError)
+
+  const second = connA.request('turn/start', { threadId: threadA }).catch((error: unknown) => error)
+  replyA.resolve()
+  await Promise.resolve()
+  emit('turn/started', { threadId: threadA, turn: { id: 'turn-a' } })
+  emit('turn/completed', { threadId: threadA, turn: { id: 'turn-a' } })
+
+  const closing = connA.close()
+  await vi.advanceTimersByTimeAsync(20_000)
+  await expect(closing).resolves.toBe(false)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(await second).toBeInstanceOf(Error)
+  relay.channel.sink().exit({ code: 0, signal: null })
+})
+
+it('bounds transport waiters for heard-but-unanswered turn/starts at 120 s', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { a, connA, threadA } = await openPair(relayedPool(async () => true))
+  const relay = scriptedRelays()[0]!
+  const never = Promise.withResolvers<void>()
+  relay.replyAfter = (method) => (method === 'turn/start' ? never.promise : undefined)
+  const emit = (method: string, params: unknown) =>
+    relay.channel.emit(JSON.stringify({ method, params }))
+
+  for (let i = 0; i < 10; i += 1) {
+    const req = connA.request('turn/start', { threadId: threadA }).catch(() => {})
+    emit('turn/started', { threadId: threadA, turn: { id: `heard-${i}` } })
+    emit('turn/completed', { threadId: threadA, turn: { id: `heard-${i}` } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await req
+  }
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(connA.closed).toBe(false)
+  expect(a.exits).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+  relay.channel.sink().exit({ code: 0, signal: null })
+})
+
 it('never closes a shared server during quit hand-off when open-work read spans 120 s', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const pool = relayedPool(async () => true)

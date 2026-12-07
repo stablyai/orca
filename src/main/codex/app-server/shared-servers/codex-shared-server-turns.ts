@@ -28,14 +28,23 @@ export class CodexSharedServerTurns {
     request.then(settle, settle)
   }
 
-  noteStarted(threadId: string, turnId: string): void {
-    const dropped = this.pendingStarts.delete(threadId)
-    if (!this.recentlyCompleted.has(turnId)) {
-      this.running.set(threadId, turnId)
-      this.changed(threadId)
-    } else if (dropped) {
-      this.changed(threadId)
+  noteStarted(threadId: string, turnId: string, fromNotification = false): void {
+    if (this.running.get(threadId) === turnId || this.recentlyCompleted.has(turnId)) {
+      return
     }
+    if (fromNotification) {
+      // One turn/started proves at most the oldest in-flight start; newer retries stay pending.
+      const pending = this.pendingStarts.get(threadId)
+      const oldest = pending?.values().next()
+      if (pending && oldest && !oldest.done) {
+        pending.delete(oldest.value)
+        if (pending.size === 0) {
+          this.pendingStarts.delete(threadId)
+        }
+      }
+    }
+    this.running.set(threadId, turnId)
+    this.changed(threadId)
   }
 
   observe(method: string, params: unknown): void {
@@ -45,7 +54,7 @@ export class CodexSharedServerTurns {
       return
     }
     if (method === 'turn/started') {
-      this.noteStarted(threadId, turnId)
+      this.noteStarted(threadId, turnId, true)
     } else if (method === 'turn/completed') {
       this.complete(threadId, turnId)
     }
