@@ -150,9 +150,9 @@ describe('worktree catalog freshness', () => {
     expect(failed?.outcome.kind).toBe('failed')
 
     vi.setSystemTime(1_000 + 119_000)
-    expect((await readWorktreeCatalog(target, 'local:default', requirement, plan)).observation).toBe(
-      failed
-    )
+    expect(
+      (await readWorktreeCatalog(target, 'local:default', requirement, plan)).observation
+    ).toBe(failed)
     expect(scans).toBe(1)
 
     vi.setSystemTime(1_000 + 121_000)
