@@ -50,7 +50,7 @@ export function addedOnGitHub(
 ): string[] {
   return after.flatMap((installation) => {
     const was = before.find((old) => old.installationId === installation.installationId)
-    if (!installation.repositories) {
+    if (!installation.repositories || was?.repositories === null) {
       return was ? [] : [installation.accountLogin]
     }
     const had = new Set(was?.repositories?.map((repository) => repository.fullName) ?? [])
