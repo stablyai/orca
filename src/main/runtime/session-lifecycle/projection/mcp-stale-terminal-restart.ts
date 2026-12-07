@@ -55,6 +55,8 @@ function mcpTerminalAgent(
   return pty.launchAgent ?? (isTuiAgent(pane.agent) ? pane.agent : null)
 }
 
+// Bound stale-pane transcript checks so large WSL fan-outs never saturate the 64-slot WSL FS gate.
+const STALE_CHECKS_AT_ONCE = 2
 // Each restart stops one terminal and starts its replacement; a few at a time keeps the host responsive.
 const RESTARTS_AT_ONCE = 3
 
@@ -93,20 +95,26 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
       const now = current.get(pane) ?? null
       return now !== null && now !== pane.fingerprint
     })
-    const checked = (
-      await Promise.all(
-        changed.map(async ({ pty, pane }) => {
-          // After a main restart its launch evidence is unknown: a shell in front says the agent exited.
-          if (await this.mcpTerminalShellInFront(pty)) {
-            return null
-          }
-          const agent = mcpTerminalAgent(pty, pane)
-          const session = agent ? await this.mcpTerminalSession(pty, pane, agent) : null
-          const busy = this.isMcpTerminalBusy(pty)
-          return { pty, pane, session, busy }
-        })
-      )
-    ).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    // Slots keep pane order whichever check finishes first.
+    const slots: (Omit<StaleTerminal, 'restartable'> | null)[] = changed.map(() => null)
+    let nextCheckIndex = 0
+    const checkWorker = async (): Promise<void> => {
+      while (nextCheckIndex < changed.length) {
+        const index = nextCheckIndex++
+        const entry = changed[index]!
+        // After a main restart its launch evidence is unknown: a shell in front says the agent exited.
+        if (await this.mcpTerminalShellInFront(entry.pty)) {
+          continue
+        }
+        const agent = mcpTerminalAgent(entry.pty, entry.pane)
+        const session = agent ? await this.mcpTerminalSession(entry.pty, entry.pane, agent) : null
+        slots[index] = { ...entry, session, busy: this.isMcpTerminalBusy(entry.pty) }
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(STALE_CHECKS_AT_ONCE, changed.length) }, checkWorker)
+    )
+    const checked = slots.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     const holders = this.liveSessionHolders()
     for (const { pty, session } of checked) {
       if (session) {

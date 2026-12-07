@@ -1,9 +1,14 @@
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds, groupHomeMemberBot } from '../../../bots/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { botCreatedLineage, resolveBotCaller } from './runtime-bot-created-lineage'
+import {
+  botCreatedLineage,
+  resolveBotCaller,
+  resolveBotOwnerForActorWorkspace
+} from './runtime-bot-created-lineage'
 import { RuntimeWorktreeLineageController } from './runtime-worktree-lineage-controller'
 import {
   enforceCreateLineageHostBoundary,
@@ -47,6 +52,18 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
   constructor(deps: BotLineageDeps) {
     super(deps)
     this.botDeps = deps
+  }
+
+  override async resolveActorBotOwner(
+    workspaceId: string,
+    callerAgentSessionId?: string
+  ): Promise<WorkspaceBotOwner | undefined> {
+    const actor = await resolveBotOwnerForActorWorkspace(workspaceId, callerAgentSessionId, {
+      getStore: () => this.botDeps.getStore(),
+      readStoreInstallationId: () => this.readStoreInstallationId(),
+      groupHomeMemberBot: this.botDeps.groupHomeMemberBot
+    })
+    return actor?.botOwner
   }
 
   override async resolveCreate(
