@@ -53,33 +53,44 @@ function pushRepeated(target: boolean[], value: boolean, count: number): void {
   }
 }
 
+function isProseChild(child: JSONContent): boolean {
+  return child.type === 'text' || child.type === 'hardBreak'
+}
+
 function getEscapableLines(
   content: JSONContent[] | undefined,
   helpers: MarkdownRendererHelpers,
   lineCount: number
 ): boolean[] | null {
-  if (!Array.isArray(content) || content.length === 0) {
+  if (!Array.isArray(content) || content.every(isProseChild)) {
     return null
   }
   // Lines starting inside raw inline nodes (such as multiline raw HTML) are not prose block starts.
   const escapable = [true]
   let hasNonEscapable = false
-  for (let index = 0; index < content.length; index += 1) {
+  let index = 0
+  while (index < content.length) {
+    if (isProseChild(content[index])) {
+      const start = index
+      while (index < content.length && isProseChild(content[index])) {
+        index += 1
+      }
+      // Render prose runs through helpers so mark-emitted newlines (such as multiline link titles) stay aligned.
+      pushRepeated(
+        escapable,
+        true,
+        countNewlines(helpers.renderChildren(content.slice(start, index)))
+      )
+      continue
+    }
     const child = content[index]
-    if (child.type === 'hardBreak') {
-      escapable.push(true)
-      continue
-    }
-    if (child.type === 'text') {
-      pushRepeated(escapable, true, countNewlines(child.text ?? ''))
-      continue
-    }
     const renderedChild = helpers.renderChild?.(child, index) ?? helpers.renderChildren(child)
     const newlines = countNewlines(renderedChild)
     if (newlines > 0) {
       pushRepeated(escapable, false, newlines)
       hasNonEscapable = true
     }
+    index += 1
   }
   return hasNonEscapable && escapable.length === lineCount ? escapable : null
 }
