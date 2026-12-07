@@ -4,27 +4,31 @@ import type {
   WorkerReadOnlyGitSnapshotStatus,
   WorkerReadOnlySessionPolicyStatus,
   WorkerReadOnlyStartReceipt,
+  WorkerReadOnlyVerification,
   WorkerReadOnlyViolation
 } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
 
 const MAX_VIOLATION_PATHS_TOTAL = 200
 // Keeps serialized `readonlyVerification` well below the 64 KiB federated relay envelope cap even when JSON-escaped.
 const MAX_VIOLATION_PATHS_BYTES = 12 * 1024
+const FEDERATION_RELAY_MAX_BYTES = 64 * 1024
 
 /** Round-robin cap on violation path lists so huge dirty trees never exceed message/relay limits. */
 export function boundViolationPaths(
   sortedAdded: string[],
   sortedModified: string[],
-  sortedDeleted: string[]
+  sortedDeleted: string[],
+  maxBytes = MAX_VIOLATION_PATHS_BYTES,
+  originalCounts?: { added: number; modified: number; deleted: number }
 ): Pick<WorkerReadOnlyViolation, 'added' | 'modified' | 'deleted' | 'truncated' | 'totalCounts'> {
   const sources = [sortedAdded, sortedModified, sortedDeleted] as const
   const buckets: [string[], string[], string[]] = [[], [], []]
   const indices = [0, 0, 0]
   let kept = 0
   let bytes = 0
-  let truncated = false
+  let truncated = originalCounts !== undefined
 
-  while (true) {
+  while (maxBytes > 0) {
     let progressed = false
     for (let b = 0; b < 3; b += 1) {
       const idx = indices[b]
@@ -33,10 +37,7 @@ export function boundViolationPaths(
       }
       const entry = sources[b][idx]
       const entryBytes = Buffer.byteLength(JSON.stringify(entry), 'utf8') + 1
-      if (
-        kept >= MAX_VIOLATION_PATHS_TOTAL ||
-        (kept > 0 && bytes + entryBytes > MAX_VIOLATION_PATHS_BYTES)
-      ) {
+      if (kept >= MAX_VIOLATION_PATHS_TOTAL || bytes + entryBytes > maxBytes) {
         truncated = true
         continue
       }
@@ -62,12 +63,61 @@ export function boundViolationPaths(
     modified: buckets[1],
     deleted: buckets[2],
     truncated: true,
-    totalCounts: {
+    totalCounts: originalCounts ?? {
       added: sortedAdded.length,
       modified: sortedModified.length,
       deleted: sortedDeleted.length
     }
   }
+}
+
+/** Shrink violation path lists to fit the remaining relay byte budget so a large report body never trips the 64 KiB cap. */
+export function fitReadOnlyVerificationToRelayBudget(
+  verification: WorkerReadOnlyVerification,
+  buildEnvelope: (candidate: WorkerReadOnlyVerification) => string,
+  maxBytes = FEDERATION_RELAY_MAX_BYTES
+): WorkerReadOnlyVerification {
+  if (
+    !verification.readonlyViolation ||
+    Buffer.byteLength(buildEnvelope(verification), 'utf8') <= maxBytes
+  ) {
+    return verification
+  }
+  const violation = verification.readonlyViolation
+  const totalCounts = violation.totalCounts ?? {
+    added: violation.added.length,
+    modified: violation.modified.length,
+    deleted: violation.deleted.length
+  }
+  const totalPaths = totalCounts.added + totalCounts.modified + totalCounts.deleted
+  const makeCandidate = (pathBudgetBytes: number): WorkerReadOnlyVerification => {
+    const bounded = boundViolationPaths(
+      violation.added,
+      violation.modified,
+      violation.deleted,
+      pathBudgetBytes,
+      totalCounts
+    )
+    const keptPaths = bounded.added.length + bounded.modified.length + bounded.deleted.length
+    return {
+      ...verification,
+      readonlyViolation: { ...violation, ...bounded },
+      reason: `Violation path list truncated to stay within message size limits (${keptPaths} of ${totalPaths} paths shown).`
+    }
+  }
+  const emptyCandidate = makeCandidate(0)
+  const emptyBytes = Buffer.byteLength(buildEnvelope(emptyCandidate), 'utf8')
+  const remaining = Math.max(0, maxBytes - emptyBytes - 64)
+  // Account for JSON double-escaping inside the relay envelope by halving the byte budget, then step down if needed.
+  let budget = Math.floor(remaining / 2)
+  while (budget > 0) {
+    const candidate = makeCandidate(budget)
+    if (Buffer.byteLength(buildEnvelope(candidate), 'utf8') <= maxBytes) {
+      return candidate
+    }
+    budget = Math.floor(budget / 2)
+  }
+  return emptyCandidate
 }
 
 const FULL_SESSION_POLICY_AGENTS = new Set(['claude', 'codex'])

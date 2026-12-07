@@ -73,6 +73,10 @@ export function handOverPlacedLocalWorker(
       ...deliveryArgs,
       ...carriedDelivery(),
       readonlyReceipt: activeReadOnlyReceipt,
+      terminalRevealWarning: joinWorkerStartWarnings(
+        deliveryArgs.terminalRevealWarning,
+        activeReadOnlyReceipt?.warning
+      ),
       readinessDeadline: deliveryDeadline
     })
   }
@@ -91,7 +95,10 @@ export function handOverPlacedLocalWorker(
       launch: deliveryArgs.launchReceipt,
       mode: deliveryArgs.mode,
       readonly: deliveryArgs.readonlyReceipt,
-      warning: deliveryArgs.terminalRevealWarning
+      warning: joinWorkerStartWarnings(
+        deliveryArgs.terminalRevealWarning,
+        deliveryArgs.readonlyReceipt?.warning
+      )
     },
     onSetupFailed: () => deliveryArgs.onStage('setup_wait'),
     handOver,

@@ -29,8 +29,14 @@ export async function captureReadOnlyBaselineBeforeCarriedBrief(
   if (!capture) {
     return undefined
   }
-  pendingCarriedBriefBaselineCaptures.delete(dispatchId)
-  return capture()
+  try {
+    // Keep the entry in the map while awaiting so concurrent brief calls join the same promise.
+    return await capture()
+  } finally {
+    if (pendingCarriedBriefBaselineCaptures.get(dispatchId) === capture) {
+      pendingCarriedBriefBaselineCaptures.delete(dispatchId)
+    }
+  }
 }
 
 export function clearPendingCarriedBriefBaselineCapture(dispatchId: string): void {
@@ -169,15 +175,13 @@ export function createLocalReadOnlyTracker(args: {
       if (startupPromptCarried) {
         // Carried-brief terminal workers fetch their brief as soon as Setup ends; capture before
         // returning the brief so post-brief worker edits are never absorbed into the baseline.
+        // Keep the pending capture registered if readiness settles on turn_started before brief fetch.
         let capturedPromise: Promise<WorkerReadOnlyStartReceipt | undefined> | undefined
         const captureOnce = () => (capturedPromise ??= capturePostSetup())
         pendingCarriedBriefBaselineCaptures.set(args.dispatchId, captureOnce)
         return {
           receipt,
-          beforeHandOver: async () => {
-            pendingCarriedBriefBaselineCaptures.delete(args.dispatchId)
-            return capturedPromise ? await capturedPromise : undefined
-          }
+          beforeHandOver: async () => (capturedPromise ? await capturedPromise : undefined)
         }
       }
       return { receipt, beforeHandOver: capturePostSetup }
@@ -280,6 +284,9 @@ export async function applyWorkerDoneReadOnlyVerification<
 ): Promise<T> {
   if (params.type !== 'worker_done') {
     return params
+  }
+  if (dispatchId) {
+    clearPendingCarriedBriefBaselineCapture(dispatchId)
   }
   const workerDispatch = dispatchId ? db.getWorkerDispatch(dispatchId) : undefined
   const readOnlyOptions = parseWorkerReadOnlyStartOptions(workerDispatch?.start_options)

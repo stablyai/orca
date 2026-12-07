@@ -1,3 +1,5 @@
+import { clearPendingCarriedBriefBaselineCapture } from '../../../../../../orchestration/workers/readonly/worker-readonly-orchestration'
+
 /** One wait per Dispatch, in this runtime only: a restart ends it (see settleRestartCutWorkerStart). */
 const waits = new Map<string, { controller: AbortController; ended: Promise<void> }>()
 
@@ -18,6 +20,7 @@ export function registerWorkerStartWait(
 
 /** A stop or abandon ends the wait; the Dispatch's own state already says why. */
 export function cancelWorkerStartWait(dispatchId: string): void {
+  clearPendingCarriedBriefBaselineCapture(dispatchId)
   waits.get(dispatchId)?.controller.abort()
 }
 

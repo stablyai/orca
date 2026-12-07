@@ -13,6 +13,7 @@ import { rejectFederatedExplicitTarget } from '../../rpc/methods/orchestration/r
 import { WORKER_DONE_RECORDED_NEXT } from '../../rpc/methods/orchestration/receipt-next'
 import { assertWorkerCanReport } from '../workers/reports/worker-report-admission'
 import {
+  fitReadOnlyVerificationToRelayBudget,
   parseRemoteAttachmentReadOnlyBaseline,
   verifyWorktreeReadOnlyOnDone,
   withWorkerDoneReadOnlyVerification
@@ -106,19 +107,12 @@ export async function sendRemoteMessage(args: {
     }
     assertCanReport(freshAttachment.state)
   }
-  const verifiedPayload =
-    type === 'worker_done'
-      ? withWorkerDoneReadOnlyVerification(params.payload, readonlyVerification)
-      : params.payload
-
-  const supportsLifecycleSettlement =
-    remoteAttachment.protocol_version >=
-    ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
-  const relay = db.enqueueFederationRelay({
-    dispatchId: remoteAttachment.dispatch_id,
-    direction: 'to_home',
-    kind: type,
-    payload: JSON.stringify({
+  const buildRelayEnvelope = (verification: typeof readonlyVerification) => {
+    const verifiedPayload =
+      type === 'worker_done'
+        ? withWorkerDoneReadOnlyVerification(params.payload, verification)
+        : params.payload
+    return JSON.stringify({
       from,
       subject: params.subject,
       body: params.body ?? '',
@@ -127,7 +121,20 @@ export async function sendRemoteMessage(args: {
       threadId: params.threadId ?? null,
       ...(args.replyTo ? { replyTo: args.replyTo } : {}),
       payload: bindCoordinatorMutationPayload(type, verifiedPayload, remoteAttachment.dispatch_id)
-    }),
+    })
+  }
+  const fittedVerification = readonlyVerification
+    ? fitReadOnlyVerificationToRelayBudget(readonlyVerification, buildRelayEnvelope)
+    : undefined
+
+  const supportsLifecycleSettlement =
+    remoteAttachment.protocol_version >=
+    ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
+  const relay = db.enqueueFederationRelay({
+    dispatchId: remoteAttachment.dispatch_id,
+    direction: 'to_home',
+    kind: type,
+    payload: buildRelayEnvelope(fittedVerification),
     ...(!supportsLifecycleSettlement && outcome ? { settleRemoteOutcome: outcome } : {})
   })
   const lifecycle =
@@ -157,7 +164,7 @@ export async function sendRemoteMessage(args: {
       accepted: true
     },
     ...(lifecycle ? { lifecycle } : {}),
-    ...(readonlyVerification ? { readonlyVerification } : {}),
+    ...(fittedVerification ? { readonlyVerification: fittedVerification } : {}),
     ...(lifecycle && lifecycle.action !== 'rejected' ? { next: WORKER_DONE_RECORDED_NEXT } : {})
   }
 }

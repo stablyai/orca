@@ -1,4 +1,5 @@
 import {
+  chmod,
   copyFile,
   lstat,
   mkdir,
@@ -37,10 +38,16 @@ async function copyFileFromSourceHome(
     if (name === 'config.toml') {
       const raw = await readFile(src, 'utf8')
       const rewritten = rewriteRelativePathConfigValues(raw, sourceHomePath)
-      await writeFile(dest, rewritten, 'utf8')
+      await writeFile(dest, rewritten, { encoding: 'utf8', mode: 0o600 })
+      if (process.platform !== 'win32') {
+        await chmod(dest, 0o600).catch(() => undefined)
+      }
       return
     }
     await copyFile(src, dest)
+    if (name === 'auth.json' && process.platform !== 'win32') {
+      await chmod(dest, 0o600).catch(() => undefined)
+    }
   } catch {
     // Missing or unreadable optional home file.
   }

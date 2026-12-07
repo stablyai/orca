@@ -84,11 +84,11 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
       })
 
       // Real production timestamp formats: completed_at is ISO `T...Z` while created_at is SQLite `YYYY-MM-DD HH:MM:SS`.
-      // Earlier completion on the same day must NOT falsely compare greater due to ASCII `'T' > ' '`.
+      // Earlier completion on the same day (even 1ms before the creation second) must NOT falsely compare greater.
       db.db
         .prepare(
           `UPDATE dispatch_contexts
-           SET status = 'completed', created_at = '2026-01-01 07:30:00', completed_at = '2026-01-01T08:00:00.000Z'
+           SET status = 'completed', created_at = '2026-01-01 07:30:00', completed_at = '2026-01-01T08:59:59.999Z'
            WHERE id = ?`
         )
         .run(older.dispatch.id)
@@ -97,13 +97,13 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
         .run(newer.dispatch.id)
       expect(db.hasConcurrentWorkerInWorktree('wt-overlap', newer.dispatch.id)).toBe(false)
 
-      // Sequential same-second run with sub-second ISO completed_at is also NOT an overlap.
+      // Same-second ISO completion is conservatively treated as overlapping because created_at has 1-second resolution.
       db.db
         .prepare(
           `UPDATE dispatch_contexts SET completed_at = '2026-01-01T09:00:00.250Z' WHERE id = ?`
         )
         .run(older.dispatch.id)
-      expect(db.hasConcurrentWorkerInWorktree('wt-overlap', newer.dispatch.id)).toBe(false)
+      expect(db.hasConcurrentWorkerInWorktree('wt-overlap', newer.dispatch.id)).toBe(true)
 
       // Older-rowid late-bound sibling that genuinely completed AFTER newer started IS an overlap.
       db.db
@@ -227,12 +227,13 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
         showManagedTerminalWorkspace: async () => ({ path: repo, hostId: 'local' })
       } as unknown as OrcaRuntimeService
 
+      const largeBody = 'R'.repeat(55 * 1024)
       const sent = await sendRemoteMessage({
         params: {
           from: 'term-big',
           type: 'worker_done',
           subject: 'Done with many files',
-          body: 'Finished.',
+          body: largeBody,
           payload: JSON.stringify({
             taskId: 'task_big_violation',
             dispatchId: 'ctx_big_violation',
@@ -261,7 +262,8 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
         sent.relay.sequence
       )
       expect(relayItem).toBeTruthy()
-      expect(Buffer.byteLength(relayItem!.payload, 'utf8')).toBeLessThan(64 * 1024)
+      expect(Buffer.byteLength(relayItem!.payload, 'utf8')).toBeLessThanOrEqual(64 * 1024)
+      expect(relayItem!.payload).toContain(largeBody)
 
       // 2. If the remote attachment stops while async Git verification is awaiting, sendRemoteMessage refuses to enqueue.
       db.createRemoteDispatchAttachment({
@@ -371,11 +373,18 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
       expect(finalized.receipt?.gitSnapshot).toBe('shared_worktree_unverified')
 
       // Setup finishes and writes setup-output.txt before the agent calls `orchestration.brief`.
+      // Even if readiness settles early on `turn_started` (running beforeHandOver first), the pending
+      // capture stays registered until `orchestration.brief` runs, and concurrent brief calls share one promise.
       writeFileSync(path.join(repo, 'setup-output.txt'), 'from-setup\n', 'utf8')
-      const preBriefReceipt = await captureReadOnlyBaselineBeforeCarriedBrief(started.dispatch.id)
-      expect(preBriefReceipt?.gitSnapshot).toBe('enabled')
+      expect(await finalized.beforeHandOver?.()).toBeUndefined()
+      const [firstBriefReceipt, secondBriefReceipt] = await Promise.all([
+        captureReadOnlyBaselineBeforeCarriedBrief(started.dispatch.id),
+        captureReadOnlyBaselineBeforeCarriedBrief(started.dispatch.id)
+      ])
+      expect(firstBriefReceipt?.gitSnapshot).toBe('enabled')
+      expect(secondBriefReceipt?.gitSnapshot).toBe('enabled')
 
-      // Worker reads brief and edits a file BEFORE handOver() completes.
+      // Worker reads brief and edits a file AFTER brief release; subsequent beforeHandOver returns cached receipt.
       writeFileSync(path.join(repo, 'worker-edit.txt'), 'from-worker\n', 'utf8')
       const handOverReceipt = await finalized.beforeHandOver?.()
       expect(handOverReceipt?.gitSnapshot).toBe('enabled')

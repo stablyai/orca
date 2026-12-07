@@ -247,11 +247,7 @@ export async function startLocalWorker(args: {
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
-    const warning = joinWorkerStartWarnings(
-      retryLaunchWarning,
-      placement.warning,
-      readonlyReceipt?.warning
-    )
+    const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const bindTerminal = createWorkerTerminalBinder({
       runtime,
       setupStage,

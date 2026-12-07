@@ -242,6 +242,7 @@ function diffGitBaselines(
 }
 
 export {
+  fitReadOnlyVerificationToRelayBudget,
   resolveWorkerReadOnlyGuarantee,
   resolveWorkerReadOnlySessionPolicy
 } from './worker-readonly-guarantee'

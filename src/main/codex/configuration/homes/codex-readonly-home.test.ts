@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -6,11 +7,13 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { parse as parseToml } from 'smol-toml'
 import { afterEach, describe, expect, it } from 'vitest'
 import { prepareReadOnlyCodexHome } from './codex-readonly-home'
 
@@ -36,6 +39,9 @@ describe('prepareReadOnlyCodexHome', () => {
       'model = "gpt-5.4"\nmodel_instructions_file = "prompts/base.md"\nsqlite_home = "./state"\n',
       'utf8'
     )
+    if (process.platform !== 'win32') {
+      chmodSync(path.join(sourceHome, 'config.toml'), 0o600)
+    }
     writeFileSync(
       path.join(sourceHome, 'rules', 'allow-all.rules'),
       'prefix_rule(pattern=["python"], decision="allow")\n',
@@ -46,10 +52,13 @@ describe('prepareReadOnlyCodexHome', () => {
     const isolated = await prepareReadOnlyCodexHome(sourceHome, 'session-1', baseDir)
 
     expect(readFileSync(path.join(isolated, 'auth.json'), 'utf8')).toContain('secret')
-    const copiedConfig = readFileSync(path.join(isolated, 'config.toml'), 'utf8')
-    expect(copiedConfig).toContain('gpt-5.4')
-    expect(copiedConfig).toContain(path.join(sourceHome, 'prompts/base.md'))
-    expect(copiedConfig).toContain(path.join(sourceHome, 'state'))
+    const copiedConfig = parseToml(readFileSync(path.join(isolated, 'config.toml'), 'utf8'))
+    expect(copiedConfig.model).toBe('gpt-5.4')
+    expect(copiedConfig.model_instructions_file).toBe(path.join(sourceHome, 'prompts/base.md'))
+    expect(copiedConfig.sqlite_home).toBe(path.join(sourceHome, 'state'))
+    if (process.platform !== 'win32') {
+      expect(statSync(path.join(isolated, 'config.toml')).mode & 0o777).toBe(0o600)
+    }
     expect(existsSync(path.join(isolated, 'sessions', 's1.jsonl'))).toBe(true)
     expect(readdirSync(path.join(isolated, 'rules'))).toEqual([])
 
