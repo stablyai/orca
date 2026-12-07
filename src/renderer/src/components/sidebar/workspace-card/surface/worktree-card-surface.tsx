@@ -101,9 +101,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         isLineageDropTarget
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
           : isWindowMarker
-            ? !isMultiSelected
-              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
-              : 'text-worktree-sidebar-foreground/80'
+            ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
             : !isActiveSurface && 'worktree-sidebar-card-hover',
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [
@@ -113,7 +111,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         titleRenaming && '!border-transparent !bg-transparent !shadow-none !ring-0',
         isDeleting && 'opacity-50 grayscale cursor-not-allowed',
         // Dim disconnected runtimes only; ancestor opacity would make the SSH control’s error tint/spinner illegible.
-        isRuntimeDisconnected && !isDeleting && 'opacity-60'
+        isRuntimeDisconnected && !isDeleting && !isWindowMarker && 'opacity-60'
       )}
       data-worktree-card-surface="true"
       data-worktree-card-marker={isWindowMarker ? 'true' : undefined}

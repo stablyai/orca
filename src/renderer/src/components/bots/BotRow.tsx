@@ -93,8 +93,7 @@ export function BotRow({
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
-  const age =
-    offline || (isMarker && status === 'working') ? null : botRowLineAge(line, now, intlLocale)
+  const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
@@ -138,7 +137,11 @@ export function BotRow({
         hostId={bot.hostId}
         status={offline ? null : status}
         // The badge alone says it: its tip names the limit and when it resumes.
-        stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
+        stopTip={
+          !isMarker && !offline && limit
+            ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale)
+            : null
+        }
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         expanded={fold ? !fold.folded : undefined}
@@ -157,7 +160,16 @@ export function BotRow({
         }}
         age={age}
         line={
-          // Time by the name, Up next count under it; both end where the fold strip starts.
+          isMarker ? (
+            <div
+              data-bot-window-marker-note=""
+              className="flex min-w-0 items-center gap-1.5 text-xs leading-4 italic text-muted-foreground"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                {t('sidebar.windowMarker.inAnotherWindow', 'In another window')}
+              </span>
+            </div>
+          ) : // Time by the name, Up next count under it; both end where the fold strip starts.
           line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView
               line={line}

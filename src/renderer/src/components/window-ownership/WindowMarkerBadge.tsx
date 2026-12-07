@@ -1,14 +1,13 @@
 import React from 'react'
-import { AppWindow, SquareArrowOutUpRight } from 'lucide-react'
+import { AppWindow } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 
-/** Shared dashed muted surface styling for popped-out workspace and bot marker rows in the sidebar. */
-export const WINDOW_MARKER_ROW_SURFACE_CLASS_NAME =
-  'border-dashed border-worktree-sidebar-foreground/20 bg-worktree-sidebar-accent/15 text-worktree-sidebar-foreground/80 hover:border-solid hover:border-worktree-sidebar-foreground/30 hover:bg-worktree-sidebar-accent/40'
+/** Shared surface styling for popped-out bot, workspace, and project marker rows in the sidebar. */
+export const WINDOW_MARKER_ROW_SURFACE_CLASS_NAME = 'window-marker-row'
 
 function WindowMarkerPill({
   windowKey,
@@ -61,7 +60,7 @@ export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
               className
             )}
           >
-            <SquareArrowOutUpRight className="size-3 shrink-0" aria-hidden="true" />
+            <AppWindow className="size-3.5 shrink-0" aria-hidden="true" />
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>

@@ -407,6 +407,12 @@
   --worktree-sidebar-border: #e5e5e5;
   --worktree-sidebar-section-divider: #d4d4d8;
   --worktree-sidebar-ring: #a1a1a1;
+  /* Popped-out sidebar marker rows: foreground mix percentages keeping name >= 4.5:1 and secondary >= 3:1. */
+  --window-marker-name-mix: 58%;
+  --window-marker-secondary-mix: 46%;
+  --window-marker-hover-name-mix: 82%;
+  --window-marker-hover-secondary-mix: 68%;
+  --window-marker-hover-bg-mix: 4.5%;
   --sidebar-seam-border: none;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
@@ -584,6 +590,11 @@
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
   --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
+  --window-marker-name-mix: 53%;
+  --window-marker-secondary-mix: 42%;
+  --window-marker-hover-name-mix: 82%;
+  --window-marker-hover-secondary-mix: 66%;
+  --window-marker-hover-bg-mix: 5.5%;
   --sidebar-seam-border: none;
   --sidebar: #171717;
   --sidebar-foreground: #f0f0f0;
@@ -2928,6 +2939,62 @@ html.native-shell .app-layout {
   );
   --muted: color-mix(in oklab, var(--worktree-sidebar-foreground) 5%, var(--worktree-sidebar));
   --border: color-mix(in oklab, var(--worktree-sidebar-foreground) 5%, var(--worktree-sidebar));
+}
+
+/* Popped-out sidebar marker rows (bots, workspaces, projects): contrast-safe greys with 40% greyscale avatar and window icon that brighten on hover. */
+.window-marker-row {
+  --window-marker-name: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-name-mix),
+    var(--worktree-sidebar)
+  );
+  --window-marker-secondary: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-secondary-mix),
+    var(--worktree-sidebar)
+  );
+  color: var(--window-marker-name);
+  --foreground: var(--window-marker-name);
+  --muted-foreground: var(--window-marker-secondary);
+}
+
+.window-marker-row:hover {
+  --window-marker-name: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-name-mix),
+    var(--worktree-sidebar)
+  );
+  --window-marker-secondary: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-secondary-mix),
+    var(--worktree-sidebar)
+  );
+}
+
+.window-marker-row:not([data-worktree-card-selected]):hover {
+  background: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-bg-mix),
+    transparent
+  );
+}
+
+.window-marker-row [data-window-marker-avatar] {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.window-marker-row:hover [data-window-marker-avatar] {
+  opacity: 0.75;
+}
+
+.window-marker-row [data-window-marker-badge] {
+  color: var(--worktree-sidebar-foreground);
+  opacity: 0.4;
+}
+
+.window-marker-row:hover [data-window-marker-badge] {
+  opacity: 1;
 }
 
 .worktree-agent-row-hover:hover {

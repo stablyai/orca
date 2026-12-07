@@ -17,6 +17,7 @@ import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotRow } from './BotRow'
+import { BotSidebarRow } from './BotSidebarRow'
 
 vi.mock('./team-share/BotTeamShareDialogHost', () => ({
   BotTeamShareDialogHost: ({ bot }: { bot: Bot }) => <div role="dialog">{bot.id}</div>
@@ -129,11 +130,17 @@ describe('BotRow context menu', () => {
     )
     const markerSurface = container.querySelector('[data-bot-window-marker="win-3"]')
     expect(markerSurface).not.toBeNull()
-    expect(markerSurface?.className).toContain('border-dashed')
+    expect(markerSurface?.className).toContain('window-marker-row')
+    expect(markerSurface?.className).not.toContain('border-dashed')
     expect(markerSurface?.className).not.toContain('opacity-60')
+    expect(markerSurface?.querySelector('[data-window-marker-avatar]')).not.toBeNull()
+    const markerNote = markerSurface?.querySelector('[data-bot-window-marker-note]')
+    expect(markerNote?.textContent).toBe('In another window')
+    expect(markerNote?.className).toContain('italic')
     expect(container.querySelector('svg.lucide-moon')).toBeNull()
     const markerBadge = container.querySelector('[data-window-marker-badge="win-3"]')
     expect(markerBadge?.getAttribute('aria-label')).toBe('Popped out, click to show')
+    expect(markerBadge?.querySelector('svg.lucide-app-window')).not.toBeNull()
     expect(markerBadge?.textContent).toBe('')
 
     // Once returned to main with its awake Home Chat tab drawn, row is crisp with no moon.
@@ -153,8 +160,11 @@ describe('BotRow context menu', () => {
     )
     const returnedSurface = container.querySelector('[data-worktree-card-surface="true"]')
     expect(returnedSurface?.getAttribute('data-bot-window-marker')).toBeNull()
+    expect(returnedSurface?.className).not.toContain('window-marker-row')
     expect(returnedSurface?.className).not.toContain('opacity-60')
     expect(returnedSurface?.className).not.toContain('border-dashed')
+    expect(returnedSurface?.querySelector('[data-bot-window-marker-note]')).toBeNull()
+    expect(returnedSurface?.querySelector('[data-window-marker-avatar]')).toBeNull()
     expect(container.querySelector('svg.lucide-moon')).toBeNull()
 
     // A genuinely sleeping bot home in main still shows the moon badge.
@@ -164,5 +174,33 @@ describe('BotRow context menu', () => {
       })
     })
     expect(container.querySelector('svg.lucide-moon')).not.toBeNull()
+  })
+
+  it('keeps a popped-out bot avatar status badge inside the greyed avatar wrapper', () => {
+    const { container } = render(
+      <TooltipProvider>
+        <BotSidebarRow
+          avatar={<span data-test-avatar="" />}
+          name="Ada"
+          windowMarkerKey="win-3"
+          workspaceId={folderWorkspaceKey('fw-ada')}
+          hostId={LOCAL_EXECUTION_HOST_ID}
+          status="permission"
+          isUnread={false}
+          isActive={false}
+          age={null}
+          line={null}
+          onOpen={() => {}}
+          onRename={async () => {}}
+          hoverDetails={() => null}
+          menuItems={null}
+          menuFooter={null}
+        />
+      </TooltipProvider>
+    )
+    const avatarWrapper = container.querySelector('[data-window-marker-avatar]')
+    expect(avatarWrapper).not.toBeNull()
+    expect(avatarWrapper?.querySelector('[data-test-avatar]')).not.toBeNull()
+    expect(avatarWrapper?.querySelector('[data-worktree-card-status-slot]')).not.toBeNull()
   })
 })
