@@ -50,9 +50,7 @@ async function openInBotWorkspace(
   const workspaceId = listed ? folderWorkspaceKey(listed.folderWorkspaceId) : null
   const route = workspaceId ? resolveWorktreeOperationRoute(state, workspaceId) : null
   if (!workspaceId || !route) {
-    return host.kind === 'runtime'
-      ? openPairedBotPageOnThisComputer(url, signal, onBeforeWorkspaceReveal)
-      : null
+    return host.kind === 'runtime' ? openPairedBotPageOnThisComputer(url, signal) : null
   }
   const environmentId = host.kind === 'runtime' ? host.environmentId : null
   if (route.executionHostId !== host.id || route.runtimeEnvironmentId !== environmentId) {
@@ -64,7 +62,7 @@ async function openInBotWorkspace(
     resolveSshWorkspaceBrowserRouteEligibility(host.id, state.settings, state.runtimeEnvironments)
       ?.eligible
   ) {
-    return openPairedBotPageOnThisComputer(url, signal, onBeforeWorkspaceReveal)
+    return openPairedBotPageOnThisComputer(url, signal)
   }
   const opened = await openWorkspaceBrowserTabForLink({
     workspaceId,
@@ -96,8 +94,7 @@ async function openInBotWorkspace(
 
 async function openPairedBotPageOnThisComputer(
   url: string,
-  signal: AbortSignal,
-  onBeforeWorkspaceReveal?: () => void
+  signal: AbortSignal
 ): Promise<BrowserOpenResult | null> {
   const { openWorkspaceBrowserTabForLink } = await loadWorkspaceBrowser()
   const opened = await openWorkspaceBrowserTabForLink({
@@ -111,7 +108,6 @@ async function openPairedBotPageOnThisComputer(
     return null
   }
   const state = useAppStore.getState()
-  onBeforeWorkspaceReveal?.()
   if (
     !revealFloatingWorkspacePanel(state, { openForWindow: state.openFloatingWorkspaceForWindow })
   ) {

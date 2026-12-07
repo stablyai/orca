@@ -119,3 +119,24 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
   )
   expect(useAppStore.getState().browserTabsByWorktree[workspaceId]).toHaveLength(1)
 })
+
+it('keeps the invoking view in place when falling back to the floating browser', async () => {
+  useAppStore.setState({
+    activeView: 'settings',
+    settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+  })
+  const controller = new AbortController()
+  const result = await openConnectorPageIn(
+    'local',
+    { id: 'unlisted-bot', hostId: 'runtime:paired' },
+    'https://example.com/connect',
+    controller.signal,
+    { onBeforeWorkspaceReveal: () => controller.abort() }
+  )
+
+  expect(result).toBe(true)
+  expect(useAppStore.getState()).toMatchObject({
+    activeView: 'settings',
+    floatingWorkspacePanelOpen: true
+  })
+})
