@@ -69,10 +69,17 @@ type SessionBaseline = CompletionFeedCursor & {
   // The end running workers hold, and the subscribers already told it.
   held: (RequestMark & { heard: Set<string> }) | null
   prompts: ReadonlySet<string>
+  asksOnlyQuestions: boolean
+  // Prompts whose edge is still held, and the settled end prompt-aware subscribers wait on them for.
+  holding: Set<string>
+  owed: { mark: RequestMark; completion: AgentSessionTurnCompletion; heard?: Set<string> } | null
 }
 
 // Why 1 s: Claude withdraws a request the user's own PermissionRequest hook allowed 2-350 ms after asking.
 const PROMPT_ATTENTION_HOLD_MS = 1_000
+
+const onlyQuestions = (flag: boolean | undefined) =>
+  flag ? { asksOnlyQuestions: true as const } : {}
 
 const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
 
@@ -153,6 +160,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
+    const asksOnlyQuestions = state.summary.attentionAsksOnlyQuestions === true
     const baseline = this.baselines.get(sessionId)
     if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
       this.publishState(session, sessionId, state.pendingPromptIds)
@@ -162,7 +170,10 @@ export class StructuredAgentSessionTurnCompletionFeed {
         ...cursor,
         settled: settledMark(request),
         held: null,
-        prompts
+        prompts,
+        asksOnlyQuestions,
+        holding: new Set(),
+        owed: null
       })
       return
     }
@@ -173,11 +184,16 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.settled = settledMark(request)
       baseline.held = null
       baseline.prompts = prompts
+      baseline.asksOnlyQuestions = asksOnlyQuestions
+      baseline.holding = new Set()
+      baseline.owed = null
       return
     }
     baseline.sequence = cursor.sequence
     const raised = state.pendingPromptIds.filter((id) => !baseline.prompts.has(id))
     baseline.prompts = prompts
+    baseline.asksOnlyQuestions = asksOnlyQuestions
+    raised.forEach((id) => baseline.holding.add(id))
     const settled = this.settledCompletion(sessionId, session, state, baseline)
     if (settled) {
       const { completion, held, heard } = settled
@@ -189,6 +205,11 @@ export class StructuredAgentSessionTurnCompletionFeed {
       if (!held && !restatesPrompt) {
         return
       }
+      // Prompt-aware subscribers take this end from a prompt edge; owe it while every one is held.
+      const allHeld = state.pendingPromptIds.every((id) => baseline.holding.has(id))
+      if (!held && baseline.settled && allHeld) {
+        baseline.owed = { mark: baseline.settled, completion, heard }
+      }
     }
     if (raised.length === 0) {
       return
@@ -197,19 +218,42 @@ export class StructuredAgentSessionTurnCompletionFeed {
       scope: session.params.location,
       sessionId,
       journalCursor: cursor,
-      raisedAt: this.deps.now(),
-      ...(state.summary.attentionAsksOnlyQuestions ? { asksOnlyQuestions: true as const } : {})
+      raisedAt: this.deps.now()
     }
     // Only a prompt still pending after the hold is news; one withdrawn or answered by then never alerts.
     setTimeout(() => {
-      const promptId =
-        this.baselines.get(sessionId) === baseline && baseline.epoch === cursor.epoch
-          ? raised.find((id) => baseline.prompts.has(id))
-          : undefined
+      raised.forEach((id) => baseline.holding.delete(id))
+      if (this.baselines.get(sessionId) !== baseline || baseline.epoch !== cursor.epoch) {
+        return
+      }
+      const promptId = raised.find((id) => baseline.prompts.has(id))
       if (promptId !== undefined) {
-        this.broadcast({ type: 'prompt', prompt: { ...prompt, promptId } }, 'prompt-aware')
+        baseline.owed = null
+        const news = { ...prompt, promptId, ...onlyQuestions(baseline.asksOnlyQuestions) }
+        this.broadcast({ type: 'prompt', prompt: news }, 'prompt-aware')
+      } else if (baseline.holding.size === 0) {
+        this.deliverOwed(baseline)
       }
     }, PROMPT_ATTENTION_HOLD_MS).unref?.()
+  }
+
+  /** The settled end prompt-aware subscribers missed because its prompts all left inside the hold. */
+  private deliverOwed(baseline: SessionBaseline): void {
+    const owed = baseline.owed
+    baseline.owed = null
+    if (owed && sameMark(baseline.settled, owed.mark)) {
+      // Its prompts are gone: it says what waits now, not what waited when the turn settled.
+      const { awaitingUser: _, asksOnlyQuestions: __, ...completion } = owed.completion
+      const now =
+        baseline.prompts.size > 0
+          ? { awaitingUser: true as const, ...onlyQuestions(baseline.asksOnlyQuestions) }
+          : {}
+      this.broadcast(
+        { type: 'completion', completion: { ...completion, ...now } },
+        'prompt-aware',
+        owed.heard
+      )
+    }
   }
 
   private publishState(
@@ -235,6 +279,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       // Clear on running so each running-to-settled transition can fire, even for a reused ID.
       baseline.settled = null
       baseline.held = null
+      baseline.owed = null
       return null
     }
     if (state.owesWork) {
@@ -292,9 +337,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       ...(state.summary.status === 'attention'
         ? {
             awaitingUser: true as const,
-            ...(state.summary.attentionAsksOnlyQuestions
-              ? { asksOnlyQuestions: true as const }
-              : {})
+            ...onlyQuestions(state.summary.attentionAsksOnlyQuestions)
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
