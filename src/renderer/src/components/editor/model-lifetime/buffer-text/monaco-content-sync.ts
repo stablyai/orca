@@ -1,9 +1,18 @@
 import { diffArrays } from 'diff'
 import type { editor } from 'monaco-editor'
+import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
 
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
 type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
+
+/** A CR or LF that is not half of a CRLF pair; global, so `exec` callers set `lastIndex` first. */
+export const LONE_LINE_BREAK_RE = /\r(?!\n)|(?<!\r)\n/g
+
+/** `content` as a model with ending `eol` holds it: Monaco breaks lines at CR, LF and CRLF alike. */
+export function toModelLineEnding(content: string, eol: EditorLineEnding): string {
+  return content.replace(eol === '\r\n' ? LONE_LINE_BREAK_RE : /\r\n|\r|\n/g, eol)
+}
 
 export function normalizeToModelEol(
   content: string,
@@ -15,8 +24,7 @@ export function normalizeToModelEol(
   if ((eol === '\n' && !content.includes('\r')) || content === currentContent) {
     return content
   }
-  const separators = eol === '\r\n' ? /\r(?!\n)|(?<!\r)\n/g : /\r\n|\r|\n/g
-  return content.replace(separators, eol)
+  return toModelLineEnding(content, eol === '\r\n' ? '\r\n' : '\n')
 }
 
 /** A model without line breaks takes the ending of incoming text that has them, as a fresh load would. */
