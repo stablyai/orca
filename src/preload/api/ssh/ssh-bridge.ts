@@ -113,6 +113,7 @@ export const sshApi = {
   ensurePortForward: (args: {
     targetId: string
     remotePort: number
+    remoteHost?: string
   }): Promise<{ entry: PortForwardEntry; created: boolean }> =>
     ipcRenderer.invoke('ssh:ensurePortForward', args),
 

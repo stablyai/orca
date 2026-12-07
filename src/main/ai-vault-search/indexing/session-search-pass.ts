@@ -1,7 +1,4 @@
-import {
-  physicalSessionCandidates,
-  type SessionFileChoice
-} from '../../ai-vault/session-scanner-types'
+import { physicalSessionCandidates } from '../../ai-vault/session-scanner-types'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   cursorChatMetaRefusals,
@@ -17,6 +14,20 @@ import {
 } from '../discovery/session-search-degraded-roots'
 import { retireDeletedSessionSearchSources } from '../discovery/session-search-deleted-sources'
 import type { SessionSearchDirectoryReader } from '../discovery/session-search-directory-listings'
+import {
+  cohortAntigravityCandidatesByRoot,
+  withAntigravityWorkspaceScan
+} from '../../ai-vault/scanners/antigravity/antigravity-workspace-scan'
+import { ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES } from '../../ai-vault/scanners/antigravity/antigravity-history-prompt'
+import {
+  antigravityMetadataFingerprint,
+  backfillAntigravitySessionCwds,
+  type AntigravityWorkspaceSearchCache
+} from './session-search-antigravity-cwd-backfill'
+import {
+  collectAdmittedAntigravityWindow,
+  createAdmittedAntigravityPrefetchState
+} from './session-search-antigravity-prefetch'
 import { runSessionSearchIndexPass } from './session-search-index-pass'
 import {
   discoverSessionSearchCandidates,
@@ -54,6 +65,8 @@ export type SessionSearchPassArgs = {
   statCache?: SessionDiscoveryStatCache
   /** Cache directory reads across discovery-health and retirement checks for this pass. */
   listings: SessionSearchDirectoryReader
+  /** Cache parsed Antigravity workspace indexes and backfill cursors across passes. */
+  antigravityWorkspaceCache?: AntigravityWorkspaceSearchCache
   signal?: AbortSignal
 }
 
@@ -78,7 +91,7 @@ export async function runSessionSearchPass(
     // Apply narrowed retention before the new instance’s first discovery.
     await store.purgeOlderThan(store.retentionCutoff, signal)
   }
-  return withCursorChatMetaScan(async () => {
+  return withCursorChatMetaScan(args.roots, async () => {
     const swept = await discoverSessionSearchCandidates(args.roots, {
       limitPerAgent: args.full ? Number.POSITIVE_INFINITY : args.recentPerAgent,
       statCache: args.statCache,
@@ -89,21 +102,74 @@ export async function runSessionSearchPass(
     let completed = true
     let outOfTime = false
     let left = 0
+    const candidates = cohortAntigravityCandidatesByRoot(swept.candidates)
     const rows = new Map(store.files().map((row) => [row.path, row]))
-    try {
-      const read = await withSessionParseCacheTrace('index', () =>
-        runSessionSearchIndexPass(store, swept.candidates, {
-          signal,
-          rows,
-          overdue: args.readDeadline?.()
-        })
+    const overdue = args.readDeadline?.()
+    let activeCandidateIndex = 0
+    const prefetchState = createAdmittedAntigravityPrefetchState()
+    const nextAdmittedPrefetchWindow = (
+      targetHistoryPath?: string
+    ): ReadonlyMap<string, ReadonlySet<string>> =>
+      collectAdmittedAntigravityWindow(
+        candidates,
+        rows,
+        store,
+        prefetchState,
+        activeCandidateIndex,
+        overdue,
+        targetHistoryPath
       )
-      outOfTime = read.outOfTime
-      left = read.left
-      // Rows retired as outranked copies are not deleted sources.
-      for (const path of read.retired) {
-        rows.delete(path)
-      }
+    try {
+      await withAntigravityWorkspaceScan(
+        {
+          discoveries: swept.discoveries,
+          // Bound summary prefetch to admitted transcripts ahead of the active read and honor overdue().
+          candidateIds: nextAdmittedPrefetchWindow,
+          signal,
+          onIssue: (issue) => recordSessionScanIssue(issues, issue),
+          fingerprintMetadata: args.antigravityWorkspaceCache
+            ? (historyPath) => antigravityMetadataFingerprint(historyPath, signal)
+            : undefined,
+          indexCache: args.antigravityWorkspaceCache?.indexCache,
+          maxRetainedIndexBytes: ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
+        },
+        async ({ createFreshResolver, sawTransientFailure, sawSummaryFailure }) => {
+          const read = await withSessionParseCacheTrace('index', () =>
+            runSessionSearchIndexPass(store, candidates, {
+              signal,
+              rows,
+              overdue,
+              onCandidateIndex: (index) => {
+                activeCandidateIndex = index
+              }
+            })
+          )
+          outOfTime = read.outOfTime
+          left = read.left
+          // Rows retired as outranked copies are not deleted sources.
+          const retiredPaths = new Set(read.retired)
+          for (const path of read.retired) {
+            rows.delete(path)
+          }
+          if (!outOfTime) {
+            const backfill = await backfillAntigravitySessionCwds({
+              store,
+              candidates,
+              rows,
+              readPaths: read.readPaths,
+              retiredPaths,
+              createResolver: createFreshResolver,
+              sawTransientFailure,
+              sawSummaryFailure,
+              full: args.full,
+              cache: args.antigravityWorkspaceCache,
+              overdue,
+              signal
+            })
+            outOfTime ||= backfill.outOfTime
+          }
+        }
+      )
     } catch (error) {
       if (!signal?.aborted) {
         throw error
@@ -117,20 +183,18 @@ export async function runSessionSearchPass(
       listings.filter((listing) => listing.files > 0).map((listing) => listing.root)
     )
     const previousRootsWithFiles = args.previousRootsWithFiles
+    const physical = swept.candidates.flatMap(physicalSessionCandidates)
+    const discovered = new Set(physical.map((candidate) => candidate.file.path))
     // An incomplete read pass cannot prove deletions or clear degraded-root findings.
     const retirement = completed
       ? await retireDeletedSessionSearchSources({
           store,
-          paths: retirementCandidates(rows, swept, roots, args.full),
+          paths: retirementCandidates(rows, discovered, roots, args.full),
           roots,
+          discovered,
           // Only unlimited discovery can prove a synthetic session is absent from its container.
           enumeratedContainers: args.full
-            ? sessionSearchEnumeratedContainers(
-                swept.candidates.flatMap(physicalSessionCandidates),
-                issues,
-                args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined,
-                swept.discoveries
-              )
+            ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
             : undefined,
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
@@ -178,13 +242,10 @@ export async function runSessionSearchPass(
 /** Retire undiscovered rows; recent cycles check only the newest rows under discovered roots. */
 function retirementCandidates(
   rows: ReadonlyMap<string, SessionSearchFileRow>,
-  swept: { candidates: readonly SessionFileChoice[] },
+  discovered: ReadonlySet<string>,
   roots: readonly string[],
   full: boolean
 ): string[] {
-  const discovered = new Set(
-    swept.candidates.flatMap(physicalSessionCandidates).map((candidate) => candidate.file.path)
-  )
   const undiscovered = [...rows.values()].filter((row) => !discovered.has(row.path))
   if (full) {
     return undiscovered.map((row) => row.path)

@@ -204,6 +204,7 @@ function remoteBotOfferBody(
 export const BOT_CREATE_OFFER_METHOD = defineMethod({
   name: 'bots.createOffer',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotCreateOfferRequest,
   handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()

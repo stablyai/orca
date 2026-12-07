@@ -1,11 +1,12 @@
 import qoderUrl from '../../../../../shared/agent-icons/qoder.png?url'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import grokUrl from '../../../../../shared/agent-icons/grok.png?url'
 import mimoCodeUrl from '../../../../../shared/agent-icons/mimo-code.png?url'
+import minimaxCodeUrl from '../../../../../shared/agent-icons/minimax-code.png?url'
 import anteUrl from '../../../../../shared/agent-icons/ante.png?url'
 import traeUrl from '../../../../../shared/agent-icons/trae.png?url'
 import doubaoUrl from '../../../../../shared/agent-icons/doubao.png?url'
 import primeAgentUrl from '../../../../../shared/agent-icons/prime-agent.png?url'
+import geminiUrl from '../../../../../shared/agent-icons/gemini.png?url'
 import antigravityUrl from '../../../../../shared/agent-icons/antigravity.png?url'
 import gooseUrl from '../../../../../shared/agent-icons/goose.png?url'
 import ampUrl from '../../../../../shared/agent-icons/amp.png?url'
@@ -35,14 +36,15 @@ import codebuddyUrl from '../../../../../shared/agent-icons/codebuddy.png?url'
 
 // Bundle favicons for offline/Google-blocked regions (#8451); shared/agent-icons also supplies mobile-agent-icon-assets.ts.
 export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
-  grok: grokUrl,
   'mimo-code': mimoCodeUrl,
+  'minimax-code': minimaxCodeUrl,
   ante: anteUrl,
   trae: traeUrl,
   doubao: doubaoUrl,
   'prime-agent': primeAgentUrl,
   qoder: qoderUrl,
   'qoder-cn': qoderUrl,
+  gemini: geminiUrl,
   antigravity: antigravityUrl,
   goose: gooseUrl,
   amp: ampUrl,

@@ -29,7 +29,7 @@ type AgyTerminal = {
 }
 
 /** The account one agy invocation runs on, and the conversation that invocation reported. */
-type AgyTerminalNote = { account: string; conversationId: string | null }
+type AgyTerminalNote = { account: string; conversationId: string | null; exit: () => void }
 
 export type AntigravityHostSwitch = {
   from: string | null
@@ -40,6 +40,8 @@ export type AntigravityHostSwitch = {
   /** The switching client's choice; absent, this host's setting decides. */
   runningSessions?: ClaudeAccountSwitchRunningSessions
   keepRunning?: true
+  /** True when repairing drift on the already-selected account; unnoted terminals stay on `to` when `from` is a saved account. */
+  repair?: true
 }
 
 export type AntigravityUnheldTerminalsMove = {
@@ -101,7 +103,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       this.askedAgyMove = undefined
       const left = (await this.listAgyTerminals(accountId)).filter(
         (terminal) =>
-          terminal.account === asked.from && (!asked.ptyIds || asked.ptyIds.has(terminal.pty.ptyId))
+          AGY_HOST_SELECTION.matchesMoveFrom(terminal.account, asked.from) &&
+          (!asked.ptyIds || asked.ptyIds.has(terminal.pty.ptyId))
       )
       return this.restartAgyTerminals(left)
     }, undefined)
@@ -110,7 +113,11 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   /** The terminal's command finished or the terminal exited: a later agy there launches on the
    *  account selected then. */
   protected forgetAgyInvocation(ptyId: string): void {
-    this.agyTerminalNotes.delete(ptyId)
+    const noted = this.agyTerminalNotes.get(ptyId)
+    if (noted) {
+      this.agyTerminalNotes.delete(ptyId)
+      noted.exit()
+    }
   }
 
   /** One plan at a time, in switch order; a failed plan never fails the switch, already saved. */
@@ -128,27 +135,21 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       this.askedAgyMove = undefined
     }
     const from = change.from ?? NO_ACCOUNT
-    const terminals = await this.listAgyTerminals(from, change.keepRunning)
+    const unnoted = change.repair && change.from !== null && change.to !== null ? change.to : from
+    const terminals = await this.listAgyTerminals(unnoted, change.keepRunning)
     if (change.to === null) {
       return {}
     }
     const off = terminals.filter(({ account }) => account !== change.to)
-    const accountEmails: Record<string, string> = {}
-    for (const account of [from, change.to, ...off.map((terminal) => terminal.account)]) {
-      const email = account === NO_ACCOUNT ? null : AGY_HOST_SELECTION.email(account)
-      if (email) {
-        accountEmails[account] = email
-      }
-    }
     // Sent even when empty: a window's open question about an earlier switch is answered by this one.
     const runningTerminals: AntigravityAccountSelectionChange = {
       previousAccountId: change.from,
       accountId: change.to,
       terminals: off.map(({ pty, account }) => ({
         ptyId: pty.ptyId,
-        accountId: account === NO_ACCOUNT ? null : account
+        accountId: AGY_HOST_SELECTION.terminalAccountIdForMove(account, change.from)
       })),
-      accountEmails,
+      accountEmails: AGY_HOST_SELECTION.labelsFor([from, change.to, ...off.map((t) => t.account)]),
       ...(change.keepRunning ? { keepRunning: true } : {})
     }
     if (change.movesRunningSessions) {
@@ -177,7 +178,9 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       ptyIds?: ReadonlySet<string>
     }
   ): ClaudeHostRunningSessionsMove | undefined {
-    const onPrevious = terminals.filter((terminal) => terminal.account === move.from)
+    const onPrevious = terminals.filter((terminal) =>
+      AGY_HOST_SELECTION.matchesMoveFrom(terminal.account, move.from)
+    )
     if (move.policy === 'keep' || onPrevious.length === 0) {
       return undefined
     }
@@ -186,12 +189,9 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     }
     // Nobody here can answer Ask, and a restart stops a turn mid-work: only an explicit choice does that.
     const canRestart = onPrevious.filter(this.canRestartAgy).length
+    const { from, to, ptyIds } = move
     if (canRestart > 0) {
-      this.askedAgyMove = {
-        from: move.from,
-        to: move.to,
-        ...(move.ptyIds ? { ptyIds: move.ptyIds } : {})
-      }
+      this.askedAgyMove = { from, to, ...(ptyIds ? { ptyIds } : {}) }
     }
     return {
       restarting: 0,
@@ -234,14 +234,14 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
         { agent: 'antigravity', providerSession: session },
         () => this.agyTerminalStillMoves(ptyId, session)
       )
-      if (!result.ok) {
+      if (result.ok) {
+        this.forgetAgyInvocation(ptyId)
+      } else {
         console.warn('[runtime] an agy terminal did not move to the selected account', {
           ptyId,
           reason: result.reason
         })
-        return
       }
-      this.agyTerminalNotes.delete(ptyId)
     } catch (error) {
       console.warn('[runtime] could not move a running agy terminal', { ptyId, error })
     }
@@ -267,10 +267,9 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       return false
     }
     const paneKey = this.paneOfPty(terminal.pty).paneKey
-    if (paneKey && (await agyTerminalIsForeign(paneKey))) {
-      return false
-    }
-    return (await this.agyInFront(ptyId)) === true
+    return (
+      !(paneKey && (await agyTerminalIsForeign(paneKey))) && (await this.agyInFront(ptyId)) === true
+    )
   }
 
   /** The host's own terminals with agy in front, each with the account it runs on: the one noted at
@@ -279,7 +278,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   private async listAgyTerminals(unnoted: string, keepRunning?: true): Promise<AgyTerminal[]> {
     for (const ptyId of this.agyTerminalNotes.keys()) {
       if (!this.ptysById.get(ptyId)?.connected) {
-        this.agyTerminalNotes.delete(ptyId)
+        this.forgetAgyInvocation(ptyId)
       }
     }
     const listed: AgyTerminal[] = []
@@ -295,7 +294,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
           ? (pty.launchAgent ?? pty.foregroundAgent) === 'antigravity' || 'unchecked'
           : await this.agyInFront(ptyId))
       if (running === false) {
-        this.agyTerminalNotes.delete(ptyId)
+        this.forgetAgyInvocation(ptyId)
       }
       // An unreadable foreground keeps its note for the next switch, but nothing moves blind.
       if (!terminal || running !== true) {
@@ -310,9 +309,13 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
           conversationId === null ||
           noted.conversationId === conversationId)
       const account = sameInvocation ? noted.account : unnoted
+      if (!sameInvocation) {
+        noted?.exit()
+      }
       this.agyTerminalNotes.set(ptyId, {
         account,
-        conversationId: conversationId ?? noted?.conversationId ?? null
+        conversationId: conversationId ?? noted?.conversationId ?? null,
+        exit: sameInvocation && noted ? noted.exit : AGY_HOST_SELECTION.track(account)
       })
       listed.push({ ...terminal, account })
     }
@@ -346,14 +349,11 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       normalizeAgentProviderSession(
         record?.agent === 'antigravity' ? record.providerSession : undefined
       )
-    if (
-      !row &&
-      !session &&
-      pty.launchAgent !== 'antigravity' &&
-      pty.foregroundAgent !== 'antigravity'
-    ) {
-      return null
-    }
-    return { pty, session: session ?? null }
+    return row ||
+      session ||
+      pty.launchAgent === 'antigravity' ||
+      pty.foregroundAgent === 'antigravity'
+      ? { pty, session: session ?? null }
+      : null
   }
 }

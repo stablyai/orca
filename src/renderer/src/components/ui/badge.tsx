@@ -16,6 +16,13 @@ const badgeVariants = cva(
           'bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90',
         outline:
           'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Compact outlined metadata tag (11px), e.g. Modified status in shortcut rows. */
+        compactOutline:
+          'border-border text-2xs text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Compact muted outlined tag (11px), e.g. Disabled status in shortcut rows. */
+        compactMuted: 'border-border text-2xs text-muted-foreground',
+        /** Compact subtle-bordered muted tag (11px), e.g. terminal routing hints in shortcut rows. */
+        compactSubtle: 'border-border/70 text-2xs text-muted-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */

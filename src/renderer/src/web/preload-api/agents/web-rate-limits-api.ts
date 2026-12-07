@@ -198,6 +198,10 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
       outcome: 'noCredit',
       state: await readRateLimits(false)
     }),
+    useClaudeResetGrant: async () => ({
+      outcome: 'ineligible',
+      state: await readRateLimits(false)
+    }),
     refreshClaudeForTarget: () => refresh(['claude']),
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
@@ -207,8 +211,10 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
+    refreshAntigravity: () => readRateLimits(true),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
+    readAntigravityUsageForTarget: async () => null,
     onUpdate: (callback) => {
       listeners.add(callback)
       startStream()

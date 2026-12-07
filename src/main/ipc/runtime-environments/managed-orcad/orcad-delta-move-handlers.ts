@@ -1,5 +1,5 @@
-/** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
 import { ipcMain } from 'electron'
+/** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   OrcadDeltaMovePreview,

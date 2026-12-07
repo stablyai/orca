@@ -150,6 +150,8 @@ describe('orchestration.brief RPC and CLI command', () => {
     expect(result.dispatchId).toBe(dispatch.id)
     expect(result.taskId).toBe(task.id)
     expect(result.preamble).toBe(expectedPreamble)
+    expect(result.preamble).toMatch(/unthreaded status[^.]*does not wake it/u)
+    expect(result.preamble).toContain('Use task-update --note for progress')
     expect(result.fetchedAt).toEqual(expect.any(String))
     expect(db.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBe(result.fetchedAt)
 

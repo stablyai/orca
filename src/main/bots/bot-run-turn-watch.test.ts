@@ -250,13 +250,7 @@ it('a Codex run steered into a turn waits for it, and fails when that turn fails
   const echoes = createCodexDispatchEchoes()
   const sent = (clientMessageId: string, via: AgentJournalTurnJoin) => {
     echoes.arm(clientMessageId)
-    echoes.expect(
-      clientMessageId,
-      'thread',
-      via,
-      [{ type: 'text', text: clientMessageId }],
-      'turn-1'
-    )
+    echoes.expect(clientMessageId, 'thread', via, 'turn-1')
     return echoes.sentVia(clientMessageId)
   }
   const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))

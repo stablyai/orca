@@ -36,8 +36,10 @@ export type UISlicePreferences = {
   /** Which list the sidebar body shows. Navigator-only; does not change the active view. */
   sidebarBody: 'workspaces' | 'agents'
   setSidebarBody: (body: UISlicePreferences['sidebarBody']) => void
-  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
-  setGroupBy: (g: UISlicePreferences['groupBy']) => void
+  /** The saved Group by choice; read the shown one with resolveWorkspaceGroupBy. */
+  groupBy: PersistedUIState['groupBy']
+  groupByHost: boolean
+  setGroupBy: (g: PersistedUIState['groupBy']) => void
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   setSortBy: (s: UISlicePreferences['sortBy']) => void
   projectOrderBy: ProjectOrderBy
@@ -203,6 +205,9 @@ export type UISliceSurfaces = {
   /** Whether the floating workspace overlay is open; on screen only while the feature is enabled too. */
   floatingWorkspacePanelOpen: boolean
   setFloatingWorkspacePanelOpen: (open: boolean) => void
+  floatingWorkspaceEnabledForWindow: boolean
+  openFloatingWorkspaceForWindow: () => void
+  hideFloatingWorkspaceForWindow: () => void
 }
 
 export type UISlicePersistence = {

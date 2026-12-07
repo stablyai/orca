@@ -42,6 +42,13 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     continuingId?: string,
     next?: AgentJournalSubmission
   ) => Promise<void>
+  /** Re-check account selection at handover so a switch after prepare moves the send. */
+  childOnOtherAccount?: (sessionId: string) => Promise<boolean>
+  /** Switches the chat to a submission's picked agent before handing it over. */
+  switchForSubmission?: (
+    sessionId: string,
+    submission: AgentJournalSubmission
+  ) => Promise<'ready' | 'stop' | 'continue'>
   /** Commits a staged harness switch once the previous harness owes no work. */
   commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
   /** Clears pending provider handoff after the new harness accepts a turn. */
@@ -81,6 +88,13 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   recordRanOptions?: StructuredAgentSessionRanRecorder
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
+  captureTurnBaseline?: (
+    sessionId: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
+  ) => Promise<void>
 }
 
 export type LaunchToolsRefresh = 'due' | 'not-due' | 'pending'

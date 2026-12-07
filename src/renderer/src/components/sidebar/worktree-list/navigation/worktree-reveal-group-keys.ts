@@ -12,9 +12,10 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
-import type {
-  PinnedWorktreeDisplayPolicy,
-  WorktreeGroupBy
+import {
+  getSectionGroupBy,
+  type PinnedWorktreeDisplayPolicy,
+  type WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
@@ -48,11 +49,10 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   const plan =
     args.occurrencePlan ??
     planSidebarRows({
-      groupBy: args.groupBy,
+      groupBy: getSectionGroupBy(args.groupBy),
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],
       repoMap: args.repoMap,
-      // Only the occurrence plan is read, so no row needs every host's registration.
       repos: [...args.repoMap.values()],
       prGroupOf: createSidebarPRGroupReader(args.repoMap, args.prCache),
       workspaceStatuses: args.workspaceStatuses,
@@ -76,12 +76,18 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   if (!occurrence) {
     return []
   }
-  const keys = [`host:${hostId}`]
+  const keys: string[] = []
+  let root = args.worktree
   let ancestor = occurrence.parent
   while (ancestor) {
     keys.push(getWorktreeLineageGroupKey(ancestor.row))
+    root = ancestor.row
     ancestor = ancestor.parent
   }
+  // Both Group by Host and explicit multi-host filters draw host sections in Slice 1.
+  keys.push(
+    `host:${getWorktreeExecutionHostId(root, args.repoMap.get(root.repoId), args.defaultHostId)}`
+  )
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
     keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)

@@ -19,6 +19,15 @@ type BackgroundedCall =
   | { state: 'running'; turn?: string; liveInTurn: boolean }
   | { state: 'settled'; update: AcpBackgroundTaskUpdate; liveInTurn: boolean }
 
+export type AcpToolBackgroundOptions = {
+  executeOnly?: boolean
+  excludeCallId?: string
+  liveInTurn?: boolean
+  liveExecuteOnly?: boolean
+  ownerTurn?: string
+  at?: number
+}
+
 export class AcpToolBackgroundHandoff {
   // Kept after settlement: the row is still Orca's inference, and settled verdicts latch.
   private readonly entries = new BoundedMap<string, BackgroundedCall>({ maxEntries: 128 })
@@ -131,6 +140,16 @@ export class AcpToolBackgroundHandoff {
       updates.push(update)
     }
     return updates
+  }
+
+  /** Keep live-dock ownership across a concurrent steer when the next turn opens immediately. */
+  transferInTurn(fromTurn: string, toTurn: string): void {
+    for (const [taskId, entry] of this.entries.entries()) {
+      if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== fromTurn) {
+        continue
+      }
+      this.entries.set(taskId, { state: 'running', turn: toTurn, liveInTurn: true })
+    }
   }
 
   /** Drop live-dock visibility when a normal turn ends with an in-turn task still running (e.g. daemon). */

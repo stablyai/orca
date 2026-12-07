@@ -1,6 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
@@ -8,7 +6,6 @@ import type {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   withHooksJsonPathLock,
   writeHooksJsonAsync
@@ -16,7 +13,7 @@ import {
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { ConcurrentFileEditError } from '../filesystem/concurrent-file-edit-guard'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { shouldRepairOrphanedWindowsHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import { WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT } from './windows-hook-json-post'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation/commands/windows-native-hook-executable'
 import { publishBundledWindowsNativeHookExecutable } from '../agent-hooks/installation/scripts/windows-native-hook-publish'
@@ -25,9 +22,14 @@ import {
   refreshManagedScriptIfPresent,
   scriptStillExists
 } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { ANTIGRAVITY_EVENTS, getAntigravityNoOpStdout, type AntigravityEvent } from './hook-events'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
-import { HOOK_PARENT_CAPTURE } from '../agent-hooks/installation/scripts/hook-process-capture'
+import { ANTIGRAVITY_EVENTS, type AntigravityEvent } from './hook-events'
+import {
+  getAntigravityHookConfigPath,
+  getAntigravityManagedCommand,
+  getAntigravityManagedScriptPath,
+  getAntigravityPosixManagedCommand,
+  getAntigravityWindowsWrapperScriptPath
+} from './hook-command'
 import { getManagedScript, getWindowsWrapperScript } from './hook-script'
 import {
   buildInstalledConfig,
@@ -41,39 +43,6 @@ import {
 } from './hooks-json-bundle'
 import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 import { installAntigravityHooksRemote } from './remote-hook-install'
-
-function getConfigPath(): string {
-  return join(homedir(), '.gemini', 'config', 'hooks.json')
-}
-
-function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'antigravity-hook.cmd' : 'antigravity-hook.sh'
-}
-
-function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(getManagedScriptFileName())
-}
-
-function getWindowsWrapperScriptPath(event: AntigravityEvent): string {
-  return getSharedManagedScriptPath(event.windowsWrapperFileName)
-}
-
-function getPosixManagedCommand(scriptPath: string, event: AntigravityEvent): string {
-  const command = wrapPosixHookCommand(
-    scriptPath,
-    { ORCA_ANTIGRAVITY_EVENT: event.eventName },
-    { fallbackStdout: getAntigravityNoOpStdout(event.eventName), stdinMayStayOpen: true }
-  )
-  // ACP hosts tokenize the command into argv; the shell must be the executable, not `if`.
-  return `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${command}`)}`
-}
-
-function getManagedCommand(scriptPath: string, event: AntigravityEvent): string {
-  if (process.platform === 'win32') {
-    return wrapWindowsBatchHookCommand(getWindowsWrapperScriptPath(event))
-  }
-  return getPosixManagedCommand(scriptPath, event)
-}
 
 const MAX_INSTALL_CAS_ATTEMPTS = 3
 
@@ -95,51 +64,65 @@ export class AntigravityHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
-    if (process.platform === 'win32' && !(await scriptStillExists(getManagedScriptPath()))) {
-      // Nothing to refresh, so skip resolving the runtime path.
-      return
-    }
-    const runtimePath =
-      process.platform === 'win32' ? await this.getWindowsRuntimePath() : undefined
-    if (process.platform === 'win32') {
-      await restoreManagedScript(
-        getSharedManagedScriptPath('antigravity-hook-post.cjs'),
-        WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT
-      )
-      // Installs from before #41298 lack the native reader the refreshed core prefers.
-      await publishBundledWindowsNativeHookExecutable(
-        getSharedManagedScriptPath(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME),
-        { createMissing: true }
-      )
-      for (const event of ANTIGRAVITY_EVENTS) {
-        await refreshManagedScriptIfPresent(
-          getWindowsWrapperScriptPath(event),
-          getWindowsWrapperScript(event.eventName)
+    const corePresent =
+      process.platform !== 'win32' || (await scriptStillExists(getAntigravityManagedScriptPath()))
+    if (corePresent) {
+      const runtimePath =
+        process.platform === 'win32' ? await this.getWindowsRuntimePath() : undefined
+      if (process.platform === 'win32') {
+        await restoreManagedScript(
+          getSharedManagedScriptPath('antigravity-hook-post.cjs'),
+          WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT
         )
+        // Installs from before #41298 lack the native reader the refreshed core prefers.
+        await publishBundledWindowsNativeHookExecutable(
+          getSharedManagedScriptPath(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME),
+          { createMissing: true }
+        )
+        for (const event of ANTIGRAVITY_EVENTS) {
+          await refreshManagedScriptIfPresent(
+            getAntigravityWindowsWrapperScriptPath(event),
+            getWindowsWrapperScript(event.eventName)
+          )
+        }
       }
+      await refreshManagedScriptIfPresent(
+        getAntigravityManagedScriptPath(),
+        getManagedScript('local', runtimePath)
+      )
     }
-    await refreshManagedScriptIfPresent(
-      getManagedScriptPath(),
-      getManagedScript('local', runtimePath)
-    )
-    const configPath = getConfigPath()
+    const configPath = getAntigravityHookConfigPath()
     const raw = await readFile(configPath, 'utf8').catch(() => null)
     if (raw === null) {
       return
     }
     const availableEvents = new Set<AntigravityEvent>()
-    for (const event of ANTIGRAVITY_EVENTS) {
-      if (
-        process.platform !== 'win32' ||
-        (await scriptStillExists(getWindowsWrapperScriptPath(event)))
-      ) {
-        availableEvents.add(event)
+    if (corePresent) {
+      for (const event of ANTIGRAVITY_EVENTS) {
+        if (
+          process.platform !== 'win32' ||
+          (await scriptStillExists(getAntigravityWindowsWrapperScriptPath(event)))
+        ) {
+          availableEvents.add(event)
+        }
       }
     }
     const serialized = refreshAntigravityHookEntries(
       raw,
-      (event) =>
-        availableEvents.has(event) ? getManagedCommand(getManagedScriptPath(), event) : undefined,
+      (event, existingCommand) => {
+        if (availableEvents.has(event)) {
+          return getAntigravityManagedCommand(getAntigravityManagedScriptPath(), event)
+        }
+        // Upgrade orphaned unguarded or ReadToEnd-hanging Orca Windows entries in place even after
+        // ~/.orca/agent-hooks removal, without touching user-owned paths.
+        if (
+          process.platform === 'win32' &&
+          shouldRepairOrphanedWindowsHookCommand(existingCommand)
+        ) {
+          return getAntigravityManagedCommand(getAntigravityManagedScriptPath(), event)
+        }
+        return undefined
+      },
       getAntigravityDefaultTimeoutSeconds()
     )
     if (serialized !== raw) {
@@ -148,8 +131,8 @@ export class AntigravityHookService {
   }
 
   getStatus(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const scriptPath = getManagedScriptPath()
+    const configPath = getAntigravityHookConfigPath()
+    const scriptPath = getAntigravityManagedScriptPath()
     const { config, raw } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return antigravityErrorStatus(configPath, 'Could not parse Antigravity hooks.json')
@@ -158,7 +141,7 @@ export class AntigravityHookService {
     const bundle = getBundle(config)
     const isManagedCommand = createAntigravityManagedCommandMatcher()
     const currentCommands = new Set(
-      ANTIGRAVITY_EVENTS.map((event) => getManagedCommand(scriptPath, event))
+      ANTIGRAVITY_EVENTS.map((event) => getAntigravityManagedCommand(scriptPath, event))
     )
     const rawIndex = indexRawAntigravityBundleFields(raw)
     const staleManagedPresent = bundleHasStaleManagedCommand(
@@ -173,7 +156,7 @@ export class AntigravityHookService {
       const definitions = Array.isArray(bundle[event.eventName])
         ? (bundle[event.eventName] as HookDefinition[])
         : []
-      const cmd = getManagedCommand(scriptPath, event)
+      const cmd = getAntigravityManagedCommand(scriptPath, event)
       if (hasManagedCommand(definitions, cmd, rawIndex?.get(event.eventName))) {
         presentCount += 1
       } else {
@@ -217,7 +200,7 @@ export class AntigravityHookService {
       // Event wrappers avoid nested quoting in cmd.exe hook commands.
       for (const event of ANTIGRAVITY_EVENTS) {
         writeManagedScript(
-          getWindowsWrapperScriptPath(event),
+          getAntigravityWindowsWrapperScriptPath(event),
           getWindowsWrapperScript(event.eventName)
         )
       }
@@ -231,8 +214,8 @@ export class AntigravityHookService {
     if (options?.shouldContinue && !options.shouldContinue()) {
       return this.getStatus()
     }
-    const configPath = getConfigPath()
-    const scriptPath = getManagedScriptPath()
+    const configPath = getAntigravityHookConfigPath()
+    const scriptPath = getAntigravityManagedScriptPath()
     const isManagedCommand = createAntigravityManagedCommandMatcher()
     const defaultTimeout = getAntigravityDefaultTimeoutSeconds()
     let scriptsWritten = false
@@ -251,7 +234,7 @@ export class AntigravityHookService {
       }
       buildInstalledConfig(
         snapshot.config,
-        (event) => getManagedCommand(scriptPath, event),
+        (event) => getAntigravityManagedCommand(scriptPath, event),
         isManagedCommand,
         defaultTimeout,
         snapshot.raw
@@ -275,11 +258,11 @@ export class AntigravityHookService {
   }
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    return await installAntigravityHooksRemote(sftp, remoteHome, getPosixManagedCommand)
+    return await installAntigravityHooksRemote(sftp, remoteHome, getAntigravityPosixManagedCommand)
   }
 
   async remove(): Promise<AgentHookInstallStatus> {
-    const configPath = getConfigPath()
+    const configPath = getAntigravityHookConfigPath()
     return await withHooksJsonPathLock(configPath, async () => {
       for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
         const snapshot = readHooksJsonWithRaw(configPath)

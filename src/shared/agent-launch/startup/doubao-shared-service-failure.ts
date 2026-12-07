@@ -4,3 +4,10 @@ export const DOUBAO_SHARED_SERVICE_RECOVERY =
 export function isDoubaoSharedServiceFailure(text: string | undefined): boolean {
   return /^[ \t]*(?:error:[ \t]*)?(?:service_unavailable\b|无法启动主任务)/im.test(text ?? '')
 }
+
+export function isDoubaoSharedServiceStartFailure(
+  agentName: string | undefined,
+  text: string | undefined
+): boolean {
+  return agentName?.toLowerCase() === 'doubao' && isDoubaoSharedServiceFailure(text)
+}

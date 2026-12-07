@@ -270,7 +270,9 @@ export async function fetchGrokRateLimits(
   }
   const session = readResult.session
   if (readResult.cursorIssued) {
-    return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins')
+    return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
+      unsupportedUsage: true
+    })
   }
   if (!isGrokAccessTokenFresh(session)) {
     // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).

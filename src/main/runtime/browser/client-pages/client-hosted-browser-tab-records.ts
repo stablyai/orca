@@ -19,7 +19,7 @@ export function forgetPairedDeviceBrowserTabs(
     return
   }
   const registry = getRuntimeBrowserPageRegistry(runtime)
-  for (const page of registry.listPages()) {
+  for (const page of registry.everyPage()) {
     if (
       page.pairedDeviceId === pairedDeviceId &&
       registry.retirePage(page.browserPageId, page.placement)

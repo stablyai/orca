@@ -11,7 +11,10 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
-import { growSpacedPathRanges } from './terminal-spaced-path-candidates'
+import {
+  detectQuotedSpacedPathRanges,
+  growSpacedPathRanges
+} from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
@@ -144,9 +147,21 @@ export function extractTerminalFileLinkReadings(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
+    withQuotedLineSuffix(link, markdown.remainingText)
+  // Growth already reads a quoted path whose first word has a separator.
+  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
-    links: [...claimingLinks, ...bare.links].sort(byStart),
-    guesses: [...spacedPaths, ...bare.guesses]
+    links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
+    guesses: [
+      ...spacedPaths,
+      ...bare.guesses,
+      ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
+        grownRanges.has(`${range.startIndex}:${range.endIndex}`)
+          ? []
+          : (toParsedTerminalFileLink(range) ?? [])
+      )
+    ].map(withLine)
   }
 }
 
@@ -155,6 +170,41 @@ export function extractTerminalFileLinks(
   windowsHost = false
 ): ParsedTerminalFileLink[] {
   return extractTerminalFileLinkReadings(lineText, windowsHost).links
+}
+
+// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
+// Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
+const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
+const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
+
+function withQuotedLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  QUOTED_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = QUOTED_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  const column = Number(match[3]) || null
+  // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
+  if (
+    match[2] !== undefined &&
+    column === null &&
+    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
+    JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
+  ) {
+    return link
+  }
+  return { ...link, line, column }
 }
 
 function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {

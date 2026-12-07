@@ -150,7 +150,7 @@ export function AgentCatalogRow({
         {/* A narrow row moves its controls to a second line rather than squeezing the name and command. */}
         <div className="min-w-32 flex-1 sm:min-w-48">
           {/* Badges overhang the name line so rows with one stay the same height; they truncate, never wrap. */}
-          <div className="flex min-w-0 items-center gap-2 [&>*+*]:-my-1 [&>*+*]:min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={toggleOpen}
@@ -167,7 +167,7 @@ export function AgentCatalogRow({
               <button
                 type="button"
                 onClick={openPermission}
-                className="flex rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="-my-1 flex min-w-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <SettingsBadge tone="accent" className="max-w-full">
                   <span className="truncate">
@@ -181,6 +181,7 @@ export function AgentCatalogRow({
                 label={label}
                 permission={permission}
                 onSelect={openPermission}
+                className="-my-1 min-w-0"
               />
             )}
           </div>

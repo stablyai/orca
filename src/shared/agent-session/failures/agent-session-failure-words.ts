@@ -22,7 +22,7 @@ import {
 } from './agent-session-usage-limit-words'
 import { commandRefusedByReason } from './agent-session-command-refusal-words'
 import { agent, attachmentProblemSentence } from './agent-session-attachment-failure-words'
-import { isDoubaoSharedServiceFailure } from '../../agent-launch/startup/doubao-shared-service-failure'
+import { isDoubaoSharedServiceStartFailure } from '../../agent-launch/startup/doubao-shared-service-failure'
 import { joinSentences } from '../../text/sentence-joining'
 import { modelUnavailableSentence } from './agent-session-model-failure-words'
 import { quotingPersonDetail } from './agent-session-failure-quoted-detail'
@@ -163,12 +163,11 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
 const FAILURE_SENTENCES = {
   ...SETUP_REFUSAL_SENTENCES,
   providerStartFailed: (context, fact, _surface, say) =>
-    context.agentName?.toLowerCase() === 'doubao' && isDoubaoSharedServiceFailure(fact.detail?.text)
-      ? say('doubaoSharedServiceUnavailable')
-      : joinSentences([
-          say('providerStartFailed', agent(say, context)),
-          ...startRetry(say, context)
-        ]),
+    joinSentences(
+      isDoubaoSharedServiceStartFailure(context.agentName, fact.detail?.text)
+        ? [say('doubaoSharedServiceUnavailable')]
+        : [say('providerStartFailed', agent(say, context)), ...startRetry(say, context)]
+    ),
   savedConversationMissing: (context, _fact, _surface, say) =>
     joinSentences([say('savedConversationMissing', agent(say, context)), say('startNewChat')]),
   claudeBackgroundSessionOwned: (context, _fact, _surface, say) =>
@@ -210,6 +209,7 @@ const FAILURE_SENTENCES = {
   providerUnavailable: namingAgent('providerUnavailable'),
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
+  permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   providerRejected: quotingForAgent('providerRejected', 'providerRejectedQuoted'),
   pluginInputRequired: (context, fact, _surface, say) =>

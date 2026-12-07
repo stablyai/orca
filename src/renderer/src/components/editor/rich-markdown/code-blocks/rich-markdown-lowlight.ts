@@ -205,13 +205,26 @@ function createRichMarkdownLowlightPlugin({
 }
 
 // CommonMark lets a fence sit up to three spaces in, e.g. a list item's 4-space fence; Tiptap's parser drops those.
-// Backticks only: marked 17 strips the fence indent from code text only for ``` fences, so ~~~ text would shift.
-const INDENTED_FENCE_START = /^ {1,3}(?=```)/
+// Marked 17 strips the fence indent from code text for ``` fences, but not for ~~~ fences, so dedent ~~~ lines here.
+const INDENTED_FENCE_START = /^( {1,3})(```|~~~)/
+
+function normalizeIndentedFenceToken<T extends { raw?: string; text?: string }>(token: T): T {
+  const match = token.raw ? INDENTED_FENCE_START.exec(token.raw) : null
+  if (!match || !token.raw) {
+    return token
+  }
+  const [, indent, fence] = match
+  const raw = token.raw.slice(indent.length)
+  if (fence !== '~~~' || typeof token.text !== 'string' || token.text.length === 0) {
+    return { ...token, raw }
+  }
+  const lineIndent = new RegExp(`^ {1,${indent.length}}`, 'gm')
+  return { ...token, raw, text: token.text.replace(lineIndent, '') }
+}
 
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
   parseMarkdown(token, helpers) {
-    const raw = token.raw?.replace(INDENTED_FENCE_START, '')
-    return CodeBlock.config.parseMarkdown?.({ ...token, raw }, helpers) ?? []
+    return CodeBlock.config.parseMarkdown?.(normalizeIndentedFenceToken(token), helpers) ?? []
   },
   renderMarkdown(node, helpers, context) {
     const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''

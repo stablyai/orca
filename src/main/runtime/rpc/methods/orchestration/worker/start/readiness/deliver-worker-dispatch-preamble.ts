@@ -12,8 +12,7 @@ import {
 } from '../../../../../../orchestration/addressing/orchestration-party'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
-  buildWindowsDispatchBriefPointer,
-  resolveBriefPointerCliCommand,
+  buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
@@ -153,9 +152,11 @@ export async function deliverWorkerDispatchPreamble(args: {
   const turn = usesBriefPointer
     ? {
         purpose: 'dispatch-brief-pointer' as const,
-        body: buildWindowsDispatchBriefPointer(
+        body: buildWindowsDispatchBriefPointerForTarget(
           args.dispatchId,
-          resolveBriefPointerCliCommand(cliTarget, args.devMode)
+          cliTarget,
+          args.devMode,
+          runtime
         ),
         operationId: args.requestId
       }

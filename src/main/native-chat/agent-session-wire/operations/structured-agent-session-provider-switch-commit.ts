@@ -16,19 +16,14 @@ import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-s
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
-import {
-  canRestorePreviousProviderHandleChain,
-  isProviderHandoffBoundaryIntact
-} from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
-import {
-  holdProviderSwitchQueuedTurns,
-  pickedSendTakenBack
-} from '../delivery/structured-agent-session-queued-pause'
+import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
+import { pickedSendTakenBack } from '../delivery/structured-agent-session-queued-pause'
 import {
   appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
   ensureCommittedProviderSwitchDivider,
-  hasConversationHistorySinceClear
+  hasConversationHistorySinceClear,
+  queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchHostContext = Pick<
@@ -114,18 +109,18 @@ export async function commitProviderSwitchOnRecord(
     session.journal,
     record.lease.runtimeFence
   )
-  const previousHandoff = isProviderHandoffBoundaryIntact(record)
+  const previousHandoff = switchRecord.isProviderHandoffBoundaryIntact(record)
     ? record.providerHandoff
     : undefined
   const fromProvider = previousHandoff?.fromProvider ?? record.provider
-  const restorePrevious = canRestorePreviousProviderHandleChain(
+  const restorePrevious = switchRecord.canRestorePreviousProviderHandleChain(
     record,
     target.provider,
     target.accountHome
   )
   const hadDividerId = previousHandoff?.dividerItemId
   const dividerItemId =
-    hasHistory && fromProvider !== target.provider
+    hasHistory && !restorePrevious && fromProvider !== target.provider
       ? (hadDividerId ?? `harness-switch:${session.journal.cursor().sequence}`)
       : undefined
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
@@ -141,8 +136,15 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
-  // Hold pre-switch queued submissions/cards before committing the switch so a failed hold never leaves them runnable on the new provider.
-  const heldQueuedTurns = await holdProviderSwitchQueuedTurns(session.journal, record)
+  let publishedJournal = false
+  // Tombstone before restoring or switching back so a crash never leaves a stale divider.
+  if ((restorePrevious || fromProvider === target.provider) && hadDividerId) {
+    await session.journal.appendTombstone(
+      { provider: 'orca', clientMessageId: hadDividerId },
+      { fence: record.lease.runtimeFence }
+    )
+    publishedJournal = true
+  }
   // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
   const switchedAtPosition = session.journal.physicalCursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
@@ -165,8 +167,7 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  let publishedJournal = heldQueuedTurns
-  if (hasHistory && dividerItemId) {
+  if (hasHistory && !restorePrevious && dividerItemId) {
     await appendHarnessSwitchDivider(session.journal, {
       dividerItemId,
       fromProvider,
@@ -174,12 +175,6 @@ export async function commitProviderSwitchOnRecord(
       toModel: target.options?.model,
       fence: updated.lease.runtimeFence
     })
-    publishedJournal = true
-  } else if (hadDividerId && fromProvider === target.provider) {
-    await session.journal.appendTombstone(
-      { provider: 'orca', clientMessageId: hadDividerId },
-      { fence: updated.lease.runtimeFence }
-    )
     publishedJournal = true
   }
   if (publishedJournal) {
@@ -256,7 +251,10 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
     provider: pending.provider,
     accountHome: pending.accountHome,
     options: pending.options,
-    permissionMode: pending.permissionMode
+    // A live downgrade after a queued pick staged holds through its commit.
+    permissionMode: pending.forSubmission
+      ? queuedPickPermissionMode(pending.provider, pending.permissionMode, latest.permissionMode)
+      : pending.permissionMode
   })
   return true
 }

@@ -8,6 +8,7 @@ import { isDsbHeadlessOneShotCommand } from './dsb-headless-command'
 import { isZCodeHeadlessOneShotCommand } from './zcode-headless-command'
 import { isPrimeAgentHeadlessOneShotCommand } from './prime-agent-headless-command'
 import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
+import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
@@ -22,6 +23,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   trae: isPrintModeHeadlessOneShotCommand,
   doubao: isDoubaoNonInteractiveCommand,
   'prime-agent': isPrimeAgentHeadlessOneShotCommand,
+  'minimax-code': isMiniMaxCodeNonInteractiveCommand,
   ante: isAnteHeadlessOneShotCommand,
   muse: isMuseHeadlessOneShotCommand,
   zcode: isZCodeHeadlessOneShotCommand,

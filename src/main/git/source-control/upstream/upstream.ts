@@ -34,6 +34,8 @@ type GitExecOptions = {
 }
 
 export function invalidateGitUpstreamStatusReads(): void {
+  divergedProbeEpoch += 1
+  divergedUpstreamProbes.clear()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
 }
 
@@ -55,6 +57,9 @@ type CachedDivergedUpstreamProbe = {
 
 // Patch equivalence depends on the two tips plus diff config/attributes; bound reuse for global/nested attributes drift.
 const DIVERGED_PROBE_MAX_AGE_MS = 5 * 60_000
+// Bound cache-scope metadata stats so a stalled FS falls through to the bounded Git walk.
+const DIVERGED_PROBE_SCOPE_TIMEOUT_MS = 2_000
+let divergedProbeEpoch = 0
 const divergedUpstreamProbes: CommitPairStore<CachedDivergedUpstreamProbe> = new Map()
 const COMMIT_OID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
@@ -65,12 +70,13 @@ async function readDivergedProbeScope(
   if (process.env.GIT_ATTR_SOURCE) {
     return null
   }
+  const epoch = divergedProbeEpoch
   const capturedAtMs = Date.now()
-  const pairScope = await readCommitPairScope(worktreePath, options)
-  if (pairScope === null) {
-    return null
-  }
   try {
+    const pairScope = await readCommitPairScope(worktreePath, options)
+    if (pairScope === null) {
+      return null
+    }
     const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
     if (!hostWorktreePath) {
       return null
@@ -83,7 +89,11 @@ async function readDivergedProbeScope(
       readFileStampComponent(path.join(commonDir, 'info', 'attributes')),
       readFileStampComponent(path.join(hostWorktreePath, '.gitattributes'))
     ])
+    if (epoch !== divergedProbeEpoch) {
+      return null
+    }
     const value = JSON.stringify([
+      epoch,
       options.wslDistro ?? null,
       worktreePath,
       pairScope,
@@ -93,6 +103,26 @@ async function readDivergedProbeScope(
     return canProveUnchangedByStamp({ value, newestTimestampMs, capturedAtMs }) ? value : null
   } catch {
     return null
+  }
+}
+
+async function readDivergedProbeScopeBounded(
+  worktreePath: string,
+  options: { wslDistro?: string }
+): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      readDivergedProbeScope(worktreePath, options),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), DIVERGED_PROBE_SCOPE_TIMEOUT_MS)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
   }
 }
 
@@ -149,7 +179,7 @@ async function probeDivergedUpstream(
     const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
     const scopeOptions = routed.wslDistro ? { wslDistro: routed.wslDistro } : {}
     const readScope = (): Promise<string | null> =>
-      readDivergedProbeScope(worktreePath, scopeOptions)
+      readDivergedProbeScopeBounded(worktreePath, scopeOptions)
     const scope = await readScope()
     const tips =
       scope === null ? null : await readDivergedTipOids(worktreePath, upstreamName, options)

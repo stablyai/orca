@@ -3,6 +3,8 @@ import {
   type AgentSessionMcpResult
 } from '../../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { mcpServerWorkspaceKeyOf } from '../../../../../../shared/mcp-servers/mcp-servers'
+import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { resolveBotMcpWorkspaceKey } from '../../../../../bots/bot-project-session-context'
 import { defineMethod } from '../../../core'
 import {
   refuseRemovedOrcaReconnect,
@@ -21,6 +23,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
   defineMethod({
     name: 'agentSession.mcp',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentSessionMcpParams,
     // MCP management talks to the running agent directly, outside the conversation's mutation queue.
     handler: async ({ sessionId, operation }, ctx): Promise<AgentSessionMcpResult> => {
@@ -51,7 +54,12 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
         operation.action === 'reconnect' && changes
           ? refuseRemovedOrcaReconnect(sessionId, operation.server, changes)
           : null
-      const workspaceKey = isBot ? null : mcpServerWorkspaceKeyOf(saved.location.workspaceId)
+      const workspaceKey = isBot
+        ? resolveBotMcpWorkspaceKey(
+            botOfHomeWorkspace(ctx.runtime.bots.list(), saved.location.workspaceId),
+            ctx.runtime
+          )
+        : mcpServerWorkspaceKeyOf(saved.location.workspaceId)
       const answer: AgentSessionMcpResult = refused
         ? refused
         : starting && operation.action === 'status'

@@ -64,6 +64,8 @@ export type OrchestrationCliTarget = {
   runsOnNativeWindows: boolean
   /** Present when the target agent is known; absent when unresolved so launch callers can fall back. */
   runsInAntigravity?: boolean
+  /** Resolved terminal/session agent when known, used to gate Windows pointer sandbox hints. */
+  agent?: string
   windowsToolShell?: WindowsWorkerCliContext
 }
 
@@ -89,21 +91,17 @@ export function resolveDispatchCliTarget(
   fallbackAgent?: string | null,
   handle?: string
 ): OrchestrationCliTarget {
-  if (observedAgent != null) {
-    return withDoubaoToolShell(
-      { ...target, runsInAntigravity: observedAgent === 'antigravity' },
-      observedAgent,
-      handle
-    )
+  const agent = observedAgent ?? target.agent ?? fallbackAgent ?? undefined
+  const runsInAntigravity =
+    observedAgent != null
+      ? observedAgent === 'antigravity'
+      : (target.runsInAntigravity ?? (fallbackAgent ? fallbackAgent === 'antigravity' : undefined))
+  const resolved = {
+    ...target,
+    ...(agent ? { agent } : {}),
+    ...(runsInAntigravity !== undefined ? { runsInAntigravity } : {})
   }
-  if (target.runsInAntigravity !== undefined || !fallbackAgent) {
-    return target
-  }
-  return withDoubaoToolShell(
-    { ...target, runsInAntigravity: fallbackAgent === 'antigravity' },
-    fallbackAgent,
-    handle
-  )
+  return agent ? withDoubaoToolShell(resolved, agent, handle) : resolved
 }
 
 /** Resolve delivery target; re-checks live foreground on reused explicit terminals that may switch provider during readiness wait. */
@@ -178,7 +176,7 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     return {
       cliCommand: localOrchestrationCliCommand(),
       runsOnNativeWindows: process.platform === 'win32',
-      ...(agent ? { runsInAntigravity: agent === 'antigravity' } : {})
+      ...(agent ? { agent, runsInAntigravity: agent === 'antigravity' } : {})
     }
   }
   let pty: RuntimePtyWorktreeRecord | null = null
@@ -216,7 +214,9 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
       (cliCommand === 'orca-dev'
         ? resolveTerminalOrchestrationCliCommand(terminal)
         : cliCommand) === 'orca',
-    ...(terminalAgent ? { runsInAntigravity: terminalAgent === 'antigravity' } : {})
+    ...(terminalAgent
+      ? { agent: terminalAgent, runsInAntigravity: terminalAgent === 'antigravity' }
+      : {})
   }
   return pty.connected ? withDoubaoToolShell(target, terminalAgent, handle) : target
 }
