@@ -1,7 +1,12 @@
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExternalLink, GitPullRequestArrow, LoaderCircle, Unlink } from 'lucide-react'
-import type { BitbucketConnectionStatus } from '../../../../../shared/bitbucket/bitbucket-credentials'
+import type {
+  BitbucketConnectArgs,
+  BitbucketConnectResult,
+  BitbucketConnectionStatus
+} from '../../../../../shared/bitbucket/bitbucket-credentials'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -25,12 +30,22 @@ import {
 } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
 import { usePreflightHostScope } from './preflight-host-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
+import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import { useHostIntegrationConnection } from '../task-trackers/use-host-integration-connection'
+import { BITBUCKET_ADAPTER } from './source-control-host-adapters'
 
 const API_TOKEN_DOCS_URL = 'https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/'
 const DEFAULT_API_BASE_URL = 'https://api.bitbucket.org/2.0'
 
-export function BitbucketIntegrationCard(): React.JSX.Element {
-  const card = usePreflightCardStatuses('bitbucket')
+export function BitbucketIntegrationCard({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
+  const card = usePreflightCardStatuses('bitbucket', hostScope)
+  if (hostScope && (!card.usesStore || hostScope.explicitlyPicked)) {
+    return <PickedBitbucketIntegrationCard card={card} hostScope={hostScope} />
+  }
   const target = card.host?.target ?? null
   const hostKey = !target
     ? 'pending'
@@ -38,39 +53,51 @@ export function BitbucketIntegrationCard(): React.JSX.Element {
       ? `environment:${target.environmentId}`
       : 'local'
   // Why keyed: switching hosts drops the other host's status and any half-typed secret.
-  return <BitbucketHostIntegrationCard key={hostKey} card={card} />
+  return <StoreBitbucketIntegrationCard key={hostKey} card={card} hostScope={hostScope} />
 }
 
-function BitbucketHostIntegrationCard({
-  card
+function PickedBitbucketIntegrationCard({
+  card,
+  hostScope
 }: {
   card: PreflightCardStatuses
+  hostScope: SettingsHostScope
+}): React.JSX.Element {
+  const host = useHostIntegrationConnection(hostScope, BITBUCKET_ADAPTER)
+  const { status } = host
+  const outdated = status instanceof BitbucketCredentialsHostOutdatedError
+  return (
+    <BitbucketHostIntegrationCard
+      key={hostScope.available ? host.hostKey : 'unavailable'}
+      card={card}
+      hostScope={hostScope}
+      target={hostScope.target}
+      connection={outdated ? null : status}
+      connectionLoadError={outdated ? status.message : null}
+      unreachableNote={host.unreachableNote ?? card.unreachableNote}
+      writeBlockedNote={host.writeBlockedNote}
+      checking={host.checking}
+      rechecking={host.rechecking}
+      connect={host.connect}
+      disconnect={() => host.disconnect()}
+      reloadConnection={host.recheck}
+    />
+  )
+}
+
+function StoreBitbucketIntegrationCard({
+  card,
+  hostScope
+}: {
+  card: PreflightCardStatuses
+  hostScope?: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  // Why the preflight host: the badge comes from it, so saves and status reads must go there too.
-  // Why only the target frozen: the key pins it, while the scope copy follows live focus changes.
+  // The card's key pins the host whose preflight supplied its status.
   const [target] = useState(card.host?.target ?? null)
-  const remoteHost = target?.kind === 'environment'
-  const accountScope = usePreflightHostScope(
-    card.host,
-    { kind: 'local' },
-    t(
-      'auto.components.settings.bitbucket.integration.card.scopeFollowsWorkspace',
-      'Checked on the host that runs the open workspace. Credentials saved here are stored on that host.'
-    )
-  )
-  const { statuses, unavailable, refresh } = card
-  const status = unavailable ? 'unavailable' : statuses.bitbucketStatus
-  const connected = status === 'connected'
   const mountedRef = useMountedRef()
-  const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
-  const accountScopeRowClass = useIntegrationSubordinateRowClass('text-xs')
   const [connection, setConnection] = useState<BitbucketConnectionStatus | null>(null)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [disconnecting, setDisconnecting] = useState(false)
-  const [disconnectError, setDisconnectError] = useState<string | null>(null)
   const [connectionLoadError, setConnectionLoadError] = useState<string | null>(null)
-  const connectionLoadFailed = connectionLoadError !== null
   const connectionLoadGenerationRef = useRef(0)
 
   // Read metadata only; mounting must not decrypt secrets or trigger keychain prompts.
@@ -104,6 +131,77 @@ function BitbucketHostIntegrationCard({
     void loadConnection()
   }, [loadConnection])
 
+  return (
+    <BitbucketHostIntegrationCard
+      card={card}
+      hostScope={hostScope}
+      target={target}
+      connection={connection}
+      connectionLoadError={connectionLoadError}
+      disconnect={async () => {
+        if (target) {
+          await bitbucketDisconnect(target)
+        }
+      }}
+      reloadConnection={loadConnection}
+    />
+  )
+}
+
+function BitbucketHostIntegrationCard({
+  card,
+  hostScope,
+  target,
+  connection,
+  connectionLoadError,
+  unreachableNote,
+  writeBlockedNote,
+  checking,
+  rechecking,
+  connect,
+  disconnect,
+  reloadConnection
+}: {
+  card: PreflightCardStatuses
+  hostScope?: SettingsHostScope
+  target: RuntimeClientTarget | null
+  connection: BitbucketConnectionStatus | null
+  connectionLoadError: string | null
+  unreachableNote?: string | null
+  writeBlockedNote?: string | null
+  checking?: boolean
+  rechecking?: boolean
+  connect?: (args: BitbucketConnectArgs) => Promise<BitbucketConnectResult>
+  disconnect: () => Promise<void>
+  reloadConnection: () => void | Promise<void>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const remoteHost = target?.kind === 'environment'
+  const accountScope = usePreflightHostScope(
+    card.host,
+    { kind: 'local' },
+    t(
+      'auto.components.settings.bitbucket.integration.card.scopeFollowsWorkspace',
+      'Checked on the host that runs the open workspace. Credentials saved here are stored on that host.'
+    ),
+    hostScope
+  )
+  const { statuses, unavailable, refresh } = card
+  const status =
+    unavailable || unreachableNote
+      ? 'unavailable'
+      : checking
+        ? 'checking'
+        : statuses.bitbucketStatus
+  const connected = status === 'connected'
+  const mountedRef = useMountedRef()
+  const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
+  const accountScopeRowClass = useIntegrationSubordinateRowClass('text-xs')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [disconnecting, setDisconnecting] = useState(false)
+  const [disconnectError, setDisconnectError] = useState<string | null>(null)
+  const connectionLoadFailed = connectionLoadError !== null
+  const canManage = !unreachableNote && !writeBlockedNote && (!connect || !connectionLoadFailed)
   const currentConnection = connectionLoadFailed ? null : connection
   const credentialStatusKnown = currentConnection !== null
   const envManaged = currentConnection?.source === 'environment'
@@ -122,7 +220,7 @@ function BitbucketHostIntegrationCard({
   const credentialSummary = [authModeLabel, baseUrlOverride].filter(Boolean).join(' · ')
 
   const reloadCardState = (): void => {
-    void loadConnection()
+    void reloadConnection()
     refresh()
   }
 
@@ -133,7 +231,7 @@ function BitbucketHostIntegrationCard({
     setDisconnecting(true)
     setDisconnectError(null)
     try {
-      await bitbucketDisconnect(target)
+      await disconnect()
     } catch (error) {
       // Surface deletion failures; otherwise disconnect silently repaints as still connected.
       if (mountedRef.current) {
@@ -148,8 +246,12 @@ function BitbucketHostIntegrationCard({
     } finally {
       if (mountedRef.current) {
         setDisconnecting(false)
+        if (connect) {
+          refresh()
+        } else {
+          reloadCardState()
+        }
       }
-      reloadCardState()
     }
   }
 
@@ -178,7 +280,10 @@ function BitbucketHostIntegrationCard({
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={tokenProviderStatusLabel({ configured: connected, status }, t)}
       actions={
-        status !== 'checking' && !envManaged && (credentialStatusKnown || connectionLoadFailed) ? (
+        status !== 'checking' &&
+        canManage &&
+        !envManaged &&
+        (credentialStatusKnown || connectionLoadFailed) ? (
           <Button
             variant={storedCredential ? 'outline' : 'default'}
             size="sm"
@@ -229,7 +334,7 @@ function BitbucketHostIntegrationCard({
                   <p className="truncate text-xs text-muted-foreground">{credentialSummary}</p>
                 ) : null}
               </div>
-              {storedCredential ? (
+              {storedCredential && canManage ? (
                 <button
                   onClick={() => void handleDisconnect()}
                   disabled={disconnecting}
@@ -254,7 +359,10 @@ function BitbucketHostIntegrationCard({
               {connectionLoadError}
             </p>
           ) : null}
-          {credentialStatusKnown ? (
+          {unreachableNote || writeBlockedNote ? (
+            <p className="text-xs text-muted-foreground">{unreachableNote ?? writeBlockedNote}</p>
+          ) : null}
+          {credentialStatusKnown && !unreachableNote && !writeBlockedNote ? (
             <BitbucketCardNote
               envManaged={envManaged}
               status={status}
@@ -276,7 +384,7 @@ function BitbucketHostIntegrationCard({
                 )}
               </Button>
             ) : null}
-            <Button variant="ghost" size="sm" onClick={reloadCardState}>
+            <Button variant="ghost" size="sm" onClick={reloadCardState} disabled={rechecking}>
               {t(
                 'auto.components.settings.token.source.control.integration.cards.793a06e899',
                 'Re-check'
@@ -286,7 +394,7 @@ function BitbucketHostIntegrationCard({
         </IntegrationCardDetails>
       ) : null}
 
-      {target ? (
+      {target && canManage ? (
         <BitbucketCredentialsDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
@@ -295,7 +403,8 @@ function BitbucketHostIntegrationCard({
           initialBaseUrl={currentConnection?.baseUrl}
           environmentManaged={envManaged}
           target={target}
-          onConnected={reloadCardState}
+          connect={connect}
+          onConnected={connect ? refresh : reloadCardState}
         />
       ) : null}
     </IntegrationCardShell>

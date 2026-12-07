@@ -31,8 +31,10 @@ const READ_INTEGRATION_WRITES: Record<
   (settings: HostSettingsReply) => boolean
 > = {
   linear: (settings) => hostAcceptsIntegrationWrite(settings, 'linear'),
-  jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira')
+  jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira'),
+  bitbucket: (settings) => hostAcceptsIntegrationWrite(settings, 'bitbucket')
 }
+const NO_WRITE_GATE = (): boolean => true
 
 type HostRead<Status> =
   | { state: 'loading' }
@@ -75,7 +77,7 @@ export type HostIntegrationAdapter<
   TestArg,
   DisconnectArg
 > = {
-  integration: HostOwnedIntegration
+  integration?: HostOwnedIntegration
   notConnected: Status
   readStatus: (
     target: RuntimeClientTarget,
@@ -131,10 +133,10 @@ export function useHostIntegrationConnection<
     setContact({ hostKey, connected: hostConnected, lost: !hostConnected })
   }
   // A paired browser changes its own server as before, so it asks nothing first.
-  const gatedEnvironmentId = isWebClientLocation() ? null : environmentId
+  const gatedEnvironmentId = !adapter.integration || isWebClientLocation() ? null : environmentId
   const writes = useServerSettingValue({
     environmentId: available ? gatedEnvironmentId : null,
-    read: READ_INTEGRATION_WRITES[adapter.integration],
+    read: adapter.integration ? READ_INTEGRATION_WRITES[adapter.integration] : NO_WRITE_GATE,
     updateFailedMessage: ''
   })
   const [read, setRead] = useState<ShownRead<Status>>(null)

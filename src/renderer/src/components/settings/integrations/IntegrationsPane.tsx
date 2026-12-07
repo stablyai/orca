@@ -52,19 +52,19 @@ export function IntegrationsPane({
           )}
         >
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.github}>
-            <GitHubIntegrationCard />
+            <GitHubIntegrationCard hostScope={hostScope} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitlab}>
-            <GitLabIntegrationCard />
+            <GitLabIntegrationCard hostScope={hostScope} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.bitbucket}>
-            <BitbucketIntegrationCard />
+            <BitbucketIntegrationCard hostScope={hostScope} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.azuredevops}>
-            <AzureDevOpsIntegrationCard />
+            <AzureDevOpsIntegrationCard hostScope={hostScope} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
-            <GiteaIntegrationCard />
+            <GiteaIntegrationCard hostScope={hostScope} />
           </ProviderRow>
         </SettingsGroup>
 

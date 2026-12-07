@@ -4,6 +4,7 @@ export type SettingsHostScope = {
   target: RuntimeClientTarget
   /** Missing saved hosts must not silently fall back to another host. */
   available: boolean
+  explicitlyPicked?: boolean
 }
 
 export const LOCAL_SETTINGS_HOST_SCOPE: SettingsHostScope = {
@@ -29,6 +30,7 @@ export function resolveSettingsHostScope(args: {
   }
   return {
     target: { kind: 'environment', environmentId },
+    ...(args.choice?.kind === 'environment' ? { explicitlyPicked: true } : {}),
     // An unhydrated catalog does not prove the server was removed.
     available: !args.catalogHydrated || args.savedEnvironmentIds.includes(environmentId)
   }

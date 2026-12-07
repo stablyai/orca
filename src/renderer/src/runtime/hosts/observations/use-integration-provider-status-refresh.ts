@@ -7,10 +7,12 @@ import {
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import { useStorePreflightForHost } from '@/components/integrations/source-control/source-control-preflight-card-status'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 
 export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScope): void {
+  const usesStorePreflight = useStorePreflightForHost(hostScope)
   const settings = useAppStore((s) => s.settings)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
@@ -45,12 +47,13 @@ export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScop
     // Reopening re-asks only while a CLI is not signed in, so an outside sign-in shows up and a ready card never re-probes.
     const status = useAppStore.getState().preflightStatus
     if (
+      usesStorePreflight &&
       status &&
       (!status.gh.authenticated || (status.glab?.installed && !status.glab.authenticated))
     ) {
       void refreshPreflightStatus()
     }
-  }, [expectedPreflightContextKey, refreshPreflightStatus])
+  }, [expectedPreflightContextKey, refreshPreflightStatus, usesStorePreflight])
 
   useEffect(() => {
     if (!skipTaskTrackers && (!linearStatusCurrent || !linearStatusChecked)) {
@@ -59,11 +62,12 @@ export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScop
     if (!skipTaskTrackers && (!jiraStatusCurrent || !jiraStatusChecked)) {
       void checkJiraConnection()
     }
-    if (!preflightStatusCurrent || !preflightStatusChecked) {
+    if (usesStorePreflight && (!preflightStatusCurrent || !preflightStatusChecked)) {
       void refreshPreflightStatus()
     }
   }, [
     skipTaskTrackers,
+    usesStorePreflight,
     checkJiraConnection,
     checkLinearConnection,
     jiraStatusChecked,

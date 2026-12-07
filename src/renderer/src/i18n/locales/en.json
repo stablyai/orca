@@ -2636,7 +2636,8 @@
         "serverUrlLabel": "Gitea server URL",
         "saveServerUrl": "Save",
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.",
-        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories."
+        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.",
+        "configureOnHostMessage": "Public repositories are detected from their git remote. For private repositories, set <tokenEnv>{{tokenEnv}}</tokenEnv> and <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> on the selected host."
       }
     },
     "deleteAccount": {
@@ -25813,6 +25814,13 @@
         "disconnectFailed": "Couldn't disconnect Jira.",
         "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
+      },
+      "bitbucket": {
+        "updateHostToChange": "Update Orca on {{host}} to change its Bitbucket credentials from here.",
+        "hostUnreachable": "Couldn't read Bitbucket credentials from {{host}}."
+      },
+      "reviewProviders": {
+        "hostUnreachable": "Couldn't read review provider status from {{host}}."
       },
       "statusUnavailable": "Unavailable"
     }

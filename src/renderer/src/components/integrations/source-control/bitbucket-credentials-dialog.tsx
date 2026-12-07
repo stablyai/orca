@@ -16,6 +16,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type {
+  BitbucketConnectArgs,
+  BitbucketConnectResult
+} from '../../../../../shared/bitbucket/bitbucket-credentials'
 import { bitbucketConnect } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { bitbucketConnectErrorText } from '@/lib/source-control/remote/bitbucket-connect-error-copy'
@@ -37,6 +41,7 @@ type BitbucketCredentialsDialogProps = {
   environmentManaged?: boolean
   /** The host the card shows; secrets go only there, never to another host. */
   target: RuntimeClientTarget
+  connect?: (args: BitbucketConnectArgs) => Promise<BitbucketConnectResult>
   onConnected?: () => void
   overlayClassName?: string
 }
@@ -49,6 +54,7 @@ export function BitbucketCredentialsDialog({
   initialBaseUrl,
   environmentManaged = false,
   target,
+  connect,
   onConnected,
   overlayClassName
 }: BitbucketCredentialsDialogProps): React.JSX.Element {
@@ -126,7 +132,8 @@ export function BitbucketCredentialsDialog({
     setConnectState('connecting')
     setConnectError(null)
     try {
-      const result = await bitbucketConnect(target, {
+      const save = connect ?? ((args: BitbucketConnectArgs) => bitbucketConnect(target, args))
+      const result = await save({
         authMode,
         accessToken: isTokenMode ? accessToken.trim() : null,
         email: isTokenMode ? null : email.trim(),
