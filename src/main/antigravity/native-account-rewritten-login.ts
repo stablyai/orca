@@ -30,6 +30,26 @@ export class AntigravityRewrittenLoginIdentity {
     private readonly now: () => number = Date.now
   ) {}
 
+  async identifyForLaunch(
+    current: AntigravityNativeCredential
+  ): Promise<AntigravityCredentialIdentity | null> {
+    if (current.identity) {
+      return current.identity
+    }
+    if (this.last?.accessToken !== current.accessToken) {
+      // Google rejects an expired access token, which agy refreshes on its next run; what Google
+      // said about it while it worked still holds.
+      if (current.accessTokenExpiresAt !== null && current.accessTokenExpiresAt <= this.now()) {
+        return null
+      }
+      this.last = {
+        accessToken: current.accessToken,
+        identity: this.lookup()(current.accessToken).catch(() => null)
+      }
+    }
+    return this.last.identity
+  }
+
   async identify(
     current: AntigravityNativeCredential | null,
     accounts: readonly StoredAntigravityAccount[],
@@ -43,18 +63,7 @@ export class AntigravityRewrittenLoginIdentity {
     ) {
       return current
     }
-    if (this.last?.accessToken !== current.accessToken) {
-      // Google rejects an expired access token, which agy refreshes on its next run; what Google
-      // said about it while it worked still holds.
-      if (current.accessTokenExpiresAt !== null && current.accessTokenExpiresAt <= this.now()) {
-        return current
-      }
-      this.last = {
-        accessToken: current.accessToken,
-        identity: this.lookup()(current.accessToken).catch(() => null)
-      }
-    }
-    const identity = await this.last.identity
+    const identity = await this.identifyForLaunch(current)
     return identity ? { ...current, identity } : current
   }
 
@@ -103,6 +112,7 @@ export async function saveAntigravityLogin(
   options: AntigravityLoginSaveOptions | undefined,
   deps: {
     store: AntigravityAccountStore
+    withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
     readNative: () => Promise<AntigravityNativeCredential | null>
     now: () => number
     matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
@@ -122,34 +132,42 @@ export async function saveAntigravityLogin(
   current: AntigravityNativeCredential
   savedId: string | null
 }> {
-  const existing = vault.accounts.find((entry) => deps.matches(entry, current))
-  if (existing) {
-    if (await deps.savedAs(vault, existing.id, options?.replacing)) {
-      await deps.store.write(vault)
-    }
-    return { vault, current, savedId: existing.id }
+  if (vault.accounts.some((entry) => deps.matches(entry, current))) {
+    return deps.withVaultWrite(async () => {
+      const latest = await deps.store.read()
+      const existing = latest.accounts.find((entry) => deps.matches(entry, current))
+      if (existing) {
+        if (await deps.savedAs(latest, existing.id, options?.replacing)) {
+          await deps.store.write(latest)
+        }
+        return { vault: latest, current, savedId: existing.id }
+      }
+      return { vault: latest, current, savedId: null }
+    })
   }
   const identity = await deps.identifyToSave(current, options)
   if (!current.identity && (await deps.readNative())?.contents !== current.contents) {
     throw new Error('The native Antigravity account changed. Save the current account again.')
   }
   const identified = { ...current, identity }
-  const latest = await deps.store.read()
-  if (!latest.accounts.some((entry) => deps.matches(entry, identified))) {
-    const timestamp = deps.now()
-    latest.accounts.push({
-      id: randomUUID(),
-      email: identity?.email ?? null,
-      subject: identity?.subject ?? null,
-      authMethod: current.authMethod,
-      credentials: current.contents,
-      createdAt: timestamp,
-      updatedAt: timestamp
-    })
-  }
-  deps.updateSnapshot(latest, identified)
-  const kept = latest.accounts.find((entry) => deps.matches(entry, identified))
-  await deps.savedAs(latest, kept?.id, options?.replacing)
-  await deps.store.write(latest)
-  return { vault: latest, current: identified, savedId: kept?.id ?? null }
+  return deps.withVaultWrite(async () => {
+    const latest = await deps.store.read()
+    if (!latest.accounts.some((entry) => deps.matches(entry, identified))) {
+      const timestamp = deps.now()
+      latest.accounts.push({
+        id: randomUUID(),
+        email: identity?.email ?? null,
+        subject: identity?.subject ?? null,
+        authMethod: current.authMethod,
+        credentials: current.contents,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      })
+    }
+    deps.updateSnapshot(latest, identified)
+    const kept = latest.accounts.find((entry) => deps.matches(entry, identified))
+    await deps.savedAs(latest, kept?.id, options?.replacing)
+    await deps.store.write(latest)
+    return { vault: latest, current: identified, savedId: kept?.id ?? null }
+  })
 }

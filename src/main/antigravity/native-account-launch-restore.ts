@@ -34,12 +34,13 @@ export type AntigravityLaunchPrepareDeps = {
   ) => Promise<{
     vault: Awaited<ReturnType<AntigravityAccountStore['read']>>
     current: AntigravityNativeCredential | null
+    fingerprint: string | null
   }>
-  identifyToSave: (
+  identifyForLaunch: (
     current: AntigravityNativeCredential
   ) => Promise<AntigravityCredentialIdentity | null>
   readNative: () => Promise<AntigravityNativeCredential | null>
-  now: () => number
+  persistVerifiedLogin: (fingerprint: string) => Promise<void>
   saveCurrentLogin: (
     vault: AntigravityAccountVault,
     current: AntigravityNativeCredential,
@@ -77,10 +78,22 @@ function logNativeAccountMismatch(
   })
 }
 
+async function nativeLoginStillMatches(
+  deps: AntigravityLaunchPrepareDeps,
+  contents: string,
+  fingerprint: string | null
+): Promise<boolean> {
+  if (fingerprint !== null) {
+    const after = await deps.readWithoutPrompt?.()
+    return Boolean(after && 'fingerprint' in after && after.fingerprint === fingerprint)
+  }
+  return (await deps.readNative())?.contents === contents
+}
+
 async function saveUnsavedNativeLogin(
   deps: AntigravityLaunchPrepareDeps,
-  vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
+  fingerprint: string | null,
   replacing: string
 ): Promise<
   | {
@@ -91,24 +104,16 @@ async function saveUnsavedNativeLogin(
     }
   | { status: 'unidentified' | 'ambiguous' | 'changed' }
 > {
-  let identified = current
-  if (!identified.identity) {
-    if (
-      vault.accounts.some((account) => account.subject) ||
-      (identified.accessTokenExpiresAt !== null && identified.accessTokenExpiresAt <= deps.now())
-    ) {
-      return { status: 'unidentified' }
-    }
-    const identity = await deps.identifyToSave(identified).catch(() => null)
-    if (!identity?.subject) {
-      return { status: 'unidentified' }
-    }
-    if ((await deps.readNative())?.contents !== identified.contents) {
-      return { status: 'changed' }
-    }
-    identified = { ...identified, identity }
+  const identity = current.identity ?? (await deps.identifyForLaunch(current))
+  if (!identity?.subject) {
+    return { status: 'unidentified' }
   }
-  const latest = current.identity ? vault : await deps.store.read()
+  const identified = current.identity ? current : { ...current, identity }
+  // Confirm native credentials did not change during identity lookup before saving/launching as them.
+  if (!(await nativeLoginStillMatches(deps, identified.contents, fingerprint))) {
+    return { status: 'changed' }
+  }
+  const latest = await deps.store.read()
   if (latest.accounts.filter((entry) => deps.matches(entry, identified)).length > 1) {
     return { status: 'ambiguous' }
   }
@@ -158,7 +163,7 @@ async function prepareLogin(
     if (settledNow !== null) {
       return settledNow
     }
-    const { vault, current } = await deps.reconcile(undefined, quietNow)
+    const { vault, current, fingerprint } = await deps.reconcile(undefined, quietNow)
     seen.login = current
     const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
     if (!vault.selectedAccountId || (selected && current && deps.matches(selected, current))) {
@@ -186,7 +191,9 @@ async function prepareLogin(
       throw new Error('Antigravity sign-in is in progress. Finish it, then launch agy again.')
     }
     if (holders.length === 0) {
-      const saved = quiet ? null : await saveUnsavedNativeLogin(deps, vault, current, selected.id)
+      const saved = quiet
+        ? null
+        : await saveUnsavedNativeLogin(deps, current, fingerprint, selected.id)
       if (!saved || saved.status !== 'saved') {
         warn(saved ? `blocked-${saved.status}` : 'blocked-quiet')
         throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
@@ -194,8 +201,8 @@ async function prepareLogin(
       if (saved.vault.selectedAccountId !== saved.savedId) {
         throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
       }
-      if (quietNow && 'fingerprint' in quietNow) {
-        await deps.logins.known(saved.vault, quietNow.fingerprint, true)
+      if (fingerprint !== null) {
+        await deps.persistVerifiedLogin(fingerprint)
       }
       warn('saved-and-launched-native', saved.current)
       return saved.savedId

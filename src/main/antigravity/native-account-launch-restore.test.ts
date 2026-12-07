@@ -193,4 +193,99 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(h.getNative()).toBe(nativeB)
     expect(h.getVault()).toEqual(beforeVault)
   })
+
+  it.each([false, true])(
+    'blocks instead of saving B when native changes to C during reconcile identity lookup (keychain=%s)',
+    async (keychain) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const h = harness(credential('a', 1), { keychain })
+      const a = (await h.service.addCurrentAccount()).activeAccountId!
+      await h.service.selectAccount(a)
+
+      const nativeB = refreshedWithoutIdToken(2, 'refresh-b')
+      const nativeC = credential('c', 3)
+      h.setNative(nativeB)
+      h.lookupIdentity.mockImplementationOnce(async () => {
+        h.setNative(nativeC)
+        return {
+          issuer: 'https://accounts.google.com',
+          subject: 'b',
+          email: 'b@example.invalid'
+        }
+      })
+
+      await expect(h.service.prepareForLaunch()).rejects.toThrow(
+        'native Antigravity account changed'
+      )
+      expect(h.getNative()).toBe(nativeC)
+      expect(h.getVault()).toMatchObject({
+        selectedAccountId: a,
+        accounts: [{ id: a, subject: 'a' }]
+      })
+      expect(warn).toHaveBeenCalledWith(
+        '[antigravity] launch native account mismatch:',
+        expect.objectContaining({ outcome: 'blocked-changed' })
+      )
+    }
+  )
+
+  it('preserves a concurrent renameAccount completed while auto-save awaits savedAs', async () => {
+    const h = harness(credential('a', 1), { keychain: true })
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(a)
+
+    // Leave an unidentified verifiedLogin entry so savedAs() awaits readWithoutPrompt().
+    const vault = h.getVault()
+    vault.verifiedLogin = {
+      fingerprint: 'revision-stale',
+      email: null,
+      subject: null,
+      authMethod: 'consumer',
+      accountId: null,
+      expiryRead: true
+    }
+    await h.store.write(vault)
+
+    const nativeB = credential('b', 2)
+    h.setNative(nativeB)
+    let releaseRead!: () => void
+    let savedAsReached!: () => void
+    const reached = new Promise<void>((resolve) => {
+      savedAsReached = resolve
+    })
+    const origQuiet = h.backend.readWithoutPrompt!
+    let calls = 0
+    h.backend.readWithoutPrompt = vi.fn(async () => {
+      calls += 1
+      // Call 1: quietNow in restore(), Call 2: read() after-check, Call 3: nativeLoginStillMatches(), Call 4: savedAs().
+      if (calls === 4) {
+        savedAsReached()
+        await new Promise<void>((resolve) => {
+          releaseRead = resolve
+        })
+      }
+      return origQuiet()
+    })
+
+    const launch = h.service.prepareForLaunch()
+    await reached
+    const rename = h.service.renameAccount(a, 'Work account')
+    releaseRead()
+    await Promise.all([launch, rename])
+
+    expect(h.getVault().accounts.find((entry) => entry.id === a)?.displayName).toBe('Work account')
+  })
+
+  it('caches a failed launch identity lookup per access token when all saved accounts are unnamed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = harness(refreshedWithoutIdToken(1, 'refresh-a'))
+    const a = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
+    await h.service.selectAccount(a)
+    h.lookupIdentity.mockClear()
+
+    h.setNative(refreshedWithoutIdToken(2, 'refresh-b'))
+    await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
+    await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
+    expect(h.lookupIdentity).toHaveBeenCalledTimes(1)
+  })
 })

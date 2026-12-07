@@ -156,6 +156,7 @@ export class AntigravityAccountService {
   ) {
     return saved.saveAntigravityLogin(vault, current, options, {
       store: this.store,
+      withVaultWrite: this.withVaultWrite,
       readNative: () => this.backend.read(),
       now: this.now,
       matches: (account, login) => this.matches(account, login),
@@ -225,10 +226,17 @@ export class AntigravityAccountService {
         launchRestore: this.launchRestore,
         isPrompting: () => this.prompting > 0,
         matches: (account, current) => this.matches(account, current),
-        reconcile: (id, quiet) => this.reconcile(id, quiet).then(commit.requireVerifiedLogin),
-        identifyToSave: (current) => this.rewrittenLogins.identifyToSave(current),
+        reconcile: async (id, quiet) => {
+          const result = await this.reconcile(id, quiet)
+          commit.requireVerifiedLogin(result)
+          return result
+        },
+        identifyForLaunch: (current) => this.rewrittenLogins.identifyForLaunch(current),
         readNative: () => this.backend.read(),
-        now: this.now,
+        persistVerifiedLogin: (fingerprint) =>
+          this.withVaultWrite(async () => {
+            await this.logins.known(await this.store.read(), fingerprint, true)
+          }),
         saveCurrentLogin: (vault, current, replacing) =>
           this.saveCurrentLogin(vault, current, { replacing }),
         switchNative: (selected, current) => this.switchNative(selected, current),
@@ -287,7 +295,7 @@ export class AntigravityAccountService {
     if (current && this.updateSnapshot(vault, current)) {
       await this.store.write(vault)
     }
-    return { vault, current }
+    return { vault, current, fingerprint: native.fingerprint }
   }
 
   private updateSnapshot(vault: AntigravityAccountVault, current: AntigravityNativeCredential) {
