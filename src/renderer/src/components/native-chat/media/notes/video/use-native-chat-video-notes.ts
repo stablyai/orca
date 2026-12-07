@@ -66,6 +66,10 @@ export function useNativeChatVideoNotes({
     frames.capturing,
     NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS
   )
+  const addingSlow = useNativeChatDelayedFlag(
+    editor.locked,
+    NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS
+  )
   const noteTimes = useMemo(
     () => groupNativeChatNotesByFrame(notes).flatMap((group) => group[0]?.time ?? []),
     [notes]
@@ -140,8 +144,8 @@ export function useNativeChatVideoNotes({
             annotateReason,
             annotating,
             capturing: capturingSlow,
-            // Play and seek are refused meanwhile: this line says why.
-            adding: editor.locked,
+            // Play and seek are refused meanwhile: this line says why, once it takes long enough.
+            adding: addingSlow,
             size: player.size,
             shownScale,
             devicePixelRatio: window.devicePixelRatio

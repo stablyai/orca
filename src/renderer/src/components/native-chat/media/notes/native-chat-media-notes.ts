@@ -183,26 +183,31 @@ export function nativeChatNotesText(
   return [`Notes on ${media}:`, ...frames].join('\n')
 }
 
-/** A head that starts notes text: an image's, or a video frame's "At 0:01.2 (name.png):", whatever
- *  name the image was stored under. */
-const SENT_NOTES_HEAD =
-  /^(?:Notes on .+ \(numbered marks in the attached image\)|At \d+:\d{2}(?:\.\d{1,3})?(?: \(.+\))?):$/
+/** The head of an image's notes. */
+const SENT_IMAGE_NOTES_HEAD = /^Notes on .+ \(numbered marks in the attached image\):$/
+/** The head of a video's notes, always followed by its first frame's head. */
+const SENT_VIDEO_NOTES_HEAD = /^Notes on .+:$/
+/** A video frame's head, "At 0:01.2 (name.png):", whatever name the image was stored under. */
+const SENT_FRAME_NOTES_HEAD = /^At \d+:\d{2}(?:\.\d{1,3})?(?: \(.+\))?:$/
 
 /** The highest note number already drawn into the marked images of a sent message, read from the
- *  notes text it carries, so new notes on one of those images continue after it. */
+ *  notes text it carries, so new notes on one of those images continue after it. A frame's head
+ *  counts only inside a video's notes, so a line of the user's own such as "At 1:05:" over a
+ *  numbered list is not taken for one. */
 export function nativeChatSentNotesNumberMax(text: string): number {
   let max = 0
-  let inNotes = false
+  // 'video' is a video's head, waiting for its first frame; 'image' and 'frame' take numbered lines.
+  let state: 'none' | 'video' | 'image' | 'frame' = 'none'
   for (const line of text.split(/\r?\n/)) {
-    if (SENT_NOTES_HEAD.test(line)) {
-      inNotes = true
-      continue
-    }
-    const numbered = inNotes ? /^(\d+)\. /.exec(line) : null
+    const numbered = state === 'image' || state === 'frame' ? /^(\d+)\. /.exec(line) : null
     if (numbered) {
       max = Math.max(max, Number(numbered[1]))
+    } else if (SENT_IMAGE_NOTES_HEAD.test(line)) {
+      state = 'image'
+    } else if ((state === 'video' || state === 'frame') && SENT_FRAME_NOTES_HEAD.test(line)) {
+      state = 'frame'
     } else {
-      inNotes = false
+      state = SENT_VIDEO_NOTES_HEAD.test(line) ? 'video' : 'none'
     }
   }
   return max

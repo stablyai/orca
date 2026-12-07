@@ -15,7 +15,10 @@ import {
 import { removeImageWithReferences } from '../../composer/editor/native-chat-composer-image-references'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { drawNativeChatNotesImage } from './native-chat-media-notes-draw'
-import { reserveNativeChatMediaBytes } from './native-chat-media-ledger'
+import {
+  NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES,
+  reserveNativeChatMediaBytes
+} from './native-chat-media-ledger'
 import {
   NativeChatNotesBlockedError,
   NativeChatNotesBusyError,
@@ -177,6 +180,8 @@ export async function attachNativeChatNotes(args: {
   }
   try {
     const prepared: PreparedNotesImage[] = []
+    // What this hand-off's own drawn images take of the share so far.
+    let preparedBytes = 0
     // Named as the notes text names them, with the same digits for every frame.
     const digits = nativeChatNoteTimeDigits(notes)
     // One at a time, so only one full-size canvas exists at once; each keeps only its PNG bytes.
@@ -188,12 +193,18 @@ export async function attachNativeChatNotes(args: {
       )
       taken.add(image.fileName)
       const release = reserveNativeChatMediaBytes('prepared', image.png.byteLength)
-      // The room is held by other hand-offs or open viewers, not taken by this image: it frees.
       if (!release) {
-        throw new NativeChatNotesBusyError()
+        // Kept frames have a share of their own, so only drawn images count here: this hand-off's
+        // own past the whole share can never fit (too large); otherwise other hand-offs still
+        // running hold the room, and it frees as they finish (busy).
+        const own = preparedBytes + image.png.byteLength
+        throw own > NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES
+          ? new NativeChatNotesTooLargeError()
+          : new NativeChatNotesBusyError()
       }
       held.push(release)
       prepared.push(image)
+      preparedBytes += image.png.byteLength
     }
     for (const image of prepared) {
       const attach = stillTaking().attachGeneratedImage

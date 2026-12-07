@@ -159,6 +159,12 @@ it('writes one head, then each frame with its time and file name, as the files a
   expect(nativeChatSentNotesNumberMax(text)).toBe(3)
 })
 
+it('a line of the user’s own like a frame’s head never raises the numbering', () => {
+  const own = 'At 1:05:\n7. buy milk'
+  expect(nativeChatSentNotesNumberMax(own)).toBe(0)
+  expect(nativeChatSentNotesNumberMax(`Notes on demo.mp4:\n${own}`)).toBe(7)
+})
+
 it('a line break in the video’s name never starts a line of the notes text', async () => {
   const { destination } = chat()
   await attachNativeChatNotes({
