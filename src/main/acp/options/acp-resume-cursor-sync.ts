@@ -48,10 +48,10 @@ export async function completeAcpHandshakeLink(
     options.adoptLaunchModel(launch.launchModel)
   }
   const resumeModel =
-    !kept && started.kind !== 'new'
+    started.kind !== 'new'
       ? backend?.resumeModel?.(launch.resume?.cursor, started.response, options)
       : undefined
-  if (resumeModel && !resumeModel.confirmed) {
+  if (!kept && resumeModel && !resumeModel.confirmed) {
     const { model } = resumeModel
     const write = options.write('model', model)
     if (!write) {
@@ -78,7 +78,7 @@ export async function completeAcpHandshakeLink(
     launch,
     started,
     options,
-    restoredModel: resumeModel?.model,
+    restoredModel: kept ? undefined : resumeModel?.model,
     takeover,
     fence: acquire.fence,
     now: (deps.now ?? Date.now)(),

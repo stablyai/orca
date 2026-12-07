@@ -133,18 +133,20 @@ export class AcpStructuredOptions {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
       this.selectorProof = null
-    } else if (this.selectorProof) {
+    } else if (this.selectorProof && !this.selectorProof.resumeModel) {
       this.selectorProof = { ...this.selectorProof, effort: this.currentValues().effort }
     }
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
-    if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
+    if (!value || this.resolvesConfig || this.unobservedCurrent.has(key)) {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
     const restoredModel = key === 'model' ? this.selectorProof?.resumeModel : undefined
-    return value.length > 0 && (restoredModel === native || this.currentValues()[key] === native)
+    return (
+      restoredModel === native || (!this.picked.has(key) && this.currentValues()[key] === native)
+    )
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
@@ -179,7 +181,12 @@ export class AcpStructuredOptions {
       ;['effort', 'fastMode', 'thinking'].forEach((k) => this.appliedInput.delete(k))
     }
     this.notePick(key)
-    this.adoptOwnWrite(key, value)
+    // An already-satisfied pick leaves the observed model and effort intact.
+    if (this.selectorProof?.resumeModel) {
+      this.appliedInput.set(key, value)
+    } else {
+      this.adoptOwnWrite(key, value)
+    }
     return true
   }
 

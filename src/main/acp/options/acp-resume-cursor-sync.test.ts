@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
-import { applyAcpSessionOption } from './acp-session-option-write'
+import { applyAcpSessionOption, writeAcpSessionOption } from './acp-session-option-write'
 import {
+  bindAcpResumeCursor,
   buildAcpHandshakeLink,
   completeAcpHandshakeLink,
   syncAcpResumeCursor
@@ -17,6 +18,15 @@ const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 it.each([
   ['the saved variant is active', 'copilot/gemini-4-neon:low', 'low', 'low', 'unchanged'],
+  ['a reattached agent kept the saved variant', 'copilot/gemini-4-neon:low', 'low', 'low', 'kept'],
+  [
+    'a reattached agent reports a later variant',
+    'copilot/gemini-4-neon:low',
+    'low',
+    'high',
+    'later'
+  ],
+  ['a flat variant has no effort select', 'copilot/gemini-4-neon:low', 'low', 'low', 'flat'],
   ['a different variant is active', 'copilot/gemini-4-neon:high', 'high', 'high', 'restored'],
   ['the reported effort disagrees', 'copilot/gemini-4-neon:low', 'high', 'high', 'rejected'],
   ['the effort changes during setup', 'copilot/gemini-4-neon:low', 'low', 'high', 'rejected'],
@@ -54,7 +64,13 @@ it.each([
   'checks grouped Antigravity model proof when %s',
   async (_, active, initial, latest, outcome) => {
     const saved = 'copilot/gemini-4-neon:low'
+    const high = 'copilot/gemini-4-neon:high'
     const grouped = 'gemini-4-neon-·-copilot'
+    const cursor = '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
+    const availableModels = [
+      { modelId: saved, name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: high, name: 'Gemini 4 Neon · Copilot (High)' }
+    ]
     const configOptions = (effort: string, model = grouped) => [
       {
         id: 'model',
@@ -88,16 +104,55 @@ it.each([
     const response = {
       models: {
         currentModelId: active,
-        availableModels: [
-          { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
-          { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
-        ]
+        availableModels
       },
-      configOptions: configOptions(initial, selector)
+      configOptions:
+        outcome === 'flat'
+          ? [
+              {
+                ...configOptions(initial, saved)[0]!,
+                options: availableModels.map(({ modelId, name }) => ({ value: modelId, name }))
+              }
+            ]
+          : configOptions(initial, selector)
     }
     const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
     options.adoptSession(response)
-    options.adoptConfigOptions(configOptions(latest, selector))
+    if (outcome !== 'flat') {
+      options.adoptConfigOptions(configOptions(latest, outcome === 'later' ? high : selector))
+    }
+    const kept = outcome === 'kept' || outcome === 'later'
+    const connection: Parameters<typeof completeAcpHandshakeLink>[0]['connection'] = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This handshake step only checks whether a kept connection exists.
+      kept: kept ? ({} as never) : null,
+      setConfigOption: async (id, value) => {
+        if (outcome === 'flat' && id === 'mode' && value === 'default') {
+          return { configOptions: response.configOptions }
+        }
+        if (outcome === 'unchanged' || outcome === 'flat' || kept) {
+          throw new Error('the running model should not be reset')
+        }
+        if (id !== 'model' || value !== saved) {
+          throw new Error('unexpected model write')
+        }
+        if (outcome === 'restored') {
+          return { configOptions: [{ ...configOptions('low')[0]!, currentValue: value }] }
+        }
+        switch (outcome) {
+          case 'model-missing':
+            return { configOptions: [] }
+          case 'effort-missing':
+            return { configOptions: [configOptions('low')[0]!] }
+          case 'write-conflict':
+            return { configOptions: configOptions('high', saved) }
+          default:
+            return {
+              configOptions: configOptions('low', outcome === 'wrong-alias' ? selector : grouped)
+            }
+        }
+      },
+      setModel: async () => ({})
+    }
     const opened = completeAcpHandshakeLink(
       {
         launch: {
@@ -112,37 +167,12 @@ it.each([
           resume: {
             sessionId: 'native-grouped',
             key: 'k',
-            cursor: '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}',
+            cursor,
             mayBeUnsaved: async () => false,
             lossKeys: []
           }
         },
-        connection: {
-          setConfigOption: async (id, value) => {
-            if (outcome === 'unchanged') {
-              throw new Error('the running model should not be reset')
-            }
-            if (id !== 'model' || value !== saved) {
-              throw new Error('unexpected model write')
-            }
-            if (outcome === 'restored') {
-              return { configOptions: [{ ...configOptions('low')[0]!, currentValue: value }] }
-            }
-            if (outcome === 'model-missing') {
-              return { configOptions: [] }
-            }
-            if (outcome === 'effort-missing') {
-              return { configOptions: [configOptions('low')[0]!] }
-            }
-            if (outcome === 'write-conflict') {
-              return { configOptions: configOptions('high', saved) }
-            }
-            return {
-              configOptions: configOptions('low', outcome === 'wrong-alias' ? selector : grouped)
-            }
-          },
-          setModel: async () => ({})
-        },
+        connection,
         options,
         acquire: { fence: 2 },
         deps: {},
@@ -151,15 +181,28 @@ it.each([
       { kind: 'resume', sessionId: 'native-grouped', response },
       null
     )
-    if (outcome !== 'unchanged' && outcome !== 'restored') {
+    if (!kept && !['unchanged', 'restored', 'flat'].includes(outcome)) {
       await expect(opened).rejects.toThrow(`antigravity did not restore the saved model ${saved}`)
       return
     }
     await expect(opened).resolves.toMatchObject({
       link: { origin: 'resumed', handle: { nativeId: 'native-grouped' } },
-      resumeCursor: '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
+      resumeCursor:
+        outcome === 'later'
+          ? '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:high","mcp":[]}'
+          : cursor
     })
-    expect(options.concreteModelId()).toBe(saved)
+    expect(options.concreteModelId()).toBe(outcome === 'later' ? high : saved)
+    if (outcome === 'flat') {
+      await writeAcpSessionOption(
+        connection,
+        options,
+        { method: 'config', configId: 'mode', value: 'default' },
+        { agent: 'antigravity', timeoutMs: 5_000, key: 'permissionMode', value: 'ask' }
+      )
+      options.adoptConfigOptions(response.configOptions)
+      expect(options.matchesNativeRestoredOption('model', saved)).toBe(true)
+    }
     if (outcome === 'unchanged') {
       const session = { spec: ANTIGRAVITY_LAUNCH_SPEC, options }
       const apply = (model: string) =>
@@ -173,6 +216,30 @@ it.each([
           () => true
         )
       await expect(apply(grouped)).resolves.toBe(true)
+      await expect(apply(saved)).resolves.toBe(true)
+      let persisted: string | undefined
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Cursor sync only reads the lane's provider session ID.
+      const child = {
+        ...session,
+        connection,
+        sessionId: 'chat-grouped',
+        fence: 2,
+        lane: { translator: { providerSessionId: 'native-grouped' } }
+      } as unknown as Parameters<typeof bindAcpResumeCursor>[0] & { connection: typeof connection }
+      bindAcpResumeCursor(
+        child,
+        {
+          persistResumePoint: async ({ handle }) => void (persisted = handle.resumeCursor)
+        },
+        cursor
+      )
+      await applyAcpSessionOption(
+        child,
+        { key: 'model', value: grouped },
+        { agent: 'antigravity', timeoutMs: 5_000 }
+      )
+      await child.resumeCursorWrite
+      expect(persisted ?? child.resumeCursor).toBe(cursor)
       await expect(apply(saved)).resolves.toBe(true)
       options.adoptConfigOptions(configOptions('high'))
       expect(options.concreteModelId()).toBe(grouped)

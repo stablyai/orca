@@ -245,7 +245,9 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
               available,
               active === model && initialModel?.currentValue === currentModel.currentValue
             )
-          : active === model && agreesWithEffort(options.configOptions)),
+          : active === model &&
+            options.concreteModelId() === model &&
+            agreesWithEffort(options.configOptions)),
       confirmsWrite: (fromConfig) =>
         fromConfig
           ? confirmsAgyModelConfig(model, options.configOptions, available, false)
