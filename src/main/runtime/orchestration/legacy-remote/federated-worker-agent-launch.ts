@@ -17,6 +17,7 @@ import {
 } from './federation-effects'
 import type { FederationAttachStartInput } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { repoWorktreeHostScope } from '../terminal-authority/release/terminal-less-worker-release'
 
 const TERMINAL_ONLY_MESSAGE = 'A federated worker starts a terminal agent only.'
 
@@ -80,13 +81,17 @@ export async function launchFederatedWorkerAgent(args: {
           dispatchId: params.dispatchId,
           stage: 'worktree_creating'
         })
-        const setupDecision = resolveUnattendedSetupDecision(
-          await runtime.showRepo(repo),
-          params.setup
-        )
+        const repoInfo = await runtime.showRepo(repo)
+        const setupDecision = resolveUnattendedSetupDecision(repoInfo, params.setup)
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
+            // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
+            db.recordRemoteAttachmentStage({
+              dispatchId: params.dispatchId,
+              stage: 'worktree_creating',
+              terminalHandle: terminal.handle
+            })
           },
           repoSelector: repo,
           ...(await resolveWorkerWorktreeName(runtime, repo, params.name)),
@@ -122,7 +127,16 @@ export async function launchFederatedWorkerAgent(args: {
           kind: 'worktree',
           action: params.crossStoreParent ? 'created_child' : 'created_top_level',
           id: result.worktree.id,
-          name: result.worktree.displayName
+          name: result.worktree.displayName,
+          createdAt: result.worktree.createdAt ?? Date.now(),
+          hostScope: repoWorktreeHostScope(repoInfo)
+        })
+        db.recordRemoteAttachmentStage({
+          dispatchId: params.dispatchId,
+          stage: 'worktree_created',
+          worktreeId: result.worktree.id,
+          ...(terminalHandle ? { terminalHandle } : {}),
+          effects
         })
         const setup: WorkerSetupReceipt = {
           requested: params.setup ?? 'inherit',
