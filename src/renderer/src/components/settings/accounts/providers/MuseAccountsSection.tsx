@@ -54,6 +54,37 @@ const readRemoteProbeSetting = (
 
 type NumericField = Exclude<keyof MuseQuotaProbeSettings, 'enabled'>
 
+async function executeMuseRefresh(options: {
+  scopeEnvironmentId: string | null
+  allowProbe: boolean
+  refreshMuseRateLimits: (opts?: { allowProbe?: boolean }) => Promise<void>
+  onRemoteRefreshed?: () => void
+  onError: (error: unknown) => void
+  onDone: () => void
+}): Promise<void> {
+  try {
+    if (options.scopeEnvironmentId) {
+      await callRuntimeRpc(
+        { kind: 'environment', environmentId: options.scopeEnvironmentId },
+        'accounts.list',
+        {
+          refreshUsage: true,
+          refreshProvider: 'muse',
+          ...(options.allowProbe ? { allowMuseQuotaProbe: true } : {})
+        },
+        { timeoutMs: 65_000 }
+      )
+      options.onRemoteRefreshed?.()
+    } else {
+      await options.refreshMuseRateLimits({ allowProbe: options.allowProbe })
+    }
+  } catch (error) {
+    options.onError(error)
+  } finally {
+    options.onDone()
+  }
+}
+
 export function MuseAccountsSection({
   settings,
   updateSettingsOrThrow,
@@ -103,32 +134,21 @@ export function MuseAccountsSection({
     })
   }
 
-  const runRefresh = async (allowProbe: boolean): Promise<void> => {
+  const runRefresh = (allowProbe: boolean): void => {
     setRefreshMode(allowProbe ? 'probe' : 'passive')
-    try {
-      if (scopeEnvironmentId) {
-        await callRuntimeRpc(
-          { kind: 'environment', environmentId: scopeEnvironmentId },
-          'accounts.list',
-          {
-            refreshUsage: true,
-            refreshProvider: 'muse',
-            ...(allowProbe ? { allowMuseQuotaProbe: true } : {})
-          },
-          { timeoutMs: 65_000 }
+    void executeMuseRefresh({
+      scopeEnvironmentId,
+      allowProbe,
+      refreshMuseRateLimits,
+      onRemoteRefreshed,
+      onError: (error) => {
+        toast.error(
+          t('auto.components.settings.MuseAccountsSection.refreshFailed', 'Muse refresh failed'),
+          { description: errorMessage(error) }
         )
-        onRemoteRefreshed?.()
-      } else {
-        await refreshMuseRateLimits({ allowProbe })
-      }
-    } catch (error) {
-      toast.error(
-        t('auto.components.settings.MuseAccountsSection.refreshFailed', 'Muse refresh failed'),
-        { description: errorMessage(error) }
-      )
-    } finally {
-      setRefreshMode(null)
-    }
+      },
+      onDone: () => setRefreshMode(null)
+    })
   }
 
   const probeMode = museRateLimits?.usageMetadata?.probeMode

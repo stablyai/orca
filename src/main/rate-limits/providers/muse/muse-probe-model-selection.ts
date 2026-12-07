@@ -19,66 +19,158 @@ const LOW_COST_MODEL_PATTERNS: readonly RegExp[] = [
   /\bsmall\b/i
 ]
 
-function isDisallowedModel(entry: Record<string, unknown>): boolean {
+const MUSE_SUBSCRIPTION_PROVIDER_RE = /^muse(?:[-_](?:code|subscription|everyday|pro|max))?$/i
+const DISALLOWED_BILLING_TOKEN_RE =
+  /\b(?:api|metered|contributor|payg|pay[-_]?as[-_]?you[-_]?go)\b/i
+
+function readNonEmptyString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function readFiniteNonNegative(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function isDisallowedModel(
+  entry: Record<string, unknown>,
+  providerId: string,
+  profileId: string
+): boolean {
   if (entry.available === false || entry.enabled === false || entry.subscription === false) {
     return true
   }
   if (entry.apiOnly === true || entry.metered === true || entry.contributorOnly === true) {
     return true
   }
-  const billing = typeof entry.billing === 'string' ? entry.billing.toLowerCase() : ''
-  const mode = typeof entry.mode === 'string' ? entry.mode.toLowerCase() : ''
-  return (
+  const billing = readNonEmptyString(entry.billing).toLowerCase()
+  const mode = readNonEmptyString(entry.mode).toLowerCase()
+  if (
     billing === 'api' ||
     billing === 'metered' ||
     billing === 'contributor' ||
     mode === 'contributor'
+  ) {
+    return true
+  }
+  if (DISALLOWED_BILLING_TOKEN_RE.test(providerId) || DISALLOWED_BILLING_TOKEN_RE.test(profileId)) {
+    return true
+  }
+  return false
+}
+
+function isConfirmedSubscriptionModel(
+  entry: Record<string, unknown>,
+  providerId: string,
+  profileId: string
+): boolean {
+  const billing = readNonEmptyString(entry.billing).toLowerCase()
+  if (entry.subscription === true || billing === 'subscription') {
+    return true
+  }
+  if (billing && billing !== 'subscription') {
+    return false
+  }
+  return (
+    MUSE_SUBSCRIPTION_PROVIDER_RE.test(providerId) && !DISALLOWED_BILLING_TOKEN_RE.test(profileId)
   )
 }
 
+function parseModelCostObject(cost: Record<string, unknown>): number | null {
+  for (const key of ['multiplier', 'consumptionWeight', 'weight', 'tierRank', 'relative']) {
+    const direct = readFiniteNonNegative(cost[key])
+    if (direct !== null) {
+      return direct
+    }
+  }
+  const input =
+    readFiniteNonNegative(cost.input) ??
+    readFiniteNonNegative(cost.inputPerMillion) ??
+    readFiniteNonNegative(cost.prompt)
+  const output =
+    readFiniteNonNegative(cost.output) ??
+    readFiniteNonNegative(cost.outputPerMillion) ??
+    readFiniteNonNegative(cost.completion)
+  if (input !== null || output !== null) {
+    return (input ?? 0) + (output ?? 0)
+  }
+  return null
+}
+
 function modelCostScore(entry: Record<string, unknown>): number {
-  for (const key of ['costMultiplier', 'consumptionWeight', 'cost', 'tierRank']) {
-    const value = entry[key]
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+  for (const key of ['costMultiplier', 'consumptionWeight', 'tierRank']) {
+    const value = readFiniteNonNegative(entry[key])
+    if (value !== null) {
       return value
+    }
+  }
+  const directCost = readFiniteNonNegative(entry.cost)
+  if (directCost !== null) {
+    return directCost
+  }
+  if (isRecord(entry.cost)) {
+    const objectCost = parseModelCostObject(entry.cost)
+    if (objectCost !== null) {
+      return objectCost
     }
   }
   return Number.POSITIVE_INFINITY
 }
 
-function modelPatternRank(id: string, name: string): number {
-  const haystack = `${id} ${name}`
+function modelPatternRank(id: string, label: string): number {
+  const haystack = `${id} ${label}`
   const idx = LOW_COST_MODEL_PATTERNS.findIndex((pattern) => pattern.test(haystack))
   return idx === -1 ? LOW_COST_MODEL_PATTERNS.length : idx
 }
 
-/** Picks the lowest-consumption available subscription model advertised by `muse serve`. */
-export function selectLowestCostMuseSubscriptionModel(models: unknown): string | null {
+/**
+ * Picks the lowest-consumption confirmed Muse subscription model from MSP `model/list`.
+ * Decodes MSP 1.4 `ModelListResult` (`modelId`, `displayLabel`, `providerId`, `profileId`, `cost`)
+ * and fails closed (`null`) if no eligible subscription model is confirmed.
+ */
+export function selectLowestCostMuseSubscriptionModel(catalogOrModels: unknown): string | null {
+  let models: unknown
+  let catalogProviderId = ''
+  let catalogProfileId = ''
+
+  if (Array.isArray(catalogOrModels)) {
+    models = catalogOrModels
+  } else if (isRecord(catalogOrModels)) {
+    const source = readNonEmptyString(catalogOrModels.source)
+    if (source === 'unresolvedCatalog') {
+      return null
+    }
+    models = catalogOrModels.models
+    catalogProviderId = readNonEmptyString(catalogOrModels.providerId)
+    catalogProfileId = readNonEmptyString(catalogOrModels.profileId)
+  } else {
+    return null
+  }
+
   if (!Array.isArray(models) || models.length === 0) {
     return null
   }
+
   const candidates: ModelCandidate[] = []
   for (const item of models) {
-    if (typeof item === 'string' && item.trim()) {
-      const id = item.trim()
-      candidates.push({
-        id,
-        rank: modelPatternRank(id, ''),
-        cost: Number.POSITIVE_INFINITY
-      })
+    if (!isRecord(item)) {
       continue
     }
-    if (!isRecord(item) || isDisallowedModel(item)) {
+    const providerId = readNonEmptyString(item.providerId) || catalogProviderId
+    const profileId = readNonEmptyString(item.profileId) || catalogProfileId
+    if (
+      isDisallowedModel(item, providerId, profileId) ||
+      !isConfirmedSubscriptionModel(item, providerId, profileId)
+    ) {
       continue
     }
-    const id = typeof item.id === 'string' ? item.id.trim() : ''
+    const id = readNonEmptyString(item.modelId) || readNonEmptyString(item.id)
     if (!id) {
       continue
     }
-    const name = typeof item.name === 'string' ? item.name : ''
+    const label = readNonEmptyString(item.displayLabel) || readNonEmptyString(item.name)
     candidates.push({
       id,
-      rank: modelPatternRank(id, name),
+      rank: modelPatternRank(id, label),
       cost: modelCostScore(item)
     })
   }

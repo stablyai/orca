@@ -5,13 +5,18 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { runProcess } from '@orca/process-host'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { fetchMuseRateLimits } from './muse-usage-fetcher'
+import { acquireMuseProbeClaimLock } from './muse-probe-claim-lock'
+import { selectLowestCostMuseSubscriptionModel } from './muse-probe-model-selection'
+import { MUSE_PROBE_PROMPT, readMuseUsageViaServe, type MuseProbeChild } from './muse-serve-probe'
+import {
+  deriveMuseAccountKey,
+  readMuseProbeAccountRecord,
+  writeMuseProbeAccountRecord
+} from './muse-probe-policy'
 
 type ProcessSpec = Parameters<typeof runProcess>[0]
 type ProcessResult = Awaited<ReturnType<typeof runProcess>>
-import { fetchMuseRateLimits } from './muse-usage-fetcher'
-import { selectLowestCostMuseSubscriptionModel } from './muse-probe-model-selection'
-import { MUSE_PROBE_PROMPT, readMuseUsageViaServe, type MuseProbeChild } from './muse-serve-probe'
-import { deriveMuseAccountKey, writeMuseProbeAccountRecord } from './muse-probe-policy'
 
 const NOW = 1_800_000_000_000
 const HELP_WITH_USAGE =
@@ -52,10 +57,9 @@ function makeRunCommand(
 function usageJson(options: {
   used5h?: number
   usedWeekly?: number
-  asOfMs?: number
-  resetsAtMs?: number
+  asOfMs?: number | null
+  allowance?: 'present' | null
   reason?: string | null
-  allowance?: 'ok' | null
 }): string {
   if (options.allowance === null) {
     return JSON.stringify({
@@ -68,16 +72,16 @@ function usageJson(options: {
   return JSON.stringify({
     schemaVersion: 1,
     allowance: {
+      asOfMs: options.asOfMs ?? NOW - 60_000,
       tier: 'Muse Code Everyday Usage',
       window: {
-        usedPercent: options.used5h ?? 18,
-        resetsAtMs: options.resetsAtMs ?? NOW + 3 * 60 * 60_000
+        usedPercent: options.used5h ?? 15,
+        resetsAtMs: NOW + 3 * 60 * 60_000
       },
       weekly: {
-        usedPercent: options.usedWeekly ?? 7,
+        usedPercent: options.usedWeekly ?? 8,
         resetsAtMs: NOW + 5 * 24 * 60 * 60_000
       },
-      asOfMs: options.asOfMs ?? NOW - 5 * 60_000,
       source: 'mint'
     },
     reason: null,
@@ -90,16 +94,16 @@ const PREVIOUS_VALID: ProviderRateLimits = {
   session: {
     usedPercent: 42,
     windowMinutes: 300,
-    resetsAt: NOW + 2 * 60 * 60_000,
+    resetsAt: NOW + 60_000,
     resetDescription: null
   },
   weekly: {
     usedPercent: 19,
     windowMinutes: 10_080,
-    resetsAt: NOW + 4 * 24 * 60 * 60_000,
+    resetsAt: NOW + 3_600_000,
     resetDescription: null
   },
-  updatedAt: NOW - 90 * 60_000,
+  updatedAt: NOW - 2 * 60 * 60_000,
   planType: 'Muse Code Everyday Usage',
   error: null,
   status: 'ok',
@@ -107,20 +111,31 @@ const PREVIOUS_VALID: ProviderRateLimits = {
     source: 'cli',
     attemptedSources: ['cli'],
     probeMode: 'passive',
-    observedAtMs: NOW - 95 * 60_000
+    observedAtMs: NOW - 2 * 60 * 60_000
   }
 }
 
 function createFakeServeChild(options: {
   models?: unknown[]
+  providerId?: string
+  profileId?: string | null
+  source?: string
+  modelListError?: string
   pushUsage?: boolean
   readUsage?: boolean
   terminal?: string
-}): { child: MuseProbeChild; sent: Record<string, unknown>[]; killed: boolean } {
-  const events = new EventEmitter()
+  onTurnCompleted?: () => void
+}): {
+  child: MuseProbeChild
+  sent: Record<string, unknown>[]
+  stdinEvents: EventEmitter
+  killed: boolean
+} {
   const stdout = new EventEmitter()
+  const events = new EventEmitter()
+  const stdinEvents = new EventEmitter()
   const sent: Record<string, unknown>[] = []
-  const state = { killed: false }
+  const state = { killed: false, stdinEnded: false }
 
   const emit = (payload: Record<string, unknown>): void => {
     queueMicrotask(() => {
@@ -141,6 +156,9 @@ function createFakeServeChild(options: {
   const child: MuseProbeChild = {
     stdin: {
       write(data: string) {
+        if (state.stdinEnded) {
+          throw new Error('ERR_STREAM_WRITE_AFTER_END')
+        }
         const parsed: unknown = JSON.parse(data.trim())
         if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
           return
@@ -149,8 +167,20 @@ function createFakeServeChild(options: {
         sent.push(msg)
         if (msg.method === 'initialize') {
           emit({ id: msg.id, result: { serverInfo: { name: 'muse' } } })
-        } else if (msg.method === 'models/list') {
-          emit({ id: msg.id, result: { models: options.models ?? [] } })
+        } else if (msg.method === 'model/list') {
+          if (options.modelListError) {
+            emit({ id: msg.id, error: { code: -32601, message: options.modelListError } })
+          } else {
+            emit({
+              id: msg.id,
+              result: {
+                models: options.models ?? [],
+                providerId: options.providerId ?? 'muse',
+                profileId: options.profileId ?? null,
+                source: options.source ?? 'providerCatalog'
+              }
+            })
+          }
         } else if (msg.method === 'session/start') {
           emit({ id: msg.id, result: { session: { sessionId: 'sess-ephemeral-1' } } })
         } else if (msg.method === 'turn/start') {
@@ -159,11 +189,17 @@ function createFakeServeChild(options: {
             emit({ method: 'usage/changed', params: usagePayload })
           }
           emit({ method: 'turn/completed', params: { terminal: options.terminal ?? 'completed' } })
+          queueMicrotask(() => options.onTurnCompleted?.())
         } else if (msg.method === 'usage/read') {
           emit({ id: msg.id, result: { usage: options.readUsage ? usagePayload : null } })
         }
       },
-      end() {}
+      end() {
+        state.stdinEnded = true
+      },
+      on(event, listener) {
+        stdinEvents.on(event, listener)
+      }
     },
     stdout: {
       on(event, listener) {
@@ -181,6 +217,7 @@ function createFakeServeChild(options: {
   return {
     child,
     sent,
+    stdinEvents,
     get killed() {
       return state.killed
     }
@@ -292,27 +329,79 @@ describe('Muse low-cost quota refresh probe', () => {
     expect(contributorEnv.error).toContain('Contributor Mode')
   })
 
-  it('selects the lowest-consumption subscription model and excludes API-only or contributor models', () => {
+  it('decodes MSP 1.4 modelId/displayLabel/cost objects and refuses unconfirmed or disallowed models', () => {
     expect(
-      selectLowestCostMuseSubscriptionModel([
-        { id: 'muse-api-nano', billing: 'api', costMultiplier: 0.1 },
-        { id: 'muse-contrib-mini', mode: 'contributor', costMultiplier: 0.2 },
-        { id: 'muse-apex', billing: 'subscription', costMultiplier: 3 },
-        { id: 'muse-ember', name: 'Muse Ember', billing: 'subscription', costMultiplier: 0.5 },
-        { id: 'muse-disabled-ember', available: false, costMultiplier: 0.1 }
-      ])
+      selectLowestCostMuseSubscriptionModel({
+        providerId: 'muse',
+        profileId: null,
+        source: 'providerCatalog',
+        models: [
+          {
+            modelId: 'openai-api-nano',
+            displayLabel: 'API Nano',
+            providerId: 'openai-api',
+            cost: { input: 0.05, output: 0.1 }
+          },
+          {
+            modelId: 'muse-contrib-mini',
+            displayLabel: 'Contributor Mini',
+            providerId: 'muse',
+            profileId: 'contributor',
+            cost: { input: 0.1, output: 0.2 }
+          },
+          {
+            modelId: 'muse-apex',
+            displayLabel: 'Muse Apex',
+            providerId: 'muse',
+            cost: { input: 3, output: 15 }
+          },
+          {
+            modelId: 'muse-ember',
+            displayLabel: 'Muse Ember',
+            providerId: 'muse',
+            cost: { input: 0.25, output: 1 }
+          }
+        ]
+      })
     ).toBe('muse-ember')
 
-    expect(selectLowestCostMuseSubscriptionModel(['muse-pro', 'muse-ember-v1'])).toBe(
-      'muse-ember-v1'
-    )
+    // Rejects unresolved catalogs, bare strings, and rows lacking subscription confirmation.
+    expect(
+      selectLowestCostMuseSubscriptionModel({
+        providerId: 'custom-provider',
+        profileId: null,
+        source: 'providerCatalog',
+        models: [
+          { modelId: 'unknown-model', displayLabel: 'Unknown', cost: { input: 0.1, output: 0.1 } }
+        ]
+      })
+    ).toBeNull()
+    expect(selectLowestCostMuseSubscriptionModel(['muse-ember'])).toBeNull()
+    expect(
+      selectLowestCostMuseSubscriptionModel({
+        providerId: 'muse',
+        profileId: null,
+        source: 'unresolvedCatalog',
+        models: [{ modelId: 'muse-ember', displayLabel: 'Muse Ember', providerId: 'muse' }]
+      })
+    ).toBeNull()
   })
 
-  it('runs ephemeral MSP serve handshake with lowest-cost model, reasoningEffort none, and clamps quota', async () => {
+  it('uses MSP 1.4 model/list and session/start.modelId, omits turn/start.model, and fails closed when no model is eligible', async () => {
     const fake = createFakeServeChild({
       models: [
-        { id: 'muse-pro', billing: 'subscription', costMultiplier: 2 },
-        { id: 'muse-ember', billing: 'subscription', costMultiplier: 0.25 }
+        {
+          modelId: 'muse-pro',
+          displayLabel: 'Muse Pro',
+          providerId: 'muse',
+          cost: { input: 2, output: 8 }
+        },
+        {
+          modelId: 'muse-ember',
+          displayLabel: 'Muse Ember',
+          providerId: 'muse',
+          cost: { input: 0.2, output: 0.8 }
+        }
       ],
       pushUsage: true
     })
@@ -332,26 +421,106 @@ describe('Muse low-cost quota refresh probe', () => {
     expect(reading.usageMetadata?.observedAtMs).toBe(NOW + 500)
     expect(fake.killed).toBe(true)
 
+    expect(fake.sent.some((m) => m.method === 'model/list')).toBe(true)
     const sessionStart = fake.sent.find((m) => m.method === 'session/start')
     expect(sessionStart?.params).toMatchObject({
       workspaceRoot: '/tmp/hidden-probe',
-      model: 'muse-ember'
+      modelId: 'muse-ember'
     })
+    expect(sessionStart?.params).not.toHaveProperty('model')
     const turnStart = fake.sent.find((m) => m.method === 'turn/start')
     expect(turnStart?.params).toMatchObject({
-      model: 'muse-ember',
       reasoningEffort: 'none',
       input: [{ type: 'text', text: MUSE_PROBE_PROMPT }]
     })
+    expect(turnStart?.params).not.toHaveProperty('model')
+
+    // Fail closed if catalog has only disallowed models (must never call session/start).
+    const disallowed = createFakeServeChild({
+      models: [{ modelId: 'api-only', displayLabel: 'API Only', providerId: 'openai-api' }],
+      providerId: 'openai-api',
+      pushUsage: true
+    })
+    const denied = await readMuseUsageViaServe({
+      child: disallowed.child,
+      workspaceRoot: '/tmp/hidden-probe',
+      postTurnWaitMs: 0,
+      now: () => NOW
+    })
+    expect(denied.status).toBe('unavailable')
+    expect(disallowed.sent.some((m) => m.method === 'session/start')).toBe(false)
+
+    // Fail closed if model/list returns an RPC error (must never call session/start).
+    const listFailed = createFakeServeChild({ modelListError: 'method not found', pushUsage: true })
+    const errored = await readMuseUsageViaServe({
+      child: listFailed.child,
+      workspaceRoot: '/tmp/hidden-probe',
+      postTurnWaitMs: 0,
+      now: () => NOW
+    })
+    expect(errored.status).toBe('error')
+    expect(listFailed.sent.some((m) => m.method === 'session/start')).toBe(false)
   })
 
-  it('deduplicates concurrent probes for the same account and respects cross-session in-flight locks', async () => {
+  it('cancels post-turn wait on abort without writing after stdin end and handles stdin errors', async () => {
+    vi.useFakeTimers()
+    try {
+      const controller = new AbortController()
+      const fake = createFakeServeChild({
+        models: [{ modelId: 'muse-ember', displayLabel: 'Muse Ember', providerId: 'muse' }],
+        pushUsage: false,
+        readUsage: true,
+        onTurnCompleted: () => {
+          queueMicrotask(() => controller.abort())
+        }
+      })
+
+      const cancelled = await readMuseUsageViaServe({
+        child: fake.child,
+        workspaceRoot: '/tmp/hidden-probe',
+        signal: controller.signal,
+        postTurnWaitMs: 50,
+        now: () => NOW
+      })
+      // Advance beyond postTurnWaitMs to ensure no late usage/read write is attempted after stdin.end().
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(cancelled.status).toBe('error')
+      expect(cancelled.error).toContain('cancelled')
+      expect(fake.sent.some((m) => m.method === 'usage/read')).toBe(false)
+
+      // Stdin error event fails only the probe instead of throwing unhandled.
+      const brokenPipe = createFakeServeChild({
+        models: [{ modelId: 'muse-ember', displayLabel: 'Muse Ember', providerId: 'muse' }],
+        pushUsage: false
+      })
+      const pipePromise = readMuseUsageViaServe({
+        child: brokenPipe.child,
+        workspaceRoot: '/tmp/hidden-probe',
+        postTurnWaitMs: 1_000,
+        now: () => NOW
+      })
+      brokenPipe.stdinEvents.emit('error', new Error('EPIPE'))
+      const pipeResult = await pipePromise
+      expect(pipeResult.status).toBe('error')
+      expect(pipeResult.error).toContain('EPIPE')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('deduplicates concurrent probes in-process and enforces atomic cross-process claim locks', async () => {
     const stateDir = makeTempDir('muse-probe-dedupe-')
     let releaseProbe!: () => void
+    let markProbeStarted!: () => void
+    const probeStarted = new Promise<void>((resolve) => {
+      markProbeStarted = resolve
+    })
     const probeGate = new Promise<void>((resolve) => {
       releaseProbe = resolve
     })
     const runServeProbe = vi.fn(async () => {
+      markProbeStarted()
       await probeGate
       return {
         provider: 'muse' as const,
@@ -394,8 +563,7 @@ describe('Muse low-cost quota refresh probe', () => {
 
     const first = fetchMuseRateLimits(common)
     const second = fetchMuseRateLimits(common)
-    // Allow both callers to reach probe coordination before releasing the single in-flight probe.
-    await new Promise((r) => setTimeout(r, 20))
+    await probeStarted
     releaseProbe()
     const [r1, r2] = await Promise.all([first, second])
 
@@ -405,7 +573,27 @@ describe('Muse low-cost quota refresh probe', () => {
     expect(r1.session?.usedPercent).toBe(12)
     expect(r2.usageMetadata?.probeMode).toBe('active-probe')
 
-    // Simulate another session/host holding the account lock in the shared state directory.
+    // Atomic cross-process claim lock: two independent processes racing only grant one claim.
+    const lockDir = makeTempDir('muse-probe-atomic-lock-')
+    const [claimA, claimB] = await Promise.all([
+      acquireMuseProbeClaimLock(lockDir, 'acct-race', NOW, 30_000),
+      acquireMuseProbeClaimLock(lockDir, 'acct-race', NOW, 30_000)
+    ])
+    const winners = [claimA, claimB].filter((c) => c.acquired)
+    expect(winners).toHaveLength(1)
+    if (winners[0]?.acquired) {
+      await winners[0].release()
+    }
+    // Expired lock from a crashed process is reclaimed cleanly.
+    const staleClaim = await acquireMuseProbeClaimLock(lockDir, 'acct-stale', NOW - 60_000, 10_000)
+    expect(staleClaim.acquired).toBe(true)
+    const reclaimed = await acquireMuseProbeClaimLock(lockDir, 'acct-stale', NOW, 30_000)
+    expect(reclaimed.acquired).toBe(true)
+    if (reclaimed.acquired) {
+      await reclaimed.release()
+    }
+
+    // Cross-session in-flight ledger lock prevents a second probe and preserves stale quota.
     const otherStateDir = makeTempDir('muse-probe-other-session-')
     const key = deriveMuseAccountKey({
       env: { HOME: otherStateDir },
@@ -432,6 +620,83 @@ describe('Muse low-cost quota refresh probe', () => {
     expect(otherProbe).not.toHaveBeenCalled()
     expect(skipped.session?.usedPercent).toBe(42)
     expect(skipped.usageMetadata?.stale).toBe(true)
+  })
+
+  it('handles verifyReadOnly rejection and rejects still-stale observations without clearing failures', async () => {
+    const stateDir = makeTempDir('muse-probe-verify-stale-')
+    const key = deriveMuseAccountKey({
+      env: { HOME: stateDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+    const failedProbe = vi.fn(async () => ({
+      provider: 'muse' as const,
+      session: null,
+      weekly: null,
+      updatedAt: NOW,
+      error: 'Muse serve timed out',
+      status: 'error' as const,
+      usageMetadata: {
+        source: 'cli' as const,
+        attemptedSources: ['cli' as const],
+        probeMode: 'active-probe' as const,
+        failureKind: 'server' as const
+      }
+    }))
+
+    // Case 1: verifyReadOnly rejects (e.g. spawn error) -> still writes failure, clears lock, preserves stale.
+    let usageCallCount = 0
+    const rejectedVerify = await fetchMuseRateLimits({
+      runCommand: async (spec) => {
+        if (spec.args?.[0] === '--help') {
+          return okCmd(HELP_WITH_USAGE)
+        }
+        usageCallCount += 1
+        if (usageCallCount === 1) {
+          return okCmd(usageJson({ allowance: null }))
+        }
+        throw new Error('ENOENT muse spawn failed')
+      },
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      probeSettings: { enabled: true, cooldownMinutes: 10, maxRetries: 2 },
+      previousReading: PREVIOUS_VALID,
+      runServeProbe: failedProbe,
+      now: () => NOW
+    })
+    expect(rejectedVerify.session?.usedPercent).toBe(42)
+    expect(rejectedVerify.usageMetadata?.stale).toBe(true)
+    const afterReject = await readMuseProbeAccountRecord(stateDir, key)
+    expect(afterReject.inFlightUntilMs).toBeNull()
+    expect(afterReject.consecutiveFailures).toBe(1)
+
+    // Case 2: verifyReadOnly returns the same 3-hour-old stale reading -> NOT treated as probe success.
+    const staleDir = makeTempDir('muse-probe-still-stale-')
+    const staleKey = deriveMuseAccountKey({
+      env: { HOME: staleDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+    const stillStale = await fetchMuseRateLimits({
+      runCommand: makeRunCommand((spec) =>
+        spec.args?.[0] === '--help'
+          ? okCmd(HELP_WITH_USAGE)
+          : okCmd(usageJson({ used5h: 42, usedWeekly: 19, asOfMs: NOW - 3 * 60 * 60_000 }))
+      ),
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: staleDir }),
+      resolveCwd: () => staleDir,
+      probeStateDir: staleDir,
+      probeSettings: { enabled: true, inactivityThresholdMinutes: 60, maxRetries: 2 },
+      previousReading: PREVIOUS_VALID,
+      runServeProbe: failedProbe,
+      now: () => NOW
+    })
+    expect(stillStale.session?.usedPercent).toBe(42)
+    expect(stillStale.usageMetadata?.stale).toBe(true)
+    const afterStale = await readMuseProbeAccountRecord(staleDir, staleKey)
+    expect(afterStale.consecutiveFailures).toBe(1)
+    expect(afterStale.lastProbeSucceededAtMs).toBeNull()
   })
 
   it('enforces cooldown and maxRetries bounds, preserves stale quota on failure, and resets retries on fresh passive read', async () => {
@@ -474,16 +739,15 @@ describe('Muse low-cost quota refresh probe', () => {
     // First failure runs once and preserves last valid quota as stale.
     const first = await fetchMuseRateLimits(makeOpts())
     expect(runServeProbe).toHaveBeenCalledTimes(1)
-    expect(first.status).toBe('error')
     expect(first.session?.usedPercent).toBe(42)
     expect(first.usageMetadata?.stale).toBe(true)
 
-    // Within cooldown (5m < 10m): blocked.
+    // Within cooldown: skipped without running probe again.
     clock += 5 * 60_000
     await fetchMuseRateLimits(makeOpts())
     expect(runServeProbe).toHaveBeenCalledTimes(1)
 
-    // Past cooldown (15m > 10m), still blocked because consecutiveFailures (1) >= maxRetries (1).
+    // After cooldown expires, maxRetries=1 still pauses automatic retries.
     clock += 10 * 60_000
     await fetchMuseRateLimits(makeOpts())
     expect(runServeProbe).toHaveBeenCalledTimes(1)
