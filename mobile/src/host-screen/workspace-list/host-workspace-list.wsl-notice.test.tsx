@@ -79,9 +79,11 @@ const NOTICE =
 
 function controllerWith(
   serverHosts: MobileRelayHost[],
-  sections: Section[],
+  withRows: boolean,
   search = ''
 ): HostScreenController {
+  // The list counts sections only; its rows draw through mocked components.
+  const sections = withRows ? [{ key: 'all', title: 'All', data: [{}] }] : []
   const controller = {
     actions: {},
     activeWorktreeScroll: {},
@@ -123,8 +125,6 @@ function controllerWith(
   return controller as unknown as HostScreenController
 }
 
-const rowSection = { key: 'all', title: 'All', data: [{}] } as unknown as Section
-
 describe('HostWorkspaceList WSL host notice', () => {
   let renderer: ReactTestRenderer | null = null
   afterEach(() => {
@@ -142,22 +142,20 @@ describe('HostWorkspaceList WSL host notice', () => {
   }
 
   it('shows the notice under the title while the desktop still has rows', () => {
-    expect(texts(controllerWith([stoppedWslHost], [rowSection]))).toContain(NOTICE)
+    expect(texts(controllerWith([stoppedWslHost], true))).toContain(NOTICE)
   })
 
   it('shows the notice on an empty desktop', () => {
-    expect(texts(controllerWith([stoppedWslHost], []))).toContain(NOTICE)
+    expect(texts(controllerWith([stoppedWslHost], false))).toContain(NOTICE)
   })
 
   it('shows the notice when a search matches nothing', () => {
-    expect(texts(controllerWith([stoppedWslHost], [], 'api'))).toContain(NOTICE)
+    expect(texts(controllerWith([stoppedWslHost], false, 'api'))).toContain(NOTICE)
   })
 
   it('adds no line for a connected WSL host', () => {
     const ready = { ...stoppedWslHost, health: 'available', relay: 'ready' } as const
     const { stoppedOnDesktop: _stopped, ...connected } = ready
-    expect(texts(controllerWith([connected], [rowSection])).join('\n')).not.toContain(
-      'aren’t available'
-    )
+    expect(texts(controllerWith([connected], true)).join('\n')).not.toContain('aren’t available')
   })
 })
