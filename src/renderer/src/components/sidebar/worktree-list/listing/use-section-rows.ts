@@ -33,7 +33,6 @@ import {
   usesHostScopedCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
@@ -158,7 +157,6 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         sortBy: args.sortBy,
         worktrees,
         repoMap,
-        repos,
         repoOfWorktree,
         prGroupOf: createSidebarPRGroupReader(repoMap, prCacheForPlan),
         repoOrder,
@@ -230,13 +228,12 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     folderWorkspaces: args.visibleFolderWorkspacesForRows,
     defaultHostId
   })
-  const hostSectionsMayDraw = groupByHost || mayDrawHostSections({ ...args, hostOptions })
   const rowCollapsedGroups = useMemo(
     () =>
       hostScopedGroups
-        ? deferHostSectionCollapse(effectiveCollapsedGroups, hostSectionsMayDraw)
+        ? deferHostSectionCollapse(effectiveCollapsedGroups, groupByHost)
         : effectiveCollapsedGroups,
-    [effectiveCollapsedGroups, hostScopedGroups, hostSectionsMayDraw]
+    [effectiveCollapsedGroups, hostScopedGroups, groupByHost]
   )
   const rows: Row[] = useMemo(
     () => rowPlan.render(rowCollapsedGroups),
@@ -268,8 +265,6 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       localHostLabel: getLocalExecutionHostLabel(),
       collapsedHostKeys: effectiveCollapsedGroups,
       forceCollapseHosts: hostDragActive,
-      preferProjectGrouping: true,
-      getProjectGroupHostIds: rowPlan.getProjectGroupHostIds,
       groupByHost,
       hostWorkspaceCounts: groupByHost ? rowPlan.hostWorkspaceCounts(rowCollapsedGroups) : undefined
     })

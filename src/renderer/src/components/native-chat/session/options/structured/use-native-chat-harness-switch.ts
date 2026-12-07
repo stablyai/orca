@@ -2,7 +2,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -19,7 +19,7 @@ export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
   /** The pick of another agent the next send carries, or null. */
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
+  pendingSwitch: NativeChatComposerPickedSwitch | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
   /** True while a composer selection is being applied. */
@@ -49,7 +49,6 @@ export function useNativeChatHarnessSwitch(args: {
   sessionId: string
   target: RuntimeClientTarget
   activeAgent: string
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
   worktreeId?: string
   transportEnabled: boolean
   /** The chat's send state: a send that steers the running turn leaves the pick for a later one. */
@@ -141,7 +140,7 @@ export function useNativeChatHarnessSwitch(args: {
 
 function pickedSwitchSummary(
   picked: NativeChatComposerTargetSelection
-): AgentSessionPendingProviderSwitchSummary {
+): NativeChatComposerPickedSwitch {
   const { model, effort, fastMode, serviceTier } = picked.options ?? {}
   return {
     agent: picked.agent,

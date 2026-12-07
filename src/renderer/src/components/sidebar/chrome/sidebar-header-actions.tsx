@@ -10,6 +10,7 @@ import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-t
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
+import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -91,13 +92,6 @@ function NewWorkspaceButton({
   )
 }
 
-// Why: opacity only (no pointer-events toggle) so the slots keep their width and stay clickable
-// for keyboard and automation; touch devices without hover always see them.
-const revealOnHeaderHoverClass = cn(
-  'transition-opacity can-hover:opacity-0',
-  'can-hover:group-hover/sidebar-header:opacity-100 can-hover:focus-within:opacity-100'
-)
-
 export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
   agentsViewActive = false,
@@ -139,7 +133,7 @@ export function SidebarHeaderActions({
             ? 'flex h-6 shrink-0 items-center gap-1'
             : cn(
                 'flex size-6 shrink-0 items-center',
-                revealOnHeaderHoverClass,
+                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
                 // The kept-cards hint points at this button, so it stays shown while the hint is up.
                 (optionsOpen || keptHintOpen) && 'can-hover:opacity-100'
               )
@@ -157,7 +151,7 @@ export function SidebarHeaderActions({
           <div
             className={cn(
               'flex shrink-0 items-center',
-              revealOnHeaderHoverClass,
+              SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
               addProjectOpen && 'can-hover:opacity-100'
             )}
           >

@@ -1,6 +1,7 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason'
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
@@ -20,7 +21,18 @@ export type HostAutomaticAccountSwitchRequest = {
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
 
-export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
+export type AutomaticAccountSwitchSkip = {
+  cut: AutomaticAccountSwitchCut
+  reason: AutomaticAccountSwitchSkipReason
+}
+
+export type AutomaticAccountSwitchResult =
+  | (AutomaticAccountSwitchCut & {
+      movedTo?: string
+      handled?: readonly AutomaticAccountSwitchCut[]
+      skippedReasons?: readonly AutomaticAccountSwitchSkip[]
+    })
+  | { reasons: readonly AutomaticAccountSwitchSkip[] }
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider

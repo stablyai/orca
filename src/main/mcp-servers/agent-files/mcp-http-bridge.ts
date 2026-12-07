@@ -137,20 +137,21 @@ export class HttpBridge {
   private fromServer(upstream: UpstreamTransport, message: JSONRPCMessage): void {
     const id = 'id' in message ? message.id : undefined
     const answer = id !== undefined && !('method' in message)
+    // An answer counts only on the session its request went out on: the agent's ids may look like
+    // a replayed handshake's, and a timed-out replay can still answer after its session is dropped.
     const reply = answer ? this.replies.get(id) : undefined
-    if (reply) {
+    if (reply?.upstream === upstream) {
       this.replies.delete(id!)
       reply.resolve(message)
       return
     }
-    if (answer && typeof id === 'string' && id.startsWith(RECONNECT_ID)) {
-      // A replayed handshake's answer after it timed out: the agent never sent that id.
-      return
-    }
     const pending = answer ? this.pending.get(id!) : undefined
-    if (answer && !this.pending.delete(id!)) {
-      // Already answered or failed on disconnect/replacement: never emit a duplicate reply.
-      return
+    if (answer) {
+      if (pending?.upstream !== upstream) {
+        // Already answered, failed on disconnect/replacement, or not this session's request.
+        return
+      }
+      this.pending.delete(id!)
     }
     const version =
       'result' in message && id === this.initialize?.id ? message.result.protocolVersion : undefined

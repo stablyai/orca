@@ -335,18 +335,26 @@ describe('antigravity per-chat session store', () => {
 
     // Go flag semantics: last --app-data-dir wins when Orca-home args precede per-chat slot args.
     const testEnv = { HOME: userHome, USERPROFILE: userHome }
+    const wrapperHome = join(userHome, 'wrapper', 'home')
+    const wrapperEnv = { HOME: wrapperHome, USERPROFILE: wrapperHome }
     const slotArgs = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
       sessionId: 'chat-parent',
       dataDirectory: dataDir,
       env: testEnv,
       assertCurrent: () => undefined
     })
-    expect(slotArgs?.args?.[0]).toBe('--app-data-dir')
     const parentSlot = antigravitySessionSlotDir(dataDir, 'chat-parent')
     expect(
       resolveAntigravityBrainDir({
         args: ['acp', '--app-data-dir', 'antigravity-acp', ...(slotArgs?.args ?? [])],
         env: testEnv
+      })
+    ).toBe(join(parentSlot, 'brain'))
+    // An `agy` wrapper that re-exports HOME still opens the slot Orca prepared.
+    expect(
+      resolveAntigravityBrainDir({
+        args: ['acp', ...(slotArgs?.args ?? [])],
+        env: wrapperEnv
       })
     ).toBe(join(parentSlot, 'brain'))
 
@@ -382,6 +390,12 @@ describe('antigravity per-chat session store', () => {
       isGoogleLogin: true,
       clearOverrideAuthState: false
     })
+    expect(
+      resolveAntigravityBrainDir({
+        args: ['acp', ...forkSlot.args],
+        env: wrapperEnv
+      })
+    ).toBe(join(forkSlot.slotDir, 'brain'))
     expect(
       await readFile(join(forkSlot.slotDir, 'conversations', `${parentConv}.db`), 'utf8')
     ).toBe('parent-db')
