@@ -15,6 +15,8 @@ export type ResolveCommandOptions = {
   skipPathSearch?: boolean
   /** Reject fallback install directories the caller cannot run, e.g. a Windows mount in WSL. */
   installDirAllowed?: (dir: string) => boolean
+  /** Probe `%APPDATA%`/`%LOCALAPPDATA%` roots too. Only async walks set this; sync resolvers must not stat them. */
+  probeRedirected?: boolean
   /** Cancel an async walk before admitting further filesystem reads. */
   signal?: AbortSignal
 }
@@ -127,7 +129,11 @@ function findFirstExecutable(
   return runCliFsReadsSync(firstRunnable(platform, directories, executableNames))
 }
 
-function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: string): string[] {
+function getBaseVersionManagerDirectories(
+  platform: NodeJS.Platform,
+  homePath: string,
+  probeRedirected = true
+): string[] {
   const directories = [
     join(homePath, '.volta', 'bin'),
     join(homePath, '.asdf', 'shims'),
@@ -139,7 +145,7 @@ function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: s
     // Native Windows Claude installs here; GUI launches may lack the user PATH entry.
     directories.push(
       join(homePath, '.local', 'bin'),
-      ...windowsAppDataCliInstallDirectories(homePath)
+      ...windowsAppDataCliInstallDirectories(homePath, probeRedirected)
     )
   } else {
     directories.push(join(homePath, '.local', 'bin'))
@@ -174,10 +180,14 @@ function getVersionManagerDirectories(
 }
 
 // Share native/WSL ordering: version-manager bins must precede system Homebrew/npm/snap installs.
-function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
+function* cliInstallDirectories(
+  platform: NodeJS.Platform,
+  options: ResolveCommandOptions
+): CliFsReads<string[]> {
+  const homePath = options.homePath ?? homedir()
   return [
     ...(yield* nvmVersionDirectories(homePath)),
-    ...getBaseVersionManagerDirectories(platform, homePath),
+    ...getBaseVersionManagerDirectories(platform, homePath, options.probeRedirected === true),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
 }
@@ -194,7 +204,7 @@ export function* cliCommandLookup(
     (yield* firstRunnable(platform, splitPath(pathEnv, platform), names)) ??
     (yield* firstRunnable(
       platform,
-      (yield* cliInstallDirectories(platform, options.homePath ?? homedir())).filter(
+      (yield* cliInstallDirectories(platform, options)).filter(
         options.installDirAllowed ?? (() => true)
       ),
       names
@@ -260,8 +270,7 @@ export function* cliCommandsLookup(
   const platform = options.platform ?? process.platform
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const pathDirectories = splitPath(pathEnv, platform)
-  const homePath = options.homePath ?? homedir()
-  const installDirectories = (yield* cliInstallDirectories(platform, homePath)).filter(
+  const installDirectories = (yield* cliInstallDirectories(platform, options)).filter(
     options.installDirAllowed ?? (() => true)
   )
   const resolved = new Map<string, string>()

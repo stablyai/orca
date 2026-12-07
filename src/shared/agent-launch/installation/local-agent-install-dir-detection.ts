@@ -17,7 +17,9 @@ export async function detectCommandsInInstallDirs(
     const resolvedCommands = await runCliFsReadsAsync(
       cliCommandsLookup(commands, {
         ...(pathEnv === undefined ? {} : { pathEnv }),
-        ...(options?.skipPathSearch ? { skipPathSearch: true } : {})
+        ...(options?.skipPathSearch ? { skipPathSearch: true } : {}),
+        // Detection owns the redirected AppData roots; the sync resolvers never probe them.
+        probeRedirected: true
       })
     )
     return new Set(

@@ -137,13 +137,15 @@ export function resolveCliCommandAsync(
   commandName: string,
   options: AsyncResolveCommandOptions = {}
 ): Promise<string> {
+  // Async walks own the redirected AppData probes; sync resolvers skip them to stay off the main thread.
+  const asyncOptions = { ...options, probeRedirected: true }
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
-    return runWithLookupPass(pass.cliEntries, commandName, options, (signal) =>
-      runCliFsReadsAsync(cliCommandLookup(commandName, options), { ...options, signal })
+    return runWithLookupPass(pass.cliEntries, commandName, asyncOptions, (signal) =>
+      runCliFsReadsAsync(cliCommandLookup(commandName, asyncOptions), { ...asyncOptions, signal })
     )
   }
-  return runCliFsReadsAsync(cliCommandLookup(commandName, options), options)
+  return runCliFsReadsAsync(cliCommandLookup(commandName, asyncOptions), asyncOptions)
 }
 
 /** resolveExecutableCommand with every filesystem read off the event loop. */
@@ -151,13 +153,17 @@ export function resolveExecutableCommandAsync(
   command: string,
   options: AsyncResolveCommandOptions = {}
 ): Promise<string | null> {
+  const asyncOptions = { ...options, probeRedirected: true }
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
-    return runWithLookupPass(pass.executableEntries, command, options, (signal) =>
-      runCliFsReadsAsync(executableCommandLookup(command, options), { ...options, signal })
+    return runWithLookupPass(pass.executableEntries, command, asyncOptions, (signal) =>
+      runCliFsReadsAsync(executableCommandLookup(command, asyncOptions), {
+        ...asyncOptions,
+        signal
+      })
     )
   }
-  return runCliFsReadsAsync(executableCommandLookup(command, options), options)
+  return runCliFsReadsAsync(executableCommandLookup(command, asyncOptions), asyncOptions)
 }
 
 /** withCliRuntimeOnPath with every filesystem read off the event loop. */
