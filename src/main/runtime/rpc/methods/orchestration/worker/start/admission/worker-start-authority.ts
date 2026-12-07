@@ -116,6 +116,49 @@ function fenced(message: string): OrchestrationError {
   return new OrchestrationError('consumer_fenced', message)
 }
 
+export function assertPeerWorkerStartFields(
+  orchestrationCaller: OrchestrationEntryCaller | undefined,
+  params: {
+    adoptTaskId?: unknown
+    crossStoreParent?: unknown
+    botOwner?: unknown
+    botWorkerLaunchFallback?: unknown
+  },
+  placement: string
+): void {
+  if (params.adoptTaskId !== undefined && orchestrationCaller?.kind !== 'peer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Only the paired Orca coordinating a Run names its Task IDs. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+  if (
+    params.crossStoreParent &&
+    (orchestrationCaller?.kind !== 'peer' || placement !== 'new-child')
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "Only the paired Orca coordinating a Run names its own workspace as a new-child's parent. No effects were applied.",
+      { effectsApplied: false }
+    )
+  }
+  if (params.botOwner && orchestrationCaller?.kind !== 'peer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Only the paired Orca coordinating a Run stamps its agent owner on a worker workspace. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+  if (params.botWorkerLaunchFallback && orchestrationCaller?.kind !== 'peer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Only the paired Orca coordinating a Run sends bot worker launch fallbacks. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+}
+
 export function assertPeerWorkerPlacement(
   orchestrationCaller: OrchestrationEntryCaller | undefined,
   followUp: unknown,

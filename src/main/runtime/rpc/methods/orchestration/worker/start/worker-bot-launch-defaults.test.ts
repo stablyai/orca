@@ -548,12 +548,18 @@ describe('worker-start bot workerLaunch precedence and cross-agent safety', () =
         workspaceId: BOT_HOME_KEY
       }
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession and session lineage read only these store methods.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession, permissions, and session lineage read only these host stubs.
     setStructuredAgentSessionHost({
       captureAgentStartDestination: () => null,
       publishBackgroundTasks: () => {},
+      reads: { childLaunchPermissionMode: () => undefined },
       deps: {
+        adapter: {
+          runningPermissionMode: () => undefined,
+          permissionModeRequiresAcquisition: () => false
+        },
         store: {
+          getRecord: (id: string) => (id === BOT_SESSION_ID ? record : null),
           getConversation: (id: string) =>
             id === BOT_SESSION_ID ? agentSessionConversationView(record) : null,
           listConversations: () => [agentSessionConversationView(record)]
@@ -585,7 +591,8 @@ describe('worker-start bot workerLaunch precedence and cross-agent safety', () =
     })
     expect(crossAgentHelper.model).toBeUndefined()
 
-    // Remote-owned retry on same agent defers to remote server's retry inheritance instead of injecting bot defaults.
+    // Remote-owned retry on same agent keeps model/effort unset so peer retry inheritance wins if recorded,
+    // while carrying botWorkerLaunchFallback so the peer still applies bot defaults if the prior had none.
     const link = openRemoteRunLink(
       db,
       activeRunId,
@@ -619,6 +626,134 @@ describe('worker-start bot workerLaunch precedence and cross-agent safety', () =
       callerSession: makeBotCaller()
     })
     expect(remoteSameAgentRetry.model).toBeUndefined()
+    expect(remoteSameAgentRetry.effort).toBeUndefined()
+    expect(remoteSameAgentRetry.botWorkerLaunchFallback).toEqual({
+      agent: 'codex',
+      model: 'gpt-5.2-codex',
+      effort: 'high'
+    })
+
+    // Non-peer callers cannot forge botWorkerLaunchFallback.
+    await expect(
+      callStart({
+        run: activeRunId,
+        from: BOT_ADDRESS,
+        spec: 'forged fallback',
+        worktree: 'id:repo::worktree',
+        agent: 'codex',
+        botWorkerLaunchFallback: { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' }
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message:
+        'Only the paired Orca coordinating a Run sends bot worker launch fallbacks. No effects were applied.'
+    })
+
+    // On the peer server, botWorkerLaunchFallback applies when the retried dispatch recorded no model/effort,
+    // yields to nonempty retry inheritance, and never crosses agents.
+    const peerRun = db.admitPeerRun({
+      peerFingerprint: 'fp-home',
+      peerRun: { conversationId: 'conv-peer', runId: 'home-run-1', label: 'home' }
+    })
+    const peerCaller = peerCoordinatorCaller(peerRun)
+    const fallback = { agent: 'codex' as const, model: 'gpt-5.2-codex', effort: 'high' }
+
+    const bareTask = db.createTask({ spec: 'bare prior task', runId: peerRun.run_id })
+    const bareFirst = await callStart(
+      {
+        run: peerRun.run_id,
+        task: bareTask.id,
+        from: peerCaller.address,
+        worktree: 'id:repo::worktree',
+        agent: 'codex'
+      },
+      { runtime, orchestrationCaller: peerCaller }
+    )
+    if (!isStartReceipt(bareFirst)) {
+      throw new Error('expected peer worker-start receipt')
+    }
+    expect(
+      db.settleWorkerReport({
+        taskId: bareTask.id,
+        dispatchId: bareFirst.dispatchId,
+        outcome: 'failed',
+        result: 'failed without model'
+      }).action
+    ).toBe('settled')
+    const bareRetry = await callStart(
+      {
+        run: peerRun.run_id,
+        task: bareTask.id,
+        from: peerCaller.address,
+        worktree: 'id:repo::worktree',
+        retryOf: bareFirst.dispatchId,
+        agent: 'codex',
+        botWorkerLaunchFallback: fallback
+      },
+      { runtime, orchestrationCaller: peerCaller }
+    )
+    expect(bareRetry).toMatchObject({
+      state: 'ready',
+      launch: {
+        requested: { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' },
+        effective: { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' }
+      }
+    })
+
+    const pinnedTask = db.createTask({ spec: 'pinned prior task', runId: peerRun.run_id })
+    const pinnedFirst = await callStart(
+      {
+        run: peerRun.run_id,
+        task: pinnedTask.id,
+        from: peerCaller.address,
+        worktree: 'id:repo::worktree',
+        agent: 'codex',
+        model: 'gpt-5.1-codex',
+        effort: 'low'
+      },
+      { runtime, orchestrationCaller: peerCaller }
+    )
+    if (!isStartReceipt(pinnedFirst)) {
+      throw new Error('expected pinned peer worker-start receipt')
+    }
+    expect(
+      db.settleWorkerReport({
+        taskId: pinnedTask.id,
+        dispatchId: pinnedFirst.dispatchId,
+        outcome: 'failed',
+        result: 'failed with pinned model'
+      }).action
+    ).toBe('settled')
+    const pinnedRetry = await callStart(
+      {
+        run: peerRun.run_id,
+        task: pinnedTask.id,
+        from: peerCaller.address,
+        worktree: 'id:repo::worktree',
+        retryOf: pinnedFirst.dispatchId,
+        agent: 'codex',
+        botWorkerLaunchFallback: fallback
+      },
+      { runtime, orchestrationCaller: peerCaller }
+    )
+    expect(pinnedRetry).toMatchObject({
+      state: 'ready',
+      launch: {
+        requested: { agent: 'codex', model: 'gpt-5.1-codex', effort: 'low' },
+        effective: { agent: 'codex', model: 'gpt-5.1-codex', effort: 'low' }
+      }
+    })
+
+    const mismatchedPeerFallback = withBotWorkerLaunchDefaults(runtime, db, {
+      params: {
+        from: peerCaller.address,
+        spec: 'cross-agent peer fallback',
+        agent: 'claude',
+        botWorkerLaunchFallback: fallback
+      },
+      callerSession: peerCaller
+    })
+    expect(mismatchedPeerFallback.model).toBeUndefined()
 
     // Older paired server without worker-launch-preferences capability drops bot defaults with a bot-specific warning.
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
