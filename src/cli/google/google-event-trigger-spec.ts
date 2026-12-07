@@ -38,12 +38,20 @@ function valuesOf<Key extends string>(
   return values
 }
 
-function listOf(raw: string | undefined): string[] | undefined {
+function listOf(spec: string, key: 'from' | 'to', raw: string | undefined): string[] | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
   const list = raw
-    ?.split(',')
+    .split(',')
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean)
-  return list?.length ? [...new Set(list)].sort() : undefined
+  // An empty list would silently widen the rule to every sender or recipient.
+  if (!list.length) {
+    const noun = key === 'from' ? 'addresses or domains' : 'addresses'
+    throw invalid(`--on "${spec}" needs ${key}= to list ${noun}, separated by commas.`)
+  }
+  return [...new Set(list)].sort()
 }
 
 // An unchanged rule keeps its id, so run history still names it.
@@ -75,8 +83,8 @@ export function parseGoogleTrigger(
     return { id: ruleId(rule), ...rule }
   }
   const values = valuesOf(spec, entries, GMAIL_KEYS)
-  const from = listOf(values.get('from'))
-  const to = listOf(values.get('to'))
+  const from = listOf(spec, 'from', values.get('from'))
+  const to = listOf(spec, 'to', values.get('to'))
   const subjectContains = values.get('subject')
   const label = values.get('label')
   const account = values.get('account')?.toLowerCase()

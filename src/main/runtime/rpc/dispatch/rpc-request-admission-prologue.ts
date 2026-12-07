@@ -120,13 +120,20 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
     // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.
-    const admitTeammate = (ownList: string | undefined, answersOwnList: boolean) => {
+    const admitTeammate = (
+      ownList: string | undefined,
+      answersOwnList: boolean,
+      resolvedPage?: string
+    ) => {
       const inOwnList = ownList !== undefined
       if (
         reachesHostWindow(method.name, admitted.params, {
           pairedDeviceId: options?.pairedDeviceId,
           pageDeviceOf: (page) => {
-            const clientPage = getRuntimeBrowserPageRegistry(runtime).getPage(page)
+            const pageRegistry = getRuntimeBrowserPageRegistry(runtime)
+            const clientPage =
+              pageRegistry.getPage(page) ??
+              (resolvedPage !== undefined ? pageRegistry.getPage(resolvedPage) : undefined)
             return clientPage ? (clientPage.pairedDeviceId ?? null) : undefined
           },
           inOwnList
@@ -179,14 +186,30 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       return reject(errorResponse(request.id, meta, 'forbidden', HOST_WINDOW_REFUSAL))
     }
     const target = browserTarget(admitted.params)
-    return runtime.browserTabListOf(target, callerScope).then(
-      (ownList) =>
+    const rawPage =
+      typeof admitted.params === 'object' &&
+      admitted.params !== null &&
+      'page' in admitted.params &&
+      typeof admitted.params.page === 'string' &&
+      admitted.params.page.length > 0
+        ? admitted.params.page
+        : undefined
+    return runtime
+      .browserTabListOf(target, callerScope)
+      .then(async (ownList) => {
+        // Resolve copied tab aliases before the host-window fence so they cannot bypass client-page ownership checks.
+        const resolvedPage =
+          rawPage && !getRuntimeBrowserPageRegistry(runtime).getPage(rawPage)
+            ? await runtime.resolveBrowserPageReference?.(rawPage, target.worktree)
+            : rawPage
         // A list they share with the owner (a worker workspace's, his own): as his call runs.
-        ownList === undefined && target.worktree && runsInSharedList(method.name, admitted.params)
-          ? admitTeammate(undefined, false)
-          : admitTeammate(ownList, bucket === 'ownList'),
-      (error) => reject(mapDispatcherError(request, meta, error))
-    )
+        return ownList === undefined &&
+          target.worktree &&
+          runsInSharedList(method.name, admitted.params)
+          ? admitTeammate(undefined, false, resolvedPage)
+          : admitTeammate(ownList, bucket === 'ownList', resolvedPage)
+      })
+      .catch((error) => reject(mapDispatcherError(request, meta, error)))
   }
   if (peer) {
     return admitResolved(peer)

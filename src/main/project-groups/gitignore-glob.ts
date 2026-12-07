@@ -198,6 +198,10 @@ export function pathSegmentsMatch(
     if (patternIndex >= patternSegments.length) {
       return candidateIndex >= candidateSegments.length
     }
+    // A trailing ** needs at least one segment: `dir/**` matches inside `dir`, not `dir` itself.
+    if (patternIndex === patternSegments.length - 1 && patternSegments[patternIndex] === '**') {
+      return candidateIndex < candidateSegments.length
+    }
     const memoKey = patternIndex * memoStride + candidateIndex
     const memoized = visited?.get(memoKey)
     if (memoized !== undefined) {
