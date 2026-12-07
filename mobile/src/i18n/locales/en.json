@@ -4700,7 +4700,8 @@
       "tooLarge": "This file is too large to preview.",
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
-      "loading": "Loading attachment…"
+      "loading": "Loading attachment…",
+      "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
     }
   },
   "sourceControl": {

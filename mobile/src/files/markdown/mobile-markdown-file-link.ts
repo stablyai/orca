@@ -14,7 +14,14 @@ export function mobileMarkdownFileLink(params: MobileFilePreviewRouteParams, pat
     return null
   }
   const { path, line, column } = splitFilePathLineSuffix(pathText)
-  if (!path || /^[\\/]/.test(path) || isWindowsAbsolutePathLike(path) || path.includes('\0')) {
+  if (
+    !path ||
+    /^[\\/]/.test(path) ||
+    /^~[\\/]/.test(path) ||
+    /^[A-Za-z]:/.test(path) ||
+    isWindowsAbsolutePathLike(path) ||
+    path.includes('\0')
+  ) {
     return null
   }
   // Resolve under a virtual root; the host still authorizes the actual workspace read.

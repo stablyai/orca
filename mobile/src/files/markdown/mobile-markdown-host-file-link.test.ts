@@ -69,6 +69,26 @@ describe('Mobile Markdown host file link path normalization', () => {
     })
     expect(buildMobileMarkdownHostPathRequest(worktreeParams, '/home/user/a\0b.md')).toBeNull()
   })
+
+  it('resolves relative links in chat attachments against the workspace root without attachment-store cwd', () => {
+    const attachmentParams = {
+      source: 'chatAttachment' as const,
+      absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
+    }
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './src/app.ts:12:3')).toEqual({
+      requestPath: 'src/app.ts',
+      line: 12,
+      column: 3
+    })
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '../sibling/doc.md')).toEqual({
+      requestPath: '../sibling/doc.md',
+      line: null,
+      column: null
+    })
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '.')).toBeNull()
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './')).toBeNull()
+    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'src/a\0b.ts')).toBeNull()
+  })
 })
 
 describe('Mobile Markdown host file link resolution', () => {
