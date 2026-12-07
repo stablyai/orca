@@ -12,6 +12,8 @@ import { acpMcpServer, type AcpMcpServerSource } from '../acp/launch/acp-mcp-ser
 
 // Before 18.12.6 one server failing to connect fails session/new, so the chat would not open.
 const OMP_TOLERATES_FAILED_MCP_SERVERS = '18.12.6'
+// From 19.4.3 OMP loads servers named in `mcp.acpServers` natively from disk in ACP mode.
+export const OMP_SUPPORTS_ACP_SERVERS = '19.4.3'
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -111,10 +113,14 @@ function expandEnv(value: unknown, env: Readonly<Record<string, string>>): unkno
     : value
 }
 
-function ompServerSource(name: string, entry: Record<string, unknown>): AcpMcpServerSource | null {
+function ompServerSource(
+  name: string,
+  entry: Record<string, unknown>,
+  allowCwd = false
+): AcpMcpServerSource | null {
   const { command, url, type } = entry
   // ACP has no working directory for a server, which would then start in the chat's folder.
-  if (entry.cwd !== undefined) {
+  if (!allowCwd && entry.cwd !== undefined) {
     return null
   }
   if (typeof command === 'string' && command && (type === undefined || type === 'stdio')) {
@@ -126,14 +132,23 @@ function ompServerSource(name: string, entry: Record<string, unknown>): AcpMcpSe
   return null
 }
 
-export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, version }) => {
+export type OmpMcpServersResult = {
+  servers: McpServer[]
+  nativeNames: string[]
+}
+
+export async function readOmpMcpServers({
+  cwd,
+  env,
+  version
+}: Parameters<AcpOwnMcpServersLoader>[0]): Promise<OmpMcpServersResult> {
   const agentDir = ompAgentDir(env)
   if (
     !agentDir ||
     version === null ||
     !hasReachedAppVersion(version, OMP_TOLERATES_FAILED_MCP_SERVERS)
   ) {
-    return []
+    return { servers: [], nativeNames: [] }
   }
   const [settings, user, userDot, ...project] = await Promise.all([
     readOmpSettings(agentDir),
@@ -144,17 +159,21 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
   ])
   // Without the user's settings, an opt-out of project servers can't be honoured.
   if (!settings || strings(settings.disabledProviders).includes('native')) {
-    return []
+    return { servers: [], nativeNames: [] }
   }
   const disabledExtensions = new Set(strings(settings.disabledExtensions))
   const projectEnabled =
     (record(settings.mcp).enableProjectConfig ?? settings['mcp.enableProjectConfig']) !== false
+  const acpServers = hasReachedAppVersion(version, OMP_SUPPORTS_ACP_SERVERS)
+    ? new Set(strings(record(settings.mcp).acpServers ?? settings['mcp.acpServers']))
+    : new Set<string>()
   const disabled = new Set(strings(user.disabledServers))
   const forced = new Set(strings(user.enabledServers))
   // OMP points PI_CODING_AGENT_DIR at a named profile's folder before it reads these files.
   const expansionEnv = { ...env, PI_CODING_AGENT_DIR: agentDir }
   const claimed = new Set<string>()
   const servers: McpServer[] = []
+  const nativeNames: string[] = []
   // OMP's order: project files before user files, and the first entry of a name owns it.
   for (const file of [...(projectEnabled ? project : []), user, userDot]) {
     for (const [name, raw] of Object.entries(record(file.mcpServers))) {
@@ -166,11 +185,17 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
       if (disabled.has(name) || (ompFlag(entry.enabled) === false && !forced.has(name))) {
         continue
       }
+      if (acpServers.has(name)) {
+        if (ompServerSource(name, entry, true)) {
+          nativeNames.push(name)
+        }
+        continue
+      }
       const source = ompServerSource(name, entry)
       if (source) {
         servers.push(acpMcpServer(source))
       }
     }
   }
-  return servers
+  return { servers, nativeNames }
 }

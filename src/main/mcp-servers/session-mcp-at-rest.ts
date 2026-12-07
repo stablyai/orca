@@ -19,7 +19,7 @@ import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { botOwnTools } from '../bots/bot-tools-file'
 import { claudeConfigDirEnvPatch } from '../claude/structured/launch/claude-config-dir-pin'
-import { readOmpMcpServers } from '../omp/omp-mcp-servers'
+import { OMP_SUPPORTS_ACP_SERVERS, readOmpMcpServers } from '../omp/omp-mcp-servers'
 import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import type { AgentMcpConfigName } from './agent-configs/agent-mcp-config-read'
 import { isMcpAgentBlocked } from './mcp-agent-problems'
@@ -120,8 +120,10 @@ async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): P
   }
   // A non-existent folder avoids reading relative `.omp/mcp.json` when the chat's cwd is unknown.
   const projectDir = cwd ?? join(defined.PI_CODING_AGENT_DIR, '__orca_no_project__')
-  const servers = await readOmpMcpServers({ cwd: projectDir, env: defined, version: '18.12.6' })
-  return servers.map((server) => server.name)
+  // At rest the OMP binary isn't probed; passing 19.4.3 also surfaces active `cwd` servers listed in `mcp.acpServers`.
+  const version = OMP_SUPPORTS_ACP_SERVERS
+  const omp = await readOmpMcpServers({ cwd: projectDir, env: defined, version })
+  return [...omp.servers.map((server) => server.name), ...omp.nativeNames]
 }
 
 async function knownRows(

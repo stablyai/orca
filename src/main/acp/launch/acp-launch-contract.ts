@@ -370,7 +370,7 @@ export type AcpOwnMcpServersLoader = (input: {
   cwd: string
   env: Readonly<Record<string, string>>
   version: string | null
-}) => Promise<McpServer[]>
+}) => Promise<McpServer[] | { servers: McpServer[]; nativeNames?: readonly string[] }>
 
 export type ManagedCopySettings = Partial<
   Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>

@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { loadAcpLaunchMcpInputs } from '../acp/launch/acp-structured-launch-mcp'
+import {
+  loadAcpLaunchMcpInputs,
+  resolveAcpLaunchMcpServers
+} from '../acp/launch/acp-structured-launch-mcp'
+import { readOmpMcpServers } from '../omp/omp-mcp-servers'
+import { SessionMcpTools } from './session-mcp-tools'
 import {
   diffProjectBoundBotMcpScopes,
   listProjectBoundBotHomeKeys,
@@ -587,5 +592,181 @@ describe('the MCP servers a chat launches with', () => {
     expect(sessionHostMcpDelivered('agy-non-direct-1')).toEqual(
       new Set(['linear', 'notion', 'sentry', 'postgres'])
     )
+  })
+
+  it('protects OMP 19.4.3+ mcp.acpServers from host-list clobbering while letting bot tools win and keeping readOnly empty', async () => {
+    const root = tempDir('omp-mcp-precedence-')
+    const userDataPath = join(root, 'orca-data')
+    const hostFolder = await hostList(join(userDataPath, 'mcp-servers'))
+    const ompAgentDir = join(root, 'omp-agent')
+    const cwd = join(root, 'workspace')
+    const botHome = join(root, 'bot-home')
+    mkdirSync(ompAgentDir, { recursive: true })
+    mkdirSync(cwd, { recursive: true })
+    mkdirSync(botHome, { recursive: true })
+    setAppEnvironment({
+      getPath: () => userDataPath,
+      getAppPath: () => userDataPath,
+      getVersion: () => '0.0.0',
+      isPackaged: () => true,
+      getCliLauncherPath: () => null,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+    initOrcaProfilePaths()
+
+    // `linear` (with cwd) and `notion` are listed in `mcp.acpServers`; `own-extra` is forwarded.
+    writeFileSync(
+      join(ompAgentDir, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          linear: { command: 'node', args: ['omp-linear.js'], cwd: '/omp/linear' },
+          notion: { command: 'node', args: ['omp-notion.js'] },
+          'own-extra': { command: 'node', args: ['omp-extra.js'] }
+        }
+      })
+    )
+    writeFileSync(
+      join(ompAgentDir, 'config.yml'),
+      ['mcp:', '  acpServers:', '    - linear', '    - notion'].join('\n')
+    )
+
+    const ompSpec = { agent: 'omp' as const, ownMcpServers: readOmpMcpServers }
+    const launchEnv = { PI_CODING_AGENT_DIR: ompAgentDir }
+
+    // 1. Regular session: host-list `linear` & `notion` are skipped (`also`), not clobbering OMP's native ones.
+    const { tools: hostTools } = await sessionMcpLaunchTools(
+      null,
+      session('omp', 'repo-1::/work/orca'),
+      cwd,
+      { relay, hostFolder }
+    )
+    const regularMcp = await loadAcpLaunchMcpInputs(
+      ompSpec,
+      {
+        readOnly: null,
+        record: { sessionId: 'omp-regular-1' },
+        toolServers: async () => hostTools
+      },
+      { cwd, env: launchEnv, envToDelete: [], inherited: {}, launchedVersion: '19.4.3' }
+    )
+    const regularResolved = await resolveAcpLaunchMcpServers(ompSpec, userDataPath, regularMcp, {
+      cwd,
+      env: launchEnv,
+      envToDelete: [],
+      inherited: {}
+    })
+    expect(regularResolved.mcpServers.map((server) => server.name)).toEqual([
+      'postgres',
+      'sentry',
+      'own-extra'
+    ])
+    expect(regularResolved.orcaMcpServerNames).toEqual(['postgres', 'sentry'])
+    expect(sessionHostMcpDelivered('omp-regular-1')).toEqual(new Set(['postgres', 'sentry']))
+
+    // Removing `linear` (which has cwd) from `mcp.acpServers` lets host `linear` through and changes `toolsKey`.
+    writeFileSync(
+      join(ompAgentDir, 'config.yml'),
+      ['mcp:', '  acpServers:', '    - notion'].join('\n')
+    )
+    const afterRemoveMcp = await loadAcpLaunchMcpInputs(
+      ompSpec,
+      {
+        readOnly: null,
+        record: { sessionId: 'omp-regular-2' },
+        toolServers: async () => hostTools
+      },
+      { cwd, env: launchEnv, envToDelete: [], inherited: {}, launchedVersion: '19.4.3' }
+    )
+    const afterRemoveResolved = await resolveAcpLaunchMcpServers(
+      ompSpec,
+      userDataPath,
+      afterRemoveMcp,
+      { cwd, env: launchEnv, envToDelete: [], inherited: {} }
+    )
+    expect(afterRemoveResolved.orcaMcpServerNames).toEqual(['linear', 'postgres', 'sentry'])
+    expect(afterRemoveResolved.toolsKey).not.toBe(regularResolved.toolsKey)
+
+    // Restore both `linear` and `notion` in `mcp.acpServers`.
+    writeFileSync(
+      join(ompAgentDir, 'config.yml'),
+      ['mcp:', '  acpServers:', '    - linear', '    - notion'].join('\n')
+    )
+
+    // 2. Bot session: a bot's own tool named `linear` still wins via `mcpServers` even though `linear` is in `mcp.acpServers`.
+    await writeBotToolServers(botHome, [{ name: 'linear', command: 'npx', args: ['bot-linear'] }])
+    const bot = makeTestBot({ id: 'bot-omp-1', hostMcpServers: true })
+    const { tools: botTools } = await sessionMcpLaunchTools(
+      bot,
+      session('omp', 'repo-1::/work/orca'),
+      botHome,
+      { relay, hostFolder }
+    )
+    const botMcp = await loadAcpLaunchMcpInputs(
+      ompSpec,
+      {
+        readOnly: null,
+        record: { sessionId: 'omp-bot-1' },
+        toolServers: async () => botTools
+      },
+      { cwd, env: launchEnv, envToDelete: [], inherited: {}, launchedVersion: '19.4.3' }
+    )
+    const botResolved = await resolveAcpLaunchMcpServers(ompSpec, userDataPath, botMcp, {
+      cwd,
+      env: launchEnv,
+      envToDelete: [],
+      inherited: {}
+    })
+    expect(botResolved.mcpServers.map((server) => server.name)).toEqual([
+      'linear',
+      'postgres',
+      'sentry',
+      'own-extra'
+    ])
+    expect(botResolved.orcaMcpServerNames).toEqual(['linear', 'postgres', 'sentry'])
+
+    // 3. Read-only session still sends no MCP servers.
+    const readOnlyMcp = await loadAcpLaunchMcpInputs(
+      ompSpec,
+      {
+        readOnly: 'reply-only',
+        record: { sessionId: 'omp-ro-1' },
+        toolServers: async () => SessionMcpTools.none
+      },
+      { cwd, env: launchEnv, envToDelete: [], inherited: {}, launchedVersion: '19.4.3' }
+    )
+    const readOnlyResolved = await resolveAcpLaunchMcpServers(ompSpec, userDataPath, readOnlyMcp, {
+      cwd,
+      env: launchEnv,
+      envToDelete: [],
+      inherited: {}
+    })
+    expect(readOnlyResolved.mcpServers).toEqual([])
+    expect(readOnlyResolved.orcaMcpServerNames).toEqual([])
+
+    // 4. At-rest `/mcp` tray also sees cwd-bearing `linear` and `notion` as OMP's own and suppresses host copies.
+    const tray = await withKnownSessionMcpServers(
+      { status: 'unsupported' },
+      {
+        sessionId: 'omp-regular-1',
+        agent: 'omp',
+        workspaceId: 'repo-1::/work/orca',
+        cwd: async () => cwd,
+        accountHome: { variable: 'PI_CODING_AGENT_DIR', path: ompAgentDir },
+        running: false,
+        manages: false
+      }
+    )
+    expect(tray.status).toBe('not-running')
+    expect(
+      'servers' in tray ? tray.servers?.map(({ name, source }) => ({ name, source })) : undefined
+    ).toEqual([
+      { name: 'postgres', source: 'orca' },
+      { name: 'sentry', source: 'orca' },
+      { name: 'own-extra', source: null },
+      { name: 'linear', source: null },
+      { name: 'notion', source: null }
+    ])
   })
 })

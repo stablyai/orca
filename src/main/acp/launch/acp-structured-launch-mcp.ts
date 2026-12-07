@@ -42,17 +42,19 @@ export async function loadAcpLaunchMcpInputs(
 ): Promise<AcpLaunchMcpInputs> {
   const { cwd, env, envToDelete, inherited, launchedVersion } = input
   // The agent's own servers, which a same-named server from the host's list leaves running.
-  const ownServers = basis.readOnly
-    ? []
+  const own = basis.readOnly
+    ? null
     : ((await spec.ownMcpServers?.({
         cwd,
         env: childEnvironmentView(env, inherited, envToDelete),
         version: launchedVersion
-      })) ?? [])
+      })) ?? null)
+  const ownServers = Array.isArray(own) ? own : (own?.servers ?? [])
+  const ownNativeNames = Array.isArray(own) ? [] : (own?.nativeNames ?? [])
   const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, {
     env,
     cwd,
-    also: ownServers.map((one) => one.name),
+    also: [...ownServers.map((one) => one.name), ...ownNativeNames],
     hostOff: !!spec.botToolsOff,
     relays: acpSpecRelays(spec),
     directBridged: spec.directBridgedMcp === true
@@ -68,7 +70,7 @@ export async function loadAcpLaunchMcpInputs(
 }
 
 export function resolveAcpLaunchMcpServers(
-  spec: AcpLaunchSpec,
+  spec: Pick<AcpLaunchSpec, 'agent' | 'absoluteMcpCommands'>,
   dataDirectory: string,
   mcp: AcpLaunchMcpInputs,
   env: {
