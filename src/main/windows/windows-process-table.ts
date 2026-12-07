@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { WindowsJobObjectApi } from './windows-job-object'
 import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import {
@@ -8,10 +9,6 @@ import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../shared/remote-runtime
 import { reportWindowsCommandLineRecoveryHealth } from './windows-command-line-recovery-health'
 import { readWindowsProcessRowsWithCim } from './windows-process-table-cim-scan'
 import { WindowsProcessTableTimeoutError } from './windows-process-table-timeout-error'
-import {
-  FLAGGED_ADDON_IMPORT,
-  stagedRelayAddonIsUnpatched
-} from './windows-process-tree-unpatched-addon'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
 /** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
@@ -81,6 +78,23 @@ const PROCESS_DATA_FLAG = { None: 0, Memory: 1, CommandLine: 2, CreationTime: 4 
 /** Staged beside the orcad bundle by orcad-windows-process-tree.mjs. */
 const RELAY_ADDON_FILENAME = `./${ORCAD_WINDOWS_PROCESS_TREE_FILENAME}`
 
+/** The import whose absence tells the patched binary from the published prebuilt. */
+const FLAGGED_ADDON_IMPORT = 'ReadProcessMemory'
+
+/** Reject staged addons importing ReadProcessMemory: independently deployed old binaries can load yet restore EDR-flagged PEB reads. Match the build inspector without importing its node-gyp/child_process dependencies; fall back to CIM. */
+function stagedRelayAddonIsUnpatched(): boolean {
+  // Missing resolver denotes a test double; production resolves the binary it just loaded.
+  const addonPath = requireNative.resolve?.(RELAY_ADDON_FILENAME)
+  if (!addonPath) {
+    return false
+  }
+  try {
+    return readFileSync(addonPath).includes(FLAGGED_ADDON_IMPORT)
+  } catch {
+    return false
+  }
+}
+
 /** Warn once where stderr survives; daemon startup reports capability through daemonLog instead. */
 let warnedAboutCimFallback = false
 
@@ -124,7 +138,7 @@ function loadWindowsProcessTree(): WindowsProcessTreeModule | null {
       cachedModule = null
       return cachedModule
     }
-    if (stagedRelayAddonIsUnpatched(requireNative.resolve?.(RELAY_ADDON_FILENAME))) {
+    if (stagedRelayAddonIsUnpatched()) {
       console.warn(
         `[windows-process-table] the addon staged beside the relay bundle still imports ` +
           `${FLAGGED_ADDON_IMPORT}, so it was built from unpatched source and reads every ` +
