@@ -10,6 +10,55 @@ export const MAX_FUTURE_CLOCK_SKEW_SEC = 5 * 60
 /** Bound worst-case JSON size (<1.5 MB) well below the 2 MB load cap. */
 export const MAX_POINTS_PER_SERIES = 400
 export const MAX_SERIES_COUNT = 128
+const RESET_CHANGE_TOLERANCE_SEC = 60
+
+export function hasUsageReadingResetChanged(previous: number | null, next: number | null): boolean {
+  if (previous === null || next === null) {
+    return previous !== next
+  }
+  return Math.abs(next - previous) >= RESET_CHANGE_TOLERANCE_SEC
+}
+
+export function pruneUsageReadingsSnapshot(
+  snapshot: UsageReadingsSnapshot,
+  nowSec: number
+): boolean {
+  const cutoffSec = nowSec - USAGE_READINGS_RETENTION_SEC
+  const maxAllowedSec = nowSec + MAX_FUTURE_CLOCK_SKEW_SEC
+  let changed = false
+  for (const [key, entry] of Object.entries(snapshot.series)) {
+    const kept = entry.points.filter((point) => point[0] >= cutoffSec && point[0] <= maxAllowedSec)
+    if (kept.length === 0) {
+      delete snapshot.series[key]
+      changed = true
+    } else if (kept.length !== entry.points.length) {
+      entry.points = kept
+      changed = true
+    }
+  }
+  return changed
+}
+
+export function cloneUsageReadingsSnapshot(
+  snapshot: UsageReadingsSnapshot,
+  hostId?: string
+): UsageReadingsSnapshot {
+  const targetHost = hostId !== undefined ? sanitizeUsageReadingKeySegment(hostId) : undefined
+  const series: Record<string, UsageReadingSeries> = {}
+  for (const [key, entry] of Object.entries(snapshot.series)) {
+    if (targetHost !== undefined) {
+      const parsed = parseUsageReadingSeriesKey(key)
+      if (!parsed || parsed.hostId !== targetHost) {
+        continue
+      }
+    }
+    series[key] = {
+      windowMinutes: entry.windowMinutes,
+      points: entry.points.map(([t, u, r]) => [t, u, r] as const)
+    }
+  }
+  return { version: USAGE_READINGS_VERSION, series }
+}
 export const LOCAL_USAGE_READINGS_HOST_ID = 'local'
 export const DEFAULT_USAGE_READINGS_ACCOUNT_KEY = 'default'
 const SYSTEM_DEFAULT_ACCOUNT_IDS = new Set<string>(Object.values(HOST_SYSTEM_DEFAULT_USAGE_IDS))

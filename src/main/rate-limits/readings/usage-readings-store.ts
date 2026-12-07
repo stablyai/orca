@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import { clampUsedPercent } from '../../../shared/agent-usage/display/usage-percentage-display'
 import type {
   AntigravityAccountUsage,
@@ -6,26 +6,25 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildUsageReadingSeriesKey,
+  cloneUsageReadingsSnapshot,
   createEmptyUsageReadingsSnapshot,
   extractUsageReadingWindows,
+  hasUsageReadingResetChanged,
   MAX_FUTURE_CLOCK_SKEW_SEC,
   MAX_POINTS_PER_SERIES,
   MAX_SERIES_COUNT,
   normalizeUsageReadingAccountKey,
   parseUsageReadingSeriesKey,
   parseUsageReadingsSnapshot,
+  pruneUsageReadingsSnapshot,
   resolveUsageReadingAccountKey,
   sanitizeUsageReadingKeySegment,
   USAGE_READINGS_RETENTION_SEC,
-  USAGE_READINGS_VERSION,
-  type UsageReadingSeries,
   type UsageReadingsSnapshot
 } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 
 const WRITE_DEBOUNCE_MS = 2_000
-/** Ignore small API clock jitter when deciding whether a window reset timestamp shifted. */
-const RESET_CHANGE_TOLERANCE_SEC = 60
 const MAX_READINGS_FILE_BYTES = 2 * 1024 * 1024
 
 export type UsageReadingsStoreOptions = {
@@ -33,14 +32,8 @@ export type UsageReadingsStoreOptions = {
   now?: () => number
 }
 
-function hasResetsAtChanged(previous: number | null, next: number | null): boolean {
-  if (previous === null && next === null) {
-    return false
-  }
-  if (previous === null || next === null) {
-    return true
-  }
-  return Math.abs(next - previous) >= RESET_CHANGE_TOLERANCE_SEC
+function isEnoent(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 /** Local 14-day history of provider rate-limit readings, stored in userData/orca-usage-readings.json. */
@@ -49,6 +42,8 @@ export class UsageReadingsStore {
   private readonly debounceMs: number
   private readonly now: () => number
   private loaded = false
+  private loadPromise: Promise<void> | null = null
+  private pendingOps: (() => void)[] = []
   private mutationVersion = 0
   private committedVersion = 0
   private stopped = false
@@ -76,11 +71,125 @@ export class UsageReadingsStore {
     if (this.stopped || !limits || limits.status !== 'ok') {
       return false
     }
+    if (!this.loaded) {
+      const capturedNow = nowMs ?? this.now()
+      this.pendingOps.push(() => {
+        this.applyRecordProviderLimits(hostId, limits, explicitAccountKey, capturedNow)
+      })
+      void this.ensureLoaded()
+      return true
+    }
+    return this.applyRecordProviderLimits(hostId, limits, explicitAccountKey, nowMs)
+  }
+
+  recordAntigravityAccounts(hostId: string, accounts: readonly AntigravityAccountUsage[]): void {
+    for (const account of accounts) {
+      if (account.rateLimits?.status === 'ok') {
+        this.recordProviderLimits(hostId, account.rateLimits, account.accountId)
+      }
+    }
+  }
+
+  deleteAccount(hostId: string, provider: string, accountKey: string): boolean {
+    if (this.stopped || !accountKey.trim()) {
+      return false
+    }
+    if (!this.loaded) {
+      this.pendingOps.push(() => {
+        this.applyDeleteAccount(hostId, provider, accountKey)
+      })
+      void this.ensureLoaded()
+      return true
+    }
+    return this.applyDeleteAccount(hostId, provider, accountKey)
+  }
+
+  async getSnapshot(hostId?: string): Promise<UsageReadingsSnapshot> {
+    await this.ensureLoaded()
+    if (this.pruneExpired(Math.floor(this.now() / 1000))) {
+      this.markDirtyAndSchedule()
+    }
+    return cloneUsageReadingsSnapshot(this.snapshot, hostId)
+  }
+
+  async flush(): Promise<void> {
+    await this.ensureLoaded()
+    this.clearDebounceTimer()
+    if (this.stopped || this.mutationVersion <= this.committedVersion) {
+      await this.writer.waitForPendingWrite()
+      return
+    }
+    await this.persistAsync()
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.clearDebounceTimer()
+    this.pendingOps = []
+    if (this.loaded && this.mutationVersion > this.committedVersion) {
+      this.pruneExpired(Math.floor(this.now() / 1000))
+      try {
+        this.writer.writeSync(() => JSON.stringify(this.snapshot))
+        this.committedVersion = this.mutationVersion
+      } catch (error) {
+        console.warn('[usage-readings] Failed to flush readings on stop:', error)
+      }
+    }
+    this.writer.close()
+  }
+
+  private ensureLoaded(): Promise<void> {
+    if (this.loaded) {
+      return Promise.resolve()
+    }
+    this.loadPromise ??= this.loadFromDisk()
+    return this.loadPromise
+  }
+
+  private async loadFromDisk(): Promise<void> {
+    try {
+      const info = await stat(this.filePath)
+      if (info.size > MAX_READINGS_FILE_BYTES) {
+        console.warn('[usage-readings] Ignoring oversized readings store, starting empty')
+      } else {
+        const rawText = await readFile(this.filePath, 'utf-8')
+        const parsed = parseUsageReadingsSnapshot(JSON.parse(rawText))
+        if (!parsed) {
+          console.warn('[usage-readings] Ignoring invalid readings store schema')
+        } else {
+          this.snapshot = parsed.snapshot
+          const pruned = this.pruneExpired(Math.floor(this.now() / 1000))
+          if (!pruned && !parsed.sanitized) {
+            this.writer.primeCommittedContent(rawText)
+          } else {
+            this.markDirtyAndSchedule()
+          }
+        }
+      }
+    } catch (error) {
+      if (!isEnoent(error)) {
+        console.warn('[usage-readings] Failed to load readings store, starting empty:', error)
+        this.snapshot = createEmptyUsageReadingsSnapshot()
+      }
+    }
+    this.loaded = true
+    if (!this.stopped && this.pendingOps.length > 0) {
+      for (const op of this.pendingOps.splice(0)) {
+        op()
+      }
+    }
+  }
+
+  private applyRecordProviderLimits(
+    hostId: string,
+    limits: ProviderRateLimits,
+    explicitAccountKey?: string | null,
+    nowMs?: number
+  ): boolean {
     const windows = extractUsageReadingWindows(limits)
     if (windows.length === 0) {
       return false
     }
-    this.ensureLoaded()
     const currentMs = nowMs ?? this.now()
     const nowSec = Math.floor(currentMs / 1000)
     const readingMs =
@@ -93,7 +202,6 @@ export class UsageReadingsStore {
     if (tSec < nowSec - USAGE_READINGS_RETENTION_SEC || tSec > nowSec + MAX_FUTURE_CLOCK_SKEW_SEC) {
       return false
     }
-
     const accountKey = resolveUsageReadingAccountKey(limits, explicitAccountKey)
     let changed = this.pruneExpired(nowSec)
 
@@ -121,9 +229,11 @@ export class UsageReadingsStore {
       if (last && tSec < last[0]) {
         continue
       }
-      const shouldRecord =
-        !last || Math.abs(used - last[1]) >= 1 || hasResetsAtChanged(last[2], resetsAtSec)
-      if (!shouldRecord) {
+      if (
+        last &&
+        Math.abs(used - last[1]) < 1 &&
+        !hasUsageReadingResetChanged(last[2], resetsAtSec)
+      ) {
         continue
       }
       if (last && tSec === last[0]) {
@@ -143,26 +253,12 @@ export class UsageReadingsStore {
     return changed
   }
 
-  recordAntigravityAccounts(hostId: string, accounts: readonly AntigravityAccountUsage[]): void {
-    for (const account of accounts) {
-      if (account.rateLimits?.status === 'ok') {
-        this.recordProviderLimits(hostId, account.rateLimits, account.accountId)
-      }
-    }
-  }
-
-  deleteAccount(hostId: string, provider: string, accountKey: string): boolean {
-    if (this.stopped) {
-      return false
-    }
-    this.ensureLoaded()
-    const trimmed = accountKey.trim()
-    if (!trimmed) {
-      return false
-    }
+  private applyDeleteAccount(hostId: string, provider: string, accountKey: string): boolean {
     const targetHost = sanitizeUsageReadingKeySegment(hostId)
     const targetProvider = sanitizeUsageReadingKeySegment(provider)
-    const targetAccount = sanitizeUsageReadingKeySegment(normalizeUsageReadingAccountKey(trimmed))
+    const targetAccount = sanitizeUsageReadingKeySegment(
+      normalizeUsageReadingAccountKey(accountKey)
+    )
     let deleted = false
     for (const key of Object.keys(this.snapshot.series)) {
       const parsed = parseUsageReadingSeriesKey(key)
@@ -182,102 +278,8 @@ export class UsageReadingsStore {
     return deleted
   }
 
-  getSnapshot(hostId?: string): UsageReadingsSnapshot {
-    this.ensureLoaded()
-    const nowSec = Math.floor(this.now() / 1000)
-    if (this.pruneExpired(nowSec)) {
-      this.markDirtyAndSchedule()
-    }
-    const targetHost = hostId !== undefined ? sanitizeUsageReadingKeySegment(hostId) : undefined
-    const series: Record<string, UsageReadingSeries> = {}
-    for (const [key, entry] of Object.entries(this.snapshot.series)) {
-      if (targetHost !== undefined) {
-        const parsed = parseUsageReadingSeriesKey(key)
-        if (!parsed || parsed.hostId !== targetHost) {
-          continue
-        }
-      }
-      series[key] = {
-        windowMinutes: entry.windowMinutes,
-        points: entry.points.map(([t, u, r]) => [t, u, r] as const)
-      }
-    }
-    return { version: USAGE_READINGS_VERSION, series }
-  }
-
-  async flush(): Promise<void> {
-    this.clearDebounceTimer()
-    if (this.stopped || this.mutationVersion <= this.committedVersion) {
-      await this.writer.waitForPendingWrite()
-      return
-    }
-    await this.persistAsync()
-  }
-
-  stop(): void {
-    this.stopped = true
-    this.clearDebounceTimer()
-    if (this.mutationVersion > this.committedVersion) {
-      this.pruneExpired(Math.floor(this.now() / 1000))
-      try {
-        this.writer.writeSync(() => JSON.stringify(this.snapshot))
-        this.committedVersion = this.mutationVersion
-      } catch (error) {
-        console.warn('[usage-readings] Failed to flush readings on stop:', error)
-      }
-    }
-    this.writer.close()
-  }
-
-  private ensureLoaded(): void {
-    if (this.loaded) {
-      return
-    }
-    this.loaded = true
-    if (!existsSync(this.filePath)) {
-      return
-    }
-    try {
-      if (statSync(this.filePath).size > MAX_READINGS_FILE_BYTES) {
-        console.warn('[usage-readings] Ignoring oversized readings store, starting empty')
-        return
-      }
-      const rawText = readFileSync(this.filePath, 'utf-8')
-      const parsed = parseUsageReadingsSnapshot(JSON.parse(rawText))
-      if (!parsed) {
-        console.warn('[usage-readings] Ignoring invalid readings store schema')
-        return
-      }
-      this.snapshot = parsed.snapshot
-      const pruned = this.pruneExpired(Math.floor(this.now() / 1000))
-      if (!pruned && !parsed.sanitized) {
-        this.writer.primeCommittedContent(rawText)
-      } else {
-        this.markDirtyAndSchedule()
-      }
-    } catch (error) {
-      console.warn('[usage-readings] Failed to load readings store, starting empty:', error)
-      this.snapshot = createEmptyUsageReadingsSnapshot()
-    }
-  }
-
   private pruneExpired(nowSec: number): boolean {
-    const cutoffSec = nowSec - USAGE_READINGS_RETENTION_SEC
-    const maxAllowedSec = nowSec + MAX_FUTURE_CLOCK_SKEW_SEC
-    let changed = false
-    for (const [key, entry] of Object.entries(this.snapshot.series)) {
-      const kept = entry.points.filter(
-        (point) => point[0] >= cutoffSec && point[0] <= maxAllowedSec
-      )
-      if (kept.length === 0) {
-        delete this.snapshot.series[key]
-        changed = true
-      } else if (kept.length !== entry.points.length) {
-        entry.points = kept
-        changed = true
-      }
-    }
-    return changed
+    return pruneUsageReadingsSnapshot(this.snapshot, nowSec)
   }
 
   private markDirtyAndSchedule(): void {

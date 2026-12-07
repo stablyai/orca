@@ -73,6 +73,7 @@ describe('UsageReadingsStore', () => {
     const filePath = createTempFile()
     let nowMs = BASE_MS
     const store = new UsageReadingsStore(filePath, { now: () => nowMs, debounceMs: 10 })
+    await store.getSnapshot()
 
     const sessionReset = BASE_MS + 4 * HOUR_MS
     const weeklyReset = BASE_MS + 5 * DAY_MS
@@ -160,7 +161,7 @@ describe('UsageReadingsStore', () => {
 
     // Reload into a fresh store and verify round-trip persistence.
     const reloaded = new UsageReadingsStore(filePath, { now: () => nowMs })
-    const snapshot = reloaded.getSnapshot(LOCAL_USAGE_READINGS_HOST_ID)
+    const snapshot = await reloaded.getSnapshot(LOCAL_USAGE_READINGS_HOST_ID)
     const sessionKey = buildUsageReadingSeriesKey('local', 'codex', 'acct-1', 'session')
     const weeklyKey = buildUsageReadingSeriesKey('local', 'codex', 'acct-1', 'weekly')
 
@@ -198,7 +199,7 @@ describe('UsageReadingsStore', () => {
     )
 
     const store = new UsageReadingsStore(filePath, { now: () => BASE_MS, debounceMs: 10 })
-    const snap = store.getSnapshot()
+    const snap = await store.getSnapshot()
     expect(snap.series[expiredKey]).toBeUndefined()
     expect(snap.series[mixedKey]?.points).toEqual([[keptSec, 35, null]])
 
@@ -213,6 +214,7 @@ describe('UsageReadingsStore', () => {
   it('deletes all series for a removed account without affecting other accounts or providers', async () => {
     const filePath = createTempFile()
     const store = new UsageReadingsStore(filePath, { now: () => BASE_MS, debounceMs: 10 })
+    await store.getSnapshot()
 
     store.recordProviderLimits(
       'local',
@@ -238,7 +240,7 @@ describe('UsageReadingsStore', () => {
     expect(store.deleteAccount('local', 'codex', 'acct-a')).toBe(true)
     expect(store.deleteAccount('local', 'codex', 'acct-a')).toBe(false)
 
-    const snap = store.getSnapshot('local')
+    const snap = await store.getSnapshot('local')
     expect(Object.keys(snap.series).sort()).toEqual([
       'local|claude|acct-a|session',
       'local|codex|acct-b|session',
@@ -253,7 +255,7 @@ describe('UsageReadingsStore', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     const store = new UsageReadingsStore(filePath, { now: () => BASE_MS, debounceMs: 10 })
-    expect(store.getSnapshot().series).toEqual({})
+    expect((await store.getSnapshot()).series).toEqual({})
 
     store.recordProviderLimits('local', {
       provider: 'antigravity',
@@ -286,7 +288,7 @@ describe('UsageReadingsStore', () => {
     expect(raw).toContain('local|antigravity|agy-1|gemini-weekly')
   })
 
-  it('never persists Copilot usernames, merges system-default keys, prunes future points, and bounds same-second updates', () => {
+  it('never persists Copilot usernames, merges system-default keys, prunes future points, and bounds same-second updates', async () => {
     const filePath = createTempFile()
     const nowSec = Math.floor(BASE_MS / 1000)
     const weeklyKey = buildUsageReadingSeriesKey('local', 'codex', 'default', 'weekly')
@@ -306,6 +308,7 @@ describe('UsageReadingsStore', () => {
 
     let nowMs = BASE_MS
     const store = new UsageReadingsStore(filePath, { now: () => nowMs, debounceMs: 5_000 })
+    await store.getSnapshot()
 
     // Copilot username in usageMetadata.account.id must map to default, never the login.
     store.recordProviderLimits('local', {

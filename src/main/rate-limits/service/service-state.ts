@@ -261,8 +261,10 @@ export abstract class RateLimitServiceState {
     this.readingsStore = store
   }
 
-  getUsageReadings(hostId?: string): UsageReadingsSnapshot {
-    return this.readingsStore?.getSnapshot(hostId) ?? createEmptyUsageReadingsSnapshot()
+  getUsageReadings(hostId?: string): Promise<UsageReadingsSnapshot> {
+    return this.readingsStore
+      ? this.readingsStore.getSnapshot(hostId)
+      : Promise.resolve(createEmptyUsageReadingsSnapshot())
   }
 
   deleteAccountReadings(
