@@ -25205,7 +25205,10 @@
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
           "botWorkspaces": "Delete finished bot workspaces",
-          "botWorkspacesDescription": "Temporary workspaces a bot created, once its work is finished and nothing local would be lost."
+          "botWorkspacesDescription": "Temporary workspaces a bot created, once its work is finished and nothing local would be lost.",
+          "previewRuleAria": "Preview {{rule}}",
+          "preview": "Preview",
+          "matchesZero": "Matches 0 workspaces now"
         },
         "protection": {
           "title": "Protection",
@@ -25393,7 +25396,8 @@
           "rulesDescription": "Which workspace cleanup rules apply to this project.",
           "keywordCleanup": "cleanup",
           "keywordDelete": "delete",
-          "keywordMerged": "merged"
+          "keywordMerged": "merged",
+          "dialogRuleTitle": "cleanup rules for {{name}}"
         }
       },
       "bitbucket": {

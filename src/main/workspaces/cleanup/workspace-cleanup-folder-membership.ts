@@ -213,3 +213,22 @@ export function folderGroupByKey(
 ): RuntimeWorktreePsSummary[] {
   return owned.filter((summary) => localFolderKeyOf(summary) === localFolderKey)
 }
+
+/** Owned workspaces for `repoId` plus any cross-repo folder siblings sharing a folder with them. */
+export function repoWithFolderSiblings(
+  owned: readonly RuntimeWorktreePsSummary[],
+  repoId: string,
+  siblingsOf: (summary: RuntimeWorktreePsSummary) => readonly string[]
+): RuntimeWorktreePsSummary[] {
+  const siblingIds = new Set<string>()
+  for (const summary of owned) {
+    if (summary.repoId === repoId) {
+      for (const id of siblingsOf(summary)) {
+        siblingIds.add(id)
+      }
+    }
+  }
+  return owned.filter(
+    (summary) => summary.repoId === repoId || siblingIds.has(summaryIdentity(summary))
+  )
+}

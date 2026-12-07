@@ -3,7 +3,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   getDefaultWorkspaceCleanupRules,
-  mergeWorkspaceCleanupRulesInput,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -27,19 +26,14 @@ import {
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
   partitionDecidedWorkspaceCleanups,
+  resolveWorkspaceCleanupPreviewInput,
   shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
-import {
-  createPassBotAutomationIndex,
-  type BotAutomationIndex
-} from './workspace-cleanup-bot-automation-index'
+import { createPassBotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { runWithGitCause } from '../../observability/git-operation-cause'
-import {
-  WorkspaceCleanupGitEvidenceReuse,
-  type WorkspaceCleanupGitEvidencePass
-} from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import { WorkspaceCleanupGitEvidenceReuse } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
   deferStartupRun,
   reportedWorkspaceCleanupNextRunAt,
@@ -128,33 +122,32 @@ export class WorkspaceCleanupRunner {
     return this.current ?? this.track(this.execute(trigger), trigger)
   }
 
-  /** What a run would do now, removing nothing; `rules` previews other global rules. */
-  preview(rules?: unknown): Promise<WorkspaceCleanupPreview> {
-    const effective =
-      rules !== undefined
-        ? mergeWorkspaceCleanupRulesInput(this.globalRules(), rules)
-        : this.globalRules()
-    const key = JSON.stringify(effective)
-    const shared = this.previews.get(key)
+  /** What a run would do now, removing nothing; `rules` previews global rules and `repoOverride` previews one project's policy. */
+  preview(
+    rules?: unknown,
+    repoOverride?: { repoId: string; policy: unknown }
+  ): Promise<WorkspaceCleanupPreview> {
+    const input = resolveWorkspaceCleanupPreviewInput(this.deps.store, rules, repoOverride)
+    const shared = this.previews.get(input.key)
     if (shared) {
       return shared
     }
-    const evaluation = this.evaluatePreview(effective)
-    this.previews.set(key, evaluation)
+    const evaluatedAt = Date.now()
+    const evaluation = this.evaluate(input.rules, evaluatedAt, {
+      repoOverride: input.repoOverride
+    }).then((decided) => ({
+      evaluatedAt,
+      rows: decided.map(({ ref, evaluation: verdict }) => ({ ...ref, evaluation: verdict }))
+    }))
+    this.previews.set(input.key, evaluation)
     void evaluation
       .catch(() => undefined)
       .finally(() => {
-        if (this.previews.get(key) === evaluation) {
-          this.previews.delete(key)
+        if (this.previews.get(input.key) === evaluation) {
+          this.previews.delete(input.key)
         }
       })
     return evaluation
-  }
-
-  private async evaluatePreview(rules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> {
-    const evaluatedAt = Date.now()
-    const decided = await this.evaluate(rules, evaluatedAt)
-    return { evaluatedAt, rows: decided.map(({ ref, evaluation }) => ({ ...ref, evaluation })) }
   }
 
   async report(): Promise<WorkspaceCleanupReport> {
@@ -247,8 +240,10 @@ export class WorkspaceCleanupRunner {
   private evaluate(
     globalRules: WorkspaceCleanupRules,
     now: number,
-    readAutomationIndex?: () => BotAutomationIndex,
-    gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+    options?: Pick<
+      Parameters<typeof evaluateWorkspaceCleanupPass>[0],
+      'readAutomationIndex' | 'gitEvidenceReuse' | 'repoOverride'
+    >
   ): Promise<DecidedCleanupWorkspace[]> {
     return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
       evaluateWorkspaceCleanupPass({
@@ -258,8 +253,7 @@ export class WorkspaceCleanupRunner {
         globalRules,
         now,
         reviewNow: () => Date.now(),
-        readAutomationIndex,
-        gitEvidenceReuse,
+        ...options,
         signal: this.abort.signal
       })
     )
@@ -275,7 +269,10 @@ export class WorkspaceCleanupRunner {
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0
-          ? await this.evaluate(this.globalRules(), startedAt, passAutomationIndex.read, pass)
+          ? await this.evaluate(this.globalRules(), startedAt, {
+              readAutomationIndex: passAutomationIndex.read,
+              gitEvidenceReuse: pass
+            })
           : []
       const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
       rows.push(...keptRows)

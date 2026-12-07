@@ -19,7 +19,8 @@ import {
   getDefaultWorkspaceCleanupRules,
   mergeWorkspaceCleanupRulesInput,
   normalizeRepoWorkspaceCleanupPolicy,
-  normalizeWorkspaceCleanupRules
+  normalizeWorkspaceCleanupRules,
+  withEveryRuleOff
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   evaluateWorkspaceCleanup,
@@ -680,5 +681,142 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     expect(backfillSpy).not.toHaveBeenCalled()
     expect(notifySpy).not.toHaveBeenCalled()
     expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
+  })
+
+  it('scopes preview repoOverride to one repo, folder siblings, and bot PR backfill without mutating saved policy', async () => {
+    const target = createRealGitRepoAndWorktree({ branch: 'feat-target' })
+    const other = createRealGitRepoAndWorktree({ branch: 'feat-other' })
+    writeFileSync(join(target.repo.path, '.gitignore'), '.env\n')
+    git(target.repo.path, ['add', '.gitignore'])
+    git(target.repo.path, ['commit', '-m', 'ignore env'])
+    git(target.repo.path, ['push', 'origin', 'main'])
+    writeFileSync(join(target.worktreePath, '.env'), 'SECRET=1\n')
+    git(target.worktreePath, ['merge', '--ff-only', 'main'])
+    const merged = {
+      ...withEveryRuleOff(getDefaultWorkspaceCleanupRules()),
+      merged: { enabled: true }
+    }
+    Object.assign(target.repo, { id: 'repo-target', workspaceCleanupPolicy: { mode: 'off' } })
+    Object.assign(other.repo, {
+      id: 'repo-other',
+      workspaceCleanupPolicy: { mode: 'custom', rules: merged }
+    })
+    const now = Date.now() + WORKSPACE_CLEANUP_RULE_GRACE_MS + 60_000
+    const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const repos = [target.repo, other.repo]
+      const entries = [
+        [target, 'feat-target', 1],
+        [other, 'feat-other', 2]
+      ] as const
+      const summaries = entries.map(([e, branch]) =>
+        makeSummary({
+          worktreeId: `${e.repo.id}::${e.worktreePath}`,
+          repoId: e.repo.id,
+          path: e.worktreePath,
+          branch
+        })
+      )
+      let worktrees = summaries
+      let globalPolicy: ReturnType<typeof getDefaultWorkspaceCleanupRules> = {
+        ...merged,
+        keepWhen: 'uncommitted'
+      }
+      let db: OrchestrationDb | null = null
+      const prCache = Object.fromEntries(
+        entries.map(([e, b, number]) => [
+          `${e.repo.path}::${b}`,
+          { data: makePR({ number }), fetchedAt: now }
+        ])
+      )
+      let botWtId = ''
+      let verifiedBot = false
+      const runner = new WorkspaceCleanupRunner({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preview stub.
+        runtime: {
+          getWorktreePs: () => Promise.resolve({ worktrees, truncated: false }),
+          getLocalProvider: () => ({ listProcesses: () => Promise.resolve([]) }),
+          listTerminals: () => Promise.resolve({ terminals: [], truncated: false }),
+          getExistingOrchestrationDb: () => db,
+          listOrchestrationWorkerServers: () => Promise.resolve([]),
+          hostPRCache: {
+            record: () => {},
+            backfill: (opts?: { worktreeIds?: readonly string[] }) => {
+              verifiedBot ||= Boolean(botWtId && opts?.worktreeIds?.includes(botWtId))
+              return Promise.resolve()
+            },
+            verifiedAt: (_r: unknown, b: string, n: number) =>
+              verifiedBot && b === 'refs/heads/bot/closed-pr' && n === 77 ? now : undefined
+          }
+        } as unknown as OrcaRuntimeService,
+        store: partialRuntimeStore({
+          getSettings: () => ({ workspaceCleanupPolicy: globalPolicy }),
+          getRepos: () => repos,
+          getRepo: (id) => repos.find((r) => r.id === id),
+          getGitHubCache: () => ({ pr: prCache, issue: {} })
+        }),
+        historyDirectory: makeTempDir('orca-cleanup-history-')
+      })
+      const preview = (policy: unknown, repoId = target.repo.id) =>
+        runner.preview(undefined, { repoId, policy })
+      const previews = await Promise.all([
+        preview({ mode: 'custom', rules: { ...merged, keepWhen: 'any-local-files' } }),
+        preview({ mode: 'custom', rules: { ...merged, keepWhen: 'uncommitted' } }),
+        preview({ mode: 'off' }),
+        preview(null)
+      ])
+      expect(previews.map((p) => p.rows.map((r) => [r.repoId, r.evaluation]))).toEqual([
+        [[target.repo.id, { action: 'keep', cause: 'ignored-files', reason: 'merged' }]],
+        [[target.repo.id, { action: 'delete', reason: 'merged' }]],
+        [[target.repo.id, { action: 'keep', cause: 'project-off' }]],
+        [[target.repo.id, { action: 'delete', reason: 'merged' }]]
+      ])
+      expect(target.repo.workspaceCleanupPolicy).toEqual({ mode: 'off' })
+      // Cross-repo folder sibling: Repo A (off) + Repo B (merged) in one folder -> enabling A releases BOTH.
+      worktrees = summaries.map((s) => ({
+        ...s,
+        workspaceLineage: { parentWorkspaceKey: 'folder:shared-1' }
+      }))
+      const [folderOff, folderGlobal] = await Promise.all([preview({ mode: 'off' }), preview(null)])
+      expect(folderOff.rows.map((r) => [r.repoId, r.evaluation.action])).toEqual([
+        [target.repo.id, 'keep'],
+        [other.repo.id, 'keep']
+      ])
+      expect(folderGlobal.rows.map((r) => [r.repoId, r.evaluation])).toEqual([
+        [target.repo.id, { action: 'delete', reason: 'merged' }],
+        [other.repo.id, { action: 'delete', reason: 'merged' }]
+      ])
+      // Bot-only repoOverride refreshes stale closed PRs even when another repo enables general rules.
+      const bot = createRealGitRepoAndWorktree({
+        branch: 'bot/closed-pr',
+        commitFeature: true,
+        pushToRemote: true
+      })
+      Object.assign(bot.repo, { id: 'repo-bot', workspaceCleanupPolicy: { mode: 'off' } })
+      repos.push(bot.repo)
+      botWtId = `${bot.repo.id}::${bot.worktreePath}`
+      db = new OrchestrationDb(':memory:')
+      openDbs.push(db)
+      seedSettledBotWorker(db, 'bot-preview', botWtId)
+      globalPolicy = getDefaultWorkspaceCleanupRules()
+      prCache[`${bot.repo.id}::bot/closed-pr`] = {
+        data: makePR({ number: 77, state: 'closed' }),
+        fetchedAt: now - 3_600_000
+      }
+      worktrees = [
+        ...summaries,
+        makeSummary({
+          worktreeId: botWtId,
+          repoId: bot.repo.id,
+          path: bot.worktreePath,
+          branch: 'refs/heads/bot/closed-pr'
+        })
+      ]
+      expect((await preview(null, bot.repo.id)).rows.map((r) => [r.repoId, r.evaluation])).toEqual([
+        [bot.repo.id, { action: 'delete', reason: 'bot-workspace' }]
+      ])
+    } finally {
+      dateSpy.mockRestore()
+    }
   })
 })
