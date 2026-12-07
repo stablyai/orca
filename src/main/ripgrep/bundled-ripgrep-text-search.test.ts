@@ -38,6 +38,16 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
   expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
 })
 
+it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
+  writeFileSync(join(root, 'tail.txt'), 'c \r\n')
+  for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
+    expect(await matchesByFile(query, 'tail.txt')).toEqual([['tail.txt', [[1, 2, 1]]]])
+  }
+  for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d']) {
+    expect(await matchesByFile(`1;${query}$`)).toEqual([['win.txt', [[1, 5, 3]]]])
+  }
+})
+
 it('keeps an include filter for a folder whose name starts with #', async () => {
   mkdirSync(join(root, '#drafts'))
   writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')
