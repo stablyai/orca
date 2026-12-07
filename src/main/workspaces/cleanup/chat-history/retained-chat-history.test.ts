@@ -43,16 +43,21 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
       } as unknown as RuntimeWorktreePsSummary)
     }
     const old = Date.UTC(2020, 0, 1)
-    const records = ['item-chat', 'worker-chat', 'oldest-idle', 'newer-idle', 'item-owner-tab'].map(
-      (sessionId, index) =>
-        agentSessionRecordFixture({
-          sessionId,
-          createdAt: old + index,
-          location: {
-            workspaceId: worktrees[[0, 1, 2, 2, 0][index]].worktreeId,
-            workspaceKind: 'git-worktree'
-          }
-        })
+    const idleIds = Array.from({ length: 10 }, (_, index) => `retained-idle-${index}`)
+    const records = [
+      { sessionId: 'item-chat', worktree: worktrees[0] },
+      { sessionId: 'worker-chat', worktree: worktrees[1] },
+      ...idleIds.map((sessionId) => ({ sessionId, worktree: worktrees[2] })),
+      { sessionId: 'item-owner-tab', worktree: worktrees[0] }
+    ].map(({ sessionId, worktree }, index) =>
+      agentSessionRecordFixture({
+        sessionId,
+        createdAt: old + index,
+        location: {
+          workspaceId: worktree.worktreeId,
+          workspaceKind: 'git-worktree'
+        }
+      })
     )
     await seedTestAgentSessionRecordStore(root, {
       records,
@@ -107,20 +112,20 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
       botItems: { existingStore: async () => items, itemWrites: { value: 0 } }
     } as unknown as OrcaRuntimeService
     const before = await recordStore.retainedHistoryUsage(Number.MAX_SAFE_INTEGER)
-    const limitBytes = before.usedBytes - 64 * 1024
+    const limitBytes = before.usedBytes - (8 * 256 + 128) * 1024
     const pass = { runtime, store: runtimeStore, limitBytes }
 
     expect(await recordStore.retainedHistoryUsage(limitBytes)).toMatchObject({
       reclaimPending: false,
-      chats: expect.arrayContaining([{ sessionId: 'oldest-idle', lastActivityAt: old + 2 }])
+      chats: expect.arrayContaining([{ sessionId: idleIds[0], lastActivityAt: old + 2 }])
     })
 
-    expect((await previewRetainedChatHistory(pass))?.chats.map((chat) => chat.sessionId)).toEqual([
-      'oldest-idle'
-    ])
+    expect((await previewRetainedChatHistory(pass))?.chats.map((chat) => chat.sessionId)).toEqual(
+      idleIds.slice(0, 9)
+    )
     expect(await sweepRetainedChatHistory(pass)).toMatchObject({
       state: 'over-limit',
-      deleted: 1,
+      deleted: 9,
       failed: 0
     })
     expect(
@@ -128,7 +133,7 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
         .listRecords()
         .map((record) => record.sessionId)
         .sort()
-    ).toEqual(['item-chat', 'item-owner-tab', 'newer-idle', 'worker-chat'])
+    ).toEqual(['item-chat', 'item-owner-tab', idleIds[9], 'worker-chat'])
     journal.requestSweep()
     await expect
       .poll(async () => (await recordStore.retainedHistoryUsage(limitBytes)).usedBytes, {

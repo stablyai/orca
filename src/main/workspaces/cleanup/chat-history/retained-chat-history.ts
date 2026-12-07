@@ -16,7 +16,9 @@ import {
   isIdleRetainedWorktree
 } from './retained-history-custody'
 
-const MAX_DELETIONS_PER_PASS = 8
+// An hourly pass must be able to catch up when most eligible chats are small.
+// The byte budget still stops the pass as soon as the selected history covers the excess.
+const MAX_DELETIONS_PER_PASS = 128
 const MEBIBYTE = 1024 * 1024
 
 type RetentionPass = {
