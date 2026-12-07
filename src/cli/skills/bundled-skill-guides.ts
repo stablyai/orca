@@ -1180,7 +1180,7 @@ const ORCA_CLI_MESSAGES_REFERENCE_MARKDOWN = [
   "ORCA chat close --session <orca_session_id:id> --json",
   "```",
   "",
-  "Use it for a finished chat, such as an automation run or an agent you handed off. It stops the agent and keeps the chat in Session History. `--session` is always required. A terminal agent is refused; use `terminal close` for those.",
+  "Use it for a finished chat, such as an automation run or an agent you handed off. It stops the agent and keeps the chat in Session History, except for a bot run: that agent keeps running in the bot's Activity. `--session` is always required. A terminal agent is refused; use `terminal close` for those.",
   "",
   "## After you send",
   "",
