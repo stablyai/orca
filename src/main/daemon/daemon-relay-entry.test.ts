@@ -10,7 +10,8 @@ const logEntries: { event: string; details?: Record<string, unknown> }[] = []
 const closeLog = vi.fn()
 const serverShutdown = vi.fn(async () => {})
 const serverStart = vi.fn(async () => {})
-let capturedServerOptions: Record<string, unknown> | null = null
+type CapturedServerOptions = { onShutdownRequested?: () => void; onRpcShutdown?: () => void }
+let capturedServerOptions: CapturedServerOptions | null = null
 
 vi.mock('../memory/host-malloc-tunables-claim', () => ({}))
 vi.mock('../ipc/pty/host-env/inherited-orca-identity-claim', () => ({}))
@@ -44,7 +45,7 @@ vi.mock('./launch/daemon-shutdown-deadline', () => ({
 }))
 vi.mock('./server/daemon-relay-server', () => ({
   DaemonRelayServer: class {
-    constructor(opts: Record<string, unknown>) {
+    constructor(opts: CapturedServerOptions) {
       capturedServerOptions = opts
     }
     start = serverStart
@@ -52,30 +53,46 @@ vi.mock('./server/daemon-relay-server', () => ({
   }
 }))
 
+function snapshotProcessListeners() {
+  return {
+    uncaughtException: process.listeners('uncaughtException'),
+    sigterm: process.listeners('SIGTERM'),
+    sigint: process.listeners('SIGINT'),
+    exit: process.listeners('exit')
+  }
+}
+
+function removeAdded<L>(current: readonly L[], before: readonly L[], remove: (l: L) => void): void {
+  for (const listener of current) {
+    if (!before.includes(listener)) {
+      remove(listener)
+    }
+  }
+}
+
 describe('daemon-relay-entry', () => {
-  const registeredListeners: { event: string; listener: (...args: unknown[]) => void }[] = []
+  let listenersBefore = snapshotProcessListeners()
 
   beforeEach(() => {
     vi.clearAllMocks()
     logEntries.length = 0
     capturedServerOptions = null
-    const origOn = process.on.bind(process)
-    vi.spyOn(process, 'on').mockImplementation(((
-      event: string,
-      listener: (...args: unknown[]) => void
-    ) => {
-      if (event === 'uncaughtException' || event === 'SIGTERM' || event === 'SIGINT') {
-        registeredListeners.push({ event, listener })
-        return process
-      }
-      return origOn(event as NodeJS.Signals, listener)
-    }) as typeof process.on)
-    vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
+    listenersBefore = snapshotProcessListeners()
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`process.exit(${code})`)
+    })
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
   afterEach(() => {
-    registeredListeners.length = 0
+    // The entry registers real process listeners; leave none behind on the test worker.
+    const now = snapshotProcessListeners()
+    removeAdded(now.uncaughtException, listenersBefore.uncaughtException, (l) =>
+      process.removeListener('uncaughtException', l)
+    )
+    removeAdded(now.sigterm, listenersBefore.sigterm, (l) => process.removeListener('SIGTERM', l))
+    removeAdded(now.sigint, listenersBefore.sigint, (l) => process.removeListener('SIGINT', l))
+    removeAdded(now.exit, listenersBefore.exit, (l) => process.removeListener('exit', l))
     vi.restoreAllMocks()
   })
 
@@ -97,17 +114,20 @@ describe('daemon-relay-entry', () => {
 
     expect(createDaemonShutdownDeadline).toHaveBeenCalledTimes(1)
 
-    const onShutdownRequested = capturedServerOptions?.onShutdownRequested as () => void
-    const onRpcShutdown = capturedServerOptions?.onRpcShutdown as () => void
-    onShutdownRequested()
+    const { onShutdownRequested, onRpcShutdown } = capturedServerOptions ?? {}
+    expect(onShutdownRequested).toBeDefined()
+    expect(onRpcShutdown).toBeDefined()
+    onShutdownRequested?.()
     expect(startDeadline).toHaveBeenCalledTimes(1)
-    onRpcShutdown()
+    expect(() => onRpcShutdown?.()).toThrow('process.exit(0)')
     expect(cancelDeadline).toHaveBeenCalledTimes(1)
 
-    const uncaught = registeredListeners.find((entry) => entry.event === 'uncaughtException')
+    const uncaught = process
+      .listeners('uncaughtException')
+      .find((listener) => !listenersBefore.uncaughtException.includes(listener))
     expect(uncaught).toBeDefined()
     const boom = new Error('relay boom')
-    expect(() => uncaught?.listener(boom)).toThrow('relay boom')
+    expect(() => uncaught?.(boom, 'uncaughtException')).toThrow('relay boom')
     expect(logEntries).toContainEqual(
       expect.objectContaining({
         event: 'uncaught-exception-fatal',
