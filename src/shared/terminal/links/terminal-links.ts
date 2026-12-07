@@ -11,7 +11,10 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
-import { growSpacedPathRanges } from './terminal-spaced-path-candidates'
+import {
+  detectQuotedSpacedPathRanges,
+  growSpacedPathRanges
+} from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
@@ -146,9 +149,19 @@ export function extractTerminalFileLinkReadings(
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
   const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
     withQuotedLineSuffix(link, markdown.remainingText)
+  // Growth already reads a quoted path whose first word has a separator.
+  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
-    guesses: [...spacedPaths, ...bare.guesses].map(withLine)
+    guesses: [
+      ...spacedPaths,
+      ...bare.guesses,
+      ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
+        grownRanges.has(`${range.startIndex}:${range.endIndex}`)
+          ? []
+          : (toParsedTerminalFileLink(range) ?? [])
+      )
+    ].map(withLine)
   }
 }
 
@@ -159,13 +172,21 @@ export function extractTerminalFileLinks(
   return extractTerminalFileLinkReadings(lineText, windowsHost).links
 }
 
-// Python tracebacks print `File "path", line 42`; VS Code reads this suffix too (microsoft/vscode#40468).
+// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
+// Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
+const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)]|$)))/y
+
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
 ): ParsedTerminalFileLink {
-  const match = link.line === null ? /^["'], line (\d+)/.exec(lineText.slice(link.endIndex)) : null
-  return match ? { ...link, line: Number(match[1]) || null } : link
+  if (link.line !== null) {
+    return link
+  }
+  QUOTED_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = QUOTED_LINE_SUFFIX_REGEX.exec(lineText)
+  const line = Number(match?.[1] ?? match?.[2]) || null
+  return line === null ? link : { ...link, line, column: Number(match?.[3]) || null }
 }
 
 function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {

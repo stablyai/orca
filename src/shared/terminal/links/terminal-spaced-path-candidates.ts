@@ -65,3 +65,28 @@ export function growSpacedPathRanges(
   }
   return { ranges, wordEndIndex }
 }
+
+// Why: a quote opens only at a token start or after a Python string prefix (`b'`, `rb"`), so prose apostrophes (`don't`) never do.
+const QUOTED_TEXT_REGEX =
+  /(?<![\p{L}\p{N}\p{M}_])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
+
+/** Quoted text with a space (`'my dir/a.txt'` from ls, Node, Python): the quotes mark where a spaced path starts, which growth alone cannot see. */
+export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
+  const ranges: DetectedTerminalFileLinkRange[] = []
+  if (!lineText.includes('"') && !lineText.includes("'")) {
+    return ranges
+  }
+  for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
+    const text = match[1] ?? match[2]
+    if (
+      !/\s/.test(text) ||
+      text.includes('://') ||
+      (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+    ) {
+      continue
+    }
+    const endIndex = (match.index ?? 0) + match[0].length - 1
+    ranges.push({ text, startIndex: endIndex - text.length, endIndex })
+  }
+  return ranges
+}
