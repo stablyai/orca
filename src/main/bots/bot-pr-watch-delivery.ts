@@ -232,7 +232,7 @@ export async function admitBotPrWatchDelivery(
         let r = await store
           .prWatchUpdate(w.botId, pr, rb, { ...ex, ownerEventId: w.ownerEventId })
           .catch(() => null)
-        if (r && !patchApplied(r, rb)) {
+        if (!patchApplied(r, rb)) {
           r = await store.prWatchUpdate(w.botId, pr, min, ex).catch(() => null)
         }
         void (r && ctx.onChanged({ updated: r }))
