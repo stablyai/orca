@@ -1,4 +1,5 @@
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { Bot } from '../../shared/bot-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -47,6 +48,8 @@ export type ExternalConversationLinkStore = WorkspaceRecordStore<
     hostId: ExecutionHostId
   ) => Record<string, LinkRecord & { hostId?: ExecutionHostId }>
   getFolderWorkspaces?: () => readonly (LinkRecord & { id: string })[]
+  /** Each bot's Slack progress setting; absent, every conversation shows it. */
+  getBots?: () => Bot[]
   /** Real stores report every mutation's domains, which lets lookups reuse one link index. */
   onStateWritten?: (
     listener: (

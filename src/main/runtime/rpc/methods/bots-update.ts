@@ -24,7 +24,7 @@ import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-cont
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
-  if (params.updates.slackMirror !== undefined) {
+  if (params.updates.slackMirror !== undefined || params.updates.slackProgress !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
   if (params.updates.telegramMirror !== undefined) {

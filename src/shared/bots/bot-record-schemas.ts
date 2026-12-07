@@ -5,6 +5,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-c
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { BotLookAroundSchema } from './bot-look-around'
+import { BOT_SLACK_PROGRESS_CHOICES } from './bot-slack-progress'
 import { BotLaunchSchema } from './bot-launch'
 import { BotTidyUpSchema } from './bot-tidy-up'
 import { BotOfferAnswerSchema } from './bot-offer-answers'
@@ -214,6 +215,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
+    /** Whether Orca posts its progress message in the bot's Slack conversations; absent is on. Older hosts drop it. */
+    slackProgress: z.enum(BOT_SLACK_PROGRESS_CHOICES).optional().catch(undefined),
     /** The bot may use the Google accounts signed in on its host, for its owner's own requests. Absent is off. */
     google: z.boolean().optional(),
     /** The accounts it may use while `google` is on; absent is every account, now and later. A malformed

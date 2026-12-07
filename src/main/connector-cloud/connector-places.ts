@@ -270,7 +270,10 @@ export function connectorBots(
       ]),
       ...sharedWith(bot.shares),
       ...purposeField(purposeOf(bot.id)),
-      ...cardField(bot, googleWorks(bot.id))
+      ...cardField(bot, googleWorks(bot.id)),
+      ...(bot.slackProgress && bot.slackProgress !== 'on'
+        ? { progressMessage: bot.slackProgress }
+        : {})
     }))
     .map(withinBotBudget)
 }

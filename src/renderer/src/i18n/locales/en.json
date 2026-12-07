@@ -32693,7 +32693,15 @@
       "boundProject": "Bound project",
       "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "slackProgress": {
+        "title": "Progress message",
+        "on": "On",
+        "offInDms": "Off in DMs",
+        "off": "Off",
+        "detail": "Shows “Working on…” while the bot works. Reactions and replies still post."
+      },
+      "slack": "Slack"
     },
     "items": {
       "activity": {

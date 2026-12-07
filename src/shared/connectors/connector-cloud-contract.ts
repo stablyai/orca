@@ -12,6 +12,7 @@ import type { AutomationConnectorEventTrigger } from '../automation-event-trigge
 import type { JournalConnectorReplyOutcome } from '../agent-session/journal/journal-connector-reply'
 import type { ConnectorBotShare } from '../connector-share-contract'
 import type { ConnectorActsFor, ConnectorConversation } from './connector-cloud-schemas'
+import type { BotSlackProgress } from '../bots/bot-slack-progress'
 
 export {
   CONNECTOR_CLOUD_SOURCES,
@@ -107,6 +108,8 @@ export type ConnectorBot = {
   botPurpose?: string
   /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */
   agentCard?: AgentCard
+  /** Whether the cloud posts its progress message in the bot's Slack conversations; absent is on. */
+  progressMessage?: Exclude<BotSlackProgress, 'on'>
 }
 
 /** One event rule of a bot automation here; the cloud sends a match to this machine alone. */

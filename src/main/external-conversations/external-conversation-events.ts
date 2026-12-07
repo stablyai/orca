@@ -139,7 +139,6 @@ export type ConversationEventsDeps = {
   replyFill?: () => ConversationReplyFill | null
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
-  turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
     sessionId: string,
@@ -147,7 +146,7 @@ export type ConversationEventsDeps = {
   ) => AgentJournalRenderItem | null | Promise<AgentJournalRenderItem | null>
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   now: () => number
-}
+} & Pick<ConstructorParameters<typeof ConversationTurnActivity>[0], 'turnPlan' | 'activityShown'>
 
 /** Linked chats' events: turn starts from their status rows, prompts and ends from their host's feed. */
 export class ConversationEvents {

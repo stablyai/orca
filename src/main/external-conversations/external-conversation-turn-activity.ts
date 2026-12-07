@@ -24,7 +24,7 @@ export type ActivityEvent = ConversationPane & ConnectorTurnActivity
 // Only what telling reads, so anything that knows these can stand in for a chat's row and link.
 type ActivityRow = Pick<AgentStatusIpcPayload, 'state' | 'mainAgent' | 'toolName' | 'toolInput'>
 type ActivityLink = {
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'paneKey' | 'sessionId'>
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'paneKey' | 'sessionId' | 'bot'>
   workspace: { worktreeId: string }
 }
 
@@ -68,6 +68,8 @@ export class ConversationTurnActivity {
       linkedFor: (paneKey: string) => ActivityLink | null
       /** The plan the chat's running turn last wrote (its todo list); null with none. */
       turnPlan?: (sessionId: string) => Promise<NativeChatTaskList | null>
+      /** False where its bot's owner turned the progress message off; absent, every conversation. */
+      activityShown?: (link: ActivityLink['link']) => boolean
       now?: () => number
     }
   ) {}
@@ -75,7 +77,7 @@ export class ConversationTurnActivity {
   observe(paneKey: string): void {
     const turnId = this.deps.toldTurn(paneKey)
     const linked = turnId === null ? null : this.deps.linkedFor(paneKey)
-    if (turnId === null || !linked) {
+    if (turnId === null || !linked || this.deps.activityShown?.(linked.link) === false) {
       this.forget(paneKey)
       return
     }

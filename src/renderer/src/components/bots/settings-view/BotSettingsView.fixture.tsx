@@ -425,3 +425,10 @@ export const shareTooltip = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 900))
   }
 })
+
+// In a Slack workspace with its progress message off in DMs: the Slack group shows the choice.
+export const rootSlack = at('panel', null, 380, {
+  ...builder,
+  slack: { appId: 'A0EXAMPLE', teamId: 'T0EXAMPLE' },
+  slackProgress: 'off-in-dms'
+})

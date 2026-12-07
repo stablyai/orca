@@ -7,6 +7,7 @@ import { webhookRuleId } from './webhook-names.js'
 import { CONNECTOR_PLACE_SOURCES, ConnectorHostDescription } from './connector-wire-scalars.js'
 import { AgentCardSchema, BotPurposeSchema, ConnectorBotShareSchema, SharePublicKeySchema } from './share-messages.js'
 import { ConnectorHelloWakeOfferSchema } from './wake-messages.js'
+import { CONNECTOR_BOT_PROGRESS_MESSAGE_CHOICES } from './bot-progress-message.js'
 
 export const CONNECTOR_PROMPT_KINDS = ['approval', 'question'] as const
 // trigger: takes trigger deliveries, which start its bot automations. webhook: also those of its hooks'
@@ -108,7 +109,9 @@ export const ConnectorBotSchema = z.object({
   botPurpose: BotPurposeSchema.optional(),
   // Its mascot and services, for the invite of someone it is shared with (agentCard on
   // `${shares}/mine`). Absent from an older machine, and when it is shared with no one.
-  agentCard: AgentCardSchema
+  agentCard: AgentCardSchema,
+  // Absent from an older machine and while the owner keeps it on; an older cloud strips it.
+  progressMessage: z.enum(CONNECTOR_BOT_PROGRESS_MESSAGE_CHOICES).optional()
 })
 
 export const ConnectorHelloRequestSchema = z

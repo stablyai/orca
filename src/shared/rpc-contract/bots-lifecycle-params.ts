@@ -1,4 +1,5 @@
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
+import { BOT_SLACK_PROGRESS_CHOICES } from '../bots/bot-slack-progress'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
@@ -196,7 +197,8 @@ export const BotUpdate = lazyZodSchema(() =>
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
         slackMirror: z.boolean().optional(),
-        telegramMirror: z.boolean().optional()
+        telegramMirror: z.boolean().optional(),
+        slackProgress: z.enum(BOT_SLACK_PROGRESS_CHOICES).optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()

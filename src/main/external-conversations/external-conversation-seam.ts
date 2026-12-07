@@ -5,6 +5,7 @@ import type {
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
+import { slackProgressShownFor } from '../../shared/bots/bot-slack-progress'
 import {
   type ConversationChatHost,
   chatTurnFacts,
@@ -171,6 +172,7 @@ export class ExternalConversationSeam {
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
       workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
       promptsAudience: () => this.deps.promptsAudience?.() === true,
+      activityShown: (link) => slackProgressShownFor(this.deps.store.getBots?.(), link),
       mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
       replyFill: () => this.deps.replyFill?.() ?? null,
       ...chatPromptFacts(host.chat),
