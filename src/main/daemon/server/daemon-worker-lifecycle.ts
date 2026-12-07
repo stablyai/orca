@@ -2,8 +2,10 @@ import type { Socket } from 'node:net'
 import { startWorkerLifecycleBroker } from '../../pty/worker-lifecycle/native-worker-lifecycle-broker'
 import {
   cleanupWorkerLifecycleStartup,
+  authenticateWorkerLifecycleStartup,
+  finishWorkerLifecycleCleanup,
+  drainWorkerLifecycleCleanup,
   deliverWorkerLifecycleStart,
-  reportWorkerLifecycleStagingFailure,
   type WorkerLifecycleEntry as Entry
 } from './daemon-worker-lifecycle-startup'
 import type { WorkerLifecyclePtyEvent } from '../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
@@ -29,6 +31,8 @@ const unavailable = (): Error => new Error('worker_lifecycle_unavailable')
 export class DaemonWorkerLifecycle {
   private readonly entries = new Map<string, Entry>()
   private readonly attempted = new Set<string>()
+  private readonly pendingCleanup = new Map<Entry, Promise<void>>()
+  private disposal?: Promise<void>
 
   constructor(
     private readonly connections: DaemonClientConnections,
@@ -46,6 +50,7 @@ export class DaemonWorkerLifecycle {
     const client = this.connections.get(clientId)
     if (
       process.platform !== 'darwin' ||
+      this.disposal ||
       !client?.authenticatedPairEstablished ||
       client.controlSocket !== socket ||
       !client.streamSocket ||
@@ -140,22 +145,20 @@ export class DaemonWorkerLifecycle {
     if (!this.current(entry) || fd === null) {
       throw unavailable()
     }
-    const broker = await startWorkerLifecycleBroker({
+    entry.brokerPending = startWorkerLifecycleBroker({
       executable: entry.plan.helperPath,
       socketRoot: entry.plan.socketRoot,
       masterFd: fd,
       signal: entry.abort.signal,
       onClosed: () => this.close(entry),
-      onAuthenticated: (codex) => {
-        if (entry.phase !== 'started' || !this.current(entry)) {
-          throw unavailable()
-        }
-        if (!cleanupWorkerLifecycleStartup(entry, this.log)) {
-          throw unavailable()
-        }
-        entry.phase = 'authenticated'
-        this.emit(entry, { ...this.identity(entry), kind: 'authenticated', codex })
-      },
+      beforeDirectoryCleanup: () => cleanupWorkerLifecycleStartup(entry, this.log),
+      onAuthenticated: (codex) =>
+        authenticateWorkerLifecycleStartup(
+          entry,
+          () => this.current(entry) && entry.session === session && session.getMasterFd() === fd,
+          this.log,
+          () => this.emit(entry, { ...this.identity(entry), kind: 'authenticated', codex })
+        ),
       onRequest: (request, signal) =>
         new Promise((resolve, reject) => {
           if (
@@ -171,6 +174,7 @@ export class DaemonWorkerLifecycle {
           this.emit(entry, { ...this.identity(entry), kind: 'request', request })
         })
     })
+    const broker = await entry.brokerPending
     entry.broker = broker
     if (!this.current(entry) || session.getMasterFd() !== fd) {
       throw unavailable()
@@ -210,7 +214,7 @@ export class DaemonWorkerLifecycle {
     try {
       switch (control.action) {
         case 'start':
-          deliverWorkerLifecycleStart(entry, control, () => this.current(entry), this.log)
+          await deliverWorkerLifecycleStart(entry, control, () => this.current(entry), this.log)
           break
         case 'activate':
           if (entry.phase !== 'authenticated' || !entry.broker) {
@@ -241,8 +245,8 @@ export class DaemonWorkerLifecycle {
       }
       return {}
     } catch (error) {
-      reportWorkerLifecycleStagingFailure(entry, error, this.log)
       this.close(entry)
+      await cleanupWorkerLifecycleStartup(entry, this.log)
       throw error
     }
   }
@@ -275,10 +279,11 @@ export class DaemonWorkerLifecycle {
     }
   }
 
-  dispose(): void {
+  dispose(): Promise<void> {
     for (const entry of this.entries.values()) {
       this.close(entry)
     }
+    return (this.disposal ??= drainWorkerLifecycleCleanup(this.pendingCleanup, this.log))
   }
 
   private close(entry: Entry): void {
@@ -295,8 +300,11 @@ export class DaemonWorkerLifecycle {
     this.entries.delete(entry.plan.launchId)
     entry.pending?.reject(unavailable())
     entry.pending = undefined
-    cleanupWorkerLifecycleStartup(entry, this.log)
     entry.abort.abort()
     entry.broker?.close()
+    const cleanup = finishWorkerLifecycleCleanup(entry, this.log).finally(() =>
+      this.pendingCleanup.delete(entry)
+    )
+    this.pendingCleanup.set(entry, cleanup)
   }
 }

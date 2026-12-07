@@ -12,6 +12,8 @@ import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { WorkerLifecyclePtyEvent } from '../../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
 import type { startWorkerLifecycleBroker } from '../../../pty/worker-lifecycle/native-worker-lifecycle-broker'
+import * as sessionLifecycle from '../../sessions/session-worker-lifecycle'
+import type { Session } from '../../sessions/session'
 import { DaemonWorkerLifecycle } from '../daemon-worker-lifecycle'
 import { DaemonClientConnections } from '../daemon-client-connections'
 import { DaemonStreamDataBatcher } from '../../transport/stream/daemon-stream-data-batcher'
@@ -71,6 +73,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       return {
         socketPath: join(dir, 'lifecycle.sock'),
         broker: { pid: 1234, version: 1 },
+        stopped: Promise.resolve(true),
         register: async (input: {
           anchorMode: 'shell' | 'login'
           anchorPid: number
@@ -198,7 +201,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       command: 'codex --fixed'
     })
     expect(writes.join('')).toContain('codex --fixed')
-    brokerOptions.onAuthenticated({ pid: 2345, version: 1 })
+    await brokerOptions.onAuthenticated({ pid: 2345, version: 1 })
     await waitEvent('authenticated')
     return identity
   }
@@ -230,9 +233,9 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     expect(readFileSync(join(dir, names[0]), 'utf8').split('\n').slice(1).join('\n')).toBe(
       `${longCommand}\n`
     )
-    brokerOptions.onAuthenticated({ pid: 2345, version: 1 })
+    await brokerOptions.onAuthenticated({ pid: 2345, version: 1 })
     await waitEvent('authenticated')
-    expect(stagedFiles()).toEqual([])
+    await expect.poll(stagedFiles).toEqual([])
     await client.request('workerLifecycleControl', { ...identity, action: 'activate' })
   })
 
@@ -259,7 +262,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       chmodSync(dir, 0o700)
       await waitEvent('closed')
       expect(brokerOptions.signal.aborted).toBe(true)
-      expect(stagedFiles()).toEqual([])
+      await expect.poll(stagedFiles).toEqual([])
       expect(writes).toHaveLength(condition === 'input-closed' ? 1 : 0)
       if (condition === 'input-closed') {
         await expect
@@ -281,8 +284,8 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
 
   it('cleans staging if the physical session ends before the start submission', async () => {
     const identity = await create()
-    vi.mocked(stageOwnedStartupCommand).mockImplementationOnce((input) => {
-      const staged = actualStaging.stageOwnedStartupCommand(input)
+    vi.mocked(stageOwnedStartupCommand).mockImplementationOnce(async (input) => {
+      const staged = await actualStaging.stageOwnedStartupCommand(input)
       exit()
       return staged
     })
@@ -295,7 +298,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     ).rejects.toThrow('worker_lifecycle_unavailable')
     await waitEvent('closed')
     expect(writes).toEqual([])
-    expect(stagedFiles()).toEqual([])
+    await expect.poll(stagedFiles).toEqual([])
     expect(brokerOptions.signal.aborted).toBe(true)
   })
 
@@ -339,7 +342,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       ).rejects.toThrow('worker_lifecycle_unavailable')
     }
     await expect.poll(() => brokerOptions.signal.aborted).toBe(true)
-    expect(stagedFiles()).toEqual([])
+    await expect.poll(stagedFiles).toEqual([])
     expect(writes).toHaveLength(1)
   })
 
@@ -353,7 +356,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
         command: longCommand
       })
     ).rejects.toThrow('worker_lifecycle_unavailable')
-    expect(stagedFiles()).toEqual([])
+    await expect.poll(stagedFiles).toEqual([])
     expect(writes).toEqual([])
     await client.request('workerLifecycleControl', { ...identity, action: 'revoke' })
     await expect(
@@ -363,11 +366,158 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
         command: longCommand
       })
     ).rejects.toThrow('worker_lifecycle_unavailable')
-    expect(stagedFiles()).toEqual([])
+    await expect.poll(stagedFiles).toEqual([])
     expect(writes).toEqual([])
   })
 
-  it('keeps replay tombstones bounded and identifies exhausted launch capacity', () => {
+  it.each([
+    'revoke',
+    'disconnect',
+    'physical-exit',
+    'duplicate-start',
+    'broker-close',
+    'shutdown'
+  ] as const)('revokes during pending staging before cleanup completes: %s', async (condition) => {
+    const identity = await create()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    vi.mocked(stageOwnedStartupCommand).mockImplementationOnce(async (input) => {
+      const staged = await actualStaging.stageOwnedStartupCommand(input)
+      entered.resolve()
+      await release.promise
+      return staged
+    })
+    const starting = client
+      .request('workerLifecycleControl', {
+        ...identity,
+        action: 'start',
+        command: longCommand
+      })
+      .catch((error: unknown) => error)
+    await entered.promise
+    let terminal: Promise<unknown> | undefined
+    let shutdownDone = false
+    try {
+      expect(await client.request('ping', undefined)).toEqual({ pong: true })
+      if (condition === 'revoke') {
+        await client.request('workerLifecycleControl', { ...identity, action: 'revoke' })
+      } else if (condition === 'disconnect') {
+        client.disconnect()
+      } else if (condition === 'physical-exit') {
+        exit()
+      } else if (condition === 'duplicate-start') {
+        terminal = client
+          .request('workerLifecycleControl', {
+            ...identity,
+            action: 'start',
+            command: longCommand
+          })
+          .catch((error: unknown) => error)
+      } else if (condition === 'broker-close') {
+        brokerOptions.onClosed()
+      } else {
+        terminal = server.shutdown().then(() => {
+          shutdownDone = true
+        })
+      }
+      await expect.poll(() => brokerOptions.signal.aborted).toBe(true)
+      expect(writes).toEqual([])
+      expect(stagedFiles()).toHaveLength(1)
+      expect(shutdownDone).toBe(false)
+    } finally {
+      release.resolve()
+    }
+    expect(await starting).toBeInstanceOf(Error)
+    await terminal
+    await expect.poll(stagedFiles).toEqual([])
+    expect(writes).toEqual([])
+    expect(events.filter((event) => event.kind === 'authenticated')).toEqual([])
+    if (condition === 'shutdown') {
+      expect(shutdownDone).toBe(true)
+    }
+  })
+
+  it('rejects activation and cancels authentication while asynchronous cleanup is pending', async () => {
+    const identity = await create()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    vi.mocked(stageOwnedStartupCommand).mockImplementationOnce(async (input) => {
+      const staged = await actualStaging.stageOwnedStartupCommand(input)
+      const cleanup = staged.cleanup
+      staged.cleanup = async () => {
+        entered.resolve()
+        await release.promise
+        return cleanup()
+      }
+      return staged
+    })
+    await client.request('workerLifecycleControl', {
+      ...identity,
+      action: 'start',
+      command: longCommand
+    })
+    const authenticated = brokerOptions.onAuthenticated({ pid: 2345, version: 1 })
+    const rejected = expect(authenticated).rejects.toThrow('worker_lifecycle_unavailable')
+    await entered.promise
+    const activationAttempt = client.request('workerLifecycleControl', {
+      ...identity,
+      action: 'activate'
+    })
+    const activationRejected = expect(activationAttempt).rejects.toThrow(
+      'worker_lifecycle_unavailable'
+    )
+    try {
+      expect(await client.request('ping', undefined)).toEqual({ pong: true })
+      await expect.poll(() => brokerOptions.signal.aborted).toBe(true)
+      expect(events.filter((event) => event.kind === 'authenticated')).toEqual([])
+    } finally {
+      release.resolve()
+    }
+    await Promise.all([rejected, activationRejected])
+    await expect.poll(stagedFiles).toEqual([])
+    expect(events.filter((event) => event.kind === 'authenticated')).toEqual([])
+  })
+
+  it.each(['incarnation', 'pty'] as const)(
+    'rejects a changed %s after staging awaits',
+    async (changed) => {
+      let captured: Session | undefined
+      const bind = sessionLifecycle.bind
+      const observer = vi
+        .spyOn(sessionLifecycle, 'bind')
+        .mockImplementationOnce((session, close) => {
+          captured = session
+          return bind(session, close)
+        })
+      const identity = await create()
+      observer.mockRestore()
+      if (!captured) {
+        throw new Error('Missing physical session')
+      }
+      const session = captured
+      vi.mocked(stageOwnedStartupCommand).mockImplementationOnce(async (input) => {
+        const staged = await actualStaging.stageOwnedStartupCommand(input)
+        if (changed === 'incarnation') {
+          Object.defineProperty(session, 'incarnationId', { value: 'new-incarnation' })
+        } else {
+          vi.spyOn(session, 'getMasterFd').mockReturnValue(8)
+        }
+        return staged
+      })
+      await expect(
+        client.request('workerLifecycleControl', {
+          ...identity,
+          action: 'start',
+          command: longCommand
+        })
+      ).rejects.toThrow('worker_lifecycle_unavailable')
+      expect(writes).toEqual([])
+      expect(stagedFiles()).toEqual([])
+      expect(brokerOptions.signal.aborted).toBe(true)
+    }
+  )
+
+  it('keeps replay tombstones bounded and identifies exhausted launch capacity', async () => {
     const control = new Socket()
     const stream = new Socket()
     const pair = {
@@ -418,7 +568,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     expect(() =>
       lifecycle.prepare(pair.clientId, control, 'fresh', { ...plan, launchId: 'attempt-1024' })
     ).toThrow('worker_lifecycle_launch_capacity_exhausted')
-    lifecycle.dispose()
+    await lifecycle.dispose()
     control.destroy()
     stream.destroy()
   })

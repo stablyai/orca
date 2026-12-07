@@ -16,6 +16,7 @@ import { isAbsolute, join } from 'node:path'
 import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
 import { observeWorkerLifecycleNativeOutput } from './worker-lifecycle-native-output'
 import { createWorkerLifecycleBrokerShutdown } from './worker-lifecycle-broker-shutdown'
+import { createWorkerLifecycleBrokerAuthentication } from './worker-lifecycle-broker-authentication'
 
 const FRAME_LIMIT = 64 * 1024
 const TOTAL_LIMIT = 16 * 1024 * 1024
@@ -31,7 +32,8 @@ export async function startWorkerLifecycleBroker(options: {
     request: WorkerLifecycleNativeRequest,
     signal: AbortSignal
   ): Promise<WorkerLifecycleNativeResult>
-  onAuthenticated(codex: WorkerLifecycleProcessPin): void
+  onAuthenticated(codex: WorkerLifecycleProcessPin): Promise<void>
+  beforeDirectoryCleanup(): Promise<boolean>
   onClosed(): void
 }) {
   if (
@@ -71,7 +73,11 @@ export async function startWorkerLifecycleBroker(options: {
   let closed = false
   let active = false
   let registered = false
-  let codex: WorkerLifecycleProcessPin | undefined
+  const authentication = createWorkerLifecycleBrokerAuthentication({
+    isClosed: () => closed,
+    close,
+    onAuthenticated: options.onAuthenticated
+  })
   let readyPin: WorkerLifecycleProcessPin | undefined
   let counter = 0
   let requests = 0
@@ -87,21 +93,22 @@ export async function startWorkerLifecycleBroker(options: {
       }
     | undefined
   const failure = () => new Error('Worker lifecycle native transport closed or changed identity.')
-  let resolveReady: (value: WorkerLifecycleProcessPin) => void
-  let rejectReady: (error: Error) => void
-  const ready = new Promise<WorkerLifecycleProcessPin>((resolve, reject) => {
-    resolveReady = resolve
-    rejectReady = reject
-  })
+  const ready = Promise.withResolvers<WorkerLifecycleProcessPin>()
   const readyTimer = setTimeout(() => close(), 10_000)
   const lifetimeTimer = setTimeout(() => close(), 8 * 60 * 60 * 1000)
   lifetimeTimer.unref()
-  const cleanup = async () => {
+  const stopped = Promise.withResolvers<boolean>()
+  const cleanup = async (): Promise<boolean> => {
+    if (!(await options.beforeDirectoryCleanup())) {
+      return false
+    }
     // The native binder removes its own socket. Crashed, unproven names are never swept.
     const current = await lstat(directory).catch(() => null)
     if (current?.dev === directoryIdentity.dev && current.ino === directoryIdentity.ino) {
-      await rmdir(directory).catch(() => {})
+      await rmdir(directory)
+      return true
     }
+    return false
   }
   function close() {
     if (closed) {
@@ -113,7 +120,7 @@ export async function startWorkerLifecycleBroker(options: {
     clearTimeout(lifetimeTimer)
     options.signal.removeEventListener('abort', close)
     abort.abort()
-    rejectReady!(failure())
+    ready.reject(failure())
     if (command) {
       clearTimeout(command.timer)
       command.reject(failure())
@@ -170,27 +177,17 @@ export async function startWorkerLifecycleBroker(options: {
         }
         readyPin = { pid: message.pid, version: message.version }
         clearTimeout(readyTimer)
-        resolveReady!(readyPin)
+        ready.resolve(readyPin)
       } else if (!readyPin) {
         close()
       } else if (message.type === 'authenticated') {
-        if (
-          !registered ||
-          (codex && (codex.pid !== message.codexPid || codex.version !== message.codexVersion))
-        ) {
+        if (!registered) {
           close()
           return
         }
-        if (!codex) {
-          codex = { pid: message.codexPid, version: message.codexVersion }
-          try {
-            options.onAuthenticated(codex)
-          } catch {
-            close()
-          }
-        }
+        authentication.receive({ pid: message.codexPid, version: message.codexVersion })
       } else if (message.type === 'request') {
-        if (!active || !codex || inFlight || ++requests > 1024) {
+        if (!active || !authentication.completed || inFlight || ++requests > 1024) {
           close()
           return
         }
@@ -241,14 +238,14 @@ export async function startWorkerLifecycleBroker(options: {
   child.once('exit', close)
   child.once('close', () => {
     close()
-    void cleanup().catch(() => {})
+    void cleanup().then(stopped.resolve, () => stopped.resolve(false))
   })
   options.signal.addEventListener('abort', close, { once: true })
   if (options.signal.aborted) {
     close()
   }
   try {
-    const broker = await ready
+    const broker = await ready.promise
     const socketIdentity = await lstat(socketPath)
     if (closed || !socketIdentity.isSocket()) {
       throw failure()
@@ -256,6 +253,7 @@ export async function startWorkerLifecycleBroker(options: {
     return {
       broker,
       socketPath,
+      stopped: stopped.promise,
       async register(input: {
         anchorMode: 'shell' | 'login'
         anchorPid: number
@@ -279,18 +277,18 @@ export async function startWorkerLifecycleBroker(options: {
         return reply
       },
       async activate() {
-        if (!registered || active) {
+        if (!registered || !authentication.completed || active) {
           throw failure()
         }
         await control('activate', 'activated')
       },
       assertAuthenticated() {
-        if (closed || !registered || !codex) {
+        if (closed || !registered || !authentication.completed) {
           throw failure()
         }
       },
       assertActive() {
-        if (closed || !active || !codex) {
+        if (closed || !active || !authentication.completed) {
           throw failure()
         }
       },
@@ -298,6 +296,7 @@ export async function startWorkerLifecycleBroker(options: {
     }
   } catch (error) {
     close()
+    await stopped.promise
     throw error
   }
 }

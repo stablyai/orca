@@ -182,7 +182,7 @@ export class DaemonServer {
       log: this.log,
       isServing: () => this.lifecycle.isAcceptingWork(),
       onOwnershipLost: () => {
-        this.workerLifecycle.dispose()
+        void this.workerLifecycle.dispose()
         this.lifecycle.onEndpointOwnershipLost()
       }
     })
@@ -270,7 +270,7 @@ export class DaemonServer {
   }
 
   private disposeResources = (): Promise<void> => {
-    this.workerLifecycle.dispose()
+    const workerCleanup = this.workerLifecycle.dispose()
     return disposeDaemonServerResources({
       terminalPolicy: this.terminalPolicy,
       endpoint: this.endpoint,
@@ -284,7 +284,7 @@ export class DaemonServer {
       historySeedTransfers: this.historySeedTransfers,
       automaticWork: this.automaticWork,
       connections: this.connections
-    })
+    }).finally(() => workerCleanup)
   }
 
   private async handleRequest(
