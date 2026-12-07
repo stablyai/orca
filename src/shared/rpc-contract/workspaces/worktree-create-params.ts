@@ -9,7 +9,7 @@ import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspa
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
-import { CrossStoreParentRefSchema } from './cross-store-parent-params'
+import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
 import {
   OptionalBoolean,
   OptionalFiniteNumber,
@@ -115,6 +115,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
       matchFolderWorkspaces: MatchFolderWorkspaces,
       /** Sent only to hosts advertising worktree.lineage.crossMachine; older hosts strip it. */
       crossStoreParent: CrossStoreParentRefSchema.optional(),
+      /** Paired-server bot owner stamp; only trusted from a paired client, stripped by older hosts. */
+      botOwner: WorkspaceBotOwnerSchema.optional(),
       // No parent flag: the caller's own workspace implied it.
       crossStoreParentInferredFrom: z
         .enum(['env-workspace', 'terminal-context', 'cwd-context', 'orchestration-context'])

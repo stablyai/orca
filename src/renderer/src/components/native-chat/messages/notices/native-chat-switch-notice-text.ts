@@ -2,6 +2,7 @@
 // permission pick waiting for the next message.
 
 import type { Translate } from '@/i18n/use-translate'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentPermissionSettingsSourceName } from '../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import * as Fallback from '../../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
 import {
@@ -26,7 +27,13 @@ export function nativeChatSwitchNoticeText(
     return 'reason' in look
       ? t('components.native-chat.notices.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
           to: look.to,
-          reason: look.reason
+          reason:
+            look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+              ? t(
+                  'components.native-chat.notices.antigravityNativeAccountChanged',
+                  ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                )
+              : look.reason
         })
       : t('components.native-chat.notices.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
           from: look.from,

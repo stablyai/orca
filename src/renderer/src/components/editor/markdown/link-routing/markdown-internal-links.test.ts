@@ -97,3 +97,27 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
     expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
   }
 })
+
+describe('refuses trailing :line links that leave no file name', () => {
+  it.each([
+    [':30#L5', '/repo/README.md', '/repo'],
+    [':30', '/repo/README.md', '/repo'],
+    [':30:5', '/repo/README.md', '/repo'],
+    ['docs/:30#L5', '/repo/README.md', '/repo'],
+    ['docs/:30', '/repo/README.md', '/repo'],
+    [String.raw`C:\repo\:30#L5`, String.raw`C:\repo\README.md`, null]
+  ])('returns null for %s', (href, source, root) => {
+    expect(resolveMarkdownLinkTarget(href, source, root)).toBeNull()
+  })
+
+  it('keeps normal :line links that name a file', () => {
+    expect(resolveMarkdownLinkTarget('src/a.ts:30', '/repo/README.md', '/repo')).toEqual({
+      kind: 'file',
+      uri: 'file:///repo/src/a.ts',
+      absolutePath: '/repo/src/a.ts',
+      relativePath: 'src/a.ts',
+      line: 30,
+      column: undefined
+    })
+  })
+})

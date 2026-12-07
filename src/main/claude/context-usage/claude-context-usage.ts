@@ -6,11 +6,21 @@ import {
   type AgentSessionContextUsageCategory,
   type AgentSessionTokenUsage
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeJournalTranslator } from '../structured/journal/claude-journal-translator-contract'
 import { baseModelId } from '../../../shared/agent-session/options/model-catalog/model-id-label'
 
 export const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000
+
+/** Null targets the newest journal turn when no turn was open at request time. */
+export type ClaudeContextReportTarget = AgentJournalItemIdentity | null
+
+/** `askedAt` returns with the answer to `recordReport`. */
+export type ClaudeContextReportListener = (
+  target: ClaudeContextReportTarget,
+  askedAt: number
+) => void
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
