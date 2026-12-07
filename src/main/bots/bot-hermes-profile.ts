@@ -22,7 +22,7 @@ export function hermesProfileForBotWorkspace(
 
 export function botChatMatchesAgentAndProfile(
   bot: Pick<Bot, 'agent' | 'hermesProfile'>,
-  record: Pick<AgentSessionRecord, 'provider' | 'accountHome'> | undefined
+  record: Pick<AgentSessionRecord, 'provider' | 'accountHome'> | null | undefined
 ): boolean {
   if (record?.provider !== bot.agent) {
     return false
