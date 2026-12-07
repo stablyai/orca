@@ -18,6 +18,7 @@ import { getBotListedWorktreeIdentities } from '../../shared/bots/bot-homes'
 import { buildBotWorkerOwners } from '../../shared/sidebar-list/sidebar-reveal-target'
 import { getWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../shared/folder-workspaces/folder-workspace-worktree'
+import { normalizeFolderWorkspaces } from '../../shared/folder-workspaces/folder-workspaces'
 import { makeTestBot } from './bot.test-fixture'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import type { WorkspaceBotOwner, Worktree } from '../../shared/worktree/types'
@@ -696,17 +697,36 @@ describe('durable workspace botOwner (step 1)', () => {
       botOwnerOf(headlessStore, { workspaceId: remoteStampedId }, { ownInstallationId: INST_ALPHA })
     ).toEqual({ kind: 'bot', ...remoteStamp })
 
-    // Legacy unstamped workspace still hides via parent-chain walk.
+    // Legacy unstamped workspace still hides via parent-chain walk, and Hide stops at an unmatched stamp boundary like Reveal.
     const homeNova = makeFolder(HOME_NOVA)
     const unstampedChild = makeWorktreeRow('repo-demo::/work/wt-old-server')
+    const unmatchedStamped = makeWorktreeRow('repo-demo::/work/wt-unmatched-stamped', {
+      botOwner: { installationId: INST_ALPHA, botId: 'bot-deleted', how: 'created' }
+    })
+    const childOfUnmatched = makeWorktreeRow('repo-demo::/work/wt-child-of-unmatched')
     const childrenByParent = new Map<string, readonly Worktree[]>([
-      [getFolderWorkspaceHostIdentity(homeNova), [unstampedChild]]
+      [getFolderWorkspaceHostIdentity(homeNova), [unstampedChild, unmatchedStamped]],
+      [getWorktreeHostIdentity(unmatchedStamped), [childOfUnmatched]]
     ])
     const hidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
-      rows: [unstampedChild],
+      rows: [unstampedChild, unmatchedStamped, childOfUnmatched],
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
     expect(hidden.has(getWorktreeHostIdentity(unstampedChild))).toBe(true)
+    expect(hidden.has(getWorktreeHostIdentity(unmatchedStamped))).toBe(false)
+    expect(hidden.has(getWorktreeHostIdentity(childOfUnmatched))).toBe(false)
+
+    // Profile load preserves valid folder botOwner stamps across restarts.
+    const handedFolder = makeFolder('folder-handed', {
+      installationId: INST_ALPHA,
+      botId: BOT_NOVA_ID,
+      how: 'handed-over'
+    })
+    const reloaded = normalizeFolderWorkspaces(
+      [handedFolder],
+      [stub({ id: 'pg-demo', name: 'Demo', parentPath: '/folders', connectionId: null })]
+    )
+    expect(reloaded[0]?.botOwner).toEqual(handedFolder.botOwner)
   })
 
   it('createManagedWorktree persists botOwner from lineage resolution on folder and git repos', async () => {

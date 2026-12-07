@@ -3,6 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
 import {
   isCrossStoreParentBotOwned,
   type BotWorkspacePlace
@@ -73,7 +74,7 @@ export function botOwnerOf(
   options: {
     ownInstallationId?: string
     readExtraHomeFolderIds?: () => readonly string[]
-    rowsByWorktreeId?: ReadonlyMap<string, BotOwnerRow>
+    rowsByHostIdentity?: ReadonlyMap<string, BotOwnerRow>
   } = {}
 ): ResolvedWorkspaceBotOwner | null {
   if (!store || store.getSettings?.()?.botsEnabled === false) {
@@ -119,13 +120,15 @@ export function botOwnerOf(
       ? store.getFolderWorkspace(folderId)
       : store.getFolderWorkspaces?.().find((folder) => folder.id === folderId)
 
+  const rowOf = (worktreeId: string): BotOwnerRow | undefined =>
+    options.rowsByHostIdentity?.get(composeWorktreeHostIdentity(executionHostId, worktreeId))
+
   const stampOf = (key: string): WorkspaceBotOwner | undefined => {
     const scope = parseWorkspaceKey(key)
     return scope?.type === 'folder'
       ? readFolder(scope.folderWorkspaceId)?.botOwner
       : scope?.type === 'worktree'
-        ? (options.rowsByWorktreeId?.get(scope.worktreeId)?.botOwner ??
-          readMeta(scope.worktreeId)?.botOwner)
+        ? (rowOf(scope.worktreeId)?.botOwner ?? readMeta(scope.worktreeId)?.botOwner)
         : undefined
   }
   const stamp = workspace.botOwner ?? stampOf(startKey)
@@ -173,7 +176,7 @@ export function botOwnerOf(
   const instanceIdOf = (worktreeId: string): string | undefined =>
     worktreeId === startWorktreeId && workspace.instanceId !== undefined
       ? workspace.instanceId
-      : (readMeta(worktreeId)?.instanceId ?? options.rowsByWorktreeId?.get(worktreeId)?.instanceId)
+      : (readMeta(worktreeId)?.instanceId ?? rowOf(worktreeId)?.instanceId)
   const parentOf = (key: string): string | undefined => {
     const scope = parseWorkspaceKey(key)
     if (!scope) {
@@ -199,7 +202,7 @@ export function botOwnerOf(
           return worktreeWorkspaceKey(wtEdge.parentWorktreeId)
         }
       } else {
-        const row = options.rowsByWorktreeId?.get(scope.worktreeId)
+        const row = rowOf(scope.worktreeId)
         const inlineParent =
           scope.worktreeId === startWorktreeId
             ? (workspace.parentWorktreeId ?? row?.parentWorktreeId)

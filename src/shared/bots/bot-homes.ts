@@ -1,7 +1,6 @@
 import type { Bot } from '../bot-types'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
-import { getFolderWorkspaceChildWorktrees } from '../folder-workspace-child-worktrees'
 import type { Worktree } from '../worktree/types'
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import { lineageStoreKeyOfRow } from '../worktree/lineage/cross-store-lineage-resolution'
@@ -148,16 +147,9 @@ export function getBotListedWorktreeIdentities(
     }
   }
   for (const home of homes) {
-    const { childWorktrees, lineageChildrenByParentIdentity } = getFolderWorkspaceChildWorktrees(
-      getFolderWorkspaceHostIdentity(home),
-      childrenByParentIdentity
-    )
-    for (const worktree of [
-      ...childWorktrees,
-      ...[...lineageChildrenByParentIdentity.values()].flat()
-    ]) {
-      if (!matchOwner || !worktree.botOwner || matchOwner(worktree)) {
-        identities.add(getWorktreeHostIdentity(worktree))
+    for (const child of childrenByParentIdentity.get(getFolderWorkspaceHostIdentity(home)) ?? []) {
+      if (!matchOwner || !child.botOwner || matchOwner(child)) {
+        addSubtree(child)
       }
     }
   }
