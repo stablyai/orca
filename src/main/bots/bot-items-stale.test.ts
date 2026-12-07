@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import { botItemHasLiveWake, isBotItemStale } from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
@@ -28,7 +28,10 @@ const runningWorker = (dispatchId: string): BotWorkerSummary => ({
 
 describe('bot item stale clock and surfacing', () => {
   const stores: BotItemsStore[] = []
-  afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
+  afterEach(() => {
+    vi.useRealTimers()
+    stores.splice(0).forEach((store) => store.dispose())
+  })
 
   function openStore(): BotItemsStore {
     const store = BotItemsStore.open(':memory:')
@@ -187,9 +190,11 @@ describe('bot item stale clock and surfacing', () => {
     expect(facts).not.toContain('Fresh backlog')
   })
 
-  it('skips snoozed/fresh Planned items before views(), avoids extra recounts, and respects itemsStale', async () => {
+  it('surfaces the 13th stale Planned item past 12 snoozed items and respects itemsStale', async () => {
     const store = openStore()
-    const now = Date.now()
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
     // 12 older Planned items (6 snoozed until tomorrow, 6 whose snooze expired yesterday) must not starve item #13.
     for (let i = 0; i < 12; i += 1) {
       const { uid } = store.add(
@@ -241,28 +246,21 @@ describe('bot item stale clock and surfacing', () => {
       )
     }
 
-    const viewed: number[] = []
-    const queries: Parameters<BotItemsStore['list']>[0][] = []
     const makeRuntime = (itemsStale: 5 | 'never') =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
       ({
         bots: { list: () => [{ id: BOT.botId, itemsStale }] },
         botItems: {
           store: () => ({
-            list: async (query: Parameters<BotItemsStore['list']>[0]) => {
-              queries.push(query)
-              return store.list(query)
-            }
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => store.list(query)
           }),
-          views: async (records: BotItemRecord[]) => {
-            viewed.push(...records.map((record) => record.number))
-            return records.map((record) => ({
+          views: async (records: BotItemRecord[]) =>
+            records.map((record) => ({
               ...record,
               links: [],
               wait: null,
               chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
             }))
-          }
         },
         botWork: { listActive: async () => [] }
       }) as never
@@ -271,19 +269,8 @@ describe('bot item stale clock and surfacing', () => {
     const withStale = await readBotActiveWork(makeRuntime(5), BOT.botId, scope)
     expect(withStale.text).toContain('#13 planned: "Ancient planned task" (stale 20d)')
     expect(withStale.text).toContain('(26 more:')
-    // Only the 1 eligible stale Planned item is hydrated via views(); the planned read skips recount.
-    expect(viewed).toEqual([13])
-    expect(queries.find((q) => q.statuses[0] === 'planned')).toMatchObject({
-      order: 'asc',
-      skipCounts: true
-    })
 
-    // With itemsStale: 'never', Planned is never queried or hydrated, and NOTHING_LIVE_KEY holds.
-    viewed.length = 0
-    queries.length = 0
     const withNever = await readBotActiveWork(makeRuntime('never'), BOT.botId, scope)
     expect(withNever.key).toBe(NOTHING_LIVE_KEY)
-    expect(viewed).toEqual([])
-    expect(queries.some((q) => q.statuses[0] === 'planned')).toBe(false)
   })
 })

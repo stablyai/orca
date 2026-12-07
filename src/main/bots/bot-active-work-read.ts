@@ -78,14 +78,15 @@ export function createBotActiveWorkReader() {
         staleDays === null
           ? null
           : startedAt - staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * BOT_ITEM_DAY_MS
+      const emptyPlanned: { items: R[]; counts: Partial<Record<BotItem['status'], number>> } = {
+        items: [],
+        counts: {}
+      }
       const [working, waiting, planned, workers] = await Promise.all([
         reads.items('working', WORKING_READ),
         reads.items('waiting', WORKING_READ),
         plannedCutoff === null
-          ? Promise.resolve({
-              items: [] as R[],
-              counts: {} as Partial<Record<BotItem['status'], number>>
-            })
+          ? Promise.resolve(emptyPlanned)
           : reads.items('planned', WORKING_READ, undefined, {
               order: 'asc',
               activeAtMost: plannedCutoff,
