@@ -219,6 +219,18 @@ To pin a release, replace `latest/download` with `download/v<version>`, and keep
 
 `orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
 
+#### Install or update the standalone server without sudo
+
+From a checkout of the Orca repository, review and run the Linux installer as the user who will run the server:
+
+```bash
+bash scripts/install-orca-server.sh
+```
+
+Run the same command again for an on-demand update, or pass `--version X.Y.Z`, `--no-service`, or `--rollback`. The installer checks the archive's SHA256 checksum and uses the existing Orca systemd user service command by default. The listener binds to loopback unless you explicitly set `--bind`. For a private address, set both `--bind` and `--pairing-address` and use a trusted private network.
+
+The installer does not adopt an existing manual installation or rewrite an unmanaged service. Rollback switches binaries, not user data. For independent checksum pinning, pass `--sha256`.
+
 ### `orca serve` as a service
 
 To keep the server running under a service manager, `orca serve` supervises itself and can install its own per-user service:
