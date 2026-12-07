@@ -65,12 +65,14 @@ const GITHUB = { id: 'github', Icon: GitHubIcon } as const
 function BotGitHubSetupFlow({
   bot,
   record,
-  title
+  title,
+  onSignInStart
 }: {
   bot: Bot
   record: GitHubInstallRecord
   /** The dialog's title while setting up; done says the bot is on GitHub. */
   title: string
+  onSignInStart: (attempt: Promise<void>) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const view = useBotGitHub(bot.hostId)
@@ -173,6 +175,7 @@ function BotGitHubSetupFlow({
         reason={orcaCloudSignInReason('github')}
         onCancel={closeGitHubInstall}
         onSignedIn={() => refreshBotGitHub(bot.hostId)}
+        onSignInStart={onSignInStart}
         // A trip to GitHub still followed keeps its Minimize; otherwise Cancel is the way out.
         corner={
           record.waiting ? <GitHubSetupCorner minimize onEnd={closeGitHubInstall} /> : undefined
@@ -378,7 +381,7 @@ export function BotGitHubSetupDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const open = record.surface === 'dialog'
-  const dismiss = useGitHubInstallDismiss(record)
+  const { dismiss, ...orcaSignIn } = useGitHubInstallDismiss(record)
   const title = record.wasOn
     ? t('bots.github.setup.titleOn', '{{name}} in GitHub', { name: bot.name })
     : t('bots.github.setup.addTitle', 'Add {{name}}', { name: bot.name })
@@ -401,6 +404,7 @@ export function BotGitHubSetupDialog({
         {open ? (
           <div className="flex min-w-0 flex-col gap-4">
             <OrcaCloudSignInGate
+              {...orcaSignIn}
               hostId={bot.hostId}
               title={title}
               reason={orcaCloudSignInReason('github')}
@@ -412,7 +416,7 @@ export function BotGitHubSetupDialog({
                 ) : undefined
               }
             >
-              <BotGitHubSetupFlow bot={bot} record={record} title={title} />
+              <BotGitHubSetupFlow bot={bot} record={record} title={title} {...orcaSignIn} />
             </OrcaCloudSignInGate>
           </div>
         ) : null}

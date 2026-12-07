@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useId, useRef } from 'react'
 import { BookMarked, Check, ExternalLink, Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,10 +12,8 @@ import {
   tripToGitHubInstall
 } from '@/lib/bot-github-install-record'
 import { useConnectorConnect } from '@/lib/connector-connect-state'
-import { useAppStore } from '@/store'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { ConnectWaiting } from '../connector-connect-parts'
-import { readOrcaCloudSignedOut } from '../orca-cloud-signed-out'
 import { gitHubInstallationLabel, gitHubInstallationsSummary } from './bot-github-copy'
 import { openGitHubInstallPage } from './github-install-page'
 import { GitHubRepositoryGroups } from './github-repository-groups'
@@ -75,19 +73,32 @@ export type GitHubInstallTrip = {
   before: ConnectorGitHubInstallation[] | null
 }
 
-export function useGitHubInstallDismiss(record: GitHubInstallRecord): () => void {
-  const { hostId } = record.bot
-  const connecting = useConnectorConnect(hostId, 'github').status === 'waiting'
-  return () => {
-    // Preserve setup while the local Orca sign-in prerequisite is still in the browser.
-    const signingInToOrca =
-      readOrcaCloudSignedOut(hostId) && Boolean(useAppStore.getState().orcaProfileSignInProgress)
-    if (record.waiting || connecting || signingInToOrca) {
+export function useGitHubInstallDismiss(record: GitHubInstallRecord): {
+  dismiss: () => void
+  onSignInStart: (attempt: Promise<void>) => void
+} {
+  const { bot, waiting } = record
+  const connecting = useConnectorConnect(bot.hostId, 'github').status === 'waiting'
+  const signInOwner = useRef<{ bot: GitHubInstallRecord['bot'] } | null>(null)
+  const onSignInStart = (attempt: Promise<void>): void => {
+    const owner = { bot }
+    signInOwner.current = owner
+    const clear = (): void => {
+      if (signInOwner.current === owner) {
+        signInOwner.current = null
+      }
+    }
+    void attempt.then(clear, clear)
+  }
+  const dismiss = (): void => {
+    // An Orca sign-in started by this setup still needs its continuation in the pill.
+    if (waiting || connecting || signInOwner.current?.bot === bot) {
       minimizeGitHubInstall()
     } else {
       closeGitHubInstall()
     }
   }
+  return { dismiss, onSignInStart }
 }
 
 /** The setup's trips to GitHub's install page, kept in its saved record; Orca's browser minimizes it. */
