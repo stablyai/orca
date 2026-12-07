@@ -1,9 +1,11 @@
-// The lines about what an agent switched mid-chat: Claude's model, the saved account, or a
+// The lines about what an agent switched mid-chat: its model, the saved account, or a
 // permission pick waiting for the next message.
 
 import type { Translate } from '@/i18n/use-translate'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentPermissionSettingsSourceName } from '../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import * as Fallback from '../../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
+import * as CodexReroute from '../../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY
@@ -26,7 +28,13 @@ export function nativeChatSwitchNoticeText(
     return 'reason' in look
       ? t('components.native-chat.notices.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
           to: look.to,
-          reason: look.reason
+          reason:
+            look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+              ? t(
+                  'components.native-chat.notices.antigravityNativeAccountChanged',
+                  ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                )
+              : look.reason
         })
       : t('components.native-chat.notices.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
           from: look.from,
@@ -45,6 +53,13 @@ export function nativeChatSwitchNoticeText(
           AGENT_PERMISSION_NEXT_MESSAGE_COPY,
           { mode: nativeChatPermissionModeLabel(look.mode, t) }
         )
+  }
+  if (look.provider === 'codex') {
+    return t(
+      'components.native-chat.notices.codexModelRerouted',
+      CodexReroute.CODEX_MODEL_REROUTE_COPY,
+      CodexReroute.codexModelRerouteLabels(look)
+    )
   }
   return t(
     'components.native-chat.notices.modelFallback',

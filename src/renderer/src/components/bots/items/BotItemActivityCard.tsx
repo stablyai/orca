@@ -109,8 +109,10 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
           >
             <div
               className={cn(
-                'flex min-w-0 items-start gap-2',
-                heading ? 'flex-1 basis-0 @max-[320px]/item-activity:basis-auto' : 'flex-auto'
+                'flex min-w-0 gap-2',
+                heading
+                  ? 'flex-1 basis-0 items-center @max-[320px]/item-activity:basis-auto'
+                  : 'flex-auto items-start'
               )}
             >
               {avatar}

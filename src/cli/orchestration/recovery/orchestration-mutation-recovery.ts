@@ -10,7 +10,7 @@ import {
   quotePowerShellLiteral,
   selfQuotePowerShellNativeArgExpression
 } from '../../../shared/shell/launch/powershell-native-argument'
-import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
+import { resolveWindowsCliShell } from '../../arguments/shell-command-quote'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
 export function orchestrationMutationRecoveryError(
@@ -219,7 +219,9 @@ export function renderCommand(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const shell = resolveRecoveryShell(platform, env)
+  // A cmd user with a global SHELL keeps cmd hints, so PROMPT wins over SHELL here.
+  const shell =
+    platform === 'win32' ? resolveWindowsCliShell(env, { promptMeansCmd: true }) : 'posix'
   if (shell === 'powershell') {
     return renderPowerShellCommand(command)
   }
@@ -239,23 +241,15 @@ export function renderResolvedOrchestrationCommand(
   return renderCommand([executable, ...parts.slice(1)], platform, env)
 }
 
-function resolveRecoveryShell(
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv
-): AgentStartupShell {
-  if (platform !== 'win32') {
-    return 'posix'
-  }
-  return resolveWindowsShellStartupFamily(
-    env.ORCA_TERMINAL_WINDOWS_SHELL ?? env.ORCA_WINDOWS_SHELL ?? env.ComSpec ?? env.COMSPEC
-  )
-}
-
 // PowerShell 5.1 drops empty args, strips quotes, and lets trailing backslashes escape synthesized closing quotes.
 const POWERSHELL_5_LEGACY_ARG_ESCAPE = String.raw`if ($_ -eq '') { '""' } elseif ($_ -match '["\\]') { ${selfQuotePowerShellNativeArgExpression('$_')} } else { $_ }`
 // pwsh before 7.3 (no $PSNativeCommandArgumentPassing) also drops empty args and strips quotes, but quotes spaced args
 // itself, doubles their trailing backslashes, and skips backslash-escaped quotes when deciding whether to quote.
 const PWSH_LEGACY_ARG_ESCAPE = `if ($_ -eq '') { '""' } else { ${escapePowerShellNativeArgQuotesExpression('$_')} }`
+
+// Barewords PowerShell passes verbatim: a leading digit parses as a number, and `.` or `:` after a dash splits the parameter.
+const SAFE_POWERSHELL_PROGRAM = /^[A-Za-z][\w.-]*$/
+const SAFE_POWERSHELL_ARGUMENT = /^(?:[A-Za-z][\w.-]*|--?[A-Za-z][\w-]*)$/
 
 function renderPowerShellCommand(command: readonly string[]): string {
   if (command.length === 0) {
@@ -263,11 +257,16 @@ function renderPowerShellCommand(command: readonly string[]): string {
   }
   const [program, ...args] = command
   const quotedProgram = quotePowerShellLiteral(program)
-  const quotedArgs = args.map(quotePowerShellLiteral)
   if (!args.some((arg) => arg === '' || arg.includes('"') || arg.endsWith('\\'))) {
-    return `& ${[quotedProgram, ...quotedArgs].join(' ')}`
+    // Plain hints stay shell-neutral, so a misdetected shell still runs them.
+    const bareArgs = args.map((arg) =>
+      SAFE_POWERSHELL_ARGUMENT.test(arg) ? arg : quotePowerShellLiteral(arg)
+    )
+    return SAFE_POWERSHELL_PROGRAM.test(program)
+      ? [program, ...bareArgs].join(' ')
+      : `& ${[quotedProgram, ...bareArgs].join(' ')}`
   }
-  const argList = quotedArgs.join(', ')
+  const argList = args.map(quotePowerShellLiteral).join(', ')
   return `& { $a = @(${argList}); if (Test-Path variable:PSNativeCommandArgumentPassing) { $PSNativeCommandArgumentPassing = 'Standard' } elseif ($PSVersionTable.PSVersion.Major -lt 6) { $a = @($a | ForEach-Object { ${POWERSHELL_5_LEGACY_ARG_ESCAPE} }) } else { $a = @($a | ForEach-Object { ${PWSH_LEGACY_ARG_ESCAPE} }) }; if ($MyInvocation.ExpectingInput) { $input | & ${quotedProgram} @a } else { & ${quotedProgram} @a } }`
 }
 

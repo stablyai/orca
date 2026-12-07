@@ -18,24 +18,6 @@ const MAX_OPTION_KEY_OR_VALUE = 512
 const MAX_OPTIONS_COUNT = 32
 const MAX_DIVIDER_ID_LENGTH = 256
 
-/** A harness switch requested while the current harness still owes work. Applied as soon as the
- *  running turn settles, before the next or queued turn starts. */
-export type AgentSessionPendingProviderSwitch = {
-  provider: StructuredAgentId
-  accountHome: AgentSessionAccountHome
-  options?: Record<string, string>
-  permissionMode?: string
-  fromProvider: StructuredAgentId
-  requestedAt: number
-  /** The claimed queued send this switch belongs to; dropped once that send is no longer owed. */
-  forSubmission?: string
-}
-
-export type AgentSessionJournalPosition = {
-  epoch: string
-  sequence: number
-}
-
 /** Records that this chat switched harnesses with prior history, so the next ordinary turn carries
  *  budgeted conversation context into the new harness until accepted. */
 export type AgentSessionProviderHandoff = {
@@ -56,15 +38,6 @@ export type AgentSessionProviderHandoff = {
   contextRequired: true
 }
 
-/** Public wire summary of a pending harness switch; omits host accountHome paths. */
-export type AgentSessionPendingProviderSwitchSummary = {
-  agent: StructuredAgentId
-  model?: string
-  effort?: string
-  fastMode?: string
-  serviceTier?: string
-}
-
 /** Structured metadata on an inline harness-switched status row in the journal and transcript. */
 export type AgentSessionHarnessSwitchRow = {
   fromAgent: StructuredAgentId
@@ -73,20 +46,17 @@ export type AgentSessionHarnessSwitchRow = {
 }
 
 export type AgentSessionProviderSwitchFields = {
-  /** Staged target harness while the current harness finishes a running turn. */
-  pendingProviderSwitch?: AgentSessionPendingProviderSwitch
   /** Pending conversation context handoff after switching harnesses with prior history. */
   providerHandoff?: AgentSessionProviderHandoff
-  /** Journal cursor at the most recent provider switch commit; cards queued earlier drop stale options. */
-  providerSwitchedAt?: AgentSessionJournalPosition
   /** Runtime fence stamped at the most recent provider switch commit; rejects stale pre-switch options. */
   providerSwitchedAtFence?: number
+  /** The divider that switch owes the transcript; the journal row is derived from it. */
+  providerSwitchDivider?: AgentSessionHarnessSwitchRow
 }
 
-export type AgentSessionSwitchProviderResult = {
-  agent: StructuredAgentId
-  applied: 'immediate' | 'pending' | 'unchanged'
-  options: Record<string, string>
+/** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
+export function providerSwitchDividerItemId(switchedAtFence: number): string {
+  return `harness-switch:fence-${switchedAtFence}`
 }
 
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
@@ -112,84 +82,36 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
   )
 }
 
-export function isAgentSessionPendingProviderSwitch(
-  pending: unknown
-): pending is AgentSessionPendingProviderSwitch {
-  if (!isProviderSwitchObject(pending)) {
-    return false
-  }
-  return (
-    isStructuredAgentId(pending.provider) &&
-    isAgentSessionAccountHome(pending.accountHome) &&
-    isStructuredAgentId(pending.fromProvider) &&
-    Number.isSafeInteger(pending.requestedAt) &&
-    (pending.options === undefined || isAgentSessionOptions(pending.options)) &&
-    (pending.permissionMode === undefined ||
-      (typeof pending.permissionMode === 'string' &&
-        pending.permissionMode.length > 0 &&
-        pending.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
-    (pending.forSubmission === undefined ||
-      (typeof pending.forSubmission === 'string' &&
-        pending.forSubmission.length > 0 &&
-        pending.forSubmission.length <= MAX_DIVIDER_ID_LENGTH))
-  )
-}
-
-export function isAgentSessionJournalPosition(
-  position: unknown
-): position is AgentSessionJournalPosition {
-  if (!isProviderSwitchObject(position)) {
-    return false
-  }
-  return (
-    typeof position.epoch === 'string' &&
-    position.epoch.length > 0 &&
-    position.epoch.length <= MAX_DIVIDER_ID_LENGTH &&
-    typeof position.sequence === 'number' &&
-    Number.isSafeInteger(position.sequence) &&
-    position.sequence >= 0
-  )
-}
-
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
- *  empty set: none). Otherwise the card's own, unless a later switch superseded them, as before picks:
- *  a card keeps the options it was composed with, so turning switching off runs it unchanged. A caller
- *  that never switches names the chat's agent, so a pick of another agent keeps the composed options. */
+ *  empty set: none). Otherwise the card's own, unless its saved `optionsAgent` differs from the
+ *  chat's current agent (legacy untagged cards drop stale options once the chat has switched). */
 export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
   card: {
     readonly options?: T | null
-    readonly queuedAt?: AgentSessionJournalPosition | null
+    readonly optionsAgent?: string
     readonly targetSelection?: { readonly agent: string; readonly options?: T }
   },
   picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
-  chat?: { readonly providerSwitchedAt?: AgentSessionJournalPosition; readonly provider?: string }
+  chat?: { readonly provider?: string; readonly providerSwitchedAtFence?: number }
 ): T | undefined {
   const pick = card.targetSelection
-  const picked =
-    picksApply && (!chat?.provider || pick?.agent === chat.provider) ? pick?.options : undefined
-  if (picked) {
-    return Object.keys(picked).length > 0 ? picked : undefined
+  if (picksApply && pick) {
+    if (pick.options) {
+      return Object.keys(pick.options).length > 0 ? pick.options : undefined
+    }
+    if (chat?.provider && pick.agent !== chat.provider) {
+      return undefined
+    }
   }
-  return card.options &&
-    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, chat?.providerSwitchedAt)
-    ? card.options
-    : undefined
-}
-
-/** True when a queued card was created before the most recent committed harness switch. */
-export function queuedCardOptionsSupersededByProviderSwitch(
-  queuedAt: AgentSessionJournalPosition | null | undefined,
-  providerSwitchedAt: AgentSessionJournalPosition | undefined
-): boolean {
-  if (!providerSwitchedAt) {
-    return false
+  if (!card.options) {
+    return undefined
   }
-  if (!queuedAt) {
-    return true
+  if (card.optionsAgent !== undefined) {
+    return chat?.provider !== undefined && card.optionsAgent !== chat.provider
+      ? undefined
+      : card.options
   }
-  return (
-    queuedAt.epoch !== providerSwitchedAt.epoch || queuedAt.sequence < providerSwitchedAt.sequence
-  )
+  return chat?.providerSwitchedAtFence !== undefined ? undefined : card.options
 }
 
 export function isAgentSessionProviderHandoff(
@@ -220,53 +142,16 @@ export function isAgentSessionProviderHandoff(
   )
 }
 
-export function pendingProviderSwitchSummary(
-  pending: AgentSessionPendingProviderSwitch | undefined
-): AgentSessionPendingProviderSwitchSummary | undefined {
-  if (!pending) {
-    return undefined
-  }
-  return {
-    agent: pending.provider,
-    ...(pending.options?.model ? { model: pending.options.model } : {}),
-    ...(pending.options?.effort ? { effort: pending.options.effort } : {}),
-    ...(pending.options?.fastMode ? { fastMode: pending.options.fastMode } : {}),
-    ...(pending.options?.serviceTier ? { serviceTier: pending.options.serviceTier } : {})
-  }
-}
-
-export function agentSessionPendingProviderSwitchEqual(
-  a: AgentSessionPendingProviderSwitchSummary | undefined,
-  b: AgentSessionPendingProviderSwitchSummary | undefined
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (!a || !b) {
-    return false
-  }
-  return (
-    a.agent === b.agent &&
-    a.model === b.model &&
-    a.effort === b.effort &&
-    a.fastMode === b.fastMode &&
-    a.serviceTier === b.serviceTier
-  )
-}
-
 export function hasValidOptionalProviderSwitchFields(record: {
-  pendingProviderSwitch?: unknown
   providerHandoff?: unknown
-  providerSwitchedAt?: unknown
   providerSwitchedAtFence?: unknown
+  providerSwitchDivider?: unknown
 }): boolean {
   return (
-    (record.pendingProviderSwitch === undefined ||
-      isAgentSessionPendingProviderSwitch(record.pendingProviderSwitch)) &&
+    (record.providerSwitchDivider === undefined ||
+      isAgentSessionHarnessSwitchRow(record.providerSwitchDivider)) &&
     (record.providerHandoff === undefined ||
       isAgentSessionProviderHandoff(record.providerHandoff)) &&
-    (record.providerSwitchedAt === undefined ||
-      isAgentSessionJournalPosition(record.providerSwitchedAt)) &&
     (record.providerSwitchedAtFence === undefined ||
       (typeof record.providerSwitchedAtFence === 'number' &&
         Number.isSafeInteger(record.providerSwitchedAtFence) &&

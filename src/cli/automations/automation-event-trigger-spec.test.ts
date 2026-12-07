@@ -90,6 +90,9 @@ describe('--on trigger specs', () => {
     ['slack.mentioned deploy', 'Unknown filter "deploy"'],
     ['slack.mentioned in=C1 in=C2', 'needs one value for in='],
     ['slack.mentioned contains=', 'needs one value for contains='],
+    ['slack.message subject="   "', 'needs one value for subject='],
+    ['gmail.new_email from=,', 'needs from= to list addresses or domains'],
+    ['gmail.new_email to=,', 'needs to= to list addresses'],
     ['webhook.call in=C0123', 'Unknown filter "in="'],
     ['webhook.call where="body.action ~ x"', 'where= takes "<path> <op> <value>"'],
     ['webhook.call pick=a pick=b', 'needs one value for pick=']
