@@ -1,5 +1,4 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
 import type {
   OrcaCloudCapabilities,
