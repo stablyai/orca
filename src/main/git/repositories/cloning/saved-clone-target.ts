@@ -132,8 +132,11 @@ export async function reuseSavedCloneTarget(
   // Only origin names this project's own repo; upstream metadata and avatars may identify its source fork.
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
-  // Keep settings when the same repository needs its missing folder recreated.
-  if (requestedKey && gitRemoteCanonicalKeysMatch(storedOrigin?.canonicalKey, requestedKey)) {
+  // The stored URL is authoritative: an earlier key could strip a repository named Repo.git down to Repo.
+  const storedKey = storedOrigin
+    ? normalizeGitRemoteUrl(storedOrigin.remoteUrl) || storedOrigin.canonicalKey
+    : null
+  if (requestedKey && gitRemoteCanonicalKeysMatch(storedKey, requestedKey)) {
     return null
   }
   throw new Error(

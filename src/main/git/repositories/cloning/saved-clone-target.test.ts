@@ -223,6 +223,22 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(project, requested)).resolves.toBeNull()
   })
 
+  it('uses the stored Azure URL when an earlier key stripped the repository name', async () => {
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-azure-stripped'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'dev.azure.com/myorg/Proj/_git/Repo',
+        remoteName: 'origin',
+        remoteUrl: 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo.git.git'
+      }
+    })
+    await expect(decide(project, 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo')).rejects.toThrow(
+      'different repository'
+    )
+    await expect(
+      decide(project, 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo.git.git')
+    ).resolves.toBeNull()
+  })
+
   it('refuses to re-clone into a fork project whose stored identity is its upstream', async () => {
     const path = join(tmpdir(), 'orca-saved-clone-target-deleted-fork')
     const upstream = {
