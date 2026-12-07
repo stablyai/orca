@@ -119,12 +119,11 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         envToDelete: opts.envToDelete,
         ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
         ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
-        ...(opts.resumeProviderSession
-          ? { resumeProviderSession: opts.resumeProviderSession }
-          : {}),
+        resumeProviderSession: opts.resumeProviderSession,
         ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.resumeOrigin ? { resumeOrigin: opts.resumeOrigin } : {}),
+        launchSource: opts.launchSource,
         ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
         ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
         ...(opts.launchRuntime ? { launchRuntime: opts.launchRuntime } : {}),

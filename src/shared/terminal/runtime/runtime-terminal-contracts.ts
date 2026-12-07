@@ -1,5 +1,4 @@
 import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
-import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { PtyIncarnationId } from '../pty/lifecycle/pty-incarnation'
@@ -263,6 +262,7 @@ export type RuntimeTerminalAgentStatus = {
 export type RuntimeTerminalPresentation = 'background' | 'focused'
 
 type RuntimeTerminalCreateBaseRequestPayload = {
+  launchSource?: string
   requestId: string
   worktreeId?: string
   afterTabId?: string
@@ -271,8 +271,8 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
-  launchConfig?: AgentSessionResume.SleepingAgentLaunchConfig
-  resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
+  launchConfig?: TerminalLaunchResult['launchConfig']
+  resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
   launchToken?: string
   launchAgent?: TuiAgent
   trustWorktreeId?: string

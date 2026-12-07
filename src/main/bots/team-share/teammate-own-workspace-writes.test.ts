@@ -643,6 +643,7 @@ it("starts a terminal worker from a teammate's chat in the Home in their own wor
       worktreeId: r.home,
       agent: 'codex',
       taskId: 'task-1',
+      dispatchId: 'dispatch-1',
       effects: [],
       person: r.runtime.chatTabPersonOf(C)
     })

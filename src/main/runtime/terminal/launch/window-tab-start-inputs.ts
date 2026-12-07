@@ -93,7 +93,7 @@ export async function windowTabCreateReply(
   }
 }
 
-type StartInputParams = {
+type StartInputParams = Pick<TerminalCreateOptions, 'spawnIntent' | 'resumeOrigin'> & {
   telemetry?: TerminalCreateOptions['telemetry']
   agentLaunch?: unknown
   startupAgent?: TuiAgent
@@ -111,6 +111,8 @@ export function windowTabStartOptions(
   params: StartInputParams
 ): Pick<
   TerminalCreateOptions,
+  | 'spawnIntent'
+  | 'resumeOrigin'
   | 'telemetry'
   | 'startupAgent'
   | 'agentArgs'
@@ -124,6 +126,8 @@ export function windowTabStartOptions(
     return {}
   }
   return {
+    ...(params.resumeOrigin ? { resumeOrigin: params.resumeOrigin } : {}),
+    ...(params.spawnIntent ? { spawnIntent: params.spawnIntent } : {}),
     ...(params.telemetry ? { telemetry: params.telemetry } : {}),
     ...(params.agentLaunch !== undefined ? { agentLaunch: params.agentLaunch } : {}),
     ...(params.startupAgent ? { startupAgent: params.startupAgent } : {}),

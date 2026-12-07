@@ -65,21 +65,20 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ) {
           throw new Error('host_not_owned')
         }
+        const source = params.launchSource ?? params.telemetry?.launch_source
         const started = runtime.startWindowTabTerminal(
           params.worktree.slice('id:'.length),
           { tabId: params.tabId, leafId: params.leafId },
           {
             command: params.command,
-            launchSource: callerLaunchSource(context, params.telemetry?.launch_source) ?? 'user',
+            launchSource: callerLaunchSource(context, source),
             ...(params.cwd ? { cwd: params.cwd } : {}),
             ...(params.shell ? { shellOverride: params.shell } : {}),
             startupCommandDelivery: params.startupCommandDelivery,
             env: params.env,
             envToDelete: params.envToDelete,
             ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-            ...(params.resumeProviderSession
-              ? { resumeProviderSession: params.resumeProviderSession }
-              : {}),
+            resumeProviderSession: params.resumeProviderSession,
             ...(params.launchToken ? { launchToken: params.launchToken } : {}),
             ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
             ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
@@ -109,9 +108,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             env: params.env,
             envToDelete: params.envToDelete,
             ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-            ...(params.resumeProviderSession
-              ? { resumeProviderSession: params.resumeProviderSession }
-              : {}),
+            resumeProviderSession: params.resumeProviderSession,
             ...(params.resumeOrigin ? { resumeOrigin: params.resumeOrigin } : {}),
             ...(params.launchToken ? { launchToken: params.launchToken } : {}),
             ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),

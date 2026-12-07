@@ -1,3 +1,4 @@
+import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -35,6 +36,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
       ...(params.envToDelete ? { envToDelete: params.envToDelete } : {}),
       startupCommandDelivery: params.startupCommandDelivery,
       agent: params.agent,
+      launchSource: callerLaunchSource(context),
       ...(params.agentPrompt !== undefined ? { agentPrompt: params.agentPrompt } : {}),
       ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
       ...(params.launchToken ? { launchToken: params.launchToken } : {}),

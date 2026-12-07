@@ -37,6 +37,7 @@ export async function createDesktopTerminal(
     timeoutMessage: 'Terminal creation timed out',
     payload: {
       command: opts.command,
+      launchSource: opts.launchSource,
       cwd: opts.cwd,
       ...(opts.env ? { env: opts.env } : {}),
       ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),

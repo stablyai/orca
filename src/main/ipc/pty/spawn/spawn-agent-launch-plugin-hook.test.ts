@@ -65,3 +65,21 @@ it.each([
     env: { EXTRA: 'yes', WSLENV: process.platform === 'win32' ? 'EXISTING/u:EXTRA' : 'EXISTING/u' }
   })
 })
+
+it('skips the launch hook when restoring a pane or resuming a provider session', async () => {
+  setPluginHookRunner({
+    wants: () => true,
+    run: () => {
+      throw new Error('unexpected launch hook for a restore')
+    }
+  })
+  for (const restore of [
+    { spawnIntent: 'automatic-restore' },
+    { spawnIntent: 'user-resume' },
+    { resumeOrigin: 'saved' },
+    { resumeProviderSession: { id: 'conversation' } }
+  ]) {
+    const args = { launchAgent: 'codex' as const, command: 'codex', ...restore }
+    expect(await applyAgentLaunchPluginHook(args, undefined)).toBe(args)
+  }
+})

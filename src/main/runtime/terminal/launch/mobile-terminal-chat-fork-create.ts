@@ -163,6 +163,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
           // The phone user's own fork.
           wslUserAct: true,
           ...startup,
+          launchSource: opts.launchSource,
           identity: {
             tabId: deterministicAgentSessionUuid(`mobile-chat-fork-tab\0${seed}`),
             leafId: deterministicAgentSessionUuid(`mobile-chat-fork-leaf\0${seed}`)
