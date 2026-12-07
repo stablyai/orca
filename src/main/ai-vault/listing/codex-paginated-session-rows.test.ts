@@ -3,11 +3,18 @@ import type {
   AiVaultListResult,
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  carryOverUnconfirmedWslSessions,
+  resetAiVaultWslSessionCarryover
+} from './ai-vault-wsl-session-carryover'
 import { mergeCodexPaginatedSessionRows } from './codex-paginated-session-rows'
 
 const THREAD_ID = '01a2120a-2e07-7000-ac8c-1611ab34fa49'
 const ROOT_PAGE = `/home/me/.codex/sessions/2026/11/25/rollout-2026-11-25T17-29-46-${THREAD_ID}.jsonl`
 const NEXT_PAGE = `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T13-03-29-${THREAD_ID}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`
+const LATEST_PAGE = `/home/me/.codex/sessions/2026/12/07/rollout-2026-12-07T14-33-05-${THREAD_ID}_01a24f34-b902-7b40-8dd4-1b544fa779a2.jsonl`
+const WSL_ROOT_PAGE = `\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex\\sessions\\2026\\11\\25\\rollout-2026-11-25T17-29-46-${THREAD_ID}.jsonl`
+const WSL_NEXT_PAGE = `\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex\\sessions\\2026\\12\\04\\rollout-2026-12-04T13-03-29-${THREAD_ID}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`
 
 function codexPage(
   filePath: string,
@@ -63,7 +70,7 @@ test('lists one row per paginated Codex thread, anchored at its first page', () 
       messageCount: 357,
       totalTokens: 585_432_104,
       previewMessages: next.previewMessages,
-      previewMessagesTruncated: true
+      previewMessagesTruncated: false
     }
   ])
   expect(merged.hiddenRowCount).toBe(1)
@@ -106,6 +113,41 @@ test('keeps the last real preview when the newest rollout only records a continu
       previewMessages: root.previewMessages
     })
   ])
+})
+
+test('keeps the newest page prompt when the newest rollout has none', () => {
+  const root = codexPage(ROOT_PAGE, '2026-12-04T05:03:27.783Z', 332, { lastUserPrompt: 'A' })
+  const middle = codexPage(NEXT_PAGE, '2026-12-04T08:38:43.193Z', 25, { lastUserPrompt: 'B' })
+  const empty = codexPage(LATEST_PAGE, '2026-12-07T09:00:00.000Z', 0, { previewMessages: [] })
+
+  const merged = mergeCodexPaginatedSessionRows(resultWith([empty, middle, root]))
+
+  expect(merged.sessions[0]?.lastUserPrompt).toBe('B')
+})
+
+test('keeps native and WSL rollouts of one thread apart', () => {
+  const native = codexPage(ROOT_PAGE, '2026-12-04T05:03:27.783Z', 332)
+  const wsl = codexPage(WSL_ROOT_PAGE, '2026-12-04T08:38:43.193Z', 25)
+
+  const merged = mergeCodexPaginatedSessionRows(resultWith([native, wsl]))
+
+  expect(merged.sessions).toHaveLength(2)
+  expect(merged.hiddenRowCount).toBeUndefined()
+})
+
+test('carried WSL pages keep their hidden-row count', () => {
+  resetAiVaultWslSessionCarryover()
+  const wslNext = codexPage(WSL_NEXT_PAGE, '2026-12-04T08:38:43.193Z', 25)
+  const wslRoot = codexPage(WSL_ROOT_PAGE, '2026-12-04T05:03:27.783Z', 332)
+  // The confirmed scan stores raw WSL pages; the next unconfirmed scan carries them, then folds.
+  carryOverUnconfirmedWslSessions('scope', resultWith([wslRoot, wslNext]), true)
+  const carried = carryOverUnconfirmedWslSessions('scope', resultWith([]), false)
+
+  const merged = mergeCodexPaginatedSessionRows(carried)
+
+  expect(merged.sessions).toHaveLength(1)
+  expect(merged.hiddenRowCount).toBe(1)
+  resetAiVaultWslSessionCarryover()
 })
 
 test('does not merge other agents, hosts, threads, or non-rollout rows', () => {

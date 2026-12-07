@@ -126,12 +126,13 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgress
       )
-      const scannedResult = mergeCodexPaginatedSessionRows(
-        attachAiVaultScopeCwdAliases(scanned, scope)
-      )
-      // Carried WSL rows come from an earlier scan, so fold their pages after they return.
       const result = mergeCodexPaginatedSessionRows(
-        carryOverUnconfirmedWslSessions(key, { ...scannedResult, scanId }, wslConfirmed)
+        // Fold after carry-over so remembered WSL pages keep their own hidden-row count.
+        carryOverUnconfirmedWslSessions(
+          key,
+          { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
+          wslConfirmed
+        )
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =

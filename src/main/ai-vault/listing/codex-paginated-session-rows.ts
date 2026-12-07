@@ -2,6 +2,7 @@ import type {
   AiVaultListResult,
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { sessionSortTime } from '../parsing/session-scanner-accumulator'
 import {
   canonicalCodexRolloutKey,
@@ -43,7 +44,7 @@ export function mergeCodexPaginatedSessionRows(result: AiVaultListResult): AiVau
     if (!isCodexPaginatedRow(session)) {
       return
     }
-    const key = `${session.executionHostId}\0${session.sessionId}`
+    const key = `${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}`
     const group = groups.get(key)
     if (group) {
       group.push({ index, session })
@@ -69,16 +70,18 @@ export function mergeCodexPaginatedSessionRows(result: AiVaultListResult): AiVau
         (best, row) => (best && !rowIsNewer(row, best) ? best : row),
         null
       )
+    const prompt = group
+      .filter(({ session }) => session.lastUserPrompt != null)
+      .reduce<IndexedSession | null>(
+        (best, row) => (best && !rowIsNewer(row, best) ? best : row),
+        null
+      )
     let messageCount = 0
     let totalTokens = 0
-    let queuedMessageCount = 0
-    let subagentTranscriptCount = 0
     for (const { index, session } of group) {
       messageCount += session.messageCount
       // Codex pages carry cumulative usage, so the newest page already counts earlier pages.
       totalTokens = Math.max(totalTokens, session.totalTokens)
-      queuedMessageCount += session.queuedMessageCount
-      subagentTranscriptCount += session.subagentTranscriptCount
       if (index !== latest.index) {
         folded.add(index)
       }
@@ -91,11 +94,9 @@ export function mergeCodexPaginatedSessionRows(result: AiVaultListResult): AiVau
       model: latest.session.model ?? anchor.session.model,
       messageCount,
       totalTokens,
-      queuedMessageCount,
-      subagentTranscriptCount,
       previewMessages: (preview ?? latest).session.previewMessages,
-      previewMessagesTruncated: true,
-      lastUserPrompt: latest.session.lastUserPrompt ?? anchor.session.lastUserPrompt
+      previewMessagesTruncated: (preview ?? latest).session.previewMessagesTruncated === true,
+      lastUserPrompt: prompt?.session.lastUserPrompt ?? anchor.session.lastUserPrompt
     }
     replacements.set(latest.index, merged)
   }
