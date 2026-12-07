@@ -68,14 +68,12 @@ const GITHUB = { id: 'github', Icon: GitHubIcon } as const
 function BotGitHubSetupFlow({
   bot,
   record,
-  title,
-  onClose
+  title
 }: {
   bot: Bot
   record: GitHubInstallRecord
   /** The dialog's title while setting up; done says the bot is on GitHub. */
   title: string
-  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const view = useBotGitHub(bot.hostId)
@@ -122,7 +120,7 @@ function BotGitHubSetupFlow({
   }
 
   const cancelButton = (
-    <Button variant="outline" onClick={onClose}>
+    <Button variant="outline" onClick={closeGitHubInstall}>
       {t('bots.github.setup.cancel', 'Cancel')}
     </Button>
   )
@@ -177,10 +175,10 @@ function BotGitHubSetupFlow({
       <OrcaCloudSignInDialogBody
         title={title}
         reason={orcaCloudSignInReason('github')}
-        onCancel={onClose}
+        onCancel={closeGitHubInstall}
         onSignedIn={() => refreshBotGitHub(bot.hostId)}
         // A trip to GitHub still followed keeps its Minimize; otherwise Cancel is the way out.
-        corner={record.waiting ? <GitHubSetupCorner minimize onEnd={onClose} /> : undefined}
+        corner={record.waiting ? <GitHubSetupCorner minimize onEnd={closeGitHubInstall} /> : undefined}
       />
     )
   }
@@ -209,7 +207,7 @@ function BotGitHubSetupFlow({
             record.waiting ||
             awaiting
           }
-          onEnd={onClose}
+          onEnd={closeGitHubInstall}
         />
       }
     />
@@ -231,7 +229,7 @@ function BotGitHubSetupFlow({
             </p>
             <DialogFooter>
               {step.code === 'github_off' ? (
-                <Button variant="outline" onClick={onClose}>
+                <Button variant="outline" onClick={closeGitHubInstall}>
                   {t('bots.github.setup.close', 'Close')}
                 </Button>
               ) : (
@@ -357,7 +355,7 @@ function BotGitHubSetupFlow({
                   {t('bots.github.setup.retry', 'Try again')}
                 </Button>
               ) : null}
-              <Button onClick={onClose}>{t('bots.github.setup.finish', 'Done')}</Button>
+              <Button onClick={closeGitHubInstall}>{t('bots.github.setup.finish', 'Done')}</Button>
             </DialogFooter>
           </div>
         )
@@ -419,12 +417,7 @@ export function BotGitHubSetupDialog({
                 ) : undefined
               }
             >
-              <BotGitHubSetupFlow
-                bot={bot}
-                record={record}
-                title={title}
-                onClose={closeGitHubInstall}
-              />
+              <BotGitHubSetupFlow bot={bot} record={record} title={title} />
             </OrcaCloudSignInGate>
           </div>
         ) : null}
