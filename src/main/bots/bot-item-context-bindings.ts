@@ -137,6 +137,38 @@ export function upsertItemContextBinding(
   return bindingRecordOf(row as RawBindingRow)
 }
 
+export type BotItemExecutionBinding = {
+  groupId?: string | null
+  sessionId: string
+  tabId?: string | null
+  tabKind?: BotItemContextTabKind
+}
+
+export function recordWorkerExecutionBinding(
+  db: SyncDatabase,
+  itemUid: string,
+  botId: string,
+  execution: BotItemExecutionBinding | undefined,
+  now: number
+): void {
+  if (!execution?.sessionId) {
+    return
+  }
+  upsertItemContextBinding(
+    db,
+    {
+      itemUid,
+      role: 'execution',
+      groupId: execution.groupId ?? null,
+      botId,
+      sessionId: execution.sessionId,
+      tabId: execution.tabId ?? null,
+      tabKind: execution.tabKind ?? 'worker'
+    },
+    now
+  )
+}
+
 export function switchCurrentItemContextBinding(
   db: SyncDatabase,
   input: Omit<BotItemContextBindingInput, 'role'>,

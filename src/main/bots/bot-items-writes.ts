@@ -8,6 +8,10 @@ import {
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
+import {
+  recordWorkerExecutionBinding,
+  type BotItemExecutionBinding
+} from './bot-item-context-bindings'
 import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
@@ -145,7 +149,8 @@ export class BotItemsWrites extends BotItemsEdits {
     uid: string,
     dispatchId: string,
     starter: { botId: string | null; chatId: string | null },
-    now = Date.now()
+    now = Date.now(),
+    execution?: BotItemExecutionBinding
   ): number | null {
     return this.transaction(() => {
       const item = this.get(uid)
@@ -163,6 +168,7 @@ export class BotItemsWrites extends BotItemsEdits {
       const links = { links: [`dispatch:${dispatchId}`] }
       let eventId = this.appendEvent(uid, 'linked', actor, links, mail, now)
       this.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
+      recordWorkerExecutionBinding(this.db, uid, starter.botId ?? item.ownerBotId, execution, now)
       // A question still open keeps the item on its owner: the answer moves it on.
       if (
         botId === item.ownerBotId &&

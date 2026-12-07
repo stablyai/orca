@@ -132,4 +132,46 @@ describe('item_context_bindings lifecycle hooks (create, close, reopen)', () => 
     )
     store.dispose()
   })
+
+  it('records active execution binding when linkStartedWorker receives execution sessionId and preserves item_links', () => {
+    const store = BotItemsStore.open(':memory:')
+    const { uid } = store.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'sess-1',
+        source: { kind: 'home', title: null },
+        title: 'Worker task',
+        status: 'planned',
+        links: []
+      },
+      BOT,
+      1000
+    )
+
+    const eventId = store.linkStartedWorker(
+      uid,
+      'ctx_123',
+      { botId: 'bot-1', chatId: 'sess-1' },
+      2000,
+      { sessionId: 'worker-sess-1', tabId: 'worker-tab-1', tabKind: 'worker' }
+    )
+    expect(eventId).not.toBeNull()
+    expect(store.links(uid)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'dispatch', ref: 'ctx_123' })])
+    )
+    const execBindings = store
+      .listContextBindings({ itemUid: uid })
+      .filter((b) => b.role === 'execution')
+    expect(execBindings).toHaveLength(1)
+    expect(execBindings[0]).toMatchObject({
+      itemUid: uid,
+      role: 'execution',
+      botId: 'bot-1',
+      sessionId: 'worker-sess-1',
+      tabId: 'worker-tab-1',
+      tabKind: 'worker',
+      state: 'active'
+    })
+    store.dispose()
+  })
 })

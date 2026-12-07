@@ -87,10 +87,18 @@ export class BotItemWorkerLinks {
       return false
     }
     const starter = this.deps.starter(dispatchId)
-    const eventId = await store.linkStartedWorker(uid, dispatchId, {
-      botId: this.deps.starterBotId(dispatchId),
-      chatId: starter?.chatId ?? null
-    })
+    const dispatchRow = this.deps.db()?.getDispatchContextById(dispatchId)
+    const executionSessionId = dispatchRow?.assignee_orca_session_id ?? null
+    const eventId = await store.linkStartedWorker(
+      uid,
+      dispatchId,
+      {
+        botId: this.deps.starterBotId(dispatchId),
+        chatId: starter?.chatId ?? null
+      },
+      undefined,
+      executionSessionId ? { sessionId: executionSessionId, tabKind: 'worker' } : undefined
+    )
     if (eventId === null) {
       return false
     }
