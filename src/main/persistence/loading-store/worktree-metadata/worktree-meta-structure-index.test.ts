@@ -157,23 +157,27 @@ describe('worktree-meta-structure-index and catalog fast paths', () => {
     const localMeta: WorktreeMeta = { ...baseMeta, displayName: 'local-wt', hostId: 'local' }
     const remoteMeta: WorktreeMeta = { ...baseMeta, displayName: 'remote-wt', hostId: 'ssh:box-1' }
     const exactRepoMeta: WorktreeMeta = { ...baseMeta, displayName: 'exact-repo', hostId: 'local' }
-    const makeState = () => ({
+    const makeState = (): {
+      worktreeMeta: Record<string, WorktreeMeta>
+      worktreeMetaByIdentity: Record<string, WorktreeMeta>
+      worktreeIdentityAliases: Record<string, string[]>
+    } => ({
       worktreeMeta: {
         'repo-a::/tmp/a': localMeta,
         'repo-a': exactRepoMeta,
         'repo-b::/tmp/b': localMeta,
         'repo-a::/remote/a': remoteMeta
-      } as Record<string, WorktreeMeta>,
+      },
       worktreeMetaByIdentity: {
         'id-local': localMeta,
         'id-remote': remoteMeta,
         'id-remote-2': { ...remoteMeta, displayName: 'remote-wt-2' }
-      } as Record<string, WorktreeMeta>,
+      },
       worktreeIdentityAliases: {
         'local|repo-a::/tmp/a': ['id-local'],
         'ssh:box-1|repo-a::/remote/a': ['id-remote'],
         'ssh:box-1|repo-b::/remote/b': ['id-remote-2']
-      } as Record<string, string[]>
+      }
     })
 
     const untracked = makeState()
