@@ -24,12 +24,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addAbortSignal, type Readable } from 'node:stream'
-import type { Cache, Client, HttpInstance } from '@larksuiteoapi/node-sdk'
+import type { Client } from '@larksuiteoapi/node-sdk'
 import { z } from 'zod'
 import { sanitizeAgentSessionAttachmentName } from '../../shared/agent-session/agent-session-attachments'
 import { FeishuOpenId, type FeishuGroupPolicy } from '../../shared/bots/feishu-local'
 import { FeishuHostError } from './feishu-cli-status'
-import { createFeishuTransportHttpInstance } from './feishu-http-instance'
+import { createFeishuSdkClient, type FeishuClientCache } from './feishu-sdk-client'
 import {
   FEISHU_MESSAGE_EVENT,
   readFeishuGroupMessage,
@@ -52,32 +52,11 @@ export async function openFeishuSdk(
   signal: AbortSignal,
   groupPolicy: () => FeishuGroupPolicy | undefined
 ): Promise<FeishuTransport> {
-  const { Client, Domain, EventDispatcher, WSClient, defaultHttpInstance } =
-    await import('@larksuiteoapi/node-sdk')
+  const { Domain, EventDispatcher, WSClient } = await import('@larksuiteoapi/node-sdk')
   signal.throwIfAborted()
-  const transport = createFeishuTransportHttpInstance(defaultHttpInstance, signal)
-  transport.interceptors.response.use((response) =>
-    '$return_headers' in response.config && response.config.$return_headers
-      ? { data: response.data, headers: response.headers }
-      : response.data
-  )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Axios types describe the response before the SDK's data/header interceptor runs.
-  const httpInstance = transport as HttpInstance
+  const cache: FeishuClientCache = new Map()
+  const { client, httpInstance } = await createFeishuSdkClient(appId, appSecret, signal, cache)
   const options = { appId, appSecret, domain: Domain.Feishu, logger, httpInstance, source: 'orca' }
-  const cache = new Map<Parameters<Cache['get']>[0], { value: unknown; expiry: number }>()
-  const client = new Client({
-    ...options,
-    cache: {
-      async get(key) {
-        const entry = cache.get(key)
-        return entry && entry.expiry > Date.now() ? entry.value : undefined
-      },
-      async set(key, value: unknown, expiry = Infinity) {
-        cache.set(key, { value, expiry })
-        return true
-      }
-    }
-  })
 
   const listen: FeishuTransport['listen'] = async (ready, reconnecting, receive) => {
     signal.throwIfAborted()
@@ -157,7 +136,12 @@ export async function openFeishuSdk(
       return addFeishuReaction(client, mid, emoji, signal)
     },
     async removeReaction(mid, reactionId, reactionSignal = signal) {
-      return removeFeishuReaction(client, mid, appId, reactionId, reactionSignal)
+      if (reactionSignal === signal) {
+        return removeFeishuReaction(client, mid, appId, reactionId, reactionSignal)
+      }
+      // The connection signal is already aborted during disconnect retries, so cleanup gets its own live transport.
+      const cleanup = await createFeishuSdkClient(appId, appSecret, reactionSignal, cache)
+      return removeFeishuReaction(cleanup.client, mid, appId, reactionId, reactionSignal)
     },
     async upload(name: string, bytes: Uint8Array) {
       const dir = await mkdtemp(join(tmpdir(), 'orca-feishu-'))
