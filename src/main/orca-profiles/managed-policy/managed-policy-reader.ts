@@ -1,5 +1,4 @@
 import { lstat, readFile } from 'node:fs/promises'
-import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
 import {
   parseRawManagedPolicy,
@@ -8,7 +7,6 @@ import {
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
-  getMacOsManagedPreferencesPaths,
   hasWindowsSubkey,
   LINUX_MANAGED_POLICY_PATH,
   parseWindowsRegQueryOutput,
@@ -19,8 +17,24 @@ import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryValue
 } from '../../windows/windows-native-registry'
+import { readMacOsManagedPolicy } from './managed-policy-macos'
+
+export {
+  getMacOsManagedPreferencesPaths,
+  readMacOsForcedManagedValues,
+  readMacOsManagedPolicy
+} from './managed-policy-macos'
 
 const OS_TOOL_TIMEOUT_MS = 4_000
+
+function isMissingFileError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  )
+}
 
 function isPackagedBuild(): boolean {
   return hasAppEnvironment() && getAppEnvironment().isPackaged()
@@ -59,69 +73,6 @@ async function readDevOverrideManagedPolicy(
     }
   }
   return null
-}
-
-function isMissingFileError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
-
-async function readMacOsManagedPolicy(
-  paths: readonly string[] = getMacOsManagedPreferencesPaths(safeUsername())
-): Promise<OrcaManagedPolicyLoadState> {
-  for (const plistPath of paths) {
-    let stats
-    try {
-      stats = await lstat(plistPath)
-    } catch (error) {
-      if (isMissingFileError(error)) {
-        continue
-      }
-      return {
-        status: 'invalid',
-        source: 'macos-mdm',
-        error: 'Managed preferences file could not be inspected.'
-      }
-    }
-    if (
-      !stats.isFile() ||
-      stats.isSymbolicLink() ||
-      stats.uid !== 0 ||
-      (stats.mode & 0o022) !== 0
-    ) {
-      return {
-        status: 'invalid',
-        source: 'macos-mdm',
-        error: 'Managed preferences file must be a root-owned, non-writable regular file.'
-      }
-    }
-    try {
-      const result = await runProcess({
-        program: '/usr/bin/plutil',
-        args: ['-convert', 'json', '-o', '-', plistPath],
-        timeoutMs: OS_TOOL_TIMEOUT_MS
-      })
-      if (result.code !== 0 || result.timedOut) {
-        return {
-          status: 'invalid',
-          source: 'macos-mdm',
-          error: 'Could not parse macOS Managed Preferences plist.'
-        }
-      }
-      return parseRawManagedPolicy(JSON.parse(result.stdout), 'macos-mdm')
-    } catch {
-      return {
-        status: 'invalid',
-        source: 'macos-mdm',
-        error: 'Could not read macOS Managed Preferences plist.'
-      }
-    }
-  }
-  return { status: 'none' }
 }
 
 function trustedWindowsRegExePath(): string {
@@ -278,14 +229,6 @@ export async function readLinuxManagedPolicyFromPath(
       source: 'linux-etc',
       error: 'Managed policy file is not valid JSON.'
     }
-  }
-}
-
-function safeUsername(): string | undefined {
-  try {
-    return userInfo().username
-  } catch {
-    return undefined
   }
 }
 
