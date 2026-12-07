@@ -209,6 +209,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pushTarget: submitPushTarget,
         agent,
         agentLaunchRoute,
+        requestedSurface: options?.launchChoice?.requestedSurface,
         launchInputs: options?.launchInputs,
         legacyLaunchInputs: options?.legacyLaunchInputs,
         creationStartup: quickStartup.creationStartup,

@@ -157,6 +157,9 @@ export async function submitFolderWorkspaceCreate({
       ? adoptAgentSessionLaunchVerdict({
           ...launchRequest,
           route: launchChoice.route,
+          ...(launchChoice.requestedSurface
+            ? { requestedSurface: launchChoice.requestedSurface }
+            : {}),
           executionHostId: launchChoice.executionHostId
         })
       : planAgentSessionLaunch(useAppStore.getState(), launchRequest)
