@@ -79,12 +79,13 @@ export function terminateWindowsProcessTreeMembers(snapshot: WindowsProcessTreeS
 
 /**
  * 'exited' once no member runs (its pid is gone or names a later process) and nothing runs that
- * the root or a member started. The root's own exit is the caller's to prove. Like taskkill /T, it
- * cannot see a process whose parent was already gone when the snapshot was taken, nor one started
- * after it by a non-member whose own parent has since exited.
+ * the root or a member started. The root's own exit is the caller's to prove, unless `withRoot`
+ * checks it too. Like taskkill /T, it cannot see a process whose parent was already gone when the
+ * snapshot was taken, nor one started after it by a non-member whose own parent has since exited.
  */
 export async function verifyWindowsProcessTreeGone(
-  snapshot: WindowsProcessTreeSnapshot
+  snapshot: WindowsProcessTreeSnapshot,
+  withRoot = false
 ): Promise<DescendantTreeVerdict> {
   const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
   if (!rows) {
@@ -94,7 +95,7 @@ export async function verifyWindowsProcessTreeGone(
   const listed = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
   let verdict: DescendantTreeVerdict = 'exited'
   for (const { pid, ppid, creationTimeMs: born } of rows) {
-    const memberBorn = pid === snapshot.root.pid ? undefined : tree.get(pid)
+    const memberBorn = pid === snapshot.root.pid && !withRoot ? undefined : tree.get(pid)
     const parentBorn = tree.get(ppid)
     if (memberBorn === undefined && parentBorn === undefined) {
       continue
