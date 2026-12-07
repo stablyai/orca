@@ -23,10 +23,18 @@ export type AutomationUsageSummary = {
   lastRunAt?: number | null
   /** The newest run's listed time (its scheduled slot); older projections omit it. */
   lastRunListedAt?: number | null
-  /** The newest run skipped setup because its branch's setup differs from the approved one. */
+  /** The newest non-overlap run skipped setup because its branch setup differs from the approved one. */
   lastRunSetupSkipped?: true
   /** That skipped content, when the host recorded it. */
   lastRunSetupSkippedContent?: SetupTrustMismatch
+}
+
+function isNewerRun(run: AutomationRun, previous: AutomationRun | null): boolean {
+  return (
+    previous === null ||
+    run.createdAt > previous.createdAt ||
+    (run.createdAt === previous.createdAt && (run.runNumber ?? 0) >= (previous.runNumber ?? 0))
+  )
 }
 
 /** Bounded aggregate over an authority's retained runs; never fetches history. */
@@ -46,13 +54,10 @@ export function summarizeAutomationRunUsage(
   let latestNonOverlap: AutomationRun | null = null
 
   for (const run of runs) {
-    if (!latest || run.createdAt > latest.createdAt) {
+    if (isNewerRun(run, latest)) {
       latest = run
     }
-    if (
-      run.errorCode !== 'earlierRunActive' &&
-      (!latestNonOverlap || run.createdAt > latestNonOverlap.createdAt)
-    ) {
+    if (run.errorCode !== 'earlierRunActive' && isNewerRun(run, latestNonOverlap)) {
       latestNonOverlap = run
     }
     const usage = run.usage
@@ -88,11 +93,11 @@ export function summarizeAutomationRunUsage(
       : {}),
     lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
     lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,
-    ...(latest?.setupSkippedReason === 'setup-changed'
+    ...(latestNonOverlap?.setupSkippedReason === 'setup-changed'
       ? {
           lastRunSetupSkipped: true,
-          ...(latest.setupSkippedContent
-            ? { lastRunSetupSkippedContent: latest.setupSkippedContent }
+          ...(latestNonOverlap.setupSkippedContent
+            ? { lastRunSetupSkippedContent: latestNonOverlap.setupSkippedContent }
             : {})
         }
       : {})
