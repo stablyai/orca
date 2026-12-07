@@ -3,7 +3,11 @@ import {
   redactKagiSessionToken,
   toSecureCertificateEndpoint
 } from '../../../../../shared/browser/navigation/browser-url'
-import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-main-frame-navigation'
+import {
+  isChromiumInternalErrorUrl,
+  isStartedByOwnPage,
+  isStartedByTopDocument
+} from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
 import {
@@ -15,7 +19,10 @@ import { watchDecisionBlockedMainFrames } from '../../../sessions/requests/brows
 import { BrowserManagerGuestPopupPolicy } from '../popups/browser-manager-guest-popup-policy'
 import { isLocalFileLinkFromLocalPage } from '../popups/browser-local-file-link-policy'
 import { installBrowserGuestUnloadPolicy } from '../../navigation/browser-guest-unload-policy'
-import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
+import {
+  initiatingFrameUrl,
+  noteBrowserStartedLoadCommitted
+} from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
 import {
   browserNavigationLeavesFaviconOrigin,
@@ -31,7 +38,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
-      url: string
+      url: string,
+      isMainFrame: boolean
     ): boolean => {
       // Challenge resources use HTTP(S) blobs; opaque blobs remain blocked.
       if (url.startsWith('blob:https://') || url.startsWith('blob:http://')) {
@@ -49,13 +57,16 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (!normalizeBrowserNavigationUrl(url)) {
         // Initial-src validation does not cover later navigations.
         event.preventDefault()
-        this.requestExternalAppLaunch(
-          guest,
-          url,
-          () => initiatingFrameUrl(event.initiator),
+        this.requestExternalAppLaunch(guest, url, () => initiatingFrameUrl(event.initiator), {
           // A null initiator is a browser-started load, e.g. a typed URL that redirects.
-          Boolean(event.initiator)
-        )
+          pageInitiated: Boolean(event.initiator),
+          // Only the top document navigating itself speaks for the tab's site (window.open and
+          // frame requests cannot prove that), and an agent's navigation must not open apps unasked.
+          unattended:
+            isMainFrame &&
+            isStartedByTopDocument(guest, event.initiator) &&
+            !this.isAgentLeadingGuest(guest.id)
+        })
         return false
       }
       return true
@@ -65,7 +76,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (isLocalFileLinkFromLocalPage(guest, url)) {
         return
       }
-      navigationGuard(event, url)
+      // will-navigate reports main-frame navigations only.
+      navigationGuard(event, url, true)
     }
 
     const willRedirectHandler = (
@@ -74,7 +86,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       _isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!navigationGuard(event, url) || isChromiumInternalErrorUrl(url)) {
+      if (!navigationGuard(event, url, isMainFrame) || isChromiumInternalErrorUrl(url)) {
         return
       }
       if (!isMainFrame) {
@@ -138,6 +150,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
+    // Whether the browser, not a page, started the main-frame load that commits next.
+    let browserStartedLoad = false
     const didStartNavigationHandler = (
       event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
       url: string,
@@ -147,6 +161,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (!isMainFrame) {
         noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
+      }
+      if (!isInPlace) {
+        browserStartedLoad = !event.initiator
       }
       if (isChromiumInternalErrorUrl(url)) {
         return
@@ -181,6 +198,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     }
 
     const didNavigateHandler = (_event: Electron.Event, url: string): void => {
+      // Why not page-started loads: a page reloading itself must not earn another unasked launch.
+      if (browserStartedLoad) {
+        browserStartedLoad = false
+        noteBrowserStartedLoadCommitted(guest)
+      }
       // A redirect can still land on another origin.
       if (browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)

@@ -218,7 +218,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest: Electron.WebContents,
     rawUrl: string | undefined,
     requestingUrl: () => string | null,
-    pageInitiated?: boolean
+    initiation?: { pageInitiated: boolean; unattended: boolean }
   ): boolean {
     // Credit the requesting frame, not the trusted top-level site.
     return requestBrowserExternalAppLaunch({
@@ -226,7 +226,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       target: this.resolvePagePromptTarget(guest),
       rawUrl,
       requestingUrl,
-      pageInitiated
+      ...initiation
     })
   }
 

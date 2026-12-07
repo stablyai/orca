@@ -128,7 +128,17 @@ export type LastBrowserGuestInput = { at: number; byAgent: boolean; guestWebCont
 // Why per session: an extension reacts to its profile's pages without knowing which input set it off.
 const lastInputBySession = new WeakMap<Electron.Session, LastBrowserGuestInput>()
 
+const lastDesktopUserInputAtByGuest = new WeakMap<WebContents, number>()
+
+/** When this desktop's user last gave the page activating input; agents' and viewers' input doesn't count. */
+export function getLastDesktopUserInputAt(guest: WebContents): number | null {
+  return lastDesktopUserInputAtByGuest.get(guest) ?? null
+}
+
 function noteSessionInput(contents: WebContents, at: number, byAgent: boolean): void {
+  if (!byAgent) {
+    lastDesktopUserInputAtByGuest.set(contents, at)
+  }
   if (contents.session) {
     lastInputBySession.set(contents.session, { at, byAgent, guestWebContentsId: contents.id })
   }
