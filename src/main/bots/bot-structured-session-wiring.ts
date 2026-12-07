@@ -16,7 +16,7 @@ import {
   type SessionLaunchedTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
-import { withBotLaunchKeyEnv } from '../api-keys/api-key-bot-launch'
+import { withBotChatKeyEnv } from '../api-keys/api-key-bot-launch'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -239,14 +239,8 @@ export function botStructuredSessionWiring(deps: {
       } else {
         launchedTools.delete(record.sessionId)
       }
-      // The reservation for this launch set the fence, which its agent's stop reports.
-      return bot
-        ? withBotLaunchKeyEnv(tools, {
-            botId: bot.id,
-            sessionId: record.sessionId,
-            fence: record.lease.runtimeFence
-          })
-        : tools
+      // A bot's chat gets that bot's keys, for this launch's fence.
+      return withBotChatKeyEnv(tools, bot, record)
     },
     launchTools: {
       changed: async (sessionId) => {
