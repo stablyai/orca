@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
@@ -10,6 +10,7 @@ import type { InstalledBrowserExtension } from '../../../../shared/browser/exten
 
 const INSTALLED_FILE_NAME = 'installed.json'
 const REMOVALS_FILE_NAME = 'uninstalled.json'
+const TRANSIENT_READ_BACKOFF_MS = 1_000
 const UNREADABLE_LIST_ERROR =
   'The installed browser extension list could not be read; refusing to overwrite it. Restart Orca and try again.'
 
@@ -43,8 +44,16 @@ type LoadedInstallList = {
   complete: boolean
 }
 
+type DegradedInstallCache = {
+  signature: string | null
+  loaded: LoadedInstallList | null
+  /** Null when degradation is tied to the file's stat signature; timestamp for transient I/O faults. */
+  expiresAt: number | null
+}
+
 export class BrowserExtensionInstallStore {
   private cache: LoadedInstallList | null = null
+  private degradedCache: DegradedInstallCache | null = null
   private removals: Map<string, number> | null = null
 
   constructor(private readonly rootDirectory: string) {}
@@ -133,6 +142,7 @@ export class BrowserExtensionInstallStore {
     entries.set(extension.id, installed)
     this.persist(entries)
     this.cache = { entries, complete: true }
+    this.degradedCache = null
     return installed
   }
 
@@ -153,6 +163,7 @@ export class BrowserExtensionInstallStore {
     entries.delete(extensionId)
     this.persist(entries)
     this.cache = { entries, complete: true }
+    this.degradedCache = null
     const ownedDirectory =
       existing.source === 'webstore'
         ? join(this.rootDirectory, extensionId)
@@ -164,25 +175,64 @@ export class BrowserExtensionInstallStore {
     return existing
   }
 
+  private readFileSignature(path: string): string | null {
+    try {
+      const stat = statSync(path)
+      return `${stat.isFile() ? 'f' : 'o'}:${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+    } catch (error) {
+      return isMissingFileError(error) ? 'enoent' : null
+    }
+  }
+
+  private memoizeDegraded(
+    signature: string | null,
+    loaded: LoadedInstallList | null,
+    transient: boolean
+  ): LoadedInstallList | null {
+    const expiresAt = transient || !signature ? Date.now() + TRANSIENT_READ_BACKOFF_MS : null
+    this.degradedCache = { signature, loaded, expiresAt }
+    return loaded
+  }
+
   /** Null means installed.json exists but could not be read or parsed as a list; never treated as empty. */
-  private load(): LoadedInstallList | null {
+  private load(bypassTransientBackoff = false): LoadedInstallList | null {
     if (this.cache) {
       return this.cache
     }
-    let raw: unknown
+    const installedPath = join(this.rootDirectory, INSTALLED_FILE_NAME)
+    const signature = this.readFileSignature(installedPath)
+    if (this.degradedCache) {
+      const matchesSignature = signature !== null && signature === this.degradedCache.signature
+      if (
+        this.degradedCache.expiresAt === null
+          ? matchesSignature
+          : !bypassTransientBackoff &&
+            Date.now() < this.degradedCache.expiresAt &&
+            (this.degradedCache.signature === null || matchesSignature)
+      ) {
+        return this.degradedCache.loaded
+      }
+      this.degradedCache = null
+    }
+    let text: string
     try {
-      raw = JSON.parse(readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8'))
+      text = readFileSync(installedPath, 'utf8')
     } catch (error) {
       if (isMissingFileError(error)) {
         const empty = { entries: new Map<string, InstalledBrowserExtension>(), complete: true }
         this.cache = empty
         return empty
       }
-      // Why not cached: a transient lock or read failure may clear, and caching empty authorizes writes.
-      return null
+      return this.memoizeDegraded(signature, null, !signature?.startsWith('o:'))
+    }
+    let raw: unknown
+    try {
+      raw = JSON.parse(text)
+    } catch {
+      return this.memoizeDegraded(signature, null, false)
     }
     if (!Array.isArray(raw)) {
-      return null
+      return this.memoizeDegraded(signature, null, false)
     }
     const entries = new Map<string, InstalledBrowserExtension>()
     let complete = true
@@ -210,20 +260,20 @@ export class BrowserExtensionInstallStore {
       try {
         this.persist(entries)
       } catch {
-        return null
+        return this.memoizeDegraded(signature, null, true)
       }
     }
     const loaded = { entries, complete }
-    // Why not cached when incomplete: a repaired or newer-build file should recover without a restart.
     if (complete) {
       this.cache = loaded
+      return loaded
     }
-    return loaded
+    return this.memoizeDegraded(signature, loaded, false)
   }
 
   /** Writes replace the whole list, so they require a list that was completely read. */
   private loadForWrite(): Map<string, InstalledBrowserExtension> {
-    const loaded = this.load()
+    const loaded = this.load(true)
     if (!loaded?.complete) {
       throw new Error(UNREADABLE_LIST_ERROR)
     }

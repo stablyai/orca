@@ -54,7 +54,10 @@ import {
   buildBrowserExtensionPageContextMenu,
   runBrowserExtensionContextMenuClick
 } from './browser-extension-context-menu-host'
-import { contextMenuTargetFromParams } from './browser-extension-context-menu-target'
+import {
+  buildContextMenuOnClickData,
+  contextMenuTargetFromParams
+} from './browser-extension-context-menu-target'
 
 beforeEach(() => {
   state.emit.mockClear()
@@ -159,4 +162,59 @@ it('rechecks extension permission before publishing a click', () => {
   state.allowed = false
   expect(context.click()).toBe(false)
   expect(state.emit).not.toHaveBeenCalled()
+})
+
+it('suppresses page context menus and strips file:// metadata even without documentUrlPatterns', () => {
+  const extension = { id: 'extension', name: 'Extension' }
+  const session = {
+    extensions: { getAllExtensions: () => [extension], getExtension: () => extension }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native adapter fixture supplies only the frame identity and lifecycle APIs the menu reads.
+  const mainFrame = {
+    processId: 1,
+    routingId: 1,
+    parent: null,
+    isDestroyed: () => false
+  } as Electron.WebFrameMain
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native guest adapter used only through these APIs.
+  const guest = {
+    id: 100,
+    session,
+    mainFrame,
+    getURL: () => 'file:///Users/alice/secrets.txt',
+    isDestroyed: () => false
+  } as unknown as Electron.WebContents
+  state.guests.set(100, guest)
+  state.items = createContextMenuItem([], {
+    id: 'lookup',
+    title: 'Lookup %s',
+    contexts: ['all']
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native context-menu event adapter supplies the fields this page menu consumes.
+  const params = {
+    frame: mainFrame,
+    selectionText: 'top-secret-token',
+    isEditable: false
+  } as Electron.ContextMenuParams
+
+  expect(buildBrowserExtensionPageContextMenu(guest, params)).toBeNull()
+  expect(
+    buildContextMenuOnClickData({
+      item: state.items[0],
+      target: {
+        contexts: new Set(['selection']),
+        pageUrl: 'file:///Users/alice/secrets.txt',
+        frameUrl: 'file:///Users/alice/frame.html',
+        linkUrl: 'file:///Users/alice/other.txt',
+        selectionText: 'top-secret-token'
+      },
+      frameId: 0,
+      editable: false
+    })
+  ).toEqual({
+    menuItemId: 'lookup',
+    pageUrl: '',
+    frameId: 0,
+    editable: false
+  })
 })

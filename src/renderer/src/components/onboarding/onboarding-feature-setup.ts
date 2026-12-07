@@ -8,7 +8,11 @@ import {
   ORCA_CLI_SKILL_NAME,
   ORCHESTRATION_SKILL_NAME
 } from '@/lib/skills/installation/agent-feature-skill-names'
-import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
+import {
+  BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY,
+  BROWSER_USE_ENABLED_STORAGE_KEY
+} from '@/lib/browser/browser-use-setup-state'
+import { useAppStore } from '@/store/index'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
@@ -76,6 +80,7 @@ export type OnboardingFeatureSetupDeps = {
   setStorageItem: (key: string, value: string) => void
   removeStorageItem: (key: string) => void
   notifyOrchestrationStateChanged: () => void
+  setBrowserUseEnabled?: (enabled: boolean) => Promise<void> | void
 }
 
 export function hasSelectedOnboardingFeatureSetup(
@@ -167,7 +172,9 @@ export function createOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps {
     openComputerUsePermissionSetup: () => window.api.computerUsePermissions.openSetup(),
     setStorageItem: (key, value) => localStorage.setItem(key, value),
     removeStorageItem: (key) => localStorage.removeItem(key),
-    notifyOrchestrationStateChanged: notifyOrchestrationSetupStateChanged
+    notifyOrchestrationStateChanged: notifyOrchestrationSetupStateChanged,
+    setBrowserUseEnabled: (enabled) =>
+      useAppStore.getState().updateSettings({ agentBrowserUseEnabled: enabled })
   }
 }
 
@@ -192,6 +199,8 @@ export async function runOnboardingFeatureSetup(
   let computerUsePermissionsOpened = false
 
   deps.setStorageItem(BROWSER_USE_ENABLED_STORAGE_KEY, selection.browserUse ? '1' : '0')
+  deps.setStorageItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY, '1')
+  await deps.setBrowserUseEnabled?.(selection.browserUse)
   deps.setStorageItem(ORCHESTRATION_ENABLED_STORAGE_KEY, selection.orchestration ? '1' : '0')
   if (selection.orchestration) {
     deps.removeStorageItem(ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY)

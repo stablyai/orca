@@ -1,6 +1,9 @@
 import type { JSX } from 'react'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
+import {
+  BROWSER_USE_ENABLED_STORAGE_KEY,
+  markBrowserUseMigrationComplete
+} from '@/lib/browser/browser-use-setup-state'
 import type { InstalledAgentSkillState } from '@/hooks/skills/discovery/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { AgentSkillSetupPanel } from '@/components/skills/setup/AgentSkillSetupPanel'
@@ -22,8 +25,11 @@ export function BrowserUseSkillSetupCard(props: {
   }
 
   const handleBeforeInstall = (): void => {
-    useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
+    const store = useAppStore.getState()
+    store.recordFeatureInteraction('agent-browser-setup')
+    void store.updateSettings({ agentBrowserUseEnabled: true })
     localStorage.setItem(BROWSER_USE_ENABLED_STORAGE_KEY, '1')
+    markBrowserUseMigrationComplete()
   }
 
   const setupPanel = (

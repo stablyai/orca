@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
+import {
+  BROWSER_USE_ENABLED_STORAGE_KEY,
+  markBrowserUseMigrationComplete
+} from '@/lib/browser/browser-use-setup-state'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
@@ -71,6 +74,7 @@ function BrowserUseSetupContent({
   const toggleBrowserUse = (value: boolean): void => {
     void updateSettings({ agentBrowserUseEnabled: value })
     localStorage.setItem(BROWSER_USE_ENABLED_STORAGE_KEY, value ? '1' : '0')
+    markBrowserUseMigrationComplete()
     if (value) {
       useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
     }

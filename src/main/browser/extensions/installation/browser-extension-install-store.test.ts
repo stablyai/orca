@@ -186,4 +186,59 @@ describe('browser extension install store', () => {
     expect(existsSync(join(storeRoot, ID_A, '2.0'))).toBe(false)
     expect(readFileSync(join(existingVersionDir, 'marker.txt'), 'utf8')).toBe('keep')
   })
+
+  it('memoizes incomplete and corrupt installed.json by stat signature until the file changes', () => {
+    const directory = makeTempDir('orca-extension-store-')
+    const installedPath = join(directory, 'installed.json')
+    writeFileSync(
+      installedPath,
+      JSON.stringify([record(ID_A), { ...record(ID_B), source: 'enterprise' }])
+    )
+
+    const parseSpy = vi.spyOn(JSON, 'parse')
+    try {
+      const store = new BrowserExtensionInstallStore(directory)
+      expect(store.get(ID_A)?.id).toBe(ID_A)
+      expect(store.get(ID_B)).toBeNull()
+      expect(store.list().map((entry) => entry.id)).toEqual([ID_A])
+      expect(store.listIfReadable()).toBeNull()
+      expect(parseSpy).toHaveBeenCalledTimes(1)
+
+      writeFileSync(installedPath, '[{"id":"broken')
+      expect(store.list()).toEqual([])
+      expect(store.get(ID_A)).toBeNull()
+      expect(store.listIfReadable()).toBeNull()
+      expect(parseSpy).toHaveBeenCalledTimes(2)
+
+      writeFileSync(installedPath, JSON.stringify([record(ID_A), record(ID_B)]))
+      expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B])
+      expect(parseSpy).toHaveBeenCalledTimes(3)
+    } finally {
+      parseSpy.mockRestore()
+    }
+  })
+
+  it('backs off repeated failing legacy installTime migration writes during reads', () => {
+    const directory = makeTempDir('orca-extension-store-')
+    const installedPath = join(directory, 'installed.json')
+    writeFileSync(installedPath, JSON.stringify([record(ID_A)]))
+    mkdirSync(join(directory, 'installed.json.tmp'))
+
+    const parseSpy = vi.spyOn(JSON, 'parse')
+    try {
+      const store = new BrowserExtensionInstallStore(directory)
+      expect(store.get(ID_A)).toBeNull()
+      expect(store.get(ID_A)).toBeNull()
+      expect(store.list()).toEqual([])
+      expect(store.listIfReadable()).toBeNull()
+      expect(parseSpy).toHaveBeenCalledTimes(1)
+
+      rmSync(join(directory, 'installed.json.tmp'), { recursive: true, force: true })
+      // User-initiated writes bypass transient backoff and recover immediately.
+      expect(store.getForWrite(ID_A)?.id).toBe(ID_A)
+      expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A])
+    } finally {
+      parseSpy.mockRestore()
+    }
+  })
 })

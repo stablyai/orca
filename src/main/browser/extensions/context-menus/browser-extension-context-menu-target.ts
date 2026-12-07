@@ -43,11 +43,24 @@ export function contextMenuTargetFromParams(
   return redactContextMenuTarget(contextMenuTargetForChecks(params, pageUrl, inSubframe))
 }
 
+function isFileUrl(url: string | undefined): boolean {
+  return url !== undefined && /^file:/i.test(url)
+}
+
+function isActionMenuTarget(target: ContextMenuTarget): boolean {
+  return ACTION_MENU_CONTEXTS.some((context) => target.contexts.has(context))
+}
+
 export function redactContextMenuTarget(target: ContextMenuTarget): ContextMenuTarget {
+  const hasFileDocument = isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl)
+  const { frameUrl, linkUrl, srcUrl, selectionText, ...rest } = target
   return {
-    ...target,
-    pageUrl: redactKagiSessionToken(target.pageUrl),
-    ...(target.frameUrl ? { frameUrl: redactKagiSessionToken(target.frameUrl) } : {})
+    ...rest,
+    pageUrl: isFileUrl(target.pageUrl) ? '' : redactKagiSessionToken(target.pageUrl),
+    ...(frameUrl && !isFileUrl(frameUrl) ? { frameUrl: redactKagiSessionToken(frameUrl) } : {}),
+    ...(linkUrl && !isFileUrl(linkUrl) ? { linkUrl } : {}),
+    ...(srcUrl && !isFileUrl(srcUrl) ? { srcUrl } : {}),
+    ...(!hasFileDocument && selectionText ? { selectionText } : {})
   }
 }
 
@@ -99,6 +112,10 @@ function matchesAny(patterns: string[] | undefined, url: string | undefined): bo
 
 function itemApplies(item: StoredContextMenuItem, target: ContextMenuTarget): boolean {
   if (!item.visible) {
+    return false
+  }
+  // Extensions run with allowFileAccess: false, so page/frame menus must never expose file:// pages.
+  if (!isActionMenuTarget(target) && (isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl))) {
     return false
   }
   const contextMatches =
@@ -203,18 +220,21 @@ export function buildContextMenuOnClickData(args: {
   checked?: boolean
 }): chrome.contextMenus.OnClickData {
   const { item, target } = args
+  const hasFileDocument = isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl)
   return {
     menuItemId: item.id,
     ...(item.parentId !== undefined ? { parentMenuItemId: item.parentId } : {}),
     ...(args.mediaType === 'image' || args.mediaType === 'video' || args.mediaType === 'audio'
       ? { mediaType: args.mediaType }
       : {}),
-    ...(target.linkUrl ? { linkUrl: target.linkUrl } : {}),
-    ...(target.srcUrl ? { srcUrl: target.srcUrl } : {}),
-    pageUrl: redactKagiSessionToken(target.pageUrl),
-    ...(target.frameUrl ? { frameUrl: redactKagiSessionToken(target.frameUrl) } : {}),
+    ...(target.linkUrl && !isFileUrl(target.linkUrl) ? { linkUrl: target.linkUrl } : {}),
+    ...(target.srcUrl && !isFileUrl(target.srcUrl) ? { srcUrl: target.srcUrl } : {}),
+    pageUrl: isFileUrl(target.pageUrl) ? '' : redactKagiSessionToken(target.pageUrl),
+    ...(target.frameUrl && !isFileUrl(target.frameUrl)
+      ? { frameUrl: redactKagiSessionToken(target.frameUrl) }
+      : {}),
     frameId: args.frameId,
-    ...(target.selectionText ? { selectionText: target.selectionText } : {}),
+    ...(!hasFileDocument && target.selectionText ? { selectionText: target.selectionText } : {}),
     editable: args.editable,
     ...(args.wasChecked !== undefined ? { wasChecked: args.wasChecked } : {}),
     ...(args.checked !== undefined ? { checked: args.checked } : {})
