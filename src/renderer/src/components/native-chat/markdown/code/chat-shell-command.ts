@@ -1,5 +1,5 @@
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/windows-terminal-shell'
 
 export type ChatShellCommand = {
@@ -17,10 +17,11 @@ export function chatShellCommand(
   if (!code.trim() || /\p{Cc}/u.test(code.replace(/[\t\n]/g, ''))) {
     return null
   }
-  const windows = isWindowsAbsolutePathLike(cwd) && !isWslUncPath(cwd)
+  const wsl = parseWslUncPath(cwd)
+  const windows = isWindowsAbsolutePathLike(cwd) && !wsl
   const tag = language.toLowerCase()
   const powershell = tag === 'pwsh' || tag === 'powershell' || tag === 'ps1'
-  const env = { ORCA_CHAT_CODE: code, ORCA_CHAT_CWD: cwd }
+  const env = { ORCA_CHAT_CODE: code, ORCA_CHAT_CWD: wsl?.linuxPath ?? cwd }
   // 원문은 셸 입력과 분리해서 넘긴다. 호스트가 대체 셸을 띄워도 그 셸이 원문을 해석하지 않는다.
   if (windows && (powershell || tag === 'shell')) {
     const steps = [
@@ -47,10 +48,13 @@ export function chatShellCommand(
     return null
   }
   const args = powershell ? '-NoProfile -Command' : '-c'
-  // 원문과 경로를 지운 환경으로 명령을 실행한 뒤 프롬프트를 연다.
+  // 실행 셸과 Orca의 대화형 셸에서 원문을 지우고, 기존 프롬프트와 경로 추적 훅을 유지한다.
+  const run = `/bin/sh -c 'code=\${ORCA_CHAT_CODE:?}; dir=\${ORCA_CHAT_CWD:?}; unset ORCA_CHAT_CODE ORCA_CHAT_CWD; cd "$dir" && printf "%s\\n" "$code" && ${interpreter} ${args} "$code"'`
+  const clear =
+    'unset ORCA_CHAT_CODE ORCA_CHAT_CWD 2>/dev/null || eval "set -e ORCA_CHAT_CODE; set -e ORCA_CHAT_CWD"'
   return {
     env,
     ...(windows && { shell: WINDOWS_GIT_BASH_SHELL }),
-    command: `exec /bin/sh -c 'code=$ORCA_CHAT_CODE; dir=$ORCA_CHAT_CWD; unset ORCA_CHAT_CODE ORCA_CHAT_CWD; if cd "$dir"; then printf "%s\\n" "$code"; ${interpreter} ${args} "$code"; fi; exec "\${SHELL:-/bin/sh}" -i'`
+    command: `${run} && eval '${clear}' || eval '${clear}; false'`
   }
 }

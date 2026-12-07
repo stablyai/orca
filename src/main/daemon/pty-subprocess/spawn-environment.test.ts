@@ -24,6 +24,24 @@ it('drops the inherited Chromium crashpad pipe but keeps an explicit one (#19792
 })
 
 it.skipIf(process.platform !== 'win32')(
+  'passes the selected chat script and its guest directory through a WSL launch',
+  () => {
+    const opts = {
+      sessionId: 'pane',
+      cols: 80,
+      rows: 24,
+      cwd: String.raw`\\wsl.localhost\Ubuntu\home\demo`,
+      env: { ORCA_CHAT_CODE: 'pwd', ORCA_CHAT_CWD: '/home/demo', WSLENV: 'EXAMPLE/u' }
+    }
+    const env = createDaemonPtyEnvironment(opts)
+    createPtyShellLaunchPlan(opts, env)
+    expect(env.WSLENV.split(':')).toEqual(
+      expect.arrayContaining(['EXAMPLE/u', 'ORCA_CHAT_CODE/u', 'ORCA_CHAT_CWD/u'])
+    )
+  }
+)
+
+it.skipIf(process.platform !== 'win32')(
   'exports the pane handle from a daemon PowerShell PTY (#49580)',
   () => {
     const opts = {
