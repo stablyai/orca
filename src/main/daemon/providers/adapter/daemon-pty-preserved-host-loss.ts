@@ -34,6 +34,8 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
   private readonly preservedEndpointLossProbeDelaysMs: readonly number[]
   private readonly preservedDaemonExited: (pid: number | undefined) => boolean
   private preservedEndpointLossProbe: Promise<void> | null = null
+  /** Ordinal of the newest connection this kept daemon lost. */
+  private lastLostConnection: number | undefined
   /** Set once this adapter ended its sessions because its endpoint stayed gone. */
   private preservedEndpointLossDeclared = false
 
@@ -58,6 +60,8 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
       super.recoverAfterEndpointLoss()
       return
     }
+    // Every drop updates this, including ones an in-flight probe never reconnects past.
+    this.lastLostConnection = daemonConnectionOrdinal(this.client)
     this.confirmPreservedDaemonLoss()
   }
 
@@ -79,15 +83,10 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     if (this.preservedEndpointLossProbe || this.respawnAdoptionClosed) {
       return
     }
-    let lostConnection = daemonConnectionOrdinal(this.client)
     const stillLost = (): boolean =>
       !this.respawnAdoptionClosed && this.activeSessionIds.size > 0 && !this.client.isConnected()
     const probe = confirmPreservedEndpointLoss({
-      connect: () => {
-        // While disconnected, the newest ordinal is the connection that dropped last.
-        lostConnection = daemonConnectionOrdinal(this.client)
-        return this.ensureConnected()
-      },
+      connect: () => this.ensureConnected(),
       shouldContinue: stillLost,
       processExited: () => this.preservedDaemonExited(this.lastAuthenticatedIdentity?.pid),
       delaysMs: this.preservedEndpointLossProbeDelaysMs
@@ -105,7 +104,7 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
           // The drop detached these streams; panes re-attach as they do on the current daemon.
           const ids = [...this.sessionsAwaitingDaemonRecovery]
           for (const id of ids) {
-            this.emitWriteUnavailable(id, lostConnection)
+            this.emitWriteUnavailable(id, this.lastLostConnection)
           }
         }
       })
