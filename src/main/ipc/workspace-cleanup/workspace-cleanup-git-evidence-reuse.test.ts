@@ -7,11 +7,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type {
+  WorkspaceCleanupGitEvidenceParts,
   WorkspaceCleanupLocalGitEvidence,
   WorkspaceCleanupRefGitEvidence
 } from './workspace-cleanup-git-evidence'
 import {
   WorkspaceCleanupGitEvidenceReuse,
+  type WorkspaceCleanupEvidenceRead,
   type WorkspaceCleanupGitEvidencePass
 } from './workspace-cleanup-git-evidence-reuse'
 import { readWorkspaceCleanupGitEvidenceSnapshot } from './workspace-cleanup-git-evidence-snapshot'
@@ -23,7 +25,7 @@ const HOUR_MS = 60 * 60 * 1000
 const tempDirs: string[] = []
 const hungStat = vi.hoisted(() => {
   const waiters: (() => void)[] = []
-  return { path: '', calls: 0, waiters }
+  return { path: '', waiters }
 })
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -34,7 +36,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       if (resolve(String(args[0])) !== hungStat.path) {
         return actual.stat(...args)
       }
-      hungStat.calls += 1
       return new Promise((answer) => hungStat.waiters.push(() => answer(actual.stat(...args))))
     }
   }
@@ -42,7 +43,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 afterEach(() => {
   hungStat.path = ''
-  hungStat.calls = 0
   hungStat.waiters = []
   vi.useRealTimers()
   for (const dir of tempDirs.splice(0)) {
@@ -113,90 +113,107 @@ const local: WorkspaceCleanupLocalGitEvidence = {
   atRiskLocalFiles: { count: 0, samplePaths: [], complete: true }
 }
 
-it('reuses only a kept, unchanged, fresh row, and re-proves an unlanded HEAD hours after a base move', async () => {
+type GitState = {
+  generation: number
+  clean: boolean
+  headInDefaultBranch: boolean
+  unpushed: WorkspaceCleanupRefGitEvidence['unpushed']
+}
+
+/** Git as the reads see it: each answer carries the generation current when it was read. */
+function gitAnswering(state: GitState): WorkspaceCleanupGitEvidenceParts {
+  return {
+    readLocal: async () => ({ ...local, clean: state.clean, upstreamBehind: state.generation }),
+    readRefs: async () => ({
+      merge: { headInDefaultBranch: state.headInDefaultBranch, aheadOfDefault: state.generation },
+      unpushed: state.unpushed
+    })
+  }
+}
+
+/** The generations whose local and ref answers were served: the current one means read fresh. */
+function servedFrom(evidence: WorkspaceCleanupEvidenceRead): [number | null, number | undefined] {
+  if (!evidence || evidence === 'deferred') {
+    throw new Error(`Expected evidence, got ${String(evidence)}`)
+  }
+  return [evidence.local.upstreamBehind, evidence.refs.merge?.aheadOfDefault]
+}
+
+it('serves a kept row only while its inputs are unchanged and fresh, and re-proves an unlanded HEAD hours after a base move', async () => {
   const fixture = createRepoWithWorktree()
   const { repo, repoPath } = fixture
   let worktree = fixture.worktree
-  const worktreePath = worktree.path
   // Unlanded HEAD: only the unpushed-commits protection keeps the row.
-  let refs: WorkspaceCleanupRefGitEvidence = {
-    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
+  const state: GitState = {
+    generation: 0,
+    clean: true,
+    headInDefaultBranch: false,
     unpushed: 'unpushed-commits'
   }
-  const readLocal = vi.fn(async () => local)
-  const readRefs = vi.fn(async () => refs)
+  const parts = gitAnswering(state)
   const memo = new WorkspaceCleanupGitEvidenceReuse()
+  // Git answers differently on every pass, so a served answer shows which pass read it.
   const runPass = async (
     options: { reuse?: boolean; kept?: boolean; now?: number } = {}
-  ): Promise<void> => {
+  ): Promise<ReturnType<typeof servedFrom>> => {
+    state.generation += 1
     const pass = await memo.beginPass({ reuse: options.reuse ?? true, now: options.now ?? NOW })
-    const repoRefs = createWorkspaceCleanupRepoRefs(repo)
-    await pass.forRepo(repo, {}, repoRefs).read(worktree, null, { readLocal, readRefs })
+    const evidence = await pass
+      .forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
+      .read(worktree, null, parts)
     pass.commit(options.kept === false ? [] : [worktree.id])
+    return servedFrom(evidence)
   }
-  const reads = () => [readLocal.mock.calls.length, readRefs.mock.calls.length]
 
-  await runPass()
-  await runPass()
-  expect(reads()).toEqual([1, 1])
+  expect(await runPass()).toEqual([1, 1])
+  expect(await runPass()).toEqual([1, 1])
 
   // A would-remove verdict drops the row, so the next pass reads it fresh.
-  await runPass({ kept: false })
-  await runPass()
-  expect(reads()).toEqual([2, 2])
+  expect(await runPass({ kept: false })).toEqual([1, 1])
+  expect(await runPass()).toEqual([4, 4])
 
   // User-asked runs never reuse.
-  await runPass({ reuse: false })
-  expect(reads()).toEqual([3, 3])
+  expect(await runPass({ reuse: false })).toEqual([5, 5])
 
-  worktree = { ...worktree, head: commit(worktreePath, 'more.txt') }
-  await runPass()
-  expect(reads()).toEqual([4, 4])
+  worktree = { ...worktree, head: commit(worktree.path, 'more.txt') }
+  expect(await runPass()).toEqual([6, 6])
 
-  // A fetch can land an unlanded HEAD, so only the ref reads repeat, once they are hours old.
+  // A fetch can land an unlanded HEAD, so only the ref half is re-read, once it is hours old.
   const moveBase = (file: string) =>
     git(repoPath, ['update-ref', 'refs/remotes/origin/main', commit(repoPath, file)])
   moveBase('upstream.txt')
-  await runPass({ now: NOW + HOUR_MS })
-  expect(reads()).toEqual([4, 4])
+  expect(await runPass({ now: NOW + HOUR_MS })).toEqual([6, 6])
   // The reused row still remembers the base it was proved against.
-  await runPass({ now: NOW + 6 * HOUR_MS })
-  expect(reads()).toEqual([4, 5])
+  expect(await runPass({ now: NOW + 6 * HOUR_MS })).toEqual([6, 8])
 
   // A clock set back, or a day passing, forces a full re-read.
-  await runPass({ now: NOW - 60_000 })
-  await runPass({ now: NOW + 24 * 60 * 60 * 1000 })
-  expect(reads()).toEqual([6, 7])
+  expect(await runPass({ now: NOW - 60_000 })).toEqual([9, 9])
+  expect(await runPass({ now: NOW + 24 * HOUR_MS })).toEqual([10, 10])
 
   // A moved remote ref re-reads a pushed `--not --remotes` answer at once, since a pruned ref can leave
   // its commits unpushed; an unpushed answer waits like base drift, and a dirty row never asked.
   const addRemoteRef = (name: string) =>
     git(repoPath, ['update-ref', `refs/remotes/origin/${name}`, 'HEAD'])
-  const unpushed = refs
-  refs = { merge: unpushed.merge, unpushed: null }
-  await runPass({ reuse: false })
+  state.unpushed = null
+  expect(await runPass({ reuse: false })).toEqual([11, 11])
   addRemoteRef('other')
-  await runPass({ now: NOW + HOUR_MS })
-  expect(reads()).toEqual([7, 9])
-  refs = unpushed
-  await runPass({ reuse: false })
+  expect(await runPass({ now: NOW + HOUR_MS })).toEqual([11, 12])
+  state.unpushed = 'unpushed-commits'
+  expect(await runPass({ reuse: false })).toEqual([13, 13])
   addRemoteRef('another')
-  await runPass({ now: NOW + HOUR_MS })
-  expect(reads()).toEqual([8, 10])
-  refs = { merge: unpushed.merge, unpushed: null }
-  readLocal.mockResolvedValue({ ...local, clean: false })
-  await runPass({ reuse: false })
+  expect(await runPass({ now: NOW + HOUR_MS })).toEqual([13, 13])
+  state.unpushed = null
+  state.clean = false
+  expect(await runPass({ reuse: false })).toEqual([15, 15])
   addRemoteRef('third')
-  await runPass({ now: NOW + HOUR_MS })
-  expect(reads()).toEqual([9, 11])
-  readLocal.mockResolvedValue(local)
+  expect(await runPass({ now: NOW + HOUR_MS })).toEqual([15, 15])
+  state.clean = true
 
   // A landed HEAD stays landed as the base moves.
-  refs = { merge: { headInDefaultBranch: true, aheadOfDefault: 0 }, unpushed: null }
-  await runPass({ reuse: false })
+  state.headInDefaultBranch = true
+  expect(await runPass({ reuse: false })).toEqual([17, 17])
   moveBase('later.txt')
-  await runPass()
-  expect(reads()).toEqual([10, 12])
+  expect(await runPass()).toEqual([17, 17])
 })
 
 it('reads a row fresh when its index never answers, and stops asking for the rest of the repo', async () => {
@@ -205,7 +222,7 @@ it('reads a row fresh when its index never answers, and stops asking for the res
     merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
     unpushed: 'unpushed-commits'
   }
-  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
+  const parts = { readLocal: async () => local, readRefs: async () => refs }
   const pass = await new WorkspaceCleanupGitEvidenceReuse().beginPass({ reuse: true, now: NOW })
   const reuse = pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
   hungStat.path = resolve(repo.path, '.git', 'worktrees', 'wt', 'index')
@@ -217,30 +234,33 @@ it('reads a row fresh when its index never answers, and stops asking for the res
 
   // No timer advances here: a second wait on the hung mount would never settle.
   expect(await reuse.read(worktree, null, parts)).toEqual({ local, refs })
-  expect(hungStat.calls).toBe(1)
 })
 
 it('reads a repo fresh only while a timed-out filesystem read is pending', async () => {
   const { repo, worktree } = createRepoWithWorktree()
-  const refs: WorkspaceCleanupRefGitEvidence = { unpushed: 'unpushed-commits' }
-  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
+  const state: GitState = {
+    generation: 1,
+    clean: true,
+    headInDefaultBranch: false,
+    unpushed: 'unpushed-commits'
+  }
+  const parts = gitAnswering(state)
   const memo = new WorkspaceCleanupGitEvidenceReuse()
   const first = await memo.beginPass({ reuse: true, now: NOW })
   await first.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo)).read(worktree, null, parts)
   first.commit([worktree.id])
+  state.generation = 2
 
   const pass = await memo.beginPass({ reuse: true, now: NOW })
   const reuse = pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
   let answer!: () => void
   reuse.markFilesystemStalled(new Promise<void>((resolve) => (answer = resolve)))
-  await reuse.read(worktree, null, parts)
-  expect(parts.readLocal).toHaveBeenCalledTimes(2)
+  expect(servedFrom(await reuse.read(worktree, null, parts))).toEqual([2, 2])
 
   // A slow mount that answers is not a hung one: the rest of the repo reuses again.
   answer()
   await new Promise((resolve) => setImmediate(resolve))
-  await reuse.read(worktree, null, parts)
-  expect(parts.readLocal).toHaveBeenCalledTimes(2)
+  expect(servedFrom(await reuse.read(worktree, null, parts))).toEqual([1, 1])
 })
 
 it('restores kept rows saved by an earlier process, and reads fresh from a corrupt or foreign file', async () => {
@@ -248,13 +268,16 @@ it('restores kept rows saved by an earlier process, and reads fresh from a corru
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-evidence-')))
   tempDirs.push(directory)
   const file = join(directory, 'orca-workspace-cleanup-git-evidence.json')
-  const refs: WorkspaceCleanupRefGitEvidence = {
-    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
+  const state: GitState = {
+    generation: 0,
+    clean: true,
+    headInDefaultBranch: false,
     unpushed: 'unpushed-commits'
   }
-  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
-  // Each pass runs in a new memo, as after a restart.
-  const runPass = async (): Promise<unknown> => {
+  const parts = gitAnswering(state)
+  // Each pass runs in a new memo, as after a restart, and Git answers differently each time.
+  const runPass = async (): Promise<ReturnType<typeof servedFrom>> => {
+    state.generation += 1
     const memo = new WorkspaceCleanupGitEvidenceReuse(directory)
     const pass = await memo.beginPass({ reuse: true, now: NOW })
     const evidence = await pass
@@ -263,22 +286,20 @@ it('restores kept rows saved by an earlier process, and reads fresh from a corru
     pass.commit([worktree.id])
     // Reads of the file queue behind the save.
     await readWorkspaceCleanupGitEvidenceSnapshot(directory)
-    return evidence
+    return servedFrom(evidence)
   }
 
-  await runPass()
-  expect(await runPass()).toEqual({ local, refs })
-  expect(parts.readLocal).toHaveBeenCalledTimes(1)
+  expect(await runPass()).toEqual([1, 1])
+  expect(await runPass()).toEqual([1, 1])
 
   const saved = JSON.parse(readFileSync(file, 'utf8'))
   writeFileSync(file, '{"version":1,"entries":[[')
-  await runPass()
+  expect(await runPass()).toEqual([3, 3])
   writeFileSync(file, JSON.stringify({ ...saved, version: saved.version + 1 }))
-  await runPass()
+  expect(await runPass()).toEqual([4, 4])
   saved.entries[0][1].local.clean = 'yes'
   writeFileSync(file, JSON.stringify(saved))
-  await runPass()
-  expect(parts.readLocal).toHaveBeenCalledTimes(4)
+  expect(await runPass()).toEqual([5, 5])
 })
 
 it('reads fresh when saved evidence does not restore in time, and ignores it when it arrives late', async () => {
@@ -311,17 +332,20 @@ it('reads fresh when saved evidence does not restore in time, and ignores it whe
   await expect(cancelled).rejects.toBeInstanceOf(WorkspaceCleanupScanCancelledError)
 
   const memo = new WorkspaceCleanupGitEvidenceReuse(directory)
-  const waiting = memo.beginPass({ reuse: true, now: NOW })
+  // With no read budget left, the row gets no evidence rather than the unread saved one.
+  const waiting = memo.beginPass({ reuse: true, now: NOW, readBudget: 0 })
   await vi.advanceTimersByTimeAsync(8_000)
   const pass = await waiting
-  expect(await readRow(pass)).toEqual({ local, refs })
+  expect(await readRow(pass)).toBe('deferred')
   pass.commit([])
 
-  // The saved row answers after the fallback; it must not come back as reusable evidence.
+  // The saved row answers after the fallback; it must not come back as reusable evidence,
+  // and a pass that read only part of the fleet must not have replaced the file.
   hungStat.path = ''
   for (const answer of hungStat.waiters.splice(0)) {
     answer()
   }
-  await readWorkspaceCleanupGitEvidenceSnapshot(directory)
+  const file = await readWorkspaceCleanupGitEvidenceSnapshot(directory)
+  expect(file.get(worktree.id)?.refs).toEqual({ unpushed: 'unpushed-commits' })
   expect(await readRow(await memo.beginPass({ reuse: true, now: NOW }))).toEqual({ local, refs })
 })

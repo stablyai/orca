@@ -71,6 +71,8 @@ export class WorkspaceCleanupGitEvidenceReuse {
   private backlog = 0
   private restore: Promise<Map<string, Entry>> | null = null
   private restoreSettled = false
+  /** The saved rows never arrived, so the file still holds more than a budgeted pass reads. */
+  private restoreMissed = false
 
   /** `snapshotDirectory` persists kept rows so a restart need not re-read every workspace;
    *  `signal` releases a pass still waiting for them when the owner stops. */
@@ -128,7 +130,11 @@ export class WorkspaceCleanupGitEvidenceReuse {
         }
         this.entries = kept
         recordReuseCounts(counts, { reuse: options.reuse, prior: prior.size, kept: kept.size })
-        if (this.snapshotDirectory) {
+        // Keep the old file until a pass reads every row, rather than replace it with one budget's worth.
+        if (this.restoreMissed && backlog.count === 0) {
+          this.restoreMissed = false
+        }
+        if (this.snapshotDirectory && !this.restoreMissed && !this.signal?.aborted) {
           writeWorkspaceCleanupGitEvidenceSnapshot(this.snapshotDirectory, kept).catch((error) =>
             console.warn('[workspace-cleanup] Could not save Git evidence', error)
           )
@@ -166,8 +172,10 @@ export class WorkspaceCleanupGitEvidenceReuse {
         throw error
       }
       console.warn('[workspace-cleanup] Could not read saved Git evidence', error)
+      this.restoreMissed = true
     }
     this.restoreSettled = true
+    this.restore = null
   }
 }
 
