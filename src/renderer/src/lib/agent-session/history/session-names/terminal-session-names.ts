@@ -213,6 +213,37 @@ function commit(mutations: readonly Mutation[]): void {
   notify()
 }
 
+// Changes held while a batch runs: a pass that names a whole restored fleet reads, parses and
+// rewrites the stored blob once instead of once per name.
+let batched: Mutation[] | null = null
+
+function record(mutations: readonly Mutation[]): void {
+  if (!batched) {
+    commit(mutations)
+    return
+  }
+  batched.push(...mutations)
+  // Later reads in the batch see these, as they would after a write.
+  applyMutations(loaded(), mutations)
+}
+
+/** Runs `run` with every save and forget it makes written to storage together when it ends. */
+export function batchTerminalSessionNameWrites<T>(run: () => T): T {
+  if (batched) {
+    return run()
+  }
+  batched = []
+  try {
+    return run()
+  } finally {
+    const mutations = batched
+    batched = null
+    if (mutations.length > 0) {
+      commit(mutations)
+    }
+  }
+}
+
 export function getTerminalSessionNameEntry(
   executionHostId: string,
   sessionId: string
@@ -248,7 +279,7 @@ export function saveTerminalSessionName(args: {
   }
   // Handing the same name to another tab is not a newer name: keep when it was named.
   const now = Date.now()
-  commit([
+  record([
     {
       key,
       entry: { title, agent: args.agent, tabId: args.tabId, savedAt: now, usedAt: now },
@@ -265,7 +296,7 @@ export function forgetTerminalSessionNames(names: Iterable<TerminalSessionNameFo
   if (wanted.length === 0) {
     return
   }
-  commit(wanted.map(({ key, ownerTabId }) => ({ key, forgetOwnedBy: ownerTabId })))
+  record(wanted.map(({ key, ownerTabId }) => ({ key, forgetOwnedBy: ownerTabId })))
 }
 
 /** Every name this tab owns. */
