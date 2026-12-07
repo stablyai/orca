@@ -37,6 +37,8 @@ export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageVie
   wslUserAct?: true
   /** The new terminal's handle, drawn by a caller that must know it before the process starts. */
   preAllocatedHandle?: string
+  /** A paired device's split: it waits on this host's window, which may be hidden. */
+  pairedCaller?: true
 }
 
 export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeWithSplitTerminal {

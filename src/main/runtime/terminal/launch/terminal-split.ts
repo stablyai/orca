@@ -12,6 +12,7 @@ import {
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopExplicitlyClosedTabPtys {
   protected abstract splitPtyBackedTerminal(
@@ -72,28 +73,38 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
       )
     }
 
-    if (opts.retrySplit) {
-      // Retries only wait: reissuing during a pending start or remount gap could execute the command twice.
-      const split = this.rendererSplits.get(opts.retrySplit)
-      if (split?.tabId !== leaf.tabId) {
-        throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)
+    // The wait ends on a window graph publication; a hidden window's throttled timers delay it by seconds.
+    const windowId = opts.pairedCaller ? this.getAvailableAuthoritativeWindowId() : null
+    const releasePublicationThrottle =
+      windowId !== null
+        ? (getRuntimeDesktopSurface().holdRendererPublication?.(windowId) ?? (() => {}))
+        : () => {}
+    try {
+      if (opts.retrySplit) {
+        // Retries only wait: reissuing during a pending start or remount gap could execute the command twice.
+        const split = this.rendererSplits.get(opts.retrySplit)
+        if (split?.tabId !== leaf.tabId) {
+          throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)
+        }
+        return await this.awaitRendererSplit(split, opts.retrySplit)
       }
-      return await this.awaitRendererSplit(split, opts.retrySplit)
+      const newLeafId = randomUUID()
+      const split = { tabId: leaf.tabId, paneRuntimeId: leaf.paneRuntimeId }
+      this.rendererSplits.record(newLeafId, split)
+      this.notifier?.splitTerminal(leaf.tabId, leaf.paneRuntimeId, {
+        direction,
+        command: opts.command,
+        ...(opts.terminalImageViewerSupported !== undefined ? { env: opts.env } : {}),
+        worktreeId: leaf.worktreeId,
+        sourceLeafId: leaf.leafId,
+        telemetrySource: opts.telemetrySource,
+        newLeafId,
+        ...(opts.activate === false ? { activate: false } : {})
+      })
+      return await this.awaitRendererSplit(split, newLeafId)
+    } finally {
+      releasePublicationThrottle()
     }
-    const newLeafId = randomUUID()
-    const split = { tabId: leaf.tabId, paneRuntimeId: leaf.paneRuntimeId }
-    this.rendererSplits.record(newLeafId, split)
-    this.notifier?.splitTerminal(leaf.tabId, leaf.paneRuntimeId, {
-      direction,
-      command: opts.command,
-      ...(opts.terminalImageViewerSupported !== undefined ? { env: opts.env } : {}),
-      worktreeId: leaf.worktreeId,
-      sourceLeafId: leaf.leafId,
-      telemetrySource: opts.telemetrySource,
-      newLeafId,
-      ...(opts.activate === false ? { activate: false } : {})
-    })
-    return await this.awaitRendererSplit(split, newLeafId)
   }
 
   private async awaitRendererSplit(
