@@ -4,8 +4,6 @@ import {
   isAbsoluteChatPath,
   nativeChatTextAttachmentParts
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
-import { useAppStore } from '@/store/index'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -23,11 +21,7 @@ export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): 
     paths.add(p)
   }
   const n = (stagedPathCounts.get(p) ?? 0) + (add ? 1 : -1)
-  if (n > 0) {
-    stagedPathCounts.set(p, n)
-  } else {
-    stagedPathCounts.delete(p)
-  }
+  void (n > 0 ? stagedPathCounts.set(p, n) : stagedPathCounts.delete(p))
 }
 export const hasTrackedStagedPath = (p: string): boolean => (stagedPathCounts.get(p) ?? 0) > 0
 
@@ -91,11 +85,9 @@ export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatCom
         (p) => isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
       )
     : []
-  if (list.length) {
-    restoredDraftPaths.set(scope, new Set(list))
-  } else {
-    restoredDraftPaths.delete(scope)
-  }
+  void (list.length
+    ? restoredDraftPaths.set(scope, new Set(list))
+    : restoredDraftPaths.delete(scope))
 }
 
 const norm = (p: string): string => {
@@ -115,8 +107,13 @@ export async function resolveRestoredRemoteClientFiles(
   if (!restored?.size || !stat) {
     return []
   }
+  const [{ userNamedFileAccess }, { useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
+    import('@/lib/files/access/local-file-access'),
+    import('@/store/index'),
+    import('@/store/workspaces/catalog/workspace-record-fields')
+  ])
   const root = worktreeId
-    ? Object.values(useAppStore.getState().worktreesByRepo)
+    ? Object.values(selectWorktreesByRepo(useAppStore.getState()))
         .flat()
         .find((w) => w.id === worktreeId)?.path
     : undefined
