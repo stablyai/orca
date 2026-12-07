@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parseWindowsGpuPreferenceState,
   planWindowsGpuPreference,
+  readGpuPreferenceFlag,
   serializeWindowsGpuPreferenceState,
   withGpuPreferenceFlag
 } from './windows-gpu-preference-plan'
@@ -17,6 +18,21 @@ describe('withGpuPreferenceFlag', () => {
     expect(withGpuPreferenceFlag(`GpuPreference=0;${SWAP}`, '1')).toBe(`${POWER}${SWAP}`)
     expect(withGpuPreferenceFlag(`${SWAP}${PERF}`, null)).toBe(SWAP)
     expect(withGpuPreferenceFlag(PERF, null)).toBeNull()
+  })
+
+  it('reads whitespace and case variants, and treats empty or bare flags as no preference', () => {
+    expect(readGpuPreferenceFlag(' gpupreference = 2 ;')).toBe('2')
+    expect(withGpuPreferenceFlag(`gpupreference = 2;${SWAP}`, '1')).toBe(`${POWER}${SWAP}`)
+    expect(readGpuPreferenceFlag('GpuPreference=;')).toBeNull()
+    expect(readGpuPreferenceFlag('GpuPreference;')).toBeNull()
+    expect(withGpuPreferenceFlag(`${SWAP}GpuPreference;`, '2')).toBe(`${SWAP}${PERF}`)
+  })
+
+  it('honours the last of duplicate flags and writes one flag where the first one was', () => {
+    const duplicated = `${SWAP}${POWER}DisableFlip=1;${PERF}`
+    expect(readGpuPreferenceFlag(duplicated)).toBe('2')
+    expect(withGpuPreferenceFlag(duplicated, '1')).toBe(`${SWAP}${POWER}DisableFlip=1;`)
+    expect(withGpuPreferenceFlag(duplicated, null)).toBe(`${SWAP}DisableFlip=1;`)
   })
 })
 
@@ -59,6 +75,23 @@ describe('planWindowsGpuPreference', () => {
     expect(planWindowsGpuPreference('auto', PERF, owned)).toEqual({
       action: { kind: 'none' },
       ownership: null
+    })
+  })
+
+  it('keeps ownership of a value that still matches, refreshing what it wrote', () => {
+    const owned = { previous: SWAP, written: `${SWAP}${PERF}` }
+    // Windows reordered the flags and added one since Orca wrote them.
+    const current = `${PERF}${SWAP}DisableFlip=1;`
+    expect(planWindowsGpuPreference('high-performance', current, owned)).toEqual({
+      action: { kind: 'none' },
+      ownership: { previous: SWAP, written: current }
+    })
+  })
+
+  it('replaces an empty GpuPreference it did not write and records it as the original', () => {
+    expect(planWindowsGpuPreference('high-performance', 'GpuPreference=;', null)).toEqual({
+      action: { kind: 'set', data: PERF },
+      ownership: { previous: 'GpuPreference=;', written: PERF }
     })
   })
 

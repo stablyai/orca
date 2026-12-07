@@ -62,20 +62,26 @@ function isGpuPreferenceFlag(flag: RegistryFlag): boolean {
   return flag.key.trim().toLowerCase() === GPU_PREFERENCE_FLAG
 }
 
+/** The effective GpuPreference: Windows honours the last occurrence; empty or bare means none. */
 export function readGpuPreferenceFlag(data: string | null): string | null {
-  return parseFlags(data).find(isGpuPreferenceFlag)?.value ?? null
+  const value = parseFlags(data).findLast(isGpuPreferenceFlag)?.value?.trim()
+  return value ? value : null
 }
 
 /** Sets or removes only GpuPreference, keeping every other flag; null means nothing is left. */
 export function withGpuPreferenceFlag(data: string | null, flag: string | null): string | null {
   const flags = parseFlags(data)
-  const index = flags.findIndex(isGpuPreferenceFlag)
   const others = flags.filter((entry) => !isGpuPreferenceFlag(entry))
   if (flag === null) {
     return serializeFlags(others)
   }
-  const replacement = { key: index === -1 ? 'GpuPreference' : flags[index].key, value: flag }
-  const position = index === -1 ? others.length : index
+  // The new flag takes the place of the first occurrence; every other occurrence is dropped.
+  const firstIndex = flags.findIndex(isGpuPreferenceFlag)
+  const position =
+    firstIndex === -1
+      ? others.length
+      : flags.slice(0, firstIndex).filter((entry) => !isGpuPreferenceFlag(entry)).length
+  const replacement = { key: 'GpuPreference', value: flag }
   return serializeFlags([...others.slice(0, position), replacement, ...others.slice(position)])
 }
 

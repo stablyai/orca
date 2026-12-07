@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -14,7 +15,12 @@ function applyGpuPreferenceSetting(
   const preference = normalizeGpuPreference(value)
   writeGpuPreferenceMarker(options.canonicalUserDataPath, preference, options.profileId)
   // A safe-graphics launch is recovering from GPU crashes; do not reinforce the choice that may cause them.
-  if (process.platform === 'win32' && !mainProcessState.gpuFallbackActiveThisLaunch) {
+  // Dev runs share electron.exe with every Electron app, so only a packaged exe gets a registry value.
+  if (
+    process.platform === 'win32' &&
+    app.isPackaged &&
+    !mainProcessState.gpuFallbackActiveThisLaunch
+  ) {
     void import('./gpu-preference/windows-gpu-preference-registry').then(
       ({ syncWindowsGpuPreferenceRegistry }) =>
         syncWindowsGpuPreferenceRegistry({

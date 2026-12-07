@@ -51,15 +51,16 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
     return
   }
   const plan = planWindowsGpuPreference(preference, current, entries[exePath] ?? null)
-  const nextEntries = withOwnership(entries, exePath, plan.ownership)
-  if (plan.ownership !== null) {
-    // Record the original before overwriting it, so a crash mid-write cannot lose it.
-    writeState(statePath, nextEntries)
-    await applyAction(exePath, plan.action)
-    return
+  if (plan.ownership !== null && plan.action.kind !== 'none') {
+    // Record the original before overwriting it, describing the value still in the registry,
+    // so neither a crash nor a failed reg.exe makes Orca's own value look like the user's.
+    writeState(
+      statePath,
+      withOwnership(entries, exePath, { previous: plan.ownership.previous, written: current ?? '' })
+    )
   }
   await applyAction(exePath, plan.action)
-  writeState(statePath, nextEntries)
+  writeState(statePath, withOwnership(entries, exePath, plan.ownership))
 }
 
 /** undefined = unreadable; null = no value for this exe. */
