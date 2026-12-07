@@ -22,7 +22,11 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
+import {
+  getChatBehaviorEntriesByKey,
+  getChatBehaviorTitle,
+  getChatContextWarningEntry
+} from './chat-behavior-search'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 
@@ -54,6 +58,7 @@ export function ChatBehaviorSetting({
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ) === 'supported'
   const entries = getChatBehaviorEntriesByKey()
+  const contextWarning = getChatContextWarningEntry(t)
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -66,6 +71,7 @@ export function ChatBehaviorSetting({
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
+    contextWarning,
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
@@ -80,6 +86,7 @@ export function ChatBehaviorSetting({
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
+  const contextWarningEnabled = settings.nativeChatContextWarning !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
@@ -221,6 +228,19 @@ export function ChatBehaviorSetting({
             'Toggle link previews'
           )}
           onChange={() => updateSettings({ nativeChatLinkPreviews: !linkPreviewsEnabled })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...contextWarning}
+        id={contextWarning.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={contextWarning.title}
+          description={contextWarning.description}
+          checked={contextWarningEnabled}
+          onChange={() => updateSettings({ nativeChatContextWarning: !contextWarningEnabled })}
         />
       </SearchableSetting>
       <SearchableSetting

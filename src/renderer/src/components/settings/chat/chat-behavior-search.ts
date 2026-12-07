@@ -9,6 +9,17 @@ import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-ch
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
 
+export function getChatContextWarningEntry(t: Translate = translate) {
+  return {
+    targetSectionId: 'chat-context-warning',
+    title: t('components.settings.nativeChat.contextWarningTitle', 'Context usage warning'),
+    description: t(
+      'components.settings.nativeChat.contextWarningCopy',
+      'Mark 40% on the context indicators and highlight usage beyond it in orange.'
+    )
+  } satisfies SettingsSearchEntry
+}
+
 export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   resumeOnRestart: {
     targetSectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID,
@@ -259,5 +270,9 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
 }))
 
 export function getChatBehaviorSearchEntries(t?: Translate): SettingsSearchEntry[] {
-  return [{ title: getChatBehaviorTitle(t) }, ...Object.values(getChatBehaviorEntriesByKey())]
+  return [
+    { title: getChatBehaviorTitle(t) },
+    getChatContextWarningEntry(t),
+    ...Object.values(getChatBehaviorEntriesByKey())
+  ]
 }

@@ -22285,6 +22285,7 @@
         "folderUnavailable": "Dieser Computer kann den Ordner {{value0}} nicht öffnen"
       },
       "contextUsage": {
+        "warning": "Die Kontextauslastung hat 40 % erreicht",
         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",
         "percentLabel": "Kontext zu {{percent}} % genutzt",
         "title": "Kontext",
@@ -23868,6 +23869,8 @@
         "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
         "followUpBehaviorCopy": "Nachrichten, die während der Arbeit des Agenten gesendet werden, warten als Karten bis zum Ende des Durchgangs, statt in den laufenden Durchgang zu gehen. Cmd/Strg+Enter bewirkt für eine Nachricht das Gegenteil; ohne Eingabe wird die erste wartende Karte in den laufenden Durchgang gelenkt. Nachrichten mit Bildern warten ebenfalls als Karten.",
         "behaviorTitle": "Verhalten",
+        "contextWarningTitle": "Warnung zur Kontextauslastung",
+        "contextWarningCopy": "Markiert 40 % auf den Kontextanzeigen und hebt die Nutzung oberhalb dieser Schwelle orange hervor.",
         "resumeSearchUpdate": "Aktualisieren",
         "resumeSearchRelaunch": "Neu starten",
         "queueSearchQueue": "Warteschlange",

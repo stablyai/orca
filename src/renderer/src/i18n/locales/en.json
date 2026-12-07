@@ -23208,6 +23208,7 @@
       "contextUsage": {
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
         "percentLabel": "Context {{percent}}% used",
+        "warning": "Context usage has reached 40%",
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total."
@@ -24868,6 +24869,8 @@
         "inlineVisualsToggleLabel": "Toggle inline visuals",
         "followUpBehaviorCopy": "Messages sent while the agent works wait as cards until the turn ends, instead of going into the running turn. Cmd/Ctrl+Enter does the opposite for one message, and with nothing typed steers the first waiting card into the running turn. Messages with images wait as cards too.",
         "behaviorTitle": "Behavior",
+        "contextWarningTitle": "Context usage warning",
+        "contextWarningCopy": "Mark 40% on the context indicators and highlight usage beyond it in orange.",
         "resumeSearchUpdate": "update",
         "resumeSearchRelaunch": "relaunch",
         "queueSearchQueue": "queue",

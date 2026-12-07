@@ -3,6 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import {
   contextUsageRingReadout,
   formatContextTokenCount,
@@ -13,7 +14,7 @@ import {
 const RING_SIZE = 16
 const RING_STROKE = 2
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+const CONTEXT_WARNING_PERCENT = 40
 /** Long enough that a pointer crossing the ring toward dictation doesn't flash the card. */
 const HOVER_OPEN_DELAY_MS = 150
 /** Long enough for the pointer to cross the gap between the ring and the card. */
@@ -99,7 +100,13 @@ export function NativeChatContextUsageRing({
   usage: NativeChatContextUsageSummary
 }): React.JSX.Element {
   const t = useTranslate()
+  const warningEnabled = useAppStore((state) => state.settings?.nativeChatContextWarning !== false)
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
+  const warningFill = warningEnabled ? Math.max(filled - CONTEXT_WARNING_PERCENT, 0) : 0
+  const warning =
+    warningEnabled && filled >= CONTEXT_WARNING_PERCENT
+      ? t('components.native-chat.contextUsage.warning', 'Context usage has reached 40%')
+      : null
   const percent = String(usage.percentage)
   const label = tokens
     ? t(
@@ -134,7 +141,7 @@ export function NativeChatContextUsageRing({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={label}
+            aria-label={warning ? `${label}. ${warning}` : label}
             aria-expanded={open}
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
@@ -155,7 +162,7 @@ export function NativeChatContextUsageRing({
               height={RING_SIZE}
               viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
               aria-hidden="true"
-              className="-rotate-90"
+              className="-rotate-90 overflow-visible"
             >
               <circle
                 cx={RING_SIZE / 2}
@@ -173,10 +180,39 @@ export function NativeChatContextUsageRing({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={RING_STROKE}
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
+                pathLength={100}
+                strokeLinecap={warningFill > 0 ? 'butt' : 'round'}
+                strokeDasharray={100}
+                strokeDashoffset={100 - (filled - warningFill)}
               />
+              {warningFill > 0 ? (
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  pathLength={100}
+                  strokeDasharray={`${warningFill} 100`}
+                  strokeDashoffset={-CONTEXT_WARNING_PERCENT}
+                  className="text-context-warning-fill"
+                />
+              ) : null}
+              {warningEnabled ? (
+                <rect
+                  x={RING_SIZE - RING_STROKE - 0.5}
+                  y={RING_SIZE / 2 - 0.5}
+                  width={RING_STROKE + 1}
+                  height={1}
+                  transform={`rotate(${(360 * CONTEXT_WARNING_PERCENT) / 100} ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+                  fill="currentColor"
+                  stroke={warning ? 'var(--background)' : 'none'}
+                  strokeWidth={1}
+                  paintOrder="stroke"
+                  className="text-context-warning-fill"
+                />
+              ) : null}
             </svg>
           </button>
         </PopoverTrigger>
@@ -199,7 +235,30 @@ export function NativeChatContextUsageRing({
                 {tokens ? `${tokens.used}/${tokens.window}` : `${percent}%`}
               </span>
             </div>
-            <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
+            <div className="relative mt-2">
+              <Progress value={filled} aria-label={label} className="h-1.5" />
+              {warningEnabled ? (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full transition-[clip-path] duration-300 ease-out motion-reduce:transition-none"
+                    style={{
+                      background: `linear-gradient(to right, transparent ${CONTEXT_WARNING_PERCENT}%, var(--context-warning-fill) ${CONTEXT_WARNING_PERCENT}%)`,
+                      clipPath: `inset(0 ${100 - filled}% 0 0)`
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className={cn(
+                      'pointer-events-none absolute -inset-y-px w-px -translate-x-1/2 bg-context-warning-fill',
+                      warning && 'ring-1 ring-popover'
+                    )}
+                    style={{ left: `${CONTEXT_WARNING_PERCENT}%` }}
+                  />
+                </>
+              ) : null}
+            </div>
+            {warning ? <p className="mt-2 text-xs text-context-warning">{warning}</p> : null}
             {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
             {deferred.length > 0 ? (
               <div className="mt-3 border-t border-border pt-3">

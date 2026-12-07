@@ -21226,6 +21226,7 @@
         "folderUnavailable": "このコンピュータではフォルダー {{value0}} を開けません"
       },
       "contextUsage": {
+        "warning": "コンテキストの使用率が40%に達しました",
         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
@@ -22802,6 +22803,8 @@
         "inlineVisualsCopy": "Agent が返信内でグラフ、図、モックアップを表示できるようにします。新しく開始したチャットに適用されます。",
         "inlineVisualsToggleLabel": "インライン表示を切り替え",
         "behaviorTitle": "動作",
+        "contextWarningTitle": "コンテキスト使用率の警告",
+        "contextWarningCopy": "コンテキストのインジケーターに40%の目印を表示し、それを超えた使用分をオレンジ色で示します。",
         "resumeSearchUpdate": "更新",
         "resumeSearchRelaunch": "再起動",
         "queueSearchQueue": "キュー",

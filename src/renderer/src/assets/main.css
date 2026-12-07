@@ -78,6 +78,8 @@
   --color-chat-composer-surface: var(--chat-composer-surface);
   --color-chat-composer-border: var(--chat-composer-border);
   --color-chat-warning: var(--chat-warning);
+  --color-context-warning: var(--context-warning);
+  --color-context-warning-fill: var(--context-warning-fill);
   --color-media-scrim: var(--media-scrim);
   --color-media-canvas: var(--media-canvas);
   --color-media-canvas-foreground: var(--media-canvas-foreground);
@@ -380,6 +382,8 @@
   --ai-action-accent: var(--color-violet-500);
   /* Use one question hue across surfaces, distinct from working-yellow. */
   --agent-question: var(--color-orange-600);
+  --context-warning: var(--color-orange-700);
+  --context-warning-fill: var(--color-orange-400);
   /* The working-state yellow every agent working/monitoring glyph paints. */
   --agent-working: var(--color-yellow-500);
   /* High-contrast amber ink for thin working/monitoring glyphs on light/dark cards. */
@@ -566,6 +570,7 @@
   --terminal-pane-locate: var(--color-blue-400);
   --ai-action-accent: var(--color-violet-400);
   --agent-question: var(--color-orange-500);
+  --context-warning: var(--context-warning-fill);
   --agent-working-text: var(--color-yellow-400);
   --agent-question-text: var(--color-orange-300);
   --question-card-border-mix: 16%;
