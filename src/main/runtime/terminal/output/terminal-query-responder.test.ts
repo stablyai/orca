@@ -388,6 +388,8 @@ describe('per-PTY OSC color SET layering', () => {
 })
 
 describe('restore color state (#58726)', () => {
+  // A fixed ingest time; nothing here depends on the clock.
+  const RESTORE_AT = 1_000
   it('reports the sets and resets the program made since the last theme push, in order', async () => {
     const { runtime } = createResponderRuntime()
     markHiddenRendererPty('pty-restore')
@@ -395,12 +397,12 @@ describe('restore color state (#58726)', () => {
     runtime.onPtyData(
       'pty-restore',
       '\x1b]11;#204060\x07\x1b]4;1;#00ff00\x07\x1b]4;2;#0000ff\x07\x1b]12;#ffffff\x07',
-      Date.now()
+      RESTORE_AT
     )
     runtime.onPtyData(
       'pty-restore',
       '\x1b]11;#406020\x07\x1b]104\x07\x1b]4;3;#123456\x07\x1b]112\x07',
-      Date.now()
+      RESTORE_AT
     )
     await settle(runtime, 'pty-restore')
 
@@ -424,7 +426,7 @@ describe('restore color state (#58726)', () => {
     const { runtime } = createResponderRuntime()
     markHiddenRendererPty('pty-theme')
     setTerminalViewAttributes(viewAttributes())
-    runtime.onPtyData('pty-theme', '\x1b]11;#204060\x07\x1b]111\x07', Date.now())
+    runtime.onPtyData('pty-theme', '\x1b]11;#204060\x07\x1b]111\x07', RESTORE_AT)
     await settle(runtime, 'pty-theme')
 
     setTerminalViewAttributes(viewAttributes({ background: [0x10, 0x20, 0x30] }))
@@ -438,10 +440,10 @@ describe('restore color state (#58726)', () => {
     const { runtime } = createResponderRuntime()
     markHiddenRendererPty('pty-lag')
     setTerminalViewAttributes(viewAttributes())
-    runtime.onPtyData('pty-lag', '\x1b]11;#204060\x07', Date.now())
+    runtime.onPtyData('pty-lag', '\x1b]11;#204060\x07', RESTORE_AT)
     await settle(runtime, 'pty-lag')
     // The pane may already show this newer color; replaying the older one would overwrite it.
-    runtime.onPtyData('pty-lag', '\x1b]11;#406020\x07', Date.now())
+    runtime.onPtyData('pty-lag', '\x1b]11;#406020\x07', RESTORE_AT)
 
     expect(
       runtime.readHeadlessTerminalColorState('pty-lag', runtime.getPtyOutputSequence('pty-lag'))
