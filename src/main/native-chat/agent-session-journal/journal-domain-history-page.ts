@@ -184,7 +184,12 @@ function readHistory(
     page: historyPage(
       db,
       head,
-      { ...request, direction: 'hydrate', fence: undefined, scope: 'every-agent' },
+      {
+        ...request,
+        direction: 'hydrate',
+        fence: undefined,
+        scope: request.scope ?? 'every-agent'
+      },
       reader
     )
   })
@@ -258,7 +263,7 @@ function historyPage(
   const tailBudget =
     request.direction === 'hydrate' ||
     (request.direction === 'tail' &&
-      request.scope !== 'own-agent' &&
+      (request.reader?.form === 'bounded' || request.scope !== 'own-agent') &&
       limit <= AGENT_SESSION_INITIAL_HISTORY_LIMIT)
   const { groups, submissions } = materializeJournalDomainHistoryGroups(db, head, window, reader, {
     tailBudget,

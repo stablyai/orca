@@ -241,7 +241,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
               await host.history(
                 params,
                 undefined,
-                queuedImages.queuedImageHistoryReader(ctx),
+                queuedImages.queuedImageHistoryReader(ctx, clientReadsCurrentRequests(ctx)),
                 clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
               ),
               ctx

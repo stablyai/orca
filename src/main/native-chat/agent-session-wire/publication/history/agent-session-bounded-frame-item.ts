@@ -7,6 +7,7 @@ import {
   oversizedHistoryItem
 } from './agent-session-history-page-bounds'
 import { shortenedAgentJournalItem } from './agent-session-item-wire-form'
+import { mobileCompactBoundedItem } from './mobile-bounded-frame-item'
 
 /** Reserve room for several rows per page. */
 export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
@@ -41,8 +42,11 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
   const { item, bytes } = formed
   let result = bounded.get(item)
   if (result === undefined) {
+    const compacted = mobileCompactBoundedItem(item)
+    const compactedBytes = compacted === item ? bytes : undefined
     const fitted =
-      shortenedAgentJournalItem(item, BOUNDED_FRAME_ROW_BYTES, bytes) ?? oversizedFrameItem(item)
+      shortenedAgentJournalItem(compacted, BOUNDED_FRAME_ROW_BYTES, compactedBytes) ??
+      oversizedFrameItem(compacted)
     result = fitted === item ? formed : measureHistoryItem(fitted)
     bounded.set(item, result)
   }

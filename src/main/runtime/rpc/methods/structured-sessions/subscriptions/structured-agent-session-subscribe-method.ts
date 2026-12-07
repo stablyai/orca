@@ -99,7 +99,13 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
           }
         : {}),
       // Every phone's app, whatever its version, ends a stream over a frame its bridge cannot carry.
-      ...(ctx.clientKind === 'mobile' ? { boundedFrames: true } : {})
+      // Modern phones also read prompts via currentRequests and never draw non-root subagent rows.
+      ...(ctx.clientKind === 'mobile'
+        ? {
+            boundedFrames: true,
+            ...(clientReadsCurrentRequests(ctx) ? { ownAgentOnly: true } : {})
+          }
+        : {})
     })
     if (stream.isClosed()) {
       releaseViewer()

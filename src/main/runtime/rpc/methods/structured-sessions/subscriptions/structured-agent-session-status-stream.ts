@@ -11,6 +11,21 @@ import { structuredAgentSessionStatusSubscriptionId } from './structured-agent-s
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
+import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+
+/** Mobile status feed never reads latestPrompt or lastAssistantMessage; strip them on mobile wire frames. */
+function projectMobileStatusSummary(
+  summary: AgentSessionStatusSummary,
+  isMobile: boolean
+): AgentSessionStatusSummary {
+  if (!isMobile) {
+    return summary
+  }
+  const { lastAssistantMessage: _omitted, ...rest } = summary
+  return rest.latestPrompt === '' && _omitted === undefined
+    ? summary
+    : { ...rest, latestPrompt: '' }
+}
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -71,6 +86,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
         teammate?.listed ??
         botShareScopedView(ctx)?.['agentSession.subscribeStatus'] ??
         (() => true)
+      const isMobile = ctx.clientKind === 'mobile'
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
@@ -102,16 +118,22 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                     })
                   }
                 : {}),
-              sessions: event.sessions.filter(
-                (session) =>
-                  clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
-              )
+              sessions: event.sessions
+                .filter(
+                  (session) =>
+                    clientReadsStructuredSessionAgent(ctx, session.agent) &&
+                    listed(session.sessionId)
+                )
+                .map((session) => projectMobileStatusSummary(session, isMobile))
             })
-          } else if (
-            event.type !== 'status' ||
-            (clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
-              listed(event.session.sessionId))
-          ) {
+          } else if (event.type === 'status') {
+            if (
+              clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
+              listed(event.session.sessionId)
+            ) {
+              emit({ ...event, session: projectMobileStatusSummary(event.session, isMobile) })
+            }
+          } else {
             emit(event)
           }
         }

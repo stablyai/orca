@@ -11,7 +11,7 @@ export function useMobileNativeChatWorkspaceCatalog(
     worktreeId: string
     agentSessionHostSupport?: Pick<
       StructuredAgentSessionHostSupport,
-      'discoverWorkspaceSkills'
+      'discoverWorkspaceSkills' | 'discoverCompactSkills'
     > | null
   },
   agent: string | null
@@ -23,7 +23,8 @@ export function useMobileNativeChatWorkspaceCatalog(
     client,
     worktreeId,
     agent,
-    supported: scope.agentSessionHostSupport?.discoverWorkspaceSkills === true
+    supported: scope.agentSessionHostSupport?.discoverWorkspaceSkills === true,
+    compactSupported: scope.agentSessionHostSupport?.discoverCompactSkills === true
   })
   return { ...files, ...skills }
 }

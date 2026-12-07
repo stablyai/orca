@@ -64,6 +64,12 @@ export type SkillDiscoveryTarget = {
   /** Optional inventory filter for callers that only need known installed skills. */
   names?: string[]
   sourceKinds?: SkillSourceKind[]
+  /** Optional agent name for host-side skill visibility filtering in compact mobile replies. */
+  agent?: string
+  /** Opt in to compact mobile picker projection (omits unused paths/sources; requires compact decoder). */
+  compact?: boolean
+  /** Return `{ unchanged: true, snapshotId }` when the projected reply matches this content id. */
+  afterSnapshotId?: string | null
 }
 
 const ResolvedProjectRuntimeSchema = lazyZodSchema(() =>
@@ -124,7 +130,10 @@ export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = lazyZ
     sourceKinds: z
       .array(z.enum(['home', 'repo', 'bundled', 'plugin']))
       .max(4)
-      .optional()
+      .optional(),
+    agent: z.string().trim().min(1).max(64).optional(),
+    compact: z.boolean().optional(),
+    afterSnapshotId: z.string().min(1).max(128).nullable().optional()
   })
 )
 

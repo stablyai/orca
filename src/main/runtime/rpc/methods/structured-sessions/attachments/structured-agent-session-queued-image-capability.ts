@@ -13,6 +13,8 @@ import {
   queuedImageReaderEvent
 } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-queued-image-reader'
 import { CLIENT_HISTORY_READER } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
+import { BOUNDED_FRAME_READER } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-bounded-frames'
+import type { HistoryReader } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { utf8Head } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 // Older readers retain the ordinary image source and their supported controls.
 
@@ -24,14 +26,24 @@ export function readsQueuedImageCards(ctx: QueuedImageReader): boolean {
   )
 }
 
-export function queuedImageHistoryReader(ctx: QueuedImageReader) {
-  return readsQueuedImageCards(ctx)
-    ? undefined
-    : {
-        ...CLIENT_HISTORY_READER,
-        snapshot: queuedImageReaderSnapshot,
-        queueSourceIds: queuedImageSourceIds
-      }
+export function queuedImageHistoryReader(
+  ctx: QueuedImageReader,
+  ownAgentOnly = false
+): HistoryReader | undefined {
+  const base: HistoryReader | undefined =
+    ctx.clientKind === 'mobile'
+      ? ownAgentOnly
+        ? { ...BOUNDED_FRAME_READER, scope: 'own-agent' }
+        : BOUNDED_FRAME_READER
+      : undefined
+  if (readsQueuedImageCards(ctx)) {
+    return base
+  }
+  return {
+    ...(base ?? CLIENT_HISTORY_READER),
+    snapshot: queuedImageReaderSnapshot,
+    queueSourceIds: queuedImageSourceIds
+  }
 }
 export function queuedImageSubscriber(ctx: QueuedImageReader) {
   return readsQueuedImageCards(ctx)

@@ -15,7 +15,7 @@ import type { QueuePublication } from '../../delivery/structured-agent-session-q
 // Fit phone bridge limits by splitting queue/roster lists into side batches.
 // Omit slash commands because phones read them through agentSession.options.
 
-const BOUNDED_FRAME_READER: HistoryReader = {
+export const BOUNDED_FRAME_READER: HistoryReader = {
   wireForm: 'bounded',
   form: (item) => boundedFrameItem(agentJournalItemForWire(item)),
   budgetBytes: BOUNDED_FRAME_CONTENT_BUDGET_BYTES
@@ -24,6 +24,7 @@ const BOUNDED_FRAME_READER: HistoryReader = {
 /** How a subscriber's rows are read, and so how its pages are sized. */
 export function subscriberHistoryReader(subscriber: {
   boundedFrames: boolean
+  ownAgentOnly?: boolean
   readForkMarker?: () => ForkMarker | undefined
   readHistorySnapshot?: HistoryReader['snapshot']
   readQueueSourceIds?: HistoryReader['queueSourceIds']
@@ -33,6 +34,7 @@ export function subscriberHistoryReader(subscriber: {
   return withForkMarker(
     {
       ...reader,
+      ...(subscriber.ownAgentOnly ? { scope: 'own-agent' as const } : {}),
       ...(subscriber.readHistorySnapshot
         ? {
             snapshot: subscriber.readHistorySnapshot,

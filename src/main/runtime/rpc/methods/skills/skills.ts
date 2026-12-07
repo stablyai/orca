@@ -41,6 +41,7 @@ import {
   SkillsGetInstallProgressParams
 } from '../../../../../shared/rpc-contract/skills/skills-params'
 import { unavailableWhileWslDistroStopped } from '../../../../skills/discovery/skill-discovery-stopped-wsl-roots'
+import { projectMobileSkillDiscoveryResult } from './skills-mobile-projection'
 
 // A caller naming only the workspace gets its folder from the host, which refuses SSH workspaces like desktop.
 async function withWorkspaceCwd(
@@ -83,8 +84,8 @@ export const SKILL_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SkillsDiscoverParams,
-    handler: async (params, { runtime }) =>
-      unavailableWhileWslDistroStopped(async () => {
+    handler: async (params, { runtime, clientKind }) => {
+      const discovered = await unavailableWhileWslDistroStopped(async () => {
         // Resolve WSL preferences on the executing host; remote clients provide workspace identity, not trusted runtime absence.
         const resolvedTarget = withBotLinkedSkills(
           await resolveDiscoveryTarget(await withWorkspaceCwd(params, runtime), runtime, {
@@ -97,6 +98,8 @@ export const SKILL_METHODS = [
           refresh: params.refresh === true
         })
       }, params.sourceKinds)
+      return projectMobileSkillDiscoveryResult(discovered, params, clientKind === 'mobile')
+    }
   }),
   defineMethod({
     name: 'skills.previewDelete',

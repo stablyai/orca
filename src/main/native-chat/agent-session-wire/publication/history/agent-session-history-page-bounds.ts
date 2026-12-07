@@ -109,6 +109,7 @@ export function measureHistoryItem(item: AgentJournalRenderItem): HistoryItemFor
 export type HistoryReader = {
   form: (item: AgentJournalRenderItem) => HistoryItemForm
   wireForm?: 'client' | 'bounded'
+  scope?: 'every-agent' | 'own-agent'
   budgetBytes: number
   /** Aborts when nobody will read the page; a read still waiting for a reader is withdrawn. */
   signal?: AbortSignal

@@ -24,6 +24,8 @@ export type AgentSessionSubscribeInput = {
   cursor?: AgentJournalCursor
   /** Bound each frame to the phone bridge’s limit; RPC enables this for every phone. */
   boundedFrames?: boolean
+  /** Omit non-root subagent child rows that mobile never renders (root subagent cards stay intact). */
+  ownAgentOnly?: boolean
   projectQueuePublication?: SubscriberFieldState['projectQueuePublication']
   readHistorySnapshot?: HistoryReader['snapshot']
   readQueueSourceIds?: HistoryReader['queueSourceIds']
@@ -53,6 +55,7 @@ export type Subscriber = {
   end?: (cause: unknown) => void
   cursor: AgentJournalCursor
   fence: number
+  ownAgentOnly?: boolean
   forkMarkerView?: string
   readForkMarker?: () => ForkMarker | undefined
   readHistorySnapshot?: HistoryReader['snapshot']

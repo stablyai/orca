@@ -116,6 +116,7 @@ export class AgentSessionSubscribers {
       readForkMarker: () => this.hooks.readForkMarker?.(fields.sessionId),
       cursor: input.cursor ?? { epoch: liveCursor.epoch, sequence: 0 },
       boundedFrames: input.boundedFrames === true,
+      ...(input.ownAgentOnly ? { ownAgentOnly: true } : {}),
       readsCurrentRequests: input.readsCurrentRequests === true,
       snapshotCatchUp: input.snapshotCatchUp !== false
     }

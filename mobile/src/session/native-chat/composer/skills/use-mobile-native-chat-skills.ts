@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import type {
+  DiscoveredSkill,
+  SkillDiscoverySource
+} from '../../../../../../src/shared/skills/discovery/skills'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import { isNativeChatSkillForAgent } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -7,21 +11,90 @@ import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 import { nativeChatSkillDiscoveryRead } from './mobile-native-chat-skill-operations'
+import type { SkillDiscoveryReply } from './mobile-native-chat-skill-reply-schema'
 
 const NO_SKILLS: NativeChatSkillDiscoverySnapshot = { status: 'ready', skills: [] }
-const NO_INPUT = {}
+
+type SkillDiscoveryInput = {
+  compact: boolean
+  agent: string | null
+}
+
+type CachedSkillScan = {
+  skills: readonly DiscoveredSkill[]
+  sources: SkillDiscoverySource[]
+  /** True when the host already filtered rows with `isNativeChatSkillForAgent`. */
+  hostFiltered: boolean
+  snapshotId?: string
+}
+
+function normalizeReply(
+  reply: Exclude<SkillDiscoveryReply, { kind: 'unchanged' }>
+): CachedSkillScan {
+  if (reply.kind === 'compact') {
+    return {
+      hostFiltered: true,
+      ...(reply.snapshotId ? { snapshotId: reply.snapshotId } : {}),
+      sources: [],
+      skills: reply.skills.map((skill) => ({
+        id: skill.skillFilePath,
+        name: skill.name,
+        description: skill.description,
+        providers: [],
+        sourceKind: skill.sourceKind,
+        sourceLabel: '',
+        ...(skill.pluginName ? { pluginName: skill.pluginName } : {}),
+        rootPath: '',
+        directoryPath: skill.directoryPath ?? '',
+        skillFilePath: skill.skillFilePath,
+        installed: true,
+        updatedAt: null
+      }))
+    }
+  }
+  return {
+    hostFiltered: false,
+    skills: reply.skills,
+    sources: reply.sources
+  }
+}
 
 // A workspace's last scan, so a reopened composer's menus list its skills at once.
-const skillDiscoveryQuery = defineHostQuery({
+const skillDiscoveryQuery = defineHostQuery<SkillDiscoveryInput, CachedSkillScan>({
   family: 'skills.discover',
-  fetch: async (client, target) => {
+  fetch: async (client, target, input, previous) => {
+    const useCompact = input.compact && Boolean(input.agent)
+    const params = useCompact
+      ? {
+          worktreeId: target.worktree ?? '',
+          agent: input.agent ?? undefined,
+          compact: true,
+          afterSnapshotId: previous?.snapshotId ?? null
+        }
+      : { worktreeId: target.worktree ?? '' }
     const read = nativeChatSkillDiscoveryRead.interpret(
-      await nativeChatSkillDiscoveryRead.request(client, { worktreeId: target.worktree ?? '' })
+      await nativeChatSkillDiscoveryRead.request(client, params)
     )
     if (!read.accepted) {
       throw new Error('Skill scan unavailable')
     }
-    return read.value
+    if (read.value.kind === 'unchanged') {
+      if (previous) {
+        return { ...previous, snapshotId: read.value.snapshotId }
+      }
+      // Recover with a full compact read if cache was cleared while in flight.
+      const fullRead = nativeChatSkillDiscoveryRead.interpret(
+        await nativeChatSkillDiscoveryRead.request(client, {
+          ...params,
+          afterSnapshotId: null
+        })
+      )
+      if (!fullRead.accepted || fullRead.value.kind === 'unchanged') {
+        throw new Error('Skill scan unavailable')
+      }
+      return normalizeReply(fullRead.value)
+    }
+    return normalizeReply(read.value)
   },
   staleTime: 60_000
 })
@@ -33,8 +106,9 @@ export function useMobileNativeChatSkills(args: {
   worktreeId: string
   agent: string | null
   supported: boolean
+  compactSupported?: boolean
 }): { nativeChatSkills: NativeChatSkillDiscoverySnapshot; loadNativeChatSkills: () => void } {
-  const { hostId, client, worktreeId, agent, supported } = args
+  const { hostId, client, worktreeId, agent, supported, compactSupported = false } = args
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const queryClient = useQueryClient()
   // The scan runs once a menu asks for it; a scan this document already holds shows at once.
@@ -43,17 +117,21 @@ export function useMobileNativeChatSkills(args: {
   if (!supported && demanded) {
     setDemanded(false)
   }
+  const queryInput = useMemo<SkillDiscoveryInput>(
+    () => (compactSupported && agent ? { compact: true, agent } : { compact: false, agent: null }),
+    [agent, compactSupported]
+  )
   const scan = useHostQuery(
     skillDiscoveryQuery,
     { hostId, client },
     { exec, worktree: worktreeId },
-    NO_INPUT,
+    queryInput,
     { enabled: supported && demanded }
   )
   const scanKey = useMemo(
     () =>
-      hostQueryKey(hostId, skillDiscoveryQuery.family, { exec, worktree: worktreeId }, NO_INPUT),
-    [exec, hostId, worktreeId]
+      hostQueryKey(hostId, skillDiscoveryQuery.family, { exec, worktree: worktreeId }, queryInput),
+    [exec, hostId, queryInput, worktreeId]
   )
 
   // Reads the scan's state from the client, so a settled failure cannot recreate the loader and refire the menu's request.
@@ -80,7 +158,9 @@ export function useMobileNativeChatSkills(args: {
     }
     return {
       status: 'ready',
-      skills: data.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, data))
+      skills: data.hostFiltered
+        ? data.skills
+        : data.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, data))
     }
   }, [agent, data, demanded, isError, supported])
 

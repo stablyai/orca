@@ -28,8 +28,48 @@ import {
   clientRequestsCommands,
   clientReadsOptionsWithoutModel
 } from '../structured-agent-session-policy'
-import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionCommandsResult,
+  AgentSessionModelCatalogResult
+} from '../../../../../../shared/agent-session/agent-session-wire'
+import {
+  boundPickerText,
+  PICKER_ARGUMENT_HINT_MAX_CHARS,
+  PICKER_DESCRIPTION_MAX_CHARS
+} from '../../../../../../shared/native-chat/input/composer/picker-text-bounds'
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
+
+/** Bound mobile slash-command descriptions to picker display length and drop unused paths on non-skill commands. */
+function projectMobileCommandsResult(
+  result: AgentSessionCommandsResult,
+  isMobile: boolean
+): AgentSessionCommandsResult {
+  if (!isMobile || !result.commands) {
+    return result
+  }
+  return {
+    ...result,
+    commands: result.commands.map((command) => {
+      const description =
+        command.description === undefined
+          ? undefined
+          : boundPickerText(command.description, PICKER_DESCRIPTION_MAX_CHARS)
+      const argumentHint =
+        command.argumentHint === undefined
+          ? undefined
+          : boundPickerText(command.argumentHint, PICKER_ARGUMENT_HINT_MAX_CHARS)
+      // Preserve `path` on skills (required for skill-ref dispatch), drop it on ordinary commands.
+      const keepPath = command.kind === 'skill' && command.path !== undefined
+      const { path: _droppedPath, ...withoutPath } = command
+      return {
+        ...withoutPath,
+        ...(description === undefined ? {} : { description }),
+        ...(argumentHint === undefined ? {} : { argumentHint }),
+        ...(keepPath ? { path: command.path } : {})
+      }
+    })
+  }
+}
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 
 export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
@@ -55,9 +95,11 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     share: 'not-shared',
     params: OptionsParams,
     handler: async (params, ctx) =>
-      (await requireInstalledStructuredHost(ctx, params.sessionId)).readCommands(
-        params.sessionId,
-        clientRequestsCommands(ctx)
+      projectMobileCommandsResult(
+        await (
+          await requireInstalledStructuredHost(ctx, params.sessionId)
+        ).readCommands(params.sessionId, clientRequestsCommands(ctx)),
+        ctx.clientKind === 'mobile'
       )
   }),
   defineMethod({

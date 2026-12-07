@@ -53,7 +53,7 @@ export async function readAgentSessionHistoryFrame(
     const frame = await journal.history(
       {
         ...request,
-        scope,
+        scope: reader.scope ?? scope,
         rowReplay,
         ...(acceptedUnopened ? { acceptedUnopened } : {}),
         reader: {
@@ -115,6 +115,7 @@ export async function readAgentSessionHydrationFrame(
       {
         direction: 'hydrate',
         fence,
+        ...(reader.scope ? { scope: reader.scope } : {}),
         reader: {
           form: reader.wireForm ?? 'client',
           budgetBytes: reader.budgetBytes,
