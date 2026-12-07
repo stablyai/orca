@@ -107,8 +107,8 @@ export class BotLookAroundStore {
 
   constructor(
     private readonly io: LookAroundStoreIo,
-    /** Clients re-read Up next on this; `runSessions`, the sessions that became or stopped being a
-     *  look's or a tidy-up's run, the only change a bot's chats depend on. */
+    /** Called after each `update` that changed state; clients re-read Up next on it. `runSessions`:
+     *  the sessions among the bot's look and tidy-up runs on one side of the change only. */
     private readonly onChange: (runSessions: ReadonlySet<string>) => void
   ) {}
 

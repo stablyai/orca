@@ -13,7 +13,7 @@ import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-se
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
-import { withBackgroundRun } from './bot-background-run-history'
+import { withBackgroundRun, withoutBackgroundRun } from './bot-background-run-history'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
 import { BotLookAroundStore } from './bot-look-around-store'
 import { makeTestBot } from './bot.test-fixture'
@@ -249,10 +249,13 @@ it('rebuilds only the bot whose home record became a look-around run', () => {
     expect(index.base(bots[0]!).chats.size).toBe(0)
     expect(walkSpy).toHaveBeenCalledTimes(1)
 
-    // Dropped from the record, the run is the bot's chat again.
-    looks.update('bot-a', (state) => ({ state: { ...state, runs: [] }, result: null }))
-    expect(index.base(bots[0]!).chats.size).toBe(1)
-    expect(walkSpy).toHaveBeenCalledTimes(2)
+    // Taken back, the run's session stays a run, so its bot rebuilds nothing.
+    looks.update('bot-a', (state) => ({
+      state: withoutBackgroundRun(state, sessions[0]!),
+      result: null
+    }))
+    expect(index.base(bots[0]!).chats.size).toBe(0)
+    expect(walkSpy).toHaveBeenCalledTimes(1)
     bots.forEach((bot) => expect(index.verify(bot.id).drift).toBe(false))
   } finally {
     walkSpy.mockRestore()

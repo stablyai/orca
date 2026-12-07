@@ -308,8 +308,12 @@ export class BotChatTreeIndex {
    *  rebuild, as those records may have become or stopped being chats. A pending added session is
    *  judged when it is added; any other look-around change is no change to a bot's chats. */
   lookAroundChanged(runSessions: ReadonlySet<string>): void {
+    if (runSessions.size === 0) {
+      return
+    }
+    const sessions = [...runSessions]
     for (const entry of this.entries.values()) {
-      if ([...runSessions].some((sessionId) => entry.stamps.has(sessionId))) {
+      if (sessions.some((sessionId) => entry.stamps.has(sessionId))) {
         entry.full = true
       }
     }
