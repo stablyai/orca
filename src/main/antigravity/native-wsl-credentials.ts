@@ -43,26 +43,25 @@ dir=$(dirname -- "$f")
 mkdir -p -- "$dir"
 tmp=$(mktemp "$dir/.antigravity-oauth-token.XXXXXX")
 displaced=
-# Why: a switch stopped between moving the login aside and publishing must not leave agy logged out.
-trap 'rm -f -- "$tmp"; if [ -n "$displaced" ] && [ -s "$displaced" ] && [ ! -e "$f" ]; then mv -- "$displaced" "$f"; fi; [ -z "$displaced" ] || [ -s "$displaced" ] || rm -f -- "$displaced"' EXIT
+moved=
+# Why: restore a login moved aside unless one is live again; any live login is newer, so drop the aside copy.
+trap 'rm -f -- "$tmp"; if [ -n "$displaced" ]; then if [ -z "$moved" ] && [ ! -s "$displaced" ] || ln -- "$displaced" "$f" 2>/dev/null || [ -e "$f" ] || [ -L "$f" ]; then rm -f -- "$displaced"; fi; fi' EXIT
 trap 'exit 130' HUP INT TERM
 cat > "$tmp"
 chmod 600 "$tmp"
 if [ "$current" = - ]; then
-  ln -- "$tmp" "$f" || exit ${CONFLICT_EXIT}
+  ln -- "$tmp" "$f" 2>/dev/null || exit ${CONFLICT_EXIT}
   exit 0
 fi
 # Why: probes hard-link support, so a filesystem without it fails before the live file moves.
 ln -- "$tmp" "$tmp.link"
 rm -f -- "$tmp.link"
 displaced=$(mktemp "$dir/.antigravity-oauth-token.displaced.XXXXXX")
-mv -f -- "$f" "$displaced" || { rm -f -- "$displaced"; exit ${CONFLICT_EXIT}; }
-if [ "$(digest "$displaced")" = "$1" ] && ln -- "$tmp" "$f" 2>/dev/null; then
-  rm -f -- "$displaced"
-  exit 0
-fi
-if ln -- "$displaced" "$f" 2>/dev/null; then rm -f -- "$displaced"; fi
-exit ${CONFLICT_EXIT}
+mv -f -- "$f" "$displaced" || exit ${CONFLICT_EXIT}
+moved=1
+# Why: hash the file actually moved aside, and link so a login agy wrote meanwhile is never overwritten.
+[ "$(digest "$displaced")" = "$1" ] || exit ${CONFLICT_EXIT}
+ln -- "$tmp" "$f" 2>/dev/null || exit ${CONFLICT_EXIT}
 `
 
 type WslCredentialDeps = {
@@ -132,11 +131,13 @@ export function createAntigravityWslCredentialBackend(
         args: [expectedHash],
         input: contents
       })
-      if (result.code === CONFLICT_EXIT) {
+      if (result.code === CONFLICT_EXIT && !result.timedOut) {
         throw new Error(CONFLICT)
       }
       if (result.code !== 0 || result.timedOut) {
-        throw new Error(`Antigravity could not update its credential file in ${label}.`)
+        const error = new Error(`Antigravity could not update its credential file in ${label}.`)
+        // Why: a guest cut off mid-run may still have linked the new login in, so refresh anyway.
+        throw result.timedOut || result.code === null ? markPublishedError(error) : error
       }
       try {
         if ((await read())?.contents !== contents) {
