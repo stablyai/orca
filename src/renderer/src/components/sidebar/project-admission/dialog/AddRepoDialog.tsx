@@ -26,6 +26,7 @@ import {
 } from './use-add-repo-entry-request-state'
 import { useAddRepoWindowsDriveRefusal } from '../host-selection/use-add-repo-windows-drive-refusal'
 import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-offer'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
   const isOpen = useAppStore((s) => (hosted ? hosted.open : s.activeModal === 'add-repo'))
@@ -272,6 +273,19 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   const suppressStartStep = modalPaths.entryRequest?.kind === 'picked-local-paths'
   const chromeOpen = isOpen && (!suppressStartStep || step !== 'add' || startStepNotice !== null)
 
+  const hasUnsavedManageHostsDraft =
+    (Boolean(serverPath.trim()) && prefilledServerPath !== serverPath) ||
+    Boolean(cloneUrl.trim() || remotePath.trim() || createName.trim() || nestedGroupName.trim()) ||
+    nestedSelectedPaths.size > 0
+  const isBusy = isAdding || isCloning || isAddingServerPath || isAddingRemote || isCreating
+  const openManageHosts = useManageHostsSettingsAction(hasUnsavedManageHostsDraft, resetState)
+  // Refused before the discard question, so an add in flight never asks and then stays.
+  const handleManageHosts = (): void => {
+    if (!isBusy) {
+      openManageHosts()
+    }
+  }
+
   return (
     <AddRepoDialogChrome
       isOpen={chromeOpen}
@@ -316,7 +330,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createParent={createParent}
         createError={createError}
         isCreating={isCreating}
-        hostSelector={<AddRepoHostSelectorSlot hostSelection={hostSelection} />}
+        hostSelector={
+          <AddRepoHostSelectorSlot
+            hostSelection={hostSelection}
+            onManageHosts={handleManageHosts}
+          />
+        }
         windowsDriveNotice={startStepNotice}
         actionsDisabled={!hostSelection.selectedHostId}
         browseHostKind={hostSelection.selectedParsedHost?.kind === 'local' ? 'local' : 'runtime'}

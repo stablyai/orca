@@ -1,8 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { ExternalLink, KeyRound, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import type {
+  Project,
+  ProjectConfig,
+  ProjectUpdateArgs
+} from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
@@ -79,10 +84,13 @@ export function ProjectSecretsSection({
       return
     }
     try {
-      const existing = project.config?.secretDeclarations ?? []
+      const latestConfig =
+        useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
+        project.config
+      const existing = latestConfig?.secretDeclarations ?? []
       const updated = await updateProject(project.id, {
         config: {
-          ...project.config,
+          ...latestConfig,
           secretDeclarations: existing.filter((d) => d.name !== name)
         }
       })
@@ -120,15 +128,18 @@ export function ProjectSecretsSection({
     name: string
     binding: SecretBindingSaveInput | null
   }): Promise<void> => {
+    let syncedConfig: ProjectConfig | undefined
     if (dialogState?.mode === 'create') {
-      const existing = project.config?.secretDeclarations ?? []
+      const latestConfig =
+        useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
+        project.config
+      const existing = latestConfig?.secretDeclarations ?? []
       if (!existing.some((d) => d.name === name)) {
-        const updated = await updateProject(project.id, {
-          config: {
-            ...project.config,
-            secretDeclarations: [...existing, { name, required: true }]
-          }
-        })
+        const nextConfig: ProjectConfig = {
+          ...latestConfig,
+          secretDeclarations: [...existing, { name, required: true }]
+        }
+        const updated = await updateProject(project.id, { config: nextConfig })
         if (updated === false) {
           throw new Error(
             t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
@@ -136,12 +147,13 @@ export function ProjectSecretsSection({
             })
           )
         }
+        syncedConfig = nextConfig
       }
       // Keep the same sessionId so if saveBinding fails, retrying doesn't trip duplicate-name validation.
       setDialogState({ sessionId: dialogState.sessionId, mode: 'edit', name })
     }
     if (binding) {
-      await state.saveBinding(binding)
+      await state.saveBinding(binding, syncedConfig)
     }
     setDialogState(null)
   }

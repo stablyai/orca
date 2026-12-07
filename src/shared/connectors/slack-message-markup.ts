@@ -94,8 +94,11 @@ export function slackMarkupSegments(text: string): SlackMarkupSegment[] {
 }
 
 function linkMarkdown(url: string, text: string): string {
-  // `&` too, so markdown's own entity pass can't decode the URL a second time.
-  const destination = url.replace(/[\s<>\\&]/g, (char) => encodeURIComponent(char))
+  // `&` as an entity, not `%26`: markdown decodes it back to the URL's own `&` once, so a query
+  // keeps its separators and an entity name in the URL is never decoded a second time.
+  const destination = url.replace(/[\s<>\\&]/g, (char) =>
+    char === '&' ? '&amp;' : encodeURIComponent(char)
+  )
   return `[${escapeMarkdown(text)}](<${destination}>)`
 }
 

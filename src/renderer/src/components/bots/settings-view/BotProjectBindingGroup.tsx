@@ -57,12 +57,13 @@ export function BotProjectBindingGroup({
           'Optional. Leave unset to keep this bot as a standalone folder bot.'
         )}
         wrapDetail
+        wrapEnd
         end={
           <Select
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
-            <SelectTrigger className="w-48">
+            <SelectTrigger size="xs" className="max-w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -74,6 +74,10 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
+function hasEmptyBasename(path: string): boolean {
+  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
+}
+
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -124,6 +128,9 @@ export function resolveMarkdownLinkTarget(
   const hashParsed = parseLineHashFragment(resolved.hash)
   // Why: a #L fragment wins for line/column, but a trailing :line suffix must still leave the path.
   const { path: pathForClassification, ...trailing } = extractTrailingLineCol(rawAbsolutePath)
+  if (trailing.line !== undefined && hasEmptyBasename(pathForClassification)) {
+    return null
+  }
   const line = hashParsed?.line ?? trailing.line
   const column = hashParsed ? (hashParsed.column ?? undefined) : trailing.column
 

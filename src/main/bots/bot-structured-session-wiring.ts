@@ -9,11 +9,11 @@ import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
+  createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
-  sessionMcpLaunchTools,
-  type SessionLaunchedTools
+  sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import { createBotTurnContext } from './bot-turn-context'
@@ -114,10 +114,13 @@ export function botStructuredSessionWiring(deps: {
   /** The projects each session's launch scanned, so a later link is told apart from them. */
   const launchScans = new Map<string, readonly string[] | null>()
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
-   *  Every chat that got host servers is here, so the oldest fall out past a bound. */
-  const launchedTools = new BoundedMap<string, SessionLaunchedTools & { botId?: string }>({
-    maxEntries: 2_000
-  })
+   *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
+  const launchedTools = createSessionLaunchedToolsStore()
+  const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
+  const botKey = (id: string): string | null | undefined => {
+    const bot = botById(launchedBotIds.get(id) ?? '')
+    return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+  }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
@@ -238,35 +241,26 @@ export function botStructuredSessionWiring(deps: {
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
         workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
       })
-      if (launched) {
-        launchedTools.set(record.sessionId, { ...launched, botId: bot?.id })
+      launchedTools.set(record.sessionId, launched)
+      if (launched && bot) {
+        launchedBotIds.set(record.sessionId, bot.id)
       } else {
-        launchedTools.delete(record.sessionId)
+        launchedBotIds.delete(record.sessionId)
       }
       return tools
     },
     launchTools: {
-      changed: async (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        if (!launched) {
-          return false
-        }
-        const bot = launched.botId ? botById(launched.botId) : null
-        const key = bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
-        return sessionLaunchToolsChanged(launched, sessionHostMcpDelivered(sessionId), key)
+      changed: async (id) => {
+        const l = launchedTools.get(id)
+        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
       },
-      outdated: (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        return launched !== undefined && sessionLaunchToolsOutdated(launched)
+      outdated: (id) => {
+        const l = launchedTools.get(id)
+        return l !== undefined && sessionLaunchToolsOutdated(l)
       },
-      hostChanges: async (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        if (!launched) {
-          return new Map()
-        }
-        const bot = launched.botId ? botById(launched.botId) : null
-        const key = bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
-        return sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId), key)
+      hostChanges: async (id) => {
+        const l = launchedTools.getWithServers(id)
+        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
       }
     },
     resolveSessionOwnSkills: async (record) => {
