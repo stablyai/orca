@@ -22,6 +22,7 @@ import {
   CONNECTOR_TRIP_MS,
   connectorReturnHost,
   forgetPairedConnectorReturn,
+  isCurrentPairedConnectorReturn,
   rememberConnectorReturnHost,
   type PairedConnectorReturn
 } from './connector-return-host'
@@ -49,7 +50,6 @@ import {
 
 export {
   hasConnectorResume,
-  takeConnectorResume,
   useConnectorConnect,
   type ConnectorConnectView
 } from './connector-connect-store'
@@ -77,10 +77,8 @@ async function settle(
   const trip = tripOf(hostId, source)
   if (!result.ok) {
     if (request === trip.latest) {
-      setConnectorTrip(
-        trip,
-        result.error === CANCELLED ? IDLE : { status: 'failed', error: result.error }
-      )
+      const error = result.error
+      setConnectorTrip(trip, error === CANCELLED ? IDLE : { status: 'failed', error })
     }
     return
   }
@@ -306,7 +304,10 @@ export async function redeemConnectorLink(
   result: string
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
   const route = connectorReturnHost(source)
-  if (route === null) {
+  if (
+    route === null ||
+    (typeof route !== 'string' && !(await isCurrentPairedConnectorReturn(source, route)))
+  ) {
     return { ok: false, error: EXPIRED }
   }
   const hostId = typeof route === 'string' ? route : route.hostId

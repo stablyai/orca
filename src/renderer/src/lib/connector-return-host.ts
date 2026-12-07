@@ -1,4 +1,5 @@
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { refreshRuntimeEnvironmentCatalogWithResult } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -14,7 +15,8 @@ export type PairedConnectorReturn = {
   expiresAt: number
 }
 
-const returnHosts = new Map<ConnectorConnectSource, ExecutionHostId | PairedConnectorReturn>()
+type ReturnHost = ExecutionHostId | PairedConnectorReturn | null
+const returnHosts = new Map<ConnectorConnectSource, ReturnHost>()
 const storageKey = (source: ConnectorConnectSource): string =>
   `orca.bots.connectorReturn.v1.${source}`
 
@@ -53,22 +55,26 @@ function readStoredReturn(
       return undefined
     }
   }
-  removeStoredReturn(source)
+  if (removeStoredReturn(source)) {
+    returnHosts.set(source, null)
+  }
   return null
 }
 
 function removeStoredReturn(
   source: ConnectorConnectSource,
   expected?: PairedConnectorReturn
-): void {
+): boolean {
   try {
     const key = storageKey(source)
     if (!expected || localStorage.getItem(key) === JSON.stringify(expected)) {
       localStorage.removeItem(key)
+      return true
     }
   } catch {
     // A profile with unavailable storage still keeps the trip in memory.
   }
+  return false
 }
 
 /** The most recently opened trip per source. Only client returns need to survive a reload. */
@@ -85,6 +91,7 @@ export function rememberConnectorReturnHost(
   try {
     localStorage.setItem(storageKey(source), JSON.stringify(host))
   } catch {
+    removeStoredReturn(source)
     returnHosts.set(source, host)
   }
 }
@@ -93,10 +100,11 @@ export function forgetPairedConnectorReturn(
   source: ConnectorConnectSource,
   record: PairedConnectorReturn
 ): void {
-  if (returnHosts.get(source) === record) {
-    returnHosts.delete(source)
+  const removed = removeStoredReturn(source, record)
+  if (removed || returnHosts.get(source) === record) {
+    // A repeated return in this renderer must not be mistaken for the legacy local fallback.
+    returnHosts.set(source, null)
   }
-  removeStoredReturn(source, record)
 }
 
 export function cancelPairedConnectorReturn(
@@ -111,28 +119,40 @@ export function cancelPairedConnectorReturn(
   return undefined
 }
 
-/** Null is an expired or replaced saved return. A missing route keeps the local fallback. */
-export function connectorReturnHost(
-  source: ConnectorConnectSource
-): ExecutionHostId | PairedConnectorReturn | null {
-  const stored = readStoredReturn(source)
-  if (stored === null) {
-    return null
-  }
-  const record = stored ?? returnHosts.get(source) ?? LOCAL_EXECUTION_HOST_ID
-  if (typeof record === 'string') {
-    return record
-  }
+/** A known ended return is null. Only an unknown route keeps the legacy local fallback. */
+export function connectorReturnHost(source: ConnectorConnectSource): ReturnHost {
+  const record = readStoredReturn(source)
+  const host = record === undefined ? returnHosts.get(source) : record
+  return host === undefined ? LOCAL_EXECUTION_HOST_ID : host
+}
+
+export async function isCurrentPairedConnectorReturn(
+  source: ConnectorConnectSource,
+  record: PairedConnectorReturn
+): Promise<boolean> {
   const host = parseRoutableExecutionHostId(record.hostId)
-  const revision =
-    host?.kind === 'runtime' ? getRuntimeEnvironmentRevision(host.environmentId) : undefined
-  // At launch the renderer catalog may still be loading. The RPC also carries the saved revision.
+  if (host?.kind !== 'runtime' || record.expiresAt <= Date.now()) {
+    forgetPairedConnectorReturn(source, record)
+    return false
+  }
+  const revision = getRuntimeEnvironmentRevision(host.environmentId)
+  // A cold renderer may not have loaded the catalog yet. Distinguish that from removal.
+  const catalog = revision === undefined ? await refreshRuntimeEnvironmentCatalogWithResult() : null
   if (
     record.expiresAt <= Date.now() ||
-    (revision !== undefined && revision !== record.pairingRevision)
+    (catalog !== null
+      ? catalog.get(host.environmentId)?.revision !== record.pairingRevision
+      : revision !== undefined && revision !== record.pairingRevision)
   ) {
     forgetPairedConnectorReturn(source, record)
-    return null
+    return false
   }
-  return record
+  const current = connectorReturnHost(source)
+  return (
+    current !== null &&
+    typeof current !== 'string' &&
+    current.hostId === record.hostId &&
+    current.pairingRevision === record.pairingRevision &&
+    current.expiresAt === record.expiresAt
+  )
 }

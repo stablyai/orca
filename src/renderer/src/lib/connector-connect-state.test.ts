@@ -102,7 +102,7 @@ it('returns a paired trip from the regular browser to the host that started it',
   )
 })
 
-it.each(['current', 're-paired', 'expired'] as const)(
+it.each(['current', 're-paired', 'expired', 'removed'] as const)(
   'recovers only a current paired return after reloading (%s)',
   async (status) => {
     await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
@@ -115,6 +115,11 @@ it.each(['current', 're-paired', 'expired'] as const)(
       const registry =
         await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
       registry.replaceRuntimeEnvironmentRevisions([{ ...pairing, pairingRevision: 5 }])
+    }
+    if (status === 'removed') {
+      const catalog =
+        await import('@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh')
+      catalog.setRuntimeEnvironmentCatalogRefresher(async () => new Map())
     }
     rpc.mockClear()
 
@@ -133,11 +138,25 @@ it.each(['current', 're-paired', 'expired'] as const)(
       )
     } else {
       expect(result).toEqual({ ok: false, error: 'expired' })
+      expect(await fresh.redeemConnectorLink('github', 'result')).toEqual({
+        ok: false,
+        error: 'expired'
+      })
       expect(rpc).not.toHaveBeenCalled()
     }
     expect(localStorage.length).toBe(0)
   }
 )
+
+it('declines a late paired return after the expiry timer clears its saved route', async () => {
+  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(localStorage.length).toBe(0)
+  rpc.mockClear()
+
+  expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: false, error: 'expired' })
+  expect(rpc).not.toHaveBeenCalled()
+})
 
 it('rejects a regular-browser trip before an older paired host starts its loopback', async () => {
   capabilities([])
