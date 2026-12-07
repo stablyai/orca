@@ -722,5 +722,9 @@ it('derives session/weekly rollups from Gemini buckets without letting exhausted
   expect(reading?.weekly?.resetsAt).toBe(Date.parse('2026-12-10T15:00:00Z'))
   // 3p-5h must not leak into session when Gemini has no 5h bucket.
   expect(reading?.session).toBeNull()
-  expect(reading?.buckets).toHaveLength(3)
+  expect(reading?.buckets.map((bucket) => bucket.id)).toEqual([
+    'gemini-weekly',
+    '3p-weekly',
+    '3p-5h'
+  ])
 })

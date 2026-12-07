@@ -69,35 +69,29 @@ const WINDOW_KEYS: readonly [
   minutes: number | null,
   pick: (p: ProviderRateLimits) => RateLimitWindow | null | undefined
 ][] = [
-  [
-    '5h',
-    300,
-    (p) =>
-      p.provider === 'antigravity' && p.buckets?.length
-        ? pickAntigravityWindow(p.buckets, 300)
-        : p.session
-  ],
-  [
-    '7d',
-    10080,
-    (p) =>
-      p.provider === 'antigravity' && p.buckets?.length
-        ? pickAntigravityWindow(p.buckets, 10080)
-        : p.weekly
-  ],
+  ['5h', 300, (p) => p.session],
+  ['7d', 10080, (p) => p.weekly],
   ['fable', null, (p) => p.fableWeekly],
   ['30d', 43200, (p) => p.monthly]
 ]
+
+function resolveTemplateWindow(
+  p: ProviderRateLimits,
+  minutes: number | null,
+  pick: (p: ProviderRateLimits) => RateLimitWindow | null | undefined
+): RateLimitWindow | null {
+  const candidate =
+    p.provider === 'antigravity' && p.buckets?.length && (minutes === 300 || minutes === 10080)
+      ? pickAntigravityWindow(p.buckets, minutes)
+      : pick(p)
+  return candidate && (minutes === null || candidate.windowMinutes === minutes) ? candidate : null
+}
 
 /** Reset timestamps for every window placeholder a template can read, so countdown clocks stay aligned. */
 export function getUsageFormatResetTimestamps(
   p: ProviderRateLimits
 ): (number | null | undefined)[] {
-  return WINDOW_KEYS.map(([, minutes, pick]) => {
-    const candidate = pick(p)
-    const window = minutes === null || candidate?.windowMinutes === minutes ? candidate : null
-    return window?.resetsAt
-  })
+  return WINDOW_KEYS.map(([, minutes, pick]) => resolveTemplateWindow(p, minutes, pick)?.resetsAt)
 }
 
 /** Window percentage in the user's Used/Remaining preference. */
@@ -125,8 +119,7 @@ export function buildUsageFormatValues(
     plan: formatPlanLabel(p.planType, p.provider) ?? ''
   }
   for (const [key, minutes, pick] of WINDOW_KEYS) {
-    const candidate = pick(p)
-    const window = minutes === null || candidate?.windowMinutes === minutes ? candidate : null
+    const window = resolveTemplateWindow(p, minutes, pick)
     values[key] = window ? percent(window, options.display) : ''
     values[`${key}.reset`] =
       window?.resetsAt != null ? formatResetDuration(window.resetsAt - options.now) : ''

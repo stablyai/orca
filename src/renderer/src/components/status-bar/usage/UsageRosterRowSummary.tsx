@@ -99,7 +99,6 @@ export function UsageRosterRowSummary({
       ? getTopScopedSection(p, t)
       : null
     : getUrgentScopedSection(p, t)
-  const showScoped = scoped !== null
   const resetsAt = validResetAt(headline.window.resetsAt)
   const resetLabel =
     resetsAt === null
@@ -108,7 +107,7 @@ export function UsageRosterRowSummary({
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
-      {showScoped && scoped ? (
+      {scoped ? (
         <>
           <ScopedUsageFlag
             p={p}

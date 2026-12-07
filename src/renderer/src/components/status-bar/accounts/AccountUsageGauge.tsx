@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   getTightestUsageSection,
   getTopScopedSection,
+  getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
@@ -79,50 +80,47 @@ export function AccountUsageGauge({
   }
   const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
   const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
-  const secondary = limits.provider === 'antigravity' ? getTopScopedSection(limits, t) : null
+  // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
+  const secondary =
+    limits.provider === 'antigravity'
+      ? getUsageHealthTone(headline.window.usedPercent) === 'urgent'
+        ? getTopScopedSection(limits, t)
+        : getUrgentScopedSection(limits, t)
+      : null
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
-  // Show the other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
-  const showSecondary =
-    secondary !== null &&
-    secondaryPoolLabel !== null &&
-    (getUsageHealthTone(secondary.window.usedPercent) === 'urgent' ||
-      getUsageHealthTone(headline.window.usedPercent) === 'urgent')
   const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
   const ariaLabel =
-    showSecondary && secondary && secondaryPoolLabel
+    secondary && secondaryPoolLabel
       ? `${primaryAria} · ${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
       : primaryAria
-  const gaugeRow = (
-    <div className="flex w-full min-w-0 items-center justify-end gap-2">
-      {poolLabel ? (
-        <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
-          {poolLabel}
-        </span>
-      ) : null}
-      {/* Why health: account rows only render inside a provider's details card. */}
-      <UsageBar
-        usedPercent={headline.window.usedPercent}
-        display={display}
-        tone="health"
-        className="h-[5px] w-[30px] shrink-0"
-      />
-      <UsageValue
-        usedPercent={headline.window.usedPercent}
-        display={display}
-        className="w-9 shrink-0 text-right text-xs font-medium"
-      />
-    </div>
-  )
   return (
     <div
       role="img"
       aria-label={ariaLabel}
       className={`flex min-w-0 flex-col items-end ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
-      {gaugeRow}
-      {showSecondary && secondary && secondaryPoolLabel ? (
+      <div className="flex w-full min-w-0 items-center justify-end gap-2">
+        {poolLabel ? (
+          <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
+            {poolLabel}
+          </span>
+        ) : null}
+        {/* Why health: account rows only render inside a provider's details card. */}
+        <UsageBar
+          usedPercent={headline.window.usedPercent}
+          display={display}
+          tone="health"
+          className="h-[5px] w-[30px] shrink-0"
+        />
+        <UsageValue
+          usedPercent={headline.window.usedPercent}
+          display={display}
+          className="w-9 shrink-0 text-right text-xs font-medium"
+        />
+      </div>
+      {secondary && secondaryPoolLabel ? (
         <span
           data-usage-secondary-pool
           title={formatScopedUsageTitle(limits, secondary, display, t)}
