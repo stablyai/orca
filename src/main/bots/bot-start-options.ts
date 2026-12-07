@@ -96,19 +96,21 @@ export function botWorkerStartPreferences(
   options: { remote?: boolean } = {}
 ): { model: string; effort?: string } | undefined {
   const own = botLaunchSeedOptions(bot.workerLaunch)
-  if (!own?.model && !own?.effort) {
+  const ownModel = own?.model?.trim() || undefined
+  const ownEffort = own?.effort?.trim() || undefined
+  if (!ownModel && !ownEffort) {
     return undefined
   }
   const model =
-    own.model ??
+    ownModel ??
     (!options.remote
-      ? explicitStructuredLaunchSeedOptions(settings(), bot.agent)?.model
+      ? explicitStructuredLaunchSeedOptions(settings(), bot.agent)?.model?.trim() || undefined
       : undefined)
   if (!model) {
     return undefined
   }
   return {
     model,
-    ...(own.effort ? { effort: own.effort } : {})
+    ...(ownEffort ? { effort: ownEffort } : {})
   }
 }
