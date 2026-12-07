@@ -3,6 +3,7 @@ import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-
 import React from 'react'
 
 import { cn } from '@/lib/class-names'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeCardStatusSlot } from './WorktreeCardStatusSlot'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -19,12 +20,36 @@ export function WorktreeCardStatusLane({
   card: WorktreeCardController
   showUnreadAction: boolean
 }): React.JSX.Element {
+  const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   const sleepingMail = useHasSleepingMail(card.worktree.id)
   const hasHeldBrowserPrompt = useWorktreeHasHeldBrowserPrompt(card.worktree.id)
   const reviewStale = useWslHostOffForRepo(card.repo)
   // The dot also speaks for its agents and collapsed child workspaces.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const lineageStatus = useWorktreeCardLineageLaneStatus()
+
+  if (isWindowMarker) {
+    const showCompactGlyph = card.compactCards && Boolean(card.windowMarkerOwnerKey)
+    return (
+      <div
+        className={cn(
+          'flex shrink-0 justify-center',
+          card.newCardStyle
+            ? 'mr-1 w-5 items-center'
+            : showCompactGlyph
+              ? 'w-4 items-center'
+              : 'w-4 items-start pt-[2px]',
+          card.affiliateListMode && 'px-1'
+        )}
+        data-worktree-card-status-slot=""
+      >
+        {showCompactGlyph && card.windowMarkerOwnerKey ? (
+          <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div
       className={cn(
@@ -49,7 +74,6 @@ export function WorktreeCardStatusLane({
         newCardStyle={card.newCardStyle}
         hasBranchIdentity={Boolean(card.branchIdentityDisplay)}
         reviewStale={reviewStale}
-        isWindowMarker={Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)}
       />
     </div>
   )

@@ -55,8 +55,6 @@ type WorktreeCardStatusSlotProps = {
   branchIdentityLabel?: string
   /** The review status is the last known one (its WSL host is off). */
   reviewStale?: boolean
-  /** Popped-out marker rows never show the sleeping moon. */
-  isWindowMarker?: boolean
   className?: string
 }
 
@@ -121,7 +119,6 @@ export function WorktreeCardStatusSlot({
   hasBranchIdentity = false,
   branchIdentityLabel,
   reviewStale = false,
-  isWindowMarker = false,
   className
 }: WorktreeCardStatusSlotProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -142,11 +139,7 @@ export function WorktreeCardStatusSlot({
   const statusLabel = getWorktreeStatusLabel(status) || status
   // Sleeping remains distinct from quiet done/branch/review states; attention keeps its own glyph.
   const canShowSleepingStatus =
-    newCardStyle &&
-    showStatus &&
-    isSleeping &&
-    !isWindowMarker &&
-    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+    newCardStyle && showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
   const canShowReviewStatus =
     newCardStyle &&
     showStatus &&
