@@ -91,22 +91,22 @@ export class AcpSubagents {
         continue
       }
       const turn = update.turn ?? join.turn
-      const subagent = known ?? {
-        placement: {
-          ...(join.thread === undefined ? {} : { thread: join.thread }),
-          ...(turn === undefined ? {} : { turn })
-        }
+      const placement: ProviderTimelineJoin = {
+        ...(join.thread === undefined ? {} : { thread: join.thread }),
+        ...(turn === undefined ? {} : { turn })
       }
+      const subagent = known ?? { placement }
       this.known.set(update.id, subagent)
       // Only a provider start proves a new run; a late report after reattaching must not reopen one.
       if (update.restart && (subagent.run === undefined || subagent.ended !== undefined)) {
+        subagent.placement = placement
         subagent.run = `acp-child-run:${randomUUID()}`
         subagent.ended = undefined
         subagent.replyDigest = undefined
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
-      // Late live reports must not resurrect an ended run after the host retires its record.
-      if (ending || subagent.ended === undefined) {
+      // Preserve the first terminal outcome; ignore late live or conflicting terminal reports.
+      if (subagent.ended === undefined || (ending && subagent.ended === update.state)) {
         this.pending.push(subagentEvidence(update, subagent.run, at))
       }
       if (ending) {
